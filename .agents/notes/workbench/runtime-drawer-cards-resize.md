@@ -27,7 +27,7 @@
       }
     }
   },
-  "updated": "2026-11-25T14:33:38Z",
+  "updated": "2026-11-25T16:03:27Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -58,7 +58,9 @@ The first surface update passed all three `tests/e2e/terminal-usage.spec.ts` cas
 
 ## Codex subscription quota
 
-The active local Codex terminal shows the remaining subscription windows beside its context ring. A narrow footer keeps the window with the lowest remaining percentage. Its button opens both windows, reset times, the last update and manual refresh. The composer shows a restriction only on explicit backend evidence, accounts for available credits and includes the next known exhausted-window reset.
+The active local Codex terminal shows the remaining percentage and time until the reported reset beside its context ring. A wide footer labels each period when showing two windows. A narrow footer keeps the percentage and countdown for the window with the least quota left. The detail panel lists the local calendar date, local clock time and countdown on separate rows for each window, with the last update and manual refresh available in the panel.
+
+The footer and panel count full days with remaining hours, then hours with remaining minutes below a day. Below an hour they show minutes, and below a minute they say so. The countdown advances locally while visible. An unknown reset is labeled as such, and an elapsed deadline shows that a new reading is pending. The composer shows a restriction only on explicit backend evidence, accounts for available credits and includes the next known exhausted-window reset.
 
 For direct official endpoints the main process uses the terminal’s own App Server to verify the thread provider, ChatGPT account and native sign-in mode. Only a verified user and workspace pair can share account quota across terminals. The renderer receives window values, timestamps and status flags. Changing the account or provider invalidates the binding and rejects late responses.
 

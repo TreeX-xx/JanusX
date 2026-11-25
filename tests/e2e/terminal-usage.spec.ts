@@ -128,15 +128,16 @@ test('Chinese usage labels remain readable at narrow widths', async ({ page }) =
 })
 
 test('subscription quota shows both windows, keeps the tightest on narrow screens and hides on sign-out', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
   await page.goto('/pane-tabs.html?single&usage&quota&nonofficial')
   const indicator = page.locator('[data-codex-quota]')
   await expect.poll(() => page.evaluate(() => (window as any).quotaFixture?.reads.length)).toBeGreaterThan(0)
   await expect(indicator).toHaveCount(0)
   await page.evaluate(() => (window as any).quotaFixture.signIn(true))
   const button = indicator.getByRole('button', { name: /Quota left/ })
-  await expect(button).toHaveAccessibleName('Quota left 5h 72% · 7d 38%')
+  await expect(button).toHaveAccessibleName('Quota left 5h window 72% · resets in 3h 45m / 7d window 38% · resets in 2d 5h')
   await page.setViewportSize({ width: 390, height: 720 })
-  await expect(button).toHaveAccessibleName('Quota left 7d 38%')
+  await expect(button).toHaveAccessibleName('Quota left 38% · resets in 2d 5h')
   await button.click()
   await expect(indicator.getByRole('region')).toContainText('72% left')
   await expect(indicator.getByRole('region')).toContainText('38% left')
@@ -147,15 +148,54 @@ test('subscription quota shows both windows, keeps the tightest on narrow screen
   await expect(indicator).toHaveCount(0)
 })
 
-test('local proxy windows show the remaining quota and identify the reporting session', async ({ page }) => {
+test('a single reported window shows the real reset countdown in Chinese at wide and narrow widths', async ({ page }) => {
+  const noon = await page.evaluate(() => new Date(2026, 10, 25, 12).getTime())
+  await page.clock.setFixedTime(new Date(noon))
   await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   const indicator = page.locator('[data-codex-quota]')
-  await indicator.getByRole('button', { name: 'Quota left 5h 72% · 7d 38%' }).click()
-  await expect(indicator.getByRole('region', { name: 'Quota reported by this Codex session' })).toContainText('38% left')
+  const button = indicator.getByRole('button', { name: /额度剩余/ })
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  await page.setViewportSize({ width: 360, height: 720 })
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  const bar = page.locator('[data-runtime-drawer] > div').first()
+  expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button.click()
+  const panel = indicator.getByRole('region', { name: '当前 Codex 会话上报的额度' })
+  await expect(panel).toContainText('7 天周期')
+  const field = (label: string) => panel.getByText(label, { exact: true }).locator('+ dd')
+  await expect(field('刷新日期')).toHaveText('2026年11月27日')
+  await expect(field('刷新时刻')).toHaveText('17:30')
+  await expect(field('距离刷新')).toHaveText('2 天 5 小时')
+  await page.evaluate(() => (window as any).quotaFixture.setSecondaryReset(null))
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 刷新时间未知')
+  await expect(field('距离刷新')).toHaveText('刷新时间未知')
+  await expect(panel.getByText('刷新日期')).toHaveCount(0)
+})
+
+test('expanded quota counts full days, then hours and minutes below one day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
+  await page.getByRole('button', { name: /额度剩余/ }).click()
+  const remaining = page.getByText('距离刷新', { exact: true }).locator('+ dd')
+  for (const [seconds, expected] of [
+    [27 * 3600 + 45 * 60, '1 天 3 小时'],
+    [24 * 3600, '1 天 0 小时'],
+    [24 * 3600 - 1, '23 小时 59 分钟'],
+    [3600, '1 小时 0 分钟'],
+    [3600 - 1, '59 分钟'],
+    [59, '不到 1 分钟'],
+    [0, '等待额度更新'],
+  ] as const) {
+    await page.evaluate(s => (window as any).quotaFixture.setSecondaryReset(Date.now() + s * 1000), seconds)
+    await expect(remaining).toHaveText(expected)
+  }
 })
 
 test('the collapsed footer does not poll and only visible quota details get a five minute check', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-25T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-11-25T12:00:01Z'))
   await page.goto('/pane-tabs.html?single&usage&quota')
   const button = page.getByRole('button', { name: /Quota left/ })
   await expect(button).toBeVisible()
@@ -163,6 +203,7 @@ test('the collapsed footer does not poll and only visible quota details get a fi
   const initial = await count()
   await page.clock.fastForward(600_000)
   expect(await count()).toBe(initial)
+  await expect(button).toHaveAccessibleName(/72% · resets in 3h 35m/)
   await button.click()
   const opened = await count()
   await page.clock.fastForward(300_001)
@@ -187,11 +228,15 @@ test('the collapsed footer does not poll and only visible quota details get a fi
 
 test('a visible collapsed quota checks the first real reset only once', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-25T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-11-25T12:00:01Z'))
   await page.goto('/pane-tabs.html?single&usage&quota')
   await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
   const resets = () => page.evaluate(() => (window as any).quotaFixture.reads.filter((reason: string) => reason === 'reset').length)
-  await page.clock.fastForward(86_400_000)
+  await page.clock.fastForward(224 * 60_000)
+  await expect(page.getByRole('button', { name: /Quota left/ })).toHaveAccessibleName(/72% · resets in 1m/)
+  await page.clock.fastForward(60_000)
   await expect.poll(resets).toBe(1)
+  await expect(page.getByRole('button', { name: /Quota left/ })).toHaveAccessibleName(/72% · awaiting quota update/)
   await page.clock.fastForward(300_000)
   expect(await resets()).toBe(1)
 })

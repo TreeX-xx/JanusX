@@ -41,6 +41,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     useFooterQuota.setState({ id, quota: null })
     const off = window.electron.terminal.onCodexQuota?.(event => {
       if (event.id !== id) return
+      setNow(Date.now())
       useFooterQuota.setState({ id, quota: event.quota })
       if (!event.quota) setOpen(false)
       if (event.recheck) read('visible')
@@ -67,8 +68,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   useEffect(() => {
     if (!open || !front) return
     const fallback = window.setInterval(() => read('details'), QUOTA_DETAILS_MS)
-    const clock = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => { clearInterval(fallback); clearInterval(clock) }
+    return () => clearInterval(fallback)
   }, [open, front, read])
 
   const windows = [quota?.primary, quota?.secondary].filter(w => w != null)
@@ -81,24 +81,42 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
       const timer = window.setTimeout(() => {
         timers.delete(timer)
         if (Date.now() < reset) schedule(reset)
-        else read('reset')
+        else {
+          setNow(Date.now())
+          if (!timers.size) clearInterval(clock)
+          read('reset')
+        }
       }, Math.min(reset - Date.now(), 2_147_483_647))
       timers.add(timer)
     }
     for (const reset of new Set([primaryReset, secondaryReset])) {
       if (reset && reset > Date.now()) schedule(reset)
     }
-    return () => timers.forEach(window.clearTimeout)
+    // The collapsed countdown advances locally. Only a reset deadline triggers a read.
+    const clock = timers.size ? window.setInterval(() => setNow(Date.now()), 30_000) : undefined
+    return () => { clearInterval(clock); timers.forEach(window.clearTimeout) }
   }, [primaryReset, secondaryReset, front, read])
 
   if (!quota) return null
-  const duration = (minutes: number | null) => {
+  const period = (minutes: number | null) => {
     if (!minutes) return t('quota.window')
-    if (minutes % 1440 === 0) return t('quota.days', { n: minutes / 1440 })
-    if (minutes % 60 === 0) return t('quota.hours', { n: minutes / 60 })
-    return t('quota.minutes', { n: minutes })
+    let duration = t('quota.minutes', { n: minutes })
+    if (minutes % 1440 === 0) duration = t('quota.days', { n: minutes / 1440 })
+    else if (minutes % 60 === 0) duration = t('quota.hours', { n: minutes / 60 })
+    return t('quota.period', { duration })
   }
-  const summary = windows.map(w => duration(w.minutes) + ' ' + (100 - w.used) + '%')
+  const countdown = (reset: number | null) => {
+    if (reset === null) return t('quota.resetUnknown')
+    if (reset <= now) return t('quota.awaitingUpdate')
+    const totalMinutes = Math.floor((reset - now) / 60_000)
+    const days = Math.floor(totalMinutes / 1440)
+    const hours = Math.floor(totalMinutes / 60) % 24
+    const minutes = totalMinutes % 60
+    if (days) return t('quota.days', { n: days }) + ' ' + t('quota.hours', { n: hours })
+    if (hours) return t('quota.hours', { n: hours }) + ' ' + t('quota.minutes', { n: minutes })
+    if (minutes) return t('quota.minutes', { n: minutes })
+    return t('quota.lessThanMinute')
+  }
   const title = t(quota.source === 'session' ? 'quota.sessionTitle' : 'quota.title')
   const tightest = windows.reduce((a, b) => a.used >= b.used ? a : b, windows[0])
   const stamp = (ms: number) => formatTime(ms, i18n.language)
@@ -114,16 +132,30 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
         setOpen(!open)
       }}>
       <span>{windows.length ? t('quota.remaining') : title}</span>
-      {tightest && <><span className={styles.wide}>{summary.join(' · ')}</span>
-        <span className={styles.narrow}>{duration(tightest.minutes)} {100 - tightest.used}%</span></>}
+      {windows.map((w, i) => {
+        const duration = countdown(w.resetsAt)
+        return <span key={i} className={w === tightest ? undefined : styles.wide}>
+          {windows.length > 1 && <span className={styles.wide}>{i > 0 && ' / '}{period(w.minutes)} </span>}
+          {100 - w.used}% · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}
+        </span>
+      })}
     </button>
     {open && <section id={panelId} className={styles.panel} aria-label={title}>
       <header><strong>{title}</strong><button type="button" aria-label={t('quota.refresh')} title={t('quota.refresh')}
         onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
-      {windows.map((w, i) => <div className={styles.row} key={i}>
-        <span>{duration(w.minutes)}</span><strong>{t('quota.left', { n: 100 - w.used })}</strong>
-        {w.resetsAt !== null && <small>{t('quota.resets', { time: stamp(w.resetsAt) })}{w.resetsAt > now && ' · ' + t('quota.inMinutes', { n: Math.ceil((w.resetsAt - now) / 60_000) })}</small>}
-      </div>)}
+      {windows.map((w, i) => {
+        const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
+        return <div className={styles.row} key={i}>
+          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: 100 - w.used })}</strong></div>
+          <dl className={styles.resetDetails}>
+            {reset && <>
+              <dt>{t('quota.resetDate')}</dt><dd>{reset.toLocaleDateString(i18n.language, { dateStyle: 'long' })}</dd>
+              <dt>{t('quota.resetTime')}</dt><dd>{reset.toLocaleTimeString(i18n.language, { timeStyle: 'short' })}</dd>
+            </>}
+            <dt>{t('quota.timeUntilReset')}</dt><dd>{countdown(w.resetsAt)}</dd>
+          </dl>
+        </div>
+      })}
       {quota.unavailable || !windows.length ? <p role="status">{t(quota.unavailable || quota.updatedAt !== null ? 'quota.unavailable' : 'quota.loading')}</p> : null}
       {quota.updatedAt !== null && <small>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
     </section>}
