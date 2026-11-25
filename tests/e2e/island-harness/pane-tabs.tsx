@@ -138,7 +138,7 @@ Object.assign(window, {
     },
     switchWorkspace: () => useWorkspaceStore.getState().setActiveWorkspace(null),
     removeSource: () => useWorkspaceStore.getState().closePaneTab('left', 'terminal:a'),
-    updateUsage: (patch: object) => useWorkspaceStore.getState().updateTerminal('a', patch),
+    updateUsage: (patch: object, terminalId = 'a') => useWorkspaceStore.getState().updateTerminal(terminalId, patch),
     changeTheme: useThemeStore.getState().applyExternal,
     changeLanguage,
     navigationInputs: () => [...navigationInputs],

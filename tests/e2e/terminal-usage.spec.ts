@@ -1,5 +1,66 @@
 import { expect, test } from '@playwright/test'
 
+test('focusing a split pane crossfades the model and smoothly retargets the context ring', async ({ page }) => {
+  await page.goto('/pane-tabs.html?navigation&usage&theme=dark')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({
+    detectedModel: 'second-longer-model', contextTokens: 170_000, contextWindowTokens: 200_000,
+  }, 'c'))
+  const toolbar = page.locator('[data-runtime-drawer] > div').first()
+  const context = toolbar.locator('[data-context-indicator]')
+  const modelIdentity = toolbar.getByTitle('second-longer-model').locator('..')
+  const left = page.locator('[data-pane-id="left"] .xterm-screen').first()
+  const right = page.locator('[data-pane-id="right"] .xterm-screen').first()
+  await expect(context).toHaveText('2.0%')
+  const before = await context.boundingBox()
+  const recording = await toolbar.evaluateHandle(el => {
+    const model = el.querySelector('[title="second-longer-model"]')!.parentElement!
+    const indicator = el.querySelector('[data-context-indicator]')!
+    const arc = indicator.querySelector('circle[pathLength]')!
+    const samples = [] as Array<{ modelOpacity: number; percent: number; arc: number; color: string }>
+    return { done: new Promise<typeof samples>(resolve => {
+      document.addEventListener('pointerdown', () => {
+        const start = performance.now()
+        const sample = () => {
+          samples.push({ modelOpacity: Number(getComputedStyle(model).opacity),
+            percent: parseFloat(indicator.textContent!), arc: parseFloat(arc.getAttribute('stroke-dasharray')!),
+            color: getComputedStyle(arc).stroke })
+          if (performance.now() - start < 350) requestAnimationFrame(sample)
+          else resolve(samples)
+        }
+        sample()
+      }, { capture: true, once: true })
+    }) }
+  })
+  await right.click()
+  const frames = await recording.evaluate(({ done }) => done)
+  expect(frames.some(f => f.modelOpacity > 0 && f.modelOpacity < 1)).toBe(true)
+  expect(frames.some(f => f.arc > 2 && f.arc < 85 && Math.abs(f.arc - f.percent) <= 0.051)).toBe(true)
+  expect(new Set(frames.map(f => f.color)).size).toBeGreaterThan(2)
+  await expect(context).toHaveAccessibleName('Context · 85.0%')
+  await expect(context).toHaveText('85.0%')
+  await expect(context.locator('svg')).toHaveCSS('color', 'rgb(255, 88, 88)')
+  expect((await context.boundingBox())!.x).toBeCloseTo(before!.x)
+  await expect(modelIdentity).toHaveCSS('opacity', '1')
+
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
+  await left.click()
+  await page.clock.runFor(64)
+  const inFlight = parseFloat((await context.textContent())!)
+  expect(inFlight).toBeGreaterThan(2)
+  expect(inFlight).toBeLessThan(85)
+  await right.click()
+  expect(parseFloat((await context.textContent())!)).toBe(inFlight)
+  await page.clock.runFor(250)
+  await expect(context).toHaveText('85.0%')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await left.click()
+  await expect(context).toHaveText('2.0%')
+  await expect(modelIdentity).toHaveCSS('opacity', '0')
+  expect(await toolbar.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+})
+
 test('footer context ring follows live usage and the active theme', async ({ page }) => {
   await page.goto('/pane-tabs.html?usage&theme=dark')
   const indicator = page.locator('[data-context-indicator]')

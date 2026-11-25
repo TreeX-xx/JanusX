@@ -2,7 +2,10 @@
 .indicator:hover { color: var(--shell-text); background: var(--shell-hover); }
 .indicator:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: -1px; }
 .indicator svg { flex-shrink: 0; }
-.indicator > span { min-width: 4.5ch; font-size: 11px; font-variant-numeric: tabular-nums; text-align: left; }
+.indicator > span { min-width: 6ch; font-size: 11px; font-variant-numeric: tabular-nums; text-align: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .indicator svg { transition: color 220ms cubic-bezier(.333, 1, .667, 1); }
+}
 .ringTrack { fill: none; stroke: color-mix(in srgb, currentColor 35%, var(--shell-border)); stroke-width: 1.5; }
 .ringValue { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
 .card { position: relative; min-width: 0; border: 1px solid var(--shell-border-soft); border-radius: 11px; background: var(--shell-chrome-raised); overflow: hidden; }

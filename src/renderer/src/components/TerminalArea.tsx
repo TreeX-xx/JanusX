@@ -788,6 +788,10 @@ function TerminalPresetCapsule({
   )
 }
 
+function activePaneTab(leaf: WorkspacePaneLeaf) {
+  return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
+}
+
 function LeafPane({
   toolsRegion = false,
   setSuperAgentPane,
@@ -825,8 +829,8 @@ function LeafPane({
   const tabStripRef = useRef<HTMLDivElement>(null)
   const tabDragInFlight = useWorkspaceStore((state) => state.tabDragInFlight)
   const isFocused = leaf.id === focusedPaneId
-  const activeTabId = leaf.activeTabId ?? leaf.tabs[0]?.id ?? null
-  const activeTab = activeTabId ? leaf.tabs.find((tab) => tab.id === activeTabId) ?? null : null
+  const activeTab = activePaneTab(leaf)
+  const activeTabId = leaf.activeTabId ?? activeTab?.id ?? null
   const activeTerminal = activeTab?.type === 'terminal' ? terminalsById.get(activeTab.terminalId) ?? null : null
   const terminalMenuOpen = terminalMenuPaneId === leaf.id
 
@@ -1649,11 +1653,15 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
     warmTerminalCreatePath()
   }, [])
 
-  const paneCount = useMemo(() => getLeafPanes(paneTree).length, [paneTree])
+  const panes = useMemo(() => getLeafPanes(paneTree), [paneTree])
   const activeTerminal = activeTerminalId ? terminalsById.get(activeTerminalId) ?? null : null
-  const focusedTerminalWorkspace = activeTerminal
-    ? workspaces.find((workspace) => workspace.id === activeTerminal.workspaceId) ?? null
-    : null
+  // Overlapping the visible pane identities reserves their shared width during a focus change.
+  const footerTerminals = panes.flatMap(pane => {
+    const tab = activePaneTab(pane)
+    const terminal = tab?.type === 'terminal' && terminalsById.get(tab.terminalId)
+    return terminal ? [terminal] : []
+  })
+  if (activeTerminal && !footerTerminals.includes(activeTerminal)) footerTerminals.push(activeTerminal)
 
   const getDrawerMaxHeight = useCallback(() => {
     const areaHeight = terminalAreaRef.current?.clientHeight ?? 0
@@ -1781,7 +1789,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
                 terminalsById={terminalsById}
                 focusedPaneId={globalTools.focused ? null : surface.focusedPaneId}
                 activeTerminalId={surface.activeTerminalId}
-                showFocusChrome={workspaceVisible && paneCount > 1}
+                showFocusChrome={workspaceVisible && panes.length > 1}
                 onCollapseLayout={collapsePaneLayout}
                 onPaneFocus={setFocusedPane}
                 onTabSelect={setPaneTab}
@@ -1820,11 +1828,18 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
             </button>
             {activeTerminal ? <>
               <span className={styles.drawerDetails}>
-                <ThemedTooltip label={providerLabel(activeTerminal.preset, t) + ' · ' + activeTerminal.cwd}>
-                  <span className={styles.drawerProvider}><TerminalPresetIcon preset={activeTerminal.preset} className="h-3.5 w-3.5 shrink-0" /><span>{providerLabel(activeTerminal.preset, t)}</span></span>
-                </ThemedTooltip>
-                {focusedTerminalWorkspace && <span className={styles.drawerWorkspace} title={focusedTerminalWorkspace.path}>{focusedTerminalWorkspace.name}</span>}
-                <span className={styles.drawerModel} title={modelLabel(activeTerminal, t)}>{modelLabel(activeTerminal, t)}</span>
+                {footerTerminals.map(terminal => {
+                  const workspace = workspaces.find(w => w.id === terminal.workspaceId)
+                  const model = modelLabel(terminal, t)
+                  const provider = providerLabel(terminal.preset, t)
+                  return <span key={terminal.id} className={styles.drawerIdentity} aria-hidden={terminal.id !== activeTerminal.id}>
+                    <ThemedTooltip disabled={terminal.id !== activeTerminal.id} label={provider + ' · ' + terminal.cwd}>
+                      <span className={styles.drawerProvider}><TerminalPresetIcon preset={terminal.preset} className="h-3.5 w-3.5 shrink-0" /><span>{provider}</span></span>
+                    </ThemedTooltip>
+                    {workspace && <span className={styles.drawerWorkspace} title={workspace.path}>{workspace.name}</span>}
+                    <span className={styles.drawerModel} title={model}>{model}</span>
+                  </span>
+                })}
               </span>
               <TerminalContextIndicator terminal={activeTerminal} />
               {visible && projectVisible && activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&

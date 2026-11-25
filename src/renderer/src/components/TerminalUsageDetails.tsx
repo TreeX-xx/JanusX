@@ -1,5 +1,5 @@
 // Note: direct usage content and terminal lifetime — see .agents/notes/terminal/requirements/usage-panel-direct-content.md
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { Terminal } from '@/types'
@@ -11,6 +11,7 @@ import { cacheSplitFor, formatUsageRate } from '@/lib/usage-stats'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TerminalStatusLight } from './ui/TerminalStatusLight'
+import { useReducedMotion } from './shared/CardFrame'
 import styles from './TerminalUsageDetails.module.css'
 
 const tokenCount = (value?: number) => value === undefined ? '–' : value.toLocaleString('en-US')
@@ -156,20 +157,48 @@ export function TerminalContextTooltip({ terminal, children, openOnClick = false
   )
 }
 
+// Share one animated value between the arc and its number. Retarget from the last frame.
+function useContextProgress(target: number) {
+  const [progress, setProgress] = useState(target)
+  const current = useRef(target)
+  const reduced = useReducedMotion()
+  useLayoutEffect(() => {
+    const from = current.current
+    if (from === target) return
+    if (reduced) {
+      current.current = target
+      setProgress(target)
+      return
+    }
+    const start = performance.now()
+    let frame: number
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 220))
+      current.current = target + (from - target) * (1 - t) ** 3
+      setProgress(current.current)
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [target, reduced])
+  return progress
+}
+
 /** Footer context ring — see .agents/notes/workbench/runtime-drawer-cards-resize.md */
 export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
   const ratio = contextRatio(terminal)
+  const progress = useContextProgress(ratio ?? 0)
   const color = useContextRatioColor(ratio)
   return <TerminalContextTooltip terminal={terminal} openOnClick>
     <button type="button" className={styles.indicator} data-context-indicator=""
       aria-label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}>
       <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style={{ color }}>
         <circle className={styles.ringTrack} cx="10" cy="10" r="7" />
-        {ratio !== undefined && ratio > 0 && <circle className={styles.ringValue} cx="10" cy="10" r="7" pathLength="100"
-          strokeDasharray={`${ratio * 100} 100`} />}
+        {progress > 0 && <circle className={styles.ringValue} cx="10" cy="10" r="7" pathLength="100"
+          strokeDasharray={`${progress * 100} 100`} />}
       </svg>
-      <span>{ratio === undefined ? '–' : contextPercentLabel(terminal)}</span>
+      <span>{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
     </button>
   </TerminalContextTooltip>
 }
