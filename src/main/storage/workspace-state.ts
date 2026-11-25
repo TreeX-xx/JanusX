@@ -24,10 +24,19 @@ function within(root: string, path: string): boolean {
   const rel = relative(root, path)
   return !!rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
+async function rejectLink(path: string): Promise<void> {
+  if ((await lstat(path)).isSymbolicLink()) throw new Error(`Linked storage path is unavailable: ${path}`)
+}
 /** Reject redirected roots/parents, including Windows junctions, before any copy/delete. */
 async function plain(path: string): Promise<void> {
-  const info = await lstat(path)
-  if (info.isSymbolicLink() || normalize(await realpath(path)) !== normalize(path)) throw new Error(`Linked storage path is unavailable: ${path}`)
+  await rejectLink(path)
+  const canonical = await realpath(path)
+  if (canonical === path) return
+  if (normalize(canonical).toLowerCase() !== normalize(path).toLowerCase()) throw new Error(`Linked storage path is unavailable: ${path}`)
+
+  // A case-insensitive volume may return its stored spelling. Check the ancestors
+  // too, since lstat on the entry alone would miss a link to a differently cased path.
+  for (let parent = dirname(path); parent !== dirname(parent); parent = dirname(parent)) await rejectLink(parent)
 }
 async function ensureDirectory(root: string, path: string): Promise<void> {
   if (normalize(root) !== normalize(path) && !within(root, path)) throw new Error('Destination escapes workspace storage')

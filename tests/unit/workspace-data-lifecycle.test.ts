@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, writeFile, readFile, rm, access, rename, realpath, utimes, readdir, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,6 +38,27 @@ async function log(path: string, time: number) {
   await writeFile(file, 'logs'); await utimes(file, new Date(time), new Date(time))
   return file
 }
+
+it('loads workspace data using the profile volume’s case rules', async () => {
+  const diskProfile = join(base, 'JanusX'), requestedProfile = join(base, 'janusx')
+  await mkdir(diskProfile)
+  const sameDirectory = existsSync(requestedProfile)
+  const [item] = await new WorkspaceStateStore(requestedProfile).data(records())
+  expect(item).toMatchObject({ status: 'associated', workspaceIds: ['w'] })
+
+  const [reopened] = await new WorkspaceStateStore(diskProfile).data(records())
+  if (sameDirectory) expect(reopened.id).toBe(item.id)
+  else expect(reopened.id).not.toBe(item.id)
+})
+
+it('rejects a linked profile ancestor when reading existing workspace data', async () => {
+  const { id } = await registered()
+  const alternateCase = join(base, 'Profile')
+  const target = existsSync(alternateCase) ? join(base, 'moved-profile') : alternateCase
+  await rename(profile, target)
+  await symlink(target, profile, process.platform === 'win32' ? 'junction' : 'dir')
+  await expect(new WorkspaceStateStore(profile).measure(id)).rejects.toThrow('Linked storage path')
+})
 
 it('derives the last association, preserves original expiry after restart, and reattaches', async () => {
   const { id } = await registered(), now = Date.now()
