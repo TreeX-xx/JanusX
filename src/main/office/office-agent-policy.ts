@@ -26,7 +26,7 @@ export function buildOfficeAgentSession(
     env.JANUSX_OFFICECLI_BINARY = binaryPath
     env.PATH = currentPath ? `${binaryDir}${delimiter}${currentPath}` : binaryDir
   }
-  if (engine === 'shell' || (engine === 'codex' && adapterConfigured)) return { env, mode: 'managed' }
+  if (engine === 'shell' || (engine === 'agy' && binaryPath) || (engine === 'codex' && adapterConfigured)) return { env, mode: 'managed' }
   return {
     env,
     mode: 'policy-only',

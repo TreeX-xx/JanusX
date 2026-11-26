@@ -118,7 +118,8 @@ export function UsageStatsPanel() {
     : normalized.error === 'invalid' ? 'customInvalid' : normalized.error === 'future' ? 'customFuture' : normalized.error === 'span' ? 'customSpan' : undefined
   const isEmpty = view.terminals === 0
   const missingDsh = activeType === 'dsh' && isEmpty && !ledger.sessions.some(session => session.engine === 'dsh')
-  const unavailableEngine = isEmpty && (activeType === 'janus' || missingDsh)
+  const missingAgy = activeType === 'agy' && isEmpty && !ledger.sessions.some(session => session.engine === 'agy' && !session.issue)
+  const unavailableEngine = isEmpty && (activeType === 'janus' || missingDsh || missingAgy)
   const trendBucketHint = useMemo(() => {
     if (range !== 'custom' || normalized.end < normalized.start) return undefined
     const mode = customBucketModeFor(normalized.start, normalized.end)
@@ -204,6 +205,7 @@ export function UsageStatsPanel() {
       <div className={`${styles.trendSection}${refreshing ? ' ' + styles.dimmed : ''}`}>
         <UsageBars key={settled?.key} series={view.series} range={view.range} now={view.rangeEnd} />
         {activeType === 'janus' ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
+          : missingAgy ? <p className={styles.hint}>{t('settings:usageStats.noAgyHistory')}</p>
           : missingDsh ? <p className={styles.hint}>{t('settings:usageStats.noDshHistory')}</p>
           : (activeType === 'all' || activeType === 'codex' || activeType === 'opencode') && <p className={styles.hint}>{t('settings:usageStats.ledgerBaseline')}</p>}
         {ledger.coverageStart !== undefined && <p className={styles.hint}>{t('settings:usageStats.ledgerCoverage')} {new Date(ledger.coverageStart).toLocaleString()}</p>}

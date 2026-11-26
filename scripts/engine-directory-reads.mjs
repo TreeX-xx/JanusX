@@ -3,9 +3,28 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// The pinned engine has two directory consumers outside the desktop bundle.
-// Keep the source archives intact and verify both sides of each local edit.
+// Installed engine contracts and native directory readers are also used outside
+// the desktop bundle. Verify both sides of each edit and keep upstream archives intact.
+// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
 const edits = [
+  {
+    file: '@janus-agent/agent-core/dist/shared/ipc/checkpoint.d.ts',
+    upstream: '1862f15a79fb403414af4fc8c4dd2e53eb6c22817416e2683c6dec0f45f5a975',
+    patched: 'd298d146e1fd81e6230d7372c2e31c0944f8902124638c47ad8229dc7eff7d8c',
+    transform: source => source.replace("'dsh';", "'dsh' | 'agy';"),
+  },
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/contracts/conversation-display.d.ts',
+    upstream: 'd61497ade4f37b49613ba832f3b1877562695835c6edc4021d339e1a9193eb92',
+    patched: 'b1f4d67c70c16a700dfd0a86fefc3c57d10bae86a901f55ee4a582c9be557d44',
+    transform: source => source.replace("'dsh';", "'dsh' | 'agy';"),
+  },
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/contracts/conversation-display.js',
+    upstream: 'e7c53ac2a88679ba04aa0904e847643bdeef631df8528e387c2b04b4cd469d8e',
+    patched: '858f54bd58f7fb428d80ebf0c5225631d378bab013a916690ef4babfb33f0e5a',
+    transform: source => source.replace("'dsh'].includes(engine)", "'dsh', 'agy'].includes(engine)"),
+  },
   {
     file: '@janus-agent/node-hosts/dist/workflowx-detection.js',
     upstream: '47577b35db68d06b4431eb28db6db936450d3c2aa3a26149f4035b76a16bf07b',

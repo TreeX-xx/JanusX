@@ -69,6 +69,9 @@ export function resolveProviderPaths(engine: string, context: ProviderPathContex
     result.configHome = configured(override || path.join(context.home, engine === 'claude' ? '.claude' : '.codex'))
     result.source = override ? 'environment' : 'default'
     if (result.configHome) result.store = path.join(result.configHome, engine === 'claude' ? 'projects' : 'sessions')
+  } else if (engine === 'agy') {
+    result.configHome = path.join(context.home, '.gemini', 'antigravity-cli')
+    result.store = result.configHome
   } else if (engine === 'dsh') {
     const override = env.DSH_HOME?.trim()
     result.configHome = configured(override || path.join(context.home, '.dsh'))

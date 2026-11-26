@@ -12,7 +12,7 @@ describe('external-cli tool registry', () => {
     for (const id of EXTERNAL_CLI_TOOL_ORDER) {
       const tool = getExternalCliTool(id)
       expect(tool?.displayName).toBe(EXTERNAL_CLI_TOOL_META[id]?.displayName)
-      // Only active external tools have install strategies.
+      if (id === 'agy') { expect(tool?.latestStrategy).toBe('agy-manifest'); continue }
       expect(tool?.npmPackage).toMatch(/^(@[^/]+\/[^/]+|[^/]+)$/)
     }
   })

@@ -269,7 +269,7 @@ export interface KnowledgeProcessingStats {  generatedAt: string
   lastMaintenanceAt: string | null
 }
 
-export type ExternalMcpClientId = 'claude-code' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type ExternalMcpClientId = 'claude-code' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export interface ExternalMcpClientStatus {
   id: ExternalMcpClientId

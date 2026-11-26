@@ -4,6 +4,8 @@ import type { AgentEngine, AgentEvent, AgentSpawnOptions, StreamSession } from '
 import { normalizeAgentApprovalMode } from '../../shared/ipc/agent-runtime'
 import { resolveCLIPath } from './cli-resolver'
 import { assertLocalLaunch, localRuntimeContext } from '../platform/runtime-context'
+import { StringDecoder } from 'node:string_decoder'
+import { AgyParser } from './parsers/agy-parser'
 import { createParser } from './parsers'
 import { stopProcessTree } from '../shutdown/process-tree'
 import { assertApplicationRunning } from '../shutdown/quit-state'
@@ -109,10 +111,11 @@ export class AgentStreamManager {
     this.sessions.set(id, session)
 
     // Line buffering for stdout
+    const decoder = new StringDecoder('utf8')
     let buffer = ''
     proc.stdout!.on('data', (chunk: Buffer) => {
       if (abortController.signal.aborted) return
-      buffer += chunk.toString()
+      buffer += decoder.write(chunk)
       const lines = buffer.split('\n')
       buffer = lines.pop()!
       for (const line of lines) {
@@ -139,7 +142,8 @@ export class AgentStreamManager {
     proc.on('close', (exitCode) => {
       clearTimeout(timeout)
       // Flush remaining buffer
-      if (buffer.trim()) {
+      buffer += decoder.end()
+      if (!abortController.signal.aborted && buffer.trim()) {
         try {
           const json = JSON.parse(buffer)
           for (const event of parser.parseLine(json)) {
@@ -152,8 +156,19 @@ export class AgentStreamManager {
         ? (exitCode === null ? 'cancelled' as const : 'error' as const)
         : (exitCode === 0 ? 'done' as const : 'error' as const)
 
-      session.status = status
-      this.emit(id, { type: 'done', exitCode: exitCode ?? undefined })
+      if (parser instanceof AgyParser) {
+        const denied = stderrBuffer.split(/\r?\n/).filter(line => /permission.*(?:denied|refused)|(?:denied|refused).*permission/i.test(line)).at(-1)
+        const cancelled = abortController.signal.reason === 'user-cancel' || parser.result === 'cancelled'
+        const success = !abortController.signal.aborted && exitCode === 0 && parser.result === 'success' && !denied && !parser.detail
+        const outcome = cancelled ? 'cancelled' : success ? 'done' : 'failed'
+        const detail = cancelled ? 'Cancelled' : success ? undefined : abortController.signal.reason === 'timeout' ? 'Antigravity timed out'
+          : parser.detail ?? denied ?? (stderrBuffer.trim().slice(-1500) || 'Antigravity exited without a successful result')
+        session.status = outcome === 'failed' ? 'error' : outcome
+        this.emit(id, { type: 'done', exitCode: exitCode ?? undefined, outcome, detail })
+      } else {
+        session.status = status
+        this.emit(id, { type: 'done', exitCode: exitCode ?? undefined })
+      }
 
       this.running--
       this.sessions.delete(id)
@@ -180,6 +195,8 @@ export class AgentStreamManager {
         args.push('--', prompt)
         return args
       }
+      case 'agy':
+        return ['--output-format', 'stream-json', ...(model ? ['--model', model] : []), ...(autoRun ? ['--dangerously-skip-permissions'] : []), '-p', prompt]
       case 'dsh':
         // Headless profile owns the model and approval policy; the subprocess
         // inherits cwd unattended. `--json` selects the NDJSON run-event

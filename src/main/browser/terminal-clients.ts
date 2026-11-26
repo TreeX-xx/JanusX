@@ -14,7 +14,7 @@ import { BROWSER_CLIENTS, type BrowserClient, type BrowserClientChange, type Bro
 import type { LocalIntegrationClient } from '../../shared/local-integrations'
 
 const registrationQueue = new SerialQueue()
-const labels = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', janus: 'Janus CLI', pi: 'Pi', dsh: 'DSH' }
+const labels = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', janus: 'Janus CLI', pi: 'Pi', dsh: 'DSH', agy: 'Antigravity' }
 const hash = (raw: string) => createHash('sha256').update(raw).digest('hex')
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 function dshEntry(raw: string, key: string) {

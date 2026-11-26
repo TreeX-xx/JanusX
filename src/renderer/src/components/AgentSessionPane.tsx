@@ -36,6 +36,7 @@ import { ConversationPrompt } from './ConversationPrompt'
 import { ConversationHistoryBrowser, type ConversationHistoryBookmark } from './ConversationHistoryBrowser'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import styles from './AgentSessionPane.module.css'
+import { AgyUsageNotice } from './AgyUsageNotice'
 import { boundedConversationPrompt, activeConversationReferences, CONVERSATION_NATIVE_IMAGE_BUDGET, supportsNativeConversationImage, type ConversationReference } from '../../../shared/conversation-context'
 import type { ConversationInputHandle } from './ConversationInput'
 import { useConversationContext, setConversationReferences } from '../stores/conversation-context'
@@ -111,7 +112,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const working = Boolean(pendingSend || delivering || snapshot?.turnId || snapshot?.submitting || snapshot?.backgroundTasks)
   const empty = !outgoing.length && !editing && !working && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
   const showWelcome = empty && !startupActive && !updatePrompt && !error && !snapshot?.error
-  const canReadHistory = snapshot?.engine === 'codex' && Boolean(window.electron.terminal.conversationHistory)
+  const canReadHistory = (snapshot?.engine === 'codex' || snapshot?.engine === 'agy') && Boolean(window.electron.terminal.conversationHistory)
   const openHistory = (item?: ConversationItem) => {
     if (!canReadHistory || !snapshot?.threadId) return
     follow.current = false
@@ -121,7 +122,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     setHistoryView(null); follow.current = true; setShowLatest(false)
     requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight })
   }, [])
-  const fullContent = (item: ConversationItem) => item.truncated && canReadHistory
+  const fullContent = (item: ConversationItem) => item.truncated && canReadHistory && (snapshot?.engine !== 'agy' || (item.type === 'agentMessage' || item.type === 'userMessage') && item.status === 'completed')
     ? <button type="button" className={styles.historyReadMore} onClick={() => openHistory(item)}>{t('conversation.readFullContent')}</button> : null
   useEffect(() => { setHistoryView(null) }, [terminalId, terminal?.pid, snapshot?.threadId])
 
@@ -270,7 +271,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     const refs = activeConversationReferences(text, useConversationContext.getState().entries[terminalId] ?? [])
     const prompt = boundedConversationPrompt(text, refs)
     if (prompt.length > 32000) { setError(t('conversation.context.tooLong')); return }
-    const images = snapshot.engine === 'codex' ? refs.filter(ref => ref.kind === 'image' && supportsNativeConversationImage(ref.path)
+    const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.filter(ref => ref.kind === 'image' && supportsNativeConversationImage(ref.path)
       && (ref.size === undefined || ref.size <= CONVERSATION_NATIVE_IMAGE_BUDGET)).map(ref => ref.path) : undefined
     if (!enqueueConversationMessage(snapshot, prompt, delivery, images, refs, text)) return
     setError('')
@@ -331,6 +332,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
   <section className={styles.root} data-agent-session={terminalId} data-view-transition={modeTransition ?? undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
     <header className={styles.header}>
+      {conversation && snapshot?.agyMode && <select aria-label={t('conversation.agyMode')} title={t('conversation.agyMode')} value={snapshot.agyMode.value}
+        disabled={busy || transitioning || !!snapshot.turnId || snapshot.settingsUpdating || snapshot.connection !== 'ready'}
+        onChange={e => void action({ type: 'agyMode', value: e.target.value, controlEpoch: snapshot.controlEpoch })}>
+        {snapshot.agyMode.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+      </select>}
       <div ref={setSideChatHeader} />
       <div className={styles.toggle} data-mode={requestedMode ?? (conversation ? 'conversation' : 'terminal')} data-switching={transitioning || undefined} role="group" aria-label={t('conversation.display')}>
         <span className={styles.toggleIndicator} aria-hidden="true" />
@@ -363,6 +369,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {showWelcome && <ConversationWelcome brand={identityPreset}
               workspacePath={terminal?.cwd || welcomeWorkspace?.path} workspaceName={welcomeWorkspace?.name}
               loading={starting} active={visible && conversation} />}
+            {snapshot?.engine === 'agy' && snapshot.items.length > 0 && !snapshot.truncated && <button type="button" className={styles.historyReadMore} onClick={() => openHistory()}>{t('conversation.history')}</button>}
             {snapshot?.truncated && <p className={styles.notice}>{t(canReadHistory ? 'conversation.historyPreview' : 'conversation.truncated')}{canReadHistory && <button type="button" onClick={() => openHistory()}>{t('conversation.loadEarlier')}</button>}</p>}
             {snapshot && <VirtualHistory key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
@@ -449,6 +456,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.questions?.map(request => <ConversationQuestions key={`${snapshot.threadId}:${typeof request.id}:${request.id}:${request.version}`} request={request} disabled={busy || transitioning || snapshot.connection !== 'ready' || !visible || !conversation}
               answer={answer => void action({ type: 'answer', requestId: request.id, version: request.version, answer, controlEpoch: snapshot.controlEpoch })} />)}
             {startup?.status === 'cancelled' && <p className={styles.notice}>{t('conversation.startupPaused')} <button type="button" disabled={busy} onClick={() => void action({ type: 'startup', startupId: startup.id, action: 'resume', controlEpoch: snapshot!.controlEpoch })}>{t('conversation.startupResume')}</button></p>}
+            {snapshot?.agyStopping && <p className={styles.notice} role="status">{t('conversation.agyStopping')}</p>}
+            {snapshot?.agyUsage && <AgyUsageNotice usage={snapshot.agyUsage} />}
             {snapshot?.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
             {!editing && (error || snapshot?.error) && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={error || snapshot?.error || ''} />}
           </div>
@@ -469,7 +478,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         {updatePrompt ? null : (!snapshot || snapshot.capabilities.submit) ? <AgentComposer terminalId={terminalId} historyScope={historyScope} workspacePath={terminal?.cwd} references={references} snapshot={snapshot} visible={visible && conversation} setDraft={setDraft} inputRef={inputRef} canSend={Boolean(canEnqueue && !editing)} hasOutgoing={!!outgoing.length} busy={busy || !!editing} switching={transitioning} send={send} action={action} changeMode={changeMode} />
           : <div className={styles.readOnly}><span>{t('conversation.readOnly')}</span><button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></div>}
       </div>
-      {snapshot && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
+      {snapshot && snapshot.engine !== 'agy' && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
         owner={{ terminalId, workspaceId: terminal.workspaceId, pid: terminal.pid, threadId: snapshot.threadId }}
         snapshot={snapshot} workspacePath={terminal.cwd} visible={visible && conversation && !transitioning} focused={focused}
         header={sideChatHeader} main={conversationHost} input={inputRef} canReturn={!!snapshot.capabilities.submit && !editing}

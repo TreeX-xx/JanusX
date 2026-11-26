@@ -1,5 +1,5 @@
 /** Native session usage, normalized to exclusive fresh input/cache/output counts. */
-export type UsageEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type UsageEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 export interface UsageTokens {
   inputTokens: number
   outputTokens: number

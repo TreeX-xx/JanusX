@@ -129,6 +129,8 @@ export function terminalBootLabel(preset: TerminalPreset): string {
       return 'Starting Janus…'
     case 'pi':
       return 'Starting Pi…'
+    case 'agy':
+      return 'Starting Antigravity…'
     case 'dsh':
       return 'Starting DeepSeek…'
     case 'shell':

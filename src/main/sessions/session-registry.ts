@@ -496,6 +496,23 @@ export class AgentSessionRegistry {
     // session:event only when a card-visible field actually changes, otherwise
     // each tool call would refetch and reorder the panel.
     let changed = false
+    if (record.engine === 'agy' && record.providerSessionId && providerSessionId && record.providerSessionId !== providerSessionId) {
+      // /new, /fork and /resume deliberately replace the native conversation inside one PTY.
+      // Preserve the old record, its turns and its checkpoints when the owner changes.
+      this.terminalToSession.delete(terminalId)
+      const existing = [...this.sessions.values()].find(other => other.engine === 'agy' && other.providerSessionId === providerSessionId
+        && !other.external && !other.archived && other.transcriptPath === transcriptPath)
+      if (existing) {
+        this.terminalToSession.set(terminalId, existing.id)
+        if (!existing.terminalIds.includes(terminalId)) existing.terminalIds.push(terminalId)
+        this.persist(); this.notify(existing.id)
+      } else {
+        const next = this.createSession({ terminalId, workspaceId: record.workspaceId, cwd: record.cwd, engine: 'agy', preset: 'agy',
+          shell: record.shell, branch: record.branch, providerStorePath: record.providerStorePath, providerSessionId, transcriptPath })
+        if (this.absorbExternalRow(next)) { this.persist(); this.notify(next.id) }
+      }
+      return
+    }
     if (providerSessionId && record.providerSessionId !== providerSessionId) {
       record.providerSessionId = providerSessionId
       changed = true

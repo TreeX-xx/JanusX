@@ -15,6 +15,8 @@ export function providerLabel(preset: TerminalPreset, t: (key: string) => string
       return t('terminal:provider.janus')
     case 'pi':
       return t('terminal:provider.pi')
+    case 'agy':
+      return t('terminal:provider.agy')
     case 'dsh':
       return t('terminal:provider.dsh')
     case 'shell':

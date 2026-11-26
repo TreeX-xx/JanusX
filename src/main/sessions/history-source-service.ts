@@ -6,6 +6,7 @@ import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 import { managedCliEnv } from '../external-cli/managed-paths'
 import { providerPathContext, resolveProviderPaths } from '../external-cli/provider-paths'
 import { OpenCodeUsageSource } from '../runtime-telemetry/opencode-source'
+import { listAgySessions } from './agy-sessions'
 import { isDshLog, readDshUsage } from '../runtime-telemetry/dsh-usage'
 import { sameRuntimePath } from '../../shared/runtime/path-identity'
 import { normalizeHistorySourceSettings, type HistorySource, type HistorySourceSettings, type HistorySourcesView, type HistorySourceStatus } from '../../shared/history-sources'
@@ -49,6 +50,13 @@ export async function inspectHistorySource(source: HistorySource): Promise<Histo
       return result
     }
     if (!info.isDirectory()) return { ...result, status: 'invalid' }
+    if (source.engine === 'agy') {
+      if (!await stat(join(source.path, 'conversation_summaries.db')).catch(() => null)) return { ...result, status: 'invalid' }
+      result.status = listAgySessions(source.path, 1).length ? 'ready' : 'empty'
+      const active = resolveProviderPaths('agy', providerPathContext()).store
+      if (active && sameRuntimePath(active, source.path)) result.resume = 'active-store'
+      return result
+    }
     const pending = [source.path]
     let visited = 0
     let examined = 0

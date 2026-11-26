@@ -146,6 +146,7 @@
     "opencode": "OpenCode",
     "janus": "Janus",
     "pi": "Pi",
+    "agy": "Antigravity",
     "dsh": "DeepSeek",
     "shell": "Shell"
   },
@@ -436,6 +437,13 @@
     "hold": "Hold to keep scrolling"
   },
   "conversation": {
+    "agyStopping": "Stopping Antigravity…",
+    "agyMode": "Antigravity execution mode",
+    "agyObserved": "Native usage as of {{time}}",
+    "agyCost": "Session cost {{amount}}",
+    "agyEstimatedCost": "Estimated session cost {{amount}}",
+    "agySubagentCost": "Includes {{amount}} for subagents",
+    "agyQuota": "{{bucket}} remaining {{remaining}}",
     "changedFiles": "Files changed this turn ({{count}})",
     "viewChanges": "View changes",
     "changeScope": "Completed file edits recorded in this turn. Counts sum the recorded patches, not the net working-tree diff.",

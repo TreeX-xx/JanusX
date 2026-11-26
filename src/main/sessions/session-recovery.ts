@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { isNativeResumeEngine } from '../../shared/ipc/session'
 import { resolveSessionStorePath } from '../notifications/agent-engine-capabilities'
+import { agyTranscript, hasAgyNativeSession } from './agy-sessions'
 import { probeOpencodeSessionPresence } from './opencode-sessions'
 import { sameRuntimePath } from '../../shared/runtime/path-identity'
 
@@ -75,9 +76,17 @@ export async function prepareSessionRecovery(
   if (!cwd?.isDirectory()) throw new Error(`Session working directory is unavailable: ${source.cwd}`)
 
   const store = resolveSessionStorePath(
-    source.engine as 'claude' | 'codex' | 'opencode', options.env ?? process.env, options.home ?? homedir(), source.cwd,
+    source.engine as 'claude' | 'codex' | 'opencode' | 'agy', options.env ?? process.env, options.home ?? homedir(), source.cwd,
   )
   if (!store) throw new Error('The active provider configuration has no persistent session store')
+  if (source.engine === 'agy') {
+    const path = agyTranscript(store, id)
+    if (source.transcriptPath && !sameRuntimePath(resolve(path), resolve(source.transcriptPath)))
+      throw new Error('Antigravity history is outside the active native store')
+    const native = await stat(join(store, 'conversations', id + '.db')).catch(() => null)
+    if (!native?.isFile() || !native.size || !hasAgyNativeSession(store, id)) throw new Error('Antigravity native conversation is unavailable: ' + id)
+    return { transcriptPath: path, environment: {} }
+  }
   const path = source.transcriptPath?.trim() || (source.engine === 'opencode'
     ? store : await findSessionFile(store, source.engine, id)
       ?? (source.engine === 'codex' ? await findSessionFile(join(dirname(store), 'archived_sessions'), source.engine, id) : undefined))

@@ -1,0 +1,103 @@
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+
+const cli = process.env.JANUSX_TEST_AGY_CLI
+test.skip(!cli, 'Requires an explicitly selected native Antigravity binary')
+test('opens Antigravity from the desktop and displays a streamed turn and its exact session', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'JanusX agy 桌面-'))
+  const cwd = join(root, 'project'), config = join(root, '.gemini', 'antigravity-cli')
+  await mkdir(cwd); await mkdir(config, { recursive: true })
+  await writeFile(join(config, 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
+  let release!: () => void, ask = false, submitted = ''
+  const generation = new Promise<void>(resolve => { release = resolve })
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const request = JSON.parse(body)
+    await generation
+    for (const message of request.contents ?? []) for (const part of message.parts ?? []) {
+      if (part.functionResponse?.name === 'ask_question') submitted = part.functionResponse.response?.output ?? ''
+    }
+    const question = ask && Boolean(request.tools?.length)
+    if (question) ask = false
+    const part = question ? { functionCall: { name: 'ask_question', args: { questions: [{ question: 'Select an environment', options: ['Production', 'Fixture'] }] } } } :
+      { text: 'Antigravity desktop fixture reply.' }
+    const payload = { candidates: [{ index: 0, content: { role: 'model', parts: [part] }, finishReason: 'STOP' }],
+      usageMetadata: { promptTokenCount: 100, cachedContentTokenCount: 40, candidatesTokenCount: 5, thoughtsTokenCount: 7, totalTokenCount: 112 } }
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify(payload) + '\n\n')
+  })
+  server.listen(0, '127.0.0.1'); await once(server, 'listening')
+  const addr = server.address()
+  if (!addr || typeof addr === 'string') throw new Error('Fixture unavailable')
+  let application: ElectronApplication | undefined
+  try {
+    const env = createDesktopTestEnv(root)
+    const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
+    env[pathKey] = dirname(cli!) + delimiter + env[pathKey]
+    Object.assign(env, { GEMINI_API_KEY: 'local-fixture-only', GOOGLE_GEMINI_BASE_URL: 'http://127.0.0.1:' + addr.port })
+    application = await electron.launch({ args: [resolve(process.env.JANUSX_TEST_APP_ENTRY || 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')], env })
+    const page = await application.firstWindow()
+    await page.waitForLoadState('domcontentloaded'); await seedIntroducedLearning(page)
+    await page.evaluate(async cwd => {
+      const api = (window as any).electron
+      await api.system.setLanguage('en')
+      const workspace = await api.workspace.create({ name: 'Antigravity fixture', path: cwd })
+      await api.workspace.load(workspace.id)
+    }, cwd)
+    await page.reload()
+    await page.locator('.ws').filter({ hasText: 'Antigravity fixture' }).first().click()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Default view for new sessions', exact: true }).click()
+    await page.getByRole('option', { name: 'Conversation', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: 'Antigravity', exact: true }).click()
+    const host = page.locator('[data-agent-session]')
+    await expect(host).toBeVisible()
+    const id = await host.getAttribute('data-agent-session')
+    const state = () => page.evaluate(id => (window as any).electron.terminal.conversation(id), id)
+    await expect.poll(async () => (await state())?.connection, { timeout: 20000 }).toBe('ready')
+    const input = host.getByRole('combobox', { name: /message/i })
+    await input.fill('桌面 fixture'); await input.press('Enter')
+    await expect(page.getByRole('img', { name: 'Terminal status: Running', exact: true }).first()).toBeVisible()
+    release()
+    await expect(host.getByText('Antigravity desktop fixture reply.', { exact: true }).first()).toBeVisible({ timeout: 15000 })
+    await expect.poll(async () => (await state()).turnId).toBeNull()
+    const threadId = (await state()).threadId
+    expect(threadId).toMatch(/^[a-f0-9-]{36}$/)
+    await expect(page.getByRole('img', { name: 'Terminal status: Idle', exact: true }).first()).toBeVisible()
+    ask = true
+    await input.fill('请询问环境'); await input.press('Enter')
+    await expect(page.getByRole('img', { name: 'Terminal status: Action needed', exact: true }).first()).toBeVisible()
+    const questionForm = host.getByRole('form', { name: 'Your response is needed' })
+    await questionForm.getByRole('radio', { name: 'Fixture', exact: true }).check()
+    await questionForm.getByRole('button', { name: 'Submit answer' }).click()
+    await expect.poll(() => submitted).toContain('A1: Fixture')
+    await expect(page.getByRole('img', { name: 'Terminal status: Idle', exact: true }).first()).toBeVisible()
+    expect((await state()).threadId).toBe(threadId)
+    await page.evaluate(id => (window as any).electron.terminal.kill(id), id)
+    await expect.poll(state).toBeNull()
+  } finally {
+    release()
+    if (application && process.platform === 'darwin') {
+      const child = application.process()
+      const exited = once(child, 'exit')
+      await application.evaluate(({ app }) => { setImmediate(() => app.quit()) })
+      await exited
+      // Electron's macOS crash reporter can retain the test stderr after app exit.
+      child.stdout?.destroy(); child.stderr?.destroy()
+    } else await application?.close()
+    server.closeAllConnections(); server.close()
+    try {
+      if (application) {
+        const shutdown = await readFile(join(root, 'profile', 'logs', 'shutdown.log'), 'utf8')
+        const diagnostics = await readFile(join(root, 'profile', 'janusx', 'logs', 'terminal.log'), 'utf8')
+        expect(shutdown, diagnostics.split('\n').filter(line => line.includes('cleanup failed')).join('\n')).toMatch(/"event":"exit","code":0/)
+      }
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
+})

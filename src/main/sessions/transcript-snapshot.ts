@@ -98,6 +98,7 @@ export async function readTranscriptSnapshot(
       if (!record) return
       parsedRecords++
       if (engine === 'codex' ? ['session_meta', 'turn_context', 'response_item', 'event_msg'].includes(String(record.type))
+        : engine === 'agy' ? ['USER_INPUT', 'PLANNER_RESPONSE'].includes(String(record.type))
         : engine === 'pi' ? ['session', 'session_info', 'message'].includes(String(record.type))
           : ['user', 'assistant', 'system', 'custom-title', 'ai-title'].includes(String(record.type))) knownRecords++
       // Provider-authored titles are metadata, never conversation turns.

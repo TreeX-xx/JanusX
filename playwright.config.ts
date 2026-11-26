@@ -10,6 +10,7 @@ const desktopTestFiles = [
   'desktop-superagent-live.spec.ts',
   'browser-control-desktop.spec.ts',
   'pdf-preview-desktop.spec.ts',
+  'desktop-agy-conversation.spec.ts',
   'desktop-claude-conversation.spec.ts',
   'desktop-codex-conversation.spec.ts',
   'desktop-automations.spec.ts',

@@ -97,6 +97,7 @@ export function getEstimatedContextWindow(preset: TerminalPreset, model?: string
       return 128_000
     case 'dsh':
       return 128_000
+    case 'agy':
     case 'shell':
       return undefined
   }

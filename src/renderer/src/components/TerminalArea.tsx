@@ -127,7 +127,7 @@ function buildTerminalMenuItems(settings: ShellProfilesSettings): TerminalPreset
   }))
   const cliPresets = listVisibleCliPresets(
     settings,
-    ['claude', 'codex', 'opencode', 'pi', 'dsh'],
+    ['claude', 'codex', 'opencode', 'pi', 'dsh', 'agy'],
   ).map(createPreset)
   return [...shellEntries, ...cliPresets]
 }

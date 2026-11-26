@@ -37,7 +37,7 @@ export const TERMINAL_EVENT_CHANNELS = {
   sideChat: 'terminal:side-chat-update',
 } as const
 
-export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 // Note: six internal states route hooks and sort order; approval and input share one attention visual — see .agents/notes/terminal/terminal-status-display.md
 // Sidebar display status of a terminal entry.
@@ -50,7 +50,7 @@ export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'p
 export type TerminalStatus = 'wait' | 'running' | 'needs-input' | 'needs-approval' | 'degraded' | 'error'
 
 export interface TerminalWarmupRequest {
-  engines?: Array<TerminalAgentEngine | 'janus' | 'pi' | 'dsh'>
+  engines?: Array<TerminalAgentEngine | 'janus' | 'pi' | 'dsh' | 'agy'>
 }
 
 export interface TerminalCreateRequest {
@@ -125,7 +125,7 @@ export interface TerminalCreatedEvent {
   id: string
   workspaceId: string
   cwd: string
-  preset: TerminalAgentEngine | 'shell' | 'janus' | 'pi' | 'dsh'
+  preset: TerminalAgentEngine | 'shell' | 'janus' | 'pi' | 'dsh' | 'agy'
   shell: string
   pid: number
 }

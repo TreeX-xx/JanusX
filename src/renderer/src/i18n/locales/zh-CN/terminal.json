@@ -146,6 +146,7 @@
     "opencode": "OpenCode",
     "janus": "Janus",
     "pi": "Pi",
+    "agy": "Antigravity",
     "dsh": "DeepSeek",
     "shell": "Shell"
   },
@@ -436,6 +437,13 @@
     "hold": "按住连续滚动"
   },
   "conversation": {
+    "agyStopping": "正在停止 Antigravity…",
+    "agyMode": "Antigravity 执行模式",
+    "agyObserved": "原生用量更新于 {{time}}",
+    "agyCost": "会话费用 {{amount}}",
+    "agyEstimatedCost": "会话估算费用 {{amount}}",
+    "agySubagentCost": "其中子代理 {{amount}}",
+    "agyQuota": "{{bucket}} 剩余 {{remaining}}",
     "changedFiles": "已修改 {{count}} 个文件",
     "viewChanges": "查看改动",
     "changeScope": "仅展示本轮已完成的文件编辑记录。增删行数为各次补丁累计，不代表工作区净差异。",

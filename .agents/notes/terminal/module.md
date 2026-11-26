@@ -31,7 +31,7 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e29da5b4-dc65-40a9-883d-9026e3b280b1"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a976752-d637-40c7-9fa3-bce52ac5dc15"}
   ],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-26T17:49:55Z",
   "moduleState": "partial"
 }
 ---
@@ -51,6 +51,8 @@
 Hook 服务于状态和通知，统计从原生会话记录读取。[用量与 Hook 解耦](usage-telemetry-hook-decoupling.md)维护账本、归属和缺少用量时的表现，[用量面板](requirements/usage-panel-direct-content.md)维护展示口径。终端状态与消耗统计的更新时间和来源分别处理。
 
 共享渠道和逐 Agent 模型选择见[终端渠道](terminal-provider-collections.md)。[原生登录](native-login-first.md)与[Shell 配置](shell-profiles.md)分别管理 CLI 登录和普通命令行入口。
+
+Antigravity CLI 已接入本地工作台。终端和对话以原生会话 ID 空闲交接，侧栏接收运行及待处理状态，用量来自原生完成步骤。会话恢复、费用口径与平台验收见 [Antigravity 接入与验收](ideas/agy-cli-integration.md)。
 
 ### 终端自选背景图（待实施）
 

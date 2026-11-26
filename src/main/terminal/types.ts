@@ -1,7 +1,7 @@
 import type { IPty } from 'node-pty'
 import type { ResolvedLaunch } from '../platform/runtime-context'
 
-export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export interface TerminalConfig {
   id: string

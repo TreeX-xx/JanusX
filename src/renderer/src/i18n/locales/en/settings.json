@@ -15,6 +15,7 @@
       "claude": "Select the projects history directory inside .claude",
       "codex": "Select sessions or archived_sessions inside .codex",
       "pi": "Select sessions or a custom history directory",
+      "agy": "Select the .gemini/antigravity-cli directory for sessions and usage",
       "dsh": "Select the sessions directory inside DSH_HOME or .dsh for usage statistics",
       "opencode": "Select the opencode.db database file"
     },
@@ -534,6 +535,7 @@
       "janus": {
         "desc": "In-house Janus CLI. Installed and upgraded via npm globally; restart terminals afterwards."
       },
+      "agy": { "desc": "Google Antigravity CLI for local terminal and chat sessions." },
       "dsh": {
         "desc": "DeepSeek Harness CLI; runs dsh --profile dsh-tui inside the terminal. Install the TUI launcher first and run it once: npm i -g @deepseek-harness-tui/dsh-tui && dsh-tui."
       }
@@ -592,6 +594,7 @@
     "terminalType": "Terminal type",
     "ledgerCoverage": "Recorded coverage starts at:",
     "ledgerBaseline": "Existing cumulative sessions establish a baseline on first collection.",
+    "noAgyHistory": "No verified Antigravity usage is available. Check its native store in History locations.",
     "noDshHistory": "No DSH usage has been recorded. Check the DSH sessions directory in History locations.",
     "ledgerUnavailable": "Janus session usage is unavailable.",
     "ledgerPaused": "Some session sources are missing or their counters are inconsistent. Usage is incomplete; confirmed history is retained.",

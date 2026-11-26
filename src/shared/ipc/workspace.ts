@@ -53,7 +53,7 @@ export interface LayoutConfig {
   positions: LayoutPosition[]
 }
 
-export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export interface WorkspaceSidebarGroup {
   id: string

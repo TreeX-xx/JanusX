@@ -22,7 +22,7 @@ const collector: ExternalSessionSink = {
 
 async function scopedSession(root: string, key: string, transcriptPath?: string) {
   sessions.clear()
-  await scanExternalSessions(collector, { cwdRoots: [root] })
+  await scanExternalSessions(collector, { cwdRoots: [root], remote: true })
   const matches = [...sessions.values()].filter(item => `${item.engine}:${item.providerSessionId}` === key && (!transcriptPath || item.transcriptPath === transcriptPath))
   if (matches.length > 1) throw new Error('Remote session identity is ambiguous; select an exact history file')
   const record = matches[0]
@@ -36,7 +36,7 @@ async function scopedSession(root: string, key: string, transcriptPath?: string)
 async function dispatch(data: { method: string; root: string; owner: number; args: any[] }) {
   if (data.method === 'session.scan') {
     sessions.clear()
-    const scan = await scanExternalSessions(collector, { cwdRoots: [data.root] })
+    const scan = await scanExternalSessions(collector, { cwdRoots: [data.root], remote: true })
     const root = await realpath(data.root)
     const records = [...sessions.values()].filter(record => {
       const rel = relative(root, record.cwd)

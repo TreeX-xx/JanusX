@@ -10,7 +10,7 @@ import type { AgentHookSource } from './agent-hook-types'
 export type TranscriptKind = 'claude-jsonl' | 'codex-rollout' | 'janus-history' | null
 
 /** Provider on-disk store of session transcripts (external backfill source). */
-export type SessionStoreKind = 'claude-projects' | 'codex-sessions' | 'opencode-sqlite' | 'pi-sessions' | null
+export type SessionStoreKind = 'claude-projects' | 'codex-sessions' | 'opencode-sqlite' | 'pi-sessions' | 'agy-brain' | null
 
 export type EngineEventPhase = 'start' | 'complete' | 'fail' | 'approval' | 'attention'
 
@@ -94,6 +94,7 @@ export const AGENT_ENGINE_CAPABILITIES: Record<AgentHookSource, AgentEngineCapab
     sentinel: false,
     sessionStore: 'opencode-sqlite',
   },
+  agy: { ...NATIVE_TURNS, ...NATIVE_ATTENTION, transcript: null, sentinel: false, sessionStore: 'agy-brain' },
   dsh: {
     ...NATIVE_TURNS,
     ...NATIVE_ATTENTION,

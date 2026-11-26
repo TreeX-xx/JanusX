@@ -3,6 +3,7 @@ import { exportConversationImage } from '../terminal/conversation-image-export'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
 import { terminalManager } from '../terminal/manager'
+import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
 import { DesktopCodexConversation } from '../terminal/codex-conversation'
 import type { QuotaReadReason } from '../../shared/codex-quota'
@@ -322,7 +323,7 @@ function forgetTerminalState(id: string): void {
   requestWorkspaceMaintenance()
 }
 
-const AGENT_CLI_COMMANDS = ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh'] as const
+const AGENT_CLI_COMMANDS = ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh', 'agy'] as const
 type WarmupEngine = (typeof AGENT_CLI_COMMANDS)[number]
 
 function isWarmupEngine(value: string): value is WarmupEngine {
@@ -837,10 +838,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = providerLaunch.args
       const runtimeStartedAt = performance.now()
-      if (config.conversationEnabled) {
-        if (!runtimeProgram || !hookEnvBase || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
+      if (config.conversationEnabled || engine === 'agy') {
+        if (!runtimeProgram || (!hookEnvBase && engine !== 'agy') || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
         if (!supportsConversation(engine, runtimeContext.identity.platform ?? 'unknown')) throw new Error('Conversation mode is unavailable for this engine on this platform. Open a terminal session instead.')
-        const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation }[engine]
+        const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation, agy: AgyConversation }[engine]
         let readyRecorded = false
         const managed = new adapter(id,
           snapshot => {
@@ -856,8 +857,16 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
             agentSessionRegistry.noteProviderSession(id, threadId, transcriptPath)
             // The owned Codex connection identifies its visible thread exactly;
             // hooks remain outside telemetry. See usage-telemetry-hook-decoupling.md.
-            if (engine === 'codex') terminalContextCoordinator.bindNativeSession(id, threadId)
+            if (engine === 'codex' || engine === 'agy') terminalContextCoordinator.bindNativeSession(id, threadId)
           })
+        if (managed instanceof AgyConversation) {
+          managed.onEvent = (event, sessionId, message, prompt) => {
+            if (conversations.get(id) !== managed) return
+            ingestHookPayload({ source: 'agy', terminalId: id, workspaceId, cwd, event, sessionId, message,
+              timestamp: new Date().toISOString(), raw: { prompt, transcript_path: sessionId && managed.transcriptPath(sessionId) } })
+          }
+          managed.onTelemetry = telemetry => terminalContextCoordinator.observeAgy(id, telemetry)
+        }
         conversation = managed
         if (managed instanceof DesktopCodexConversation) {
           managed.onQuota = event => {
@@ -869,7 +878,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         const managedLaunch = { command: runtimeProgram, args: runtimeArgs, cwd,
           env: { ...process.env, ...launchEnv }, pathDir: office.pathDir, assetsDir: resolve(app.getPath('userData'), 'janusx', 'conversations') }
         const remote = await managed.start(managedLaunch)
-        nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
+        if (!(managed instanceof AgyConversation)) nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
           ? openCodexSideChat({ ...managedLaunch,
             env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))),
           }, managed.snapshot(), signal)
@@ -1143,16 +1152,19 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
 
     terminalContextCoordinator.trackTerminal(id, engine, cwd, telemetry => {
       sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.telemetry, { id, telemetry })
-    }, recoveryEnv?.codexHome, engine === 'codex' && Boolean(conversation))
+    }, recoveryEnv?.codexHome, (engine === 'codex' || engine === 'agy') && Boolean(conversation))
     // Native selection may finish before PTY registration. Reconcile it once
     // tracking exists; subsequent /new and /resume selections use the callback.
     const nativeThreadId = conversation?.snapshot().threadId
-    if (engine === 'codex' && nativeThreadId) terminalContextCoordinator.bindNativeSession(id, nativeThreadId)
+    if (nativeThreadId && (engine === 'codex' || engine === 'agy')) {
+      terminalContextCoordinator.bindNativeSession(id, nativeThreadId)
+      if (conversation instanceof AgyConversation) agentSessionRegistry.noteProviderSession(id, nativeThreadId, conversation.transcriptPath(nativeThreadId))
+    }
     // Hook-free attribution: bind this terminal to its native session as soon
     // as its first pty output lands, without waiting for the poll cadence.
     void terminalContextCoordinator.runAttributionPass().catch(() => undefined)
     sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.created, {
-      ...(config.conversationEnabled ? { conversationEnabled: true, initialView: conversation?.snapshot().mode } : {}),
+      ...(conversation ? { conversationEnabled: true, initialView: conversation.snapshot().mode } : {}),
       id, workspaceId, cwd, preset: engine, shell, pid: instance.pty.pid,
     })
     return { pid: instance.pty.pid }
@@ -1372,12 +1384,16 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationCommand, async (_event, { id, command }: { id: string; command: DesktopConversationCommand }) => {
     const conversation = conversations.get(id)
     if (!conversation) throw new Error('No managed conversation for this terminal')
+    if (command.type === 'agyMode') {
+      if (!(conversation instanceof AgyConversation)) throw new Error('Antigravity session unavailable')
+      return conversation.setModeOption(command)
+    }
     if (command.type === 'codexUpdate') {
       const instance = terminalManager.getInstance(id)
       if (!(conversation instanceof DesktopCodexConversation) || !instance) throw new Error('No live Codex update prompt')
       return conversation.chooseUpdate(command, key => instance.pty.write(key))
     }
-    if (command.type === 'send' && conversation instanceof DesktopCodexConversation && Array.isArray(command.imagePaths)) {
+    if (command.type === 'send' && (conversation instanceof DesktopCodexConversation || conversation instanceof AgyConversation) && Array.isArray(command.imagePaths)) {
       const imagePaths = await selectNativeConversationImages(command.imagePaths)
       return conversation.command({ ...command, imagePaths })
     }

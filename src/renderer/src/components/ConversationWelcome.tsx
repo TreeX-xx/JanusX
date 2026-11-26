@@ -9,6 +9,7 @@ import codex from '@/assets/wordmarks/codex.svg'
 import claude from '@/assets/wordmarks/claude.svg'
 import opencode from '@/assets/wordmarks/opencode.svg'
 import pi from '@/assets/wordmarks/pi.svg'
+import agy from '@/assets/wordmarks/agy.svg'
 import dsh from '@/assets/wordmarks/dsh.svg'
 import shell from '@/assets/wordmarks/shell.svg'
 import janus from '@/assets/wordmarks/janus.svg'
@@ -20,6 +21,7 @@ const wordmarks = {
   claude: { src: claude, width: 408, name: 'Claude' },
   opencode: { src: opencode, width: 556, name: 'OpenCode' },
   pi: { src: pi, width: 118, name: 'Pi' },
+  agy: { src: agy, width: 418, name: 'Antigravity' },
   dsh: { src: dsh, width: 544, name: 'DeepSeek' },
   shell: { src: shell, width: 338, name: 'Shell' },
   janus: { src: janus, width: 350, name: 'Janus' },

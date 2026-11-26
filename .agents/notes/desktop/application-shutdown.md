@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-11-12",
-  "updated": "2026-11-24T06:36:16Z",
+  "updated": "2026-11-26T17:49:55Z",
   "class": "architecture",
   "tags": ["shutdown", "windows", "macos", "superagent"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
@@ -23,6 +23,10 @@
 ---
 
 # 应用退出、进程回收与安装占用
+
+## macOS 本地 CLI 退出（2026-11-26）
+
+在 Electron 中关闭 agy 双视图时，Darwin 偶尔对正在回收的 PID 或进程组返回 `EPERM`。进程宿主短暂等待后核对系统进程表，确认已经退出或只剩僵尸成员才结束回收；仍有活动成员时继续报告权限错误。桌面验收检查退出日志中的成功状态和退出码。[agy 桌面退出验收](../../../tests/e2e/desktop-agy-conversation.spec.ts)
 
 ## Windows 使用中意外退出（2026-11-23）
 

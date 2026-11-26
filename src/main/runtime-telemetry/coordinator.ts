@@ -54,6 +54,7 @@ export class TerminalContextCoordinator {
   private loaded = false
   private readonly requests = new Map<string, RuntimeTelemetryRequest>()
   private readonly codexHomes = new Map<string, string>()
+  private readonly agyObservations = new Map<string, RuntimeTelemetrySnapshot>()
   private readonly nativeTerminals = new Set<string>()
   private readonly listeners = new Map<string, (snapshot: RuntimeTelemetrySnapshot) => void>()
   private readonly pending = new Map<string, Promise<RuntimeTelemetrySnapshot | null>>()
@@ -80,7 +81,7 @@ export class TerminalContextCoordinator {
     if (this.stopping || !preset || preset === 'shell') return
     if (preset === 'codex' && codexHome) this.codexHomes.set(terminalId, codexHome)
     this.requests.set(terminalId, { terminalId, preset, cwd })
-    if (preset === 'codex' && nativeIdentity && !this.nativeTerminals.has(terminalId)) {
+    if ((preset === 'codex' || preset === 'agy') && nativeIdentity && !this.nativeTerminals.has(terminalId)) {
       this.nativeTerminals.add(terminalId)
       this.load()
       // A new owned backend must confirm its own thread, including after restart.
@@ -242,8 +243,8 @@ export class TerminalContextCoordinator {
   // .agents/notes/terminal/usage-telemetry-hook-decoupling.md
   bindNativeSession(terminalId: string, sessionId: string): boolean {
     const request = this.requests.get(terminalId)
-    if (this.stopping || !this.nativeTerminals.has(terminalId) || request?.preset !== 'codex' || !sessionId.trim()) return false
-    const owner = this.sessionOwners.get(this.sessionKey('codex', sessionId.trim()))
+    if (this.stopping || !this.nativeTerminals.has(terminalId) || (request?.preset !== 'codex' && request?.preset !== 'agy') || !sessionId.trim()) return false
+    const owner = this.sessionOwners.get(this.sessionKey(request.preset, sessionId.trim()))
     if (owner && owner !== terminalId) {
       // Exact protocol identity can correct a heuristic match, but never steal
       // a thread from another independently confirmed native connection.
@@ -255,9 +256,17 @@ export class TerminalContextCoordinator {
       this.clearBinding(owner)
       this.refreshTerminal(owner)
     }
-    const bound = this.assignBinding(terminalId, 'codex', sessionId, 'native')
+    const bound = this.assignBinding(terminalId, request.preset, sessionId, 'native')
     if (bound) this.refreshTerminal(terminalId)
     return bound
+  }
+
+  observeAgy(terminalId: string, value: RuntimeTelemetrySnapshot): void {
+    const bound = this.entries.get(terminalId)
+    if (bound?.engine !== 'agy' || bound.source !== 'native' || bound.sessionId !== value.sessionId) return
+    const snapshot = { ...value, sessionBinding: 'exact' as const }
+    this.agyObservations.set(terminalId, snapshot)
+    this.listeners.get(terminalId)?.(snapshot)
   }
 
   private refreshTerminal(terminalId: string): void {
@@ -309,6 +318,7 @@ export class TerminalContextCoordinator {
     this.load()
     this.requests.delete(terminalId)
     this.codexHomes.delete(terminalId)
+    this.agyObservations.delete(terminalId)
     this.nativeTerminals.delete(terminalId)
     this.listeners.delete(terminalId)
     this.activity.delete(terminalId)
@@ -360,6 +370,10 @@ export class TerminalContextCoordinator {
     // A renderer-supplied id is accepted only when it matches the main-process
     // binding. This also makes restored windows safe after renderer reloads.
     const sessionId = bound?.sessionId
+    if (request.preset === 'agy' && request.terminalId) {
+      const observed = this.agyObservations.get(request.terminalId)
+      return observed && observed.sessionId === sessionId ? observed : sessionId ? { sessionId, sessionBinding: 'exact' } : null
+    }
     // Restoring the same native session must not redefine its accounting or context range.
     const codexHome = request.terminalId ? this.codexHomes.get(request.terminalId) : undefined
     const cacheKey = JSON.stringify([preset, sessionId, request.cwd, codexHome])

@@ -90,7 +90,7 @@ export async function readTranscriptDetail(
       truncated: totalTurns > kept.length,
     }
   }
-  if (engine !== 'claude' && engine !== 'codex' && engine !== 'pi') return null
+  if (engine !== 'claude' && engine !== 'codex' && engine !== 'pi' && engine !== 'agy') return null
   if (!transcriptPath) return null
   const snapshot = await readTranscriptSnapshot(transcriptPath, engine)
   if (!snapshot || snapshot.totalTurns === 0) return null

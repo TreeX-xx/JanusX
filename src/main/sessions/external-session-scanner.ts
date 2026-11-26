@@ -12,6 +12,7 @@ import {
 } from '../notifications/agent-engine-capabilities'
 import type { AgentHookSource } from '../notifications/agent-hook-types'
 import type { ImportExternalSessionInput } from './session-registry'
+import { agyTranscript, listAgySessions } from './agy-sessions'
 import { listOpencodeSessions } from './opencode-sessions'
 import { readTranscriptSnapshot } from './transcript-snapshot'
 import type { TranscriptTurn } from '../../shared/ipc/session'
@@ -46,6 +47,7 @@ export interface ExternalScanOptions {
   sources?: import('../../shared/history-sources').HistorySource[]
   env?: NodeJS.ProcessEnv
   home?: string
+  remote?: boolean
   maxFilesPerEngine?: number
   cwdRoots?: string[]
   additionalStores?: Partial<Record<AgentHookSource, string[]>>
@@ -274,6 +276,7 @@ export async function scanExternalSessions(
   registry.beginBatch()
   try {
     for (const engine of SCAN_ENGINES) {
+      if (options.remote && engine === 'agy') continue
       const stores = new Map<string, string>()
       const issue = (path: string, reason: SessionReadIssue['reason']) => {
         if (summary.issues.length < 200 && !summary.issues.some(item => item.engine === engine && item.path === path && item.reason === reason)) summary.issues.push({ engine, path, reason })
@@ -299,6 +302,30 @@ export async function scanExternalSessions(
           const remaining = maxFiles - (summary.scanned - start)
           if (remaining <= 0) break
           await scanOpencodeStore(registry, store, remaining, summary, known)
+        }
+        continue
+      }
+      if (engine === 'agy') {
+        let remaining = maxFiles
+        for (const store of stores.values()) {
+          if (remaining <= 0) break
+          const database = join(store, 'conversation_summaries.db')
+          try {
+            await stat(database)
+            for (const row of listAgySessions(store, remaining)) {
+              remaining--; summary.scanned++
+              const path = agyTranscript(store, row.id)
+              const snapshot = await readTranscriptSnapshot(path, 'agy', 4, reason => issue(path, reason))
+              if (!row.cwd || !snapshot?.totalTurns) { summary.skipped++; continue }
+              registry.importExternalSession({ engine, cwd: row.cwd, providerSessionId: row.id, transcriptPath: path,
+                title: row.title, firstPrompt: snapshot.firstPrompt, lastExcerpt: snapshot.lastExcerpt && truncate(snapshot.lastExcerpt),
+                turnCount: snapshot.totalTurns, preview: snapshot.turns.map(turn => ({ prompt: turn.prompt && truncate(turn.prompt), excerpt: turn.excerpt && truncate(turn.excerpt) })),
+                createdAt: snapshot.createdAt, updatedAt: row.updatedAt ?? snapshot.updatedAt })
+              const key = 'agy::' + row.id
+              if (known.has(key)) summary.updated++
+              else { known.add(key); summary.imported++ }
+            }
+          } catch (error) { if (sessionReadFailure(error) !== 'missing') issue(database, sessionReadFailure(error)) }
         }
         continue
       }

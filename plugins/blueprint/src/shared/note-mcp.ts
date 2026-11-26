@@ -1,4 +1,4 @@
-export const NOTE_MCP_CLIENTS = ['claude-code', 'codex', 'opencode', 'janus', 'pi', 'dsh'] as const
+export const NOTE_MCP_CLIENTS = ['claude-code', 'codex', 'opencode', 'janus', 'pi', 'dsh', 'agy'] as const
 export type NoteMcpClient = typeof NOTE_MCP_CLIENTS[number]
 export interface NoteMcpClientStatus {
   id: NoteMcpClient

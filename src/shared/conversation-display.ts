@@ -11,8 +11,20 @@ export interface CodexUpdatePrompt {
   choice?: CodexUpdateChoice
 }
 export type CodexUpdateCommand = { type: 'codexUpdate'; promptId: string; choice: CodexUpdateChoice; controlEpoch: number }
-export type DesktopConversationCommand = ConversationCommand | CodexUpdateCommand
-export type ConversationSnapshot = EngineSnapshot & { codexUpdatePrompt?: CodexUpdatePrompt }
+export type AgyModeCommand = { type: 'agyMode'; value: string; controlEpoch: number }
+export type DesktopConversationCommand = ConversationCommand | CodexUpdateCommand | AgyModeCommand
+export interface AgyNativeUsage {
+  observedAt: number
+  plan?: string
+  buckets: Array<{ id: string; fraction?: number; amount?: number; reset?: string }>
+  cost?: { totalUsd: number; subagentUsd?: number; estimated: boolean }
+}
+export type ConversationSnapshot = EngineSnapshot & {
+  codexUpdatePrompt?: CodexUpdatePrompt
+  agyMode?: { value: string; options: Array<{ id: string; name: string }> }
+  agyStopping?: boolean
+  agyUsage?: AgyNativeUsage
+}
 
 /** Desktop adapters have narrower platform support than the engine contracts. */
 export function supportsConversation(engine: string, platform?: string): engine is ConversationEngine {

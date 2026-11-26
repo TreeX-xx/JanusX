@@ -15,6 +15,7 @@
       "claude": "选择 .claude 下的 projects 历史目录",
       "codex": "选择 .codex 下的 sessions 或 archived_sessions 目录",
       "pi": "选择 sessions 目录或自定义历史目录",
+      "agy": "选择 .gemini/antigravity-cli 目录，读取会话历史和用量",
       "dsh": "选择 DSH_HOME 或 .dsh 下的 sessions 目录以统计用量",
       "opencode": "选择 opencode.db 数据库文件"
     },
@@ -534,6 +535,7 @@
       "janus": {
         "desc": "自有 Janus CLI。通过 npm 全局安装与升级，安装后重启终端生效。"
       },
+      "agy": { "desc": "Google Antigravity CLI，支持本地终端和对话。" },
       "dsh": {
         "desc": "DeepSeek Harness CLI，终端内运行 dsh --profile dsh-tui 启动 TUI。先装 TUI 启动器并运行一次：npm i -g @deepseek-harness-tui/dsh-tui && dsh-tui。"
       }
@@ -592,6 +594,7 @@
     "terminalType": "终端类型",
     "ledgerCoverage": "已记录的覆盖起点：",
     "ledgerBaseline": "已有累计会话首次接入时建立基线，之后按增量统计。",
+    "noAgyHistory": "尚无可核实的 Antigravity 用量，可在「历史数据位置」查看原生会话目录。",
     "noDshHistory": "尚无 DSH 用量记录。可在「历史数据位置」检查 DSH 会话目录。",
     "ledgerUnavailable": "Janus 暂无可读取的会话用量。",
     "ledgerPaused": "部分会话的来源缺失或计数异常，用量尚不完整。已确认的历史记录保留。",

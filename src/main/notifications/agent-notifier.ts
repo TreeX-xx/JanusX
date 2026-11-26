@@ -167,6 +167,7 @@ export function notifyAgentEvent(
   settings: AgentNotificationSettings = DEFAULT_AGENT_NOTIFICATION_SETTINGS,
   options: AgentNotificationOptions = {},
 ): boolean {
+  if (event.type === 'done' && event.outcome === 'cancelled') return false
   if (event.type !== 'done' && event.type !== 'error') return false
   if (mainWindow.isDestroyed()) return false
 
@@ -175,7 +176,7 @@ export function notifyAgentEvent(
 
   const isFailure =
     event.type === 'error' ||
-    (event.type === 'done' && typeof event.exitCode === 'number' && event.exitCode !== 0)
+    (event.type === 'done' && (event.outcome === 'failed' || typeof event.exitCode === 'number' && event.exitCode !== 0))
 
   if (!isFailure && !resolvedSettings.notifyOnSuccess) return false
   if (isFailure && !resolvedSettings.notifyOnFailure) return false

@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { runtimeCapability } from '../../shared/runtime/capabilities'
-import { localRuntimeContext } from '../platform/runtime-context'
+import { localRuntimeContext, localSystem } from '../platform/runtime-context'
 import { createSystemCliInstaller } from './system-install'
 import { dshProfileHint } from './managed-install'
 import { clearCache } from '../janus-runner/cli-resolver'
@@ -25,6 +25,7 @@ import { getExternalCliTool, OPENCODE_PACKAGES } from './tool-registry'
 import type { ExternalCliToolDescriptor } from './tool-registry'
 import { CliDetector } from './cli-detector'
 import { CliInstaller } from './installer'
+import { agyRelease, installAgy } from './agy-install'
 import { fetchLatestVersion } from './latest'
 import { compareCliVersions, isExternalCliInstallOptions, openCodeChannel } from '../../shared/ipc/external-cli'
 import { fetchOpenCodeVersions } from './opencode-releases'
@@ -118,6 +119,7 @@ export class DefaultExternalCliService implements ExternalCliService {
       const versions = await this.openCodeVersions()
       return { toolId, versions }
     }
+    if (toolId === 'agy') return { toolId, latestVersion: (await agyRelease(localSystem().platform, localSystem().architecture).catch(() => undefined))?.version }
     if (!tool.npmPackage) return { toolId }
     return { toolId, latestVersion: await fetchLatestVersion(tool.npmPackage) }
   }
@@ -156,7 +158,8 @@ export class DefaultExternalCliService implements ExternalCliService {
         // npm packages share the same opencode shim; inspect/remove the v1 package on v2 installs.
         if (channel === 'v2' && current.installed && currentChannel !== 'v2') replace = { ...tool, npmPackage: OPENCODE_PACKAGES.v1 }
       }
-      const outcome = version ? await this.installer.install(tool, version, replace) : await this.installer.install(tool)
+      const outcome = toolId === 'agy' ? await installAgy((await this.detectorFor(toolId).findCandidate())?.path)
+        : version ? await this.installer.install(tool, version, replace) : await this.installer.install(tool)
       if (!outcome.success) return { toolId, success: false, command: outcome.command, error: outcome.error }
       // 安装后重探：展示=实际运行，绝不凭 exit 0 断言成功。
       clearCache()

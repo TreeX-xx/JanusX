@@ -799,7 +799,7 @@ export class AgentHookConfigManager {
 
   private async prepareAssets(engine: HookableEngine): Promise<HookInstallResult> {
     // janus emits hook events from its own CLI (env-gated, no files to install).
-    if (engine === 'janus') {
+    if (engine === 'janus' || engine === 'agy') {
       return { engine, installed: true, path: this.getHooksRootDir() }
     }
 
@@ -851,7 +851,7 @@ export class AgentHookConfigManager {
   }
 
   async uninstall(engine: HookableEngine): Promise<HookInstallResult> {
-    if (engine === 'janus') {
+    if (engine === 'janus' || engine === 'agy') {
       return { engine, installed: false, path: this.getHooksRootDir() }
     }
 
@@ -882,7 +882,7 @@ export class AgentHookConfigManager {
   }
 
   async isInstalled(engine: HookableEngine): Promise<boolean> {
-    if (engine === 'janus') return true
+    if (engine === 'janus' || engine === 'agy') return true
 
     // dsh has no installable hook surface yet: always report installed so
     // terminal creation never falls through to the opencode plugin path.

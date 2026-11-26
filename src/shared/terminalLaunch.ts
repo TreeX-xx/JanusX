@@ -1,4 +1,4 @@
-export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export interface TerminalPresetMeta {
   name: string
@@ -49,6 +49,7 @@ const TERMINAL_PRESET_META: Record<TerminalPreset, TerminalPresetMeta> = {
     label: 'Pi',
     command: 'pi'
   },
+  agy: { name: 'agy', label: 'Antigravity', command: 'agy' },
   dsh: {
     name: 'dsh',
     label: 'DeepSeek',
@@ -69,7 +70,8 @@ export function isTerminalPreset(value: unknown): value is TerminalPreset {
     value === 'opencode' ||
     value === 'janus' ||
     value === 'pi' ||
-    value === 'dsh'
+    value === 'dsh' ||
+    value === 'agy'
   )
 }
 

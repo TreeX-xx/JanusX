@@ -62,6 +62,7 @@ export const SEMANTIC_TOKENS = [
   'usage-pi',
   'usage-janus',
   'usage-dsh',
+  'usage-agy',
   'usage-input',
   'usage-output',
   'roundtable-paper',

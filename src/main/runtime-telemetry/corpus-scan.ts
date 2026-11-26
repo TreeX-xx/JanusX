@@ -15,6 +15,8 @@ import {
   type JsonlSourceRead,
 } from './history'
 import { collectCodexEvents } from './history-usage'
+import { agyTranscript, listAgySessions } from '../sessions/agy-sessions'
+import { readAgyUsage } from './agy-usage'
 import { isDshLog, latestDshLogs, readDshUsage } from './dsh-usage'
 import { sourceVersion } from './source-version'
 import { isCodexAccountingRecord, readProjectedJsonl } from './projected-jsonl'
@@ -116,6 +118,32 @@ export async function scanNativeSessionCorpus(options: {
       summary.unavailable += 1
       console.error('OpenCode usage:', error instanceof Error ? error.message : String(error))
     } finally { source?.close() }
+  }
+
+  for (const source of sources.filter(source => source.engine === 'agy')) {
+    if (!await stat(source.path).catch(() => null)) continue
+    try {
+      for (const session of listAgySessions(source.path)) {
+        signal?.throwIfAborted()
+        summary.scanned++
+        try {
+          const version = sourceVersion(await stat(agyTranscript(source.path, session.id)))
+          const checkpoint = ledger.sourceCheckpoint('agy', source.namespace, session.id)
+          if (!session.parent && checkpoint?.sourceIdentity === version) { summary.skipped++; continue }
+          const observation = await readAgyUsage(source.path, source.namespace, session, now, signal)
+          if (observation.sourceSize !== undefined && observation.sourceSize < (checkpoint?.sourceSize ?? 0)) observation.issue = 'Antigravity transcript was truncated.'
+          record(observation)
+        } catch (error) {
+          signal?.throwIfAborted()
+          record({ engine: 'agy', namespace: source.namespace, sessionId: session.id, collectedAt: now, mode: 'events', issue: 'Antigravity transcript unavailable.' })
+          summary.unavailable++
+        }
+      }
+    } catch (error) {
+      signal?.throwIfAborted()
+      summary.unavailable++
+      if ((summary.errors?.length ?? 0) < 20) (summary.errors ??= []).push(String(error))
+    }
   }
 
   for (const source of sources.filter(source => source.engine === 'dsh')) {

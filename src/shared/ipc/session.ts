@@ -144,6 +144,7 @@ export function buildProviderResumeArgs(
 ): string[] | null {
   providerSessionId = providerSessionId?.trim()
   if (!providerSessionId) return null
+  if (engine === 'agy') return ['--conversation', providerSessionId]
   if (engine === 'claude') return ['--resume', providerSessionId]
   if (engine === 'codex') return ['resume', providerSessionId]
   if (engine === 'opencode') return ['--session', providerSessionId]
@@ -180,7 +181,7 @@ export function buildContinueResumeArgs(
 
 /** Engines whose internal and external rows share native recovery behavior. */
 export function isNativeResumeEngine(engine: string): boolean {
-  return engine === 'claude' || engine === 'codex' || engine === 'opencode'
+  return engine === 'claude' || engine === 'codex' || engine === 'opencode' || engine === 'agy'
 }
 
 /** Archive removes JanusX checkpoints, not the provider's conversation history. */

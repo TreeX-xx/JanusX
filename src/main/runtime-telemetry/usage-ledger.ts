@@ -236,7 +236,7 @@ export class UsageLedger {
         }
         // Complete-byte cursor lets the corpus scanner skip unchanged files.
         if (observation.sourceSize !== undefined) state.sourceSize = observation.sourceSize
-        if (observation.engine === 'dsh') state.sourceIdentity = observation.sourceIdentity
+        if (observation.engine === 'dsh' || observation.engine === 'agy') state.sourceIdentity = observation.sourceIdentity
       } else if (!observation.issue && observation.mode === 'cumulative') {
         const next = observation.counters
         const changedSource = state.sourceIdentity !== undefined && observation.sourceIdentity !== state.sourceIdentity

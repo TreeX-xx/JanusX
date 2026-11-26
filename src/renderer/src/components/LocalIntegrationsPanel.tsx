@@ -11,7 +11,7 @@ import { EXTERNAL_CLI_TOOL_ICONS } from '@/lib/cli-tool-icons'
 import type { LocalIntegrationRemoval, LocalIntegrationRemovalResult } from '../../../shared/local-integrations'
 import styles from './LocalIntegrationsPanel.module.css'
 
-const clientNames: Record<LocalIntegrationClient, string> = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', janus: 'Janus' }
+const clientNames: Record<LocalIntegrationClient, string> = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', janus: 'Janus', agy: 'Antigravity' }
 const EMPTY: LocalIntegrationCatalog = { entries: [], sources: [], scannedAt: '', limited: false }
 const api = () => { if (!window.electron?.localIntegrations) throw new Error('local-only'); return window.electron.localIntegrations }
 
