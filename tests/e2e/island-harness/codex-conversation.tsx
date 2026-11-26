@@ -419,8 +419,9 @@ Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt'>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry'>) => {
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
+    state.retry = snapshot.retry
     state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
   workTruncated: (kind: 'history' | 'output' | 'unknown') => {

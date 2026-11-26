@@ -1,4 +1,34 @@
 import { test, expect } from '@playwright/test'
+import { CodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
+
+test('native reasoning and tool starts restore the running footer before any reply text', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  await expect(page.getByRole('combobox')).toBeVisible()
+  const native = new CodexConversation('codex', () => {})
+  const wire = native as any
+  const emit = (method: string, params: object) => wire.receive({ method, params: { threadId: 'native-thread', turnId: 't', ...params } })
+  const show = () => page.evaluate(snapshot => (window as any).codexFixture.progressSnapshot(snapshot), native.snapshot())
+  const retry = page.locator('[data-conversation-notice=retry]')
+  const running = page.locator('[data-conversation-running]')
+  try {
+    wire.attach({ id: 'native-thread', turns: [] })
+    emit('turn/started', { turn: { id: 't' } })
+    emit('item/completed', { item: { type: 'userMessage', id: 'user', content: [{ type: 'text', text: 'Check the changes' }] } })
+    for (const item of [{ type: 'reasoning', id: 'thought' }, { type: 'commandExecution', id: 'tool', command: 'git status' }]) {
+      emit('error', { willRetry: true, error: { message: 'Reconnecting... 1/5' } })
+      await show()
+      await expect(retry).toBeVisible()
+      await expect(running).toHaveCount(0)
+      emit('item/started', { item })
+      await show()
+      await expect(retry).toHaveCount(0)
+      await expect(running).toBeVisible()
+    }
+    await expect(running).toContainText('git status')
+  } finally {
+    await native.dispose()
+  }
+})
 
 test('retry updates in place, preserves the draft and disappears on recovery without new input', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')

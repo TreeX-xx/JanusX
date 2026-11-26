@@ -88,20 +88,35 @@ describe('Codex retry and turn failure lifecycle', () => {
     expect(controller.state.error).toBe('Answer delivery is unconfirmed')
     expect(controller.state.turnId).toBe('active')
   })
-  it('does not treat tool output, empty text, replay or other turns as recovery', () => {
+  it('keeps retry visible for prior work, user actions, empty text and unrelated events', () => {
     const { controller, emit } = codexFixture()
     emit('turn/started', { turn: { id: 'active' } })
     const item = { type: 'agentMessage', id: 'old', text: 'Previous output' }
     emit('item/completed', { turnId: 'active', item })
     const started = { type: 'agentMessage', id: 'answer', text: 'Before failure' }
     emit('item/started', { turnId: 'active', item: started })
+    const command = { type: 'commandExecution', id: 'tool', command: 'git status' }
+    const reasoning = { type: 'reasoning', id: 'thought', summary: ['Earlier summary'] }
+    const streamed = { type: 'reasoning', id: 'streamed', summary: ['Already streamed'] }
+    emit('item/started', { turnId: 'active', item: command })
+    emit('item/completed', { turnId: 'active', item: reasoning })
+    emit('item/reasoning/summaryTextDelta', { turnId: 'active', itemId: streamed.id, delta: streamed.summary[0] })
     emit('error', { turnId: 'active', willRetry: true, error: { message: 'Reconnecting... 1/5' } })
     const events = [
       ['item/completed', { turnId: 'active', item }],
       ['item/completed', { turnId: 'active', item: started }],
-      ['item/started', { turnId: 'active', item: { type: 'commandExecution', id: 'tool', command: 'git status' } }],
+      ['item/started', { turnId: 'active', item: command }],
+      ['item/started', { turnId: 'active', item: reasoning }],
+      ['item/completed', { turnId: 'active', item: reasoning }],
+      ['item/completed', { turnId: 'active', item: streamed }],
       ['item/commandExecution/outputDelta', { turnId: 'active', itemId: 'tool', delta: 'Tool output' }],
       ['item/completed', { turnId: 'active', item: { type: 'commandExecution', id: 'tool', aggregatedOutput: 'done' } }],
+      ['item/completed', { turnId: 'active', item: { type: 'mcpToolCall', id: 'late' } }],
+      ['item/started', { turnId: 'active', item: { ...command, id: 'shell', source: 'userShell' } }],
+      ['item/started', { turnId: 'active', item: { type: 'functionCallOutput', id: 'result' } }],
+      ['item/started', { turnId: 'active', item: { type: 'subAgentActivity', id: 'background' } }],
+      ['item/started', { threadId: 'child', turnId: 'active', item: { ...command, id: 'child-tool' } }],
+      ['item/started', { turnId: 'previous', item: { ...command, id: 'old-tool' } }],
       ['item/agentMessage/delta', { threadId: 'child', turnId: 'active', itemId: 'answer', delta: 'Other thread' }],
       ['item/agentMessage/delta', { turnId: 'other', itemId: 'other', delta: 'Unrelated' }],
       ['item/agentMessage/delta', { turnId: 'active', itemId: 'empty', delta: '' }],
@@ -112,6 +127,47 @@ describe('Codex retry and turn failure lifecycle', () => {
       expect(controller.state.retry?.message, method).toBe('Reconnecting... 1/5')
     }
     emit('item/reasoning/summaryTextDelta', { turnId: 'active', itemId: 'reasoning', delta: 'Thinking again' })
+    expect(controller.state.retry).toBeUndefined()
+  })
+  it.each([
+    'reasoning', 'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall',
+    'collabAgentToolCall', 'webSearch', 'imageView', 'imageGeneration', 'sleep',
+  ])('clears retry when a new %s starts before the assistant writes any text', type => {
+    const { controller, emit } = startRetryingTurn('active')
+    const params = { turnId: 'active', item: { id: 'work', type } }
+    emit('item/started', params)
+    expect(controller.snapshot()).toMatchObject({ turnId: 'active', retry: undefined, items: [{ type, status: 'inProgress' }] })
+    emit('error', { turnId: 'active', willRetry: true, error: { message: 'Interrupted again' } })
+    emit('item/started', params)
+    expect(controller.state.retry?.message).toBe('Interrupted again')
+    emit('item/started', { ...params, item: { id: 'next', type } })
+    expect(controller.state.retry).toBeUndefined()
+  })
+  it.each(['summary', 'content'])('recognizes fresh reasoning %s delivered only at completion', field => {
+    const { controller, emit } = codexFixture()
+    const params = { turnId: 'active', item: { type: 'reasoning', id: 'thought', summary: [], content: [] } }
+    emit('turn/started', { turn: { id: 'active' } })
+    emit('item/started', params)
+    emit('error', { turnId: 'active', willRetry: true, error: { message: 'Interrupted' } })
+    const completed = { ...params, item: { ...params.item, [field]: ['New reasoning'] } }
+    emit('item/completed', completed)
+    expect(controller.state.retry).toBeUndefined()
+    emit('error', { turnId: 'active', willRetry: true, error: { message: 'Interrupted again' } })
+    emit('item/completed', completed)
+    expect(controller.state.retry?.message).toBe('Interrupted again')
+  })
+  it('remembers restored work after the display window trims it and scopes its identity to the turn', () => {
+    const { controller, wire, emit } = codexFixture()
+    const command = { type: 'commandExecution', id: 'tool', command: 'git status' }
+    wire.attach({ id: 'main', turns: [{ id: 'active', status: 'inProgress', items: [command,
+      ...Array.from({ length: 500 }, (_, index) => ({ type: 'agentMessage', id: String(index), text: 'Earlier' }))] }] })
+    expect(controller.state.items.some(item => item.type === 'commandExecution')).toBe(false)
+    emit('error', { turnId: 'active', willRetry: true, error: { message: 'Interrupted' } })
+    emit('item/started', { turnId: 'active', item: command })
+    expect(controller.state.retry?.message).toBe('Interrupted')
+    emit('turn/started', { turn: { id: 'next' } })
+    emit('error', { turnId: 'next', willRetry: true, error: { message: 'Interrupted again' } })
+    emit('item/started', { turnId: 'next', item: command })
     expect(controller.state.retry).toBeUndefined()
   })
   it.each(['completed', 'interrupted'])('clears retry when the turn is %s and ignores late retry events', status => {

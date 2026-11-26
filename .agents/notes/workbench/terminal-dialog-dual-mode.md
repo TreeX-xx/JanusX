@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-11-23T11:13:05Z",
+  "updated": "2026-11-26T02:40:25Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -79,9 +79,9 @@ SuperAgent 复用 CodexConversation 的原生事件／请求投影，通过独�
 
 2026-11-10 发布集成保留 main 的结构化状态：临时重试写入 `snapshot.retry`，最终失败保存在所属轮次的 `turnError` 条目，宿主断连继续使用 `snapshot.error`。dev 的历史数据库恢复、操作预览与这套状态并存；折叠过程同时排除旧 `error` 和 `turnError`。合并后四组相关单测共 60 项通过。
 
-Codex 的 `error` 通知以 `willRetry` 区分重试提示与最终错误。对话适配器记录重试提示所属轮次；只有同一活动轮次的新模型正文／推理输出，或该轮正常结束才清除提示。工具活动、空增量、重复条目、其他线程及设置通知不能证明恢复；旧轮次的延迟错误不能覆盖当前状态。最终失败与传输错误保留，失败结束即使没有附带错误详情也不能被当成恢复。切换原生线程会清除上个线程的错误。依据为本机 `codex app-server generate-json-schema` 的 `ErrorNotification`。
+Codex 通过 `error.willRetry` 标记临时重试。当前线程、当前轮次一旦开始新的推理或模型工具调用，底部立即恢复运行状态。新的回复文字、推理文字增量，以及首次随推理完成事件送达的非空摘要或正文也能清除提示。轮次结束时收起提示，最终失败保存在所属轮次。
 
-重试恢复的协议回归统一在 `tests/unit/codex-conversation.test.ts`。用例分别检查重试提示、宿主错误和轮次错误，覆盖正文与推理输出、工具活动、事件重放、线程切换和延迟送达的失败通知。
+JanusX 随固定引擎包分发[重试恢复补丁](../../../vendor/janus-agent/codex-retry-recovery.patch)。适配器按活动轮次记录原生条目 ID，恢复会话时读入已有条目，显示历史裁剪后仍能识别重放。已启动工具的输出与完成回执、用户手动运行的命令、后台子线程活动及设置更新都保留当前重试提示。[协议回归](../../../tests/unit/codex-conversation.test.ts)覆盖连续重试、事件重放、线程切换及最终失败。[底部提示回归](../../../tests/e2e/conversation-notices.spec.ts)使用引擎快照验证正文出现前的状态切换。macOS 上用 Codex CLI 0.172.0 和本地 Responses 服务中断首个响应，分别验证重连后的首个推理、命令启动事件均先于回复正文清除提示。
 
 2026-11-09 两侧使用相同的重试恢复用例。本分支 codex-conversation、codex-retry-recovery、codex-managed-recovery、codex-async-questions 共 41 项通过，Worker 面板另 7 项浏览器测试通过，dev 的 codex-conversation 与 codex-retry-recovery 共 37 项通过。恢复规则同步至 SuperAgent 引擎源及固定制品。两侧类型检查、定向 ESLint、Notes 校验、引擎构建、六包固定制品校验与 SuperAgent build:check 通过。重试验证使用本地协议事件。
 
