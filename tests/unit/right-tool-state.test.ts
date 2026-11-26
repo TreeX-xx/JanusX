@@ -31,7 +31,7 @@ function preferences(
 
 describe('right tool registry', () => {
   it('defines the single-instance while-open tools in stable order', () => {
-    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'sessions', 'automations'])
+    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'workers', 'sessions', 'automations'])
     expect(RIGHT_TOOL_REGISTRY.every(({ instancePolicy }) => instancePolicy === 'single')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.every(({ mountPolicy }) => mountPolicy === 'while-open')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.some(({ id }) => (id as string) === 'office')).toBe(false)
@@ -195,6 +195,13 @@ describe('right tool persistence contract', () => {
     })
   })
 
+  it('uses the previous Worker width until the shared dock has its own value', async () => {
+    const first = await loadStores(undefined, 390)
+    expect(first.storeModule.useRightToolStore.getState().panelWidths?.workers).toBe(390)
+    const next = await loadStores(envelope({ ...createDefaultRightToolPreferences(), panelWidths: { workers: 375 } }), 390)
+    expect(next.storeModule.useRightToolStore.getState().panelWidths?.workers).toBe(375)
+  })
+
   it('ignores a legacy all-open envelope and launches rail-only with its width', async () => {
     const { useRightToolStore } = (
       await loadStores(
@@ -348,9 +355,10 @@ function createMemoryStorage(initialValue?: string) {
   }
 }
 
-async function loadStores(initialValue?: string) {
+async function loadStores(initialValue?: string, oldWorkerWidth?: number) {
   vi.resetModules()
   const storage = createMemoryStorage(initialValue)
+  if (oldWorkerWidth !== undefined) storage.setItem('janus:superagent-view', JSON.stringify({ workersWidth: oldWorkerWidth }))
   vi.stubGlobal('localStorage', storage)
 
   const [storeModule, appModule] = await Promise.all([

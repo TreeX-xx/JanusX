@@ -24,6 +24,9 @@ import { getAuxiliaryWorkspaceLayout, EDITOR_MIN_WIDTH } from '@/lib/auxiliary-l
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { FileEditor } from '@/components/FileEditor'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
+import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
+import { useSuperAgentUIStore } from '@/stores/superagent-ui'
+import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
 import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
 import { warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
 import { preloadBuiltinRightTools } from '@/extensions/builtins'
@@ -89,6 +92,8 @@ export default function App() {
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
+  const hasSuperAgent = useHasOpenSuperAgent()
+  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const rightToolPanelWidth = useRightToolStore((s) => s.panelWidth)
   const rightToolPanelWidths = useRightToolStore((s) => s.panelWidths)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
@@ -117,6 +122,7 @@ export default function App() {
     hasProject: activeWorkspaceId !== null || projectTree !== null, projectTree,
     toolsRequested: hasGlobalToolsPane && !toolsCollapsed,
     editorRequested: isEditorEmbedded, editorWidth: embeddedEditorWidth,
+    reserveToolsForDock: hasSuperAgent && (projectTree !== null || terminalLauncher),
     editorWasCompact: editorCompact, priority: auxiliaryPriority,
   })
   useLayoutEffect(() => {
@@ -252,6 +258,7 @@ export default function App() {
       }}
     >
       <Titlebar />
+      <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
         className={`flex-1 min-h-0 grid grid-rows-1 overflow-hidden ${dockStyles.workbenchGrid}`}
@@ -331,6 +338,7 @@ export default function App() {
           <Panel />
         </RightDockLayoutProvider>
       </div>
+      </SuperAgentWorkbenchProvider>
       <AgentNotificationHost />
       <LocalCliSetup />
       {/* ToB M2：未登录/无组织时全屏挡板 */}

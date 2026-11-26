@@ -13,8 +13,8 @@ export interface WorkerDockEntry {
   worker?: SuperAgentWorkerSnapshot; branch?: string; report?: ReportTarget
 }
 
-export function WorkerDockRail({ entries, expanded, label, emptyMessage, onToggle, reveal, openReport }: {
-  entries: WorkerDockEntry[]; expanded: boolean; label: string; emptyMessage: string; onToggle(): void
+export function WorkerDockRail({ entries, expanded, visualActive, label, emptyMessage, onToggle, reveal, openReport }: {
+  entries: WorkerDockEntry[]; expanded: boolean; visualActive: boolean; label: string; emptyMessage: string; onToggle(): void
   reveal(entry: WorkerDockEntry): void; openReport(entry: WorkerDockEntry, trigger: HTMLElement): void
 }) {
   const { t } = useTranslation('janus')
@@ -96,10 +96,11 @@ export function WorkerDockRail({ entries, expanded, label, emptyMessage, onToggl
   }, [open])
 
   return <>
-    <button ref={anchor} type="button" className={rail.railButton} data-dock-toggle="" data-visual-active={expanded}
-      aria-label={label} aria-describedby={descriptionId} aria-expanded={expanded} aria-controls="superagent-workers"
+    <button ref={anchor} type="button" className={rail.railButton} id="right-tool-rail-workers" data-rail-tool="workers" data-visual-active={visualActive}
+      aria-label={label} aria-describedby={descriptionId} aria-expanded={expanded} aria-controls="right-tool-panel-workers" aria-pressed={expanded}
       onPointerEnter={event => { if (event.pointerType !== 'touch') { clearTimeout(timer.current); timer.current = setTimeout(show, 160) } }}
       onPointerLeave={leave} onFocus={event => { if (!returningFocus.current) { rememberOrigin(event.relatedTarget); show() } }} onBlur={leave}
+      onKeyDown={event => { if (event.key === 'ArrowLeft') hide() }}
       onClick={() => { hide(); onToggle() }}>
       <Network size={16} strokeWidth={1.6} aria-hidden="true" />
       {attention > 0 ? <span aria-hidden="true" className={rail.railBadge}>{attention > 99 ? '99+' : attention}</span>

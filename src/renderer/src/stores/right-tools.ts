@@ -1,3 +1,4 @@
+import { useSuperAgentUIStore } from './superagent-ui'
 import { useAssistantStore } from './assistant'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
@@ -30,10 +31,12 @@ export const RIGHT_TOOL_PERSIST_VERSION = RIGHT_TOOL_SCHEMA_VERSION
 let focusSequence = 0
 
 interface RightToolStore extends RightToolPreferencesV1 {
+  overlayRequest: { toolId: RightToolId | null; overlayOnly?: boolean } | null
+  dismissOverlay(): void
   focusRequest: { toolId: RightToolId; itemId: string; runId?: string; sequence: number } | null
   requestFocus: (toolId: RightToolId, itemId: string, runId?: string) => void
   consumeFocus: (sequence: number) => void
-  openTool: (toolId: RightToolId) => void
+  openTool: (toolId: RightToolId, overlayOnly?: boolean) => void
   activateTool: (toolId: RightToolId) => void
   closeTool: (toolId: RightToolId) => void
   toggleFromRail: (toolId: RightToolId) => void
@@ -42,6 +45,9 @@ interface RightToolStore extends RightToolPreferencesV1 {
 }
 
 const defaults = createDefaultRightToolPreferences()
+// Keep a user's previous pane width until they resize Workers in the shared dock.
+const legacyWorkerWidth = useSuperAgentUIStore.getState().workersWidth
+if (legacyWorkerWidth !== 340) defaults.panelWidths = { workers: legacyWorkerWidth }
 
 export function selectPersistedRightToolPreferences(
   state: RightToolPreferencesV1,
@@ -105,21 +111,26 @@ export const useRightToolStore = create<RightToolStore>()(
           useIslandStore.getState().disconnectAutomation()
         }
       }
-      const route = (toolId: RightToolId, transition: typeof openRightTool): void => {
+      const route = (toolId: RightToolId, transition: typeof openRightTool, overlayOnly = false): void => {
         if (!isRightToolEnabled(toolId, useExperimentalStore.getState())) return
         if (getRightToolView(toolId)?.scope === 'project' && !useWorkspaceStore.getState().activeWorkspaceId) return
         if (toolId === 'persona' || toolId === 'review') {
           useAssistantStore.getState().setSection(toolId === 'persona' ? 'personal' : 'review')
         }
-        applyTransition(transition(get(), canonicalRightToolId(toolId) as RightToolId))
+        const id = canonicalRightToolId(toolId) as RightToolId
+        const result = transition(get(), id)
+        applyTransition(overlayOnly ? { ...result, panelCollapseCommand: 'none' } : result)
+        if (transition === openRightTool) set({ overlayRequest: { toolId: id, overlayOnly } })
       }
 
       return {
         ...defaults,
+        overlayRequest: null,
+        dismissOverlay: () => set({ overlayRequest: { toolId: null } }),
         focusRequest: null,
         requestFocus: (toolId, itemId, runId) => { get().openTool(toolId); set({ focusRequest: { toolId, itemId, runId, sequence: ++focusSequence } }) },
         consumeFocus: sequence => { if (get().focusRequest?.sequence === sequence) set({ focusRequest: null }) },
-        openTool: (toolId) => route(toolId, openRightTool),
+        openTool: (toolId, overlayOnly) => route(toolId, openRightTool, overlayOnly),
         activateTool: (toolId) => route(toolId, activateRightTool),
         closeTool: (toolId) => applyTransition(closeRightTool(get(), toolId)),
         toggleFromRail: (toolId) => route(toolId, toggleRightToolFromRail),
@@ -139,12 +150,12 @@ export const useRightToolStore = create<RightToolStore>()(
       partialize: selectPersistedRightToolPreferences,
       migrate: () => createDefaultRightToolPreferences(),
       // Force rail-only on launch regardless of legacy persisted open sets.
-      merge: (persistedState, currentState) => ({
-        ...currentState,
-        ...reconcileRightToolPreferences(persistedState),
-        openToolIds: [],
-        activeToolId: null,
-      }),
+      merge: (persistedState, currentState) => {
+        const saved = reconcileRightToolPreferences(persistedState)
+        return { ...currentState, ...saved,
+          ...(defaults.panelWidths && { panelWidths: { ...defaults.panelWidths, ...saved.panelWidths } }),
+          openToolIds: [], activeToolId: null }
+      },
     },
   ),
 )

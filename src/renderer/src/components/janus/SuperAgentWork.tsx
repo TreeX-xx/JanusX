@@ -26,15 +26,17 @@ import { WorkerScheduleContext } from './WorkerScheduleContext'
 import { useSuperAgentAvailability } from './useSuperAgentAvailability'
 import styles from './SuperAgentWork.module.css'
 
+export const WorkerPanelActive = createContext(true)
+
 interface WorkView { detail: SuperAgentWorkDetail; report?: string; environment?: SuperAgentEnvironment; operation?: SuperAgentGitOperation; schedule?: SuperAgentScheduleEntry; node?: SuperAgentWorkflowNode; workflow?: SuperAgentWorkflow }
 
 /** Resident instances and current arrangements; retired work remains queryable through ordinary chat. */
-function useWorkState() {
-  const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
+function useWorkState(enabled: boolean) {
+  const workspaceId = useWorkspaceStore(state => enabled ? state.activeWorkspaceId : null)
   const workspace = useWorkspaceStore(state => state.workspaces.find(row => row.id === workspaceId))
   const workFocus = useSuperAgentUIStore(state => state.workFocus)
-  const available = useSuperAgentAvailability(workspaceId)
-  const api = available ? window.electron?.superAgent : undefined
+  const available = useSuperAgentAvailability(workspaceId, enabled)
+  const api = enabled && available ? window.electron?.superAgent : undefined
   const [views, setViews] = useState<WorkView[]>([])
   const [workers, setWorkers] = useState<SuperAgentWorkerSnapshot[]>([])
   const [schedule, setSchedule] = useState<SuperAgentScheduleSnapshot>()
@@ -128,12 +130,12 @@ function useWorkState() {
 
 type ViewChanges = (workspaceId: string, path: string) => Promise<void>
 const WorkContext = createContext<(ReturnType<typeof useWorkState> & { onViewChanges?: ViewChanges }) | null>(null)
-export function SuperAgentWorkProvider({ children, onViewChanges, revealWork, revealConversation }: { children: ReactNode; onViewChanges?: ViewChanges; revealWork?(): void; revealConversation?(): void }) {
-  const state = useWorkState()
+export function SuperAgentWorkProvider({ children, enabled = true, onViewChanges, revealWork, revealConversation }: { children: ReactNode; enabled?: boolean; onViewChanges?: ViewChanges; revealWork?(): void; revealConversation?(): void }) {
+  const state = useWorkState(enabled)
   return <WorkContext.Provider value={{ ...state, onViewChanges }}><WorkerScheduleContext.Provider value={state.schedule}><SuperAgentPresentationProvider workspaceId={state.workspaceId} details={state.views.map(view => view.detail)} revealWork={revealWork} revealConversation={revealConversation}>{children}</SuperAgentPresentationProvider></WorkerScheduleContext.Provider></WorkContext.Provider>
 }
 
-export function SuperAgentMonitorRail({ expanded, label, onToggle }: { expanded: boolean; label: string; onToggle(): void }) {
+export function SuperAgentMonitorRail({ expanded, visualActive, onToggle }: { expanded: boolean; visualActive: boolean; onToggle(): void }) {
   const state = useContext(WorkContext), presentation = useSuperAgentPresentation(), { t } = useTranslation('janus')
   const seen = useSuperAgentUIStore(value => value.readWorkerReports)
   if (!state || !presentation) return null
@@ -153,7 +155,7 @@ export function SuperAgentMonitorRail({ expanded, label, onToggle }: { expanded:
       running, attention, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
       report: latest ? { title: work.title, summary: view.report ?? latest.summary, workspaceId: work.workspaceId, resourceId: latest.resourceId } : undefined }
   })
-  return <WorkerDockRail entries={entries} expanded={expanded} label={label} onToggle={onToggle}
+  return <WorkerDockRail entries={entries} expanded={expanded} visualActive={visualActive} label={t(expanded ? 'superagent.hideWorkers' : 'superagent.showWorkers')} onToggle={onToggle}
     emptyMessage={state.error || (!state.workspaceId ? t('superagent.chooseWorkspace') : t('superagent.noWorkers'))} reveal={row => presentation.focusWork(row.id, row.decision ? 'decisions' : undefined)}
     openReport={(entry, trigger) => { if (entry.report) presentation.openReport(entry.id, entry.report, trigger) }} />
 }
@@ -329,6 +331,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   const highlight = useSuperAgentHighlight({ workIds: [work.id] })
   const workFocus = useSuperAgentUIStore(state => state.workFocus)
   const prompt = workerPrompt(worker)
+  const panelActive = useContext(WorkerPanelActive)
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     let cancelled = false
@@ -341,7 +344,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     return () => { cancelled = true }
   }, [api, mode, worker?.phase, worker?.diagnostic, worker?.executionId, work.workspaceId])
   useEffect(() => {
-    if (workFocus?.handled || mode !== (workFocus?.target ?? 'status') || workFocus?.workId !== work.id || workFocus.workspaceId !== work.workspaceId) return
+    if (!panelActive || workFocus?.handled || mode !== (workFocus?.target ?? 'status') || workFocus?.workId !== work.id || workFocus.workspaceId !== work.workspaceId) return
     setExpanded(true); setSummaryExpanded(true)
     const frame = requestAnimationFrame(() => {
       const element = card.current
@@ -351,7 +354,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
       if (useSuperAgentUIStore.getState().workFocus === workFocus) useSuperAgentUIStore.setState({ workFocus: { ...workFocus, handled: true } })
     })
     return () => cancelAnimationFrame(frame)
-  }, [workFocus, work.id, work.workspaceId, mode])
+  }, [workFocus, work.id, work.workspaceId, mode, panelActive])
   const run = async (action: () => Promise<unknown>) => {
     if (actionLock.current) return
     actionLock.current = true

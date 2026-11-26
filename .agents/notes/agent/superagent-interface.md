@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-11-06",
-  "updated": "2026-11-26T16:02:13Z",
+  "updated": "2026-11-26T16:29:40Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
@@ -19,6 +19,7 @@
     }
   ],
   "codeRefs": [
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentWorkersTool.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/WorkerDockRail.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentParallel.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/topicScheduler.ts", "role": "implementation" },
@@ -105,11 +106,13 @@ SuperAgent 使用现有全局工具树的单例 pane，复用 JanusChat 和应�
 
 标签使用 Janus 的双眼图形，启动按钮与工具箱入口保持同一形象。首页与 Island 启动入口统一显示「Super Agent」，不再附加 Open／打开动作词。 Island 展开后的紧凑入口在悬停和键盘聚焦时改变底色并突出边框，按下时进一步提高底色对比度，减少动态效果偏好下直接切换样式。标签下方不再常驻重复的 Janus／JanusX 标题；仅新会话显示共用的 JanusX 图形字标欢迎页。终端入口位于标签栏右侧。
 
-SuperAgent 可见时，最右侧图标栏的辅助面板组显示一个 Workers 入口。它使用当前项目的工作快照，终端分屏获得焦点后仍可查看。运行中的 Worker 以状态点提示，有待处理的 Worker 时改为显示数量，每个 Worker 计一次。悬停或键盘聚焦后可读任务、状态、分支、耗时及未读汇报。待处理任务排在最前，选择有待决策卡的任务会定位到对话内对应的处理控件，其余任务定位到 Worker 详情。汇报可直接打开，已读标记按项目、工作及成功加载的资源版本保存。
+SuperAgent 标签打开且插件对当前项目可用时，Workers 出现在最右侧图标栏，与文件、Git 共用同一个工具面板。切换中部标签或收起工具箱后仍可查看任务。首次打开 SuperAgent 保留用户当前的右栏选择。点击 Workers 或按 Enter／Space 展开或收起列表，中部承载对话、审批与汇报。
 
-点击入口或按 Enter／Space 开合详情。收起后对话使用全部 pane 宽度。宽窗沿用 340 px 默认宽度、280–440 px 调宽偏好和 9 px 分隔线，拖动、方向键或 Home／End 可调宽，双击恢复默认。窄窗在本 pane 内切换完整列表与对话，返回时恢复输入焦点和草稿。正在阅读历史时保留滚动位置，跟随最新消息时继续跟随。卡片保持挂载，隐藏的面板立即退出键盘导航。详情与 Git 工具各自占用原区域，用户可将任务说明和相应工作树的改动并排对照。并行任务增加时仍使用同一入口，状态更新保留当前视图。
+运行中的 Worker 以状态点提示，有待处理任务时显示数量，每个 Worker 计一次。悬停或聚焦可预览任务、状态、分支、耗时和未读汇报。待处理任务排在最前。选择任务时，有待决策卡则定位到对话内对应控件，其他任务展开右栏卡片。后台审批到达时只更新状态，保留当前工具和输入焦点。已读标记按项目、工作及成功加载的资源版本保存。
 
-2026-11-26 右栏入口回归覆盖三个并行 Worker 的审批计数、决策定位、重复请求归焦、汇报、三主题与窄窗阅读位置。对话浏览器定向 9 项与 Worker 界面、呈现回归 41 项通过。macOS Electron 使用隔离配置和官方插件验证 Git 与 Workers 独立开合、终端分屏、草稿与标签拖动，1 项通过。浏览器样例截图位于 `artifacts/worker-right-rail/`。本轮使用受控 Worker 状态验证审批流程。
+从卡片点击「查看文件与改动」会选中相应工作树，在同一右栏显示 Git。返回 Workers 时保留卡片、展开项及列表滚动位置。宽窗使用共用的右栏分隔线和键盘调宽，默认 340 px，范围 280–440 px，原宽度偏好继续生效。终端与对话分屏空间不足时，Workers 与 Git 使用右栏浮层；中部草稿和阅读位置保留。
+
+2026-11-26 验证覆盖 1100 px 和 480 px 窗口中的 Worker → Git → Workers 往返，校验实际选中的工作树、卡片实例和滚动位置。三项 macOS Electron 用例通过，覆盖终端分屏、窄窗浮层、Worker 执行与重启恢复。浏览器截图位于 `artifacts/workers-shared-dock/verified/dock/`，桌面截图位于 `artifacts/superagent-controls/`。
 
 2026-11-13 单栏修订验证：`conversation-topics-ui.test.ts`的`live 48px|distinct Worker|centers the new conversation`三项通过，专属图标接入后复跑前两项通过。新增几何断言确认展开内容直达pane右缘、按钮区域只占标题高度、占用徽标不与按钮重叠；保留340／370 px实际宽度、窄窗全宽、快速反向、键盘、草稿和状态预览回归。已目视检查`artifacts/superagent-toolbar/`三主题、收起态及320 px中文截图。日志为`artifacts/worker-single-column-browser.log`和`artifacts/worker-single-column-icon-browser.log`；定向ESLint与diff检查通过。此次未重跑Electron桌面或构建安装包，下面的较早桌面验证对应上一版双列布局。
 

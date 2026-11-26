@@ -13,6 +13,8 @@ import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import { SlidingSelection } from '@/components/shared/SlidingSelection'
 import { usePendingToolActivation } from './usePendingToolActivation'
 import styles from './RightDock.module.css'
+import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
+import { SuperAgentMonitorRail } from '../janus/SuperAgentWork'
 import { AuxiliaryPanelButtons } from './AuxiliaryPanelButtons'
 import { MobileRemoteControl } from '../MobileRemoteControl'
 
@@ -43,7 +45,8 @@ export function RightToolRail({
   const personaEnabled = useExperimentalStore((s) => s.persona)
   const knowledgeEnabled = useExperimentalStore((s) => s.knowledge)
   const pending = useAssistantPendingCount()
-  const visibleTools = getRightToolDefinitions().filter((tool) => isRightToolEnabled(tool.id, { persona: personaEnabled, knowledge: knowledgeEnabled })
+  const workersEnabled = useHasOpenSuperAgent()
+  const visibleTools = getRightToolDefinitions().filter((tool) => isRightToolEnabled(tool.id, { persona: personaEnabled, knowledge: knowledgeEnabled, workers: workersEnabled })
     && (extensionRegistry.getView(tool.id)?.scope !== 'project' || workspaceId))
   const toolsRef = useRef<HTMLDivElement>(null)
   const toolsLayoutKey = visibleTools.map((tool) => tool.id).join(',')
@@ -67,6 +70,10 @@ export function RightToolRail({
           testId="right-tool-rail-indicator" />
         {visibleTools.map((tool) => {
           const state = activeToolId === tool.id ? 'active' : openToolIds.includes(tool.id) ? 'open' : 'closed'
+          if (tool.id === 'workers') return <SuperAgentMonitorRail key={tool.id}
+            expanded={previewToolId === tool.id || (!collapsed && state === 'active')}
+            visualActive={(previewToolId ?? (!collapsed ? visualToolId : null)) === tool.id}
+            onToggle={() => requestActivate(tool.id)} />
           const stateLabel = state === 'active'
             ? t('common:rightTool.railStateActive')
             : state === 'open'

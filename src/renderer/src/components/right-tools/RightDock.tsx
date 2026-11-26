@@ -8,6 +8,7 @@ import {
   type PointerEvent,
 } from 'react'
 import type { RightToolId } from '@/right-tools/types'
+import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { isRightToolEnabled } from '@/right-tools/registry'
 import { useExtensionViews } from '@/extensions/react'
 import { useExperimentalStore } from '@/stores/experimental'
@@ -46,6 +47,9 @@ export function RightDock({
   onResizingChange,
 }: RightDockProps) {
   const { t } = useI18n('common')
+  const workersEnabled = useHasOpenSuperAgent()
+  const overlayRequest = useRightToolStore(state => state.overlayRequest)
+  const lastOverlayRequest = useRef(overlayRequest)
   const extensionViews = useExtensionViews()
   const storedOpenToolIds = useRightToolStore((state) => state.openToolIds)
   const storedActiveToolId = useRightToolStore((state) => state.activeToolId)
@@ -56,7 +60,7 @@ export function RightDock({
   const setPanelWidth = useRightToolStore((state) => state.setPanelWidth)
   const personaEnabled = useExperimentalStore((state) => state.persona)
   const knowledgeEnabled = useExperimentalStore((state) => state.knowledge)
-  const features = { persona: personaEnabled, knowledge: knowledgeEnabled }
+  const features = { persona: personaEnabled, knowledge: knowledgeEnabled, workers: workersEnabled }
   const openToolIds = storedOpenToolIds.filter(toolId => isRightToolEnabled(toolId, features))
   const activeToolId = storedActiveToolId && isRightToolEnabled(storedActiveToolId, features) ? storedActiveToolId : null
   const loadExperimental = useExperimentalStore((state) => state.load)
@@ -129,6 +133,12 @@ export function RightDock({
     }, 180)
   }
   useEffect(() => dismissPreview(), [activeWorkspaceId, contentVisible, extensionViews, personaEnabled, knowledgeEnabled, dismissPreview])
+  useEffect(() => {
+    if (lastOverlayRequest.current === overlayRequest) return
+    lastOverlayRequest.current = overlayRequest
+    dismissPreview()
+    if (forcedCollapsed || (overlayRequest?.overlayOnly && !contentVisible)) setPreviewToolId(overlayRequest?.toolId ?? null)
+  }, [overlayRequest, forcedCollapsed, contentVisible, dismissPreview])
   useEffect(() => cancelPreviewTimer, [cancelPreviewTimer])
   useEffect(() => {
     if (!focusPreviewRef.current || !panelVisible) return
@@ -194,9 +204,9 @@ export function RightDock({
   // Close disabled tools as well as hiding them so re-enabling starts closed.
   useEffect(() => {
     for (const toolId of storedOpenToolIds) {
-      if (!isRightToolEnabled(toolId, { persona: personaEnabled, knowledge: knowledgeEnabled })) closeTool(toolId)
+      if (!isRightToolEnabled(toolId, { persona: personaEnabled, knowledge: knowledgeEnabled, workers: workersEnabled })) closeTool(toolId)
     }
-  }, [personaEnabled, knowledgeEnabled, storedOpenToolIds, closeTool, extensionViews])
+  }, [workersEnabled, personaEnabled, knowledgeEnabled, storedOpenToolIds, closeTool, extensionViews])
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
@@ -246,11 +256,13 @@ export function RightDock({
     cancelPreviewTimer()
     if (forcedCollapsed) {
       useIslandStore.getState().disconnectAutomation()
-      setPreviewToolId(previewId === toolId ? null : toolId)
+      if (previewId === toolId) setPreviewToolId(null)
+      else useRightToolStore.getState().openTool(toolId, true)
       return
     }
     setPreviewToolId(null)
-    toggleFromRail(toolId)
+    if (toolId === activeToolId) toggleFromRail(toolId)
+    else useRightToolStore.getState().openTool(toolId)
   }
 
   return (

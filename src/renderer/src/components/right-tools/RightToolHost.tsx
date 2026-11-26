@@ -1,4 +1,5 @@
 import { Component, memo, type ErrorInfo, type ReactNode } from 'react'
+import { SuperAgentWorkersTool } from '../janus/SuperAgentWorkersTool'
 import { AssistantTool } from '@/components/knowledge/AssistantTool'
 import type { RightToolId } from '@/right-tools/types'
 import { getRightToolView } from '@/right-tools/registry'
@@ -73,6 +74,7 @@ const ToolContent = memo(function ToolContent({
 }) {
   if (view) return <ExtensionViewContent view={view} viewId={view.id} location="right"
     active={active} workspaceId={workspaceId} workspacePath={workspacePath} />
+  if (toolId === 'workers') return <SuperAgentWorkersTool key={workspaceId} active={active} />
   if (toolId === 'assist') return <AssistantTool active={active} workspaceId={workspaceId} workspacePath={workspacePath} />
   return null
 })

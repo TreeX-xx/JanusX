@@ -425,6 +425,7 @@ export function JanusIsland({
       conversationController?.selectConversation(target.conversationId)
       useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
       openSuperAgent()
+      useRightToolStore.getState().openTool('workers')
       const scopePath = getScopePathForWorkspace(workspace.id, workspace.path)
       void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})
     } else if (actionId === 'open-automation') {

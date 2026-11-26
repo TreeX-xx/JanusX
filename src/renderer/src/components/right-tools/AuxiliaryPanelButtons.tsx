@@ -7,9 +7,6 @@ import { ToolboxIcon } from '../ui/ToolboxIcon'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
 import styles from './RightDock.module.css'
 
-// The visible SuperAgent pane supplies the control and its live work context.
-const setWorkerControlHost = (workerControlHost: HTMLDivElement | null) => useAuxiliaryPanelsStore.setState({ workerControlHost })
-
 export function AuxiliaryPanelButtons() {
   const { t } = useI18n()
   const hasTools = useGlobalToolsStore(s => s.paneTree !== null)
@@ -28,7 +25,6 @@ export function AuxiliaryPanelButtons() {
         <ToolboxIcon size={16} strokeWidth={1.6} aria-hidden="true" />
       </button>
     </ThemedTooltip>}
-    {hasTools && <div className={styles.workerControlHost} ref={setWorkerControlHost} />}
     {hasFiles && <ThemedTooltip placement="left" label={t(editorOpen ? 'editor:fileEditor.collapsePanel' : 'editor:fileEditor.expandPanel')}>
       <button type="button" className={styles.railButton} data-editor-toggle="" data-visual-active={editorOpen}
         aria-label={t(editorOpen ? 'editor:fileEditor.collapsePanel' : 'editor:fileEditor.expandPanel')} aria-expanded={editorOpen}
