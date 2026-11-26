@@ -2644,7 +2644,7 @@ export type TypedI18nKey =
   | 'janus:superagent.launchHint'
   | 'janus:superagent.loadingContent'
   | 'janus:superagent.locateWork'
-  | 'janus:superagent.monitorRail'
+  | 'janus:superagent.monitorSummary'
   | 'janus:superagent.more'
   | 'janus:superagent.nativeApproval'
   | 'janus:superagent.noOutput'

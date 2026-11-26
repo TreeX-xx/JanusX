@@ -116,7 +116,7 @@
     "showTerminal": "显示终端",
     "hideTerminal": "隐藏终端界面",
     "showWorkers": "展开 Worker",
-    "monitorRail": "Worker 监视轨",
+    "monitorSummary": "{{running}} 个运行中 · {{attention}} 个待处理",
     "workerPreview": "Worker 预览",
     "unreadReport": "未读汇报",
     "expandWorker": "展开 Worker",

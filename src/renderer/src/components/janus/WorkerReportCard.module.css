@@ -4,7 +4,7 @@
 .card p { margin: 0; color: var(--shell-muted); font-size: 12px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cardChecks { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--shell-dim); font-size: 11px; margin-top: 8px; }
 .cardChecks [data-status='failed'] { color: var(--status-danger); }
-.card footer { display: flex; justify-content: flex-end; margin-top: 6px; }
+.card footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .card footer button { display:inline-flex; align-items:center; gap:5px; }
 .card footer button svg { transition:transform 220ms cubic-bezier(.2,.8,.2,1); }
 .card footer button[aria-expanded=true] svg { transform:rotate(90deg); }

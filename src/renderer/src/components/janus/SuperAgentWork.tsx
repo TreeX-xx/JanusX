@@ -32,7 +32,7 @@ interface WorkView { detail: SuperAgentWorkDetail; report?: string; environment?
 function useWorkState() {
   const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
   const workspace = useWorkspaceStore(state => state.workspaces.find(row => row.id === workspaceId))
-  const focusedWorkId = useSuperAgentUIStore(state => state.focusedWorkId)
+  const workFocus = useSuperAgentUIStore(state => state.workFocus)
   const available = useSuperAgentAvailability(workspaceId)
   const api = available ? window.electron?.superAgent : undefined
   const [views, setViews] = useState<WorkView[]>([])
@@ -65,8 +65,9 @@ function useWorkState() {
           : work.closedAt === null && arranged && ['queued', 'paused', 'cancelled', 'awaiting-approval', 'starting', 'interrupted', 'failed', 'blocked'].includes(arranged.status)
       })
       // Pagination must never hide an unanswered request or an explicitly located work.
+      const focus = useSuperAgentUIStore.getState().workFocus
       const selected = resident.sort((a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null) || b.createdAt - a.createdAt)
-        .filter((work, index) => index < limit || work.id === focusedWorkId || !!pendingReportQuestion(work, snapshot.reports)
+        .filter((work, index) => index < limit || (work.id === focus?.workId && workspaceId === focus.workspaceId) || !!pendingReportQuestion(work, snapshot.reports)
           || workflowWorkIds.has(work.id)
           || environments.operations.some(row => row.workId === work.id && row.status === 'pending')
           || scheduled.entries.some(row => row.workId === work.id && ['queued', 'paused', 'starting', 'interrupted', 'failed', 'blocked'].includes(row.status))
@@ -92,7 +93,11 @@ function useWorkState() {
     } catch (value) {
       if (epoch === generation.current && read === reads.current) setRefreshError(String(value))
     }
-  }, [api, workspaceId, limit, focusedWorkId])
+  }, [api, workspaceId, limit])
+
+  useEffect(() => {
+    if (workFocus && !workFocus.handled && workspaceId === workFocus.workspaceId && !visibleWorks.current.has(workFocus.workId)) void refresh()
+  }, [workspaceId, workFocus, refresh])
 
   useEffect(() => {
     const epoch = ++generation.current
@@ -128,20 +133,28 @@ export function SuperAgentWorkProvider({ children, onViewChanges, revealWork, re
   return <WorkContext.Provider value={{ ...state, onViewChanges }}><WorkerScheduleContext.Provider value={state.schedule}><SuperAgentPresentationProvider workspaceId={state.workspaceId} details={state.views.map(view => view.detail)} revealWork={revealWork} revealConversation={revealConversation}>{children}</SuperAgentPresentationProvider></WorkerScheduleContext.Provider></WorkContext.Provider>
 }
 
-export function SuperAgentMonitorRail({ visible }: { visible: boolean }) {
+export function SuperAgentMonitorRail({ expanded, label, onToggle }: { expanded: boolean; label: string; onToggle(): void }) {
   const state = useContext(WorkContext), presentation = useSuperAgentPresentation(), { t } = useTranslation('janus')
   const seen = useSuperAgentUIStore(value => value.readWorkerReports)
   if (!state || !presentation) return null
   const entries = state.views.map(view => {
     const work = view.detail.work, worker = state.workers.find(row => row.workId === work.id)
     const latest = view.detail.reports.find(row => row.id === work.latestReportId)
-    const phase = work.closedAt !== null ? 'closed' : worker?.phase ?? (view.schedule?.status === 'queued' ? 'queued' : latest ? 'ready' : 'idle')
-    return { id: work.id, title: workerHeadline(work.title, worker), phase, worker, branch: view.environment?.checkout.branch,
-      status: view.schedule?.status === 'paused' ? t('superagent.queue.reason.paused') : t(`superagent.phase.${phase}`),
-      running: workGroup(view, worker) === 'running', unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
+    const group = workGroup(view, worker)
+    const approval = worker && !worker.restored && !worker.stopConfirmed && (worker.conversation.approvals.length > 0 || worker.commitRequest?.status === 'pending')
+    const decision = work.closedAt === null && !!needsDecision(view, worker)
+    const attention = decision || (work.closedAt === null && group === 'attention')
+    const phase = work.closedAt !== null ? 'closed' : view.schedule?.status === 'awaiting-approval' ? 'awaiting-approval'
+      : worker && !worker.stopConfirmed ? worker.phase : view.schedule?.status ?? worker?.phase ?? (latest ? 'ready' : 'idle')
+    const running = !attention && group === 'running' && (phase === 'running' || phase === 'starting')
+    return { id: work.id, title: workerHeadline(work.title, worker), worker, branch: view.environment?.checkout.branch,
+      status: approval ? t('chat.tool.status.approval') : attention && !['awaiting-approval', 'blocked', 'failed', 'interrupted', 'waiting'].includes(phase)
+        ? t('superagent.queue.group.attention') : t(`superagent.phase.${phase}`),
+      running, attention, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
       report: latest ? { title: work.title, summary: view.report ?? latest.summary, workspaceId: work.workspaceId, resourceId: latest.resourceId } : undefined }
   })
-  return <WorkerDockRail entries={entries} visible={visible} reveal={presentation.focusWork}
+  return <WorkerDockRail entries={entries} expanded={expanded} label={label} onToggle={onToggle}
+    emptyMessage={state.error || (!state.workspaceId ? t('superagent.chooseWorkspace') : t('superagent.noWorkers'))} reveal={row => presentation.focusWork(row.id, row.decision ? 'decisions' : undefined)}
     openReport={(entry, trigger) => { if (entry.report) presentation.openReport(entry.id, entry.report, trigger) }} />
 }
 
@@ -269,7 +282,7 @@ export function SuperAgentDecisions({ conversationId }: { conversationId: string
 
 function needsDecision(view: WorkView, worker?: SuperAgentWorkerSnapshot) {
   return pendingReportQuestion(view.detail.work, view.detail.reports) || view.operation || ['failed', 'blocked'].includes(view.schedule?.status ?? '') || worker?.phase === 'failed' || (worker && !worker.restored && !worker.stopConfirmed &&
-    (worker.conversation.approvals.length || worker.conversation.questions?.length || worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal))
+    (worker.conversation.approvals.length || worker.conversation.questions?.some(row => row.status === 'pending') || worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal))
 }
 
 /** Work restoration must settle before an empty conversation is presented. */
@@ -314,7 +327,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   const actionLock = useRef(false), retryEvent = useRef<string | null>(null)
   const { detail, report, operation, schedule } = view, work = detail.work
   const highlight = useSuperAgentHighlight({ workIds: [work.id] })
-  const focusedWorkId = useSuperAgentUIStore(state => state.focusedWorkId)
+  const workFocus = useSuperAgentUIStore(state => state.workFocus)
   const prompt = workerPrompt(worker)
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -328,8 +341,17 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     return () => { cancelled = true }
   }, [api, mode, worker?.phase, worker?.diagnostic, worker?.executionId, work.workspaceId])
   useEffect(() => {
-    if (focusedWorkId === work.id && mode === 'status') { setExpanded(true); setSummaryExpanded(true); card.current?.scrollIntoView({ block: 'nearest' }) }
-  }, [focusedWorkId, work.id, mode])
+    if (workFocus?.handled || mode !== (workFocus?.target ?? 'status') || workFocus?.workId !== work.id || workFocus.workspaceId !== work.workspaceId) return
+    setExpanded(true); setSummaryExpanded(true)
+    const frame = requestAnimationFrame(() => {
+      const element = card.current
+      if (!element || element.closest('[inert]') || !element.checkVisibility()) return
+      element.focus({ preventScroll: true })
+      element.scrollIntoView({ block: 'nearest' })
+      if (useSuperAgentUIStore.getState().workFocus === workFocus) useSuperAgentUIStore.setState({ workFocus: { ...workFocus, handled: true } })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [workFocus, work.id, work.workspaceId, mode])
   const run = async (action: () => Promise<unknown>) => {
     if (actionLock.current) return
     actionLock.current = true
@@ -379,7 +401,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     {work.closedAt === null && <button type="button" ref={closeButton} className={`${styles.iconAction} ${styles.closeWorkButton}`} title={t('superagent.close')} aria-label={t('superagent.close')} disabled={busy || phase === 'stopping'} onClick={() => setConfirmClose(true)}><X size={15} aria-hidden="true" /></button>}
   </>
   return <article ref={card} role={mode === 'decisions' ? 'group' : undefined} className={styles.card} aria-label={work.title} data-work-id={work.id} data-phase={phase} data-presentation={mode}
-    data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : undefined} {...highlight}>
+    data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : -1} {...highlight}>
     {mode === 'decisions' && <div className={styles.heading}><strong>{work.title}</strong><span role="status">{displayPhase ? t(`superagent.phase.${displayPhase}`) : t('superagent.history')}</span></div>}
     {mode === 'status' && <>
     <div className={styles.workerOverview}>

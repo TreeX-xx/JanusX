@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom'
 import { History, TerminalSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -18,10 +19,9 @@ import { useSuperAgentPresentation } from './SuperAgentPresentation'
 import styles from './SuperAgentWorkspace.module.css'
 import scrollbars from '../../styles/native-scrollbars.module.css'
 
-const WORKER_RAIL_WIDTH = 48
 const WORKER_CHAT_SPACE = 369
 
-/** A global tool pane: terminal splits retain their identity and never sit behind this view. */
+// Note: .agents/notes/agent/superagent-interface.md — the right rail controls the pane-local Worker list.
 export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible: boolean; focused: boolean; toolbarHost: HTMLDivElement | null }) {
   const { t } = useTranslation('janus')
   const chat = useJanusChatController()
@@ -44,6 +44,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const workspacePath = useWorkspaceStore(state => state.workspaces.find(row => row.id === state.activeWorkspaceId)?.path)
   const hasProjectPanes = useWorkspaceStore(state => state.paneTree !== null)
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
+  const workerControlHost = useAuxiliaryPanelsStore(state => state.workerControlHost)
   const collapsed = useSuperAgentUIStore(state => state.workersCollapsed)
   const preferredWidth = useSuperAgentUIStore(state => state.workersWidth)
   const setCollapsed = useSuperAgentUIStore(state => state.setWorkersCollapsed)
@@ -68,20 +69,25 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const expanded = compact ? narrowOpen : !collapsed
   const sidebarWidth = Math.max(280, Math.min(preferredWidth, width - WORKER_CHAT_SPACE))
   const maxWidth = Math.max(280, Math.min(440, width - WORKER_CHAT_SPACE))
-  const workersAction = compact && expanded ? t('superagent.backToChat') : expanded ? t('superagent.hideWorkers') : t('superagent.showWorkers')
-  const expandDock = () => { if (compact) setNarrowOpen(true); else setCollapsed(false) }
-  const changeSidebar = () => {
-    if (compact) setNarrowOpen(value => !value)
-    else setCollapsed(!collapsed)
-    if (compact && expanded) window.requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>('.janus-chat-input')?.focus({ preventScroll: true }))
+  const showingHistory = historyOpen && !!workspaceId
+  const showingWorkers = expanded && !showingHistory
+  const workersAction = compact && showingWorkers ? t('superagent.backToChat') : showingWorkers ? t('superagent.hideWorkers') : t('superagent.showWorkers')
+  const expandDock = () => {
+    setHistoryOpen(false)
+    if (compact) setNarrowOpen(true)
+    else setCollapsed(false)
   }
-  useLayoutEffect(() => {
-    const focused = document.activeElement
-    if (!root.current?.contains(focused)) return
-    if (!expanded && root.current.querySelector('#superagent-workers')?.contains(focused)) root.current.querySelector<HTMLButtonElement>('[data-dock-toggle]')?.focus({ preventScroll: true })
-    if (expanded && root.current.querySelector('[data-monitor-rail]')?.contains(focused)) root.current.querySelector<HTMLButtonElement>('[data-dock-toggle]')?.focus({ preventScroll: true })
-  }, [expanded])
-  return <SuperAgentWorkProvider onViewChanges={openSuperAgentChanges} revealWork={expandDock} revealConversation={() => { if (compact) setNarrowOpen(false) }}>
+  const changeSidebar = () => {
+    if (!showingWorkers) { expandDock(); return }
+    if (compact) {
+      setNarrowOpen(false)
+      requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({ preventScroll: true }))
+    } else setCollapsed(true)
+  }
+  return <SuperAgentWorkProvider onViewChanges={openSuperAgentChanges} revealWork={expandDock} revealConversation={() => { setHistoryOpen(false); if (compact) setNarrowOpen(false) }}>
+    {startupComplete && visible && workerControlHost && createPortal(
+      <SuperAgentMonitorRail key={workspaceId} expanded={showingWorkers} label={workersAction} onToggle={changeSidebar} />, workerControlHost
+    )}
     <section ref={root} className={styles.workspace} data-superagent-workspace="" data-compact={compact} aria-label={t('superagent.workspace')}>
       {startupComplete && visible && toolbarHost && createPortal(<div className={styles.toolbar} data-superagent-toolbar="">
         {workspaceId && <button className={styles.terminalToggle} type="button" aria-label={t('superagent.history')} title={t('superagent.history')}
@@ -95,9 +101,9 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
           }}><TerminalSquare size={15} aria-hidden="true" /></button>}
       </div>, toolbarHost)}
       {historyOpen && workspaceId && <div className={styles.sidebarContent}><SuperAgentHistory key={workspaceId} workspaceId={workspaceId} /></div>}
-      {!startupComplete ? <SuperAgentStartup ready={registry.persistenceReady} active={visible} onComplete={finishStartup} /> : <div className={styles.body} hidden={historyOpen && !!workspaceId} data-resizing={resizing} style={{ gridTemplateColumns: compact
-        ? `${narrowOpen ? '0px' : 'minmax(0, 1fr)'} 0px ${narrowOpen ? 'minmax(0, 1fr)' : `${WORKER_RAIL_WIDTH}px`}`
-        : `minmax(0, 1fr) ${expanded ? 9 : 0}px ${expanded ? sidebarWidth : WORKER_RAIL_WIDTH}px` }}>
+      {!startupComplete ? <SuperAgentStartup ready={registry.persistenceReady} active={visible} onComplete={finishStartup} /> : <div className={styles.body} hidden={showingHistory} data-resizing={resizing} style={{ gridTemplateColumns: compact
+        ? `${narrowOpen ? '0px' : 'minmax(0, 1fr)'} 0px ${narrowOpen ? 'minmax(0, 1fr)' : '0px'}`
+        : `minmax(0, 1fr) ${expanded ? 9 : 0}px ${expanded ? sidebarWidth : 0}px` }}>
         <div className={styles.chat} data-superagent-design="multi-input" hidden={compact && narrowOpen}>
           <JanusChat key={chat.conversationId + ':' + workspaceId} docked conversationStyle emptyState={false} showConversationNavigation={false} showWorkspaceScope={false} showContextIndicator={false}
             aboveComposer={<>{target&&<div className={styles.branchTarget} data-branch-target={target.id}>
@@ -142,24 +148,12 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
             expandDock()
             setWidth(event.key === 'Home' ? 280 : event.key === 'End' ? maxWidth : Math.min(maxWidth, sidebarWidth + (event.key === 'ArrowLeft' ? 20 : -20)))
           }} />
-        <div className={styles.dock} data-worker-dock="" data-open={expanded} style={{ '--dock-width': `${compact ? width : sidebarWidth}px`, '--worker-rail-width': `${WORKER_RAIL_WIDTH}px` } as CSSProperties}>
+        <div className={styles.dock} data-worker-dock="" data-open={expanded} style={{ '--dock-width': `${compact ? width : sidebarWidth}px` } as CSSProperties}>
         <aside id="superagent-workers" className={styles.sidebar} aria-label={t('superagent.heading')}
           aria-hidden={!expanded} {...(!expanded ? { inert: '' } : {})} data-visible={expanded}>
           <SuperAgentWorkHeader />
           <div className={`${styles.sidebarContent} ${scrollbars.scope}`}><SuperAgentWork conversationId={chat.conversationId} /></div>
         </aside>
-        <div className={styles.dockControls} data-worker-controls="">
-          <button type="button" className={styles.dockToggle} data-dock-toggle="" aria-label={workersAction} title={workersAction}
-            aria-expanded={expanded} aria-controls="superagent-workers" onClick={changeSidebar}>
-            <svg className={styles.dockGlyph} width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true" data-open={expanded}>
-              <path d="M3.5 6.5H18.5M3.5 15.5H18.5" stroke="currentColor" strokeWidth="1" opacity=".35" />
-              <path d="M18.5 4.5V17.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              <path d="M4.5 11H15.5" stroke="currentColor" strokeWidth="1" strokeDasharray="1 3" opacity=".4" />
-              <rect x="4.5" y="8.5" width="5" height="5" rx=".8" fill="currentColor" />
-            </svg>
-          </button>
-          <SuperAgentMonitorRail visible={!expanded} />
-        </div>
         </div>
       </div>}
     </section>

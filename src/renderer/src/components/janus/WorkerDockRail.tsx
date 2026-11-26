@@ -1,79 +1,130 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { ClipboardList, Inbox } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ClipboardList, Network } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import type { ReportTarget } from './SuperAgentPresentation'
 import { WorkerElapsed } from './WorkerMetadata'
-import { workerTiming } from './workerPresentation'
+import rail from '../right-tools/RightDock.module.css'
 import styles from './WorkerDockRail.module.css'
 
 export interface WorkerDockEntry {
-  id: string; title: string; status: string; phase: string; running: boolean; unread: boolean
+  id: string; title: string; status: string; running: boolean; attention: boolean; decision: boolean; unread: boolean
   worker?: SuperAgentWorkerSnapshot; branch?: string; report?: ReportTarget
 }
 
-/** Presentation only: a retained monitor rail never starts, stops or resumes work. */
-export function WorkerDockRail({ entries, visible, reveal, openReport }: {
-  entries: WorkerDockEntry[]; visible: boolean; reveal(id: string): void; openReport(entry: WorkerDockEntry, trigger: HTMLElement): void
+export function WorkerDockRail({ entries, expanded, label, emptyMessage, onToggle, reveal, openReport }: {
+  entries: WorkerDockEntry[]; expanded: boolean; label: string; emptyMessage: string; onToggle(): void
+  reveal(entry: WorkerDockEntry): void; openReport(entry: WorkerDockEntry, trigger: HTMLElement): void
 }) {
-  const { t } = useTranslation('janus'), id = useId()
-  const [selected, select] = useState<string | null>(null), [position, place] = useState({ left: 0, top: 0 })
-  const anchor = useRef<HTMLButtonElement | null>(null), popup = useRef<HTMLElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(), restoring = useRef(false)
-  const entry = entries.find(row => row.id === selected)
-  const hide = useCallback(() => { clearTimeout(timer.current); select(null) }, [])
-  const show = (row: WorkerDockEntry, button: HTMLButtonElement) => {
-    if (restoring.current) return
-    clearTimeout(timer.current); anchor.current = button; select(row.id)
+  const { t } = useTranslation('janus')
+  const descriptionId = useId()
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null), popup = useRef<HTMLElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const returningFocus = useRef(false)
+  const origin = useRef<HTMLElement | null>(null)
+  const decisionReturn = useRef<{ id: string; element: HTMLElement } | null>(null)
+  const rememberOrigin = (element: EventTarget | null) => {
+    if (element instanceof HTMLElement && element !== anchor.current && !popup.current?.contains(element)
+      && !element.closest('[data-presentation="decisions"]')) origin.current = element
   }
-  const later = () => {
+  const attention = entries.filter(row => row.attention).length
+  const running = entries.filter(row => row.running).length
+  const summary = entries.length ? t('superagent.monitorSummary', { running, attention }) : emptyMessage
+  const hide = () => { clearTimeout(timer.current); setOpen(false) }
+  const show = () => { clearTimeout(timer.current); setOpen(true) }
+  const leave = () => {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      if (!anchor.current?.matches(':hover') && !popup.current?.matches(':hover') && document.activeElement !== anchor.current && !popup.current?.contains(document.activeElement)) hide()
-    }, 140)
+      if (!anchor.current?.matches(':hover, :focus') && !popup.current?.matches(':hover, :focus-within')) setOpen(false)
+    }, 150)
   }
-  useEffect(() => { if (!visible || !entry) hide() }, [visible, entry, hide])
   useEffect(() => () => clearTimeout(timer.current), [])
   useLayoutEffect(() => {
-    if (!visible || !selected || !popup.current || !anchor.current) return
-    const update = () => {
-      if (!popup.current || !anchor.current) return
-      const rect = anchor.current.getBoundingClientRect(), box = popup.current.getBoundingClientRect()
-      place({ left: Math.max(8, rect.left - box.width - 8), top: Math.max(8, Math.min(rect.top, innerHeight - box.height - 8)) })
+    const target = decisionReturn.current
+    if (!target || entries.some(row => row.id === target.id && row.decision)) return
+    decisionReturn.current = null
+    const active = document.activeElement
+    if (active !== document.body && active?.closest<HTMLElement>('[data-presentation="decisions"]')?.dataset.workId !== target.id) return
+    const element = target.element.isConnected && target.element.checkVisibility() && !target.element.closest('[inert]') ? target.element : anchor.current
+    returningFocus.current = true
+    element?.focus({ preventScroll: true })
+    returningFocus.current = false
+  }, [entries])
+  useBrowserOcclusion(open)
+  useLayoutEffect(() => {
+    const panel = popup.current, button = anchor.current
+    if (!open || !panel || !button) return
+    // The top layer escapes the rail's scroll clip while preserving Tab order.
+    panel.popover = 'manual'
+    panel.showPopover()
+    const position = () => {
+      const rect = button.getBoundingClientRect()
+      panel.style.left = Math.max(8, rect.left - panel.offsetWidth - 8) + 'px'
+      panel.style.top = Math.max(8, Math.min(rect.top, innerHeight - panel.offsetHeight - 8)) + 'px'
     }
-    update()
-    const resize = new ResizeObserver(update); resize.observe(popup.current)
-    window.addEventListener('resize', hide)
-    const scroll = (event: Event) => { if (!popup.current?.contains(event.target as Node)) hide() }
-    window.addEventListener('scroll', scroll, true)
-    return () => { resize.disconnect(); window.removeEventListener('resize', hide); window.removeEventListener('scroll', scroll, true) }
-  }, [selected, visible, hide])
-  useEffect(() => {
-    if (!selected) return
+    position()
+    const resize = new ResizeObserver(position)
+    resize.observe(panel)
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !panel.contains(event.target) && !button.contains(event.target)) hide()
+    }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      event.preventDefault(); event.stopPropagation(); hide(); restoring.current = true; anchor.current?.focus({ preventScroll: true }); restoring.current = false
+      if (panel.contains(document.activeElement)) {
+        returningFocus.current = true
+        button.focus({ preventScroll: true })
+        returningFocus.current = false
+      }
+      if (document.activeElement === button) { event.preventDefault(); event.stopPropagation() }
+      hide()
     }
-    const outside = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node) && !anchor.current?.contains(event.target as Node)) hide() }
-    document.addEventListener('keydown', escape); document.addEventListener('pointerdown', outside)
-    return () => { document.removeEventListener('keydown', escape); document.removeEventListener('pointerdown', outside) }
-  }, [selected, hide])
+    document.addEventListener('keydown', escape, true)
+    document.addEventListener('pointerdown', outside, true)
+    window.addEventListener('scroll', outside, true)
+    window.addEventListener('resize', position)
+    window.addEventListener('blur', hide)
+    return () => {
+      resize.disconnect()
+      document.removeEventListener('keydown', escape, true)
+      document.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('scroll', outside, true)
+      window.removeEventListener('resize', position)
+      window.removeEventListener('blur', hide)
+    }
+  }, [open])
+
   return <>
-    <nav className={styles.rail} data-monitor-rail="" aria-label={t('superagent.monitorRail')} hidden={!visible}>
-      <div className={styles.list}>{visible && entries.map(row => <button key={row.id} type="button" className={styles.item} data-rail-work-id={row.id} data-phase={row.phase} data-running={row.running} data-unread={row.unread}
-        aria-label={`${row.title} · ${row.status}${row.unread ? ' · ' + t('superagent.unreadReport') : ''}`} aria-expanded={selected === row.id} aria-controls={selected === row.id ? id : undefined}
-        onPointerEnter={event => { if (event.pointerType !== 'touch') show(row, event.currentTarget) }} onPointerLeave={later}
-        onFocus={event => show(row, event.currentTarget)} onBlur={later} onClick={event => show(row, event.currentTarget)}>
-        <span className={styles.dot} aria-hidden="true" /><span className={styles.elapsed}>{row.worker && workerTiming(row.worker, Date.now()) ? <WorkerElapsed worker={row.worker} /> : '—'}</span>
-        {row.unread && <ClipboardList className={styles.unread} size={11} aria-hidden="true" />}
-      </button>)}{!entries.length && <span className={styles.empty} title={t('superagent.noWorkers')}><Inbox size={14} aria-hidden="true" /></span>}</div>
-    </nav>
-    {visible && entry && createPortal(<section ref={popup} id={id} className={styles.peek} style={position} role="region" aria-label={t('superagent.workerPreview')}
-      onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={later} onBlur={later}>
-      <strong>{entry.title}</strong><p>{entry.status}</p>{entry.branch && <p>{entry.branch}</p>}
-      <footer><button type="button" onClick={() => { hide(); reveal(entry.id) }}>{t('superagent.expandWorker')}</button>
-        {entry.report && <button type="button" onClick={() => { const trigger = anchor.current; hide(); if (trigger) openReport(entry, trigger) }}>{t('superagent.viewReport')}</button>}</footer>
-    </section>, document.body)}
+    <button ref={anchor} type="button" className={rail.railButton} data-dock-toggle="" data-visual-active={expanded}
+      aria-label={label} aria-describedby={descriptionId} aria-expanded={expanded} aria-controls="superagent-workers"
+      onPointerEnter={event => { if (event.pointerType !== 'touch') { clearTimeout(timer.current); timer.current = setTimeout(show, 160) } }}
+      onPointerLeave={leave} onFocus={event => { if (!returningFocus.current) { rememberOrigin(event.relatedTarget); show() } }} onBlur={leave}
+      onClick={() => { hide(); onToggle() }}>
+      <Network size={16} strokeWidth={1.6} aria-hidden="true" />
+      {attention > 0 ? <span aria-hidden="true" className={rail.railBadge}>{attention > 99 ? '99+' : attention}</span>
+        : running > 0 && <span aria-hidden="true" className={styles.running} />}
+    </button>
+    <span hidden id={descriptionId}>{summary}</span>
+    {open && <section ref={popup} role="region" aria-label={t('superagent.workerPreview')} className={styles.peek}
+      onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={leave} onFocus={event => { rememberOrigin(event.relatedTarget); clearTimeout(timer.current) }} onBlur={leave}>
+      <header><strong>{t('superagent.workers')}</strong><span>{summary}</span></header>
+      {[...entries].sort((a, b) => Number(b.attention) - Number(a.attention)).map(row =>
+        <div className={styles.row} key={row.id} data-rail-work-id={row.id} data-unread={row.unread}>
+          <button type="button" className={styles.task} onClick={() => {
+            decisionReturn.current = row.decision && anchor.current ? { id: row.id, element: origin.current ?? anchor.current } : null
+            hide(); reveal(row)
+          }}>
+            <strong>{row.title}</strong>
+            <span>{row.status}<WorkerElapsed worker={row.worker} /></span>
+            {row.branch && <small>{row.branch}</small>}
+          </button>
+          {row.report && <button className={styles.report} type="button" aria-label={t('superagent.viewReport')}
+            title={row.unread ? t('superagent.unreadReport') : t('superagent.viewReport')}
+            onClick={() => { hide(); openReport(row, anchor.current!) }}>
+            <ClipboardList size={14} aria-hidden="true" />{row.unread && <i aria-label={t('superagent.unreadReport')} />}
+          </button>}
+        </div>)}
+    </section>}
   </>
 }

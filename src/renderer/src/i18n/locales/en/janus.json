@@ -113,7 +113,7 @@
     "showTerminal": "Show terminals",
     "hideTerminal": "Hide terminal launcher",
     "showWorkers": "Show Workers",
-    "monitorRail": "Worker monitor rail",
+    "monitorSummary": "{{running}} running · {{attention}} to review",
     "workerPreview": "Worker preview",
     "unreadReport": "Unread report",
     "expandWorker": "Expand Worker",

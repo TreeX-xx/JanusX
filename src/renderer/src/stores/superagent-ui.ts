@@ -34,7 +34,7 @@ export interface SuperAgentNotice {
 }
 interface SuperAgentUI extends Preferences {
   terminalLauncher: boolean
-  focusedWorkId: string | null
+  workFocus: { workspaceId: string; workId: string; target?: 'decisions'; handled?: boolean } | null
   notices: SuperAgentNotice[]
   start(): void
   rememberTabClosed(): void
@@ -45,7 +45,7 @@ interface SuperAgentUI extends Preferences {
 }
 
 export const useSuperAgentUIStore = create<SuperAgentUI>((set, get) => ({
-  ...readPreferences(), terminalLauncher: false, focusedWorkId: null, notices: [],
+  ...readPreferences(), terminalLauncher: false, workFocus: null, notices: [],
   start: () => { set({ started: true, restoreTab: true }); savePreferences(get()) },
   rememberTabClosed: () => { set({ restoreTab: false }); savePreferences(get()) },
   setWorkersCollapsed: workersCollapsed => { set({ workersCollapsed }); savePreferences(get()) },

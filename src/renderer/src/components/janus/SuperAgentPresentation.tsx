@@ -7,7 +7,7 @@ export const workerReportKey = (workId: string, target: ReportTarget) => JSON.st
 interface Link { roundId?: string; inputIds?: string[]; workIds: string[] }
 type Highlight = { owner: string; link: Link } | null
 interface Presentation {
-  focusWork(workId: string): void
+  focusWork(workId: string, target?: 'decisions'): void
   active: Link | null
   highlight(kind: 'hover' | 'focus', owner: string, value: Link | null): void
   refreshHighlight(owner: string, value: Link | null): void
@@ -67,7 +67,12 @@ export function SuperAgentPresentationProvider({ details, children, revealWork, 
   const selected = (hovered ?? focused)?.link
   const active = selected ? { ...selected, workIds: selected.inputIds ? worksForInputs(selected.inputIds) : selected.workIds } : null
   return <Context.Provider value={{ active, highlight, refreshHighlight, releaseHighlight, worksForInputs,
-    focusWork: workId => { useSuperAgentUIStore.setState({ focusedWorkId: workId }); revealWork?.() },
+    focusWork: (workId, target) => {
+      if (!workspaceId) return
+      if (target === 'decisions') revealConversation?.()
+      else revealWork?.()
+      useSuperAgentUIStore.setState({ workFocus: { workspaceId, workId, target } })
+    },
     workForReport: id => links.reports.get(id)?.workId, reportSource: id => links.reports.get(id), registerReport, report,
     openReport: (workId, target, trigger) => {
       const anchor = anchors.current.get(workerReportKey(workId, target))

@@ -423,7 +423,7 @@ export function JanusIsland({
       if (!workspace || !isSuperAgentEnabled(target.workspaceId)) { setPluginActionFailure(t('janus:superagent.workspaceUnavailable')); return }
       useWorkspaceStore.getState().setActiveWorkspace(workspace.id)
       conversationController?.selectConversation(target.conversationId)
-      useSuperAgentUIStore.setState({ focusedWorkId: target.workId })
+      useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
       openSuperAgent()
       const scopePath = getScopePathForWorkspace(workspace.id, workspace.path)
       void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})

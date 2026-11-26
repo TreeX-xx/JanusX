@@ -548,6 +548,8 @@ export function JanusChat({
   const threadSelectorRef = useRef<HTMLDivElement>(null)
   const selectionMenuRef = useRef<HTMLDivElement>(null)
   const isAtBottomRef = useRef(true)
+  const transcriptReadingTop = useRef<number | null>(null)
+  const hasTranscriptContent = transcriptContent != null
   // Roundtable-only: timestamp of the last send, used to anchor the viewport
   // on the user's own message instead of the bottom working cards.
   const pendingUserAnchorTimeRef = useRef<number | null>(null)
@@ -688,20 +690,20 @@ export function JanusChat({
   // 监听滚动，判断用户是否在底部
   const handleScroll = useCallback(() => {
     const container = messagesContainerRef.current
-    if (!container) return
+    if (!container || !container.clientHeight) return
     if (container.dataset.transcriptView==='panes') return
     const threshold = 20
     const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= threshold
+    if (hasTranscriptContent) transcriptReadingTop.current = atBottom ? null : container.scrollTop
     isAtBottomRef.current = atBottom
     setShowLatest(!atBottom)
     if (atBottom) {
       setShowNewMessageBadge(false)
     }
-  }, [])
+  }, [hasTranscriptContent])
 
   // Topic transcripts grow independently of the outer chat's message array.
   // Observe their layout, following only while the reader remains at the end.
-  const hasTranscriptContent = transcriptContent != null
   useEffect(()=>{
     const container=messagesContainerRef.current
     if(!hasTranscriptContent||!container)return
@@ -733,18 +735,20 @@ export function JanusChat({
 
     immediateScrollRef.current = true
     const container = messagesContainerRef.current
-    if (container) container.scrollTop = container.scrollHeight
-    isAtBottomRef.current = true
-    setShowLatest(false)
+    // A retained SuperAgent transcript can be covered by the narrow Worker view.
+    const readingTop = hasTranscriptContent ? transcriptReadingTop.current : null
+    if (container) container.scrollTo({ top: readingTop ?? container.scrollHeight, behavior: 'instant' })
+    isAtBottomRef.current = readingTop === null
+    setShowLatest(readingTop !== null)
     setShowNewMessageBadge(false)
     setIsRestoringScroll(true)
     const frame = window.requestAnimationFrame(() => {
       const current = messagesContainerRef.current
-      if (current) current.scrollTop = current.scrollHeight
+      if (current && readingTop === null) current.scrollTop = current.scrollHeight
       setIsRestoringScroll(false)
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [visible])
+  }, [visible, hasTranscriptContent])
 
   // 消息/流式内容/圆桌卡片变化时自动滚动（仅当用户已在底部）。
   // 注意依赖的是内容签名而不是数组身份：上层（如圆桌）每 render 都可能

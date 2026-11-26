@@ -45,7 +45,9 @@ export function WorkerReportCard({ title, summary, content, workspaceId, resourc
         <small>{t('superagent.report')}</small><h2>{title}</h2>
         {cardReport ? <><p>{isUserFacingReportSummary(cardReport.summary) ? cardReport.summary : t('superagent.reportLegacyCard')}</p><ReportCardChecks document={cardReport} /></>
           : <p>{content || !isUserFacingReportSummary(summary) ? t('superagent.reportLegacyCard') : summary}</p>}
-        <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button></footer>
+        <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button>
+          {workId && presentation && <button type="button" onClick={() => presentation.focusWork(workId)}>{t('superagent.expandWorker')}</button>}
+        </footer>
       </article>}
     {localReader && <WorkerReportDisclosure id={bodyId} report={report} onClose={workId && presentation ? presentation.closeReport
       : () => { setOpen(false); requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true })) }} />}
