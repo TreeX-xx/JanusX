@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-24T15:10:17Z",
+  "updated": "2026-11-26T06:46:25Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -56,6 +56,8 @@ The renderer projects each value with its own color and label in `src/renderer/s
 The expanded sidebar uses one leading icon per level. The workspace folder toggles its children, the branch glyph identifies the checkout, and each terminal keeps its preset icon and status ring. Indentation and a thin guide connect the terminals to their worktree. Workspace and terminal labels use the 13px interface font, and branch labels use 12px. Paths, preset labels and the branch start point remain in tooltips; repeated path subtitles and branch explanation rows are removed. Worktree counts are plain numbers, with at most one compact shared status ring for approval/input, errors or degraded operation in that priority order. Running and idle states remain visible on individual terminals. The active workspace has a light neutral tint, the active terminal uses the stronger selection surface, and the active branch uses text contrast. `Sidebar.module.css` owns these styles, fixed-slot hover actions and the dark-theme Codex icon correction. Keyboard focus, workspace drag insertion markers, grouping feedback and rename borders use the neutral `--interaction-accent` token in expanded and compact views; terminal status colors retain their separate semantics.
 
 Selecting a workspace name also expands its children. Clicking the folder, or pressing Left or Right on a focused workspace row, changes expansion independently of selection. A linked worktree shares its trailing slot between its terminal count and an action menu for shipping and deletion.
+
+A workspace group uses one button for its stacked folders and name. Opening the group fans the folders apart as the member list expands and fades in. Closing reverses the motion, immediately removes members from keyboard navigation and releases their worktree watches when the transition finishes. Left and Right fold and unfold the group while keeping focus on its name. On the first worktree read, the sidebar shows available terminals immediately and uses a loading placeholder when the list has no content yet. Reduced motion switches the fold immediately and keeps the placeholder static. [Group control](../../../src/renderer/src/components/SidebarWorkspaceGroup.tsx) · [Sidebar interaction tests](../../../tests/e2e/sidebar-collapse.spec.ts)
 
 Terminal rows are draggable keyboard-accessible navigation targets. Click, Enter or Space activates the existing pane tab through `setActiveTerminal`; background entries first restore their owning workspace snapshot. The file-tree scope follows the same worktree grouping as the displayed terminal, including terminals launched from checkout subdirectories. Switching workspace invalidates the editor file cache and uses guarded file-tree loading. Navigation does not launch or kill PTYs. Full paths require hover or keyboard focus; terminal names can still truncate at the sidebar width.
 

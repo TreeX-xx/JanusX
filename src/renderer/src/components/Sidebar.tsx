@@ -18,6 +18,7 @@ import { HostedLoginDialog } from './HostedLoginDialog'
 import { ModalCloseButton } from './ModalCloseButton'
 import { ModalFrame } from './shared/ModalFrame'
 import { ThemedTooltip } from './ui/ThemedTooltip'
+import { SidebarWorkspaceGroup } from './SidebarWorkspaceGroup'
 import { SidebarTerminalPopover } from './SidebarTerminalPopover'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
 import { TerminalStatusLight } from './ui/TerminalStatusLight'
@@ -420,13 +421,18 @@ function WorktreeSubList({
   const cancelCreation = useWorktreeStore((s) => s.cancelCreation)
   const [armingBranch, setArmingBranch] = useState<string | null>(null)
   const [branchError, setBranchError] = useState<string | null>(null)
+  const [listedPath, setListedPath] = useState<string>()
 
   useEffect(() => {
-    void fetchWorktrees(workspaceId, workspacePath)
+    let watching = true
+    void fetchWorktrees(workspaceId, workspacePath).then(() => {
+      if (watching) setListedPath(workspacePath)
+    })
     // Unmount (workspace removed) stops the main-side watch for this listing.
     // `list` re-arms it on every mount; external add/remove in between
     // arrives via the global `worktree.onChanged` subscription.
     return () => {
+      watching = false
       void window.electron.worktree.unwatch(workspaceId, workspacePath).catch(() => {})
     }
   }, [fetchWorktrees, workspaceId, workspacePath])
@@ -450,6 +456,11 @@ function WorktreeSubList({
     )
   }
   if (worktrees.length === 0 && pendingCreations.length === 0 && preservedBranches.length === 0) {
+    if (worktrees === EMPTY_WORKTREE_LIST && listedPath !== workspacePath) {
+      return <div className={styles.worktreeLoading} role="status">
+        <span className="sr-only">{t('common:status.loading')}</span>
+      </div>
+    }
     return (
       <div>
         <div className="px-3 py-2 font-mono text-[11px] text-[var(--shell-dim)]">{t('common:workspace.terminal.empty')}</div>
@@ -1182,6 +1193,137 @@ export function Sidebar() {
     ? (popoverWorkspace.id === activeWorkspaceId ? terminals : terminalSnapshots[popoverWorkspace.id]?.terminals ?? []).filter(terminal => terminal.workspaceId === popoverWorkspace.id)
     : []
 
+  function renderWorkspace(ws: Workspace) {
+    const isActive = ws.id === activeWorkspaceId
+    const group = ws.sidebarGroup
+    const workspaceTerminals = (isActive ? terminals : terminalSnapshots[ws.id]?.terminals ?? []).filter(
+      (terminal) => terminal.workspaceId === ws.id
+    )
+    const isExpanded = expandedWorkspaceIds.includes(ws.id)
+    const terminalCount = workspaceTerminals.length
+    const isMenuOpen = contextMenu?.target.kind === 'workspace' && contextMenu.target.workspace.id === ws.id
+    const isDragged = draggedWorkspaceId === ws.id
+    const isDropBefore = dropIntent?.targetId === ws.id && dropIntent.mode === 'before'
+    const isDropAfter = dropIntent?.targetId === ws.id && dropIntent.mode === 'after'
+    const isGroupPending = dropIntent?.targetId === ws.id && dropIntent.mode === 'group-pending'
+    const isGroupTarget = dropIntent?.targetId === ws.id && dropIntent.mode === 'group'
+    return (
+      <div key={ws.id} className={`relative mb-px${group ? ' ml-2 pl-1.5' : ''}`}>
+        {group && (
+          <div className="pointer-events-none absolute bottom-0 left-0 top-0 w-px bg-[color-mix(in_srgb,_var(--surface-tint)_7.5%,_transparent)]" />
+        )}
+        <ThemedTooltip label={t('common:workspace.wsTitle', { prefix: group ? `${group.name} · ` : '', name: ws.name })}>
+          <div
+            draggable
+            tabIndex={0}
+            role="button"
+            aria-current={isActive ? 'true' : undefined}
+            aria-label={t('common:workspace.wsAriaLabel', { name: ws.name })}
+            aria-keyshortcuts="ArrowLeft ArrowRight"
+            onClick={() => handleSelect(ws.id, true)}
+            onKeyDown={(event) => handleWorkspaceKeyDown(ws, event)}
+            onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
+            onDragOver={(event) => handleWorkspaceDragOver(ws, event)}
+            onDrop={(event) => handleWorkspaceDrop(ws, event)}
+            onDragEnd={() => handleWorkspaceDragEnd(ws.id)}
+            className={`ws group/ws ${styles.workspaceRow}`}
+            style={{
+              background: isGroupTarget
+                ? 'color-mix(in srgb, var(--interaction-accent) 10%, transparent)'
+                : isGroupPending
+                  ? 'var(--shell-hover)'
+                  : undefined,
+              opacity: isDragged ? 0.42 : 1,
+              boxShadow: isGroupTarget
+                ? 'inset 0 0 0 1px color-mix(in srgb, var(--interaction-accent) 48%, transparent), 0 0 12px color-mix(in srgb, var(--interaction-accent) 8%, transparent)'
+                : isGroupPending
+                  ? 'inset 0 0 0 1px color-mix(in srgb, var(--surface-tint) 7%, transparent)'
+                  : 'none',
+            }}
+          >
+            {isDropBefore && (
+              <div className="pointer-events-none absolute -top-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
+            )}
+            {isDropAfter && (
+              <div className="pointer-events-none absolute -bottom-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
+            )}
+            <ThemedTooltip label={t(isExpanded ? 'common:workspace.terminalListCollapseShort' : 'common:workspace.terminalListExpandShort')}>
+              <button
+                type="button"
+                draggable={false}
+                aria-label={isExpanded ? t('common:workspace.terminalListCollapse', { name: ws.name, count: terminalCount }) : t('common:workspace.terminalListExpand', { name: ws.name, count: terminalCount })}
+                aria-expanded={isExpanded}
+                aria-controls={`workspace-terminals-${ws.id}`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onDragStart={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleToggleWorkspaceExpand(ws.id)
+                }}
+                className={styles.workspaceDisclosure}
+              >
+                <Folder size={18} strokeWidth={1.6} className={styles.folderClosed} aria-hidden="true" />
+                <FolderOpen size={18} strokeWidth={1.6} className={styles.folderOpen} aria-hidden="true" />
+              </button>
+            </ThemedTooltip>
+            <span className={styles.workspaceName}>
+              {ws.name}
+            </span>
+            {isExternalWorkspaceRuntime(ws.runtime) && <span
+              data-runtime-kind={ws.runtime.kind}
+              title={ws.runtime.kind === 'wsl' ? ws.runtime.distro : ws.runtime.host}
+              className="shrink-0 text-[9px] font-mono"
+              style={{ color: 'var(--shell-muted)' }}
+            >{ws.runtime.kind.toUpperCase()}</span>}
+            <ThemedTooltip label={t('common:workspace.moreActions')}>
+              <button
+                type="button"
+                draggable={false}
+                aria-label={t('common:workspace.moreActions')}
+                aria-expanded={isMenuOpen}
+                onPointerDown={(event) => event.stopPropagation()}
+                onDragStart={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }}
+                onClick={(event) => handleWorkspaceMenuButtonClick(ws, event)}
+                className={styles.menuButton}
+              >
+                <Ellipsis size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </ThemedTooltip>
+          </div>
+        </ThemedTooltip>
+        <div
+          id={`workspace-terminals-${ws.id}`}
+          className={styles.workspaceChildList}
+          aria-hidden={!isExpanded}
+          {...(!isExpanded ? { inert: '' } : {})}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className={styles.workspaceChildren}>
+              <WorktreeSubList
+                workspaceId={ws.id}
+                workspacePath={ws.path}
+                lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
+                terminals={workspaceTerminals}
+                activeTerminalId={activeTerminalId}
+                isActiveWorkspace={isActive}
+                onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
+                onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
+                onTerminalDragStart={handleTerminalPreviewDragStart}
+                onTerminalSelect={handleTerminalSelect}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <aside
       className={`workspace-sidebar flex flex-col overflow-hidden ${styles.sidebar}`}
@@ -1240,211 +1382,34 @@ export function Sidebar() {
                     <div className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
                   )}
                 </div>
-                {orderedWorkspaces.map((ws, workspaceIndex) => {
-                  const isActive = ws.id === activeWorkspaceId
+                {orderedWorkspaces.map(ws => {
                   const group = ws.sidebarGroup
-                  const isGroupStart = !!group && orderedWorkspaces[workspaceIndex - 1]?.sidebarGroup?.id !== group.id
-                  const isGroupCollapsed = !!group && collapsedGroupIds.includes(group.id)
-                  if (group && isGroupCollapsed && !isGroupStart) return null
-                  const groupMembers = group ? groupMembersById.get(group.id) ?? [ws] : []
-                  const workspaceTerminals = (isActive ? terminals : terminalSnapshots[ws.id]?.terminals ?? []).filter(
-                    (terminal) => terminal.workspaceId === ws.id
-                  )
-                  const isExpanded = expandedWorkspaceIds.includes(ws.id)
-                  const terminalCount = workspaceTerminals.length
-                  const isMenuOpen = contextMenu?.target.kind === 'workspace' && contextMenu.target.workspace.id === ws.id
-                  const isDragged = draggedWorkspaceId === ws.id
-                  const isDropBefore = dropIntent?.targetId === ws.id && dropIntent.mode === 'before'
-                  const isDropAfter = dropIntent?.targetId === ws.id && dropIntent.mode === 'after'
-                  const isGroupPending = dropIntent?.targetId === ws.id && dropIntent.mode === 'group-pending'
-                  const isGroupTarget = dropIntent?.targetId === ws.id && dropIntent.mode === 'group'
-                  const isHeaderGroupTarget = !!group && dropIntent?.mode === 'group' && dropTargetGroupId === group.id
-                  const hasActiveGroupMember = groupMembers.some((member) => member.id === activeWorkspaceId)
-
-                  return (
-                    <div key={ws.id}>
-                      {isGroupStart && (
-                        <div
-                          className="group/group-header mx-1 mb-0.5 mt-1 flex h-7 items-center gap-1 rounded px-1.5 text-[11px] transition-colors"
-                          style={{
-                            color: hasActiveGroupMember ? 'var(--shell-text)' : 'var(--shell-dim)',
-                            background: isHeaderGroupTarget ? 'color-mix(in srgb, var(--interaction-accent) 10%, transparent)' : 'transparent',
-                            boxShadow: isHeaderGroupTarget ? 'inset 0 0 0 1px color-mix(in srgb, var(--interaction-accent) 42%, transparent)' : 'none',
-                          }}
-                          onContextMenu={(event) => handleGroupContextMenu(group, event)}
-                          onDragOver={(event) => handleGroupDragOver(groupMembers[0]!.id, event)}
-                          onDrop={(event) => handleWorkspaceDrop(groupMembers[0]!, event)}
-                        >
-                          <button
-                            type="button"
-                            draggable={false}
-                            aria-label={isGroupCollapsed ? t('common:workspace.groupExpand', { name: group.name }) : t('common:workspace.groupCollapse', { name: group.name })}
-                            aria-expanded={!isGroupCollapsed}
-                            onDragStart={(event) => event.preventDefault()}
-                            onClick={() => setCollapsedGroupIds((current) => current.includes(group.id)
-                              ? current.filter((id) => id !== group.id)
-                              : [...current, group.id])}
-                            className="flex h-5 w-4 shrink-0 items-center justify-center border-0 bg-transparent text-[var(--shell-dim)] transition-colors hover:text-[var(--shell-muted)]"
-                          >
-                            <span
-                              className="h-1.5 w-1.5 border-b border-r border-current transition-transform"
-                              style={{ transform: isGroupCollapsed ? 'rotate(-45deg)' : 'rotate(45deg)' }}
-                            />
-                          </button>
-                          {renamingGroupId === group.id ? (
-                            <input
-                              autoFocus
-                              value={groupNameDraft}
-                              onFocus={(event) => event.currentTarget.select()}
-                              onChange={(event) => setGroupNameDraft(event.target.value)}
-                              onKeyDown={handleGroupNameKeyDown}
-                              onBlur={() => commitGroupRename(group.id)}
-                              onClick={(event) => event.stopPropagation()}
-                              className="min-w-0 flex-1 rounded-sm border border-[color-mix(in_srgb,_var(--interaction-accent)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--surface-shade)_28%,_transparent)] px-1.5 py-0.5 text-[11px] text-[var(--shell-text)] outline-none"
-                              aria-label={t('common:workspace.groupNameAria')}
-                            />
-                          ) : (
-                            <ThemedTooltip label={t('common:workspace.groupCountTitle', { name: group.name, count: groupMembers.length })}>
-                            <button
-                              type="button"
-                              draggable={false}
-                              aria-expanded={!isGroupCollapsed}
-                              onDragStart={(event) => event.preventDefault()}
-                              onClick={() => setCollapsedGroupIds((current) => current.includes(group.id)
-                                ? current.filter((id) => id !== group.id)
-                                : [...current, group.id])}
-                              className="min-w-0 flex-1 truncate border-0 bg-transparent text-left"
-                            >
-                              {group.name}
-                            </button>
-                            </ThemedTooltip>
-                          )}
-                          {isGroupCollapsed && hasActiveGroupMember && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--interaction-accent)] shadow-[0_0_5px_color-mix(in_srgb,_var(--interaction-accent)_65%,_transparent)]" />
-                          )}
-                          <span className="font-mono text-[9px] text-[var(--shell-dim)]">{groupMembers.length}</span>
-                        </div>
-                      )}
-
-                      {!isGroupCollapsed && (
-                        <div className={`relative mb-px${group ? ' ml-2 pl-1.5' : ''}`}>
-                          {group && (
-                            <div className="pointer-events-none absolute bottom-0 left-0 top-0 w-px bg-[color-mix(in_srgb,_var(--surface-tint)_7.5%,_transparent)]" />
-                          )}
-                          <ThemedTooltip label={t('common:workspace.wsTitle', { prefix: group ? `${group.name} · ` : '', name: ws.name })}>
-                          <div
-                            draggable
-                            tabIndex={0}
-                            role="button"
-                            aria-current={isActive ? 'true' : undefined}
-                            aria-label={t('common:workspace.wsAriaLabel', { name: ws.name })}
-                            aria-keyshortcuts="ArrowLeft ArrowRight"
-                            onClick={() => handleSelect(ws.id, true)}
-                            onKeyDown={(event) => handleWorkspaceKeyDown(ws, event)}
-                            onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
-                            onDragOver={(event) => handleWorkspaceDragOver(ws, event)}
-                            onDrop={(event) => handleWorkspaceDrop(ws, event)}
-                            onDragEnd={() => handleWorkspaceDragEnd(ws.id)}
-                            className={`ws group/ws ${styles.workspaceRow}`}
-                            style={{
-                              background: isGroupTarget
-                                ? 'color-mix(in srgb, var(--interaction-accent) 10%, transparent)'
-                                : isGroupPending
-                                  ? 'var(--shell-hover)'
-                                  : undefined,
-                              opacity: isDragged ? 0.42 : 1,
-                              boxShadow: isGroupTarget
-                                ? 'inset 0 0 0 1px color-mix(in srgb, var(--interaction-accent) 48%, transparent), 0 0 12px color-mix(in srgb, var(--interaction-accent) 8%, transparent)'
-                                : isGroupPending
-                                  ? 'inset 0 0 0 1px color-mix(in srgb, var(--surface-tint) 7%, transparent)'
-                                  : 'none',
-                            }}
-                          >
-                            {isDropBefore && (
-                              <div className="pointer-events-none absolute -top-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
-                            )}
-                            {isDropAfter && (
-                              <div className="pointer-events-none absolute -bottom-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
-                            )}
-                      <ThemedTooltip label={t(isExpanded ? 'common:workspace.terminalListCollapseShort' : 'common:workspace.terminalListExpandShort')}>
-                      <button
-                        type="button"
-                        draggable={false}
-                        aria-label={isExpanded ? t('common:workspace.terminalListCollapse', { name: ws.name, count: terminalCount }) : t('common:workspace.terminalListExpand', { name: ws.name, count: terminalCount })}
-                        aria-expanded={isExpanded}
-                        aria-controls={`workspace-terminals-${ws.id}`}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onDragStart={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                        }}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          handleToggleWorkspaceExpand(ws.id)
-                        }}
-                        className={styles.workspaceDisclosure}
-                      >
-                        <Folder size={18} strokeWidth={1.6} className={styles.folderClosed} aria-hidden="true" />
-                        <FolderOpen size={18} strokeWidth={1.6} className={styles.folderOpen} aria-hidden="true" />
-                      </button>
-                      </ThemedTooltip>
-                      <span className={styles.workspaceName}>
-                        {ws.name}
-                      </span>
-                      {isExternalWorkspaceRuntime(ws.runtime) && <span
-                        data-runtime-kind={ws.runtime.kind}
-                        title={ws.runtime.kind === 'wsl' ? ws.runtime.distro : ws.runtime.host}
-                        className="shrink-0 text-[9px] font-mono"
-                        style={{ color: 'var(--shell-muted)' }}
-                      >{ws.runtime.kind.toUpperCase()}</span>}
-                      <ThemedTooltip label={t('common:workspace.moreActions')}>
-                      <button
-                        type="button"
-                        draggable={false}
-                        aria-label={t('common:workspace.moreActions')}
-                        aria-expanded={isMenuOpen}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onDragStart={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                        }}
-                        onClick={(event) => handleWorkspaceMenuButtonClick(ws, event)}
-                        className={styles.menuButton}
-                      >
-                        <Ellipsis size={14} strokeWidth={1.8} aria-hidden="true" />
-                      </button>
-                      </ThemedTooltip>
-                    </div>
-                    </ThemedTooltip>
-                    <div
-                      id={`workspace-terminals-${ws.id}`}
-                      className={styles.workspaceChildList}
-                      aria-hidden={!isExpanded}
-                      {...(!isExpanded ? { inert: '' } : {})}
-                    >
-                      <div className="min-h-0 overflow-hidden">
-                        <div
-                          className={styles.workspaceChildren}
-                        >
-                        <WorktreeSubList
-                          workspaceId={ws.id}
-                          workspacePath={ws.path}
-                          lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
-                          terminals={workspaceTerminals}
-                          activeTerminalId={activeTerminalId}
-                          isActiveWorkspace={isActive}
-                          onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
-                          onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
-                          onTerminalDragStart={handleTerminalPreviewDragStart}
-                          onTerminalSelect={handleTerminalSelect}
-                        />
-                        </div>
-                        </div>
-                      </div>
-                    </div>
-                      )}
-                    </div>
-                  )
+                  if (!group?.id) return renderWorkspace(ws)
+                  const members = groupMembersById.get(group.id)!
+                  if (ws !== members[0]) return null
+                  return <SidebarWorkspaceGroup key={`group:${group.id}`} group={group} count={members.length}
+                    expanded={!collapsedGroupIds.includes(group.id)} active={activeWorkspace?.sidebarGroup?.id === group.id}
+                    dropTarget={dropIntent?.mode === 'group' && dropTargetGroupId === group.id}
+                    onContextMenu={event => handleGroupContextMenu(group, event)}
+                    onDragOver={event => handleGroupDragOver(ws.id, event)}
+                    onDrop={event => handleWorkspaceDrop(ws, event)}
+                    onToggle={() => setCollapsedGroupIds(current => current.includes(group.id)
+                      ? current.filter(id => id !== group.id) : [...current, group.id])}
+                    renameInput={renamingGroupId === group.id && (
+                      <input
+                        autoFocus
+                        value={groupNameDraft}
+                        onFocus={(event) => event.currentTarget.select()}
+                        onChange={(event) => setGroupNameDraft(event.target.value)}
+                        onKeyDown={handleGroupNameKeyDown}
+                        onBlur={() => commitGroupRename(group.id)}
+                        onClick={(event) => event.stopPropagation()}
+                        className="min-w-0 flex-1 rounded-sm border border-[color-mix(in_srgb,_var(--interaction-accent)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--surface-shade)_28%,_transparent)] px-1.5 py-0.5 text-[11px] text-[var(--shell-text)] outline-none"
+                        aria-label={t('common:workspace.groupNameAria')}
+                      />
+                    )}>
+                    {() => members.map(renderWorkspace)}
+                  </SidebarWorkspaceGroup>
                 })}
                 <div
                   className="relative h-2"

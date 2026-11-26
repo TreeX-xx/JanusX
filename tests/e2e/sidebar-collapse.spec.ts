@@ -89,6 +89,80 @@ test('remembers all three folding levels and prunes removed projects and groups'
   expect(await saved(page)).toMatchObject({ expandedWorkspaceIds: [], collapsedGroupIds: [] })
 })
 
+test('the folder stack reverses with its members and releases them when closed', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped&many&groupSize=20')
+  const group = page.getByRole('button', { name: 'Development', exact: true })
+  const members = page.locator('#workspace-group-members-development')
+  const flap = group.locator('svg path').last()
+  await expect(group).toHaveAttribute('aria-controls', 'workspace-group-members-development')
+  await expect(members.locator('.ws')).toHaveCount(20)
+  await expect(flap).not.toHaveCSS('transform', 'none')
+  await group.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(members).toHaveAttribute('inert', '')
+  await page.keyboard.press('ArrowRight')
+  await expect(group).toBeFocused()
+  await expect(members).toHaveCSS('opacity', '1')
+  await expect(members.locator('.ws')).toHaveCount(20)
+  await group.locator('svg').click()
+  await expect(flap).toHaveCSS('transform', 'none')
+  await expect(members).toHaveCSS('height', '0px')
+  await expect(members.locator('.ws')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.keyboard.press('Space')
+  await expect(group).toHaveAttribute('aria-expanded', 'true')
+  await expect(flap).toHaveCSS('transition-property', 'none')
+  await expect(members).toHaveCSS('transition-property', 'none')
+  await expect(members.locator('.ws[aria-current=true]')).toContainText('JanusX')
+})
+
+test('opening a cold group shows members immediately and replaces its loading row when the listing arrives', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ state: {
+    collapsedGroupIds: ['development'], expandedWorkspaceIds: ['ws-2'],
+  }, version: 0 })), preferenceKey)
+  await page.goto('/sidebar.html?grouped&groupSize=3')
+  const group = page.getByRole('button', { name: 'Development', exact: true })
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  let finish!: () => void
+  const listing = new Promise<void>(resolve => { finish = resolve })
+  await page.exposeFunction('waitForListing', () => listing)
+  await page.evaluate(() => {
+    const list = window.electron.worktree.list
+    window.electron.worktree.list = async (id, path) => {
+      if (id === 'ws-2') await (window as Window & { waitForListing(): Promise<void> }).waitForListing()
+      return list(id, path)
+    }
+  })
+  await group.click()
+  const children = page.locator('#workspace-terminals-ws-2')
+  await expect(page.locator('#workspace-group-members-development .ws')).toHaveCount(3)
+  await expect(children.getByRole('status')).toHaveText('加载中…')
+  await expect(children.getByText('暂无终端')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(children.getByRole('status')).toHaveCSS('animation-name', 'none')
+  finish()
+  await expect(children.getByText('暂无终端')).toBeVisible()
+  await expect(children.getByRole('status')).toHaveCount(0)
+})
+
+test('a closed folder stack accepts a dropped workspace and keeps its rename menu', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped&en')
+  const group = page.getByRole('button', { name: 'Development', exact: true })
+  const members = page.locator('#workspace-group-members-development')
+  await group.click()
+  await expect(members.locator('.ws')).toHaveCount(0)
+  await page.locator('.workspace-sidebar__expanded .ws').filter({ hasText: 'Documentation' }).dragTo(group)
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await group.click({ button: 'right' })
+  await page.getByRole('button', { name: 'Rename group…' }).click()
+  const name = page.getByRole('textbox', { name: 'Group name' })
+  await name.fill('Projects')
+  await name.press('Enter')
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-expanded', 'true')
+  await expect(members.locator('.ws')).toHaveCount(3)
+  await expect(members.locator('.ws[aria-current=true]')).toContainText('JanusX')
+})
+
 test('adds and activates a workspace from the folded rail', async ({ page }) => {
   await page.goto('/sidebar.html')
   await collapse(page)

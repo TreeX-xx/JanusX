@@ -24,7 +24,7 @@ const workspaceNames = params.has('many') ? Array.from({ length: 24 }, (_, index
 const workspaces = workspaceNames.map((name, index) => ({
   id: `ws-${index}`, name, path: `C:/projects/${name}`, clis: [],
   layout: { mode: 'tabs' as const, positions: [] }, createdAt: '2026-10-15T00:00:00Z',
-  ...(params.has('grouped') && index < 2 ? { sidebarGroup: { id: 'development', name: 'Development' } } : {}),
+  ...(params.has('grouped') && index < Number(params.get('groupSize') ?? 2) ? { sidebarGroup: { id: 'development', name: 'Development' } } : {}),
 }))
 const root = workspaces[0].path
 const worktrees: WorktreeInfo[] = [
