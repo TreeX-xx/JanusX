@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const theme of ['dark', 'light']) test(`turn files preview on hover and open in the right panel: ${theme}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(`/codex-conversation.html?theme=${theme}&initialView=conversation`)
   await page.evaluate(() => (window as any).codexFixture.designPreview())
   const work = page.locator('.conversation-work-toggle')
@@ -13,6 +14,8 @@ for (const theme of ['dark', 'light']) test(`turn files preview on hover and ope
   await expect(page.getByRole('tooltip')).toContainText(path)
   await expect(panel).toHaveCount(0)
   await trigger.press('Enter')
+  await expect(panel).not.toHaveCSS('animation-name', 'none')
+  await expect(panel).not.toHaveCSS('animation-duration', '0s')
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(file.locator('summary')).toContainText(path)
@@ -38,7 +41,9 @@ for (const theme of ['dark', 'light']) test(`turn files preview on hover and ope
   await page.getByRole('button', { name: 'Remount', exact: true }).click()
   await expect(panel).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await trigger.click()
+  await expect(panel).toHaveCSS('animation-name', 'none')
   await expect(file.locator('summary')).toBeInViewport()
   await expect(file.locator('pre')).toHaveCount(0)
   await file.locator('summary').press('Enter')

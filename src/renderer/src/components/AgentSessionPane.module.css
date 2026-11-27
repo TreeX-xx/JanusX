@@ -145,6 +145,14 @@
   z-index: 3; display: flex; flex-direction: column; flex: 0 0 clamp(300px, 36%, 540px);
   min-width: 0; border-left: 1px solid var(--shell-border); background: var(--shell-canvas);
 }
+/* Turn attachments: .agents/notes/workbench/terminal-dialog-dual-mode.md */
+@media (prefers-reduced-motion: no-preference) {
+  .turnFilesPanel { animation: turnFilesEnter 180ms cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes turnFilesEnter {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 .turnFilesHeader { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--shell-border); font-size: 12px; }
 .turnFilesHeader strong { flex: 1; }
 .turnFilesHeader button { display: grid; place-items: center; width: 28px; height: 28px; }
