@@ -269,6 +269,7 @@ test('shows file changes and approval, opens the existing viewer, rejects sendin
   await expect(page.getByText('+<h1>Release report</h1>', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'C:/fixture/report.html', exact: true }).click()
   expect(await page.evaluate(() => (window as any).codexFixture.calls.opens)).toEqual(['C:/fixture/report.html'])
+  await expect(page.getByRole('region', { name: 'Conversation history' }).getByRole('group', { name: 'Pending approval' })).toBeVisible()
   await page.screenshot({ path: 'artifacts/codex-dual-mode/conversation-approval-light.png' })
   await page.getByRole('button', { name: 'Allow once', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Pending approval' })).toHaveCount(0)

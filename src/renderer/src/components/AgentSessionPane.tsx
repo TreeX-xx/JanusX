@@ -448,6 +448,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   : t('conversation.turnRunning')}</span>
                 {visible && snapshot?.turnId && snapshot.turnStartedAt !== undefined && <><span aria-hidden="true">·</span><ConversationDuration startedAt={snapshot.turnStartedAt} /></>}
               </div>}
+            {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/terminal-dialog-dual-mode.md. */}
             {snapshot?.approvals.map(approval => <div className={styles.approval} key={approval.id} role="group" aria-label={t('conversation.approval')}>
               <strong><ShieldCheck size={17} aria-hidden="true" />{t(approval.kind === 'file' ? 'conversation.approveFile' : 'conversation.approveCommand')}</strong>
               {approval.description && <pre>{approval.description}</pre>}

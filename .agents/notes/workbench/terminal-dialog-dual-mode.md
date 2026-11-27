@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-11-27T15:27:11Z",
+  "updated": "2026-11-27T16:18:52Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -770,7 +770,9 @@ Windows 真实 Electron 验收 `tests/e2e/desktop-codex-conversation.spec.ts` �
 
 本轮查阅 https://developers.openai.com/codex/app/ 时已重定向至 https://learn.chatgpt.com/docs/app ，具体排版数值为 JanusX 自身设计，不宣称与当前官方应用像素一致。
 
-用户消息下方在悬停或键盘焦点进入时显示复制、重新编辑及时间，触屏常显。Codex、OpenCode 的重新编辑在原消息位置展开编辑卡片，提供取消和保存并重新发送，独立保留底部草稿。Enter 换行，Ctrl/Cmd+Enter 提交，Esc 取消并将焦点还给原消息编辑按钮；编辑期间锁定模式切换，提交即显示等待并防止重复提交。回答结束后下方常显复制及时间，复制失败明确提示。发送与执行期间在阅读流底部显示运行状态，审批或原生接管时由对应提示接管。消息时间由主进程记录首次接收时刻，跨快照更新保持稳定，旧消息没有时间时不补造。
+需要用户填写的回答表单和审批选项接在对话输出末尾，随消息一起滚动。阅读旧消息时可以用「回到最新」找到待处理请求。
+
+用户消息下方在悬停或键盘焦点进入时显示复制、重新编辑及时间，触屏常显。Codex、OpenCode 的重新编辑在原消息位置展开编辑卡片，提供取消和保存并重新发送，独立保留底部草稿。Enter 或 Ctrl/Cmd+Enter 保存并重新发送，Shift+Enter 或 Ctrl+J 换行。输入法选词时按回车只确认候选。Esc 取消并将焦点还给原消息编辑按钮。编辑期间锁定模式切换，提交即显示等待并防止重复提交。回答结束后下方常显复制及时间，复制失败明确提示。发送与执行期间在阅读流底部显示运行状态，审批或原生接管时由对应提示接管。消息时间由主进程记录首次接收时刻，跨快照更新保持稳定，旧消息没有时间时不补造。
 
 原位编辑真实替换该消息起的会话历史，再从这里生成回答，不撤销工作区文件。Codex 0.166.0 使用本机生成 schema 确认的 `thread/revert {threadId,beforeTurnId}`，原生 TUI 同步接收 `thread/reverted`；旧 `thread/rollback` 已移除。OpenCode 2.1.4 使用 `revert/stage {messageID,files:false}`、`revert/commit` 并读回消息确认，轮询代次隔离编辑前的在途响应。确认后才移除本地后续项，Codex 同时移除对应计划，再发送修改后的文本。空闲、控制代次、消息身份、截断与非纯文本内容均有门禁；原生操作结果不明时禁用对话控制，不自动重试，编辑文字仍可选取复制。Claude、Pi、DSH 尚未接入可靠历史编辑，隐藏编辑入口，不能以追加提示词代替。
 

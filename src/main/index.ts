@@ -223,7 +223,7 @@ async function bootstrapApp(): Promise<void> {
   let mainWindow: BrowserWindow | null = null
   let quitAck: (() => void) | null = null
   ipcMain.on('app:prepareQuitAck', () => { quitAck?.(); quitAck = null })
-  const editorWindows = new EditorWindowManager()
+  const editorWindows = new EditorWindowManager(() => mainWindow)
   // Application handlers survive macOS window closes; their getter follows each new main window.
   // Note: .agents/notes/desktop/macos-compatibility.md
   registerWindowIpc(editorWindows, () => mainWindow)

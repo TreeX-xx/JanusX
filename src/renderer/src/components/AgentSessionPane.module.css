@@ -108,7 +108,7 @@
 .file .diff { margin: 0; border-top: 1px solid var(--shell-border); }
 .diff span[data-change=add] { color: var(--shell-diff-add); }
 .diff span[data-change=delete] { color: var(--shell-diff-del); }
-.approval { padding: 16px; margin: 20px 0; border: 1px solid var(--shell-border); border-radius: 14px; background: color-mix(in srgb, var(--shell-hover) 25%, transparent); }
+.content > .approval { margin: 20px 0; padding: 16px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-chrome); }
 .approval strong { display: flex; align-items: center; gap: 9px; font-weight: 500; font-size: 13px; }
 .approval strong svg { color: var(--shell-muted); flex-shrink: 0; }
 .approval pre { padding: 8px 0; color: var(--shell-muted); }

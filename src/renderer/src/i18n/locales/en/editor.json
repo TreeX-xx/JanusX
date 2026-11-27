@@ -190,6 +190,7 @@
     "moreActions": "More file actions",
     "pathCopied": "File path copied",
     "detachToFloat": "Return to floating window",
+    "restoreFloating": "Restore file window · {{title}}",
     "save": "Save",
     "closeTab": "Close {{name}}",
     "windowTitle": "JanusX Editor",

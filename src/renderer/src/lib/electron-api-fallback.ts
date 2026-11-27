@@ -452,6 +452,8 @@ export function installElectronApiFallback(): void {
       maximize: unavailable,
       close: unavailable,
       openEditor: unavailable,
+      onMinimizedEditors: () => () => {},
+      restoreEditor: () => {},
       editorHostReady: () => {},
       editorReceived: () => {},
       editorReady: () => {},

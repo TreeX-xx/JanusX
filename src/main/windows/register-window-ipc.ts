@@ -7,6 +7,12 @@ import { registerMainWindowResize } from './main-window-resize'
 export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWindow: () => BrowserWindow | null): void {
   if (process.platform === 'darwin') registerMainWindowResize(getMainWindow)
   const routing = new EditorRouting(editorWindows, getMainWindow)
+  ipcMain.on(SYSTEM_CHANNELS.minimizedEditors, event => {
+    if (event.sender === getMainWindow()?.webContents) editorWindows.publishMinimized()
+  })
+  ipcMain.on(SYSTEM_CHANNELS.restoreEditor, (event, id: number) => {
+    if (event.sender === getMainWindow()?.webContents) editorWindows.restoreMinimized(id)
+  })
   ipcMain.on(SYSTEM_CHANNELS.editorHostReady, event => routing.embeddedReady(event.sender))
   ipcMain.on(SYSTEM_CHANNELS.editorReceived, (event, payload: { requestId: string; success: boolean }) => routing.received(event.sender, payload.requestId, payload.success))
   // Note: .agents/notes/desktop/window-controls.md

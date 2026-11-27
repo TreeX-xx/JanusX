@@ -190,6 +190,7 @@
     "moreActions": "更多文件操作",
     "pathCopied": "已复制文件路径",
     "detachToFloat": "返回独立浮窗",
+    "restoreFloating": "恢复文件浮窗 · {{title}}",
     "save": "保存",
     "closeTab": "关闭 {{name}}",
     "windowTitle": "JanusX Editor",

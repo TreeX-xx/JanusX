@@ -659,6 +659,12 @@ const windowAPI: WindowAPI = {
   close: () => ipcRenderer.invoke(SYSTEM_CHANNELS.close),
   dragMainResize: (gesture) => ipcRenderer.send(SYSTEM_CHANNELS.dragMainResize, gesture),
   openEditor: (payload) => ipcRenderer.invoke(SYSTEM_CHANNELS.openEditor, payload),
+  onMinimizedEditors: callback => {
+    const unsubscribe = subscribeIpcEvent(SYSTEM_CHANNELS.minimizedEditors, callback)
+    ipcRenderer.send(SYSTEM_CHANNELS.minimizedEditors)
+    return unsubscribe
+  },
+  restoreEditor: id => ipcRenderer.send(SYSTEM_CHANNELS.restoreEditor, id),
   editorHostReady: () => ipcRenderer.send(SYSTEM_CHANNELS.editorHostReady),
   editorReceived: (requestId, success) => ipcRenderer.send(SYSTEM_CHANNELS.editorReceived, { requestId, success }),
   editorReady: () => ipcRenderer.send(SYSTEM_CHANNELS.editorReady),

@@ -65,6 +65,17 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
     await floating.locator('[data-editor-tab]').filter({ hasText: 'first.ts' }).click()
     await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    if (process.platform === 'darwin') {
+      const restore = main.getByRole('button', { name: /恢复文件浮窗.*first\.ts/ })
+      const native = await app.browserWindow(floating)
+      await floating.getByRole('button', { name: '最小化', exact: true }).click()
+      await expect.poll(() => native.evaluate(win => win.isMinimized())).toBe(true)
+      await restore.click()
+      await expect.poll(() => native.evaluate(win => !win.isMinimized() && win.isFocused())).toBe(true)
+      await expect(restore).toHaveCount(0)
+      await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
+      await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    }
     await open(third)
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(3)
     await open(first)
@@ -87,6 +98,11 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
     await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
   } finally {
+    if (app && process.platform === 'darwin') {
+      // The macOS crash reporter inherits the pipes and can outlive the Electron process.
+      const child = app.process()
+      child.once('exit', () => { child.stdout?.destroy(); child.stderr?.destroy() })
+    }
     if (app) await app.close()
     await rm(root, { recursive: true, force: true })
   }

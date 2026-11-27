@@ -1509,6 +1509,7 @@ export type TypedI18nKey =
   | 'editor:fileEditor.pathCopied'
   | 'editor:fileEditor.pinWindow'
   | 'editor:fileEditor.previousChange'
+  | 'editor:fileEditor.restoreFloating'
   | 'editor:fileEditor.save'
   | 'editor:fileEditor.saveClose'
   | 'editor:fileEditor.saveFailed'

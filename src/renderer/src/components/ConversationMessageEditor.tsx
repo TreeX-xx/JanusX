@@ -33,10 +33,14 @@ export function ConversationMessageEditor({ text, setText, busy, disabled, error
     event.preventDefault()
     if (!disabled && !busy && !sendAsNew && text.trim()) void submit()
   }} onKeyDown={event => {
-    if (event.nativeEvent.isComposing || busy) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || busy) return
     if (insertConversationNewline(event, setText)) return
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel() }
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); event.currentTarget.requestSubmit() }
+    if (event.target === input.current && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) event.currentTarget.requestSubmit()
+    }
   }}>
     <label className={styles.editLabel}><Pencil size={13} aria-hidden="true" />{t('conversation.editMessage')}
       <textarea ref={input} value={text} spellCheck={false} autoCorrect="off" autoCapitalize="off" onChange={event => setText(event.target.value)} aria-label={t('conversation.editText')} aria-describedby={hintId} readOnly={busy} maxLength={32000} rows={2} />
