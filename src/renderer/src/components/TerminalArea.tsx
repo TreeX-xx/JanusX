@@ -1,7 +1,7 @@
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronDown, ChevronRight, Globe, Minimize2, Puzzle, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis, Globe, Minimize2, Puzzle, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
 import { JanusIcon } from './ui/JanusIcon'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
@@ -202,6 +202,7 @@ function SuperAgentPane({ location, auxiliaryControls }: { location: SuperAgentP
 }
 
 interface PaneTreeViewProps {
+  sessionActionsHost?: HTMLDivElement | null
   toolsRegion?: boolean
   setSuperAgentPane?: Dispatch<SetStateAction<SuperAgentPaneLocation | null>>
   node: WorkspacePaneNode | null
@@ -226,7 +227,7 @@ interface PaneTreeViewProps {
   onResize: (splitId: string, ratio: number) => void
   terminalMenuPaneId: string | null
   onToggleTerminalMenu: (paneId: string) => void
-  onCloseTerminalMenu: () => void
+  onCloseTerminalMenu: (paneId?: string) => void
   onCreateTerminal: (preset: TerminalPresetOption) => void
   /** 新建终端菜单内容（shell 条目 + 可见 CLI 预设），由顶层按设置算出。 */
   terminalMenuItems: TerminalPresetOption[]
@@ -427,15 +428,17 @@ function TerminalPresetCapsule({
   onToggle,
   onSelect,
   onClose,
+  onEndSession,
   items,
 }: {
   open: boolean
   onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void
   onSelect: (preset: TerminalPresetOption) => void
   onClose: () => void
+  onEndSession?: () => void
   items: TerminalPresetOption[]
 }) {
-  const toggleRef = useRef<HTMLDivElement | null>(null)
+  const toggleRef = useRef<HTMLButtonElement | null>(null)
   useExtensionCommands()
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId)
   const workspaceEntries = extensionCommands.getMenus('workspace-add', Boolean(workspaceId))
@@ -461,6 +464,7 @@ function TerminalPresetCapsule({
   // 覆盖整个 renderPanel 生命周期（含收回动画），原生视图让位后菜单可点。
   useBrowserOcclusion(renderPanel)
   const { t } = useI18n('terminal')
+  const triggerLabel = onEndSession ? t('terminal:tab.sessionActions') : open ? 'Close terminal menu' : 'New Terminal'
 
   useEffect(() => {
     if (open) {
@@ -524,9 +528,15 @@ function TerminalPresetCapsule({
   // 瞬态菜单：窗口缩放/滚动直接关闭（下次打开重新定位），Escape 关闭
   useEffect(() => {
     if (!open) return
-    const handleViewportChange = () => onClose()
+    const handleViewportChange = (event: Event) => {
+      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return
+      onClose()
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        onClose()
+        toggleRef.current?.focus({ preventScroll: true })
+      }
     }
     window.addEventListener('resize', handleViewportChange)
     window.addEventListener('scroll', handleViewportChange, true)
@@ -543,39 +553,44 @@ function TerminalPresetCapsule({
       ? getContextPopoverPosition(anchorRect, panelSize, {
           width: window.innerWidth,
           height: window.innerHeight,
-        })
+        }, onEndSession ? 'start' : 'center')
       : null
+
+  const menuVisible = open && position !== null
+  useLayoutEffect(() => {
+    if (menuVisible) panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:enabled')?.focus({ preventScroll: true })
+  }, [menuVisible])
 
   return (
     <div
-      ref={toggleRef}
       data-terminal-menu-root="true"
       className="flex shrink-0 items-center font-mono"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      <ThemedTooltip label={open ? 'Close terminal menu' : 'New Terminal'}>
+      <ThemedTooltip label={triggerLabel}>
       <button
         type="button"
+        ref={toggleRef}
         data-onboarding="new-terminal"
-        aria-label={open ? 'Close terminal menu' : 'New Terminal'}
+        aria-label={triggerLabel}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={onToggle}
-        className={styles.action}
+        className={onEndSession ? styles.sessionActions : styles.action}
         style={{
           width: TERMINAL_MENU_COLLAPSED_SIZE,
           height: TERMINAL_MENU_COLLAPSED_SIZE,
         }}
       >
         {/* 用两条细条绘制 +,文本字形在行框内偏上,旋转 45° 后偏差会沿对角放大 */}
-        <span
+        {onEndSession ? <Ellipsis size={15} strokeWidth={1.7} aria-hidden="true" /> : <span
           aria-hidden="true"
           className="relative block h-[9px] w-[9px] transition-transform duration-200 ease-out"
           style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
         >
           <span className="absolute left-0 top-[4px] h-px w-full bg-current" />
           <span className="absolute left-[4px] top-0 h-full w-px bg-current" />
-        </span>
+        </span>}
       </button>
       </ThemedTooltip>
       {/* 外壳浮层都在菜单默认层级之上（toast 栈 10000 / Titlebar 9999 /
@@ -588,7 +603,24 @@ function TerminalPresetCapsule({
             ref={panelRef}
             data-terminal-menu-root="true"
             role="menu"
-            aria-label="New terminal"
+            aria-label={onEndSession ? triggerLabel : 'New terminal'}
+            aria-hidden={!open}
+            {...(!open ? { inert: '' } : {})}
+            onKeyDown={event => {
+              if (event.key === 'Tab') {
+                onClose()
+                toggleRef.current?.focus({ preventScroll: true })
+                return
+              }
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:enabled'))
+              if (!items.length) return
+              event.preventDefault()
+              const index = items.indexOf(document.activeElement as HTMLElement)
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+                : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+              items[next].focus()
+            }}
             className="fixed z-[11000] rounded-[10px] border font-mono"
             onMouseDown={(event) => event.stopPropagation()}
             style={{
@@ -596,6 +628,8 @@ function TerminalPresetCapsule({
               left: position.left,
               width: TERMINAL_MENU_PANEL_WIDTH,
               maxWidth: 'calc(100vw - 16px)',
+              maxHeight: 'calc(100dvh - 16px)',
+              overflowY: 'auto',
               padding: 6,
               display: 'flex',
               flexDirection: 'column',
@@ -603,7 +637,7 @@ function TerminalPresetCapsule({
               borderColor: 'var(--control-border)',
               background: 'var(--popover-background)',
               boxShadow: 'var(--popover-shadow)',
-              transformOrigin: position.placement === 'above' ? 'bottom right' : 'top right',
+              transformOrigin: `${position.placement === 'above' ? 'bottom' : 'top'} ${onEndSession ? 'left' : 'right'}`,
               animation: exiting
                 ? `terminal-menu-out ${TERMINAL_MENU_EXIT_MS}ms ease-in forwards`
                 : 'terminal-menu-in 140ms ease-out',
@@ -669,6 +703,7 @@ function TerminalPresetCapsule({
                         color: 'var(--shell-text)',
                       }}
                       aria-expanded={shellOpen}
+                      role="menuitem"
                       aria-label={t('terminal:shellMenu.pickShell')}
                       onClick={(event) => {
                         event.stopPropagation()
@@ -781,6 +816,14 @@ function TerminalPresetCapsule({
                 </button>
               )
             })}
+            {onEndSession && <>
+              <div role="separator" className={styles.menuDivider} />
+              <HoldToConfirm role="menuitem" label={t('terminal:tab.killCurrentTerminal')}
+                className={styles.endSession} onConfirm={onEndSession} disabled={!open}>
+                <X size={14} strokeWidth={1.6} aria-hidden="true" />
+                {t('common:holdToConfirm.aria', { label: t('terminal:tab.killCurrentTerminal') })}
+              </HoldToConfirm>
+            </>}
           </div>,
           document.body,
         )}
@@ -793,6 +836,7 @@ function activePaneTab(leaf: WorkspacePaneLeaf) {
 }
 
 function LeafPane({
+  sessionActionsHost,
   toolsRegion = false,
   setSuperAgentPane,
   leaf,
@@ -832,7 +876,13 @@ function LeafPane({
   const activeTab = activePaneTab(leaf)
   const activeTabId = leaf.activeTabId ?? activeTab?.id ?? null
   const activeTerminal = activeTab?.type === 'terminal' ? terminalsById.get(activeTab.terminalId) ?? null : null
+  // Sidebar and pane tab ownership are defined in .agents/notes/workbench/pane-tab-reorder.md.
+  const actionsHost = activeTerminal ? sessionActionsHost : null
   const terminalMenuOpen = terminalMenuPaneId === leaf.id
+
+  // A menu and its hold-to-end action belong to one visible session and anchor.
+  useLayoutEffect(() => () => onCloseTerminalMenu(leaf.id),
+    [actionsHost, activeTabId, leaf.id, workspaceVisible, onCloseTerminalMenu])
 
   const openMenu = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -881,11 +931,11 @@ function LeafPane({
   useEffect(() => {
     const strip = tabStripRef.current
     return strip ? attachWheelScrollX(strip) : undefined
-  }, [])
+  }, [actionsHost])
   useEffect(() => {
     const strip = tabStripRef.current
     if (strip) revealStripItem(strip, 'data-tab-id', activeTabId)
-  }, [activeTabId, leaf.tabs])
+  }, [actionsHost, activeTabId, leaf.tabs])
 
   /*-- 按指针 X 落在哪个 tab 中线左侧决定插入位；被拖 tab 先摘除再算 --*/
   const computeTabInsertIndex = useCallback((clientX: number, draggedId: string | null) => {
@@ -996,8 +1046,20 @@ function LeafPane({
       onCloseMarkdownTab={onCloseMarkdownTab} />
   )
 
+  const terminalMenu = !toolsRegion && <TerminalPresetCapsule
+    open={terminalMenuOpen}
+    onToggle={openMenu}
+    onSelect={onCreateTerminal}
+    onClose={onCloseTerminalMenu}
+    items={terminalMenuItems}
+    onEndSession={actionsHost && activeTerminal ? () => {
+      onCloseTerminalMenu()
+      onKillTerminal(activeTerminal.id)
+    } : undefined}
+  />
+
   return (
-      <section
+    <section
       data-pane-id={leaf.id}
       className={styles.pane}
       data-focused={isFocused}
@@ -1028,7 +1090,7 @@ function LeafPane({
           </span>
         </div>
       )}
-      <div className={styles.header}>
+      {actionsHost ? createPortal(terminalMenu, actionsHost) : <div className={styles.header}>
         {/*-- 仅标签滚动，动作区保持为不可收缩的兄弟节点，窄 pane 与多 tab 不会把按钮滚出视口。 --*/}
         <div
           data-tab-strip={leaf.id}
@@ -1086,13 +1148,7 @@ function LeafPane({
               <Minimize2 size={13} strokeWidth={1.6} aria-hidden="true" />
             </HoldToConfirm>
           )}
-          {!toolsRegion && <TerminalPresetCapsule
-            open={terminalMenuOpen}
-            onToggle={openMenu}
-            onSelect={onCreateTerminal}
-            onClose={onCloseTerminalMenu}
-            items={terminalMenuItems}
-          />}
+          {terminalMenu}
           {!toolsRegion && <HoldToConfirm
             label={t('terminal:tab.killCurrentTerminal')}
             disabled={!activeTerminal}
@@ -1102,7 +1158,7 @@ function LeafPane({
             -
           </HoldToConfirm>}
         </div>
-      </div>
+      </div>}
 
       <div
         className="relative min-h-0 flex-1 overflow-hidden"
@@ -1263,7 +1319,11 @@ function LeafPane({
   )
 }
 
-export function TerminalArea({ auxiliaryControls = false, visible = true }: { auxiliaryControls?: boolean; visible?: boolean }) {
+export function TerminalArea({ auxiliaryControls = false, visible = true, sessionActionsHost }: {
+  auxiliaryControls?: boolean
+  visible?: boolean
+  sessionActionsHost?: HTMLDivElement | null
+}) {
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const { t } = useI18n('terminal')
   // Geometry and collapse are owned by GlobalToolsLayout. Subscribing to them
@@ -1438,8 +1498,8 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
     }
   }, [activeWorkspaceId])
 
-  const closeTerminalMenu = useCallback(() => {
-    setTerminalMenuPaneId(null)
+  const closeTerminalMenu = useCallback((paneId?: string) => {
+    setTerminalMenuPaneId(current => paneId && current !== paneId ? current : null)
   }, [])
 
   const toggleTerminalMenu = useCallback((paneId: string) => {
@@ -1580,7 +1640,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
     [movePaneTabToIndex]
   )
 
-  useLayoutEffect(() => () => cancelTabDragRef.current?.(), [activeWorkspaceId, paneTree, globalTools.paneTree])
+  useLayoutEffect(() => () => cancelTabDragRef.current?.(), [activeWorkspaceId, paneTree, globalTools.paneTree, globalTools.collapsed, sessionActionsHost, visible])
 
   const handleFluidCandidate = useCallback((contentId: string, paneId: string, event: React.PointerEvent) => {
     if (event.button !== 0 || !event.isPrimary || !terminalAreaRef.current) return
@@ -1764,7 +1824,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
           onResize={globalTools.resizePane} terminalMenuPaneId={null} onToggleTerminalMenu={() => {}}
           onCloseTerminalMenu={closeTerminalMenu} onCreateTerminal={handlePresetSelect} terminalMenuItems={terminalMenuItems}
         />}
-        project={(projectVisible) => <>
+        project={(projectVisible, toolsVisible) => <>
       <div className={styles.paneHost} data-pane-host="">
         {!paneTree && activeWorkspaceId && <TerminalSelector />}
         {workspaceSurfaces.map((surface) => {
@@ -1785,6 +1845,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true }: { au
             >
               <PaneTreeView
                 node={surface.paneTree}
+                sessionActionsHost={visible && workspaceVisible && activeWorkspaceId && !toolsVisible
+                  && surface.paneTree?.type === 'leaf' && surface.paneTree.tabs.every(tab => tab.type === 'terminal')
+                  ? sessionActionsHost : null}
                 workspaceVisible={workspaceVisible}
                 terminalsById={terminalsById}
                 focusedPaneId={globalTools.focused ? null : surface.focusedPaneId}

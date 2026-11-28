@@ -6,7 +6,7 @@ import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env
 async function boot(root: string, env: NodeJS.ProcessEnv = {}): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({ args: [resolve(process.env.JANUS_E2E_MAIN_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'profile')}`], env: { ...createDesktopTestEnv(root), ...env } })
   const page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
+  await expect(page.locator('.workspace-sidebar')).toBeVisible()
   await page.evaluate(() => (window as any).electron.system.setLanguage('en'))
   await seedIntroducedLearning(page)
   await page.reload()

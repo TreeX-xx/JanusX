@@ -22,7 +22,7 @@ const STEP_ICONS = { workspace: FolderOpen, terminal: SquareTerminal, split: Lay
 const TARGETS: Record<IntroStep, string> = {
   workspace: '[data-onboarding="add-workspace"]',
   terminal: '[data-onboarding="shell"], [data-onboarding="new-terminal"]',
-  split: '[data-pane-region="project"] [data-tab-strip]',
+  split: '[data-sidebar-terminal][aria-current="true"], [data-pane-region="project"] [data-tab-strip], [data-pane-region="project"] [data-pane-id]:not(:has([data-tab-strip]))',
   files: '[data-onboarding="files"]',
 }
 

@@ -4,6 +4,7 @@ import { TerminalSelector } from '../../../src/renderer/src/components/TerminalS
 import { FileTreeItem } from '../../../src/renderer/src/components/file-tree/FileTreeItem'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
+import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useShellProfilesStore } from '../../../src/renderer/src/stores/shell-profiles'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import type { GitFileChange } from '../../../src/renderer/src/types'
@@ -16,6 +17,11 @@ await initI18n()
 await changeLanguage('en')
 useThemeStore.getState().applyExternal('white')
 useShellProfilesStore.setState({ loaded: true, settings: { ...useShellProfilesStore.getState().settings, hiddenCliPresets: [] } })
+if (new URLSearchParams(location.search).has('project')) {
+  const workspace = useWorkspaceStore.getState()
+  workspace.setWorkspaces([{ id: 'project', name: 'JanusX', path: '/fixture/JanusX', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: new Date(0).toISOString() }])
+  workspace.setActiveWorkspace('project')
+}
 const statuses: GitFileChange['status'][] = ['M', 'A', 'D', 'R', '??', 'UU']
 const files = ['src', 'index.ts', 'script.py', 'README.md', 'config.json', 'image.png', 'data.db', 'archive.zip', 'file.bin']
 createRoot(document.getElementById('root')!).render(

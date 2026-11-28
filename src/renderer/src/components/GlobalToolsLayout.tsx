@@ -16,7 +16,7 @@ const TOOLS_MOTION_MS = 240
 export function GlobalToolsLayout({ hasProject, projectTree, project, tools, externalControls = false }: {
   hasProject: boolean
   projectTree: WorkspacePaneNode | null
-  project: (visible: boolean) => ReactNode
+  project: (visible: boolean, toolsVisible: boolean) => ReactNode
   tools: (visible: boolean) => ReactNode
   externalControls?: boolean
 }) {
@@ -62,7 +62,7 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
     if (!toolsVisible) useGlobalToolsStore.getState().setFocused(false)
   }, [toolsVisible])
   // Motion bookkeeping must not rerender the terminal/editor trees.
-  const projectContent = useMemo(() => project(projectVisible), [project, projectVisible])
+  const projectContent = useMemo(() => project(projectVisible, toolsVisible), [project, projectVisible, toolsVisible])
   const toolsContent = useMemo(() => tools(toolsVisible), [tools, toolsVisible])
   const divided = hasProject && toolsVisible && !compact
   const railVisible = !!paneTree && !toolsVisible && !externalControls

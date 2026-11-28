@@ -193,6 +193,30 @@
 .danger:enabled:hover { color: var(--shell-diff-del); background: color-mix(in srgb, var(--shell-diff-del) 10%, transparent); }
 .action[aria-expanded='true'] { color: var(--shell-accent); background: var(--shell-accent-soft); }
 
+.sessionActions {
+  composes: action;
+  margin-inline-start: 4px;
+  color: var(--shell-muted);
+}
+.sessionActions[aria-expanded='true'] {
+  color: var(--shell-text);
+  background: color-mix(in srgb, var(--shell-text) 7%, transparent);
+}
+.menuDivider {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--control-border);
+}
+.endSession {
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--shell-muted);
+  text-align: start;
+  font-size: 12px;
+}
+.endSession > span { display: flex; align-items: center; gap: 8px; }
+.endSession:hover, .endSession:focus-visible { color: var(--shell-text); background: color-mix(in srgb, var(--shell-text) 7%, transparent); }
+
 /* Native browser views sit above DOM: reserve the hit target, paint only one pixel. */
 .divider {
   position: relative;

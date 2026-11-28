@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-11-28T05:44:38Z",
+  "updated": "2026-11-28T07:59:35Z",
   "moduleState": "partial"
 }
 ---
@@ -41,7 +41,7 @@
 
 ## Design
 
-工作区和全局工具各有自己的布局与焦点。[分屏与标签](pane-tab-reorder.md)维护拖动和恢复，[右侧工具区](right-dock.md)维护预览、固定和宽度。终端、文件树与对话中的文件通过[统一文件窗口](unified-file-window.md)打开。PDF、Office、Markdown、HTML 和源文件按类型使用[共享查看器](file-editor-experience.md)；旧[产物工作区](product-workspace.md)已退役。
+工作区和全局工具各有自己的布局与焦点。左栏固定展开时，单窗格的纯终端会话从左栏切换；侧栏收起、分屏或混合内容时，窗格显示标签。[分屏与标签](pane-tab-reorder.md)维护拖动和恢复，[右侧工具区](right-dock.md)维护预览、固定和宽度。终端、文件树与对话中的文件通过[统一文件窗口](unified-file-window.md)打开。PDF、Office、Markdown、HTML 和源文件按类型使用[共享查看器](file-editor-experience.md)；旧[产物工作区](product-workspace.md)已退役。
 
 [预览编辑窗口显示风格与外壳 UI 对齐方向](./preview-editor-display-style.md)记录 opencode 文件编辑显示调研：diff 与普通编辑显示同批向“行号色带 + 超淡行底色 + 不变区折叠”收敛（正常显示同批适配），与无色块设计语言同构。外壳 UI 对齐（滑动指示块 tab、文字 + 2px 强调条选中态、MonacoViewer 令牌化）与 A–D（正文薄纱/gutter 色带/词强调 1:4、编辑行高 24px、比较行高 20px、缩进 2 空格、不变区折叠、改动代码与行号同色、同源 +N/−N 徽标）已落地，竖条与缩进参考线经视觉复核撤除/禁用、tab 关闭钮可见性与悬浮反馈补齐；文件树红绿 git 状态色保持独立。
 

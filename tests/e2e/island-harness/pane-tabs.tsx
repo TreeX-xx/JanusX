@@ -113,7 +113,10 @@ const transformed = new URLSearchParams(location.search).has('transformed')
 const browserOnly = new URLSearchParams(location.search).has('browser-only')
 const left = {
   type: 'leaf' as const, id: 'left', activeTabId: browserOnly ? 'browser:d' : 'terminal:a',
-  tabs: browserOnly ? [createBrowserPaneContent('d')] : tabIds.filter(id => !navigationFixture || params.has('single') || id !== 'c').map((id) => createTerminalPaneContent(id, 'ws')),
+  tabs: browserOnly ? [createBrowserPaneContent('d')] : [
+    ...tabIds.filter(id => !navigationFixture || params.has('single') || id !== 'c').map(id => createTerminalPaneContent(id, 'ws')),
+    ...(params.has('mixed') ? [createBrowserPaneContent('d')] : []),
+  ],
 }
 const right = {
   type: 'leaf' as const, id: 'right', activeTabId: navigationFixture ? 'terminal:c' : browserOnly ? 'browser:e' : 'browser:d',
@@ -166,6 +169,14 @@ Object.assign(window, {
 })
 await initI18n()
 await changeLanguage('en')
+function FixtureWorkspace() {
+  const [sessionActionsHost, setSessionActionsHost] = React.useState<HTMLDivElement | null>(null)
+  return <>
+    {params.has('docked') && <div ref={setSessionActionsHost} style={{ position: 'absolute', top: 0, right: 8 }} />}
+    <TerminalArea sessionActionsHost={sessionActionsHost} />
+  </>
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -173,7 +184,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <main style={{ display: 'flex', flex: 1, minHeight: 0, ...(transformed ? { marginLeft: 180, marginTop: 40, perspective: 1500 } : {}) }}>
         <div style={{ display: 'flex', flex: 1, minWidth: 0, ...(transformed ? { transform: 'rotateX(0deg)', transformStyle: 'preserve-3d' } : {}) }}>
           <React.Profiler id="terminal-area" onRender={(_id, _phase, actualDuration) => { if (performanceFixture) renderWork.push(actualDuration) }}>
-            <TerminalArea />
+            <FixtureWorkspace />
           </React.Profiler>
         </div>
       </main>

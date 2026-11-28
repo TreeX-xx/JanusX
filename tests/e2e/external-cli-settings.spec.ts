@@ -1,4 +1,30 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
+
+test('session actions and pane controls offer the configured launcher presets', async ({ page }) => {
+  await page.goto('/theme-surfaces.html?project')
+  await page.getByRole('combobox', { name: 'Choose terminal' }).click()
+  const choices = page.getByRole('listbox')
+  const readPresets = (container: Locator) => container.locator('[data-preset]:not([data-preset="shell"])')
+    .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-preset')))
+  const launcherPresets = await readPresets(choices)
+  expect(launcherPresets).toContain('codex')
+  for (const docked of [false, true]) {
+    await page.goto('/pane-tabs.html?single' + (docked ? '&docked' : ''))
+    await page.getByRole('button', { name: docked ? 'Session actions' : 'New Terminal', exact: true }).click()
+    const menu = page.getByRole('menu', { name: docked ? 'Session actions' : 'New terminal', exact: true })
+    await expect(menu).toBeVisible()
+    expect(await readPresets(menu)).toEqual(launcherPresets)
+  }
+})
+
+test('a restored mixed project pane exposes local tabs with the sidebar docked', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&docked&mixed')
+  const strip = page.locator('[data-pane-region="project"] [data-tab-strip]')
+  await expect(strip.locator('[data-tab-id="terminal:a"]')).toBeVisible()
+  await strip.locator('[data-tab-id="browser:d"]').click()
+  await expect(strip.locator('[data-tab-id="browser:d"]')).toHaveAttribute('data-active', 'true')
+  await expect(page.getByRole('button', { name: 'Session actions' })).toHaveCount(0)
+})
 
 test('CLI rows retain install, upgrade, detection and visibility actions', async ({ page }) => {
   await page.goto('/shell-settings.html?cliStates')

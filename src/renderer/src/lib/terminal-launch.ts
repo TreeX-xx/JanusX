@@ -296,6 +296,17 @@ export async function launchTerminalPreset(
       window.electron.terminal.input(terminalId, nativeInput)
       prefilled = true
     }
+    const active = useWorkspaceStore.getState()
+    if (enterTerminalUi && active.activeWorkspaceId === workspaceId && active.activeTerminalId === terminalId) {
+      const sidebar = useAppStore.getState()
+      const groupId = active.workspaces.find(ws => ws.id === workspaceId)?.sidebarGroup?.id
+      if (groupId && sidebar.collapsedGroupIds.includes(groupId)) {
+        sidebar.setCollapsedGroupIds(ids => ids.filter(id => id !== groupId))
+      }
+      if (!sidebar.expandedWorkspaceIds.includes(workspaceId)) {
+        sidebar.setExpandedWorkspaceIds(ids => [...ids, workspaceId])
+      }
+    }
     return { ok: true, terminalId, pid: result.pid, prefilled }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

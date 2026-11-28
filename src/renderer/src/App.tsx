@@ -82,6 +82,7 @@ export default function App() {
   }, [])
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
   const sidebar = useWorkspaceSidebar()
+  const [sessionActionsHost, setSessionActionsHost] = useState<HTMLDivElement | null>(null)
   const transparency = useAppStore(s => s.sidebarTransparency)
   useLayoutEffect(() => {
     if (document.documentElement.dataset.sidebarMaterial === 'native') {
@@ -277,7 +278,7 @@ export default function App() {
         color: 'var(--text)',
       } as React.CSSProperties}
     >
-      <Titlebar sidebar={sidebar} />
+      <Titlebar sidebar={sidebar} onSessionActionsHostChange={setSessionActionsHost} />
       <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
@@ -298,7 +299,8 @@ export default function App() {
                 aria-hidden={!showWorkspacePane}
               >
                 <WorkbenchErrorBoundary>
-                  <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered} />
+                  <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
+                    sessionActionsHost={sidebar.docked ? sessionActionsHost : null} />
                 </WorkbenchErrorBoundary>
               </div>
             )}

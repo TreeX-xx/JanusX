@@ -1,4 +1,5 @@
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
+import { providerLabel } from '@/lib/terminal-labels'
 import { WorkspaceSidebarToggle } from './WorkspaceSidebarToggle'
 import { WindowControls } from './WindowControls'
 import { WorkspaceMigrationNotice, focusWorkspaceStorageSettings } from './WorkspaceStoragePanel'
@@ -39,7 +40,10 @@ import { SUPERAGENT_SETTINGS_EVENT, SUPERAGENT_SETTINGS_TAB } from './worker-set
    新增：LLM 配置隐藏触发器（参考神性设计原型）
    ════════════════════════════════════════════════════════════ */
 
-export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
+export function Titlebar({ sidebar, onSessionActionsHostChange }: {
+  sidebar: WorkspaceSidebarLayout
+  onSessionActionsHostChange?: (host: HTMLDivElement | null) => void
+}) {
   const { t } = useI18n('common')
   useGlobalRunning()
   useWorkflowXDetection()
@@ -53,7 +57,10 @@ export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
   const { openSettings, closeSettings, navigate } = useWorkbenchNavigation.getState()
   const dockCollapsed = useAppStore(s => s.panelCollapsed)
   const activeTool = useRightToolStore(s => s.activeToolId)
-  const terminalName = useWorkspaceStore(s => s.terminals.find(term => term.id === s.activeTerminalId)?.name)
+  const terminalName = useWorkspaceStore(s => {
+    const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
+    return terminal && (terminal.name || providerLabel(terminal.preset, t))
+  })
   useEffect(() => {
     const openModels = () => openSettings({ tab: 'llm' })
     const openWorkers = () => openSettings({ tab: SUPERAGENT_SETTINGS_TAB })
@@ -217,7 +224,10 @@ export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
       </div>
       <div className="workbench-location">
         {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>
-          : page === 'workspace' && terminalName && <span>{terminalName}</span>}
+          : page === 'workspace' && terminalName && <>
+            <span title={terminalName}>{terminalName}</span>
+            {sidebar.docked && <div ref={onSessionActionsHostChange} className="titlebar-no-drag shrink-0" />}
+          </>}
       </div>
       <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
       <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />

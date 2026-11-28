@@ -5311,6 +5311,7 @@ export type TypedI18nKey =
   | 'terminal:tab.noTelemetryData'
   | 'terminal:tab.runtimeAria'
   | 'terminal:tab.runtimePanelToggle'
+  | 'terminal:tab.sessionActions'
   | 'terminal:tab.terminalRuntime'
   | 'terminal:tab.view.note'
   | 'terminal:tab.view.runtime'

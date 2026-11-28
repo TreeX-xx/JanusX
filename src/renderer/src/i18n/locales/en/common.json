@@ -76,8 +76,8 @@
       },
       "split": {
         "title": "Work in two terminal panes",
-        "summary": "Drag a tab to a content edge and release to split.",
-        "body": "Prepare two terminals. Drag one terminal tab to the left, right, top, or bottom edge of the content area, then release when the drop hint appears. Reuse existing terminals when possible.",
+        "summary": "Drag a terminal to the edge of the workspace to split it.",
+        "body": "With two terminals open, drag a session from the sidebar or a terminal tab to any edge of the workspace. Release when the split preview appears.",
         "waiting": "Waiting for two live terminals in separate panes. You can skip this step if dragging is difficult."
       },
       "files": {

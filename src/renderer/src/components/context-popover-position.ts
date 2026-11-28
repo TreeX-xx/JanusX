@@ -27,6 +27,7 @@ export function getContextPopoverPosition(
   anchor: PopoverAnchorRect,
   popover: PopoverSize,
   viewport: PopoverSize,
+  align: 'center' | 'start' = 'center',
 ): PopoverPosition {
   const spaceAbove = anchor.top - ANCHOR_GAP - VIEWPORT_MARGIN
   const spaceBelow = viewport.height - anchor.bottom - ANCHOR_GAP - VIEWPORT_MARGIN
@@ -38,7 +39,7 @@ export function getContextPopoverPosition(
   return {
     top: clamp(desiredTop, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewport.height - popover.height - VIEWPORT_MARGIN)),
     left: clamp(
-      anchor.left + anchor.width / 2 - popover.width / 2,
+      align === 'start' ? anchor.left : anchor.left + anchor.width / 2 - popover.width / 2,
       VIEWPORT_MARGIN,
       Math.max(VIEWPORT_MARGIN, viewport.width - popover.width - VIEWPORT_MARGIN),
     ),

@@ -210,6 +210,7 @@
   },
   "tab": {
     "closeTerminal": "Close terminal",
+    "sessionActions": "Session actions",
     "killCurrentTerminal": "End current terminal",
     "collapseLayout": "End layout",
     "newBrowser": "New Browser",

@@ -210,6 +210,7 @@
   },
   "tab": {
     "closeTerminal": "关闭终端",
+    "sessionActions": "会话操作",
     "killCurrentTerminal": "结束当前终端",
     "collapseLayout": "结束布局",
     "newBrowser": "新建浏览器",
