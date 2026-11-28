@@ -55,7 +55,8 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
         }}><TerminalSquare size={15} aria-hidden="true" /></button>}
     </div>, toolbarHost)}
     {historyOpen && workspaceId && <div className={styles.sidebarContent}><SuperAgentHistory key={workspaceId} workspaceId={workspaceId} /></div>}
-    {!startupComplete ? <SuperAgentStartup ready={registry.persistenceReady} active={visible} onComplete={finishStartup} /> : <div className={styles.body} hidden={showingHistory}>
+    {!startupComplete ? <SuperAgentStartup ready={registry.persistenceReady} active={visible} onComplete={finishStartup} /> : <div className={styles.body} hidden={showingHistory}
+      data-refresh-content={visible && !showingHistory ? 'ready' : 'inactive'}>
       <div className={styles.chat} data-superagent-design="multi-input">
         <JanusChat key={chat.conversationId + ':' + workspaceId} docked conversationStyle emptyState={false} showConversationNavigation={false} showWorkspaceScope={false} showContextIndicator={false}
           aboveComposer={<>{target&&<div className={styles.branchTarget} data-branch-target={target.id}>

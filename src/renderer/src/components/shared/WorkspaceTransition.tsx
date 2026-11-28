@@ -9,12 +9,13 @@ interface WorkspaceTransitionProps {
   pending: boolean
   active: boolean
   name?: string
+  blurContent?: boolean
   children: ReactNode
 }
 
 // Note: .agents/notes/workbench/file-tree-reveal-race.md — data readiness and
 // presentation have separate lifetimes; background refreshes never replay motion.
-export function WorkspaceTransition({ scopeKey, pending, active, name, children }: WorkspaceTransitionProps) {
+export function WorkspaceTransition({ scopeKey, pending, active, name, blurContent, children }: WorkspaceTransitionProps) {
   const { t } = useI18n('common')
   const [transition, setTransition] = useState<{ key: string | null; phase: Phase }>({ key: scopeKey, phase: active && pending ? 'covering' : 'idle' })
   const previousContent = useRef(children)
@@ -27,6 +28,8 @@ export function WorkspaceTransition({ scopeKey, pending, active, name, children 
     : changed || entering ? 'covering' : transition.phase
   const busy = phase !== 'idle'
   const holding = phase === 'covering' || phase === 'waiting'
+  const waitingForContent = holding || (active && pending)
+  const contentBusy = blurContent ? waitingForContent : busy
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -69,11 +72,13 @@ export function WorkspaceTransition({ scopeKey, pending, active, name, children 
   }, [busy, scopeKey])
 
   return (
-    <div className={styles.surface} data-workspace-transition={phase} aria-busy={busy}>
-      <div className={styles.content} {...(busy ? { inert: '' } : {})}>
+    <div className={styles.surface} data-workspace-transition={phase} aria-busy={contentBusy}>
+      <div className={styles.content}
+        data-refresh-content={blurContent ? (!active ? 'inactive' : waitingForContent ? 'pending' : 'ready') : undefined}
+        {...(contentBusy ? { inert: '' } : {})}>
         {holding ? previousContent.current : children}
       </div>
-      <div className={styles.glass} aria-hidden="true" />
+      {!blurContent && <div className={styles.glass} aria-hidden="true" />}
       {showStatus && holding && (
         <div className={styles.status} role="status">
           {name ? t('common:workspace.switching', { name }) : t('common:status.loading')}

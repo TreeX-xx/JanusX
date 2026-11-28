@@ -416,19 +416,10 @@ export function ProjectSettings({
     })
   }, [pendingApproval, t])
 
-  if (loading) {
-    return (
-      <div className={styles.container}>
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <p>{t('editor:project.loadingConfig')}</p>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={styles.container}>
+  return <>
+    {loading && <span className="sr-only" role="status">{t('editor:project.loadingConfig')}</span>}
+    <div className={styles.container} data-refresh-content={loading ? 'pending' : 'ready'}
+      aria-busy={loading} {...(loading ? { inert: '' } : {})}>
       <nav className={styles.sidebar} style={cardIndexStyle(0)} aria-label={t('editor:project.navAriaLabel')}>
         <div className={styles.sidebarHeader}>
           <h3>{t('editor:project.runType')}</h3>
@@ -501,7 +492,7 @@ export function ProjectSettings({
                 </div>
               ))}
             </div>
-          ) : (
+          ) : loading && !config ? null : (
             <QuickConfigForm
               config={config}
               schema={schemas.find(s => s.type === config?.projectType) || null}
@@ -565,7 +556,7 @@ export function ProjectSettings({
         onConfig={handleAssistantConfig}
       />
     </div>
-  )
+  </>
 }
 
 export default ProjectSettings

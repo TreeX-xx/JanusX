@@ -26,12 +26,14 @@
 .statusDot { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
 .status[data-working=true] .statusDot { animation: breathe 1.6s ease-in-out infinite; }
 .body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.terminal, .conversation { transition: opacity 140ms ease; }
-.root[data-switching=true] .terminal, .root[data-switching=true] .conversation { opacity: .4; }
-.viewEntering { animation: viewEnter 220ms cubic-bezier(.22, 1, .36, 1) both; }
-.modeLoading { position: absolute; z-index: 4; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid var(--shell-border); border-radius: 20px; background: var(--shell-chrome); color: var(--shell-muted); font-size: 11px; white-space: nowrap; pointer-events: none; }
-.modeSpinner { width: 12px; height: 12px; border: 1.5px solid var(--shell-border); border-top-color: var(--shell-muted); border-radius: 50%; animation: modeSpin 700ms linear infinite; }
-.root[data-view-transition] .modeLoading { animation: loadingLeave 220ms ease-out both; }
+.modeLoading {
+  position: absolute; top: 8px; inset-inline-end: 16px; z-index: 4;
+  color: var(--shell-muted); font-size: 11px; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modeLoading { animation: showModeStatus 100ms ease-out 450ms backwards; }
+  @keyframes showModeStatus { from { opacity: 0; } to { opacity: 1; } }
+}
 .terminal { position: absolute; inset: 0; }
 .conversation { composes: scope from '../styles/native-scrollbars.module.css'; height: 100%; display: flex; flex-direction: column; }
 .conversation[hidden] { display: none; }
@@ -261,9 +263,7 @@
 }
 @container (max-width: 320px) { .status { font-size: 10px; gap: 4px; } .toggle button { gap: 4px; padding: 5px 6px; } }
 @keyframes breathe { 50% { opacity: 1; } }
-@keyframes viewEnter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes modeSpin { to { transform: rotate(360deg); } }
-@keyframes loadingLeave { 0%, 35% { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { transition: none !important; animation: none !important; } }
 
 .root::selection, .root ::selection { background: color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep)); color: var(--shell-text); }

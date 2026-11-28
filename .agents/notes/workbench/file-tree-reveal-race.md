@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-03T08:27:00Z",
+  "updated": "2026-11-28T10:04:28Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -34,7 +34,9 @@ The file-tree scan expressed only one part of a workspace change, while Git and 
 
 ## Decision
 
-Workspace and worktree changes use the same `WorkspaceTransition` content boundary in Files, Git and Sessions. The visible content defocuses through a theme-tinted 5px glass layer for 120ms, holds until that panel's data settles, then refocuses over 220ms. The previous rendered content remains beneath the glass until replacement data or an error is ready. There is no fixed loading delay beyond the short entry motion. Loading lasting 600ms shows a clear target-workspace label above the glass. Tool navigation, the Files/Sessions search controls and the Git repository header stay readable; the transitioning content is inert for both pointer and keyboard input.
+Files, Git and Sessions retain the previous scope inside `WorkspaceTransition` while the next scope loads. Files and Git cover their content with a theme-tinted 5px blur over 120ms and reveal it over 220ms. Session history blurs only the list. The header and search stay available. After 600ms a pending scope shows its name. Actions on the previous scope are inert.
+
+Run configuration and foreground session views soften the changing content to 2.5px over 90ms and return to full clarity over 180ms when the read or mode switch settles. Run configuration keeps the form mounted while reading. The conversation blurs the reading area independently of the composer. The titlebar, sidebar and neighboring panes stay sharp. Replies, typing and background process checks do not start this transition. Reduced motion shows the result immediately.
 
 Only the visible panel waits for its own data. Files follow the full-tree load, Git follows status and history for the active worktree, and Sessions follows its selected filter. Global/all-session scopes keep their own identity. Hidden panels do not run motion. Returning to a hidden panel with unfinished data starts the same feedback; background updates in an already visible scope do not replay it. Reduced-motion mode removes blur and entry/exit delays while keeping loading feedback and interaction protection. The glass is disabled at rest, avoiding a permanent filtered surface.
 

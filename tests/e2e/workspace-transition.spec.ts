@@ -140,3 +140,36 @@ test('global session filters stay usable after clearing the active workspace', a
   await expect(surface(page, 'sessions')).toHaveAttribute('data-workspace-transition', 'idle')
   await expect(surface(page, 'sessions').locator('[inert]')).toHaveCount(0)
 })
+
+test('run configuration retains its form while refreshing and accepts the loaded proposal', async ({ page }) => {
+  await page.goto('/project.html?run-config')
+  const form = page.locator('[data-refresh-content][aria-busy]')
+  await expect(form).toContainText('Saved project')
+  await expect(form).toHaveCSS('filter', 'none')
+  const original = await form.elementHandle()
+  await page.evaluate(() => {
+    const read = window.electron.project.readConfig
+    window.electron.project.readConfig = async path => {
+      await new Promise<void>(resolve => { Object.assign(window, { releaseConfig: resolve }) })
+      return read(path)
+    }
+  })
+  await page.getByRole('button', { name: 'Review proposal' }).click()
+  await expect(form).toHaveAttribute('inert', '')
+  await expect(form).toContainText('Saved project')
+  await expect(form).toHaveCSS('filter', 'blur(2.5px)')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(form).toHaveCSS('filter', 'none')
+  await page.evaluate(() => (window as Window & { releaseConfig?: () => void }).releaseConfig!())
+  await expect(form).toHaveAttribute('aria-busy', 'false')
+  await expect(form).not.toHaveAttribute('inert', '')
+  await expect(form).toContainText('Proposed config')
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true)
+  await page.evaluate(() => {
+    window.electron.project.readConfig = async () => ({ success: false, error: 'Config read failed' })
+  })
+  await page.getByRole('button', { name: 'Review proposal' }).click()
+  await expect(form).toContainText('Config read failed')
+  await expect(form).not.toHaveAttribute('inert', '')
+  await expect(form).toHaveCSS('filter', 'none')
+})

@@ -106,7 +106,7 @@ export function TerminalSelector() {
   }
 
   return <section className={styles.root} data-session-launcher aria-labelledby={headingId}>
-    <div className={styles.inner}>
+    <div className={styles.inner} data-refresh-content={busy ? 'pending' : 'ready'}>
       <h1 id={headingId}>{t(workspace ? 'common:navigation.newSession' : 'common:emptyWorkspace.title')}</h1>
       {workspace ? <form onSubmit={event => { event.preventDefault(); void launch() }}>
         <div className={styles.scope}>

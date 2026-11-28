@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Foreground loads, scoped to the content being replaced.
+   Note: .agents/notes/workbench/file-tree-reveal-race.md */
+@media (prefers-reduced-motion: no-preference) {
+  [data-refresh-content] {
+    transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
+  }
+  [data-refresh-content='pending'], [data-refresh-content='inactive'] {
+    filter: blur(2.5px);
+    transition-duration: 90ms;
+  }
+  @starting-style {
+    [data-refresh-content='ready'] { filter: blur(2.5px); }
+  }
+}
+
 /* ── 主题令牌已迁移：唯一事实源 src/shared/theme/definition.ts，
       由 npm run theme:css 生成 themes.generated.css（main.tsx 中在本文件之后引入）。
    Surface ramp 设计意图（void #101012 / canvas #0f0f0f / pane #191919 /

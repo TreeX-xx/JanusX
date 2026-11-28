@@ -270,7 +270,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
         </div>
       </div>
 
-      <WorkspaceTransition
+      <WorkspaceTransition blurContent
         scopeKey={expectedScopeKey}
         pending={loading || (scopeKey !== null && scopeKey !== expectedScopeKey)}
         active={active}
