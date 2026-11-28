@@ -1,3 +1,11 @@
+/* Note: .agents/notes/blueprint/documents/module.md — match the editor window's content accent inside the reader. */
+.bp-node-detail {
+  --shell-accent: var(--conversation-emphasis, color-mix(in srgb, var(--status-info) 70%, var(--shell-text)));
+  --shell-accent-strong: var(--shell-accent);
+  --shell-accent-soft: color-mix(in srgb, var(--shell-accent) 8%, transparent);
+  --shell-accent-border: color-mix(in srgb, var(--shell-accent) 42%, transparent);
+  --accent-mid: color-mix(in srgb, var(--shell-accent) 18%, transparent);
+}
 .bp-note-wiki { padding: 14px; font-size: 12px; line-height: 1.6; color: var(--shell-text); min-width: 0; }
 .bp-note-wiki button, .bp-note-wiki summary { cursor: pointer; }
 .bp-note-wiki button:disabled { cursor: default; opacity: .55; }
@@ -61,24 +69,24 @@
 [data-theme='planche'] .bp-note-wiki { color: var(--ink, var(--shell-text)); }
 [data-theme='planche'] .bp-note-wiki button:focus-visible,
 [data-theme='planche'] .bp-note-wiki input:focus-visible,
-[data-theme='planche'] .bp-note-wiki summary:focus-visible { outline-color: var(--planche-red, var(--shell-accent)); }
+[data-theme='planche'] .bp-note-wiki summary:focus-visible { outline-color: var(--shell-accent); }
 [data-theme='planche'] .bp-note-wiki button {
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
   background: transparent;
   color: var(--ink, var(--shell-text));
 }
-[data-theme='planche'] .bp-note-wiki__scope strong { color: var(--planche-red, var(--shell-accent)); }
+[data-theme='planche'] .bp-note-wiki__scope strong { color: var(--shell-accent); }
 [data-theme='planche'] .bp-note-wiki small,
 [data-theme='planche'] .bp-note-wiki__identity,
 [data-theme='planche'] .bp-note-wiki--compact .bp-note-wiki__scope,
 [data-theme='planche'] .bp-note-wiki__provenance { color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent)); }
 [data-theme='planche'] .bp-note-wiki__tabs [aria-selected=true] {
-  color: var(--planche-red, var(--shell-accent));
+  color: var(--shell-accent);
   border-color: var(--shell-accent-border);
   background: var(--shell-accent-soft);
 }
 [data-theme='planche'] .bp-note-wiki__metadata dt { color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent)); }
-[data-theme='planche'] .bp-note-wiki .bp-note-link { color: var(--planche-red, var(--shell-accent)); }
+[data-theme='planche'] .bp-note-wiki .bp-note-link { color: var(--shell-accent); }
 [data-theme='planche'] .bp-note-source {
   background: var(--paper-deep, var(--shell-hover));
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
@@ -94,7 +102,7 @@
 }
 [data-theme='planche'] .bp-composition { color: var(--shell-muted); }
 [data-theme='planche'] .bp-composition summary { color: var(--shell-text); }
-[data-theme='planche'] .bp-composition button { color: var(--planche-red, var(--shell-accent)); }
+[data-theme='planche'] .bp-composition button { color: var(--shell-accent); }
 [data-theme='planche'] .bp-composition button:disabled { color: var(--ink-faint, color-mix(in srgb, var(--shell-text) 38%, transparent)); }
 
 /* Only the compact navigation stays above reading targets. */
@@ -104,7 +112,7 @@
 .bp-note-wiki .bp-note-wiki__tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 12px; border-bottom: 1px solid var(--shell-border-soft, var(--shell-border)); padding-bottom: 8px; }
 .bp-note-wiki .bp-note-wiki__tabs button { height: 28px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -9px; background: transparent; color: var(--shell-dim); font-size: 12px; font-weight: 600; transition: color 160ms ease, border-color 160ms ease; }
 .bp-note-wiki .bp-note-wiki__tabs button:hover { color: var(--shell-text); }
-.bp-note-wiki .bp-note-wiki__tabs button[aria-selected='true'] { color: var(--shell-text); border-bottom-color: var(--so-accent, var(--shell-accent)); background: transparent; }
+.bp-note-wiki .bp-note-wiki__tabs button[aria-selected='true'] { color: var(--shell-text); border-bottom-color: var(--shell-accent); background: transparent; }
 .bp-note-wiki .bp-note-wiki__tabs button:focus-visible { outline: 2px solid var(--shell-text); outline-offset: 3px; }
 .bp-note-wiki .bp-note-wiki__actions { justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; }
 .bp-note-wiki .bp-note-wiki__actions button { padding: 5px 10px; color: var(--shell-muted); background: transparent; border: 1px solid var(--shell-border); transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
@@ -146,6 +154,10 @@
 .bp-note-chapter > summary { color: var(--shell-muted); }
 .bp-note-reader .markdown-preview .bp-note-chapter > summary > :is(h1,h2,h3,h4,h5,h6) { min-width: 0; flex: 1; margin: 0; }
 .bp-note-chapter[open] > summary { margin-bottom: 12px; }
+.bp-note-reader .markdown-preview :is(strong, em, mark),
+.bp-note-reader .markdown-preview :not(pre) > code { color: var(--shell-accent-strong); }
+.bp-note-reader .markdown-preview :is(mark, :not(pre) > code) { background: transparent; }
+.bp-note-reader .markdown-preview blockquote { border-left-color: var(--shell-accent); }
 .bp-note-reader .markdown-preview pre { max-width: 100%; }
 .bp-note-reader .bp-note-external-link { color: var(--shell-accent-strong, var(--shell-accent)); text-underline-offset: 3px; }
 .bp-note-reader .bp-note-external-link:is(:hover, :focus-visible) { color: var(--shell-text); }
@@ -172,4 +184,3 @@
 .bp-note-wiki .bp-note-wiki__actions button:is(:hover, :focus-visible, [aria-pressed='true']) { border-color: transparent; background: var(--shell-hover); }
 .bp-note-wiki .bp-note-wiki__provenance { margin: 16px 0 0; padding-top: 8px; border-top: 1px solid var(--shell-border-soft); }
 .bp-note-wiki button:is(:hover, :focus-visible):not(:disabled) { background-color: var(--shell-hover); }
-.bp-note-wiki .bp-note-wiki__tabs button[aria-selected='true'] { border-bottom-color: var(--shell-muted); }

@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-28T18:23:14Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "moduleState": "partial",
   "codeRefs": [
@@ -29,6 +29,8 @@
 ## Note 阅读面板
 
 插件阅读区展示原文、章节和关系。点击关联目标后按实际载入的版本定位，文档阅读与审核操作各有入口。[模块导航](../navigation/module.md)维护图与阅读区的联动，[更新与已读](../navigation/note-updates-and-suggestion-navigation.md)维护阅读版本。
+
+节点详情与文件预览共用「设置 → 外观 → 内容强调色」。正文强调、行内代码、Note 链接和所选页签的指示线都使用当前主题的设置值。宿主通过已有插件主题事件同步修改和恢复默认，阅读位置随页面保留。
 
 ## Verification
 

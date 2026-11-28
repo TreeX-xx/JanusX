@@ -12,6 +12,7 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useRightToolStore } from '@/stores/right-tools'
 import { getLeafPanes } from '@/lib/workspace-pane'
 import { useThemeStore } from '@/stores/theme'
+import { useConversationPreferences } from '@/stores/conversation-preferences'
 import i18n from '@/i18n'
 import { useI18n } from '@/i18n/useI18n'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
@@ -62,7 +63,8 @@ export async function refreshPlugins(): Promise<void> {
 function publicTheme() {
   const tokens: Record<string, string> = {}
   const style = getComputedStyle(document.documentElement)
-  for (const token of SEMANTIC_TOKENS) {
+  // The editor's content accent is a resolved user preference, alongside the theme palette.
+  for (const token of [...SEMANTIC_TOKENS, 'conversation-emphasis']) {
     const value = style.getPropertyValue(`--${token}`).trim()
     if (value) tokens[`--${token}`] = value
   }
@@ -150,6 +152,9 @@ export function initializePluginRuntime(): void {
     void syncPluginContext().catch(console.error)
   }
   useWorkspaceStore.subscribe(sync); useWorktreeStore.subscribe(sync); useThemeStore.subscribe(() => requestAnimationFrame(sync)); i18n.on('languageChanged', sync)
+  useConversationPreferences.subscribe((state, previous) => {
+    if (state.emphasisColors !== previous.emphasisColors) requestAnimationFrame(sync)
+  })
   sync()
   void refreshPlugins().catch(console.error)
 }

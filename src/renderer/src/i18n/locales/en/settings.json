@@ -124,7 +124,7 @@
   "general": {
     "emphasis": {
       "label": "Content accent color",
-      "help": "Colors inline code in conversations and highlights text and selected controls in file previews. Saved separately for each theme.",
+      "help": "Colors inline code in conversations and highlights text and selected controls in file previews and Blueprint node details. Saved separately for each theme.",
       "picker": "Choose content accent color",
       "hex": "Content accent color hex value",
       "reset": "Reset to default",

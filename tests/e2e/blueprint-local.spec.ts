@@ -24,7 +24,7 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
       await mkdir(join(root, '.agents/notes'), { recursive: true })
       await writeFile(join(root, '.agents/harness.json'), JSON.stringify({ schemaVersion: 1, repoId: randomUUID(), name: title, profile: SUPPORTED_HARNESS_PROFILE }))
       await writeFile(join(root, '.agents/notes/module.md'), `---\n${JSON.stringify({ schema: 'harness-note/2', id: randomUUID(), kind: 'module', lifecycle: 'accepted', created: '2026-10-27',
-        updated: '2026-10-27T00:00:00Z', role: 'project', moduleState: 'partial' })}\n---\n# ${title}\n\n## Responsibility\n\n${title} saved content.\n\n## Design\n\nIndependent workspace.\n`)
+        updated: '2026-10-27T00:00:00Z', role: 'project', moduleState: 'partial' })}\n---\n# ${title}\n\n## Responsibility\n\n${title} saved content.\n\n## Design\n\nIndependent workspace.\n\n**Review scope** uses *emphasis*, \`scope.name\` and [Design](#design).\n\n\`\`\`text\nplain block\n\`\`\`\n`)
     }
     await createNotes(project, 'Main scope'); await createNotes(other, 'Other workspace')
     const git = (args: string[]) => execFileSync('git', args, { cwd: project, windowsHide: true, stdio: 'pipe' })
@@ -56,6 +56,47 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
       await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
     }
     await loaded('Main scope')
+    // Verify the same Note in two native windows, including live updates to the retained plugin page.
+    await page.evaluate(project => (window as any).electron.window.openEditor({
+      filePath: project + '/.agents/notes/module.md', workspacePath: project, floating: true,
+    }), project)
+    await expect.poll(() => app!.windows().some(window => window.url().includes('editorWindow=1'))).toBe(true)
+    const editor = app.windows().find(window => window.url().includes('editorWindow=1'))!
+    const preview = editor.locator('.markdown-preview')
+    const editorCode = preview.locator('code').filter({ hasText: /^scope\.name$/ })
+    await expect(editorCode).toBeVisible()
+    const themeDefault = await editorCode.evaluate(element => getComputedStyle(element).color)
+    const reader = plugin.locator('.bp-note-reader .markdown-preview')
+    const block = reader.locator('pre code')
+    const blockColor = await block.evaluate(element => getComputedStyle(element).color)
+    const checkAccent = async (color: string) => {
+      await expect(editorCode).toHaveCSS('color', color)
+      for (const selector of ['strong', 'em', ':not(pre) > code', '.bp-note-link']) {
+        await expect(reader.locator(selector).first()).toHaveCSS('color', color)
+      }
+      await expect(plugin.getByRole('tab', { name: 'Body', exact: true })).toHaveCSS('border-bottom-color', color)
+      await expect(block).toHaveCSS('color', blockColor)
+    }
+    await checkAccent(themeDefault)
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab="appearance"]').click()
+    const setting = page.getByRole('group', { name: 'Content accent color', exact: true })
+    const hex = setting.getByRole('textbox', { name: 'Content accent color hex value' })
+    await hex.fill('#74c7b8'); await hex.press('Enter')
+    await checkAccent('rgb(116, 199, 184)')
+    const initialTheme = await plugin.locator('html').getAttribute('data-theme')
+    await page.locator('label:has(input[type="radio"][value="planche"])').click()
+    await expect(plugin.locator('html')).toHaveAttribute('data-theme', 'planche')
+    await expect(editor.locator('html')).toHaveAttribute('data-theme', 'planche')
+    const paperAccent = await editorCode.evaluate(element => getComputedStyle(element).color)
+    expect(paperAccent).not.toBe('rgb(116, 199, 184)')
+    await expect(reader.locator('.bp-note-link')).toHaveCSS('color', paperAccent)
+    await page.locator(`label:has(input[type="radio"][value="${initialTheme}"])`).click()
+    await checkAccent('rgb(116, 199, 184)')
+    await setting.getByRole('button', { name: 'Reset to default' }).click()
+    await checkAccent(themeDefault)
+    await page.locator('[data-settings-trigger]').click()
+    await editor.close()
     await plugin.getByRole('button', { name: 'Filter blueprint', exact: true }).click()
     const filters = plugin.getByRole('region', { name: 'Filter blueprint' })
     await filters.getByRole('button').first().click()
@@ -306,6 +347,7 @@ test('local signed build installs disabled, opens in the full desktop and serves
     await plugin.getByRole('searchbox', { name: 'Search Notes', exact: true }).fill('')
     await page.screenshot({ path: testInfo.outputPath('repository-blueprint-desktop.png') })
     await plugin.screenshot({ path: testInfo.outputPath('repository-blueprint-page.png') })
+    await plugin.locator('.bp-node-detail').screenshot({ path: testInfo.outputPath('node-detail-emphasis.png') })
     await plugin.keyboard.press('Escape')
     await expect.poll(() => plugin.isClosed()).toBe(true)
     await expect(workbench).toHaveCount(0)
