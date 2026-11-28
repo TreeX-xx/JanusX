@@ -735,7 +735,7 @@
       "terminalRun": "Run in the native terminal and continue any interaction there",
       "accepted": "Native accepted: {{command}}"
     },
-    "historyPreview": "Recent content is shown here. Scroll up to load earlier history.",
+    "historyPreview": "Showing recent messages.",
     "contentPreview": "This content is a preview.",
     "loadEarlier": "Load earlier content",
     "loadNewer": "Load newer content",

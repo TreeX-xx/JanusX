@@ -217,6 +217,7 @@ Object.assign(window, { codexFixture: {
   pagedTurnAttachments: () => {
     const oldRows: ConversationHistoryItem[] = [
       { id: 'older:prompt', turnId: 'older', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
+      { id: 'older:thinking', turnId: 'older', type: 'reasoning', text: 'Compare the earlier changes.', textLength: 28, status: 'completed' },
       { id: 'older:edit', turnId: 'older', type: 'fileChange', text: '', textLength: 0, status: 'completed',
         files: [{ path: 'src/archived.ts', diff: '@@ -1 +1 @@\n-old\n+archived' }] },
       { id: 'older:answer', turnId: 'older', type: 'agentMessage', text: 'Archived answer', textLength: 15, status: 'completed' },

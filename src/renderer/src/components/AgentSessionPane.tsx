@@ -358,7 +358,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           readingTop.current = el.scrollTop
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
           setShowLatest(!follow.current)
-          if (el.scrollTop < 100 && !follow.current && snapshot?.truncated && canReadHistory && !historyView) openHistory()
         }} onBlur={() => {
           if (scrollRef.current) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: scrollRef.current.scrollTop })
         }}>

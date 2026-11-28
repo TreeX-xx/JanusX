@@ -7,6 +7,7 @@ import { VirtualHistory } from './chat/VirtualHistory'
 import { MarkdownContent } from './chat/ChatContent'
 import { ConversationPrompt } from './ConversationPrompt'
 import { ConversationToolCall } from './chat/ConversationToolCall'
+import { ToolDisclosure } from './chat/ToolDisclosure'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
 import { ConversationFileChanges, ConversationFileChangesPanel, useTurnFilesPanel } from './ConversationFileChanges'
@@ -21,7 +22,7 @@ export interface ConversationHistoryBookmark {
   item?: { id: string; turnId: string }; textOffset?: number; textVersion?: string
 }
 
-/** Only three native pages and one text chunk survive. Unmounting releases them. */
+/** Explicit history entry and bounded pages: .agents/notes/workbench/long-session-performance.md */
 export const ConversationHistoryBrowser = memo(function ConversationHistoryBrowser({ terminalId, threadId, engine, workspacePath, bookmark, openFile, close }: {
   terminalId: string; threadId: string; engine: ConversationEngine; workspacePath?: string; bookmark: ConversationHistoryBookmark; openFile(path: string): Promise<void>; close(): void
 }) {
@@ -143,10 +144,14 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
     const completion = codexBrowserCompletion(item, engine)
     return <article className={styles.message} data-history-item={item.id} data-side-item={item.id} data-side-turn={turnId}
       data-side-source={item.type === 'userMessage' ? 'message' : item.type === 'agentMessage' && !completion ? 'reply' : undefined} hidden={item.type === 'plan' && !plan && !document && !changes}>
-      {completion ? completion.state === 'completed' && <ConversationBrowserCompletion title={completion.title} /> : item.type !== 'plan' && <>
+      {completion ? completion.state === 'completed' && <ConversationBrowserCompletion title={completion.title} />
+        : item.type === 'reasoning' ? <ToolDisclosure stateKey={item.id} kind={item.type} target={item.activity ?? ''} status={item.status}
+          statusLabel={t(`conversation.state.${item.status}`, { defaultValue: item.status })} startedAt={item.receivedAt} durationMs={item.durationMs}>
+          {() => <><MarkdownContent content={item.text} variant="conversation" workspacePath={workspacePath} />{readMore(item)}</>}
+        </ToolDisclosure> : item.type !== 'plan' && <>
         <span className={styles.label}>{t(item.type === 'userMessage' ? 'conversation.historyUser' : item.type === 'agentMessage' ? 'conversation.historyAgent' : 'conversation.historyActivity')}</span>
         {item.type === 'userMessage' ? <div className={styles.user}><ConversationPrompt text={item.text} workspacePath={workspacePath} /></div>
-          : item.type === 'agentMessage' || item.type === 'reasoning'
+          : item.type === 'agentMessage'
             ? <MarkdownContent content={item.text} variant="conversation" workspacePath={workspacePath} />
             : <ConversationToolCall item={item} openFile={openFile} />}
         {readMore(item)}

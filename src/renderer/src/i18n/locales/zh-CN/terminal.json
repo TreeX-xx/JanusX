@@ -555,7 +555,7 @@
     "inputAttachment": "附件输入",
     "history": "对话记录",
     "truncated": "此视图省略了部分较早或过长的内容，完整记录保留在原生会话中。",
-    "historyPreview": "当前显示最近的内容，向上滚动可按需加载更早记录。",
+    "historyPreview": "当前显示最近的消息。",
     "contentPreview": "当前显示内容预览。",
     "loadEarlier": "加载更早内容",
     "loadNewer": "加载较新内容",

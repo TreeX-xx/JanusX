@@ -18,12 +18,15 @@ async function edge(browser: Locator, end = false) {
   }, end)
 }
 
-test('native history pages on scroll, preserves the reading anchor and evicts distant pages', async ({ page }, info) => {
+test('scrolling stays in the transcript and the explicit history reader pages with a stable anchor', async ({ page }, info) => {
   // A cold Vite fixture build can share CPU with native integration checks.
   test.setTimeout(90000)
   await setup(page)
   await page.getByRole('region', { name: 'Conversation history', exact: true }).evaluate(host => { host.scrollTop = 0; host.dispatchEvent(new Event('scroll')) })
   const browser = reader(page)
+  await expect(browser).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+  await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
   await expect(browser).toBeVisible()
   await expect(browser).toHaveAttribute('data-page-count', '1')
   await expect(browser).not.toHaveAttribute('aria-busy', 'true')
@@ -104,12 +107,20 @@ test('failed reads retry and late responses cannot enter a different thread', as
   await expect(page.getByText('Complete native original', { exact: true })).toHaveCount(0)
 })
 
-test('paged history places the recovered plan and modified files below the owning reply', async ({ page }) => {
+test('paged history folds reasoning and places plans and modified files below the owning reply', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await page.evaluate(() => (window as any).codexFixture.pagedTurnAttachments())
   await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
   const browser = reader(page)
   const oldReply = browser.locator('[data-history-item="older:answer"]')
+  const thinking = browser.locator('[data-history-item="older:thinking"]')
+  await expect(thinking.locator('summary')).toHaveAttribute('aria-expanded', 'false')
+  await expect(thinking.getByText('Compare the earlier changes.', { exact: true })).toHaveCount(0)
+  await expect(oldReply).toContainText('Archived answer')
+  await thinking.locator('summary').press('Enter')
+  await expect(thinking.getByText('Compare the earlier changes.', { exact: true })).toBeVisible()
+  await thinking.locator('summary').press('Enter')
+  await expect(thinking.locator('summary')).toHaveAttribute('aria-expanded', 'false')
   const plan = oldReply.getByRole('region', { name: 'Execution plan', exact: true })
   await expect(browser.getByRole('region', { name: 'Execution plan', exact: true })).toHaveCount(1)
   await plan.getByRole('button').click()
