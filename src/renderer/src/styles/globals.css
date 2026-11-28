@@ -28,9 +28,17 @@ body {
   html[data-sidebar-material='native']:has(#root .workspace-sidebar) {
     --window-canvas: transparent;
   }
+  html[data-sidebar-material='native'] .workbench-shell {
+    --sidebar-text-shadow: color-mix(in srgb, var(--shell-canvas) var(--sidebar-transparency), transparent);
+  }
   html[data-sidebar-material='native'] .workspace-sidebar {
+    text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
     --shell-hover: color-mix(in srgb, var(--shell-text) 9%, transparent);
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
+  }
+  html[data-sidebar-material='native'] .workspace-sidebar button { text-shadow: inherit; }
+  html[data-sidebar-material='native'] :is(.workspace-sidebar, .workbench-titlebar-side) svg {
+    filter: drop-shadow(0 0 1px var(--sidebar-text-shadow));
   }
 }
 

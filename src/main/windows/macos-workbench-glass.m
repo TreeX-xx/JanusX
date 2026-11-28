@@ -1,56 +1,86 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/CALayer.h>
+#include <math.h>
 #include <node_api.h>
 
 // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
-// This view is purely decorative. Chromium owns all mouse and accessibility targets.
 @interface JanusWorkbenchBackdrop : NSView
+@property(nonatomic, strong) NSView *material;
+@property(nonatomic) CGFloat maximumOpacity;
 @end
 
 @implementation JanusWorkbenchBackdrop
-- (NSView *)hitTest:(NSPoint)point { return nil; }
 - (BOOL)isAccessibilityElement { return NO; }
-@end
+- (NSView *)hitTest:(NSPoint)point { return nil; }
 
-static const NSAutoresizingMaskOptions resizeWithWindow = NSViewWidthSizable | NSViewHeightSizable;
-
-static NSView *glassSurface(NSRect bounds) {
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
-        // Put the material's refracting perimeter outside the visible window.
-        NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:NSInsetRect(bounds, -32, -32)];
-        glass.style = NSGlassEffectViewStyleRegular;
+        // Keep the glass's own refracting perimeter outside the window.
+        NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:NSInsetRect(self.bounds, -32, -32)];
+        glass.style = NSGlassEffectViewStyleClear;
         glass.cornerRadius = 0;
-        return glass;
+        self.material = glass;
+        self.maximumOpacity = 1;
     }
 #endif
-    NSVisualEffectView *glass = [[NSVisualEffectView alloc] initWithFrame:bounds];
-    glass.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    glass.material = NSVisualEffectMaterialSidebar;
-    glass.state = NSVisualEffectStateActive;
-    // Full-strength sidebar material replaces much of the underlying chroma with gray.
-    glass.alphaValue = 0.25;
-    return glass;
+    if (!self.material) {
+        NSVisualEffectView *glass = [[NSVisualEffectView alloc] initWithFrame:self.bounds];
+        glass.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        glass.material = NSVisualEffectMaterialSidebar;
+        glass.state = NSVisualEffectStateActive;
+        self.material = glass;
+        self.maximumOpacity = 0.25;
+    }
+    self.material.hidden = YES;
+    self.material.autoresizingMask = self.autoresizingMask;
+    [self addSubview:self.material];
+    return self;
 }
 
-static napi_value install(napi_env env, napi_callback_info info) {
-    size_t count = 1, size = 0;
-    napi_value handle, result;
+- (void)layout {
+    [super layout];
+    // Clip the content itself, without a titled window's bezel or a second outline.
+    NSWindow *window = self.window;
+    window.contentView.layer.cornerRadius = (window.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 12;
+    window.contentView.layer.masksToBounds = YES;
+}
+@end
+
+static napi_value setTransparency(napi_env env, napi_callback_info info) {
+    size_t count = 2, size = 0;
+    napi_value args[2], result;
+    double percent;
     void *bytes = NULL;
-    if (napi_get_cb_info(env, info, &count, &handle, NULL, NULL) != napi_ok || count != 1 ||
-        napi_get_buffer_info(env, handle, &bytes, &size) != napi_ok || size != sizeof(NSView *) || !NSThread.isMainThread) {
-        napi_throw_type_error(env, NULL, "Expected an Electron NSView handle on the main thread");
+    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+        napi_get_buffer_info(env, args[0], &bytes, &size) != napi_ok || size != sizeof(NSView *) ||
+        napi_get_value_double(env, args[1], &percent) != napi_ok || !isfinite(percent) ||
+        percent < 0 || percent > 100 || !NSThread.isMainThread) {
+        napi_throw_type_error(env, NULL, "Expected an Electron NSView handle and a percentage on the main thread");
         return NULL;
     }
 
     NSView *view = *(__unsafe_unretained NSView **)bytes;
     NSView *root = view.window.contentView;
     if (root) {
-        JanusWorkbenchBackdrop *host = [[JanusWorkbenchBackdrop alloc] initWithFrame:root.bounds];
-        host.autoresizingMask = resizeWithWindow;
-        NSView *glass = glassSurface(host.bounds);
-        glass.autoresizingMask = resizeWithWindow;
-        [host addSubview:glass];
-        [root addSubview:host positioned:NSWindowBelow relativeTo:nil];
+        JanusWorkbenchBackdrop *host = nil;
+        for (NSView *child in root.subviews) {
+            if ([child isKindOfClass:JanusWorkbenchBackdrop.class]) {
+                host = (JanusWorkbenchBackdrop *)child;
+                break;
+            }
+        }
+        if (!host) {
+            host = [[JanusWorkbenchBackdrop alloc] initWithFrame:root.bounds];
+            [root addSubview:host positioned:NSWindowBelow relativeTo:nil];
+            host.needsLayout = YES;
+        }
+        // A visible AppKit material can still blur the desktop with a near-zero alpha.
+        host.material.hidden = percent == 0 || percent == 100;
+        host.material.alphaValue = host.maximumOpacity * (1 - percent / 100);
     }
     napi_get_boolean(env, root != nil, &result);
     return result;
@@ -58,7 +88,7 @@ static napi_value install(napi_env env, napi_callback_info info) {
 
 NAPI_MODULE_INIT() {
     napi_value function;
-    napi_create_function(env, "install", NAPI_AUTO_LENGTH, install, NULL, &function);
-    napi_set_named_property(env, exports, "install", function);
+    napi_create_function(env, "setTransparency", NAPI_AUTO_LENGTH, setTransparency, NULL, &function);
+    napi_set_named_property(env, exports, "setTransparency", function);
     return exports;
 }

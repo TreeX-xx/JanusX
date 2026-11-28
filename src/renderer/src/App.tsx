@@ -82,6 +82,11 @@ export default function App() {
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
   const transparency = useAppStore(s => s.sidebarTransparency)
+  useLayoutEffect(() => {
+    if (document.documentElement.dataset.sidebarMaterial === 'native') {
+      window.electron.theme.setSidebarTransparency?.(transparency)
+    }
+  }, [transparency])
   const page = useWorkbenchNavigation(s => s.page)
   const settings = useWorkbenchNavigation(s => s.settings)
   const panelCollapsed = useAppStore((s) => s.panelCollapsed)

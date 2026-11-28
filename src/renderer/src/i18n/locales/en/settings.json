@@ -163,7 +163,7 @@
     },
     "sidebarTransparency": {
       "label": "Sidebar transparency",
-      "help": "At 0% the sidebar is solid. At 100% it shows the native frosted glass.",
+      "help": "At 0% the sidebar is solid. Intermediate settings add a light frost. At 100% the background is fully transparent.",
       "systemOverride": "Your macOS accessibility settings currently keep the sidebar solid."
     },
     "theme": {

@@ -29,6 +29,9 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     frame: false,
     show: false,
     transparent: macSidebar,
+    // On macOS the content clips its own corners so the clear sidebar has no native bezel.
+    roundedCorners: !macSidebar,
+    hasShadow: !macSidebar,
     acceptFirstMouse: macSidebar,
     backgroundColor: macSidebar ? '#00000000' : theme.tokens['shell-canvas'],
     autoHideMenuBar: true,
@@ -44,9 +47,16 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     try {
       const mainDir = basename(__dirname) === 'chunks' ? dirname(__dirname) : __dirname
       const glass = createRequire(import.meta.url)(join(mainDir, 'workbench-glass.node')) as {
-        install(handle: Buffer): boolean
+        setTransparency(handle: Buffer, percent: number): boolean
       }
-      sidebarGlass = glass.install(window.getNativeWindowHandle())
+      const handle = window.getNativeWindowHandle()
+      sidebarGlass = glass.setTransparency(handle, 100)
+      if (sidebarGlass) window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown) => {
+        if (event.senderFrame === window.webContents.mainFrame && typeof percent === 'number' &&
+            Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+          glass.setTransparency(handle, percent)
+        }
+      })
     } catch (error) {
       console.warn('[workbench] Using the opaque sidebar surface', error)
     }

@@ -28,11 +28,12 @@ static napi_value capture(napi_env env, napi_callback_info info) {
             if (!CGRectContainsPoint(display.frame, CGPointMake(CGRectGetMidX(front.frame), CGRectGetMidY(front.frame)))) continue;
             SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display includingWindows:@[front, back]];
             SCStreamConfiguration *config = [SCStreamConfiguration new];
-            config.sourceRect = CGRectOffset(front.frame, -display.frame.origin.x, -display.frame.origin.y);
-            config.width = (size_t)front.frame.size.width;
-            config.height = (size_t)front.frame.size.height;
+            // Include a margin of the same background outside the workbench for pixel comparisons.
+            config.sourceRect = CGRectOffset(back.frame, -display.frame.origin.x, -display.frame.origin.y);
+            config.width = (size_t)back.frame.size.width;
+            config.height = (size_t)back.frame.size.height;
             config.showsCursor = NO;
-            config.ignoreShadowsDisplay = YES;
+            config.ignoreShadowsDisplay = NO;
             [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef image, NSError *failure) {
                 if (!image) { fail(failure.localizedDescription ?: @"Window capture failed"); return; }
                 NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:image];

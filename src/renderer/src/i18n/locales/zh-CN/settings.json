@@ -163,7 +163,7 @@
     },
     "sidebarTransparency": {
       "label": "侧栏透明度",
-      "help": "0% 显示纯色背景，100% 显示原生毛玻璃。",
+      "help": "0% 显示主题底色，中间档位带有轻微磨砂，100% 透出窗口背后的内容。",
       "systemOverride": "当前 macOS 辅助功能设置使侧栏保持纯色。"
     },
     "theme": {

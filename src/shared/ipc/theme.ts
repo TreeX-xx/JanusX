@@ -9,6 +9,7 @@ export const THEME_CHANNELS = {
   update: 'theme:update',
   changed: 'theme:changed',
   sidebarAppearance: 'theme:sidebar-appearance',
+  sidebarTransparency: 'theme:sidebar-transparency',
 } as const
 
 export type ThemeChannel = (typeof THEME_CHANNELS)[keyof typeof THEME_CHANNELS]
@@ -30,6 +31,7 @@ export function normalizeAppTheme(value: unknown): AppTheme {
 export interface ThemeAPI {
   get(): Promise<AppTheme>
   setSidebarAppearance(base: 'light' | 'dark'): void
+  setSidebarTransparency(percent: number): void
   update(theme: AppTheme): Promise<AppTheme>
   onChanged(callback: (theme: AppTheme) => void): () => void
 }

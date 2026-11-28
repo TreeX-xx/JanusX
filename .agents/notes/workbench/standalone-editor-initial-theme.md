@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-18",
-  "updated": "2026-11-28T02:35:52Z",
+  "updated": "2026-11-28T02:58:51Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -16,7 +16,7 @@
 
 主窗口在创建前读取持久化主题，隐藏创建，首次可绘制后显示。开发与打包入口都传入主题、画布色及明暗方案，HTML 在 React 挂载前先绘制对应画布。Windows 和 Linux 主窗口也用这个颜色作为原生背景。
 
-macOS 主窗口使用透明的 NSWindow。macOS 26 及以后使用 AppKit 的 NSGlassEffectView，玻璃边缘延伸到窗口外。macOS 15 使用低强度的 NSVisualEffectView，让窗口背后的颜色透过。两种材质都位于 Chromium 下方并忽略鼠标。标题栏和项目树共享同一网格列，收起和展开时边界同步移动。默认透明度为 80%。从 0% 到 100%，主题着色从不透明逐渐退到原生玻璃，文字和控件始终保持全不透明。系统减少透明度及强制颜色模式使用实色主题，工作区和右侧面板各自绘制不透明背景。
+macOS 主窗口使用无系统描边和阴影的透明 NSWindow，内容层裁切圆角。标题栏和项目树共用一列背景。滑块同时控制主题着色和 AppKit 材质。0% 绘制主题底色，默认 80% 带轻微磨砂，100% 隐藏原生材质并清空主题着色，露出窗口后方的真实像素。macOS 26 起使用 clear 风格的 NSGlassEffectView，macOS 15 使用低强度的 NSVisualEffectView。文字和控件保持全不透明，导航文字与图标的阴影仅覆盖字形和笔画。系统减少透明度或强制颜色模式使用实色主题。
 
 `EditorWindowManager.open` 在创建前读取持久化主题，通过共享主题注册表获得窗口底色，以隐藏状态创建窗口，首次可绘制时显示。开发 URL 与打包文件查询参数均携带主题快照。HTML 头部在样式和模块加载前设置主题标记、明暗方案与背景回退值；背景优先使用主题 CSS 变量，后续切换主题不会被启动快照锁住。渲染入口等待主题与语言初始化后才挂载 React，使加载占位和 Monaco 的首次渲染采用同一主题。
 
@@ -24,7 +24,7 @@ macOS 主窗口使用透明的 NSWindow。macOS 26 及以后使用 AppKit 的 NS
 
 ## 验证
 
-macOS 桌面测试用 ScreenCaptureKit 合成测试进程自己的工作台和双色背景窗，检查最高透明度下的红、蓝色通道。它还通过 Chromium 像素检查透明度、通过动画帧检查收起时的网格对齐，并覆盖主题切换、重启恢复和辅助功能回退。 macOS 27 的 arm64 打包应用在相同背景下复测了 0%、65%、80% 和 100% 四档透明度。
+macOS 桌面测试用 ScreenCaptureKit 同时采集工作台和较大的测试背景窗，将侧栏内部、外缘及圆角与同一扫描线上窗外的参考像素比较。浅色、深色与两像素细线可检出固定灰膜及残留模糊。macOS 27 arm64 的实际 dev 窗口在 100% 时，采样的最大 RGB 通道差为 0。桌面回归也覆盖失焦首击、透明度调节、主题切换、重启恢复和辅助功能回退。
 
 主窗口启动修复后，`npm run typecheck`、`npm run build:app` 与所涉源文件 ESLint 通过；`npx vitest run tests/unit/editor-window-manager.test.ts tests/unit/planche-theme.test.ts` 共 18 项通过。`npx playwright test tests/e2e/desktop-smoke.spec.ts tests/e2e/editor-window-tabs.spec.ts --project=desktop --workers=1 --grep 'startup theme|file opens share' --output=artifacts/startup-theme` 共 3 项真实 Electron 测试通过：分别用已保存的浅深主题冷启动检查原生背景及页面主题，再在带逐帧采样的页面重载中检查空白阶段至 React 挂载的背景一致性，同时回归独立编辑窗口。人工核对浅深启动截图。`npm run check:notes` 为 0 错误、17 项既有外部链接诊断；未运行安装包验收。
 

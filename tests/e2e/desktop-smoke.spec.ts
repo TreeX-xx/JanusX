@@ -345,37 +345,76 @@ async function verifyCompositedSidebar(app: ElectronApplication, page: Page, roo
     '-framework', 'ScreenCaptureKit', '-I', headers, resolve('tests/e2e/fixtures/macos-composited-windows.m'), '-o', addon])
   const main = await app.browserWindow(page)
   const mainId = await main.evaluate(win => win.id)
-  const backId = await app.evaluate(async ({ BrowserWindow }, id) => {
+  const { backId, bounds, backing } = await app.evaluate(async ({ BrowserWindow, screen }, id) => {
     const front = BrowserWindow.fromId(id)!
-    const back = new BrowserWindow({ ...front.getBounds(), frame: false, show: false, focusable: false,
+    const area = screen.getDisplayMatching(front.getBounds()).workArea
+    const margin = 24
+    front.setBounds({ x: area.x + margin, y: area.y + margin,
+      width: Math.min(front.getBounds().width, area.width - 2 * margin),
+      height: Math.min(front.getBounds().height, area.height - 2 * margin) })
+    const bounds = front.getBounds()
+    const back = new BrowserWindow({ x: bounds.x - margin, y: bounds.y - margin,
+      width: bounds.width + 2 * margin, height: bounds.height + 2 * margin,
+      frame: false, roundedCorners: false, hasShadow: false, show: false, focusable: false,
       webPreferences: { sandbox: true, backgroundThrottling: false } })
-    await back.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;height:100vh;background:linear-gradient(#ae267b 50%,#207da5 50%)"></body>'))
+    await back.loadURL('data:text/html,' + encodeURIComponent(`
+      <style>
+        body { margin: 0; height: 100vh; background: linear-gradient(to bottom,
+          #f0eef2 0% 35%, #15191d 35% 60%, #ae267b 60% 78%, #207da5 78% 100%); }
+        body::after { content: ''; position: absolute; inset: 45% 0 auto; height: 32px;
+          background: repeating-linear-gradient(#edf0f4 0 2px, #2b3040 2px 6px); }
+      </style>`))
     back.showInactive()
     front.moveTop()
     await back.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-    return back.id
+    return { backId: back.id, bounds, backing: back.getBounds() }
   }, mainId)
   try {
-    await app.evaluate(({ BrowserWindow }, { mainId, backId, image, addon }) => {
-      const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
-      const captureId = (id: number) => Number(BrowserWindow.fromId(id)!.getMediaSourceId().split(':')[1])
-      loader.createRequire(addon)(addon).capture(captureId(mainId), captureId(backId), image)
-    }, { mainId, backId, image, addon })
-    await expect.poll(async () => {
-      const error = await readFile(image + '.error', 'utf8').catch(() => '')
-      return error || await access(image).then(() => 'ready', () => 'pending')
-    }).toBe('ready')
+    // ScreenCaptureKit can report the backing window partway through its macOS reveal animation.
+    await expect(async () => {
+      await rm(image, { force: true })
+      await app.evaluate(({ BrowserWindow }, { mainId, backId, image, addon }) => {
+        const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
+        const captureId = (id: number) => Number(BrowserWindow.fromId(id)!.getMediaSourceId().split(':')[1])
+        loader.createRequire(addon)(addon).capture(captureId(mainId), captureId(backId), image)
+      }, { mainId, backId, image, addon })
+      await expect.poll(async () => {
+        const error = await readFile(image + '.error', 'utf8').catch(() => '')
+        return error || await access(image).then(() => 'ready', () => 'pending')
+      }).toBe('ready')
+      const size = await app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), image)
+      expect(size).toEqual({ width: backing.width, height: backing.height })
+    }).toPass({ intervals: [80, 160], timeout: 8_000 })
     const sidebarWidth = await page.locator('.workspace-sidebar').evaluate(el => el.clientWidth)
-    const [pink, blue] = await app.evaluate(({ nativeImage }, { image, sidebarWidth }) => {
+    const pixels = await app.evaluate(({ nativeImage }, { image, sidebarWidth, bounds, backing }) => {
+      const left = bounds.x - backing.x
+      const top = bounds.y - backing.y
       const screenshot = nativeImage.createFromPath(image)
-      const sample = (ratio: number) => {
-        const bitmap = screenshot.crop({ x: sidebarWidth - 16, y: Math.floor(screenshot.getSize().height * ratio), width: 1, height: 1 }).toBitmap()
-        return { red: bitmap[2], green: bitmap[1], blue: bitmap[0] }
+      const { width, height } = screenshot.getSize()
+      const bytes = screenshot.toBitmap()
+      const rgb = (x: number, y: number) => {
+        const first = (Math.round(y) * width + Math.round(x)) * 4
+        return [bytes[first + 2], bytes[first + 1], bytes[first]]
       }
-      return [sample(0.27), sample(0.76)]
-    }, { image, sidebarWidth })
-    expect(pink.red - pink.green).toBeGreaterThan(40)
-    expect(blue.blue - blue.red).toBeGreaterThan(40)
+      const samples = [0, 1, 2, 6, bounds.height - 2, bounds.height - 1,
+        ...[.23, .41, .68, .82].map(fraction => Math.round(height * fraction) - top),
+        ...Array.from({ length: 20 }, (_, i) => Math.ceil(height * .45) - top + i + 3)]
+      let worst = 0
+      for (const y of samples) {
+        const reference = rgb(3, top + y)
+        for (const x of [0, 1, 3, sidebarWidth - 4]) {
+          const inside = rgb(left + x, top + y)
+          worst = Math.max(worst, ...inside.map((channel, i) => Math.abs(channel - reference[i])))
+        }
+      }
+      const stripe = Math.ceil(height * .45) + 9
+      return { worst, light: rgb(3, height * .23), dark: rgb(3, height * .41),
+        stripes: Array.from({ length: 10 }, (_, i) => rgb(3, stripe + i)[0]) }
+    }, { image, sidebarWidth, bounds, backing })
+    expect(Math.min(...pixels.light)).toBeGreaterThan(220)
+    expect(Math.max(...pixels.dark)).toBeLessThan(40)
+    expect(Math.max(...pixels.stripes) - Math.min(...pixels.stripes)).toBeGreaterThan(140)
+    expect(pixels.worst, '100% must match the backdrop at its edges and over sharp detail').toBeLessThanOrEqual(3)
 
     const close = page.locator('.workbench-titlebar [data-window-action="close"]')
     const dialog = page.getByRole('dialog', { name: 'Confirm close', exact: true })
