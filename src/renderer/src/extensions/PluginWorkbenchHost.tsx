@@ -9,6 +9,8 @@ import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
 import { useExtensionViews } from './react'
 import { ExtensionViewHost } from './ExtensionViewHost'
 import { useIslandStore } from '@/stores/island'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { parkWorkspaceBlueprint, useParkedBlueprint, WORKSPACE_BLUEPRINT } from './workspace-blueprint'
 import './plugin-workbench.css'
 
 export function PluginWorkbenchHost() {
@@ -20,12 +22,21 @@ export function PluginWorkbenchHost() {
   const projectId = useWorkspaceStore(s => s.activeWorkspaceId)
   const workspaces = useWorkspaceStore(s => s.workspaces)
   const workspace = workspaces.find(w => w.id === projectId)
-  const path = useWorktreeStore(s => projectId ? s.activePaths[projectId] ?? workspace?.path ?? null : null)
-  const view = views.find(v => v.id === active && v.location === 'workbench')
+  const activePath = useWorktreeStore(s => projectId ? s.activePaths[projectId] ?? workspace?.path ?? null : null)
+  const { project: parkedProject, path: parkedPath } = useParkedBlueprint()
+  const page = useWorkbenchNavigation(s => s.page)
+  const parked = !active && projectId !== null && projectId === parkedProject
+  const path = parked ? parkedPath : activePath
+  const view = views.find(v => v.id === (parked ? WORKSPACE_BLUEPRINT : active) && v.location === 'workbench')
+  const inWorkspace = view?.id === WORKSPACE_BLUEPRINT
   const scope = view?.scope === 'project' ? JSON.stringify([projectId, path]) : 'application'
   const entered = useRef<{ id: string; scope: string; projectId: string | null; opener: Element | null } | null>(null)
   const returnButton = useRef<HTMLButtonElement>(null)
   const viewId = view?.id
+  useLayoutEffect(() => {
+    if (active === WORKSPACE_BLUEPRINT && page !== 'workspace') parkWorkspaceBlueprint()
+    else if (parkedProject && (active || parkedProject !== projectId || !view)) useParkedBlueprint.setState({ project: null, path: null })
+  }, [active, page, parkedProject, projectId, view])
   useLayoutEffect(() => {
     if (!active?.startsWith('extension:')) { entered.current = null; return }
     const previous = entered.current
@@ -42,8 +53,12 @@ export function PluginWorkbenchHost() {
     returnButton.current?.focus({ preventScroll: true })
     return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }) }
   }, [viewId])
-  if (!view || !active?.startsWith('extension:')) return null
-  return createPortal(<section data-plugin-workbench={view.id} data-frame={view.frame} style={{ visibility: covered || islandExpanded ? 'hidden' : undefined }} className="plugin-workbench fixed inset-0 z-[12000] flex flex-col" aria-label={view.title}>
+  if (!view || (!active?.startsWith('extension:') && !parked)) return null
+  const container = inWorkspace ? document.querySelector('.workbench-grid') : document.body
+  if (!container) return null
+  return createPortal(<section data-plugin-workbench={parked ? undefined : view.id} data-frame={view.frame} data-workspace-surface={inWorkspace || undefined}
+    style={{ visibility: covered || islandExpanded || parked ? 'hidden' : undefined }} aria-hidden={parked || undefined}
+    className={`plugin-workbench flex flex-col ${inWorkspace ? 'project-blueprint-surface' : 'fixed inset-0 z-[12000]'}`} aria-label={view.title}>
     {view.frame !== 'plugin' && <header className="plugin-workbench-topbar">
       <button ref={returnButton} type="button" className="plugin-workbench-close" aria-label={t('plugins:returnToWorkspace')} title={t('plugins:returnToWorkspace')} onClick={() => useAppStore.getState().closePluginWorkbench()}><span aria-hidden="true">×</span></button>
       {view.scope === 'project' && <select aria-label={t('plugins:switchProject')} value={projectId ?? ''}
@@ -52,6 +67,6 @@ export function PluginWorkbenchHost() {
       </select>}
       <span>{view.title}</span>
     </header>}
-    <div className="flex-1 min-h-0"><ExtensionViewHost key={view.rebindContext ? view.id : scope} viewId={view.id} location="workbench" active workspaceId={projectId} workspacePath={path} /></div>
-  </section>, document.body)
+    <div className="flex-1 min-h-0"><ExtensionViewHost key={view.rebindContext ? view.id : scope} viewId={view.id} location="workbench" active={!parked} workspaceId={projectId} workspacePath={path} /></div>
+  </section>, container)
 }

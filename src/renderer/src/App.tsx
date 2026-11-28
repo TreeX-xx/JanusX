@@ -14,6 +14,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
+import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { Titlebar } from '@/components/Titlebar'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
@@ -111,8 +112,11 @@ export default function App() {
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
   const composing = page === 'compose'
-  const covered = settings !== null || page === 'history' || composing
-  useBrowserOcclusion(covered || sidebar.floating)
+  const overlayCovered = settings !== null || page === 'history' || composing
+  const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
+  const covered = overlayCovered || blueprintOpen
+  useBrowserOcclusion(overlayCovered || sidebar.floating)
+  useBrowserOcclusion(blueprintOpen, 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
   const hasSuperAgent = useHasOpenSuperAgent()
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)

@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-28T17:56:12Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
@@ -23,6 +23,8 @@
 SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendor 下的固定tgz。独立构建先核验引擎清单哈希，再直接复制已有归档，保留其原始字节、版本和完整性；源码目录依赖继续使用原发布文件缓存。不能把tgz当目录读取，也不能从安装目录重打包替代固定制品。Blueprint 的依赖声明、构建锁和安装锁同步更新至42cab7549f5deefd及当前公开SDK。归档直通／完整性拒绝与缓存回归2项通过，严格锁模式的仓库外独立类型检查、双端构建和签名Electron综合回归通过。证据见 artifacts/merge-superagent-20261114/blueprint-update.log 与 verify-3.log；未发布插件。
 
 ## 目标与当前状态
+
+蓝图当前的桌面入口位于项目行，打开后在中部工作区显示。工作树在插件内切换，节点详情、内容审核与 Janus 对话共用右侧区域。下方版本记录中的全屏卡片布局属于迁移阶段，当前布局和切换语义见[模块投影与导航](../blueprint/navigation/module.md)。
 
 当前仓库的 `plugins/blueprint/manifest.json` 和 [0.9.10 发布说明](../../../docs/releases/v0.9.10.md) 均列出 Blueprint 1.0.9。下文的生产目录、依赖归档和功能矩阵按对应日期或候选版本理解。
 

@@ -14,6 +14,9 @@ import { openLocalIntegrations } from './local-integrations-navigation'
 import { WorkspaceUnavailableNotice, relocateWorkspaceData } from './WorkspaceDataPanel'
 import { WorktreeComposer, WorktreeDeleteDialog, WorktreeShipDialog } from './WorktreeDialogs'
 import { BranchIcon } from './ui/BranchIcon'
+import { useExtensionViews } from '@/extensions/react'
+import { openWorkspaceBlueprint, parkWorkspaceBlueprint, WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
+import { WorkbenchIcon } from './ui/WorkbenchIcon'
 import { WorkspaceHostedMenuItem } from './WorkspaceHostedMenuItem'
 import { HostedLoginDialog } from './HostedLoginDialog'
 import { ModalCloseButton } from './ModalCloseButton'
@@ -725,7 +728,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { navigate, openSettings, closeSettings } = useWorkbenchNavigation.getState()
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
-  const visibleTerminalId = page === 'workspace' && !settingsOpen ? activeTerminalId : null
+  const blueprintAvailable = useExtensionViews().some(view => view.id === WORKSPACE_BLUEPRINT && view.location === 'workbench')
+  const blueprintActive = useAppStore(state => state.activeWorkbench === WORKSPACE_BLUEPRINT)
+  const visibleTerminalId = !blueprintActive && page === 'workspace' && !settingsOpen ? activeTerminalId : null
 
   const expandedWorkspaceIds = useAppStore(s => s.expandedWorkspaceIds)
   const collapsedGroupIds = useAppStore(s => s.collapsedGroupIds)
@@ -924,6 +929,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     const workspace = state.workspaces.find((item) => item.id === terminal.workspaceId)
     if (!workspace) return
     closeOverlay?.()
+    parkWorkspaceBlueprint()
     const switchingWorkspace = state.activeWorkspaceId !== workspace.id
     if (switchingWorkspace) state.setActiveWorkspace(workspace.id)
     useWorkspaceStore.getState().setActiveTerminal(terminal.id)
@@ -1297,6 +1303,15 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
               className="shrink-0 text-[9px] font-mono"
               style={{ color: 'var(--shell-muted)' }}
             >{ws.runtime.kind.toUpperCase()}</span>}
+            {blueprintAvailable && <ThemedTooltip label={t('janus:island.capsule.action.openBlueprint')}>
+              <button type="button" className={styles.blueprintButton} data-workspace-blueprint={ws.id}
+                aria-label={`${t('janus:island.capsule.action.openBlueprint')} · ${ws.name}`}
+                aria-pressed={isActive && blueprintActive} draggable={false}
+                onPointerDown={event => event.stopPropagation()} onDragStart={event => event.stopPropagation()}
+                onClick={event => { event.stopPropagation(); closeOverlay?.(); openWorkspaceBlueprint(ws.id) }}>
+                <WorkbenchIcon id="blueprint" size={15} />
+              </button>
+            </ThemedTooltip>}
             <ThemedTooltip label={t('common:workspace.moreActions')}>
               <button
                 type="button"
@@ -1349,7 +1364,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
         <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
-            aria-current={!settingsOpen && (page === 'compose' || page === 'workspace' && !hasWorkspacePanes) ? 'page' : undefined}
+            aria-current={!settingsOpen && (page === 'compose' || page === 'workspace' && !blueprintActive && !hasWorkspacePanes) ? 'page' : undefined}
             onClick={() => { navigate('compose'); closeOverlay?.() }}>
             <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
           </button>

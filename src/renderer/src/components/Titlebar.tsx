@@ -10,6 +10,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useRightToolStore } from '@/stores/right-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { useAppStore } from '@/stores/app'
 import { JanusIsland } from '@/components/janus'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
@@ -228,7 +229,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       </div>
       <div className="workbench-location">
         {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>
-          : page === 'workspace' && terminalPreset && <>
+          : page === 'workspace' && activeWorkbench !== WORKSPACE_BLUEPRINT && terminalPreset && <>
             <span data-session-name="" title={terminalName}>
               <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
               <span>{terminalName}</span>
@@ -257,7 +258,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
            学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
-      <div className="workbench-titlebar-tools titlebar-no-drag" hidden={settingsOpen}>
+      <div className="workbench-titlebar-tools titlebar-no-drag" hidden={settingsOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
         <TitlebarRunButton />
         <button type="button" className="workbench-title-action workbench-dock-trigger" aria-label={t('common:navigation.dock')} title={t('common:navigation.dock')}
           aria-pressed={!dockCollapsed && activeTool !== null} onClick={() => {

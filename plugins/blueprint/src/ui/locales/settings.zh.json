@@ -65,7 +65,7 @@
   "waiting": "等待配置检测",
   "retest": "重新检测",
   "automatic": "自动审核",
-  "automaticPending": "当前提供左侧单篇手动审核。Git 自动审核将在接入完成后开放，默认关闭。",
+  "automaticPending": "当前提供节点详情中的单篇手动审核。Git 自动审核将在接入完成后开放，默认关闭。",
   "mcp": "MCP 接入",
   "mcpPending": "外部终端导入将在独立服务接入完成后开放。",
   "ready": "连接可用",

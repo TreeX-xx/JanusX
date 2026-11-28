@@ -13,6 +13,9 @@ import { call, job, plugin } from './client'
 import { Draft } from './draft'
 import { Markdown } from './Markdown'
 import { ModelSelect, type Models } from './Settings'
+import { ArrowUp, ChevronRight, Folder, MessageSquare, Square, X } from './WorkbenchIcons'
+import { ToolbarMore } from './ToolbarMore'
+import { WorkbenchPopover } from './WorkbenchPopover'
 import './discussion-composer.css'
 
 export function Maintenance({
@@ -210,12 +213,45 @@ export function Maintenance({
       abort.abort()
     }
   }, [task?.changeSet?.id, selectedKey, history?.id])
+  const canSend = Boolean(history && model.providerId && model.modelId && message.trim() && !busy)
+  const scopeTitle = currentScope.type === 'blueprint' ? t('整个工作区')
+    : (scopeNode?.title ?? t('来源已不可用')) + (currentScope.type === 'subtree' ? t('及其下级') : '')
   const destructive = task?.changeSet?.operations.filter((op) => selected.includes(op.operationId) && op.type === 'delete-node') ?? []
   return (
     <section className="discussion bp-maintenance-panel" hidden={!visible}>
       <header className="bp-maintenance-panel__header">
-        <div className="bp-maintenance-janus-head"><span className="bp-maintenance-janus-dot" aria-hidden="true" /><strong>Janus</strong></div>
-        <button type="button" className="bp-panel-close" onClick={close} aria-label={bt('maintenance.closeConsole')}>×</button>
+        <div className="bp-maintenance-janus-head"><MessageSquare size={16} /><strong>{bt('workbench.copilotName')}</strong></div>
+        <ToolbarMore label={bt('maintenance.chatActions')}>
+          <button className="blueprint-btn"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              void action(t('重新读取讨论'), async (signal) => {
+                const [next, tasks] = await Promise.all([
+                  call<DiscussionState>('discussion.read', null, signal),
+                  call<BlueprintMaintenanceTask[]>('maintenance.list', null, signal),
+                ])
+                setHistory(next)
+                setTask(tasks.find((task) => !['cancelled', 'completed'].includes(task.status)))
+              })
+            }
+          >
+            {t('重新读取讨论（保留输入）')}
+          </button>
+          <button className="blueprint-btn"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              void action(t('清空讨论'), async (signal) => {
+                if (!history) return
+                if (task && !['completed', 'cancelled'].includes(task.status)) await call('maintenance.cancel', task.id, signal)
+                setTask(undefined)
+                setHistory(await call('discussion.clear', history.revision, signal))
+              })
+            }
+          >
+            {t('清空讨论')}
+          </button>
+        </ToolbarMore>
+        <button type="button" className="bp-panel-close" onClick={close} aria-label={bt('maintenance.closeConsole')}><X size={16} /></button>
       </header>
       <div className="bp-maintenance-scroll">
       <div className="messages">
@@ -331,108 +367,89 @@ export function Maintenance({
         </button>
       )}
       </div>
-      <footer className="bp-maintenance-composer janus-chat" data-minimal-composer="true">
-      <details className="bp-maintenance-controls"><summary>{t('维护范围')} · {scopeNode?.title ?? t('整个工作区')}</summary>
-      <details className="bp-maintenance-models" open={!model.providerId || !model.modelId}><summary>{t('模型服务')}</summary><ModelSelect models={models} value={model} change={setModel} /></details>
-      <label>
-        {t('维护范围')}
-        <select
-          aria-label={t('维护范围')}
-          value={currentScope.type}
-          disabled={Boolean(busy) || Boolean(activeTask)}
-          onChange={(event) => setScope(event.target.value as typeof scope)}
-        >
-          <option value="node" disabled={!node}>
-            {t('当前 Note')}
-          </option>
-          <option value="subtree" disabled={!node}>
-            {t('当前模块及下级')}
-          </option>
-          <option value="blueprint">{t('整个工作区')}</option>
-        </select>
-      </label>
-      <p className="muted">
-        {currentScope.type === 'blueprint'
-          ? t('当前范围：工作区')
-          : t('当前范围：{0}{1}', {
-              '0': scopeNode?.title ?? t('来源已不可用'),
-              '1': currentScope.type === 'subtree' ? t('及其下级') : '',
-            })}
-        {t('。讨论只读，文件修改先预览再确认。')}
-        {activeTask ? t('本轮范围已固定，结束后可重新选择。') : ''}
-      </p>
-      </details>
-      <div className="janus-chat-input-wrapper"><div className="janus-chat-composer-row">
-      <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>
-      <textarea className="janus-chat-input" rows={1}
-        aria-label={t('讨论内容')}
-        value={message}
-        maxLength={16000}
-        onChange={(event) => { editMessage(event.target.value); event.target.style.height = 'auto'; event.target.style.height = Math.min(event.target.scrollHeight, 150) + 'px' }}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!busy && message.trim() && model.providerId && model.modelId && history) send() } }}
-        placeholder={t('描述问题、追问或提出修改目标…')}
-        disabled={Boolean(busy) || !history}
-      />
-      {busy && <button className="janus-chat-stop" aria-label={t('停止')} title={t('停止')} onClick={() => controller.current?.abort()}>■</button>}
-      <button className="janus-chat-send" aria-label={t('发送')} title={t('发送')} disabled={Boolean(busy) || !message.trim() || !model.providerId || !model.modelId || !history} onClick={send}><span aria-hidden="true">↑</span></button>
-      </div></div>
-      {draftFailed && <section className="proposal" aria-label={t('恢复讨论草稿')}>
-        <p>{t('自动保存已暂停，当前输入仍在此页面。请比较已保存的草稿后选择。')}</p>
-        <button disabled={Boolean(busy)} onClick={() => void action(t('读取已保存草稿'), async () => {
-          const stored = await draft.current!.read()
-          setOtherDraft(typeof stored === 'string' ? stored : '')
-        })}>{t('比较已保存草稿')}</button>
-        {otherDraft !== undefined && <>
-          <label>{t('其它页面已保存的草稿')}<textarea readOnly value={otherDraft} /></label>
-          <button disabled={Boolean(busy)} onClick={() => void action(t('保存当前输入'), async () => {
-            await draft.current!.write(message)
-            draftBlocked.current = false; setDraftFailed(false); setOtherDraft(undefined)
-          })}>{t('保留当前输入并保存')}</button>
-          <button disabled={Boolean(busy)} onClick={() => void action(t('使用已保存草稿'), async () => {
+      <footer className="bp-maintenance-composer">
+        {draftFailed && <section className="proposal" aria-label={t('恢复讨论草稿')}>
+          <p>{t('自动保存已暂停，当前输入仍在此页面。请比较已保存的草稿后选择。')}</p>
+          <button disabled={Boolean(busy)} onClick={() => void action(t('读取已保存草稿'), async () => {
             const stored = await draft.current!.read()
-            setMessage(typeof stored === 'string' ? stored : '')
-            draftBlocked.current = false; setDraftFailed(false); setOtherDraft(undefined)
-          })}>{t('使用已保存草稿')}</button>
-        </>}
-      </section>}
-      <div className="actions">
-
-        <button hidden={!history?.messages.length} disabled={Boolean(busy) || !history?.messages.length || !model.modelId} onClick={organize}>
-          {t('整理修改')}
-        </button>
-        <button hidden={!history?.messages.length} disabled={Boolean(busy) || !history?.messages.length || !model.modelId} onClick={dispatch}>{t('准备实施简报')}</button>
-
-
-
-        <details className="bp-maintenance-more"><summary>{bt('action.more')}</summary><div>        <button
-          disabled={Boolean(busy)}
-          onClick={() =>
-            void action(t('重新读取讨论'), async (signal) => {
-              const [next, tasks] = await Promise.all([
-                call<DiscussionState>('discussion.read', null, signal),
-                call<BlueprintMaintenanceTask[]>('maintenance.list', null, signal),
-              ])
-              setHistory(next)
-              setTask(tasks.find((task) => !['cancelled', 'completed'].includes(task.status)))
-            })
-          }
-        >
-          {t('重新读取讨论（保留输入）')}
-        </button>
-        <button
-          disabled={Boolean(busy)}
-          onClick={() =>
-            void action(t('清空讨论'), async (signal) => {
-              if (!history) return
-              if (task && !['completed', 'cancelled'].includes(task.status)) await call('maintenance.cancel', task.id, signal)
-              setTask(undefined)
-              setHistory(await call('discussion.clear', history.revision, signal))
-            })
-          }
-        >
-          {t('清空讨论')}
-        </button></div></details>
-      </div>
+            setOtherDraft(typeof stored === 'string' ? stored : '')
+          })}>{t('比较已保存草稿')}</button>
+          {otherDraft !== undefined && <>
+            <label>{t('其它页面已保存的草稿')}<textarea readOnly value={otherDraft} /></label>
+            <button disabled={Boolean(busy)} onClick={() => void action(t('保存当前输入'), async () => {
+              await draft.current!.write(message)
+              draftBlocked.current = false; setDraftFailed(false); setOtherDraft(undefined)
+            })}>{t('保留当前输入并保存')}</button>
+            <button disabled={Boolean(busy)} onClick={() => void action(t('使用已保存草稿'), async () => {
+              const stored = await draft.current!.read()
+              setMessage(typeof stored === 'string' ? stored : '')
+              draftBlocked.current = false; setDraftFailed(false); setOtherDraft(undefined)
+            })}>{t('使用已保存草稿')}</button>
+          </>}
+        </section>}
+        {Boolean(history?.messages.length) && <div className="actions">
+          <button disabled={Boolean(busy) || !model.modelId} onClick={organize}>
+            {t('整理修改')}
+          </button>
+          <button disabled={Boolean(busy) || !model.modelId} onClick={dispatch}>{t('准备实施简报')}</button>
+        </div>}
+        <div className="janus-chat-input-wrapper">
+          <textarea className="janus-chat-input" rows={1} aria-label={t('讨论内容')}
+            value={message} maxLength={16000} disabled={Boolean(busy) || !history}
+            onChange={event => editMessage(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+              event.preventDefault()
+              if (canSend) send()
+            }}
+            placeholder={t('描述问题、追问或提出修改目标…')}
+          />
+          <div className="bp-composer-toolbar">
+            <WorkbenchPopover placement="above" className="bp-composer-scope"
+              label={t('模型服务') + ' · ' + t('维护范围') + ' · ' + scopeTitle}
+              triggerContent={<><Folder size={14} /><span>{model.providerId && model.modelId ? scopeTitle : t('模型服务')}</span><ChevronRight size={12} /></>}>
+              <div className="bp-maintenance-controls">
+                <div className="bp-maintenance-models"><ModelSelect models={models} value={model} change={setModel} /></div>
+                <label>
+                  {t('维护范围')}
+                  <select
+                    aria-label={t('维护范围')}
+                    value={currentScope.type}
+                    disabled={Boolean(busy) || Boolean(activeTask)}
+                    onChange={(event) => setScope(event.target.value as typeof scope)}
+                  >
+                    <option value="node" disabled={!node}>
+                      {t('当前 Note')}
+                    </option>
+                    <option value="subtree" disabled={!node}>
+                      {t('当前模块及下级')}
+                    </option>
+                    <option value="blueprint">{t('整个工作区')}</option>
+                  </select>
+                </label>
+                <p className="muted">
+                  {currentScope.type === 'blueprint'
+                    ? t('当前范围：工作区')
+                    : t('当前范围：{0}{1}', {
+                        '0': scopeNode?.title ?? t('来源已不可用'),
+                        '1': currentScope.type === 'subtree' ? t('及其下级') : '',
+                      })}
+                  {t('。讨论只读，文件修改先预览再确认。')}
+                  {activeTask ? t('本轮范围已固定，结束后可重新选择。') : ''}
+                </p>
+              </div>
+            </WorkbenchPopover>
+            {busy ? (
+              <button type="button" className="janus-chat-stop" aria-label={t('停止')} title={t('停止')} onClick={() => controller.current?.abort()}>
+                <Square size={13} fill="currentColor" />
+              </button>
+            ) : (
+              <button type="button" className="janus-chat-send" aria-label={t('发送')} title={t('发送')} disabled={!canSend} onClick={send}>
+                <ArrowUp size={17} />
+              </button>
+            )}
+          </div>
+        </div>
       </footer>
     </section>
   )

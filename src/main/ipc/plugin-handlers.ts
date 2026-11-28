@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { PluginError, messageSchema } from '@janusx/plugin-sdk'
 import { PLUGIN_CHANNELS, type PluginManageRequest, type PluginHostResult } from '../../shared/ipc/plugins'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
-import { listRegisteredWorkspaces } from '../companion/workspace-registry'
+import { listRegisteredWorkspaces, resolveRegisteredWorkspace } from '../companion/workspace-registry'
 import { PluginService } from '../plugins/service'
 import { PluginRuntime } from '../plugins/runtime'
 import { hostPluginModelBackend } from '../plugins/model-backend'
@@ -79,7 +79,8 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         root = requested
       }
     }
-    return { root, name: basename(root) }
+    const workspace = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), id).catch(() => undefined)
+    return { root, name: workspace?.name ?? basename(registered) }
   }
   const service = new PluginService({
     modelBackend: hostPluginModelBackend,

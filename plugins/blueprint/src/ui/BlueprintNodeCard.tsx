@@ -9,7 +9,13 @@ import { NOTE_KIND_LABEL_KEY, noteKindOf, getBlueprintStatusVisual } from './blu
 import { blueprintText as t } from './blueprint-text'
 import { Folder, FileText, ChevronRight } from './WorkbenchIcons'
 import './blueprint-disclosure.css'
-export const BlueprintCardReviewContext = createContext<Record<string, { suggestions: number; unread?: boolean; awaitingReview?: boolean }>>({})
+export interface CardReview {
+  suggestions: number
+  unread?: boolean
+  awaitingReview?: boolean
+  state?: import('../shared/ipc/blueprint-review').AutomaticReviewTarget['state']
+}
+export const BlueprintCardReviewContext = createContext<Record<string, CardReview>>({})
 
 /** 低于该缩放阈值时卡片进入极简渲染（只保留状态点 + 标题 + 折叠入口） */
 const SEMANTIC_ZOOM_THRESHOLD = 0.5
@@ -46,7 +52,17 @@ function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNode
   const review = useContext(BlueprintCardReviewContext)[id]
   const suggestionCount = review?.suggestions ?? 0
   const unread = review?.unread
-  const awaitingReview = review?.awaitingReview
+  const state = review?.state
+  const reviewLabel = state && ['reviewing', 'failed', 'incomplete', 'pending'].includes(state) ? t('attention.state.' + state)
+    : suggestionCount ? t('review.cardSuggestions', { count: suggestionCount }) : review?.awaitingReview ? t('review.awaitingReview') : ''
+
+
+  const reviewAria = suggestionCount ? t('review.pendingCount', { count: suggestionCount }) : reviewLabel
+  const reviewButton = reviewLabel && d.noteId && <button type="button"
+    className={minimal ? 'bp-node-card__dot bp-review-dot nodrag' : 'bp-card-review nodrag'} data-state={state}
+    aria-label={reviewAria} title={reviewLabel}
+    onClick={event => { event.stopPropagation(); actions?.showSuggestions?.(id) }}
+    onDoubleClick={event => event.stopPropagation()}>{minimal ? null : reviewLabel}</button>
 
   return (
     <div
@@ -86,8 +102,8 @@ function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNode
           ) : null}
 
         <span className="bp-node-card__symbol" aria-hidden="true">{architectureRole ? <Folder size={17} /> : <FileText size={14} />}</span>
-        {d.noteId ? (suggestionCount > 0 || awaitingReview) && <button type="button" onClick={event => { event.stopPropagation(); actions?.showSuggestions?.(id) }} onDoubleClick={event => event.stopPropagation()} className="bp-node-card__dot nodrag" title={t(awaitingReview ? 'blueprint:review.awaitingReview' : 'blueprint:review.pendingCount', { count: suggestionCount })} aria-label={t(awaitingReview ? 'blueprint:review.awaitingReview' : 'blueprint:review.pendingCount', { count: suggestionCount })} style={{ background: awaitingReview ? 'transparent' : 'var(--shell-accent)', border: awaitingReview ? '1px solid currentColor' : undefined, color: 'var(--shell-accent)' }} />
-          : <span className="bp-node-card__dot" style={{ background: architectureRole ? 'var(--shell-muted)' : visual.color, color: architectureRole ? 'var(--shell-muted)' : visual.color }} />}
+        {minimal && reviewButton}
+        {!d.noteId && <span className="bp-node-card__dot" style={{ background: architectureRole ? 'var(--shell-muted)' : visual.color }} />}
         <span className="bp-node-card__kindtag">{architectureRole ? t('blueprint:architecture.' + architectureRole) : NOTE_KIND_LABEL_KEY[noteKind] ? t(NOTE_KIND_LABEL_KEY[noteKind]) : noteKind}</span>
         <div className="bp-node-card__actions">
           {architectureRole && <button type="button" className="bp-node-card__enter nodrag" aria-label={t('blueprint:browse.enterModule', { name: d.title })} title={t('blueprint:browse.enterModule', { name: d.title })}
@@ -115,6 +131,7 @@ function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNode
                 term
               </span>
             ) : null}
+            {reviewButton}
           </div>
           {!actions?.moduleBrowsing && (d.childSummary || d.issueSummary || d.blockedReason || d.analysisSummary || d.collapsedSummary) ? (
             <div className="bp-node-card__signals" aria-label={t('blueprint:nodeCard.signalsAria')}>

@@ -165,7 +165,8 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   const projectGranted = Boolean(workspaceId && hasPluginProjectAccess(record, workspaceId))
   const body = useRef<HTMLDivElement>(null)
   // The settings dialog owns one cover lease; additional dialogs still cover its native page.
-  const covered = useBrowserOcclusionStore(state => state.count > (location === 'settings' ? 1 : 0))
+  const covered = useBrowserOcclusionStore(state => state.count > (location === 'settings' ? 1 : 0)
+    || (location === 'workspace' && state.workspaceCount > 0))
   const dragging = useWorkspaceStore(state => state.tabDragInFlight)
   const workbench = useAppStore(state => state.activeWorkbench)
   const islandStage = useIslandStore(state => state.stage)

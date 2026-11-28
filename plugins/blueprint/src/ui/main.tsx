@@ -3,6 +3,7 @@ import { connect } from './client'
 import { App } from './App'
 import { setLocale, t } from './i18n'
 import './style.css'
+import './workspace-layout.css'
 
 const root = createRoot(document.getElementById('app')!)
 setLocale(navigator.language)

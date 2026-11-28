@@ -66,7 +66,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
   const surface = useBrowserStore((s) => s.surfaces[surfaceId])
   /*-- tab 拖拽期间隐藏原生视图：WebContentsView 盖在 DOM 之上会吞掉 dragover，落点区只有先让位才能命中 --*/
   const tabDragInFlight = useWorkspaceStore((s) => s.tabDragInFlight)
-  const dialogOpen = useBrowserOcclusionStore((s) => s.count > 0)
+  const dialogOpen = useBrowserOcclusionStore(s => s.count > 0 || s.workspaceCount > 0)
   const workbenchCovered = useAppStore((s) => s.activeWorkbench !== null)
   const islandCovered = useIslandStore(s => s.stage !== 'collapsed')
   const [missing, setMissing] = useState(false)

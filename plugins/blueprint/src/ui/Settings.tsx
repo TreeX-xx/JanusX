@@ -37,12 +37,14 @@ export function ModelSelect({
   disabled?: boolean
 }) {
   const list = useId()
+  const fields = useRef<HTMLDivElement>(null)
   return (
-    <div className="fields">
+    <div className="fields" ref={fields}>
       <label>
         {t('模型服务')}
         <Select
           ariaLabel={t('模型服务')}
+          getPortalContainer={() => fields.current?.closest<HTMLElement>('[popover]') ?? null}
           disabled={disabled}
           value={value.providerId}
           onChange={providerId => change({ providerId, modelId: '' })}

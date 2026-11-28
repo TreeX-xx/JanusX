@@ -33,7 +33,7 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
   const trigger = useRef<HTMLElement | null>(null), panel = useRef<HTMLDivElement | null>(null)
   const awaitingRows = useRef(false)
   const updates = rows.filter(row => row.update?.unread).length
-  const suggestions = rows.filter(row => row.item?.report?.findings.length || row.structureIssues?.length).length
+  const suggestions = rows.reduce((total, row) => total + (row.item?.report?.findings.length ?? 0) + (row.structureIssues?.length ?? 0), 0)
   const updatesReady = Boolean(review?.updates?.ready)
   const suggestionsReady = Boolean(review && (!review.sourcesPending || review.revision > 0 || review.updates?.ready))
   const complete = Boolean(review?.updates?.ready && review.updates.complete && !review.updatesError)
@@ -126,13 +126,18 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
   }
   const selectedIndex = displayRows.findIndex(row => row.key === selected)
   return <div className="bp-attention">
-    {blueprint && <div className="bp-attention__triggers">
-      <button type="button" aria-expanded={mode === 'updates'} onClick={event => open('updates', event.currentTarget)}>{t('attention.updates')} <span>{updatesReady ? updates : t('attention.loading')}</span></button>
-      <button type="button" aria-expanded={mode === 'suggestions'} onClick={event => open('suggestions', event.currentTarget)}>{t('attention.suggestions')} <span>{suggestionsReady ? suggestions : t('attention.loading')}</span></button>
-    </div>}
-    {activityTrigger && <button type="button" className="blueprint-review-activity" aria-label={t('review.title')} aria-expanded={mode === 'automatic'} onClick={event => open('automatic', event.currentTarget)}>{activityTrigger}</button>}
+    {activityTrigger && <button type="button" className="blueprint-review-activity" aria-label={t('review.title')}
+      aria-expanded={Boolean(mode)} onClick={event => mode ? close() : open(suggestions ? 'suggestions' : 'automatic', event.currentTarget)}>
+      {activityTrigger}{suggestionsReady && suggestions > 0 && <span className="bp-audit-count">{suggestions}</span>}
+    </button>}
     {mode && createPortal(<div ref={panel} className="bp-attention-panel" style={position} role="dialog" aria-label={t('attention.' + mode)}>
       <header><strong>{t('attention.' + mode)}</strong><button type="button" onClick={close} aria-label={t('attention.close')}><X size={15} /></button></header>
+      <div className="bp-attention__triggers bp-audit-modes">
+        {(['automatic', 'suggestions', 'updates'] as const).map(tab => <button type="button" key={tab}
+          aria-pressed={mode === tab} onClick={() => { if (mode !== tab && trigger.current) open(tab, trigger.current) }}>
+          {t('attention.' + tab)}{tab !== 'automatic' && <span>{tab === 'suggestions' ? suggestionsReady ? suggestions : t('attention.loading') : updatesReady ? updates : t('attention.loading')}</span>}
+        </button>)}
+      </div>
       <div className="bp-attention-panel__filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('attention.search')} aria-label={t('attention.search')} />
         <select value={moduleFilter} onChange={event => setModuleFilter(event.target.value)} aria-label={t('attention.module')}><option value="">{t('attention.allModules')}</option>{[...new Set(orderedRows.map(row => row.module).filter(Boolean))].map(module => <option key={module}>{module}</option>)}</select></div>
       {mode === 'automatic' && <div className="bp-attention-panel__categories" role="group" aria-label={t('attention.automatic')}>

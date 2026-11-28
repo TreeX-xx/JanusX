@@ -65,7 +65,7 @@
   "waiting": "Waiting for configuration check",
   "retest": "Check again",
   "automatic": "Automatic review",
-  "automaticPending": "Use the manual Note review in the left preview. Git automation will be available after integration, disabled by default.",
+  "automaticPending": "Use the manual Note review in Node Detail. Git automation will be available after integration, disabled by default.",
   "mcp": "MCP integration",
   "mcpPending": "External client registration will be available with the standalone service.",
   "ready": "Connection available",
