@@ -139,6 +139,8 @@ export function terminalBootLabel(preset: TerminalPreset): string {
 }
 
 export interface LaunchTerminalPresetOptions {
+  /** Pane that requested the launch, including while a CLI or profile is being resolved. */
+  paneId?: string
   /** Existing remote identity, paired with attachOnly to prevent task reruns. */
   terminalId?: string
   attachOnly?: boolean
@@ -240,7 +242,7 @@ export async function launchTerminalPreset(
     telemetryStartedAt,
   }
 
-  useWorkspaceStore.getState().addTerminal(terminal)
+  useWorkspaceStore.getState().addTerminal(terminal, options.paneId)
 
   if (enterTerminalUi) {
     useAppStore.getState().setLoadState('terminal-active')

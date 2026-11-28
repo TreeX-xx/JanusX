@@ -300,7 +300,7 @@ export default function App() {
               >
                 <WorkbenchErrorBoundary>
                   <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
-                    sessionActionsHost={sidebar.docked ? sessionActionsHost : null} />
+                    workbench={{ sessionActionsHost: sidebar.docked ? sessionActionsHost : null }} />
                 </WorkbenchErrorBoundary>
               </div>
             )}

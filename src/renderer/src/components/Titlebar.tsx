@@ -225,7 +225,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       <div className="workbench-location">
         {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>
           : page === 'workspace' && terminalName && <>
-            <span title={terminalName}>{terminalName}</span>
+            <span data-session-name="" title={terminalName}>{terminalName}</span>
             {sidebar.docked && <div ref={onSessionActionsHostChange} className="titlebar-no-drag shrink-0" />}
           </>}
       </div>

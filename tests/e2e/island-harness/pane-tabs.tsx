@@ -173,7 +173,7 @@ function FixtureWorkspace() {
   const [sessionActionsHost, setSessionActionsHost] = React.useState<HTMLDivElement | null>(null)
   return <>
     {params.has('docked') && <div ref={setSessionActionsHost} style={{ position: 'absolute', top: 0, right: 8 }} />}
-    <TerminalArea sessionActionsHost={sessionActionsHost} />
+    <TerminalArea workbench={params.has('docked') || params.has('rail') ? { sessionActionsHost } : undefined} />
   </>
 }
 

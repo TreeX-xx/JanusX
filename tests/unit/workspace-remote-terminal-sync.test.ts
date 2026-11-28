@@ -14,6 +14,19 @@ describe('remote terminal workspace synchronization', () => {
     focusedPaneId: null, focusedTabId: null, terminalSnapshots: {},
   }))
 
+  it('places a delayed launch in its requested pane after focus moves to another pane', () => {
+    const store = useWorkspaceStore.getState()
+    store.addTerminal(terminal('left', 'ws-active'))
+    const leftId = useWorkspaceStore.getState().focusedPaneId!
+    store.addTerminal(terminal('right', 'ws-active'))
+    store.splitPaneWithTerminal('right', leftId, 'right')
+    expect(useWorkspaceStore.getState().focusedPaneId).not.toBe(leftId)
+    store.addTerminal(terminal('launched', 'ws-active'), leftId)
+    const leaves = getLeafPanes(useWorkspaceStore.getState().paneTree)
+    expect(leaves.find(pane => pane.id === leftId)?.tabs.map(tab => tab.id)).toEqual(['terminal:left', 'terminal:launched'])
+    expect(leaves.find(pane => pane.id !== leftId)?.tabs.map(tab => tab.id)).toEqual(['terminal:right'])
+  })
+
   it('adds a current-workspace terminal to the active pane', () => {
     useWorkspaceStore.getState().addTerminalForWorkspace(terminal('t-active', 'ws-active'))
     const state = useWorkspaceStore.getState()

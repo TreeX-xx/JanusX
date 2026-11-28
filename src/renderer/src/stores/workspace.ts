@@ -63,8 +63,8 @@ interface WorkspaceStore {
   removeWorkspace: (id: string) => void
   setActiveWorkspace: (id: string | null) => void
 
-  addTerminal: (terminal: Terminal) => void
-  addTerminalForWorkspace: (terminal: Terminal) => void
+  addTerminal: (terminal: Terminal, paneId?: string) => void
+  addTerminalForWorkspace: (terminal: Terminal, paneId?: string) => void
   removeTerminal: (id: string) => void
   setActiveTerminal: (id: string) => void
   updateTerminal: (id: string, patch: Partial<Terminal>) => void
@@ -294,9 +294,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
 
-  addTerminal: (terminal) => {
+  addTerminal: (terminal, paneId) => {
     if (get().activeWorkspaceId !== terminal.workspaceId) {
-      get().addTerminalForWorkspace(terminal)
+      get().addTerminalForWorkspace(terminal, paneId)
       return
     }
     useGlobalToolsStore.getState().setFocused(false)
@@ -309,7 +309,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }
       const result = addTerminalToPaneTree(
         s.paneTree,
-        s.focusedPaneId,
+        paneId ?? s.focusedPaneId,
         createTerminalPaneContent(nextTerminal.id, nextTerminal.workspaceId),
         createPaneId()
       )
@@ -322,9 +322,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }
     })
   },
-  addTerminalForWorkspace: (terminal) => {
+  addTerminalForWorkspace: (terminal, paneId) => {
     if (get().activeWorkspaceId === terminal.workspaceId) {
-      get().addTerminal(terminal)
+      get().addTerminal(terminal, paneId)
       return
     }
     set((s) => {
@@ -332,7 +332,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         terminals: [], activeTerminalId: null, paneTree: null, focusedPaneId: null, focusedTabId: null,
       }
       if (snapshot.terminals.some((item) => item.id === terminal.id)) return {}
-      const result = addTerminalToPaneTree(snapshot.paneTree, snapshot.focusedPaneId, createTerminalPaneContent(terminal.id, terminal.workspaceId), createPaneId())
+      const result = addTerminalToPaneTree(snapshot.paneTree, paneId ?? snapshot.focusedPaneId, createTerminalPaneContent(terminal.id, terminal.workspaceId), createPaneId())
       return { terminalSnapshots: { ...s.terminalSnapshots, [terminal.workspaceId]: {
         ...snapshot, terminals: [...snapshot.terminals, terminal], activeTerminalId: terminal.id,
         paneTree: result.tree, focusedPaneId: result.focus.paneId, focusedTabId: result.focus.tabId,

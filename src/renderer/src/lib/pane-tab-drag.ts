@@ -102,7 +102,8 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
         spacer: element.querySelector<HTMLElement>('[data-tab-drag-spacer]')!,
         gap: Number.parseFloat(getComputedStyle(element).columnGap) || 0,
       }))
-    if (!strips.some((strip) => strip.tabs.includes(source)) || strips.some((strip) => !strip.slot || !strip.spacer)) {
+    const hasDragSource = source.hasAttribute('data-pane-drag-handle') || strips.some(strip => strip.tabs.includes(source))
+    if (!hasDragSource || strips.some(strip => !strip.slot || !strip.spacer)) {
       cleanup()
       return
     }

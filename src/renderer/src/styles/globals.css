@@ -1101,6 +1101,7 @@ textarea::placeholder {
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
 .workbench-location { position: absolute; left: max(46px, calc(var(--sidebar-live-width) + 18px)); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
+.workbench-shell:has([data-pane-heading]) .workbench-location [data-session-name] { display: none; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }
 .workbench-titlebar[data-floating] .workbench-sidebar-search { right: auto; left: calc(100% - 6px); }

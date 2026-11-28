@@ -106,10 +106,14 @@ test('Island starts the shared workspace in the light theme without starting wor
     const tools = page.locator('[data-pane-region="tools"]')
     await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
-    const janusTab = tools.locator('[data-tab-id="superagent"]')
-    const markdownTab = tools.locator('[data-tab-id="markdown:global-markdown"]')
-    await expect(markdownTab).toBeVisible()
-    const source = (await janusTab.boundingBox())!
+    const markdown = tools.locator('[data-tab-id="markdown:global-markdown"], [data-pane-drag-handle="markdown:global-markdown"]')
+    await expect(markdown).toBeVisible()
+    if (await markdown.getAttribute('data-pane-drag-handle')) {
+      await markdown.click()
+      await page.getByRole('menuitemradio', { name: 'Janus', exact: true }).click()
+    }
+    const janus = tools.locator('[data-tab-id="superagent"], [data-pane-drag-handle="superagent"]')
+    const source = (await janus.boundingBox())!
     const destination = (await tools.locator('[data-pane-id]').boundingBox())!
     const startX = source.x + source.width / 3
     const startY = source.y + source.height / 2
@@ -124,8 +128,8 @@ test('Island starts the shared workspace in the light theme without starting wor
     }
     const panes = tools.locator('[data-pane-id]')
     await expect(panes).toHaveCount(2)
-    await expect(panes.first().locator('[data-tab-id="markdown:global-markdown"]')).toBeVisible()
-    await expect(panes.last().locator('[data-tab-id="superagent"]')).toBeVisible()
+    await expect(panes.first().locator('[data-pane-drag-handle="markdown:global-markdown"]')).toBeVisible()
+    await expect(panes.last().locator('[data-pane-drag-handle="superagent"]')).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     expect(await mountedSurface?.evaluate(element => element.isConnected)).toBe(true)
     const snapshot = await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)
