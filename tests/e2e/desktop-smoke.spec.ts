@@ -129,10 +129,32 @@ test('embedded settings preserve the selected branch, draft and live terminal', 
     await page.screenshot({ path: info.outputPath('workspace.png') })
     await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
-    await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
+    const toggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
+    await toggle.click()
+    await expect(sidebar).toHaveAttribute('inert', '')
+    await expect(page.locator('.workbench-history')).toHaveJSProperty('offsetLeft', 0)
+    await toggle.click()
     await trigger.click()
-    await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
     await expect(settings).toBeVisible()
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]
+      window.setContentSize(1000, window.getContentSize()[1])
+    })
+    await expect(sidebar).toHaveAttribute('data-floating', 'true')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const before = await settings.boundingBox()
+    await toggle.hover()
+    await trigger.hover()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await settings.boundingBox()).toEqual(before)
+    await page.keyboard.press('Escape')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(settings).toBeVisible()
+    await toggle.hover()
+    await page.locator('.workbench-sidebar-search').click()
+    await expect(page.locator('.workbench-history input').first()).toBeFocused()
+    await expect(sidebar).toHaveAttribute('inert', '')
   } finally {
     await closeApplication(app)
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
@@ -237,19 +259,18 @@ for (const [theme, background, rgb] of [
       const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
-      const mismatch = await sidebar.evaluate(async (rail) => {
-        const shell = rail.closest('.workbench-shell')!
-        let largest = 0
-        for (let frame = 0; frame < 18; frame++) {
-          await new Promise(requestAnimationFrame)
-          const material = getComputedStyle(shell, '::before')
-          largest = Math.max(largest, Math.abs(rail.getBoundingClientRect().width - parseFloat(material.width)),
-            parseFloat(material.borderInlineEndWidth))
-        }
-        return largest
+      await expect(sidebar).toHaveAttribute('inert', '')
+      await sidebar.evaluate(async panel => {
+        await Promise.all(panel.getAnimations().map(animation => animation.finished.catch(() => undefined)))
       })
-      expect(mismatch).toBeLessThan(1)
-      if (glass) expect(await alpha()).toBeLessThan(255)
+      expect(await sidebar.evaluate(panel => {
+        const shell = panel.closest('.workbench-shell')!
+        return { edge: panel.getBoundingClientRect().right, material: getComputedStyle(shell, '::before').width,
+          workspace: shell.querySelector('main')!.getBoundingClientRect().left }
+      })).toEqual({ edge: 0, material: '0px', workspace: 0 })
+      await toggle.click()
+      await expect(sidebar).not.toHaveAttribute('inert', '')
+      expect(await alpha()).toBe(glass ? 51 : 255)
     } finally {
       await closeApplication(application)
       await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

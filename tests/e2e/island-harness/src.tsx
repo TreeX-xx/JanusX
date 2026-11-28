@@ -7,6 +7,7 @@ import { DEFAULT_APP_THEME } from '../../../src/shared/ipc/theme'
 import { JanusIsland } from '../../../src/renderer/src/components/janus'
 import { JanusRunOrbs } from '../../../src/renderer/src/components/janus/JanusRunOrbs'
 import { TitlebarRunButton } from '../../../src/renderer/src/components/TitlebarRunButton'
+import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
@@ -295,6 +296,11 @@ const approvalFixture: ApprovalRequest = {
   createdAt: '2026-07-31T00:00:00.000Z',
 }
 
+function StandaloneTitlebar() {
+  const sidebar = useWorkspaceSidebar()
+  return <Titlebar sidebar={sidebar} />
+}
+
 function Harness() {
   useWorkflowXDetection()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -500,7 +506,7 @@ async function boot() {
   await changeLanguage('en')
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <JanusChatProvider>
-      {new URLSearchParams(location.search).has('titlebar') ? <Titlebar /> : <Harness />}
+      {new URLSearchParams(location.search).has('titlebar') ? <StandaloneTitlebar /> : <Harness />}
     </JanusChatProvider>,
   )
 }

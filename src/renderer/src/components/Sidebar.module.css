@@ -227,31 +227,6 @@
 .worktreeLoading::after { width: min(82px, 54%); height: 6px; }
 @keyframes worktree-loading { from { opacity: .34; } to { opacity: .55; } }
 
-/* Fixed controls surround a scrollable rail; project targets never shrink. */
-.rail { align-items: center; padding: 6px 0; overflow: hidden; }
-.railAction {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--shell-muted);
-  cursor: pointer;
-}
-.railAction:hover { color: var(--shell-text); background: var(--shell-hover); }
-.railAction:disabled { opacity: .4; cursor: default; }
-.railAction[aria-expanded='true'] { color: var(--shell-text); background: var(--shell-active); }
-.railList { display: flex; flex: 1; min-height: 0; width: 100%; flex-direction: column; align-items: center; gap: 4px; overflow-y: auto; overflow-x: hidden; padding: 6px 0; }
-.railWorkspace { flex-shrink: 0; }
-.railWorkspace:hover { background: var(--shell-hover); }
-.railFooter { display: flex; flex-shrink: 0; width: 100%; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; border-top: 1px solid var(--shell-border); }
-.railTip { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
-.railTipPath, .railTipHint { color: var(--shell-muted); }
-
 .terminalPopover {
   position: fixed;
   z-index: 1000;
@@ -299,7 +274,6 @@
   font-weight: 550;
 }
 .navRow:active, .terminalRow:active { background: color-mix(in srgb, var(--shell-text) 13%, transparent); }
-.treeArea { flex: 1; min-height: 0; position: relative; }
 .branchIcon { position: relative; display: grid; place-items: center; width: 18px; height: 18px; }
 .disclosure { position: absolute; inset-inline-end: 100%; display: grid; place-items: center; width: 13px; height: 24px; color: var(--shell-dim); background: transparent; cursor: pointer; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
@@ -311,9 +285,6 @@
 .janusMark i + i { transform: rotate(-45deg); }
 .settingsEntry:is(:hover, :focus-visible, [aria-current]) i { transform: translateY(-3px); }
 .settingsEntry:is(:hover, :focus-visible, [aria-current]) i + i { transform: translateY(3px); }
-.sidebar[data-collapsed=true] .navRow { justify-content: center; padding: 0; }
-.sidebar[data-collapsed=true] .navRow span { display: none; }
-.sidebar[data-collapsed=true] .settingsEntry { width: 100%; justify-content: center; padding: 0; }
 @media (prefers-reduced-motion: reduce) { .janusMark i { transition: none; } }
 
 .recents { margin: 16px 0 8px; }

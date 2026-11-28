@@ -11,7 +11,7 @@ const collapse = async (page: Page) => {
 }
 const saved = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).state, preferenceKey)
 
-test('collapsed project children leave the tab order and the rail toggle retains focus', async ({ page }) => {
+test('collapsed project children leave the tab order and the sidebar toggle retains focus', async ({ page }) => {
   await page.goto('/sidebar.html')
   await page.locator('.workspace-sidebar__expanded .ws').first().locator('button').first().focus()
   for (let index = 0; index < 10; index++) {
@@ -25,33 +25,44 @@ test('collapsed project children leave the tab order and the rail toggle retains
   await expect(page.getByRole('button', { name: '收起工作区侧栏' })).toBeFocused()
 })
 
-test('short windows keep all project targets scrollable and controls fixed', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 480 })
-  await page.goto('/sidebar.html?many')
-  await collapse(page)
-  const projects = page.locator('[data-rail-workspace]')
-  await expect(projects).toHaveCount(24)
-  for (const height of await projects.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))) expect(height).toBe(36)
-  const add = page.getByRole('button', { name: '添加工作区', exact: true })
-  const before = await add.boundingBox()
-  await projects.last().scrollIntoViewIfNeeded()
-  await expect(projects.last()).toBeInViewport()
-  expect(await page.locator('[data-workspace-rail-list]').evaluate(node => node.scrollTop)).toBeGreaterThan(0)
-  expect(await add.boundingBox()).toEqual(before)
-  await expect(page.getByRole('button', { name: '展开工作区侧栏' })).toBeInViewport()
-  await expect(add).toBeInViewport()
+test('wide collapse releases the entire track in the first frame and keeps the tree mounted', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped')
+  const frames = await page.locator('aside').evaluate(async panel => {
+    const main = document.querySelector('[data-terminal-drop-target]')!
+    const tree = panel.querySelector('.workspace-sidebar__expanded')
+    const width = panel.getBoundingClientRect().width
+    const positions: number[] = []
+    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!
+    toggle.click()
+    for (let i = 0; i < 18; i++) {
+      await new Promise(requestAnimationFrame)
+      positions.push(main.getBoundingClientRect().left)
+    }
+    return { positions, width, mounted: tree === panel.querySelector('.workspace-sidebar__expanded'), inert: panel.inert, right: panel.getBoundingClientRect().right }
+  })
+  expect(frames.width).toBeGreaterThan(0)
+  expect(frames.positions.every(x => x === 0)).toBe(true)
+  expect(frames.inert && frames.mounted).toBe(true)
+  expect(frames.right).toBeLessThanOrEqual(0)
+  const trigger = page.getByRole('button', { name: '展开工作区侧栏' })
+  await trigger.hover()
+  await page.mouse.move(1, 180)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0)
+  await trigger.click()
+  await expect(page.getByRole('button', { name: '设置', exact: true })).toBeInViewport()
 })
 
-test('overflowing workspace lists use neutral scrollbar thumbs in both sidebar modes', async ({ page }) => {
+test('overflowing workspace lists use neutral scrollbar thumbs in docked and floating sidebars', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 480 })
   for (const theme of ['dark', 'planche', 'white']) {
     await page.goto(`/sidebar.html?many&theme=${theme}`)
     await page.mouse.move(600, 240)
     await expect(page.locator('.workspace-sidebar__expanded .ws')).toHaveCount(24)
-    const expanded = page.locator('.workspace-sidebar__expanded > .overflow-y-auto')
-    const rail = page.locator('[data-workspace-rail-list]')
-    for (const list of [expanded, rail]) {
-      if (list === rail) await collapse(page)
+    const list = page.locator('.workspace-sidebar__expanded > .overflow-y-auto')
+    for (const width of [1100, 1000]) {
+      await page.setViewportSize({ width, height: 480 })
+      if (width < 1100) await page.locator('[aria-controls="workspace-sidebar-content"]').hover()
       const colors = await list.evaluate(node => {
         const probe = document.createElement('span')
         probe.style.backgroundColor = 'color-mix(in srgb, var(--interaction-accent) 42%, transparent)'
@@ -66,7 +77,7 @@ test('overflowing workspace lists use neutral scrollbar thumbs in both sidebar m
       expect(colors.actual).toBe(colors.neutral)
       expect(await list.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
     }
-    await page.getByRole('button', { name: '展开工作区侧栏' }).click()
+    await page.setViewportSize({ width: 1100, height: 480 })
   }
 })
 
@@ -163,76 +174,97 @@ test('a closed folder stack accepts a dropped workspace and keeps its rename men
   await expect(members.locator('.ws[aria-current=true]')).toContainText('JanusX')
 })
 
-test('adds and activates a workspace from the folded rail', async ({ page }) => {
+test('narrow hover opens the full tree above an unchanged workspace and survives crossing the gap', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 480 })
+  await page.goto('/sidebar.html?many')
+  const panel = page.locator('aside')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const main = page.locator('[data-terminal-drop-target]')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  const before = await main.boundingBox()
+  await trigger.hover()
+  await expect(panel).not.toHaveAttribute('inert', '')
+  await panel.locator('.ws').first().hover()
+  const add = page.getByRole('button', { name: '添加工作区', exact: true })
+  const position = await add.boundingBox()
+  const last = panel.locator('.ws').last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
+  expect(await add.boundingBox()).toEqual(position)
+  expect(await main.boundingBox()).toEqual(before)
+  await page.mouse.move(800, 350)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel).toHaveAttribute('inert', '')
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect((await main.boundingBox())!.x).toBeGreaterThan(0)
+})
+
+test('narrow keyboard and outside dismissal preserve the wide-window preference', async ({ page }) => {
   await page.goto('/sidebar.html')
   await collapse(page)
+  await page.setViewportSize({ width: 1000, height: 680 })
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const panel = page.locator('aside')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await trigger.focus()
+  await trigger.press('Enter')
+  await expect(panel.getByRole('button', { name: '新建会话', exact: true })).toBeFocused()
+  await expect(panel).toHaveCSS('transition-property', 'none')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(panel).toHaveAttribute('inert', '')
+  await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await page.locator('[data-terminal-drop-target]').click({ position: { x: 600, y: 100 } })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await page.setViewportSize({ width: 1280, height: 680 })
+  await expect(panel).not.toHaveAttribute('data-floating')
+  await expect(panel).toHaveAttribute('inert', '')
+  expect(await saved(page)).toMatchObject({ sidebarCollapsed: true })
+})
+
+test('a floating project menu handles Escape before the sidebar and keyboard focus can leave it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 580 })
+  await page.goto('/sidebar.html')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const panel = page.locator('aside')
+  await trigger.focus()
+  await trigger.press('Enter')
+  await panel.locator('.ws').first().getByRole('button', { name: '更多操作' }).click()
+  const menu = page.locator('[data-workspace-context-menu]')
+  await expect(menu).toBeVisible()
+  await menu.hover()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  const settings = panel.locator('[data-settings-trigger]')
+  await settings.focus()
+  await page.keyboard.press('Tab')
+  await expect(panel).toHaveAttribute('inert', '')
+})
+
+test('selecting a background terminal from the floating tree restores its tab and dismisses the overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 580 })
+  await page.goto('/sidebar.html')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  await trigger.click()
+  await page.locator('.workspace-sidebar__expanded .ws').nth(1).locator('button').first().click()
+  const terminal = page.locator('[data-sidebar-terminal="background"]')
+  await terminal.click()
+  await expect(page.locator('[data-selected-terminal]')).toHaveText('background')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('adds and activates a workspace from the floating sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 580 })
+  await page.goto('/sidebar.html')
+  await page.locator('[aria-controls="workspace-sidebar-content"]').click()
   await page.evaluate(() => {
     delete (window.electron as { workspaceRuntime?: unknown }).workspaceRuntime
     window.electron.dialog.openDirectory = async () => ({ canceled: false, filePaths: ['C:/projects/Added'] })
     window.electron.workspace.create = async input => ({ id: 'added', name: input.name, path: input.path, clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '' })
   })
   await page.getByRole('button', { name: '添加工作区', exact: true }).click()
-  await expect(page.locator('[data-rail-workspace="added"]')).toHaveAttribute('aria-current', 'true')
-  await expect(page.locator('aside')).toHaveAttribute('data-collapsed', 'true')
+  await expect(page.locator('.ws[aria-current="true"]')).toContainText('Added')
 })
-
-test('rail names and summaries distinguish projects without switching on hover', async ({ page }) => {
-  await page.goto('/sidebar.html?many')
-  await collapse(page)
-  await expect(page.locator('[data-rail-workspace="ws-0"]')).toHaveText('JX')
-  await expect(page.locator('[data-rail-workspace="ws-1"]')).toHaveText('JW')
-  await expect(page.locator('[data-rail-workspace="ws-2"]')).toHaveText('JA')
-  const project = page.getByRole('button', { name: 'JanusX · C:/projects/JanusX', exact: true })
-  await project.hover()
-  await expect(page.getByRole('tooltip')).toContainText('C:/projects/JanusX')
-  await expect(page.getByRole('tooltip')).toContainText('1 待回复')
-  await expect(page.getByRole('tooltip')).toContainText('1 运行中')
-  await expect(project).toHaveAttribute('aria-current', 'true')
-})
-
-test('keyboard quick list restores an existing background terminal and returns focus', async ({ page }) => {
-  await page.goto('/sidebar.html')
-  await collapse(page)
-  const project = page.locator('[data-rail-workspace="ws-1"]')
-  await project.focus()
-  await page.keyboard.press('ArrowRight')
-  const panel = page.getByRole('dialog', { name: '查看 Agent runtime 的终端' })
-  await expect(panel).toBeVisible()
-  await expect(panel.locator('[data-quick-terminal="background"]')).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(project).toBeFocused()
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('Enter')
-  await expect(panel).toHaveCount(0)
-  await expect(project).toHaveAttribute('aria-current', 'true')
-  await expect(page.locator('[data-selected-terminal]')).toHaveText('background')
-  await expect(page.locator('aside')).toHaveAttribute('data-collapsed', 'true')
-  const state = await page.evaluate(() => (window as unknown as { sidebarFixture: { state: () => { terminals: number; pane: string; tab: string } } }).sidebarFixture.state())
-  expect(state).toMatchObject({ terminals: 1, tab: 'terminal:background' })
-})
-
-for (const theme of ['dark', 'planche']) {
-  test(`quick list works with pointer, keyboard and a short viewport in ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 800, height: 480 })
-    await page.goto(`/sidebar.html?theme=${theme}&en`)
-    await page.getByRole('button', { name: 'Collapse workspace sidebar' }).click()
-    const trigger = page.getByRole('button', { name: 'View terminals in JanusX', exact: true })
-    await trigger.click()
-    const panel = page.getByRole('dialog', { name: 'View terminals in JanusX' })
-    await expect(panel).toBeVisible()
-    await expect(panel.locator('[data-quick-terminal="review"]')).toBeFocused()
-    const rect = await panel.boundingBox()
-    expect(rect!.x).toBeGreaterThanOrEqual(0)
-    expect(rect!.y + rect!.height).toBeLessThanOrEqual(480)
-    await page.screenshot({ path: `artifacts/sidebar-collapse/quick-list-${theme}.png`, animations: 'disabled' })
-    await panel.locator('[data-quick-terminal="feature-cli"]').click()
-    await expect(page.locator('[data-selected-terminal]')).toHaveText('feature-cli')
-    await expect(trigger).toBeFocused()
-    await trigger.click()
-    await page.keyboard.press('Escape')
-    await expect(trigger).toBeFocused()
-    await trigger.click()
-    await page.locator('[data-terminal-drop-target]').click({ position: { x: 600, y: 20 } })
-    await expect(panel).toHaveCount(0)
-  })
-}

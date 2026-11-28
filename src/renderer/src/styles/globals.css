@@ -942,52 +942,13 @@ textarea::placeholder {
   background: color-mix(in srgb, var(--shell-text) 8%, transparent) !important;
 }
 
-/* Keep both sidebar presentations mounted so width and content animate as one surface. */
-.workspace-sidebar {
-  position: relative;
-  contain: paint;
-}
-
-.workspace-sidebar__expanded,
-.workspace-sidebar__collapsed {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  transition: opacity 150ms ease, transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: opacity, transform;
-}
-
+.workspace-sidebar { position: relative; contain: paint; }
 .workspace-sidebar__expanded {
-  width: var(--workbench-expanded-width, clamp(198px, 15.7vw, 244px));
-  opacity: 1;
-  transform: translateX(0);
-}
-
-.workspace-sidebar__collapsed {
-  width: 52px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-8px);
-}
-
-.workspace-sidebar[data-collapsed='true'] .workspace-sidebar__expanded {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-12px);
-}
-
-.workspace-sidebar[data-collapsed='true'] .workspace-sidebar__collapsed {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(0);
-  transition-delay: 70ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-sidebar__expanded,
-  .workspace-sidebar__collapsed { transition: none; }
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 @keyframes product-stage-spin {
@@ -1035,12 +996,39 @@ textarea::placeholder {
     opacity: calc(100% - var(--sidebar-transparency));
   }
 }
-.workbench-shell .workspace-sidebar {
+/* Only the spacer sizes the grid. Slide the full tree over the released space. */
+.workbench-sidebar-slot {
+  grid-area: 1 / 1;
+  position: relative;
+  width: var(--workbench-sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  z-index: 30;
+}
+.workbench-sidebar-slot > .workspace-sidebar {
   --workspace-sidebar-fill: transparent;
   -webkit-app-region: no-drag;
-  grid-column: 1;
-  grid-row: 1;
-  z-index: 1;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--workbench-expanded-width);
+  transition: transform 240ms cubic-bezier(.22, .61, .36, 1), opacity 240ms cubic-bezier(.22, .61, .36, 1);
+}
+.workbench-sidebar-slot > .workspace-sidebar[inert] {
+  opacity: 0;
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+.workbench-sidebar-slot > .workspace-sidebar[data-floating] {
+  --workspace-sidebar-fill: var(--shell-chrome);
+  inset: 8px auto 8px 8px;
+  width: min(var(--workbench-expanded-width), calc(100vw - 16px));
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 24%), 0 0 0 1px var(--shell-border);
+  transition-duration: 180ms;
+}
+.workbench-sidebar-slot > .workspace-sidebar[data-floating][inert] { transform: translateX(-12px); }
+@media (prefers-reduced-motion: reduce) {
+  .workbench-sidebar-slot > .workspace-sidebar { transition: none; }
 }
 .workbench-titlebar {
   display: flex; position: relative; z-index: 9999; align-items: center; flex: none; gap: 0;
@@ -1068,8 +1056,13 @@ textarea::placeholder {
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
 .workbench-location { position: absolute; left: calc(var(--workbench-sidebar-width) + 18px); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workbench-titlebar[data-collapsed=true] .workbench-titlebar-side { left: 8px; width: 27px; padding: 0; }
+.workbench-titlebar[data-collapsed=true] .workbench-location { left: 45px; }
 .workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-titlebar-side { left: 78px; width: 34px; padding: 0; }
 .workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-location { left: 123px; }
+.workbench-titlebar[data-floating] .workbench-sidebar-search { position: absolute; left: calc(100% + 2px); }
+.workbench-titlebar[data-floating] .workbench-location { left: 75px; }
+.workbench-titlebar[data-floating]:has(.window-controls[data-platform=mac]) .workbench-location { left: 153px; }
 .workbench-titlebar-tools { margin-left: auto; display: flex; align-items: center; gap: 7px; }
 .workbench-titlebar-tools[hidden], .workbench-page[hidden] { display: none; }
 .workbench-titlebar-tools [data-id=run-project], .workbench-dock-trigger { width: 30px; height: 30px; border-radius: 50%; background: var(--shell-card); }

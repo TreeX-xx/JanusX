@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-11-28T03:54:51Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
@@ -82,7 +82,7 @@ The Claude `Notification` subscription carries two entries, one per matcher, and
 - **Costs and limits**: The sidebar ring does not state whether the wait wants a permission grant or an option answer; the kind survives only in sort order and the transcript, and the tooltip states the unified label. `degraded` and `error` keep separate visuals and the `wait` ring remains, so the display-narrowing work is partial — revisit when failure-merge and idle de-emphasis land. `janus:terminal.status.*` still lacks the newer states, so the island label falls back to the raw key outside the sidebar contract. `isHookInputRequest` in `terminal-handlers.ts` classifies any non-`permission_prompt` notification as input, which stays safe while only `permission_prompt|idle_prompt` matchers are subscribed and misreports if Claude adds a notification type.
 
 ### Terminal status ring in the sidebar
-- **Gains**: The status column is 20px wide, so terminal names keep the width a text pill takes. Terminal rows, the workspace badge, the collapsed rail, and the tab strip read as one dot-and-ring language driven by a single color table. Every state is distinguishable without color through shape or motion.
+- **Gains**: The status column is 20px wide, so terminal names keep the width a text pill takes. Terminal rows, the workspace badge, and the tab strip read as one dot-and-ring language driven by a single color table. Every state is distinguishable without color through shape or motion.
 - **Costs and limits**: The state name is visible only on hover, and the OS tooltip arrives after its own delay with no styling control. Under `prefers-reduced-motion` the running arc freezes at half opacity and the attention pulse stops, so running and attention then depend on color and the arc's presence alone. The dashed ring relies on Chromium's dash fitting on a 12px circle; a change in ring size needs the dash pattern rechecked. Nothing in the unit or e2e suites renders the ring, so verification is `tsc`, `eslint`, and a visual check in the running app.
 
 ### Claude idle nudge no longer stains the tab orange

@@ -160,9 +160,12 @@ for (const theme of ['dark', 'planche', 'white']) {
     await expect(row).toHaveCSS('outline-color', neutral)
     await expect(row).toHaveCSS('outline-style', 'solid')
     await sidebar.screenshot({ path: test.info().outputPath('expanded-focus.png'), animations: 'disabled' })
-    for (const collapsed of [false, true]) {
-      if (collapsed) await page.getByRole('button', { name: '收起工作区侧栏' }).click()
-      const rows = page.locator(collapsed ? '.workspace-sidebar__collapsed .ws' : '.workspace-sidebar__expanded .ws')
+    for (const presentation of ['docked', 'floating']) {
+      if (presentation === 'floating') {
+        await page.setViewportSize({ width: 1000, height: 720 })
+        await page.locator('[aria-controls="workspace-sidebar-content"]').click()
+      }
+      const rows = page.locator('.workspace-sidebar__expanded .ws')
       const source = rows.first()
       const target = rows.nth(1)
       const transfer = await page.evaluateHandle(() => new DataTransfer())
@@ -170,7 +173,7 @@ for (const theme of ['dark', 'planche', 'white']) {
       const rect = (await target.boundingBox())!
       await target.dispatchEvent('dragover', { dataTransfer: transfer, clientY: rect.y + 1 })
       await expect(target.locator(':scope > .pointer-events-none')).toHaveCSS('background-color', neutral)
-      await sidebar.screenshot({ path: test.info().outputPath(collapsed ? 'collapsed-insertion.png' : 'expanded-insertion.png'), animations: 'disabled' })
+      await sidebar.screenshot({ path: test.info().outputPath(`${presentation}-insertion.png`), animations: 'disabled' })
       await target.dispatchEvent('dragover', { dataTransfer: transfer, clientY: rect.y + rect.height / 2 })
       const tint = await target.evaluate(node => {
         const probe = document.createElement('span')
@@ -181,7 +184,7 @@ for (const theme of ['dark', 'planche', 'white']) {
         return color
       })
       await expect(target).toHaveCSS('background-color', tint)
-      await sidebar.screenshot({ path: test.info().outputPath(collapsed ? 'collapsed-group.png' : 'expanded-group.png'), animations: 'disabled' })
+      await sidebar.screenshot({ path: test.info().outputPath(`${presentation}-group.png`), animations: 'disabled' })
       await source.dispatchEvent('dragend', { dataTransfer: transfer })
       await transfer.dispose()
     }

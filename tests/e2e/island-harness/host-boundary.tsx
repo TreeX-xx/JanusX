@@ -1,6 +1,7 @@
 // Note: host entry migration — see .agents/notes/planning/blueprint-official-plugin.md
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
 import { JanusChatProvider } from '../../../src/renderer/src/components/janus/JanusChatProvider'
 import { NoteTimelineDetails } from '../../../src/renderer/src/components/note/NoteTimelineDetails'
@@ -53,9 +54,10 @@ const noteBlock: ChatToolBlock = {
 }
 
 function Harness() {
+  const sidebar = useWorkspaceSidebar()
   useWorkspaceBootstrap()
   return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-    <Titlebar />
+    <Titlebar sidebar={sidebar} />
     {new URLSearchParams(location.search).has('timeline') && <NoteTimelineDetails block={noteBlock} />}
     <div style={{ flex: 1 }}>Workspace remains available</div>
   </div>

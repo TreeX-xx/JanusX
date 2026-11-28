@@ -1,3 +1,4 @@
+import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
 import { WorkspaceSidebarToggle } from './WorkspaceSidebarToggle'
 import { WindowControls } from './WindowControls'
 import { WorkspaceMigrationNotice, focusWorkspaceStorageSettings } from './WorkspaceStoragePanel'
@@ -38,7 +39,7 @@ import { SUPERAGENT_SETTINGS_EVENT, SUPERAGENT_SETTINGS_TAB } from './worker-set
    新增：LLM 配置隐藏触发器（参考神性设计原型）
    ════════════════════════════════════════════════════════════ */
 
-export function Titlebar() {
+export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
   const { t } = useI18n('common')
   useGlobalRunning()
   useWorkflowXDetection()
@@ -50,7 +51,6 @@ export function Titlebar() {
   const page = useWorkbenchNavigation(s => s.page)
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { openSettings, closeSettings, navigate } = useWorkbenchNavigation.getState()
-  const collapsed = useAppStore(s => s.sidebarCollapsed)
   const dockCollapsed = useAppStore(s => s.panelCollapsed)
   const activeTool = useRightToolStore(s => s.activeToolId)
   const terminalName = useWorkspaceStore(s => s.terminals.find(term => term.id === s.activeTerminalId)?.name)
@@ -199,15 +199,20 @@ export function Titlebar() {
   return (
     <div
       className="workbench-titlebar select-none"
-      data-collapsed={collapsed}
+      data-collapsed={!sidebar.docked}
+      data-floating={sidebar.floating || undefined}
     >
       <WindowControls onClose={handleCloseClick} />
       <div className="workbench-titlebar-side">
-        {!collapsed && <button type="button" className="workbench-title-action" aria-label={t('common:navigation.search')} title={t('common:navigation.search')} onClick={() => {
+        {sidebar.visible && <button type="button" className="workbench-title-action workbench-sidebar-search"
+          onPointerEnter={sidebar.panelProps.onPointerEnter} onPointerLeave={sidebar.panelProps.onPointerLeave}
+          onPointerDownCapture={sidebar.panelProps.onPointerDownCapture}
+          aria-label={t('common:navigation.search')} title={t('common:navigation.search')} onClick={() => {
           navigate('history')
+          sidebar.closeOverlay()
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.workbench-history input')?.focus())
         }}><Search /></button>}
-        <WorkspaceSidebarToggle />
+        <WorkspaceSidebarToggle layout={sidebar} />
       </div>
       <div className="workbench-location">
         {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>

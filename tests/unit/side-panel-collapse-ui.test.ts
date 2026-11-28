@@ -2,7 +2,7 @@ import { readFile } from 'fs/promises'
 import { describe, expect, it } from 'vitest'
 
 describe('side panel collapse UI', () => {
-  it('keeps both side panel surfaces mounted during width transitions', async () => {
+  it('keeps the workspace tree mounted and animates it independently of its layout track', async () => {
     const [app, sidebar, globals, rightDock, rightDockStyles] = await Promise.all([
       readFile('src/renderer/src/App.tsx', 'utf8'),
       readFile('src/renderer/src/components/Sidebar.tsx', 'utf8'),
@@ -13,11 +13,10 @@ describe('side panel collapse UI', () => {
 
     expect(app).toContain('${dockStyles.workbenchGrid}')
     expect(rightDockStyles).toContain('transition: grid-template-columns 240ms')
-    expect(sidebar).toContain('className="workspace-sidebar__expanded"')
-    expect(sidebar).toMatch(/className=(?:"|\{`)workspace-sidebar__collapsed/)
-    expect(sidebar).not.toContain('{!sidebarCollapsed && (')
-    expect(sidebar).not.toContain('{sidebarCollapsed && (')
-    expect(globals).toContain(".workspace-sidebar[data-collapsed='true'] .workspace-sidebar__expanded")
+    expect(app).toContain('auto minmax(0, 1fr)')
+    expect(app).toContain('sidebar.docked ? expandedWidth : 0')
+    expect(sidebar).toContain('id="workspace-sidebar-content"')
+    expect(globals).toContain('.workbench-sidebar-slot > .workspace-sidebar[inert]')
     expect(rightDock).toContain('data-visible={motion.visible}')
     expect(rightDock).not.toMatch(/\s+hidden=\{!contentVisible\}/)
     expect(rightDockStyles).toContain(".panel[data-visible='false']")

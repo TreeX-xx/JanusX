@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { WorkspaceSidebarToggle } from '../../../src/renderer/src/components/WorkspaceSidebarToggle'
+import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
@@ -71,11 +72,20 @@ await initI18n()
 await changeLanguage(params.has('en') ? 'en' : 'zh-CN')
 function Preview() {
   const active = useWorkspaceStore(s => s.activeTerminalId)
-  return <main style={{ display: 'flex', height: '100vh', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
-    <style>{'.workspace-sidebar { width: 252px; } .workspace-sidebar[data-collapsed="true"] { width: 52px; }'}</style>
-    <Sidebar />
-    <div><WorkspaceSidebarToggle /></div>
-    <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>
-  </main>
+  const sidebar = useWorkspaceSidebar()
+  return <div className="workbench-shell h-screen" style={{
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    '--workbench-expanded-width': '252px',
+    '--workbench-sidebar-width': sidebar.docked ? '252px' : '0px',
+    color: 'var(--shell-text)',
+  } as React.CSSProperties}>
+    <header className="workbench-titlebar" data-collapsed={!sidebar.docked}>
+      <div className="workbench-titlebar-side"><WorkspaceSidebarToggle layout={sidebar} /></div>
+    </header>
+    <div className="workbench-grid relative grid min-h-0 overflow-clip">
+      <div className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
+      <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>
+    </div>
+  </div>
 }
 ReactDOM.createRoot(document.getElementById('root')!).render(<Preview />)

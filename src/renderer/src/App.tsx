@@ -20,6 +20,7 @@ import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { SessionPanel } from '@/components/SessionPanel'
 import { Sidebar } from '@/components/Sidebar'
+import { useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { TerminalArea } from '@/components/TerminalArea'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
@@ -80,7 +81,7 @@ export default function App() {
     void import('@/stores/theme').then(({ useThemeStore }) => useThemeStore.getState().load())
   }, [])
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const sidebar = useWorkspaceSidebar()
   const transparency = useAppStore(s => s.sidebarTransparency)
   useLayoutEffect(() => {
     if (document.documentElement.dataset.sidebarMaterial === 'native') {
@@ -101,7 +102,7 @@ export default function App() {
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
   const composing = page === 'compose' && showWorkspacePane
   const covered = settings !== null || page === 'history' || composing
-  useBrowserOcclusion(covered)
+  useBrowserOcclusion(covered || sidebar.floating)
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
   const hasSuperAgent = useHasOpenSuperAgent()
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
@@ -125,9 +126,8 @@ export default function App() {
   const editorResizeSessionRef = useRef<EditorResizeSession | null>(null)
   const editorBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
-  const sidebarWidth = sidebarCollapsed
-    ? 52
-    : Math.round(Math.min(244, Math.max(198, appGridWidth * 0.157)))
+  const expandedWidth = Math.round(Math.min(244, Math.max(198, appGridWidth * 0.157)))
+  const sidebarWidth = sidebar.docked ? expandedWidth : 0
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,
     panelCollapsed, panelWidth: rightToolPanelWidth, panelWidths: rightToolPanelWidths,
@@ -267,20 +267,21 @@ export default function App() {
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
       data-resizing={rightDockResizing || editorResizing}
       style={{
-        gridTemplateColumns: `var(--workbench-sidebar-width) minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
+        gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
         '--workbench-sidebar-width': sidebarWidth + 'px',
+        '--workbench-expanded-width': expandedWidth + 'px',
         '--sidebar-transparency': transparency + '%',
         background: 'var(--window-canvas, var(--bg-app))',
         color: 'var(--text)',
       } as React.CSSProperties}
     >
-      <Titlebar />
+      <Titlebar sidebar={sidebar} />
       <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
-        className="workbench-grid relative min-w-0 min-h-0 grid grid-rows-1 overflow-hidden"
+        className="workbench-grid relative min-w-0 min-h-0 grid grid-rows-1 overflow-clip"
       >
-        <Sidebar />
+        <div className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
         <main ref={centerWorkspaceRef} data-workbench-covered={covered} aria-hidden={covered || undefined} {...(covered ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--bg-deep)' }}>

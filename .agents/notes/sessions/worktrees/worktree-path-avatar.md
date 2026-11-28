@@ -36,7 +36,7 @@
       }
     }
   },
-  "updated": "2026-11-24T15:33:40Z",
+  "updated": "2026-11-28T03:54:51Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/35d88be6-50e5-466b-9514-9ecd7ac8ba7e"
 }
 ---
@@ -49,7 +49,7 @@ Every workspace listed its main checkout twice. Git prints worktree paths with f
 
 ## Decision
 
-All worktree path comparisons go through a normalized form that resolves separators, symlinks, and subst drives with case folding on Windows, with linked entries rewritten to native paths once at listing time so renderer keys, active-path checks, and metadata lookups share one spelling. A real-git regression test locks the lone-checkout count. The workspace folder reflects child-list expansion. Hover and focus leave the current open or closed glyph in place. The collapsed rail shows workspace initials.
+All worktree path comparisons go through a normalized form that resolves separators, symlinks, and subst drives with case folding on Windows, with linked entries rewritten to native paths once at listing time so renderer keys, active-path checks, and metadata lookups share one spelling. A real-git regression test locks the lone-checkout count. The workspace folder reflects child-list expansion. Hover and focus leave the current open or closed glyph in place.
 
 ## Alternatives considered
 
