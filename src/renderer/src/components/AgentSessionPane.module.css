@@ -330,5 +330,5 @@
 .composerBranch { flex: 0 1 auto; min-width: 0; max-width: 22%; }
 .composerBranch > button { max-width: 100%; }
 @container (max-width: 680px) {
-  .composerBranch :global(.jx-select-label), .composerBranch :global(.jx-select-arrow) { display: none; }
+  .composerBranch :global(.jx-select-label) { display: none; }
 }

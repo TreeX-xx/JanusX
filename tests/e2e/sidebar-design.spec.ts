@@ -36,6 +36,37 @@ test('sidebar clicks focus the existing pane and follow the terminal checkout', 
   expect(await fixtureState(page)).toMatchObject({ terminal: 'review', pane: 'left', terminals: 3 })
 })
 
+test('the branch icon folds its sessions without moving the label or switching checkouts', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  await expandFirst(page)
+  const row = page.getByRole('button', { name: 'C:/projects/JanusX-sidebar', exact: true })
+  const label = row.getByText('feature/sidebar-design', { exact: true })
+  const toggle = row.getByRole('button', { name: 'feature/sidebar-design 的会话', exact: true })
+  const fork = toggle.locator('svg > g')
+  const tipX = () => fork.locator('circle').evaluate(circle => circle.getBoundingClientRect().x)
+  const terminal = page.locator('[data-sidebar-terminal="feature-cli"]')
+  const collapsedX = await tipX()
+  const labelBounds = await label.boundingBox()
+  await expect(toggle.locator('..').locator('svg')).toHaveCount(1)
+  await expect(toggle).toHaveCSS('width', '24px')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(fork).toHaveCSS('transition-property', 'transform')
+
+  await toggle.press('Space')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(terminal).toBeVisible()
+  await expect.poll(tipX).toBeGreaterThan(collapsedX + 3)
+  expect(await label.boundingBox()).toEqual(labelBounds)
+  expect((await fixtureState(page)).scope).toBe('C:/projects/JanusX')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(fork).toHaveCSS('transition-duration', '0s')
+  await toggle.press('Enter')
+  await expect(terminal).toHaveCount(0)
+  await expect(toggle).toBeFocused()
+  expect(await tipX()).toBeCloseTo(collapsedX, 2)
+})
+
 test('background terminal restores its workspace and can return to the prior pane', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)

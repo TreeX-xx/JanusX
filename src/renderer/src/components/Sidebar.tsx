@@ -4,7 +4,7 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
-import { ChevronRight, History, SquarePen, Ellipsis, Folder, FolderOpen, GitBranch, GitMerge, Plus, Trash2 } from 'lucide-react'
+import { History, SquarePen, Ellipsis, Folder, FolderOpen, GitMerge, Plus, Trash2 } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_PENDING_LIST, EMPTY_STRING_LIST, EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
@@ -13,6 +13,7 @@ import { ProjectLauncher } from './ProjectLauncher'
 import { openLocalIntegrations } from './local-integrations-navigation'
 import { WorkspaceUnavailableNotice, relocateWorkspaceData } from './WorkspaceDataPanel'
 import { WorktreeComposer, WorktreeDeleteDialog, WorktreeShipDialog } from './WorktreeDialogs'
+import { BranchIcon } from './ui/BranchIcon'
 import { WorkspaceHostedMenuItem } from './WorkspaceHostedMenuItem'
 import { HostedLoginDialog } from './HostedLoginDialog'
 import { ModalCloseButton } from './ModalCloseButton'
@@ -495,7 +496,7 @@ function WorktreeSubList({
           style={{ color: 'var(--shell-muted)' }}
         >
           <span className="flex h-[18px] w-[18px] items-center justify-center">
-            <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
+            <BranchIcon />
           </span>
           <span className="min-w-0">
             <span className="block truncate font-mono text-[11px]">{pending.name}</span>
@@ -543,6 +544,7 @@ function WorktreeSubList({
         if (!worktree) return null
         const focused = activePath === worktree.path
         const expanded = folded[worktree.path] === undefined ? focused : !folded[worktree.path]
+        const terminalsId = `branch-terminals-${workspaceId}-${encodeURIComponent(worktree.path)}`
         const selectBranch = () => {
           setFolded(state => ({ ...state, [worktree.path]: focused && expanded }))
           useWorkbenchNavigation.getState().navigate('workspace')
@@ -571,11 +573,13 @@ function WorktreeSubList({
               className={`group/wt ${styles.worktreeRow}`}
             >
               <span className={styles.branchIcon}>
-                {groupTerminals.length > 0 && <button type="button" className={styles.disclosure} data-branch-disclosure={worktree.path}
+                {groupTerminals.length > 0 ? <button type="button" className={styles.disclosure} data-branch-disclosure={worktree.path}
                   aria-label={t('common:navigation.branchTerminals', { name: worktreeDisplayName(worktree.path, worktree.branch) })} aria-expanded={expanded}
+                  aria-controls={expanded ? terminalsId : undefined}
                   onClick={event => { event.stopPropagation(); setFolded(state => ({ ...state, [worktree.path]: expanded })) }}
-                  onKeyDown={event => event.stopPropagation()}><ChevronRight size={10} aria-hidden="true" /></button>}
-                <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
+                  onKeyDown={event => event.stopPropagation()}>
+                  <BranchIcon />
+                </button> : <BranchIcon />}
               </span>
               <span className="min-w-0">
                 <span className={styles.worktreeName}>
@@ -601,7 +605,7 @@ function WorktreeSubList({
             </div>
             </ThemedTooltip>
             {expanded && groupTerminals.length > 0 && (
-              <div className={styles.terminalGroup}>
+              <div id={terminalsId} className={styles.terminalGroup}>
                 {sortTerminalsByAttention(groupTerminals).map((terminal) => (
                   <TerminalRow
                     key={terminal.id}

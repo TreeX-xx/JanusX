@@ -25,6 +25,8 @@ export interface SelectProps {
   options: SelectOption[]
   placeholder?: string
   prefix?: ReactNode
+  /** A leading icon may convey the disclosure state itself. */
+  showArrow?: boolean
   disabled?: boolean
   /** 透传到触发按钮的 className，便于覆盖尺寸/布局 */
   className?: string
@@ -57,6 +59,7 @@ export function Select({
   options,
   placeholder,
   prefix,
+  showArrow = true,
   disabled,
   className,
   dropdownClassName,
@@ -200,7 +203,7 @@ export function Select({
         <span className="jx-select-label">
           {selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>}
         </span>
-        <svg
+        {showArrow && <svg
           className="jx-select-arrow"
           width="10"
           height="10"
@@ -213,7 +216,7 @@ export function Select({
           aria-hidden
         >
           <polyline points="6 9 12 15 18 9" />
-        </svg>
+        </svg>}
       </button>
 
       {open &&
