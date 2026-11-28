@@ -1204,9 +1204,6 @@ function LeafPane({
 
       <div
         className="relative min-h-0 flex-1 overflow-hidden"
-        style={{
-          background: 'var(--shell-canvas)',
-        }}
       >
         {leaf.tabs.map((tab) => {
           if (tab.type === 'browser') {

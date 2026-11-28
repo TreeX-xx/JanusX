@@ -1,4 +1,4 @@
-.workspace { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; color: var(--text); background: var(--shell-pane); font-size: 13px; }
+.workspace { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; color: var(--text); background: var(--pane-surface, var(--shell-canvas)); --janus-chat-canvas: transparent; font-size: 13px; }
 .branchTarget { display:flex; align-items:center; gap:8px; flex-shrink:0; width:calc(100% - 48px); max-width:800px; box-sizing:border-box; margin:0 auto; padding:4px 0 10px; color:var(--shell-muted); font-size:12px; }
 .branchTarget span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .branchTarget button { display:grid; place-items:center; margin-left:auto; flex-shrink:0; width:28px; height:28px; padding:0; border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; }
@@ -51,7 +51,7 @@
 
 /* Same welcome width and inset as native conversation; history and composer retain their instances. */
 .welcome { flex: none; width: calc(100% - 48px); max-width: 744px; margin: 0 auto; }
-.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { background: url('../../assets/workbench-glyphs.svg') center / min(112%, 1200px) auto no-repeat; justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
+.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome]) > .janus-chat-transcript-viewport) { display: none; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome]) .janus-chat-input-wrapper) { max-width: 744px; margin-block: 0; border-radius: 13px; background: var(--workbench-composer, var(--shell-card)); }
 @container (max-width: 760px) { .workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { padding-block: 28px 40px; } }

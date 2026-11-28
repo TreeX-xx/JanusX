@@ -161,6 +161,11 @@
       "help": "切换后立即生效，重启后保持上次选择",
       "followSystem": "跟随系统"
     },
+    "conversationTransparency": {
+      "label": "对话背景透明度",
+      "help": "0% 使用主题纯色。提高透明度可以看到窗口后方的内容。",
+      "systemOverride": "macOS 辅助功能当前使用纯色背景。"
+    },
     "sidebarTransparency": {
       "label": "侧栏透明度",
       "help": "0% 显示主题底色，中间档位带有轻微磨砂，100% 透出窗口背后的内容。",

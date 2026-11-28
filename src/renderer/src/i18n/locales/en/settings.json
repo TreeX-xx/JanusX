@@ -161,6 +161,11 @@
       "help": "Takes effect immediately, persists across restarts",
       "followSystem": "Follow system"
     },
+    "conversationTransparency": {
+      "label": "Conversation background transparency",
+      "help": "At 0%, conversations use the theme color. Increase transparency to see behind the window.",
+      "systemOverride": "Your macOS accessibility settings currently keep conversations solid."
+    },
     "sidebarTransparency": {
       "label": "Sidebar transparency",
       "help": "At 0% the sidebar is solid. Intermediate settings add a light frost. At 100% the background is fully transparent.",

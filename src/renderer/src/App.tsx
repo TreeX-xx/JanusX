@@ -83,11 +83,18 @@ export default function App() {
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
   const sidebar = useWorkspaceSidebar()
   const [sessionActionsHost, setSessionActionsHost] = useState<HTMLDivElement | null>(null)
+  const sidebarSlotRef = useRef<HTMLDivElement>(null)
   const transparency = useAppStore(s => s.sidebarTransparency)
+  const conversationTransparency = useAppStore(s => s.conversationTransparency)
   useLayoutEffect(() => {
-    if (document.documentElement.dataset.sidebarMaterial === 'native') {
-      window.electron.theme.setSidebarTransparency?.(transparency)
-    }
+    const slot = sidebarSlotRef.current
+    if (!slot || document.documentElement.dataset.sidebarMaterial !== 'native') return
+    // The native frost ends at the sidebar, including during its width animation.
+    const sync = () => window.electron.theme.setSidebarTransparency?.(transparency, slot.getBoundingClientRect().right)
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(slot)
+    return () => observer.disconnect()
   }, [transparency])
   const page = useWorkbenchNavigation(s => s.page)
   const settings = useWorkbenchNavigation(s => s.settings)
@@ -267,6 +274,7 @@ export default function App() {
     <div
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
       data-resizing={rightDockResizing || editorResizing}
+      data-conversation-glass={conversationTransparency > 0 || undefined}
       data-sidebar-folded={sidebar.collapsed || undefined}
       data-sidebar-narrow={sidebar.narrow || undefined}
       style={{
@@ -274,6 +282,7 @@ export default function App() {
         '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
         '--workbench-expanded-width': expandedWidth + 'px',
         '--sidebar-transparency': transparency + '%',
+        '--conversation-transparency': conversationTransparency + '%',
         background: 'var(--window-canvas, var(--bg-app))',
         color: 'var(--text)',
       } as React.CSSProperties}
@@ -284,10 +293,10 @@ export default function App() {
         ref={appGridRef}
         className="workbench-grid relative min-w-0 min-h-0 grid grid-rows-1 overflow-clip"
       >
-        <div className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
+        <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main ref={centerWorkspaceRef} data-workbench-covered={covered} aria-hidden={covered || undefined} {...(covered ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--bg-deep)' }}>
+        <main ref={centerWorkspaceRef} data-workbench-covered={covered} aria-hidden={covered || undefined} {...(covered ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
           <div className="flex-1 min-h-0 relative">
             {mountWorkspacePane && (
               <div

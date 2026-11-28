@@ -20,12 +20,14 @@ it('restores sidebar preferences after a fresh load without persisting runtime s
   useAppStore.getState().setExpandedWorkspaceIds(() => ['project'])
   useAppStore.getState().setCollapsedGroupIds(() => ['group'])
   useAppStore.getState().setJanusRunning(true)
-  expect(JSON.parse(values.get(key)!).state).toEqual({ sidebarCollapsed: true, sidebarTransparency: 0, expandedWorkspaceIds: ['project'], collapsedGroupIds: ['group'] })
+  expect(JSON.parse(values.get(key)!).state).toEqual({ sidebarCollapsed: true, sidebarTransparency: 0, conversationTransparency: 0, expandedWorkspaceIds: ['project'], collapsedGroupIds: ['group'] })
+  useAppStore.getState().setConversationTransparency(35)
   vi.resetModules()
   const restored = (await import('../../src/renderer/src/stores/app')).useAppStore
   expect(restored.getState()).toMatchObject({ sidebarCollapsed: true, sidebarTransparency: 0, expandedWorkspaceIds: ['project'], collapsedGroupIds: ['group'], janusRunning: false })
+  expect(restored.getState().conversationTransparency).toBe(35)
   restored.getState().pruneSidebarPreferences([{ id: 'other' }])
-  expect(JSON.parse(values.get(key)!).state).toEqual({ sidebarCollapsed: true, sidebarTransparency: 0, expandedWorkspaceIds: [], collapsedGroupIds: [] })
+  expect(JSON.parse(values.get(key)!).state).toEqual({ sidebarCollapsed: true, sidebarTransparency: 0, conversationTransparency: 35, expandedWorkspaceIds: [], collapsedGroupIds: [] })
 })
 
 it.each(['not json', JSON.stringify({ state: { sidebarCollapsed: 'false', expandedWorkspaceIds: [null, 1, 'valid', 'valid'], collapsedGroupIds: {} }, version: 0 })])('tolerates malformed saved preferences: %s', async seed => {
@@ -33,6 +35,7 @@ it.each(['not json', JSON.stringify({ state: { sidebarCollapsed: 'false', expand
   const { useAppStore } = await import('../../src/renderer/src/stores/app')
   expect(useAppStore.getState().sidebarCollapsed).toBe(false)
   expect(useAppStore.getState().sidebarTransparency).toBe(80)
+  expect(useAppStore.getState().conversationTransparency).toBe(0)
   expect(useAppStore.getState().collapsedGroupIds).toEqual([])
   expect(useAppStore.getState().expandedWorkspaceIds).toEqual(seed === 'not json' ? [] : ['valid'])
   expect(() => useAppStore.getState().toggleSidebar()).not.toThrow()

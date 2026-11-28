@@ -408,6 +408,79 @@ for (const [theme, background, rgb] of [
   })
 }
 
+test('macOS conversation canvas has independently adjustable alpha and a preset icon', async () => {
+  test.skip(process.platform !== 'darwin')
+  const root = await mkdtemp(join(tmpdir(), 'janusx-conversation-canvas-'))
+  let app: ElectronApplication | undefined
+  try {
+    const project = join(root, 'Canvas')
+    await mkdir(project)
+    app = await electron.launch({
+      args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await app.firstWindow()
+    await seedIntroducedLearning(page)
+    // Supply the terminal transport in this test profile. The workbench, settings and native compositor are real.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('external-cli:detect')
+      ipcMain.handle('external-cli:detect', () => ({ installed: true, runnable: true }))
+      ipcMain.removeHandler('terminal:create')
+      ipcMain.handle('terminal:create', () => ({ pid: 123 }))
+    })
+    await page.evaluate(async projectPath => {
+      await window.electron.system.setLanguage('en')
+      await window.electron.workspace.create({ name: 'Canvas', path: projectPath })
+    }, project)
+    await page.reload()
+    await page.locator('.workspace-sidebar .ws').filter({ hasText: 'Canvas' }).first().click()
+    const launcher = page.locator('[data-session-launcher]:visible')
+    const preset = launcher.getByRole('combobox', { name: /Choose terminal/i })
+    await preset.click()
+    await page.getByRole('option', { name: /Codex/i }).first().click()
+    const initialView = launcher.getByRole('combobox', { name: 'Starting view', exact: true })
+    await initialView.click()
+    await page.getByRole('option', { name: /Conversation/i }).click()
+    await launcher.locator('button[type="submit"]').click()
+    const canvas = page.locator('main [data-conversation-canvas]')
+    await expect(canvas).toBeVisible()
+    await expect(page.locator('.workbench-location [data-preset="codex"]')).toBeVisible()
+    const win = await app.browserWindow(page)
+    const cdp = await page.context().newCDPSession(page)
+    const systemMaterial = (value: string) => cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }, { name: 'forced-colors', value: 'none' }],
+    })
+    const alpha = async () => {
+      const box = (await canvas.boundingBox())!
+      return win.evaluate(async (window, rect) => (await window.webContents.capturePage(rect)).toBitmap()[3], {
+        x: Math.floor(box.x + 18), y: Math.floor(box.y + box.height * 0.32), width: 1, height: 1,
+      })
+    }
+    await systemMaterial('no-preference')
+    await expect.poll(alpha).toBe(255)
+    for (const value of [35, 100]) {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-tab=appearance]').click()
+      const slider = page.locator('#conversation-transparency')
+      await expect(slider).toHaveValue(value === 35 ? '0' : '35')
+      await slider.fill(String(value))
+      await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
+      await page.locator('.workbench-location button').click()
+      await expect.poll(alpha).toBe(Math.round(255 * (100 - value) / 100))
+    }
+    if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
+      await verifyCompositedGlass(app, page, root, 'conversation')
+    }
+    await systemMaterial('reduce')
+    await expect.poll(alpha).toBe(255)
+    await win.dispose()
+    await cdp.detach()
+  } finally {
+    await closeApplication(app)
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
 test('macOS sidebar transparency changes the painted pixels and survives restart', async () => {
   test.skip(process.platform !== 'darwin')
   const root = await mkdtemp(join(tmpdir(), 'janusx-sidebar-glass-'))
@@ -447,7 +520,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
         }, { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height * 0.7), width: 2, height: 2 })
       } finally { await window.dispose() }
     }
-    const slider = page.getByRole('slider')
+    const slider = page.locator('#sidebar-transparency')
     await openAppearance()
     await expect(slider).toHaveValue('80')
     await slider.fill('37')
@@ -476,7 +549,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await toggle.click()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
     if (!await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
-      await verifyCompositedSidebar(application, page, root)
+      await verifyCompositedGlass(application, page, root, 'sidebar')
     }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
@@ -486,7 +559,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     const reopened = await application.firstWindow()
     await reopened.locator('[data-settings-trigger]').click()
     await reopened.locator('[data-tab="appearance"]').click()
-    await expect(reopened.getByRole('slider')).toHaveValue('100')
+    await expect(reopened.locator('#sidebar-transparency')).toHaveValue('100')
   } finally {
     await closeApplication(application)
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -494,9 +567,9 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
 })
 
 // Chromium's capturePage returns a transparent pixel even when AppKit composites solid gray below it.
-async function verifyCompositedSidebar(app: ElectronApplication, page: Page, root: string): Promise<void> {
+async function verifyCompositedGlass(app: ElectronApplication, page: Page, root: string, surface: 'conversation' | 'sidebar'): Promise<void> {
   const addon = join(root, 'capture.node')
-  const image = test.info().outputPath('composited-sidebar.png')
+  const image = test.info().outputPath('composited-' + surface + '.png')
   const headers = join(process.env.npm_config_nodedir ?? resolve(dirname(await realpath(process.execPath)), '..'), 'include/node')
   execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup', '-framework', 'AppKit',
     '-framework', 'ScreenCaptureKit', '-I', headers, resolve('tests/e2e/fixtures/macos-composited-windows.m'), '-o', addon])
@@ -542,8 +615,11 @@ async function verifyCompositedSidebar(app: ElectronApplication, page: Page, roo
       const size = await app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), image)
       expect(size).toEqual({ width: backing.width, height: backing.height })
     }).toPass({ intervals: [80, 160], timeout: 8_000 })
-    const sidebarWidth = await page.locator('.workspace-sidebar').evaluate(el => el.clientWidth)
-    const pixels = await app.evaluate(({ nativeImage }, { image, sidebarWidth, bounds, backing }) => {
+    const target = surface === 'sidebar' ? page.locator('.workspace-sidebar') : page.locator('main [data-conversation-canvas]')
+    const rect = (await target.boundingBox())!
+    const xs = surface === 'sidebar' ? [0, 1, 3, Math.floor(rect.width) - 4] : [Math.ceil(rect.x) + 12, Math.ceil(rect.x) + 42]
+    const edges = surface === 'sidebar' ? [0, 1, 2, 6, bounds.height - 2, bounds.height - 1] : []
+    const pixels = await app.evaluate(({ nativeImage }, { image, xs, edges, bounds, backing }) => {
       const left = bounds.x - backing.x
       const top = bounds.y - backing.y
       const screenshot = nativeImage.createFromPath(image)
@@ -553,13 +629,13 @@ async function verifyCompositedSidebar(app: ElectronApplication, page: Page, roo
         const first = (Math.round(y) * width + Math.round(x)) * 4
         return [bytes[first + 2], bytes[first + 1], bytes[first]]
       }
-      const samples = [0, 1, 2, 6, bounds.height - 2, bounds.height - 1,
+      const samples = [...edges,
         ...[.23, .41, .68, .82].map(fraction => Math.round(height * fraction) - top),
         ...Array.from({ length: 20 }, (_, i) => Math.ceil(height * .45) - top + i + 3)]
       let worst = 0
       for (const y of samples) {
         const reference = rgb(3, top + y)
-        for (const x of [0, 1, 3, sidebarWidth - 4]) {
+        for (const x of xs) {
           const inside = rgb(left + x, top + y)
           worst = Math.max(worst, ...inside.map((channel, i) => Math.abs(channel - reference[i])))
         }
@@ -567,10 +643,14 @@ async function verifyCompositedSidebar(app: ElectronApplication, page: Page, roo
       const stripe = Math.ceil(height * .45) + 9
       return { worst, light: rgb(3, height * .23), dark: rgb(3, height * .41),
         stripes: Array.from({ length: 10 }, (_, i) => rgb(3, stripe + i)[0]) }
-    }, { image, sidebarWidth, bounds, backing })
+    }, { image, xs, edges, bounds, backing })
     expect(Math.min(...pixels.light)).toBeGreaterThan(220)
     expect(Math.max(...pixels.dark)).toBeLessThan(40)
     expect(Math.max(...pixels.stripes) - Math.min(...pixels.stripes)).toBeGreaterThan(140)
+    if (surface === 'conversation') {
+      expect(pixels.worst, 'the conversation must reveal the desktop while the sidebar is frosted').toBeLessThanOrEqual(3)
+      return
+    }
     expect(pixels.worst, '100% must match the backdrop at its edges and over sharp detail').toBeLessThanOrEqual(3)
 
     const close = page.locator('.workbench-titlebar [data-window-action="close"]')

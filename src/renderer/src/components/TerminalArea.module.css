@@ -10,7 +10,7 @@
   height: 100%;
   min-width: 0;
   overflow: hidden;
-  background: var(--shell-canvas);
+  background: var(--workspace-layer, var(--shell-canvas));
 }
 
 .paneHost {
@@ -31,8 +31,10 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--shell-canvas);
+  background: var(--pane-surface, var(--shell-canvas));
 }
+
+.pane:has([data-conversation-canvas]) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }
 
 .header {
   position: relative;
@@ -42,7 +44,7 @@
   min-width: 0;
   height: 40px;
   padding: 4px 6px;
-  background: var(--shell-canvas);
+  background: var(--pane-surface, var(--shell-canvas));
 }
 
 .paneHeading {
@@ -53,7 +55,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 0 8px;
-  background: var(--shell-canvas);
+  background: var(--pane-surface, var(--shell-canvas));
 }
 
 .headingMenu { display: flex; min-width: 0; }
@@ -325,6 +327,7 @@
 .resize[data-resizing='true']::after { background: var(--shell-accent); }
 
 .drawer { position: relative; flex: 0 0 28px; height: 28px; min-width: 0; z-index: 20; background: var(--shell-canvas); }
+.paneHost:has([data-conversation-canvas]) + .drawer { background: var(--workspace-layer, var(--shell-canvas)); }
 .drawerBar { display: flex; align-items: center; gap: 12px; width: 100%; height: 28px; padding: 0 12px; color: var(--shell-muted); font-size: 10px; cursor: pointer; user-select: none; white-space: nowrap; }
 .drawerBar:hover { background: color-mix(in srgb, var(--shell-text) 3%, transparent); }
 .drawerPrimary { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }

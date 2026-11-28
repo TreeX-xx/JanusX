@@ -47,14 +47,16 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     try {
       const mainDir = basename(__dirname) === 'chunks' ? dirname(__dirname) : __dirname
       const glass = createRequire(import.meta.url)(join(mainDir, 'workbench-glass.node')) as {
-        setTransparency(handle: Buffer, percent: number): boolean
+        setTransparency(handle: Buffer, percent: number, width: number): boolean
       }
       const handle = window.getNativeWindowHandle()
-      sidebarGlass = glass.setTransparency(handle, 100)
-      if (sidebarGlass) window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown) => {
+      sidebarGlass = glass.setTransparency(handle, 100, 0)
+      if (sidebarGlass) window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown, width?: unknown) => {
         if (event.senderFrame === window.webContents.mainFrame && typeof percent === 'number' &&
             Number.isFinite(percent) && percent >= 0 && percent <= 100) {
-          glass.setTransparency(handle, percent)
+          if (width !== undefined && (typeof width !== 'number' || !Number.isFinite(width) || width < 0)) return
+          const points = typeof width === 'number' ? width * window.webContents.getZoomFactor() : window.getContentSize()[0]
+          glass.setTransparency(handle, percent, points)
         }
       })
     } catch (error) {

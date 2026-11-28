@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-15",
-  "updated": "2026-11-28T01:43:43Z",
+  "updated": "2026-11-28T09:15:38Z",
   "class": "feature",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
@@ -18,6 +18,8 @@
 设置子页分别实现按钮、下拉框和表单样式，宿主、蓝图与 CPA 又各自复制开关 CSS，导致尺寸、强调色、对齐和保存栏逐渐分化。蓝图导入操作仍使用橙色，部分简单设置挤在半列，复杂内容嵌套卡片。仅修改各页颜色无法持续保证一致性。
 
 ## Decision
+
+macOS 的「外观」页分别保存侧栏和对话背景的透明度。滑块支持键盘调整，对话默认使用主题纯色。数值与系统辅助功能回退见[主窗口主题](./standalone-editor-initial-theme.md)。
 
 宿主与官方插件统一消费公共 React 包 `@janusx/ui`，实现位于 `packages/ui`。包提供 Button、Input、Textarea、Select、SettingsCheckbox、InputGroup，以及 SettingsSurface、SettingsSection／SettingsFieldset、SettingsRow／SettingsLabel、SettingsFooter 和共享排版类。包只负责展示和基础交互；设置状态、校验、保存及权限继续归业务组件。宿主 Select 包装器只提供本地化空态，SettingsCheckbox 直接转出公共实现，蓝图 Select 同样只保留本地化适配。
 

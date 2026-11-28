@@ -42,7 +42,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const root = useRef<HTMLDivElement>(null)
   const showingHistory = historyOpen && !!workspaceId
-  return <section ref={root} className={styles.workspace} data-superagent-workspace="" aria-label={t('superagent.workspace')}>
+  return <section ref={root} className={styles.workspace} data-superagent-workspace="" data-conversation-canvas={visible && !showingHistory ? '' : undefined} aria-label={t('superagent.workspace')}>
     {startupComplete && visible && toolbarHost && createPortal(<div className={styles.toolbar} data-superagent-toolbar="">
       {workspaceId && <button className={styles.terminalToggle} type="button" aria-label={t('superagent.history')} title={t('superagent.history')}
         aria-expanded={historyOpen} onClick={() => useSuperAgentUIStore.setState({ historyOpen: !historyOpen })}><History size={15} /></button>}

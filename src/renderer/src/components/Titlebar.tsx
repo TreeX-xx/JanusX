@@ -1,4 +1,6 @@
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
+import { useShallow } from 'zustand/react/shallow'
+import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { providerLabel } from '@/lib/terminal-labels'
 import { WorkspaceSidebarToggle } from './WorkspaceSidebarToggle'
 import { WindowControls } from './WindowControls'
@@ -57,10 +59,12 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const { openSettings, closeSettings, navigate } = useWorkbenchNavigation.getState()
   const dockCollapsed = useAppStore(s => s.panelCollapsed)
   const activeTool = useRightToolStore(s => s.activeToolId)
-  const terminalName = useWorkspaceStore(s => {
+  const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
-    return terminal && (terminal.name || providerLabel(terminal.preset, t))
-  })
+    return [terminal?.preset, terminal?.name] as const
+  }))
+  const terminalType = terminalPreset && providerLabel(terminalPreset, t)
+  const terminalName = customName || terminalType
   useEffect(() => {
     const openModels = () => openSettings({ tab: 'llm' })
     const openWorkers = () => openSettings({ tab: SUPERAGENT_SETTINGS_TAB })
@@ -224,8 +228,11 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       </div>
       <div className="workbench-location">
         {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>
-          : page === 'workspace' && terminalName && <>
-            <span data-session-name="" title={terminalName}>{terminalName}</span>
+          : page === 'workspace' && terminalPreset && <>
+            <span data-session-name="" title={terminalName}>
+              <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
+              <span>{terminalName}</span>
+            </span>
             {sidebar.docked && <div ref={onSessionActionsHostChange} className="titlebar-no-drag shrink-0" />}
           </>}
       </div>

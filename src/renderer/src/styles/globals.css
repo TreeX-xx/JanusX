@@ -1000,12 +1000,20 @@ textarea::placeholder {
 .workbench-shell::before { grid-column: 1 / 2; background: var(--workbench-material); }
 .workbench-shell::after {
   grid-column: 2 / -1;
-  inset-inline-start: calc(-1 * var(--workbench-compact-width, 48px) * var(--sidebar-fold));
-  background: var(--workbench-page);
+  --rail-overlap: calc(var(--workbench-compact-width, 48px) * var(--sidebar-fold));
+  inset-inline-start: calc(-1 * var(--rail-overlap));
+  border-inline-start: var(--rail-overlap) solid var(--workbench-page);
+  background: var(--workspace-underlay, var(--workbench-page));
 }
-.workbench-shell[data-sidebar-narrow]::after { inset-inline-start: 0; }
+.workbench-shell[data-sidebar-narrow]::after { --rail-overlap: 0px; }
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  /* Paint the conversation tint once, behind the active pane and its titlebar.
+     See .agents/notes/workbench/standalone-editor-initial-theme.md. */
+  html[data-sidebar-material='native'] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-conversation-canvas]) {
+    --workspace-layer: transparent;
+    --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
+  }
   html[data-sidebar-material='native'] .workbench-shell::before {
     opacity: calc(100% - var(--sidebar-transparency));
   }
@@ -1101,6 +1109,8 @@ textarea::placeholder {
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
 .workbench-location { position: absolute; left: max(46px, calc(var(--sidebar-live-width) + 18px)); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
+.workbench-location [data-session-name] { display: inline-flex; align-items: center; min-width: 0; gap: 7px; }
+.workbench-location [data-preset] { flex: none; width: 14px; height: 14px; }
 .workbench-shell:has([data-pane-heading]) .workbench-location [data-session-name] { display: none; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }

@@ -31,7 +31,7 @@ export function normalizeAppTheme(value: unknown): AppTheme {
 export interface ThemeAPI {
   get(): Promise<AppTheme>
   setSidebarAppearance(base: 'light' | 'dark'): void
-  setSidebarTransparency(percent: number): void
+  setSidebarTransparency(percent: number, width?: number): void
   update(theme: AppTheme): Promise<AppTheme>
   onChanged(callback: (theme: AppTheme) => void): () => void
 }

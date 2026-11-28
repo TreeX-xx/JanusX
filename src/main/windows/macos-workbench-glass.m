@@ -16,10 +16,12 @@
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
     if (!self) return nil;
-    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.autoresizingMask = NSViewHeightSizable;
+    self.wantsLayer = YES;
+    self.layer.masksToBounds = YES;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
-        // Keep the glass's own refracting perimeter outside the window.
+        // Clip the refracting perimeter outside the sidebar's visible bounds.
         NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:NSInsetRect(self.bounds, -32, -32)];
         glass.style = NSGlassEffectViewStyleClear;
         glass.cornerRadius = 0;
@@ -36,7 +38,7 @@
         self.maximumOpacity = 0.25;
     }
     self.material.hidden = YES;
-    self.material.autoresizingMask = self.autoresizingMask;
+    self.material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self addSubview:self.material];
     return self;
 }
@@ -51,15 +53,16 @@
 @end
 
 static napi_value setTransparency(napi_env env, napi_callback_info info) {
-    size_t count = 2, size = 0;
-    napi_value args[2], result;
-    double percent;
+    size_t count = 3, size = 0;
+    napi_value args[3], result;
+    double percent, width;
     void *bytes = NULL;
-    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+    if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
         napi_get_buffer_info(env, args[0], &bytes, &size) != napi_ok || size != sizeof(NSView *) ||
         napi_get_value_double(env, args[1], &percent) != napi_ok || !isfinite(percent) ||
-        percent < 0 || percent > 100 || !NSThread.isMainThread) {
-        napi_throw_type_error(env, NULL, "Expected an Electron NSView handle and a percentage on the main thread");
+        percent < 0 || percent > 100 || napi_get_value_double(env, args[2], &width) != napi_ok ||
+        !isfinite(width) || width < 0 || !NSThread.isMainThread) {
+        napi_throw_type_error(env, NULL, "Expected an Electron NSView handle, a percentage and a sidebar width on the main thread");
         return NULL;
     }
 
@@ -73,10 +76,13 @@ static napi_value setTransparency(napi_env env, napi_callback_info info) {
                 break;
             }
         }
+        NSRect frame = NSMakeRect(0, 0, MIN(width, NSWidth(root.bounds)), NSHeight(root.bounds));
         if (!host) {
-            host = [[JanusWorkbenchBackdrop alloc] initWithFrame:root.bounds];
+            host = [[JanusWorkbenchBackdrop alloc] initWithFrame:frame];
             [root addSubview:host positioned:NSWindowBelow relativeTo:nil];
             host.needsLayout = YES;
+        } else {
+            host.frame = frame;
         }
         // A visible AppKit material can still blur the desktop with a near-zero alpha.
         host.material.hidden = percent == 0 || percent == 100;

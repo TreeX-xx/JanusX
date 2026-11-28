@@ -8,6 +8,7 @@ for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) test(`${engin
   const input = page.locator('form [data-conversation-input]')
   const heading = welcome.locator('[data-active=true] h2')
   await expect(welcome).toHaveAttribute('data-brand', engine)
+  await expect(page.locator('[data-welcome=true]')).toHaveCSS('background-image', 'none')
   await expect(heading).toHaveText('Where would you like to start?')
   await expect(welcome.getByRole('img')).toHaveCount(1)
   await page.evaluate(() => (window as any).codexFixture.reviewProject('C:/fixture'))

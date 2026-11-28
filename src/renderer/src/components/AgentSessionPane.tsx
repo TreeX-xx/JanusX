@@ -331,7 +331,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }, [conversation, visible, transitioning])
 
   return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
-  <section className={styles.root} data-agent-session={terminalId} data-view-transition={modeTransition ?? undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
+  <section className={styles.root} data-agent-session={terminalId} data-conversation-canvas={visible && conversation ? '' : undefined} data-view-transition={modeTransition ?? undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
     <header className={styles.header}>
       {conversation && snapshot?.agyMode && <select aria-label={t('conversation.agyMode')} title={t('conversation.agyMode')} value={snapshot.agyMode.value}
         disabled={busy || transitioning || !!snapshot.turnId || snapshot.settingsUpdating || snapshot.connection !== 'ready'}

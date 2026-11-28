@@ -1,4 +1,5 @@
 .root { height: 100%; min-width: 0; display: flex; flex-direction: column; color: var(--shell-text); background: var(--bg-deep); container-type: inline-size; }
+.root[data-conversation-canvas] { background: var(--pane-surface, var(--shell-canvas)); }
 .header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 24px; flex-shrink: 0; }
 .root button { cursor: pointer; border-radius: 8px; font-size: 12px; transition: background 140ms, color 140ms; }
 .root button:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 3px; }
@@ -304,7 +305,7 @@
 @container (max-width: 520px) { .composerActions { flex-wrap: wrap; gap: 6px; } .contextChip { max-width: 180px; } }
 
 /* Keep the entire welcome and the existing composer together, including short split panes. */
-.conversation[data-welcome=true] { background: url('../assets/workbench-glyphs.svg') center / min(112%, 1200px) auto no-repeat; justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
+.conversation[data-welcome=true] { justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
 .conversation[data-welcome=true] .readingArea { flex: none; overflow: visible; }
 .conversation[data-welcome=true] .scroll { flex: 1; overflow: visible; scrollbar-gutter: auto; }
 .conversation[data-welcome=true] .content { width: calc(100% - 48px); max-width: 744px; padding: 0; }

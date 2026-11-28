@@ -16,22 +16,24 @@ import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
 
-function SidebarTransparencySetting() {
+function TransparencySetting({ surface }: { surface: 'sidebar' | 'conversation' }) {
   const { t } = useI18n('settings')
-  const percent = useAppStore(state => state.sidebarTransparency)
-  const setTransparency = useAppStore(state => state.setSidebarTransparency)
+  const key = surface === 'sidebar' ? 'sidebarTransparency' : 'conversationTransparency'
+  const percent = useAppStore(state => state[key])
+  const setTransparency = useAppStore(state => surface === 'sidebar' ? state.setSidebarTransparency : state.setConversationTransparency)
+  const id = surface + '-transparency'
 
   return <SettingsRow className={styles.generalRow}>
     <div className={styles.generalLabelCol}>
-      <label className={styles.generalLabel} htmlFor="sidebar-transparency">{t('settings:general.sidebarTransparency.label')}</label>
-      <div className={styles.generalHelp} id="sidebar-transparency-help">
-        {t('settings:general.sidebarTransparency.help')}
-        <span className={styles.transparencyOverride}>{t('settings:general.sidebarTransparency.systemOverride')}</span>
+      <label className={styles.generalLabel} htmlFor={id}>{t(`settings:general.${key}.label`)}</label>
+      <div className={styles.generalHelp} id={id + '-help'}>
+        {t(`settings:general.${key}.help`)}
+        <span className={styles.transparencyOverride}>{t(`settings:general.${key}.systemOverride`)}</span>
       </div>
     </div>
     <div className={styles.transparencyControl}>
-      <input id="sidebar-transparency" type="range" min={0} max={100} value={percent}
-        aria-valuetext={`${percent}%`} aria-describedby="sidebar-transparency-help"
+      <input id={id} type="range" min={0} max={100} value={percent}
+        aria-valuetext={`${percent}%`} aria-describedby={id + '-help'}
         onChange={event => setTransparency(event.currentTarget.valueAsNumber)} />
       <span aria-hidden="true">{percent}%</span>
     </div>
@@ -108,7 +110,10 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
             />
           </div>
         </div>
-        {window.electron?.platform === 'darwin' && <SidebarTransparencySetting />}
+        {window.electron?.platform === 'darwin' && <>
+          <TransparencySetting surface="sidebar" />
+          {document.documentElement.dataset.sidebarMaterial === 'native' && <TransparencySetting surface="conversation" />}
+        </>}
         <AnswerEmphasisSettings disabled={!themeLoaded || themeSaving} /></>}
         {view === 'general' && <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
