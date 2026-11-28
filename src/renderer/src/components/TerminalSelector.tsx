@@ -99,7 +99,7 @@ export function TerminalSelector() {
       }
       const current = useWorkbenchNavigation.getState()
       if (!current.settings && current.page === navigation.page && useWorkspaceStore.getState().activeWorkspaceId === workspace.id && getActiveScopePath() === cwd) {
-        current.navigate('workspace')
+        current.navigate('workspace', result.terminalId)
       }
     } catch (err) { setError(err instanceof Error ? err.message : t('common:navigation.launchError')) }
     finally { locked.current = false; setBusy(false) }

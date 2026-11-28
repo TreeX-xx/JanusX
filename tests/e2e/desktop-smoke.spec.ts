@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { access, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, truncate, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
@@ -22,6 +22,21 @@ type DesktopWindow = Window & { electron: DesktopAPI }
 type ElectronProcess = ReturnType<ElectronApplication['process']>
 
 const PROCESS_EXIT_TIMEOUT = 5_000
+
+async function clickAndSampleSessionEntry(button: Locator, selector: string) {
+  return button.evaluate(async (row, selector) => {
+    (row as HTMLElement).click()
+    await new Promise<number>(resolve => requestAnimationFrame(resolve))
+    const animations = document.getAnimations().filter(animation => animation.id === 'session-navigation')
+    if (!animations.length) return null
+    const target = (animations[0].effect as KeyframeEffect).target
+    if (animations.length !== 1 || !target?.matches(selector)) throw new Error('Unexpected navigation animation target')
+    animations[0].currentTime = 90
+    const filter = getComputedStyle(target).filter
+    animations[0].finish()
+    return filter
+  }, selector)
+}
 
 test('the session launcher starts in the selected checkout and preserves it across settings', async ({}, info) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-workbench-ui-')))
@@ -140,6 +155,20 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(actions).toBeVisible()
     const original = await projectPane.locator('.xterm-screen').elementHandle()
     if (!original) throw new Error('Expected the running terminal screen')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const sessionTarget = `[data-session-terminal="${terminalId}"]`
+    const entries = [
+      [sidebar.getByRole('button', { name: '新建会话', exact: true }), '[data-session-launcher] [data-refresh-content]'],
+      [sidebar.getByRole('button', { name: '会话历史', exact: true }), '.workbench-history [data-refresh-content]'],
+      [terminal, sessionTarget],
+    ] as const
+    for (const [row, target] of entries) {
+      expect(await clickAndSampleSessionEntry(row, target)).toContain('blur(7px)')
+      expect(await clickAndSampleSessionEntry(row, target)).toContain('blur(7px)')
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await clickAndSampleSessionEntry(terminal, sessionTarget)).toBeNull()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     const contentOffset = () => projectPane.evaluate(pane => {
       const content = Array.from(pane.children).find(el => el.querySelector('.xterm-screen'))!
       return content.getBoundingClientRect().top - pane.getBoundingClientRect().top
@@ -174,6 +203,7 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(headings.first()).toHaveCSS('height', '28px')
     await expect(page.locator('[data-session-name]')).toBeHidden()
     await expect(actions).toHaveCount(0)
+    expect(await clickAndSampleSessionEntry(firstSession, sessionTarget)).toContain('blur(7px)')
     const firstHeading = projectPane.locator(`[data-pane-drag-handle="terminal:${terminalId}"]`)
     await firstHeading.press('Enter')
     const paneMenu = page.getByRole('menu', { name: '窗格操作' })
@@ -445,6 +475,10 @@ test('macOS conversation canvas has independently adjustable alpha and a preset 
     const canvas = page.locator('main [data-conversation-canvas]')
     await expect(canvas).toBeVisible()
     await expect(page.locator('.workbench-location [data-preset="codex"]')).toBeVisible()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const sidebar = page.locator('.workspace-sidebar')
+    await sidebar.getByRole('button', { name: /^new session$/i }).click()
+    expect(await clickAndSampleSessionEntry(sidebar.locator('[data-sidebar-terminal]'), '[data-conversation-canvas] [data-refresh-content]:has([role=region])')).toContain('blur(7px)')
     const win = await app.browserWindow(page)
     const cdp = await page.context().newCDPSession(page)
     const systemMaterial = (value: string) => cdp.send('Emulation.setEmulatedMedia', {

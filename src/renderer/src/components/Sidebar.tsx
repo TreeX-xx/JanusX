@@ -924,10 +924,10 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     const workspace = state.workspaces.find((item) => item.id === terminal.workspaceId)
     if (!workspace) return
     closeOverlay?.()
-    useWorkbenchNavigation.getState().navigate('workspace')
     const switchingWorkspace = state.activeWorkspaceId !== workspace.id
     if (switchingWorkspace) state.setActiveWorkspace(workspace.id)
     useWorkspaceStore.getState().setActiveTerminal(terminal.id)
+    useWorkbenchNavigation.getState().navigate('workspace', terminal.id)
     setLoadState('terminal-active')
     // Resolve scope exactly as the rendered groups do; cwd may be a subdirectory.
     const worktrees = useWorktreeStore.getState().worktreesByWorkspace[workspace.id] ?? EMPTY_WORKTREE_LIST

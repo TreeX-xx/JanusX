@@ -1273,6 +1273,7 @@ function LeafPane({
             <div
               key={tab.id}
               className={`${styles.terminalContent} absolute inset-0`}
+              data-session-terminal={workspaceVisible && isActive ? terminal.id : undefined}
               data-refresh-content={terminal.conversationEnabled ? undefined : workspaceVisible && isActive ? 'ready' : 'inactive'}
               style={{
                 visibility: isActive ? 'visible' : 'hidden',

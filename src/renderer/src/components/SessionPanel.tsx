@@ -100,7 +100,7 @@ function CopyButton({ text, label, grow }: { text: string; label?: string; grow?
   )
 }
 
-export function SessionPanel({ active = true, onOpenTerminal }: { active?: boolean; onOpenTerminal?: () => void }) {
+export function SessionPanel({ active = true, onOpenTerminal }: { active?: boolean; onOpenTerminal?: (terminalId: string) => void }) {
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
   const loading = useSessionStore((s) => s.loading)
@@ -333,7 +333,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
             // failures surface on the panel error line.
             const id = detailTarget.id
             setDetailTarget(null)
-            void continueSession(id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.() })
+            void continueSession(id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.(result.terminalId) })
           }}
           onContinue={() => {
             setDetailTarget(null)
@@ -399,7 +399,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
                   setContinuing(true)
                   try {
                     const result = await continueSession(continueSource.id, undefined, 'continue')
-                    if (result) { setContinueTarget(null); onOpenTerminal?.() }
+                    if (result) { setContinueTarget(null); onOpenTerminal?.(result.terminalId) }
                   } finally {
                     setContinuing(false)
                   }
@@ -463,7 +463,7 @@ const SessionCard = memo(function SessionCard({
   expanded: boolean
   timelineTick: number
   onToggle: (sessionId: string) => void
-  onOpenTerminal?: () => void
+  onOpenTerminal?: (terminalId: string) => void
   onContinue: (session: AgentSessionSummary) => void
   onDetail: (session: AgentSessionSummary) => void
 }) {
@@ -690,7 +690,7 @@ const SessionCard = memo(function SessionCard({
                         onClick={() => {
                           if (resuming) return
                           setResuming(true)
-                          void runContinue(session.id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.() }).finally(() => setResuming(false))
+                          void runContinue(session.id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.(result.terminalId) }).finally(() => setResuming(false))
                         }}
                         disabled={resuming}
                         className={`${styles.sessionAction} ${styles.resumeAction}`}

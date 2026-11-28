@@ -17,6 +17,7 @@ import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { Titlebar } from '@/components/Titlebar'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
+import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
 import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { SessionPanel } from '@/components/SessionPanel'
 import { Sidebar } from '@/components/Sidebar'
@@ -96,6 +97,7 @@ export default function App() {
     observer.observe(slot)
     return () => observer.disconnect()
   }, [transparency])
+  const workbenchRef = useSessionEntryMotion()
   const page = useWorkbenchNavigation(s => s.page)
   const settings = useWorkbenchNavigation(s => s.settings)
   const panelCollapsed = useAppStore((s) => s.panelCollapsed)
@@ -272,6 +274,7 @@ export default function App() {
   return (
     <JanusChatProvider>
     <div
+      ref={workbenchRef}
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
       data-resizing={rightDockResizing || editorResizing}
       data-conversation-glass={conversationTransparency > 0 || undefined}
@@ -365,7 +368,7 @@ export default function App() {
           <TerminalSelector />
         </div>}
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={settings !== null}>
-          <SessionPanel active={settings === null} onOpenTerminal={() => useWorkbenchNavigation.getState().navigate('workspace')} />
+          <SessionPanel active={settings === null} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
         </section>}
         {settings && <div className="workbench-page workbench-settings">
           <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
