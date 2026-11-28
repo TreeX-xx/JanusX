@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 const preferenceKey = 'janusx-workspace-sidebar'
 const collapse = async (page: Page) => {
   await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
-  await page.locator('aside').evaluate(async node => {
+  await page.locator('.workbench-sidebar-slot').evaluate(async node => {
     await Promise.all(node.getAnimations({ subtree: true })
       .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
       .map(animation => animation.finished.catch(() => undefined)))
@@ -25,32 +25,115 @@ test('collapsed project children leave the tab order and the sidebar toggle reta
   await expect(page.getByRole('button', { name: '收起工作区侧栏' })).toBeFocused()
 })
 
-test('wide collapse releases the entire track in the first frame and keeps the tree mounted', async ({ page }) => {
+test('wide folding moves the material edge and retains working controls and the loaded tree', async ({ page }) => {
   await page.goto('/sidebar.html?grouped')
-  const frames = await page.locator('aside').evaluate(async panel => {
+  const panel = page.locator('aside')
+  const sample = await panel.evaluate(async panel => {
+    const slot = panel.closest('.workbench-sidebar-slot')!
+    const shell = panel.closest('.workbench-shell')!
     const main = document.querySelector('[data-terminal-drop-target]')!
-    const tree = panel.querySelector('.workspace-sidebar__expanded')
-    const width = panel.getBoundingClientRect().width
-    const positions: number[] = []
-    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!
-    toggle.click()
-    for (let i = 0; i < 18; i++) {
-      await new Promise(requestAnimationFrame)
-      positions.push(main.getBoundingClientRect().left)
-    }
-    return { positions, width, mounted: tree === panel.querySelector('.workspace-sidebar__expanded'), inert: panel.inert, right: panel.getBoundingClientRect().right }
+    const tree = panel.querySelector('.ws')
+    const geometry = () => ({
+      width: panel.getBoundingClientRect().width, main: main.getBoundingClientRect().left,
+      material: Number.parseFloat(getComputedStyle(shell, '::before').width),
+    })
+    const initial = geometry()
+    document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!.click()
+    await new Promise(requestAnimationFrame)
+    const fold = slot.getAnimations().find(a => (a as CSSTransition).transitionProperty === '--sidebar-fold')!
+    fold.pause()
+    fold.currentTime = Number(fold.effect!.getTiming().duration) / 2
+    const middle = geometry()
+    fold.finish()
+    const final = geometry()
+    return { initial, middle, final, retained: tree === panel.querySelector('.ws') }
   })
-  expect(frames.width).toBeGreaterThan(0)
-  expect(frames.positions.every(x => x === 0)).toBe(true)
-  expect(frames.inert && frames.mounted).toBe(true)
-  expect(frames.right).toBeLessThanOrEqual(0)
-  const trigger = page.getByRole('button', { name: '展开工作区侧栏' })
-  await trigger.hover()
-  await page.mouse.move(1, 180)
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0)
+  expect(sample.middle.width).toBeGreaterThan(48)
+  expect(sample.middle.width).toBeLessThan(sample.initial.width)
+  expect(Math.abs(sample.middle.main - sample.middle.material)).toBeLessThan(.1)
+  expect(sample.final).toEqual({ width: 48, main: 48, material: 48 })
+  expect(sample.retained).toBe(true)
+  await expect(panel).not.toHaveAttribute('inert', '')
+  await expect(panel.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
+  await expect(panel.getByRole('button', { name: 'Development', exact: true })).toHaveCount(0)
+  const history = panel.getByRole('button', { name: '会话历史', exact: true })
+  await history.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('会话历史')
+  await history.click()
+  await expect(history).toHaveAttribute('aria-current', 'page')
+  await panel.locator('[data-id="tool-menu"]').click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  expect((await menu.boundingBox())!.x).toBeGreaterThanOrEqual(48)
+  await page.keyboard.press('Escape')
+  await panel.locator('[data-settings-trigger]').click()
+  await expect(panel.locator('[data-settings-trigger]')).toHaveAttribute('aria-current', 'page')
+  await expect(panel).toHaveAttribute('data-compact', 'true')
+})
+
+test('reversing a moving fold continues from the current width and reduced motion settles immediately', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  const slot = page.locator('.workbench-sidebar-slot')
+  const samples = await slot.evaluate(async slot => {
+    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!
+    const width = () => slot.getBoundingClientRect().width
+    const full = width()
+    toggle.click()
+    await new Promise(requestAnimationFrame)
+    const fold = slot.getAnimations()[0]
+    fold.pause()
+    fold.currentTime = Number(fold.effect!.getTiming().duration) / 2
+    const before = width()
+    toggle.click()
+    // A layout read observes the reversing transition before its clock advances.
+    const after = width()
+    await new Promise(requestAnimationFrame)
+    await Promise.allSettled(slot.getAnimations().map(a => a.finished))
+    return { full, before, after, end: width() }
+  })
+  expect(samples.before).toBeGreaterThan(48)
+  expect(samples.before).toBeLessThan(samples.full)
+  expect(Math.abs(samples.before - samples.after)).toBeLessThan(1)
+  expect(samples.end).toBe(samples.full)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: '收起工作区侧栏' }).click()
+  await expect(slot).toHaveCSS('width', '48px')
+  await expect(page.locator('.workspace-sidebar__expanded')).toHaveCSS('transition-property', 'none')
+})
+
+test('a saved compact sidebar first loads the tree on demand and keeps an in-flight listing across toggles', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ state: {
+    sidebarCollapsed: true, expandedWorkspaceIds: ['ws-2'],
+  }, version: 0 })), preferenceKey)
+  await page.goto('/sidebar.html')
+  await expect(page.locator('aside')).toHaveAttribute('data-compact', 'true')
+  await expect(page.locator('.workspace-sidebar__expanded .ws')).toHaveCount(0)
+  const calls: string[] = []
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.exposeFunction('readColdProject', (id: string) => {
+    calls.push(id)
+    if (id === 'ws-2') return pending
+  })
+  await page.evaluate(() => {
+    const list = window.electron.worktree.list
+    window.electron.worktree.list = async (id, path) => {
+      await (window as Window & { readColdProject(id: string): Promise<void> }).readColdProject(id)
+      return list(id, path)
+    }
+  })
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
   await trigger.click()
-  await expect(page.getByRole('button', { name: '设置', exact: true })).toBeInViewport()
+  const project = page.locator('#workspace-terminals-ws-2')
+  const placeholder = project.getByRole('status')
+  await expect(placeholder).toHaveText('加载中…')
+  expect(await placeholder.evaluate(el => getComputedStyle(el, '::after').animationName)).not.toBe('none')
+  await trigger.click()
+  await trigger.click()
+  release()
+  await expect(project.getByText('暂无终端')).toBeVisible()
+  await expect(project.getByRole('status')).toHaveCount(0)
+  expect(calls).toEqual(['ws-2'])
 })
 
 test('overflowing workspace lists use neutral scrollbar thumbs in docked and floating sidebars', async ({ page }) => {
@@ -150,7 +233,7 @@ test('opening a cold group shows members immediately and replaces its loading ro
   await expect(children.getByRole('status')).toHaveText('加载中…')
   await expect(children.getByText('暂无终端')).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(children.getByRole('status')).toHaveCSS('animation-name', 'none')
+  expect(await children.getByRole('status').evaluate(el => getComputedStyle(el, '::after').animationName)).toBe('none')
   finish()
   await expect(children.getByText('暂无终端')).toBeVisible()
   await expect(children.getByRole('status')).toHaveCount(0)
@@ -220,7 +303,8 @@ test('narrow keyboard and outside dismissal preserve the wide-window preference'
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await page.setViewportSize({ width: 1280, height: 680 })
   await expect(panel).not.toHaveAttribute('data-floating')
-  await expect(panel).toHaveAttribute('inert', '')
+  await expect(panel).toHaveAttribute('data-compact', 'true')
+  await expect(panel.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
   expect(await saved(page)).toMatchObject({ sidebarCollapsed: true })
 })
 

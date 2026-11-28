@@ -200,18 +200,20 @@ export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
     <div
       className="workbench-titlebar select-none"
       data-collapsed={!sidebar.docked}
+      data-compact={sidebar.compact || undefined}
       data-floating={sidebar.floating || undefined}
     >
       <WindowControls onClose={handleCloseClick} />
       <div className="workbench-titlebar-side">
-        {sidebar.visible && <button type="button" className="workbench-title-action workbench-sidebar-search"
+        <button type="button" className="workbench-title-action workbench-sidebar-search"
+          aria-hidden={!sidebar.visible} disabled={!sidebar.visible}
           onPointerEnter={sidebar.panelProps.onPointerEnter} onPointerLeave={sidebar.panelProps.onPointerLeave}
           onPointerDownCapture={sidebar.panelProps.onPointerDownCapture}
           aria-label={t('common:navigation.search')} title={t('common:navigation.search')} onClick={() => {
           navigate('history')
           sidebar.closeOverlay()
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.workbench-history input')?.focus())
-        }}><Search /></button>}
+        }}><Search /></button>
         <WorkspaceSidebarToggle layout={sidebar} />
       </div>
       <div className="workbench-location">

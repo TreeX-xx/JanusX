@@ -968,9 +968,17 @@ textarea::placeholder {
   .product-spinner { animation-duration: 1.6s; }
 }
 
+/* Animate only changes of presentation. Resizing the window still tracks its width directly. */
+@property --sidebar-fold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 /* Window chrome and workspace share a single continuous sidebar material. */
 .workbench-shell {
   --workbench-expanded-width: clamp(198px, 15.7vw, 244px);
+  --sidebar-fold-motion: 260ms cubic-bezier(.35, .04, .18, 1);
   --workbench-page: var(--shell-canvas);
   --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
   --interaction-accent: var(--workbench-neutral);
@@ -996,11 +1004,20 @@ textarea::placeholder {
     opacity: calc(100% - var(--sidebar-transparency));
   }
 }
-/* Only the spacer sizes the grid. Slide the full tree over the released space. */
+.workbench-shell[data-sidebar-folded] { --sidebar-fold-target: 1; }
+.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location {
+  --sidebar-fold: var(--sidebar-fold-target, 0);
+  --sidebar-live-width: calc(var(--workbench-expanded-width, 220px) * (1 - var(--sidebar-fold)) + var(--workbench-compact-width, 48px) * var(--sidebar-fold));
+  transition: --sidebar-fold var(--sidebar-fold-motion);
+}
+.workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location) {
+  --sidebar-live-width: 0px;
+  transition: none;
+}
 .workbench-sidebar-slot {
   grid-area: 1 / 1;
   position: relative;
-  width: var(--workbench-sidebar-width);
+  width: var(--sidebar-live-width);
   min-width: 0;
   min-height: 0;
   z-index: 30;
@@ -1010,13 +1027,26 @@ textarea::placeholder {
   -webkit-app-region: no-drag;
   position: absolute;
   inset: 0 auto 0 0;
-  width: var(--workbench-expanded-width);
-  transition: transform 240ms cubic-bezier(.22, .61, .36, 1), opacity 240ms cubic-bezier(.22, .61, .36, 1);
+  width: 100%;
 }
-.workbench-sidebar-slot > .workspace-sidebar[inert] {
+.workbench-sidebar-slot .workspace-sidebar__expanded {
+  width: var(--workbench-expanded-width);
+  transition: opacity 165ms ease-out 35ms, transform 210ms ease-out, visibility 0s;
+}
+.workspace-sidebar [data-sidebar-label] {
+  flex: none;
+  white-space: nowrap;
+  transition: opacity 150ms ease-out 40ms, transform 180ms ease-out;
+}
+.workspace-sidebar[data-compact] [data-sidebar-label],
+.workbench-sidebar-slot > .workspace-sidebar[data-compact] .workspace-sidebar__expanded {
   opacity: 0;
-  transform: translateX(-100%);
-  pointer-events: none;
+  transform: translateX(-7px);
+}
+.workspace-sidebar[data-compact] [data-sidebar-label] { transition: opacity 90ms ease-out, transform 140ms ease-out; }
+.workbench-sidebar-slot > .workspace-sidebar[data-compact] .workspace-sidebar__expanded {
+  visibility: hidden;
+  transition: opacity 110ms ease-out, transform 155ms ease-out, visibility 0s 155ms;
 }
 .workbench-sidebar-slot > .workspace-sidebar[data-floating] {
   --workspace-sidebar-fill: var(--shell-chrome);
@@ -1024,11 +1054,12 @@ textarea::placeholder {
   width: min(var(--workbench-expanded-width), calc(100vw - 16px));
   border-radius: 10px;
   box-shadow: 0 8px 28px rgb(0 0 0 / 24%), 0 0 0 1px var(--shell-border);
-  transition-duration: 180ms;
+  transition: transform 180ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease-out;
 }
-.workbench-sidebar-slot > .workspace-sidebar[data-floating][inert] { transform: translateX(-12px); }
-@media (prefers-reduced-motion: reduce) {
-  .workbench-sidebar-slot > .workspace-sidebar { transition: none; }
+.workbench-sidebar-slot > .workspace-sidebar[data-floating][inert] {
+  opacity: 0;
+  transform: translateX(-12px);
+  pointer-events: none;
 }
 .workbench-titlebar {
   display: flex; position: relative; z-index: 9999; align-items: center; flex: none; gap: 0;
@@ -1042,11 +1073,29 @@ textarea::placeholder {
 .workbench-titlebar:has(.window-controls[data-platform='mac'])::before {
   inset-inline: 78px 0;
 }
+.workbench-titlebar:has(.window-controls[data-platform='mac'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--workbench-page);
+  opacity: 0;
+  transition: opacity var(--sidebar-fold-motion);
+}
+.workbench-titlebar[data-compact]:has(.window-controls[data-platform='mac'])::after { opacity: 1; }
 .workbench-titlebar-side {
-  position: absolute; top: 0; bottom: 0; left: 0; width: var(--workbench-sidebar-width);
+  position: absolute; top: 0; bottom: 0; left: 0; width: max(48px, var(--sidebar-live-width));
   padding: 0 10px; display: flex; align-items: center; justify-content: flex-end; gap: 2px; pointer-events: none;
 }
-.workbench-titlebar-side button { pointer-events: auto; }
+.workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-titlebar-side { width: max(122px, var(--sidebar-live-width)); }
+.workbench-titlebar-side button { flex: none; pointer-events: auto; }
+.workbench-titlebar-side .workbench-sidebar-search {
+  position: absolute;
+  right: 39px;
+  transition: opacity 135ms ease, transform 170ms ease;
+}
+.workbench-titlebar-side .workbench-sidebar-search:disabled { opacity: 0; transform: translateX(4px); pointer-events: none; }
 .workbench-title-action {
   -webkit-app-region: no-drag; display: inline-grid; place-items: center;
   width: 27px; height: 27px; border-radius: 6px; color: var(--shell-muted); cursor: pointer;
@@ -1054,15 +1103,19 @@ textarea::placeholder {
 .workbench-title-action:hover { color: var(--shell-text); background: var(--shell-hover); }
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
-.workbench-location { position: absolute; left: calc(var(--workbench-sidebar-width) + 18px); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
+.workbench-location { position: absolute; left: max(46px, calc(var(--sidebar-live-width) + 18px)); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.workbench-titlebar[data-collapsed=true] .workbench-titlebar-side { left: 8px; width: 27px; padding: 0; }
-.workbench-titlebar[data-collapsed=true] .workbench-location { left: 45px; }
-.workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-titlebar-side { left: 78px; width: 34px; padding: 0; }
-.workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-location { left: 123px; }
-.workbench-titlebar[data-floating] .workbench-sidebar-search { position: absolute; left: calc(100% + 2px); }
+.workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }
+.workbench-titlebar[data-floating] .workbench-sidebar-search { right: auto; left: calc(100% - 6px); }
 .workbench-titlebar[data-floating] .workbench-location { left: 75px; }
 .workbench-titlebar[data-floating]:has(.window-controls[data-platform=mac]) .workbench-location { left: 153px; }
+.workbench-titlebar-side button[aria-controls='workspace-sidebar-content'] svg path { transition: transform var(--sidebar-fold-motion); }
+.workbench-titlebar-side button[aria-controls='workspace-sidebar-content'][aria-expanded=false] svg path { transform: translateX(-2px); }
+@media (prefers-reduced-motion: reduce) {
+  .workbench-shell :is(.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location, .workspace-sidebar, .workspace-sidebar__expanded, [data-sidebar-label], .workbench-sidebar-search),
+  .workbench-titlebar:has(.window-controls[data-platform='mac'])::after,
+  .workbench-titlebar-side button[aria-controls='workspace-sidebar-content'] svg path { transition: none !important; }
+}
 .workbench-titlebar-tools { margin-left: auto; display: flex; align-items: center; gap: 7px; }
 .workbench-titlebar-tools[hidden], .workbench-page[hidden] { display: none; }
 .workbench-titlebar-tools [data-id=run-project], .workbench-dock-trigger { width: 30px; height: 30px; border-radius: 50%; background: var(--shell-card); }

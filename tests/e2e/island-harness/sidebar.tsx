@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { WorkspaceSidebarToggle } from '../../../src/renderer/src/components/WorkspaceSidebarToggle'
-import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
+import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
@@ -73,10 +73,10 @@ await changeLanguage(params.has('en') ? 'en' : 'zh-CN')
 function Preview() {
   const active = useWorkspaceStore(s => s.activeTerminalId)
   const sidebar = useWorkspaceSidebar()
-  return <div className="workbench-shell h-screen" style={{
+  return <div className="workbench-shell h-screen" data-sidebar-folded={sidebar.collapsed || undefined} data-sidebar-narrow={sidebar.narrow || undefined} style={{
     gridTemplateColumns: 'auto minmax(0, 1fr)',
     '--workbench-expanded-width': '252px',
-    '--workbench-sidebar-width': sidebar.docked ? '252px' : '0px',
+    '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
     color: 'var(--shell-text)',
   } as React.CSSProperties}>
     <header className="workbench-titlebar" data-collapsed={!sidebar.docked}>

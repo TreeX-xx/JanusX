@@ -216,16 +216,22 @@
   height: 32px;
   padding: 0 6px;
   color: var(--shell-muted);
-  animation: worktree-loading 1.25s ease-in-out infinite alternate;
+  --loading-tone: color-mix(in srgb, currentColor 38%, transparent);
 }
 .worktreeLoading::before, .worktreeLoading::after {
   content: '';
   border-radius: 3px;
-  background: currentColor;
+  background: var(--loading-tone);
 }
 .worktreeLoading::before { width: 12px; height: 12px; }
-.worktreeLoading::after { width: min(82px, 54%); height: 6px; }
-@keyframes worktree-loading { from { opacity: .34; } to { opacity: .55; } }
+.worktreeLoading::after {
+  width: min(82px, 54%);
+  height: 6px;
+  background: linear-gradient(100deg, var(--loading-tone) 28%, currentColor 50%, var(--loading-tone) 72%) 100% 0 / 260% 100%;
+  animation: worktree-loading 1.2s ease-in-out infinite;
+}
+@keyframes worktree-loading { to { background-position: -60% 0; } }
+.sidebar[data-collapsed=true] .worktreeLoading::after { animation-play-state: paused; }
 
 .terminalPopover {
   position: fixed;
@@ -260,12 +266,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .groupSection, .folderClosed, .folderOpen, .workspaceChildList, .workspaceChildren, .rearFolder, .folderFlap { transition: none; }
-  .worktreeLoading { animation: none; opacity: .45; }
+  .worktreeLoading::after { animation: none; background: var(--loading-tone); }
 }
 
 .mainNav { flex: none; display: grid; gap: 1px; padding: 2px 8px 13px; position: relative; z-index: 2; }
 .navRow, .settingsEntry { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--shell-muted); background: transparent; border: 0; cursor: pointer; text-align: start; }
-.navRow { height: 31px; padding: 0 9px; font-size: 12.5px; color: var(--shell-text); border-radius: 6px; }
+.navRow { height: 31px; padding: 0 8.5px; overflow: clip; font-size: 12.5px; color: var(--shell-text); border-radius: 6px; }
 .navRow > svg { width: 15px; height: 15px; stroke-width: 1.6; flex: none; }
 .navRow:hover { background: var(--shell-hover); }
 .navRow[aria-current='page'], .terminalRow[aria-current='true'] {
@@ -277,8 +283,8 @@
 .branchIcon { position: relative; display: grid; place-items: center; width: 18px; height: 18px; }
 .disclosure { position: absolute; inset-inline-end: 100%; display: grid; place-items: center; width: 13px; height: 24px; color: var(--shell-dim); background: transparent; cursor: pointer; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
-.settingsFooter { flex: none; padding: 7px 10px 9px; }
-.settingsEntry { padding: 0 8px; min-height: 32px; font-size: 12px; }
+.settingsFooter { flex: none; padding: 7px 8px 9px; }
+.settingsEntry { width: fit-content; max-width: 100%; padding: 0 8.5px; min-height: 32px; overflow: clip; font-size: 12px; }
 .settingsEntry:is(:hover, :focus-visible, [aria-current]) { color: var(--shell-text); }
 .janusMark { display: grid; place-items: center; width: 15px; height: 15px; flex: none; }
 .janusMark i { grid-area: 1/1; height: 1.5px; width: 14px; border-radius: 2px; background: currentColor; transform: rotate(45deg); transition: transform 400ms cubic-bezier(.2,.8,.2,1); }

@@ -131,11 +131,11 @@ test('embedded settings preserve the selected branch, draft and live terminal', 
     await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
     const toggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
     await toggle.click()
-    await expect(sidebar).toHaveAttribute('inert', '')
-    await expect(page.locator('.workbench-history')).toHaveJSProperty('offsetLeft', 0)
-    await toggle.click()
+    await expect(sidebar.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
+    await expect(page.locator('.workbench-history')).toHaveJSProperty('offsetLeft', 48)
     await trigger.click()
     await expect(settings).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     await app.evaluate(({ BrowserWindow }) => {
       const window = BrowserWindow.getAllWindows()[0]
@@ -259,15 +259,14 @@ for (const [theme, background, rgb] of [
       const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
-      await expect(sidebar).toHaveAttribute('inert', '')
-      await sidebar.evaluate(async panel => {
-        await Promise.all(panel.getAnimations().map(animation => animation.finished.catch(() => undefined)))
-      })
+      await expect(sidebar).not.toHaveAttribute('inert', '')
+      await expect(sidebar.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
+      await expect(sidebar).toHaveCSS('width', '48px')
       expect(await sidebar.evaluate(panel => {
         const shell = panel.closest('.workbench-shell')!
         return { edge: panel.getBoundingClientRect().right, material: getComputedStyle(shell, '::before').width,
           workspace: shell.querySelector('main')!.getBoundingClientRect().left }
-      })).toEqual({ edge: 0, material: '0px', workspace: 0 })
+      })).toEqual({ edge: 48, material: '48px', workspace: 48 })
       await toggle.click()
       await expect(sidebar).not.toHaveAttribute('inert', '')
       expect(await alpha()).toBe(glass ? 51 : 255)

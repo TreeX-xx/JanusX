@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-28T03:49:04Z",
+  "updated": "2026-11-28T04:31:08Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -63,13 +63,13 @@ Terminal rows are draggable keyboard-accessible navigation targets. Click, Enter
 
 ### Sidebar layout and collapse
 
-At window widths of 1100px and above, the titlebar and the docked project tree share a 198–244px material surface. Search and the sidebar button sit at the top. Settings sits below the independently scrollable tree. Closing releases the entire layout track immediately and slides the full panel left over 240ms. The header button stays beside the macOS window controls, or at the leading edge on other platforms. Clicking it restores the sidebar at its previous scroll position.
+At window widths of 1100px and above, folding changes the 198–244px sidebar into a 48px navigation rail over 260ms. The desktop material and workspace edge follow the same grid track. New session, history, toolbox and the footer settings button keep their icon centers at 24px. Text and the project tree fade out as the rail contracts. The titlebar toggle stays within reach of the macOS window controls. Reduced motion applies the final layout immediately.
 
 Below 1100px the same tree floats below the titlebar with an 8px inset. The overlay opens on pointer hover or activation. A 120ms grace period lets the pointer cross from the trigger into the panel. Pressing Escape returns focus to the trigger. Outside clicks and terminal or page selection dismiss the overlay. Opening it reserves zero workspace width. Resizing back to a wider window restores the saved dock preference. Reduced motion disables both transitions.
 
 Clicking a branch row selects its worktree. The adjacent disclosure previews that branch’s terminal list independently, including as a target for dragging. The selected workspace and branch remain visible while composing. Only a visible session gets the active terminal highlight. Recent entries come from actual workspace terminals.
 
-One mounted sidebar preserves project rows, terminal state and scroll position across both presentations. The entire hidden sidebar and collapsed project children are inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, macOS sidebar transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
+Starting with saved compact navigation defers mounting the project tree until first use. Each project reads its worktrees on first disclosure. An outstanding initial read shows a small animated placeholder. Folding again retains loaded rows, in-flight reads and scroll position. In compact mode the project tree is inert and navigation stays interactive. A closed narrow overlay makes the whole sidebar inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, macOS sidebar transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
 
 
 
@@ -85,7 +85,7 @@ One mounted sidebar preserves project rows, terminal state and scroll position a
 - Match terminals by exact cwd equality only — strongest case is zero normalization code. The driver that rules it out is Windows reality: git prints forward slashes, the shell keys native separators, and renderer keys arrive lowercased, so exact match silently orphan terminals into the fallback on every Windows checkout.
 - Do nothing / reuse — keep one flat column with preset-only subtitles. The cost is checkout attribution left to full-path scanning and permanent drift from the ratified reference.
 
-The native window has a 1000px minimum width. Reserving its last 100px of resize range for the floating sidebar makes that presentation reachable on desktop. A fixed-width panel animates separately from the grid spacer so terminal and editor panes settle to their new size once per toggle.
+The native window has a 1000px minimum width. Reserving its last 100px of resize range for the floating sidebar makes that presentation reachable on desktop. The wide rail uses a CSS transition that can reverse mid-flight. Changes to window width update the expanded size directly. Terminal viewport fitting coalesces intermediate resize notifications.
 
 
 ## Consequences

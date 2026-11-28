@@ -62,12 +62,25 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { side
   useLayoutEffect(() => {
     if (!sidebar || !menuOpen) return
     const update = () => {
-      const rect = comboRef.current?.getBoundingClientRect()
-      if (rect) setMenuPosition({ top: rect.bottom + 4, left: rect.left, width: Math.max(180, rect.width) })
+      const anchor = comboRef.current
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      if (collapsed) {
+        const edge = anchor.closest('aside')?.getBoundingClientRect().right ?? rect.right
+        const height = menuRef.current?.offsetHeight ?? 0
+        setMenuPosition({ top: Math.max(8, Math.min(rect.top, window.innerHeight - height - 8)), left: edge + 6, width: 180 })
+      } else {
+        setMenuPosition({ top: rect.bottom + 4, left: rect.left, width: Math.max(180, rect.width) })
+      }
     }
     update()
+    const observer = new ResizeObserver(update)
+    if (comboRef.current) observer.observe(comboRef.current)
     window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
   }, [menuOpen, sidebar, collapsed])
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
 
@@ -170,7 +183,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { side
   return (
     <div className={styles.group} data-sidebar={sidebar || undefined} data-collapsed={collapsed || undefined} aria-label={t('common:toolGroup.aria')}>
       <div className={styles.combo} ref={comboRef}>
-        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen}>
+        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen} placement={collapsed ? 'left' : 'top'}>
           <button
             type="button"
             className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
@@ -187,7 +200,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { side
             }}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {sidebar ? <><LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" />{!collapsed && <span>{t('common:navigation.toolbox')}</span>}</> : <><ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
+            {sidebar ? <><LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.toolbox')}</span></> : <><ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
             <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" /></>}
           </button>
         </ThemedTooltip>

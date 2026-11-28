@@ -1,7 +1,7 @@
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 // Workspace row icons: .agents/notes/sessions/worktrees/worktree-path-avatar.md
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
 import { ChevronRight, History, SquarePen, Ellipsis, Folder, FolderOpen, GitBranch, GitMerge, Plus, Trash2 } from 'lucide-react'
@@ -659,9 +659,31 @@ function WorktreeSubList({
   )
 }
 
+// Keep the scroll position and worktree watcher after the first disclosure.
+function useSidebarContentMounted(open: boolean) {
+  const [mounted, setMounted] = useState(open)
+  useEffect(() => {
+    if (open && !mounted) startTransition(() => setMounted(true))
+  }, [mounted, open])
+  return mounted
+}
+
+function WorkspaceChildren({ id, open, children }: { id: string; open: boolean; children: React.ReactNode }) {
+  const mounted = useSidebarContentMounted(open)
+  return <div id={id} className={styles.workspaceChildList} aria-hidden={!open}
+    aria-busy={open && !mounted || undefined} {...(!open ? { inert: '' } : {})}>
+    <div className="min-h-0 overflow-hidden">
+      <div className={styles.workspaceChildren}>{mounted && children}</div>
+    </div>
+  </div>
+}
+
 export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const visible = layout?.visible ?? true
+  const compact = layout?.compact ?? false
+  const hidden = !visible && !compact
   const closeOverlay = layout?.closeOverlay
+  const treeMounted = useSidebarContentMounted(visible)
   const { t } = useI18n()
   // P5: useShallow 细粒度订阅，避免整 store 任意变化带动整个侧栏重渲染
   const { workspaces, activeWorkspaceId, terminals, activeTerminalId, terminalSnapshots, setWorkspaces, setActiveWorkspace, addWorkspace, removeWorkspace } =
@@ -1290,29 +1312,20 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             </ThemedTooltip>
           </div>
         </ThemedTooltip>
-        <div
-          id={`workspace-terminals-${ws.id}`}
-          className={styles.workspaceChildList}
-          aria-hidden={!isExpanded}
-          {...(!isExpanded ? { inert: '' } : {})}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className={styles.workspaceChildren}>
-              <WorktreeSubList
-                workspaceId={ws.id}
-                workspacePath={ws.path}
-                lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
-                terminals={workspaceTerminals}
-                activeTerminalId={visibleTerminalId}
-                isActiveWorkspace={isActive}
-                onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
-                onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
-                onTerminalDragStart={handleTerminalPreviewDragStart}
-                onTerminalSelect={handleTerminalSelect}
-              />
-            </div>
-          </div>
-        </div>
+        <WorkspaceChildren id={`workspace-terminals-${ws.id}`} open={isExpanded}>
+          <WorktreeSubList
+            workspaceId={ws.id}
+            workspacePath={ws.path}
+            lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
+            terminals={workspaceTerminals}
+            activeTerminalId={visibleTerminalId}
+            isActiveWorkspace={isActive}
+            onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
+            onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
+            onTerminalDragStart={handleTerminalPreviewDragStart}
+            onTerminalSelect={handleTerminalSelect}
+          />
+        </WorkspaceChildren>
       </div>
     )
   }
@@ -1322,22 +1335,32 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       className={`workspace-sidebar flex flex-col overflow-hidden ${styles.sidebar}`}
       id="workspace-sidebar-content"
       data-collapsed={!visible}
+      data-compact={compact || undefined}
       data-floating={layout?.narrow || undefined}
-      aria-hidden={!visible}
-      {...(!visible ? { inert: '' } : {})}
+      aria-hidden={hidden}
+      {...(hidden ? { inert: '' } : {})}
       {...layout?.panelProps}
       aria-label={t('common:workspace.ariaLabel')}
     >
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
-        <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')} title={t('common:navigation.newSession')}
-          aria-current={!settingsOpen && (page === 'compose' || page === 'workspace' && !hasWorkspacePanes) ? 'page' : undefined}
-          onClick={() => { navigate('compose'); closeOverlay?.() }}><SquarePen /><span>{t('common:navigation.newSession')}</span></button>
-        <button type="button" className={styles.navRow} aria-label={t('common:navigation.history')} title={t('common:navigation.history')}
-          aria-current={!settingsOpen && page === 'history' ? 'page' : undefined}
-          onClick={() => { navigate('history'); closeOverlay?.() }}><History /><span>{t('common:navigation.history')}</span></button>
-        <TitlebarToolGroup sidebar />
+        <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
+          <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
+            aria-current={!settingsOpen && (page === 'compose' || page === 'workspace' && !hasWorkspacePanes) ? 'page' : undefined}
+            onClick={() => { navigate('compose'); closeOverlay?.() }}>
+            <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
+          </button>
+        </ThemedTooltip>
+        <ThemedTooltip label={t('common:navigation.history')} placement="left" disabled={!compact}>
+          <button type="button" className={styles.navRow} aria-label={t('common:navigation.history')}
+            aria-current={!settingsOpen && page === 'history' ? 'page' : undefined}
+            onClick={() => { navigate('history'); closeOverlay?.() }}>
+            <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
+          </button>
+        </ThemedTooltip>
+        <TitlebarToolGroup sidebar collapsed={compact} />
       </nav>
-      <div className="workspace-sidebar__expanded">
+      <div className="workspace-sidebar__expanded" aria-hidden={!visible} aria-busy={visible && !treeMounted || undefined} {...(!visible ? { inert: '' } : {})}>
+        {treeMounted && <>
           <div
             data-workspace-sidebar-header=""
             className={styles.header}
@@ -1418,16 +1441,19 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             </section>}
           </div>
           <TeamFooter />
+        </>}
       </div>
 
       <footer className={styles.settingsFooter}>
-        <button type="button" className={styles.settingsEntry} data-settings-trigger
-          aria-label={t('common:titlebar.settings')} title={t('common:titlebar.settings')} aria-keyshortcuts="Meta+, Control+,"
-          aria-controls={settingsOpen ? 'workbench-settings' : undefined} aria-current={settingsOpen ? 'page' : undefined}
-          onClick={() => { if (settingsOpen) closeSettings(); else openSettings(); closeOverlay?.() }}>
-          <span className={styles.janusMark} aria-hidden="true"><i /><i /></span>
-          <span>{t('common:titlebar.settings')}</span>
-        </button>
+        <ThemedTooltip label={t('common:titlebar.settings')} placement="left" disabled={!compact}>
+          <button type="button" className={styles.settingsEntry} data-settings-trigger
+            aria-label={t('common:titlebar.settings')} aria-keyshortcuts="Meta+, Control+,"
+            aria-controls={settingsOpen ? 'workbench-settings' : undefined} aria-current={settingsOpen ? 'page' : undefined}
+            onClick={() => { if (settingsOpen) closeSettings(); else openSettings(); closeOverlay?.() }}>
+            <span className={styles.janusMark} aria-hidden="true"><i /><i /></span>
+            <span data-sidebar-label>{t('common:titlebar.settings')}</span>
+          </button>
+        </ThemedTooltip>
       </footer>
       {contextMenu && (
         <WorkspaceContextMenu

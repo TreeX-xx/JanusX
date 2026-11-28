@@ -20,7 +20,7 @@ import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { SessionPanel } from '@/components/SessionPanel'
 import { Sidebar } from '@/components/Sidebar'
-import { useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
+import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { TerminalArea } from '@/components/TerminalArea'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
@@ -127,7 +127,7 @@ export default function App() {
   const editorBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
   const expandedWidth = Math.round(Math.min(244, Math.max(198, appGridWidth * 0.157)))
-  const sidebarWidth = sidebar.docked ? expandedWidth : 0
+  const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,
     panelCollapsed, panelWidth: rightToolPanelWidth, panelWidths: rightToolPanelWidths,
@@ -266,9 +266,11 @@ export default function App() {
     <div
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
       data-resizing={rightDockResizing || editorResizing}
+      data-sidebar-folded={sidebar.collapsed || undefined}
+      data-sidebar-narrow={sidebar.narrow || undefined}
       style={{
         gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
-        '--workbench-sidebar-width': sidebarWidth + 'px',
+        '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
         '--workbench-expanded-width': expandedWidth + 'px',
         '--sidebar-transparency': transparency + '%',
         background: 'var(--window-canvas, var(--bg-app))',

@@ -3,6 +3,7 @@ import { useAppStore } from '@/stores/app'
 
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 // The native window stops at 1000px. Give its last 100px to the workspace.
+export const COMPACT_SIDEBAR_WIDTH = 48
 const narrowQuery = '(width < 1100px)'
 const isNarrow = () => window.matchMedia(narrowQuery).matches
 const popupSelector = '[role="dialog"], [role="menu"], [role="listbox"], [data-workspace-context-menu]'
@@ -89,7 +90,7 @@ export function useWorkspaceSidebar() {
   }
 
   return {
-    docked, narrow, visible, floating, closeOverlay,
+    docked, narrow, visible, floating, collapsed, compact: !narrow && collapsed, closeOverlay,
     triggerCloses: narrow ? overlay === 'opened' : docked,
     triggerProps: {
       ref: triggerRef,
