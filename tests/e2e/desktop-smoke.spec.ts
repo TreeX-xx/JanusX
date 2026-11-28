@@ -267,6 +267,18 @@ for (const [theme, background, rgb] of [
         return { edge: panel.getBoundingClientRect().right, material: getComputedStyle(shell, '::before').width,
           workspace: shell.querySelector('main')!.getBoundingClientRect().left }
       })).toEqual({ edge: 48, material: '48px', workspace: 48 })
+      // This blank patch straddles both the titlebar boundary and the compact rail's right edge.
+      const bounds = (await sidebar.boundingBox())!
+      const window = await application.browserWindow(page)
+      try {
+        const colors = await window.evaluate(async (win, rect) => {
+          const bytes = (await win.webContents.capturePage(rect)).toBitmap()
+          const argb = new Set<number>()
+          for (let offset = 0; offset < bytes.length; offset += 4) argb.add(bytes.readUInt32LE(offset))
+          return [...argb].map(value => value.toString(16))
+        }, { x: Math.round(bounds.x + bounds.width) - 4, y: Math.round(bounds.y) - 4, width: 8, height: 8 })
+        expect(colors).toEqual(['ff' + background.slice(1).toLowerCase()])
+      } finally { await window.dispose() }
       await toggle.click()
       await expect(sidebar).not.toHaveAttribute('inert', '')
       expect(await alpha()).toBe(glass ? 51 : 255)
@@ -337,6 +349,12 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await slider.press('End')
     await expect(slider).toHaveValue('100')
     await closeSettings()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
+    const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
+    await toggle.click()
+    await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '48px')
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    await toggle.click()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
     if (!await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
       await verifyCompositedSidebar(application, page, root)

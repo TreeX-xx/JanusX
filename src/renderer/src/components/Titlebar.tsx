@@ -200,7 +200,6 @@ export function Titlebar({ sidebar }: { sidebar: WorkspaceSidebarLayout }) {
     <div
       className="workbench-titlebar select-none"
       data-collapsed={!sidebar.docked}
-      data-compact={sidebar.compact || undefined}
       data-floating={sidebar.floating || undefined}
     >
       <WindowControls onClose={handleCloseClick} />

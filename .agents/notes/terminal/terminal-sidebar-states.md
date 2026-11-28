@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-28T04:31:08Z",
+  "updated": "2026-11-28T05:25:55Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -63,7 +63,7 @@ Terminal rows are draggable keyboard-accessible navigation targets. Click, Enter
 
 ### Sidebar layout and collapse
 
-At window widths of 1100px and above, folding changes the 198–244px sidebar into a 48px navigation rail over 260ms. The desktop material and workspace edge follow the same grid track. New session, history, toolbox and the footer settings button keep their icon centers at 24px. Text and the project tree fade out as the rail contracts. The titlebar toggle stays within reach of the macOS window controls. Reduced motion applies the final layout immediately.
+At window widths of 1100px and above, folding changes the 198–244px sidebar into a 48px navigation rail over 260ms. The workspace canvas slides under the rail from its right edge. At rest, the compact rail and titlebar share the workspace color from top to bottom. Expanding reveals the glass at the saved sidebar transparency. New session, history, toolbox and the footer settings button keep their icon centers at 24px. Text and the project tree fade out as the rail contracts. The titlebar toggle stays within reach of the macOS window controls. Reduced motion applies the final layout immediately.
 
 Below 1100px the same tree floats below the titlebar with an 8px inset. The overlay opens on pointer hover or activation. A 120ms grace period lets the pointer cross from the trigger into the panel. Pressing Escape returns focus to the trigger. Outside clicks and terminal or page selection dismiss the overlay. Opening it reserves zero workspace width. Resizing back to a wider window restores the saved dock preference. Reduced motion disables both transitions.
 
