@@ -74,6 +74,11 @@ async function mount(page: Page, prepare?: () => Promise<void>) {
   await page.getByTestId('usage-total').waitFor()
 }
 
+async function selectEngine(page: Page, name: string) {
+  await page.locator('[data-usage-engine]').getByRole('combobox').click()
+  await page.getByRole('option', { name, exact: true }).click()
+}
+
 async function totalText(page: Page) {
   return (await page.getByTestId('usage-total').textContent())?.trim()
 }
@@ -90,7 +95,7 @@ it('retains the annual calendar during loading and failure, then recovers on a f
     const heatmap = page.getByTestId('usage-heatmap')
     await expect.poll(() => total.textContent()).toBe('1,200 tokens')
     await page.evaluate(() => { window.gate = new Promise(resolve => { window.release = resolve }) })
-    await page.getByRole('button', { name: 'Codex', exact: true }).click()
+    await selectEngine(page, 'Codex')
     await expect.poll(() => heatmap.getAttribute('aria-busy')).toBe('true')
     expect(await total.textContent()).toBe('1,200 tokens')
     await page.evaluate(() => { window.gate = null; window.release() })
@@ -103,11 +108,11 @@ it('retains the annual calendar during loading and failure, then recovers on a f
         return original(query)
       }
     })
-    await page.getByRole('button', { name: 'Claude Code', exact: true }).click()
+    await selectEngine(page, 'Claude Code')
     await expect.poll(() => heatmap.getAttribute('aria-busy')).toBe('false')
     expect(await total.textContent()).toBe('500 tokens')
     await expect.poll(() => heatmap.getByRole('status').count()).toBe(1)
-    await page.getByRole('button', { name: 'All', exact: true }).click()
+    await selectEngine(page, 'All')
     await expect.poll(() => total.textContent()).toBe('1,200 tokens')
     await expect.poll(() => heatmap.getByRole('status').count()).toBe(0)
   } finally { await page.close() }
@@ -121,7 +126,7 @@ it('keeps the previous data visible while a filter switch reloads, then swaps', 
 
     // Stall the next query, then switch the engine filter.
     await page.evaluate(() => { window.gate = new Promise(resolve => { window.release = resolve }) })
-    await page.getByRole('button', { name: 'Codex' }).click()
+    await selectEngine(page, 'Codex')
 
     // Old data stays; the panel reports refreshing instead of flashing empty.
     await expect.poll(() => refreshing(page)).toBe('true')
@@ -171,7 +176,7 @@ it('renders the reduced-motion variant as an instant, static indicator', async (
   try {
     await mount(page)
     await page.evaluate(() => { window.gate = new Promise(resolve => { window.release = resolve }) })
-    await page.getByRole('button', { name: 'Codex' }).click()
+    await selectEngine(page, 'Codex')
     await expect.poll(() => refreshing(page)).toBe('true')
     const style = await page.locator('[data-refresh-bar]').evaluate(node => {
       const after = getComputedStyle(node, '::after')
@@ -216,8 +221,8 @@ it('hides the incompleteness hint for codex-only session issues', async () => {
 
     // Any other engine's gap still warns.
     await page.evaluate(() => { window.issueEngine = 'claude' })
-    await page.getByRole('button', { name: 'Codex' }).click()
-    await page.getByRole('button', { name: 'All' }).click()
+    await selectEngine(page, 'Codex')
+    await selectEngine(page, 'All')
     await expect.poll(() => page.getByText('Usage is incomplete').count()).toBe(1)
   } finally {
     await page.close()

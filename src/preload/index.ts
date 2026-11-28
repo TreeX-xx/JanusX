@@ -594,6 +594,7 @@ const experimentalAPI: ExperimentalAPI = {
 }
 
 const themeAPI: ThemeAPI = {
+  setSidebarAppearance: base => ipcRenderer.send(THEME_CHANNELS.sidebarAppearance, base),
   get: () => ipcRenderer.invoke(THEME_CHANNELS.get),
   update: (theme: AppTheme) => ipcRenderer.invoke(THEME_CHANNELS.update, theme),
   onChanged: (callback) => subscribeIpcEvent<AppTheme>(THEME_CHANNELS.changed, callback),

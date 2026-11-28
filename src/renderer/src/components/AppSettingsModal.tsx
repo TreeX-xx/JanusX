@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, BookOpen, Brain, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, X, type LucideIcon } from 'lucide-react'
-import { ModalFrame } from '@/components/shared/ModalFrame'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Bell, BookOpen, Brain, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, List, type LucideIcon } from 'lucide-react'
+import type { SettingsDestination } from '@/stores/workbench-navigation'
 import { GeneralSettingsPanel } from './GeneralSettingsPanel'
 import { OPEN_STORAGE_SETTINGS, WorkspaceStoragePanel } from './WorkspaceStoragePanel'
 import { AboutSettingsPanel } from './AboutSettingsPanel'
@@ -24,7 +24,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
-import { SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { Select, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
 import { LocalIntegrationsPanel } from './LocalIntegrationsPanel'
 import { ControlSettingsPanel } from './ControlSettingsPanel'
 
@@ -32,6 +32,7 @@ type BuiltinSettingsTab = 'general' | 'appearance' | 'storage' | 'terminal' | 'i
 export type SettingsTab = BuiltinSettingsTab | ExtensionViewId
 
 interface AppSettingsModalProps {
+  navigationRequest?: SettingsDestination
   isOpen: boolean
   onClose: () => void
   initialTab?: SettingsTab
@@ -43,10 +44,11 @@ interface AppSettingsModalProps {
 // Note: grouped navigation preserves independent feature gates — see .agents/notes/knowledge/assistant-persona-layout.md
 const TAB_GROUPS: { id: string; tabs: SettingsTab[] }[] = [
   // Experimental opt-in retired: .agents/notes/workbench/experimental-preview-features.md
+  { id: 'usage', tabs: ['usage'] },
   { id: 'application', tabs: ['general', 'appearance', 'terminal', 'integrations', 'plugins', 'notifications', 'storage'] },
   { id: 'control', tabs: ['browser-control', 'computer-control'] },
   { id: 'memory', tabs: ['personal'] },
-  { id: 'models', tabs: ['llm', 'models', 'usage'] },
+  { id: 'models', tabs: ['llm', 'models'] },
   { id: 'collaboration', tabs: ['agent', 'team'] },
   { id: 'about', tabs: ['about'] },
 ]
@@ -59,10 +61,7 @@ const TAB_ICONS: Record<BuiltinSettingsTab, LucideIcon> = {
   'browser-control': Globe, 'computer-control': Monitor,
 }
 
-// Note: the modal mounts only while open, so ModalFrame owns the whole
-// open/closing/hidden lifecycle — see shared/ModalFrame.css and
-// .agents/notes/terminal/settings-workbench-transition.md
-export function AppSettingsModal({ isOpen, onClose, initialTab = 'general', initialIntegrationWorkspaceId, pluginConfiguration, pluginAuthorization }: AppSettingsModalProps) {
+export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTab = 'general', initialIntegrationWorkspaceId, pluginConfiguration, pluginAuthorization }: AppSettingsModalProps) {
   const { t } = useI18n('settings')
   const { t: tTeam } = useI18n('team')
   const { t: tKnowledge } = useI18n('knowledge')
@@ -111,7 +110,7 @@ export function AppSettingsModal({ isOpen, onClose, initialTab = 'general', init
 
   useEffect(() => {
     if (isOpen) setActiveTab(initialTab)
-  }, [isOpen, initialTab, pluginConfiguration, pluginAuthorization])
+  }, [isOpen, initialTab, navigationRequest, pluginConfiguration, pluginAuthorization])
 
   useEffect(() => {
     const open = (event: Event) => {
@@ -133,6 +132,42 @@ export function AppSettingsModal({ isOpen, onClose, initialTab = 'general', init
     return () => window.removeEventListener(OPEN_STORAGE_SETTINGS, open)
   }, [isOpen])
 
+  const panelRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const panel = panelRef.current
+    panel?.focus({ preventScroll: true })
+    return () => {
+      if (!panel?.contains(document.activeElement) && document.activeElement !== document.body) return
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return
+        const trigger = document.querySelector<HTMLElement>('[data-settings-trigger]')
+        const target = previous?.isConnected && !previous.closest('[inert]') ? previous : trigger
+        target?.focus({ preventScroll: true })
+      })
+    }
+  }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    // A nested picker or dialog receives the first Escape, including portalled controls.
+    let nested = false
+    const capture = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') nested = Array.from(document.querySelectorAll<HTMLElement>(
+        'dialog[open], [role="dialog"], [role="listbox"], [role="menu"], [aria-haspopup][aria-expanded="true"]',
+      )).some(el => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert]'))
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !nested) {
+        event.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', capture, true)
+    window.addEventListener('keydown', escape)
+    return () => { window.removeEventListener('keydown', capture, true); window.removeEventListener('keydown', escape) }
+  }, [isOpen, onClose])
   if (!isOpen) return null
 
   // team 页文案走 team 命名空间（settings.json 存在历史编码损坏，不再追加 key）。
@@ -159,83 +194,81 @@ export function AppSettingsModal({ isOpen, onClose, initialTab = 'general', init
   }
   const title = pluginPage?.title ?? getTabTitle(activeTab)
 
+  const groupLabel = (id: string) => {
+    if (id === 'usage' || id === 'about') return tabNav(id)
+    if (id === 'control') return tControl('group')
+    if (id === 'extensions') return tPlugins('plugins:settingsPages')
+    return t(`settings:groups.${id}`)
+  }
+
   return (
-    <ModalFrame
-      label={title}
-      onClose={onClose}
-      backdropClassName={styles.backdrop}
-      panelClassName={styles.panel}
-      focusPanelOnReveal
-      zIndex={9999}
-    >
-      {({ requestClose, contentVisible }) => (
-        <>
-          <aside className={styles.sidebar}>
-            <div className={styles.brand}>
-              <span className={styles.brandTitle}>JanusX</span>
-              <span className={styles.brandMeta}>{t('settings:brand')}</span>
-            </div>
-            <nav className={styles.navigation} aria-label={t('settings:brand')}>
-              {groups.map((group) => (
-                <section key={group.id} className={`${styles.navGroup} ${group.id === 'about' ? styles.aboutGroup : ''}`} aria-label={group.id === 'control' ? tControl('group') : group.id === 'about' ? tabNav('about') : group.id === 'extensions' ? tPlugins('plugins:settingsPages') : t(`settings:groups.${group.id}`)}>
-                  {group.id !== 'about' && <h3 className={styles.groupTitle}>{group.id === 'control' ? tControl('group') : group.id === 'extensions' ? tPlugins('plugins:settingsPages') : t(`settings:groups.${group.id}`)}</h3>}
-                  <div className={styles.groupItems}>
-                    {group.tabs.map((tab) => {
-                      const Icon = TAB_ICONS[tab as BuiltinSettingsTab] ?? Puzzle
-                      return (
-                        <SettingsButton variant="plain"
-                          key={tab}
-                          type="button"
-                          data-tab={tab}
-                          className={`${styles.tabButton} ${activeTab === tab ? styles.tabButtonActive : ''}`}
-                          aria-current={activeTab === tab ? 'page' : undefined}
-                          onClick={() => setActiveTab(tab)}
-                        >
-                          <Icon size={16} strokeWidth={1.7} aria-hidden="true" className={styles.tabIcon} />
-                          <span className={styles.tabLabel}>{tabNav(tab)}</span>
-                        </SettingsButton>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
-            </nav>
-            {/* Note: .agents/notes/workbench/first-run-learning.md — keep learning outside scrolling navigation. */}
-            <div className={styles.sidebarFooter}>
-              <LearningButton variant="settings" onOpen={onClose} />
-            </div>
-          </aside>
+    <section id="workbench-settings" data-workbench-settings ref={panelRef} tabIndex={-1}
+      aria-label={tCommon('common:titlebar.settings')} className={styles.panel}>
+      <aside className={styles.sidebar}>
+        <div className={styles.brand}>
+          <span className={styles.brandTitle}>{tCommon('common:titlebar.settings')}</span>
+        </div>
+        <div className={styles.mobileCategories}>
+          <Select role="combobox" prefix={<List size={14} />} ariaLabel={tCommon('common:navigation.categories')}
+            value={activeTab} options={tabOrder.map(tab => ({ value: tab, label: tabNav(tab) }))}
+            onChange={tab => setActiveTab(tab as SettingsTab)} />
+        </div>
+        <nav className={styles.navigation} aria-label={t('settings:brand')}>
+          {groups.map((group) => (
+            <section key={group.id} className={`${styles.navGroup} ${group.id === 'about' ? styles.aboutGroup : ''}`} aria-label={groupLabel(group.id)}>
+              {group.id !== 'about' && group.id !== 'usage' && <h3 className={styles.groupTitle}>{groupLabel(group.id)}</h3>}
+              <div className={styles.groupItems}>
+                {group.tabs.map((tab) => {
+                  const Icon = TAB_ICONS[tab as BuiltinSettingsTab] ?? Puzzle
+                  return (
+                    <SettingsButton variant="plain"
+                      key={tab}
+                      type="button"
+                      data-tab={tab}
+                      className={`${styles.tabButton} ${activeTab === tab ? styles.tabButtonActive : ''}`}
+                      aria-current={activeTab === tab ? 'page' : undefined}
+                      onClick={() => setActiveTab(tab)}
+                    >
+                      <Icon size={16} strokeWidth={1.7} aria-hidden="true" className={styles.tabIcon} />
+                      <span className={styles.tabLabel}>{tabNav(tab)}</span>
+                    </SettingsButton>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
+        </nav>
+        {/* Note: .agents/notes/workbench/first-run-learning.md — keep learning outside scrolling navigation. */}
+        <div className={styles.sidebarFooter}>
+          <LearningButton variant="settings" onOpen={onClose} />
+        </div>
+      </aside>
 
-          <section className={styles.content}>
-            <header className={styles.header}>
-              <h2 className={styles.title}>{title}</h2>
-              <SettingsButton variant="ghost" size="icon" type="button" className={styles.closeButton} aria-label={tCommon('common:action.close')} onClick={requestClose}>
-                <X size={18} strokeWidth={1.7} aria-hidden="true" />
-              </SettingsButton>
-            </header>
+      <section className={styles.content}>
+        <header className={styles.header}>
+          <h2 className={styles.title}>{title}</h2>
+        </header>
 
-            <SettingsSurface as="main" data-jx-settings-scroll="" className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
-              {pluginPage && <PluginSettingsView page={pluginPage} active={contentVisible} onManage={() => setActiveTab('plugins')} />}
-              {activeTab === 'general' && <GeneralSettingsPanel />}
-              {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}
-              {activeTab === 'storage' && <WorkspaceStoragePanel />}
-              {activeTab === 'browser-control' && <ControlSettingsPanel key="browser" kind="browser" onManageIntegrations={() => setActiveTab('integrations')} />}
-              {activeTab === 'computer-control' && <ControlSettingsPanel key="computer" kind="computer" />}
-              {activeTab === 'integrations' && <LocalIntegrationsPanel key={initialIntegrationWorkspaceId ?? 'user'} initialWorkspaceId={initialIntegrationWorkspaceId} onManagePlugins={() => setActiveTab('plugins')} />}
-              {activeTab === 'about' && <AboutSettingsPanel />}
-              {activeTab === 'terminal' && <TerminalManagerPanel />}
-              {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={requestClose} />}
-              {activeTab === 'notifications' && <NotificationSettingsPanel />}
-              {activeTab === 'personal' && <PersonalMemorySettingsPanel />}
-              {activeTab === 'agent' && <AgentSettingsPanel />}
-              {activeTab === 'llm' && <LlmConfigModal embedded />}
-              {activeTab === 'usage' && <UsageStatsPanel />}
-              {activeTab === 'models' && <ModelCatalogPanel />}
-              {activeTab === 'team' && <TeamSettingsPanel />}
-            </SettingsSurface>
-          </section>
-        </>
-      )}
-    </ModalFrame>
+        <SettingsSurface as="main" className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
+          {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
+          {activeTab === 'general' && <GeneralSettingsPanel />}
+          {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}
+          {activeTab === 'storage' && <WorkspaceStoragePanel />}
+          {activeTab === 'browser-control' && <ControlSettingsPanel key="browser" kind="browser" onManageIntegrations={() => setActiveTab('integrations')} />}
+          {activeTab === 'computer-control' && <ControlSettingsPanel key="computer" kind="computer" />}
+          {activeTab === 'integrations' && <LocalIntegrationsPanel key={initialIntegrationWorkspaceId ?? 'user'} initialWorkspaceId={initialIntegrationWorkspaceId} onManagePlugins={() => setActiveTab('plugins')} />}
+          {activeTab === 'about' && <AboutSettingsPanel />}
+          {activeTab === 'terminal' && <TerminalManagerPanel />}
+          {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={onClose} />}
+          {activeTab === 'notifications' && <NotificationSettingsPanel />}
+          {activeTab === 'personal' && <PersonalMemorySettingsPanel />}
+          {activeTab === 'agent' && <AgentSettingsPanel />}
+          {activeTab === 'llm' && <LlmConfigModal embedded />}
+          {activeTab === 'usage' && <UsageStatsPanel embedded />}
+          {activeTab === 'models' && <ModelCatalogPanel />}
+          {activeTab === 'team' && <TeamSettingsPanel />}
+        </SettingsSurface>
+      </section>
+    </section>
   )
 }

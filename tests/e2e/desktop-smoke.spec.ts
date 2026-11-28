@@ -23,6 +23,122 @@ type ElectronProcess = ReturnType<ElectronApplication['process']>
 
 const PROCESS_EXIT_TIMEOUT = 5_000
 
+test('embedded settings preserve the selected branch, draft and live terminal', async ({}, info) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-workbench-ui-')))
+  const project = join(root, 'JanusX')
+  const checkout = join(root, 'preview')
+  const profile = join(root, 'profile')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(project)
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'dark', themeMigratedToSlate: true }))
+    execFileSync('git', ['init', '-b', 'main', project])
+    execFileSync('git', ['-C', project, '-c', 'user.name=JanusX', '-c', 'user.email=ui@example.invalid', 'commit', '--allow-empty', '-m', 'Workspace'])
+    execFileSync('git', ['-C', project, 'worktree', 'add', '-b', 'dev', checkout])
+    app = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + profile], env: createDesktopTestEnv(root) })
+    const page = await app.firstWindow()
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
+    // First use must keep the real sidebar available before a workspace exists.
+    const footer = page.locator('[data-settings-trigger]')
+    await footer.click()
+    await expect(page.locator('[data-workbench-settings]')).toBeVisible()
+    await footer.click()
+    await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
+    await page.evaluate(async path => {
+      await window.electron.system.setLanguage('zh-CN')
+      await window.electron.workspace.create({ name: 'JanusX', path })
+    }, project)
+    await page.reload()
+    const sidebar = page.locator('.workspace-sidebar')
+    await sidebar.locator('.ws').filter({ hasText: 'JanusX' }).click()
+    const launcher = page.locator('[data-session-launcher]:visible')
+    await expect(page.locator('.workbench-location')).toBeEmpty()
+    const branch = launcher.getByRole('combobox', { name: '切换分支' })
+    await branch.click()
+    await page.getByRole('option', { name: 'dev', exact: true }).click()
+    await expect(branch).toContainText('dev')
+    const input = launcher.locator('[data-conversation-input]')
+    await input.fill('检查分支上的控件对齐')
+    await branch.click()
+    await page.getByRole('option', { name: 'main', exact: true }).click()
+    await expect(input).toHaveText('')
+    await branch.click()
+    await page.getByRole('option', { name: 'dev', exact: true }).click()
+    await expect(input).toHaveText('检查分支上的控件对齐')
+    const settings = page.locator('[data-workbench-settings]')
+    const trigger = sidebar.locator('[data-settings-trigger]')
+    const settleMark = () => trigger.evaluate(async element => {
+      await Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished))
+    })
+    await trigger.click()
+    await expect(settings).toBeVisible()
+    await expect(settings.locator('[data-tab=usage]')).toHaveAttribute('aria-current', 'page')
+    await expect(sidebar).toBeVisible()
+    await expect(page.locator('[aria-modal=true]:visible')).toHaveCount(0)
+    await expect(trigger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const island = page.locator('.janus-island-cluster')
+    await expect(island).toBeVisible()
+    await expect.poll(() => island.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return Math.abs(rect.left + rect.width / 2 - innerWidth / 2)
+    })).toBeLessThan(1)
+    await expect(island.locator('.janus-island[data-mode=order] .janus-eye-mini').first()).toHaveCSS('width', '8px')
+    await settleMark()
+    await page.screenshot({ path: info.outputPath('settings.png') })
+    await settings.getByRole('combobox').filter({ visible: true }).last().click()
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+    await expect(input).toHaveText('检查分支上的控件对齐')
+    await input.fill('')
+    await launcher.getByRole('combobox', { name: '选择终端' }).click()
+    const icons = page.getByRole('listbox').locator('[data-preset]')
+    expect(await icons.count()).toBeGreaterThan(1)
+    for (const size of await icons.evaluateAll(elements => elements.map(el => {
+      const icon = el.getBoundingClientRect()
+      const row = el.closest('[role=option]')!.getBoundingClientRect()
+      return { width: icon.width, height: icon.height, offset: Math.abs(icon.y + icon.height / 2 - row.y - row.height / 2) }
+    }))) {
+      expect(size.width).toBe(14)
+      expect(size.height).toBe(14)
+      expect(size.offset).toBeLessThanOrEqual(1)
+    }
+    await settleMark()
+    await page.screenshot({ path: info.outputPath('terminal-picker.png') })
+    await page.getByRole('option', { name: /Zsh|Bash|PowerShell/i }).first().click()
+    await launcher.getByRole('button', { name: '打开会话' }).click()
+    const terminal = sidebar.locator('[data-sidebar-terminal]').first()
+    await expect(terminal).toBeVisible()
+    const terminalId = await terminal.getAttribute('data-sidebar-terminal')
+    await expect(terminal.locator('[data-preset=shell]')).toBeVisible()
+    await trigger.click()
+    await terminal.click()
+    await expect(settings).toHaveCount(0)
+    await expect(terminal).toHaveAttribute('data-sidebar-terminal', terminalId!)
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
+    await sidebar.getByRole('button', { name: '新建会话', exact: true }).click()
+    await expect(launcher).toBeVisible()
+    await expect(terminal).not.toHaveAttribute('aria-current', 'true')
+    await branch.click()
+    await expect(page.getByRole('option', { name: 'dev', exact: true })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('branches.png') })
+    await page.keyboard.press('Escape')
+    await launcher.getByRole('heading').click()
+    await page.screenshot({ path: info.outputPath('workspace.png') })
+    await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
+    await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
+    await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
+    await trigger.click()
+    await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+    await expect(settings).toBeVisible()
+  } finally {
+    await closeApplication(app)
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+  }
+})
+
 test('large disk and clipboard files cross the real conversation attachment bridge', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-desktop-reference-')))
   const size = 11 * 1024 * 1024 + 7
@@ -61,7 +177,7 @@ test('large disk and clipboard files cross the real conversation attachment brid
 })
 
 for (const [theme, background, rgb] of [
-  ['dark', '#151517', 'rgb(21, 21, 23)'],
+  ['dark', '#0f0f0f', 'rgb(15, 15, 15)'],
   ['planche', '#EFE4C5', 'rgb(239, 228, 197)'],
   ['white', '#FFFFFF', 'rgb(255, 255, 255)'],
 ]) {
@@ -73,7 +189,7 @@ for (const [theme, background, rgb] of [
       await mkdir(join(userDataDir, 'janusx'), { recursive: true })
       await writeFile(join(userDataDir, 'janusx', 'config.json'), JSON.stringify({ theme, themeMigratedToSlate: true }))
       application = await electron.launch({
-        args: [resolve('out/main/index.js'), `--user-data-dir=${userDataDir}`],
+        args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${userDataDir}`],
         env: createDesktopTestEnv(root),
       })
       const page = await application.firstWindow()
@@ -106,16 +222,8 @@ for (const [theme, background, rgb] of [
       expect(frames.every(frame => frame.background === (glass && frame.sidebar ? 'rgba(0, 0, 0, 0)' : rgb))).toBe(true)
       const sidebar = page.locator('.workspace-sidebar')
       await expect(sidebar).toBeVisible()
-      const alpha = () => sidebar.evaluate(element => {
-        const canvas = document.createElement('canvas').getContext('2d')!
-        canvas.fillStyle = getComputedStyle(element).backgroundColor
-        canvas.fillRect(0, 0, 1, 1)
-        return canvas.getImageData(0, 0, 1, 1).data[3]
-      })
-      if (glass) {
-        expect(await alpha()).toBeGreaterThan(0)
-        expect(await alpha()).toBeLessThan(255)
-      } else expect(await alpha()).toBe(255)
+      const alpha = () => page.locator('.workbench-shell').evaluate(element => Math.round(Number(getComputedStyle(element, '::before').opacity) * 255))
+      expect(await alpha()).toBe(glass ? 51 : 255)
       await expect(page.locator('main').first()).toHaveCSS('background-color', rgb)
       if (mac) {
         const session = await page.context().newCDPSession(page)
@@ -126,7 +234,7 @@ for (const [theme, background, rgb] of [
         await session.detach()
       }
       await page.screenshot({ path: test.info().outputPath(`startup-${theme}.png`) })
-      const toggle = sidebar.locator('#workspace-sidebar-content button[aria-controls="workspace-sidebar-content"]')
+      const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
       if (glass) expect(await alpha()).toBeLessThan(255)
@@ -136,6 +244,82 @@ for (const [theme, background, rgb] of [
     }
   })
 }
+
+test('macOS sidebar transparency changes the painted pixels and survives restart', async () => {
+  test.skip(process.platform !== 'darwin')
+  const root = await mkdtemp(join(tmpdir(), 'janusx-sidebar-glass-'))
+  const profile = join(root, 'profile')
+  const launch = () => electron.launch({
+    args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(root),
+  })
+  let application: ElectronApplication | undefined
+  try {
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'white', themeMigratedToSlate: true }))
+    application = await launch()
+    const page = await application.firstWindow()
+    await seedIntroducedLearning(page)
+    await page.reload()
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'forced-colors', value: 'none' },
+    ] })
+    const openAppearance = async () => {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-tab="appearance"]').click()
+    }
+    const closeSettings = async () => {
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-tab="appearance"]')).toHaveCount(0)
+    }
+    const paintedAlpha = async (app: ElectronApplication, view: Page) => {
+      const sidebar = view.locator('.workspace-sidebar')
+      await expect(sidebar).toBeVisible()
+      const bounds = (await sidebar.boundingBox())!
+      const window = await app.browserWindow(view)
+      try {
+        return await window.evaluate(async (win, rect) => {
+          const image = await win.webContents.capturePage(rect)
+          return image.toBitmap()[3]
+        }, { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height * 0.7), width: 2, height: 2 })
+      } finally { await window.dispose() }
+    }
+    const slider = page.getByRole('slider')
+    await openAppearance()
+    await expect(slider).toHaveValue('80')
+    await slider.fill('37')
+    await expect(slider).toHaveAttribute('aria-valuetext', '37%')
+    await expect(page.locator('.workspace-sidebar')).toHaveCSS('--sidebar-transparency', '37%')
+    await closeSettings()
+    // Read a blank pixel from the renderer. Two translucent fills would compound the alpha.
+    await expect.poll(() => paintedAlpha(application!, page)).toBeCloseTo(255 * .63, 0)
+    await openAppearance()
+    await slider.focus()
+    await slider.press('Home')
+    await expect(slider).toHaveAttribute('aria-valuetext', '0%')
+    await closeSettings()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    await openAppearance()
+    await page.locator('input[value="dark"]').locator('..').click()
+    await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
+    await slider.press('End')
+    await expect(slider).toHaveValue('100')
+    await closeSettings()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    await session.detach()
+    await closeApplication(application)
+    application = await launch()
+    const reopened = await application.firstWindow()
+    await reopened.locator('[data-settings-trigger]').click()
+    await reopened.locator('[data-tab="appearance"]').click()
+    await expect(reopened.getByRole('slider')).toHaveValue('100')
+  } finally {
+    await closeApplication(application)
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
 
 async function cleanupRendererFixtures(
   page: Page | undefined,
@@ -155,14 +339,22 @@ async function cleanupRendererFixtures(
 
 async function closeApplication(application: ElectronApplication | undefined): Promise<void> {
   if (!application) return
-  const process = application.process()
-  if (!isProcessRunning(process)) return
-
+  const child = application.process()
+  // macOS helpers can inherit these pipes. Playwright waits for their close after Electron exits.
+  const releaseLogPipes = () => {
+    child.stdout?.destroy()
+    child.stderr?.destroy()
+  }
+  if (!isProcessRunning(child)) {
+    releaseLogPipes()
+    return
+  }
+  child.once('exit', releaseLogPipes)
   const closedGracefully = await settlesWithin(application.close(), PROCESS_EXIT_TIMEOUT)
-  if (closedGracefully || !isProcessRunning(process)) return
+  if (closedGracefully || !isProcessRunning(child)) return
 
-  process.kill('SIGKILL')
-  if (!(await waitForProcessExit(process, PROCESS_EXIT_TIMEOUT))) {
+  child.kill('SIGKILL')
+  if (!(await waitForProcessExit(child, PROCESS_EXIT_TIMEOUT))) {
     throw new Error('Electron process did not exit after forced termination')
   }
 }
@@ -682,7 +874,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
     })
     application.on('close', () => { applicationClosed = true })
     const page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
     await page.evaluate(async () => {
       const api = (window as DesktopWindow).electron
       await api.system.setLanguage('en')
@@ -693,7 +885,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
     const nativeViews = () => application!.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].contentView.children.map((view) => ({ bounds: view.getBounds() })),
     )
-    // 工作区浏览器入口收在顶栏工具菜单里（展开 → 选浏览器），每次开的是一个新 surface
+    // 工作区浏览器入口收在侧栏工具菜单里（展开 → 选浏览器），每次开的是一个新 surface
     // （id 由渲染层随机生成），且开着时菜单条目置灰，所以"重新打开失败页"=
     // 关掉标签 → 再从菜单点入口 → 重新导航到 fixture 地址。
     const toolTrigger = page.locator('button[data-id="tool-menu"]')
@@ -765,10 +957,10 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expect.poll(nativeViews).toHaveLength(1)
 
     await page.getByTitle('Settings', { exact: true }).click()
-    await expect(page.locator('.modal-frame-panel')).toBeVisible()
+    await expect(page.locator('[data-workbench-settings]')).toBeVisible()
     await expect.poll(nativeViews).toHaveLength(0)
     await page.keyboard.press('Escape')
-    await expect(page.locator('.modal-frame-panel')).toHaveCount(0)
+    await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
     await expect.poll(nativeViews).toHaveLength(1)
 
     await page.locator('[data-tab-id]').first().hover()
@@ -777,17 +969,18 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expectBrowserEntryAvailable()
     expect(await page.evaluate((id) => (window as DesktopWindow).electron.browser.getState(id), surfaceId)).toBeNull()
 
-    // Reopen and quit with a live page: the Quit button must remain clickable.
+    // The main window closes on every platform. macOS keeps the app running until an explicit quit.
     await openFixturePage()
     await expect.poll(nativeViews).toHaveLength(1)
     await closeButton.click()
     await expect.poll(nativeViews).toHaveLength(0)
     await Promise.all([
-      application.waitForEvent('close'),
+      process.platform === 'darwin' ? page.waitForEvent('close') : application.waitForEvent('close'),
       confirmation.getByRole('button', { name: 'Quit', exact: true }).click(),
     ])
+    if (process.platform === 'darwin') await expect.poll(() => application!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
   } finally {
-    if (application && !applicationClosed) await application.close()
+    if (!applicationClosed) await closeApplication(application)
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

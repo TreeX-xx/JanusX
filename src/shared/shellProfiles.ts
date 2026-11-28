@@ -1,3 +1,4 @@
+import { EXTERNAL_CLI_TOOL_ORDER } from './ipc/external-cli'
 import type { TerminalPreset } from './terminalLaunch'
 
 // Note: .agents/notes/terminal/shell-profiles.md — Janus is opt-in at new-terminal entry points.
@@ -155,7 +156,7 @@ export function isCliPresetHidden(settings: ShellProfilesSettings, preset: Termi
 /** CLI presets offered at the new-terminal entries after the visibility filter. */
 export function listVisibleCliPresets(
   settings: ShellProfilesSettings,
-  presets: readonly TerminalPreset[],
+  presets: readonly TerminalPreset[] = EXTERNAL_CLI_TOOL_ORDER,
 ): TerminalPreset[] {
   return presets.filter((preset) => !isCliPresetHidden(settings, preset))
 }

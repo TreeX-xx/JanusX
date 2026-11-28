@@ -1,7 +1,8 @@
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 // Note: .agents/notes/workbench/service-integrations.md — declared CPA launcher in the global tools menu.
-import { ChevronDown, Globe, Puzzle } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, Globe, LayoutGrid, Puzzle } from 'lucide-react'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { MarkdownIcon } from './ui/MarkdownIcon'
@@ -39,7 +40,7 @@ import styles from './TitlebarToolGroup.module.css'
  *
  * 全局工具只有一个实例；重复点击定位原工具，并展开已收起的工具区。
  */
-export function TitlebarToolGroup() {
+export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { sidebar?: boolean; collapsed?: boolean } = {}) {
   const superAgentEnabled = useSuperAgentEnabled()
   const { t } = useI18n()
   const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
@@ -56,13 +57,29 @@ export function TitlebarToolGroup() {
   useBrowserOcclusion(menuOpen)
   const comboRef = useRef<HTMLDivElement | null>(null)
 
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 180 })
+  useLayoutEffect(() => {
+    if (!sidebar || !menuOpen) return
+    const update = () => {
+      const rect = comboRef.current?.getBoundingClientRect()
+      if (rect) setMenuPosition({ top: rect.bottom + 4, left: rect.left, width: Math.max(180, rect.width) })
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [menuOpen, sidebar, collapsed])
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
 
-  useOutsidePress(menuOpen, target => Boolean(comboRef.current?.contains(target)), () => setMenuOpen(false))
+  useOutsidePress(menuOpen, target => Boolean(comboRef.current?.contains(target) || menuRef.current?.contains(target)), () => setMenuOpen(false))
   useEffect(() => {
     if (!menuOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenuOpen(false)
+        comboRef.current?.querySelector('button')?.focus()
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
@@ -130,26 +147,7 @@ export function TitlebarToolGroup() {
     else openGlobalTool(tool.open)
   }
 
-  return (
-    <div className={styles.group} aria-label={t('common:toolGroup.aria')}>
-      <div className={styles.combo} ref={comboRef}>
-        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen}>
-          <button
-            type="button"
-            className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
-            data-id="tool-menu"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={t('common:toolGroup.triggerAction')}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
-            <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </ThemedTooltip>
-
-        {menuOpen && (
-          <div className={styles.menu} role="menu" aria-label={t('common:toolGroup.aria')}>
+  const menu = menuOpen && <div ref={menuRef} className={styles.menu} style={sidebar ? { position: 'fixed', ...menuPosition, right: 'auto', zIndex: 10000 } : undefined} role="menu" aria-label={t('common:toolGroup.aria')}>
             {tools.map((tool) => (
               <button
                 key={tool.id}
@@ -168,7 +166,33 @@ export function TitlebarToolGroup() {
               </button>
             ))}
           </div>
-        )}
+
+  return (
+    <div className={styles.group} data-sidebar={sidebar || undefined} data-collapsed={collapsed || undefined} aria-label={t('common:toolGroup.aria')}>
+      <div className={styles.combo} ref={comboRef}>
+        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen}>
+          <button
+            type="button"
+            className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
+            data-id="tool-menu"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t('common:toolGroup.triggerAction')}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown' || (event.key === 'Tab' && menuOpen && !event.shiftKey)) {
+                event.preventDefault()
+                setMenuOpen(true)
+                requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
+              }
+            }}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {sidebar ? <><LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" />{!collapsed && <span>{t('common:navigation.toolbox')}</span>}</> : <><ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
+            <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" /></>}
+          </button>
+        </ThemedTooltip>
+
+        {menuOpen && (sidebar ? createPortal(menu, document.body) : menu)}
       </div>
     </div>
   )

@@ -1,4 +1,26 @@
 {
+  "navigation": {
+    "recent": "Recent sessions",
+    "sessionCount": "Sessions",
+    "newSession": "New session",
+    "history": "Session history",
+    "toolbox": "Toolbox",
+    "search": "Search sessions",
+    "back": "Back to workspace",
+    "dock": "Right tool panel",
+    "mode": "Starting view",
+    "project": "Choose workspace",
+    "engine": "Choose terminal",
+    "branchTerminals": "Sessions on {{name}}",
+    "branchSession": "Start a session on another branch",
+    "branch": "Switch branch",
+    "prompt": "Describe a task…",
+    "start": "Open session",
+    "categories": "Settings categories",
+    "launchError": "Could not start the session. Try again.",
+    "attach": "Add file reference",
+    "label": "Workspace navigation"
+  },
   "conversationWelcome": {
     "title": "Where would you like to start?",
     "hint": "Ask a question, or start with your project files.",

@@ -382,6 +382,7 @@ export function installElectronApiFallback(): void {
     },
     theme: {
       get: () => Promise.resolve(DEFAULT_APP_THEME),
+      setSidebarAppearance: () => {},
       update: (theme) => Promise.resolve(theme),
       onChanged: () => () => {},
     },

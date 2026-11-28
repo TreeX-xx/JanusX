@@ -1,223 +1,187 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { create } from 'zustand'
+import { Select } from '@janusx/ui'
+import { ArrowUp, Folder, LoaderCircle, MessageSquare, Plus, SquareTerminal } from 'lucide-react'
+import type { TerminalPreset } from '@/types'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useShellProfilesStore } from '@/stores/shell-profiles'
-import type { TerminalPreset } from '@/types'
-import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
-import {
-  describeShellEntry,
-  listVisibleCliPresets,
-  listVisibleShellEntries,
-  type ShellProfileEntry,
-} from '../../../shared/shellProfiles'
-import {
-  launchTerminalPreset,
-  warmDefaultShellCache,
-  warmShellProfilesCache,
-  warmTerminalCreatePath,
-} from '@/lib/terminal-launch'
+import { useConversationPreferences } from '@/stores/conversation-preferences'
+import { setConversationReferences, useConversationContext } from '@/stores/conversation-context'
+import { activateWorkspaceScope, chooseAndCreateWorkspace } from '@/features/workspace/actions'
+import { launchTerminalPreset, warmDefaultShellCache, warmShellProfilesCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
+import { executionCapability } from '@/lib/execution-capabilities'
 import { useI18n } from '@/i18n/useI18n'
+import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
+import { listVisibleCliPresets, listVisibleShellEntries } from '../../../shared/shellProfiles'
+import { activeConversationReferences, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
+import type { ConversationDisplayMode } from '../../../shared/conversation-display'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
+import { WorktreeSelect } from './WorktreeSelect'
 import { TerminalInstallBadge } from './ui/TerminalInstallBadge'
+import { ConversationContext } from './ConversationContext'
+import { ConversationInput, type ConversationInputHandle } from './ConversationInput'
+import { LearningButton } from './onboarding/LearningButton'
+import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
+import { openSuperAgent } from '@/lib/superagent-navigation'
+import { JanusIcon } from './ui/JanusIcon'
 import styles from './TerminalSelector.module.css'
-import { SuperAgentLaunch } from './janus/SuperAgentLaunch'
 
-interface TerminalOptionProps {
-  preset: TerminalPreset
-  name: string
-  busy: boolean
-  onClick: () => void
-  onHover?: () => void
-}
-
-function TerminalOption({ preset, name, busy, onClick, onHover }: TerminalOptionProps) {
-  const { t } = useI18n('terminal')
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={busy ? undefined : onClick}
-      onMouseEnter={busy ? undefined : onHover}
-      onFocus={busy ? undefined : onHover}
-      className={`${styles.card}${busy ? ` ${styles.cardBusy}` : ''}`}
-    >
-      <span className={styles.iconWrap}>
-        <TerminalPresetIcon preset={preset} className={styles.icon} />
-      </span>
-      <span className={styles.label}>
-        {busy ? t('terminal:selector.starting') : name}
-      </span>
-      <TerminalInstallBadge preset={preset} />
-    </button>
-  )
-}
-
-/**
- * Shell 卡片：外形与其他 preset 卡片完全一致（同边框、同圆角、同单行标签），
- * 只在右下角多一枚安静的箭头提供本次临时选择；默认 shell 的完整启动行进原生 tooltip。
- */
-function ShellCard({
-  busyKey,
-  onLaunch,
-}: {
-  busyKey: string | null
-  onLaunch: (entry: ShellProfileEntry) => void
-}) {
-  const { t } = useI18n('terminal')
-  const settings = useShellProfilesStore((s) => s.settings)
-  const entries = listVisibleShellEntries(settings)
-  const defaultEntry = settings.entries.find((entry) => entry.isDefault) ?? entries[0]
-  const [menuOpen, setMenuOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false)
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [menuOpen])
-
-  return (
-    <div className={styles.shellCard} ref={rootRef}>
-      <button
-        type="button"
-        data-onboarding="shell"
-        disabled={!defaultEntry || busyKey !== null}
-        onClick={() => defaultEntry && onLaunch(defaultEntry)}
-        onMouseEnter={() => {
-          warmDefaultShellCache()
-          warmShellProfilesCache()
-        }}
-        title={defaultEntry ? describeShellEntry(defaultEntry) : undefined}
-        className={`${styles.card}${busyKey ? ` ${styles.cardBusy}` : ''}`}
-      >
-        <span className={styles.iconWrap}>
-          <TerminalPresetIcon preset="shell" className={styles.icon} />
-        </span>
-        <span className={styles.label}>
-          {busyKey ? t('terminal:selector.starting') : (defaultEntry?.name ?? t('terminal:provider.shell'))}
-        </span>
-      </button>
-      <button
-        type="button"
-        aria-label={t('terminal:shellMenu.pickShell')}
-        aria-expanded={menuOpen}
-        aria-haspopup="menu"
-        disabled={busyKey !== null || entries.length === 0}
-        onClick={() => setMenuOpen((open) => !open)}
-        className={`${styles.shellPick}${menuOpen ? ` ${styles.shellPickOpen}` : ''}`}
-      >
-        <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {menuOpen && (
-        <div className={styles.shellMenu} role="menu">
-          {entries.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="menuitem"
-              className={styles.shellMenuItem}
-              onClick={() => {
-                setMenuOpen(false)
-                onLaunch(entry)
-              }}
-            >
-              <span className={styles.shellMenuItemHead}>
-                <span className={styles.shellMenuItemName}>{entry.name}</span>
-                {entry.isDefault && <span className={styles.shellMenuBadge}>{t('terminal:shellMenu.default')}</span>}
-              </span>
-              <span className={styles.shellMenuItemCommand}>{describeShellEntry(entry)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+const EMPTY_REFS: ConversationReference[] = []
+const useDrafts = create<{ text: Record<string, string> }>(() => ({ text: {} }))
+function setText(key: string, text: string) {
+  useDrafts.setState(state => {
+    const next = { ...state.text }
+    if (text) next[key] = text
+    else delete next[key]
+    return { text: next }
+  })
 }
 
 export function TerminalSelector() {
-  const { t } = useI18n('terminal')
-  const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const settings = useShellProfilesStore((s) => s.settings)
-  const loadProfiles = useShellProfilesStore((s) => s.load)
-  // 启动中的 key：shell 条目用 `shell:<id>`，CLI 预设用 preset 名。
-  const [launchingKey, setLaunchingKey] = useState<string | null>(null)
+  const { t } = useI18n()
+  const headingId = useId()
+  const workspaces = useWorkspaceStore(s => s.workspaces)
+  const activeId = useWorkspaceStore(s => s.activeWorkspaceId)
+  const workspace = workspaces.find(ws => ws.id === activeId)
+  const cwd = useWorktreeStore(s => activeId ? s.activePaths[activeId] : undefined) ?? workspace?.path ?? ''
+  const settings = useShellProfilesStore(s => s.settings)
+  const initialView = useConversationPreferences(s => s.initialView)
+  const superAgent = useSuperAgentEnabled()
+  const [choice, setChoice] = useState('codex')
+  const [modeChoice, setMode] = useState<ConversationDisplayMode>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(false)
+  const locked = useRef(false)
+  const inputRef = useRef<ConversationInputHandle>(null)
+  const draftKey = 'launch:' + JSON.stringify([activeId, cwd])
+  const draft = useDrafts(s => s.text[draftKey] ?? '')
+  const references = useConversationContext(s => s.entries[draftKey] ?? EMPTY_REFS)
+  const setDraft = (value: string) => setText(draftKey, value)
+  const cli = listVisibleCliPresets(settings)
+  const shells = listVisibleShellEntries(settings)
+  const engineOptions = [
+    ...cli.map(preset => ({ value: preset as string, label: getTerminalPresetMeta(preset).label, icon: <span className={styles.optionIcon}><TerminalPresetIcon preset={preset} /><TerminalInstallBadge preset={preset} compact inOption /></span> })),
+    ...shells.map(entry => ({ value: 'shell:' + entry.id, label: entry.name, icon: <TerminalPresetIcon preset="shell" /> })),
+    ...(superAgent ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
+  ]
+  const engine = engineOptions.find(option => option.value === choice) ?? engineOptions[0]
+  const preset: TerminalPreset = engine && cli.some(item => item === engine.value) ? engine.value as TerminalPreset : 'shell'
+  const supportsChat = executionCapability('conversation', preset, cwd).status === 'available'
+  const mode = supportsChat ? modeChoice ?? initialView : 'terminal'
 
   useEffect(() => {
     warmDefaultShellCache()
     warmShellProfilesCache()
-    void loadProfiles()
+    void useShellProfilesStore.getState().load()
     warmTerminalCreatePath()
-  }, [loadProfiles])
+  }, [])
+  useEffect(() => {
+    if (workspace && !useWorktreeStore.getState().worktreesByWorkspace[workspace.id]) {
+      void useWorktreeStore.getState().fetchWorktrees(workspace.id, workspace.path)
+    }
+  }, [workspace])
+  useEffect(() => { setFilesOpen(false); setError('') }, [draftKey])
 
-  const launch = useCallback(
-    async (preset: TerminalPreset, shellProfileId?: string) => {
-      if (!activeWorkspaceId || launchingKey) return
-
-      const workspace = useWorkspaceStore.getState().workspaces.find((w) => w.id === activeWorkspaceId)
-      if (!workspace) return
-
-      const key = shellProfileId ? `shell:${shellProfileId}` : preset
-      setLaunchingKey(key)
-      try {
-        await launchTerminalPreset({
-          preset,
-          workspaceId: activeWorkspaceId,
-          workspacePath: workspace.path,
-          cwd: useWorktreeStore.getState().activePaths[activeWorkspaceId] ?? workspace.path,
-          ...(shellProfileId ? { shellProfileId } : {}),
-        })
-      } finally {
-        setLaunchingKey(null)
+  async function selectProject(id: string) {
+    try {
+      if (id === 'add') {
+        const added = await chooseAndCreateWorkspace()
+        if (!added) return
+        useWorkspaceStore.getState().addWorkspace(added)
+        id = added.id
       }
-    },
-    [activeWorkspaceId, launchingKey]
-  )
+      useWorkbenchNavigation.getState().navigate('compose')
+      await activateWorkspaceScope(id)
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+  }
 
-  const launchShellEntry = useCallback(
-    (entry: ShellProfileEntry) => launch('shell', entry.id),
-    [launch]
-  )
+  async function launch() {
+    if (!workspace || !engine || locked.current || importing) return
+    if (engine.value === 'superagent') {
+      useWorkbenchNavigation.getState().navigate('workspace')
+      openSuperAgent()
+      return
+    }
+    locked.current = true
+    setBusy(true)
+    setError('')
+    const navigation = useWorkbenchNavigation.getState()
+    const terminalId = crypto.randomUUID()
+    const attached = activeConversationReferences(draft, references)
+    try {
+      // A native launch pastes a draft. Enter in the new terminal remains the execution boundary.
+      const plain = conversationPrompt(draft, attached).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+      const initialInput = mode === 'conversation' ? draft : plain ? '\x1b[200~' + plain + '\x1b[201~' : undefined
+      if (mode === 'conversation' && attached.length) setConversationReferences(terminalId, () => attached)
+      const result = await launchTerminalPreset({ terminalId, preset, workspaceId: workspace.id, workspacePath: workspace.path,
+        cwd, initialView: mode, initialInput, shellProfileId: engine.value.startsWith('shell:') ? engine.value.slice(6) : undefined })
+      if (!result?.ok) {
+        if (result) setError(result.error)
+        else if (attached.length) setConversationReferences(terminalId, () => [])
+        return
+      }
+      if (!draft || result.prefilled) {
+        if ((useDrafts.getState().text[draftKey] ?? '') === draft) {
+          setText(draftKey, '')
+          if (references.length) setConversationReferences(draftKey, () => [])
+        }
+      }
+      const current = useWorkbenchNavigation.getState()
+      if (!current.settings && current.page === navigation.page && useWorkspaceStore.getState().activeWorkspaceId === workspace.id) current.navigate('workspace')
+    } catch (err) { setError(err instanceof Error ? err.message : t('common:navigation.launchError')) }
+    finally { locked.current = false; setBusy(false) }
+  }
 
-  const cliPresets = listVisibleCliPresets(settings, ['claude', 'codex', 'opencode', 'pi', 'dsh', 'agy'])
-
-  return (
-    <div
-      className={`${styles.root} flex flex-col items-center justify-center h-full gap-6 px-4 py-8 sm:px-6 md:px-10`}
-      style={{
-        background: 'var(--bg-deep)',
-      }}
-    >
-      <div className="flex flex-col items-center gap-2 text-center">
-        <div className="text-sm font-medium" style={{ color: 'var(--shell-muted)' }}>{t('terminal:selector.title')}</div>
-        <div className="text-[11px] max-w-[520px] leading-relaxed" style={{ color: 'var(--shell-dim)' }}>
-          {t('terminal:selector.hint')}
+  return <section className={styles.root} data-session-launcher aria-labelledby={headingId}>
+    <div className={styles.inner}>
+      <h1 id={headingId}>{t('common:conversationWelcome.title')}</h1>
+      <p>{t(workspace ? 'common:conversationWelcome.hint' : 'common:emptyWorkspace.hint')}</p>
+      {workspace ? <>
+        <div className={styles.options}>
+          <Select appearance="chip" className={styles.chip} dropdownClassName="workbench-option-list" role="combobox" ariaLabel={t('common:navigation.mode')} disabled={busy || !supportsChat}
+            prefix={mode === 'terminal' ? <SquareTerminal /> : <MessageSquare />} value={mode}
+            options={[{ value: 'terminal', label: t('terminal:conversation.terminal') }, { value: 'conversation', label: t('terminal:conversation.dialog') }]}
+            onChange={value => setMode(value as ConversationDisplayMode)} />
+          <Select appearance="chip" className={styles.chip} dropdownClassName="workbench-option-list" role="combobox" ariaLabel={t('common:navigation.project')} prefix={<Folder />}
+            value={workspace.id} disabled={busy || importing} options={[...workspaces.map(ws => ({ value: ws.id, label: ws.name, icon: <Folder /> })), { value: 'add', label: t('common:workspace.add'), icon: <Plus /> }]} onChange={id => void selectProject(id)} />
+          <Select appearance="chip" className={styles.chip} dropdownClassName="workbench-option-list" role="combobox" ariaLabel={t('common:navigation.engine')}
+            value={engine?.value ?? ''} prefix={engine?.value === 'superagent' ? <JanusIcon /> : engine ? <TerminalPresetIcon preset={preset} /> : undefined} disabled={!engine || busy} options={engineOptions}
+            onChange={value => { if (value === 'superagent') { useWorkbenchNavigation.getState().navigate('workspace'); void openSuperAgent() } else setChoice(value) }} />
         </div>
-      </div>
-      <SuperAgentLaunch />
-      <div className={styles.grid}>
-        <ShellCard busyKey={launchingKey} onLaunch={launchShellEntry} />
-        {cliPresets.map((preset) => (
-          <TerminalOption
-            key={preset}
-            preset={preset}
-            name={getTerminalPresetMeta(preset).label}
-            busy={launchingKey === preset}
-            onClick={() => void launch(preset)}
-            onHover={() => warmTerminalCreatePath([preset])}
-          />
-        ))}
-      </div>
+        {engine?.value === 'superagent' ? <button type="button" className={styles.addWorkspace} onClick={() => void launch()}>
+          <JanusIcon size={14} />{t('common:navigation.start')}
+        </button> : <form className={styles.composer} onSubmit={event => { event.preventDefault(); void launch() }}>
+          <ConversationContext key={draftKey} inputRef={inputRef} terminalId={draftKey} workspacePath={cwd} references={references} draft={draft}
+            setDraft={setDraft} disabled={busy} onImporting={setImporting} open={filesOpen} onOpenChange={setFilesOpen} pickerActive={false}>
+            {addControl => <>
+              <ConversationInput ref={inputRef} value={draft} references={references} workspacePath={cwd} onChange={setDraft} disabled={busy}
+                className={styles.input} placeholder={t('common:navigation.prompt')} label={t('common:navigation.prompt')} title={t('common:navigation.start')}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !event.defaultPrevented && !filesOpen) {
+                    event.preventDefault(); void launch()
+                  }
+                }} />
+              <div className={styles.controls}>
+                {addControl}
+                <div className={styles.trailing}>
+                  <WorktreeSelect workspaceId={workspace.id} cwd={cwd} disabled={busy || importing} />
+                  <button className={styles.start} data-has-draft={Boolean(draft.trim())} data-onboarding="new-terminal" type="submit" disabled={busy || importing || !engine} title={t('common:navigation.start')} aria-label={t('common:navigation.start')}>
+                    {busy ? <LoaderCircle size={15} /> : <ArrowUp size={16} />}
+                  </button>
+                </div>
+              </div>
+            </>}
+          </ConversationContext>
+        </form>}
+      </> : <div className={styles.emptyActions}>
+        <button type="button" data-onboarding="add-workspace" className={styles.addWorkspace} onClick={() => void selectProject('add')}><Folder size={14} />{t('common:emptyWorkspace.chooseFolder')}</button>
+        <LearningButton />
+      </div>}
+      {error && <p role="alert">{error}</p>}
     </div>
-  )
+  </section>
 }

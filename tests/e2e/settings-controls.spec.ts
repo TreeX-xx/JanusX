@@ -14,7 +14,7 @@ test('settings select supports keyboard selection and Escape without closing set
   await mode.press('Escape')
   await expect(page.getByRole('listbox')).toHaveCount(0)
   await expect(mode).toBeFocused()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.locator('[data-workbench-settings]')).toBeVisible()
 })
 
 for (const theme of ['dark', 'planche', 'white']) {

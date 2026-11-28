@@ -193,3 +193,15 @@ export async function switchActiveWorktree(workspaceId: string, nextPath: string
   await refreshScopeFileTree(nextPath, true).catch(() => {})
   return true
 }
+
+/** Select the project and its checkout together before reading the scoped file tree. */
+export async function activateWorkspaceScope(workspaceId: string, path?: string): Promise<void> {
+  const store = useWorkspaceStore.getState()
+  const ws = store.workspaces.find(item => item.id === workspaceId)
+  if (!ws) return
+  const previousId = store.activeWorkspaceId
+  const scope = path ?? getScopePathForWorkspace(ws.id, ws.path)
+  if (previousId !== ws.id) store.setActiveWorkspace(ws.id)
+  const switched = await switchActiveWorktree(ws.id, scope)
+  if (!switched && previousId !== ws.id) await refreshScopeFileTree(scope)
+}

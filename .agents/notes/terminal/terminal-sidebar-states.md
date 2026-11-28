@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-26T06:46:25Z",
+  "updated": "2026-11-27T17:45:17Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -63,11 +63,13 @@ Terminal rows are draggable keyboard-accessible navigation targets. Click, Enter
 
 ### Compact workspace navigation
 
-The collapsed sidebar remains 52px wide. Its expand button and bottom terminal, add-workspace and optional team controls stay fixed, while project entries scroll independently with 36px targets that cannot shrink. The active project is brought into view when switching or collapsing. Project entries consistently use two text initials derived from words or camel case; repository avatar images are omitted by user preference. Full names and paths remain in accessible labels. Hover or keyboard focus shows the project group, path, terminal activity counts and the ArrowRight shortcut. Duplicate names or initials still require path context to distinguish them.
+The titlebar and sidebar share one surface. Expanded width follows the window from 198 to 244px. The collapsed rail is 52px wide. The titlebar holds search and the sidebar toggle. New session, history and the toolbox sit above the project tree. The settings button stays at the bottom of both presentations. Project entries scroll independently of these controls. The active project is brought into view when switching or collapsing. Project entries consistently use two text initials derived from words or camel case; repository avatar images are omitted by user preference. Full names and paths remain in accessible labels. Hover or keyboard focus shows the project group, path, terminal activity counts and the ArrowRight shortcut. Duplicate names or initials still require path context to distinguish them.
 
 Click, Enter and Space retain workspace switching. The bottom terminal button opens the active project's quick list; ArrowRight on a project opens that project's list without first switching workspaces. The non-modal popover uses existing terminal snapshots, sorts by attention and selects existing pane tabs through the same navigation handler as the expanded tree. It never starts a terminal or changes the main grid width. The list shows terminal names, paths and textual statuses, remains inside the viewport, and scrolls independently. Escape, ArrowLeft and the close button return focus to the opener; Tab at either end also closes and returns focus. Outside interaction dismisses without stealing focus. Workspace changes, rail expansion and project removal dismiss the list.
 
-Both sidebar presentations stay mounted for width transitions. Hidden presentations and collapsed project children are inert, and the overall toggle hands focus to its visible counterpart. Group and project toggles expose their expanded state. The app store persists only sidebar collapse, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
+Clicking a branch row selects its worktree. The adjacent disclosure previews that branch’s terminal list independently, including as a target for dragging. The selected workspace and branch remain visible while composing. Only a visible session gets the active terminal highlight. Recent entries come from actual workspace terminals.
+
+Both sidebar presentations stay mounted for width transitions. Hidden presentations and collapsed project children are inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, macOS sidebar transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
 
 
 

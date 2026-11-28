@@ -15,6 +15,6 @@ export function RightDockLayoutProvider({
   return <RightDockLayoutContext.Provider value={layout}>{children}</RightDockLayoutContext.Provider>
 }
 
-export function Panel() {
-  return <RightDock {...useContext(RightDockLayoutContext)} />
+export function Panel({ visible = true }: { visible?: boolean }) {
+  return <RightDock {...useContext(RightDockLayoutContext)} visible={visible} />
 }

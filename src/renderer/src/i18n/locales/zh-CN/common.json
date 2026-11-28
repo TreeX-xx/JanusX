@@ -1,4 +1,26 @@
 {
+  "navigation": {
+    "recent": "最近会话",
+    "sessionCount": "会话数",
+    "newSession": "新建会话",
+    "history": "会话历史",
+    "toolbox": "工具箱",
+    "search": "搜索会话",
+    "back": "返回工作区",
+    "dock": "右侧工具面板",
+    "mode": "启动视图",
+    "project": "选择工作区",
+    "engine": "选择终端",
+    "branchTerminals": "{{name}} 的会话",
+    "branchSession": "在其他分支新建会话",
+    "branch": "切换分支",
+    "prompt": "描述任务…",
+    "start": "打开会话",
+    "categories": "设置分类",
+    "launchError": "启动失败，请重试",
+    "attach": "添加文件引用",
+    "label": "工作区导航"
+  },
   "conversationWelcome": {
     "title": "想从哪里开始？",
     "hint": "聊一个问题，或从项目文件开始。",

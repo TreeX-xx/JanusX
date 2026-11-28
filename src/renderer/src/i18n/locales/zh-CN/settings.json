@@ -161,6 +161,11 @@
       "help": "切换后立即生效，重启后保持上次选择",
       "followSystem": "跟随系统"
     },
+    "sidebarTransparency": {
+      "label": "侧栏透明度",
+      "help": "0% 显示纯色背景，100% 显示原生毛玻璃。",
+      "systemOverride": "当前 macOS 辅助功能设置使侧栏保持纯色。"
+    },
     "theme": {
       "label": "外观主题",
       "help": "选择界面外观。已运行的终端应用可能需要重绘或重启后生效。",

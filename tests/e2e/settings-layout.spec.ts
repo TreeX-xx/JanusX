@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('settings pages show only their title in the header', async ({ page }) => {
   await page.goto('/settings.html')
-  const dialog = page.getByRole('dialog')
+  const dialog = page.locator('[data-workbench-settings]')
   const header = dialog.locator(':scope > section > header')
   const tabs = dialog.locator('nav [data-tab]')
   await expect(header.getByRole('heading', { name: '通用', exact: true })).toBeVisible()
@@ -97,7 +97,7 @@ for (const theme of ['planche', 'dark', 'white']) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/settings.html?theme=${theme}`)
       await expect(page.getByRole('heading', { name: '语言偏好', exact: true })).toBeVisible()
-      const dialog = page.getByRole('dialog')
+      const dialog = page.locator('[data-workbench-settings]')
       const sidebar = dialog.locator('aside')
       const learning = sidebar.getByRole('button', { name: '帮助与学习', exact: true })
       await expect(learning).toBeInViewport()
@@ -106,7 +106,11 @@ for (const theme of ['planche', 'dark', 'white']) {
       })
       expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       await page.screenshot({ path: test.info().outputPath(`general-${theme}-${width}.png`) })
-      await page.locator('[data-tab="notifications"]').click()
+      if (width > 1050) await page.locator('[data-tab="notifications"]').click()
+      else {
+        await page.getByRole('combobox', { name: '设置分类' }).click()
+        await page.getByRole('option', { name: '通知提醒' }).click()
+      }
       const save = page.getByRole('button', { name: '保存', exact: true })
       await expect(save).toBeInViewport()
       await expect(learning).toBeInViewport()
@@ -116,7 +120,7 @@ for (const theme of ['planche', 'dark', 'white']) {
       await page.setViewportSize({ width, height: 480 })
       await expect(learning).toBeInViewport()
       const before = (await learning.boundingBox())!
-      if (width > 760) {
+      if (width > 1050) {
         const bounds = (await sidebar.boundingBox())!
         expect(bounds.y + bounds.height - before.y - before.height).toBeLessThanOrEqual(20)
       }
@@ -125,7 +129,7 @@ for (const theme of ['planche', 'dark', 'white']) {
       expect(after.y).toBeCloseTo(before.y, 0)
       await expect(learning).toBeInViewport()
       await page.screenshot({ path: test.info().outputPath(`learning-footer-${theme}-${width}-480.png`) })
-      await page.getByRole('button', { name: '关闭', exact: true }).click()
+      await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
     })
   }

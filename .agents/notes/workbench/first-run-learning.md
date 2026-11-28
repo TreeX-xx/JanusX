@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-18",
-  "updated": "2026-11-02T16:54:32.495Z",
+  "updated": "2026-11-28T01:43:43Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "codeRefs": [
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/onboarding/OnboardingHost.tsx","symbol":"OnboardingHost","role":"entry"},
@@ -21,7 +21,7 @@
 
 首次入门包含选择项目、启动终端、拖拽分屏和查看文件四步。它只使用本地工作区与 Shell，不要求配置模型、安装外部 AI CLI 或开启蓝图。特色功能的独立课程是后续方向，本次没有实现 Island、蓝图或运行配置课程，也不显示尚不可用的课程按钮。
 
-App 等待工作区初始化成功与创新功能开关加载，再决定首次介绍。无项目且没有学习记录时显示可关闭的欢迎页；已有项目的用户不自动弹窗。团队登录或组织挡板出现时让出界面，关闭后再介绍。空工作区页和设置侧栏的“帮助与学习”共用同一学习中心，可开始、继续和从头重学。右上角不常驻学习入口，避免低频辅助功能挤占工作台工具空间；退出引导后不额外增加常驻提醒，续学提示指向设置入口。
+App 等待工作区初始化成功与创新功能开关加载，再决定首次介绍。新窗口直接进入工作台，项目树、历史和设置可立即点击。无项目且没有学习记录时，首次点击“帮助与学习”打开欢迎课程。已有项目或学习记录时，入口打开学习中心。团队登录或组织挡板关闭后，用户继续从工作台选择是否学习。空工作区页和设置侧栏的“帮助与学习”共用同一学习中心，可开始、继续和从头重学。右上角不常驻学习入口，避免低频辅助功能挤占工作台工具空间；退出引导后不额外增加常驻提醒，续学提示指向设置入口。
 
 设置中的学习入口独立放在左侧底部，导航菜单占满其余高度并单独滚动，品牌与底部入口不参与收缩。底部通过细分隔线与菜单区分，入口采用与导航一致的 36px 行高、16px 书本图标、13px 文字及右侧进入箭头；紧凑入口样式继续用于空工作区。720px 及以下设置改用横向导航时，学习入口固定于导航右端，菜单可横向滚动，入口保持可见。点击入口关闭设置并打开原学习中心，课程和进度逻辑不变。
 
@@ -61,8 +61,8 @@ App 等待工作区初始化成功与创新功能开关加载，再决定首次�
 
 `npm run typecheck`、`npm run typecheck:strict-unused`、`npm run build:check`、`npm run i18n:check` 与 `npm run check:notes` 通过。Note 校验为 0 错误，另保留 17 项既有外部链接诊断。新增导引代码 ESLint 为 0 错误、0 警告；所涉独立编辑器有 2 条既有依赖警告。`npm run theme:check` 的 CSS 生成比对通过，审计仍报告 21 项既有问题，涉及关于页、蓝图、CPA、Island 和用量统计，未修改这些无关样式。未运行安装包实机或真实 PTY 的端到端验收。
 
-桌面 shell 面的 e2e（CPA 设置、Browser 入口、memo 布局等）若在 OnboardingHost 初始化之前 reload，首次欢迎会在 reload 后的新页面上出现，modal 背板拦住标题栏与 island 点击，表现为 30 秒点击超时；09-19 远端 verify 的 13 个红灯中 8 个属此因。非导引用例统一在 reload 前调用 `tests/e2e/desktop-test-env.ts` 的 `seedIntroducedLearning` 预写 `janusx:learning:v1` 的 introduced 标记：先初始化则标记已落盘，后初始化则早退，两条时序下欢迎弹窗都不再干扰 shell 操作。欢迎弹窗本身的行为不变；覆盖面仍由 `tests/e2e/onboarding.spec.ts` 与单测负责，桌面套件只种状态不点导引 UI。同批修复顺带把 CPA 窄窗断言放宽到 ±1 CSS 像素（Windows 会把 `setSize` 的原生边界取整 1 像素），与 memo-layout 既有容差口径一致。
+桌面首次启动回归使用空配置，直接点击左下角设置并返回。帮助入口、课程焦点、退出与恢复由 `tests/e2e/onboarding.spec.ts` 和学习状态单测覆盖。
 
 ## Settings discoverability
 
-The titlebar brand button keeps a localized Settings label visible in the secondary text color. Hover and keyboard focus retain the X-to-lines animation and strengthen feedback. A native button supports Tab, Enter and Space; the updater badge remains a separate adjacent button. This trades a little titlebar space for discovery without onboarding or hover. Consider a separate gear entry if first-time users still cannot find settings.
+The bottom-left sidebar button shows a small X and a localized Settings label. Hover, keyboard focus and the open state turn the X into two horizontal strokes. Collapsing the sidebar keeps the same button and accessible name. Cmd/Ctrl+, also opens embedded settings. Help & learning remains at the bottom of the settings navigation. Update actions are available in the titlebar.

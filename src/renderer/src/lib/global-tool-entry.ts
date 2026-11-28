@@ -1,3 +1,4 @@
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useAppStore } from '@/stores/app'
 import {
   findFirstBrowserPaneContent,
@@ -13,6 +14,7 @@ import {
  * 顺序固定为先收起工作台再打开目标 pane，避免在遮盖面上创建内容。
  */
 export function focusWorkspaceFront(): void {
+  useWorkbenchNavigation.getState().navigate('workspace')
   const app = useAppStore.getState()
   if (app.activeWorkbench !== null) app.setActiveWorkbench(null)
 }

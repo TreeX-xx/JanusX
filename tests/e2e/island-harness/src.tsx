@@ -413,7 +413,9 @@ function Harness() {
       <button data-testid="reopen-island" onClick={() => dispatch({ type: 'double-activate' })}>Reopen Island</button>
       <button data-testid="open-peek" onClick={() => dispatch({ type: 'plugin-peek' })}>Open peek</button>
       <button data-testid="open-general-settings" onClick={() => setSettingsOpen(true)}>Open general settings</button>
-      {settingsOpen && <React.Suspense fallback={null}><SettingsModal isOpen onClose={() => setSettingsOpen(false)} /></React.Suspense>}
+      {settingsOpen && <div style={{ position: 'fixed', inset: '40px 0 0', zIndex: 9999 }}>
+        <React.Suspense fallback={null}><SettingsModal isOpen onClose={() => setSettingsOpen(false)} /></React.Suspense>
+      </div>}
       <button data-testid="toggle-streaming" onClick={() => setIsStreaming((value) => !value)}>Toggle streaming</button>
       <button data-testid="start-provider-stream" onClick={() => streamingConversation.send('Keep provider stream pending')}>Start provider stream</button>
       <button data-testid="fail-provider-thread" onClick={() => errorConversation.send('Create error status')}>Fail provider thread</button>

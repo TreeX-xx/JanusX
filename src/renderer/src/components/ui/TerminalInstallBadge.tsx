@@ -7,7 +7,7 @@ import { probeCli, useCliReadiness } from '@/stores/cli-readiness'
 import type { TerminalPreset } from '@/types'
 
 /** Only new-terminal entry points show installation status; running tabs do not. */
-export function TerminalInstallBadge({ preset, compact = false }: { preset: TerminalPreset; compact?: boolean }) {
+export function TerminalInstallBadge({ preset, compact = false, inOption = false }: { preset: TerminalPreset; compact?: boolean; inOption?: boolean }) {
   const { i18n } = useTranslation()
   const remoteId = useWorkspaceStore(s => {
     const workspace = s.workspaces.find(w => w.id === s.activeWorkspaceId)
@@ -27,7 +27,7 @@ export function TerminalInstallBadge({ preset, compact = false }: { preset: Term
     ? probe?.installed ? '需要修复，点击准备' : '未安装，点击安装'
     : probe?.installed ? 'Needs repair. Click to set up' : 'Not installed. Click to install'
   if (!needsSetup) return null
-  return <span role="img" aria-label={label} title={label} style={{ position: 'absolute', right: compact ? 4 : 8, bottom: compact ? 4 : 8, display: 'grid', placeItems: 'center', width: compact ? 12 : 14, height: compact ? 12 : 14, color: 'var(--shell-muted)' }}>
+  return <span role="img" aria-label={label} title={label} style={{ position: 'absolute', insetInlineEnd: inOption ? 24 : compact ? 4 : 8, ...(inOption ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: compact ? 4 : 8 }), display: 'grid', placeItems: 'center', width: compact ? 12 : 14, height: compact ? 12 : 14, color: 'var(--shell-muted)' }}>
     {probe.installed ? <Wrench size={compact ? 10 : 12} strokeWidth={1.5} aria-hidden /> : <Download size={compact ? 10 : 12} strokeWidth={1.5} aria-hidden />}
   </span>
 }

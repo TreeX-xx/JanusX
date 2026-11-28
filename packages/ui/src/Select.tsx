@@ -15,6 +15,8 @@ export interface SelectOption {
 }
 
 export interface SelectProps {
+  /** Compact choices share the keyboard behavior of a settings field. */
+  appearance?: 'chip' | 'inline'
   id?: string
   emptyLabel?: string
   ariaDescribedBy?: string
@@ -46,6 +48,7 @@ interface DropdownPos {
 }
 
 export function Select({
+  appearance,
   id,
   emptyLabel = '',
   ariaDescribedBy,
@@ -163,6 +166,7 @@ export function Select({
         ref={triggerRef}
         id={id}
         data-jx-control="select"
+        data-jx-appearance={appearance}
         aria-describedby={ariaDescribedBy}
         type="button"
         className={className}

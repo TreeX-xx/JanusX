@@ -51,9 +51,9 @@
 
 /* Same welcome width and inset as native conversation; history and composer retain their instances. */
 .welcome { flex: none; width: calc(100% - 48px); max-width: 744px; margin: 0 auto; }
-.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
+.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { background: url('../../assets/workbench-glyphs.svg') center / min(112%, 1200px) auto no-repeat; justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome]) > .janus-chat-transcript-viewport) { display: none; }
-.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome]) .janus-chat-input-wrapper) { max-width: 744px; margin-block: 0; border-radius: 16px; }
+.workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome]) .janus-chat-input-wrapper) { max-width: 744px; margin-block: 0; border-radius: 13px; background: var(--workbench-composer, var(--shell-card)); }
 @container (max-width: 760px) { .workspace .body .chat[data-superagent-design] :global(.janus-chat-main:has([data-conversation-welcome])) { padding-block: 28px 40px; } }
 @container (max-width: 540px) {
   .welcome { width: calc(100% - 24px); }

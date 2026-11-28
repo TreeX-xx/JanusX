@@ -161,6 +161,11 @@
       "help": "Takes effect immediately, persists across restarts",
       "followSystem": "Follow system"
     },
+    "sidebarTransparency": {
+      "label": "Sidebar transparency",
+      "help": "At 0% the sidebar is solid. At 100% it shows the native frosted glass.",
+      "systemOverride": "Your macOS accessibility settings currently keep the sidebar solid."
+    },
     "theme": {
       "label": "Appearance theme",
       "help": "Choose the interface appearance. Running terminal apps may need a redraw or restart.",

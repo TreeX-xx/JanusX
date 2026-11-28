@@ -43,6 +43,9 @@ export function applyThemeToDocument(theme: AppTheme): void {
   if (!protectedSurface || !resolved.pluginBase) for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--${key}`, value); ownedTokens.add(key)
   }
+  if (root.dataset.sidebarMaterial === 'native' && root.style.colorScheme !== resolved.base) {
+    window.electron.theme.setSidebarAppearance(resolved.base)
+  }
   root.style.colorScheme = resolved.base
   applyConversationEmphasis()
 }

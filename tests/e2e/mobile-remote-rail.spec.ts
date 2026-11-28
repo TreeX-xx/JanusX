@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function settings(page: Page) {
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '通用', exact: true })
+  const dialog = page.locator('[data-workbench-settings]')
+  if (await dialog.locator('[data-tab=general]').isVisible()) await dialog.locator('[data-tab=general]').click()
+  else { await dialog.getByRole('combobox', { name: '设置分类' }).click(); await page.getByRole('option', { name: '通用', exact: true }).click() }
   await expect(dialog).toBeVisible()
   return dialog
 }
@@ -12,7 +14,7 @@ for (const theme of ['dark', 'planche', 'white']) test(`mobile remote is enabled
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(`/onboarding.html?existing&remote&theme=${theme}`)
-  await expect(page.locator('[data-onboarding="shell"]')).toBeVisible()
+  await expect(page.locator('[data-session-launcher]')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   const main = page.locator('[class*="workbenchGrid"] > main')
   const trigger = page.locator('[data-mobile-remote]')
@@ -31,7 +33,7 @@ for (const theme of ['dark', 'planche', 'white']) test(`mobile remote is enabled
   await toggle.click()
   await expect(toggle).toBeChecked()
   await page.screenshot({ path: test.info().outputPath(`settings-${theme}.png`) })
-  await modal.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
   await expect(trigger).toBeVisible()
   expect((await main.boundingBox())!.height).toBe(original.height)
@@ -78,14 +80,14 @@ for (const theme of ['dark', 'planche', 'white']) test(`mobile remote is enabled
   await finalToggle.click()
   await expect(finalSettings.getByRole('alert').filter({ hasText: '手机远程' })).toContainText('保存失败')
   await expect(finalToggle).toBeChecked()
-  await expect(trigger).toBeVisible()
+  await expect(trigger).toBeHidden()
   await page.evaluate(() => { (window as any).remoteFixture.failSave = false })
   await finalToggle.click()
   await expect(finalToggle).not.toBeChecked()
   await expect(trigger).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).remoteFixture.disables)).toBe(1)
   await page.reload()
-  await expect(page.locator('[data-onboarding="shell"]')).toBeVisible()
+  await expect(page.locator('[data-session-launcher]')).toBeVisible()
   await expect(trigger).toHaveCount(0)
   expect((await main.boundingBox())!.y + (await main.boundingBox())!.height).toBe(650)
   expect(errors).toEqual([])

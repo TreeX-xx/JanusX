@@ -4,7 +4,7 @@
 
 /* ── 主题令牌已迁移：唯一事实源 src/shared/theme/definition.ts，
       由 npm run theme:css 生成 themes.generated.css（main.tsx 中在本文件之后引入）。
-   Surface ramp 设计意图（void #101012 / canvas #151517 / pane #191919 /
+   Surface ramp 设计意图（void #101012 / canvas #0f0f0f / pane #191919 /
    chrome #1e1e20 / drawer #0c0c0e）：canvas 低于 chrome 约 9pt，pane 呈嵌入感
    而非打孔感；纯黑只留给阴影与 scrim。详见 definition.ts 注释。 */
 
@@ -29,10 +29,6 @@ body {
     --window-canvas: transparent;
   }
   html[data-sidebar-material='native'] .workspace-sidebar {
-    --workspace-sidebar-fill: light-dark(
-      color-mix(in srgb, var(--shell-chrome) 42%, transparent),
-      color-mix(in srgb, var(--shell-chrome) 64%, transparent)
-    );
     --shell-hover: color-mix(in srgb, var(--shell-text) 9%, transparent);
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
   }
@@ -750,43 +746,6 @@ textarea::placeholder {
 .modal-close-light::after,
 .modal-close-light:hover::after { content: '\2715'; font-size: 16px; line-height: 1; color: currentColor; }
 
-/* ================= LLM 配置触发器神性动画 ================= */
-/* 参考 JanusX 原型设计的渐进式交互 */
-/* 核心：X 形图标悬浮时变成两个横杠 */
-
-/* LLM 触发器悬浮效果：两条线旋转成平行横杠 */
-.titlebar-settings-trigger:is(:hover, :focus-visible) .llm-trigger-line-1 {
-  background: var(--shell-text) !important;
-  transform: translate(-50%, -4px) rotate(0deg) !important;
-}
-
-.titlebar-settings-trigger:is(:hover, :focus-visible) .llm-trigger-line-2 {
-  background: var(--shell-accent) !important;
-  transform: translate(-50%, 3px) rotate(0deg) !important;
-}
-
-.titlebar-settings-trigger {
-  min-height: 28px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--shell-muted);
-  transition: background 160ms ease, color 160ms ease;
-}
-.titlebar-settings-trigger:is(:hover, :focus-visible) {
-  background: var(--shell-border);
-  color: var(--shell-text);
-}
-.titlebar-settings-trigger:focus-visible {
-  outline: 2px solid var(--shell-accent);
-  outline-offset: 1px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .titlebar-settings-trigger,
-  .titlebar-settings-trigger * { transition: none !important; }
-}
-
 .agent-notification-stack {
   position: fixed;
   top: 42px;
@@ -993,7 +952,7 @@ textarea::placeholder {
 }
 
 .workspace-sidebar__expanded {
-  width: clamp(252px, 15vw, 288px);
+  width: var(--workbench-expanded-width, clamp(198px, 15.7vw, 244px));
   opacity: 1;
   transform: translateX(0);
 }
@@ -1039,3 +998,81 @@ textarea::placeholder {
 @media (prefers-reduced-motion: reduce) {
   .product-spinner { animation-duration: 1.6s; }
 }
+
+/* Window chrome and workspace share a single continuous sidebar material. */
+.workbench-shell {
+  --workbench-expanded-width: clamp(198px, 15.7vw, 244px);
+  --workbench-page: var(--shell-canvas);
+  --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
+  --interaction-accent: var(--workbench-neutral);
+  isolation: isolate;
+  position: relative;
+}
+.workbench-shell::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1;
+  width: var(--workbench-sidebar-width); background: var(--workbench-material);
+  pointer-events: none;
+  border-inline-end: 1px solid var(--shell-border); transition: width 240ms cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  html[data-sidebar-material='native'] .workbench-shell::before {
+    background:
+      radial-gradient(ellipse 150% 77% at 12% -2%, color-mix(in srgb, var(--workbench-glass-crown, var(--shell-chrome)) var(--sidebar-transparency), transparent), transparent 84%),
+      radial-gradient(ellipse 120% 58% at -8% 104%, color-mix(in srgb, var(--workbench-glass-foot, var(--shell-chrome)) var(--sidebar-transparency), transparent), transparent 86%),
+      var(--workbench-material);
+    opacity: calc(100% - var(--sidebar-transparency));
+  }
+}
+.workbench-shell .workspace-sidebar {
+  --workspace-sidebar-fill: transparent;
+  -webkit-app-region: no-drag;
+  grid-column: 1;
+  grid-row: 1;
+  z-index: 1;
+}
+.workbench-titlebar {
+  display: flex; position: relative; z-index: 9999; align-items: center; flex: none; gap: 0;
+  height: 48px; padding: 0 12px; background: linear-gradient(to right, transparent var(--workbench-sidebar-width), var(--workbench-page) var(--workbench-sidebar-width));
+}
+.workbench-titlebar-side {
+  position: absolute; top: 0; bottom: 0; left: 0; width: var(--workbench-sidebar-width);
+  padding: 0 10px; display: flex; align-items: center; justify-content: flex-end; gap: 2px; pointer-events: none;
+}
+.workbench-titlebar-side button { pointer-events: auto; }
+.workbench-title-action {
+  -webkit-app-region: no-drag; display: inline-grid; place-items: center;
+  width: 27px; height: 27px; border-radius: 6px; color: var(--shell-muted); cursor: pointer;
+}
+.workbench-title-action:hover { color: var(--shell-text); background: var(--shell-hover); }
+.workbench-title-action:focus-visible { outline: 1px solid currentColor; }
+.workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
+.workbench-location { position: absolute; left: calc(var(--workbench-sidebar-width) + 18px); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
+.workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-titlebar-side { left: 78px; width: 34px; padding: 0; }
+.workbench-titlebar[data-collapsed=true]:has(.window-controls[data-platform=mac]) .workbench-location { left: 123px; }
+.workbench-titlebar-tools { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.workbench-titlebar-tools[hidden], .workbench-page[hidden] { display: none; }
+.workbench-titlebar-tools [data-id=run-project], .workbench-dock-trigger { width: 30px; height: 30px; border-radius: 50%; background: var(--shell-card); }
+.workbench-dock-slot { min-width: 0; min-height: 0; display: grid; }
+.workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
+.workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
+.workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
+.workbench-history > div { max-width: 920px; margin-inline: auto; }
+@media (prefers-reduced-motion: reduce) { .workbench-shell::before { transition: none; } }
+
+/* Picker menus are portalled outside the compact controls. */
+.workbench-option-list .jx-select-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.workbench-option-list .jx-select-icon > svg,
+.workbench-option-list .jx-select-icon > img,
+.workbench-option-list .jx-select-icon [data-preset] {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+.workbench-option-list [role="option"]:has([title][role="img"]) { padding-inline-end: 42px; }

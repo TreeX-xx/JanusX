@@ -121,14 +121,14 @@
 .error { color: var(--shell-text); padding: 12px; border-left: 2px solid var(--status-danger); white-space: pre-wrap; }
 .latestAnchor { position: relative; height: 0; flex-shrink: 0; z-index: 1; }
 .latestAnchor .latest { position: absolute; bottom: 10px; left: calc(50% - 16px); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--shell-chrome-raised); border: 1px solid var(--shell-border); box-shadow: 0 2px 8px var(--shell-border); }
-.composer { --composer-radius: 15px; flex-shrink: 0; margin: 12px auto 24px; width: calc(100% - 48px); max-width: 744px; border: 1px solid var(--shell-border); border-radius: var(--composer-radius); padding: 17px 17px 10px; background: var(--shell-chrome-raised); box-shadow: 0 5px 24px color-mix(in srgb, var(--bg-deep) 8%, transparent); transition: border-color 160ms, box-shadow 160ms; }
+.composer { --composer-radius: 15px; flex-shrink: 0; margin: 12px auto 24px; width: calc(100% - 48px); max-width: 744px; border: 1px solid var(--shell-border); border-radius: var(--composer-radius); padding: 17px 17px 10px; background: var(--workbench-input-surface, var(--shell-card)); box-shadow: var(--workbench-input-shadow); transition: border-color 160ms, box-shadow 160ms; }
 .composer:focus-within { border-color: var(--conversation-focus-border); box-shadow: 0 0 0 1px var(--conversation-focus-shadow); }
 .composer button:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
 .composer textarea { display: block; background: transparent; width: 100%; min-height: 52px; max-height: 200px; resize: none; padding: 0; border: 0; outline: none; box-shadow: none; color: var(--shell-text); font-size: var(--conversation-input-font-size); line-height: var(--conversation-input-line-height); }
 .composer textarea::placeholder { color: var(--shell-muted); }
 .composer [contenteditable=true] { font-size: var(--conversation-input-font-size); line-height: var(--conversation-input-line-height); max-height: 175px; }
-.conversation[data-empty=true] .composer { --composer-radius: 16px; }
-.composerActions { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--shell-border) 85%, var(--shell-chrome-raised)); }
+.conversation[data-empty=true] .composer { --composer-radius: 13px; }
+.composerActions { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 0; }
 .modelControls { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
 .turnAttachments { display: grid; gap: 10px; margin: 16px 0; }
 .turnAttachments:empty { display: none; }
@@ -304,7 +304,7 @@
 @container (max-width: 520px) { .composerActions { flex-wrap: wrap; gap: 6px; } .contextChip { max-width: 180px; } }
 
 /* Keep the entire welcome and the existing composer together, including short split panes. */
-.conversation[data-welcome=true] { justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
+.conversation[data-welcome=true] { background: url('../assets/workbench-glyphs.svg') center / min(112%, 1200px) auto no-repeat; justify-content: safe center; padding: 32px 0 60px; overflow-y: auto; }
 .conversation[data-welcome=true] .readingArea { flex: none; overflow: visible; }
 .conversation[data-welcome=true] .scroll { flex: 1; overflow: visible; scrollbar-gutter: auto; }
 .conversation[data-welcome=true] .content { width: calc(100% - 48px); max-width: 744px; padding: 0; }
@@ -324,4 +324,11 @@
 }
 @container (max-width: 799px) {
   .body:has(> [data-side-chat-open]) .conversation { visibility: hidden; }
+}
+
+.composerBranch:empty { display: none; }
+.composerBranch { flex: 0 1 auto; min-width: 0; max-width: 22%; }
+.composerBranch > button { max-width: 100%; }
+@container (max-width: 680px) {
+  .composerBranch :global(.jx-select-label), .composerBranch :global(.jx-select-arrow) { display: none; }
 }

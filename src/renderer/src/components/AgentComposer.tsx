@@ -6,6 +6,7 @@ import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { ArrowUp, Check, ChevronDown, Square, Sparkles, Terminal, FileText, Command, Plus, SlidersHorizontal, RefreshCw } from 'lucide-react'
 import { parseConversationSlashCommand, type ConversationCommand, type ConversationSnapshot, type ConversationSpeedTier } from '../../../shared/conversation-display'
 import styles from './AgentSessionPane.module.css'
+import { WorktreeSelect } from './WorktreeSelect'
 import { ConversationContext } from './ConversationContext'
 import { ConversationInput, type ConversationInputHandle } from './ConversationInput'
 import { activeConversationReferences, type ConversationReference } from '../../../shared/conversation-context'
@@ -41,6 +42,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
 }) {
   const { t } = useTranslation('terminal')
   const draft = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.conversationDraft ?? '')
+  const projectId = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.workspaceId)
   const activeReferences = activeConversationReferences(draft, references)
   const hasDraft = Boolean(draft.trim() || activeReferences.length)
   const localHistory = useConversationInputHistory(state => state.entries[historyScope])
@@ -402,6 +404,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
           : <><span className={optionStyles.control}>{snapshot.model || t(`provider.${snapshot.engine}`)}</span>{snapshot.effort && <span className={`${optionStyles.control} ${styles.effortControl} ${effortToneClass(snapshot.effort)}`}><EffortGlyph effort={snapshot.effort} />{t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })}</span>}</>}
       </div>
       <span className={styles.inputHint}>{t(snapshot?.settingsUpdating && !speedPending ? 'conversation.settingsUpdating' : 'conversation.inputHint')}</span>
+      {projectId && workspacePath && <div className={styles.composerBranch}><WorktreeSelect workspaceId={projectId} cwd={workspacePath} fromSession disabled={switching} /></div>}
       <div className={styles.composerSubmit} data-composer-submit>
         {showStop && <button className={styles.submit} data-secondary={hasDraft || undefined} type="button" disabled={!available} aria-label={t('conversation.stop')} title={t('conversation.stop')} onClick={() => void action({ type: 'interrupt', controlEpoch: snapshot!.controlEpoch })}><Square size={12} fill="currentColor" aria-hidden="true" /></button>}
         {(!showStop || hasDraft) && <button ref={submitButton} className={styles.submit} type="submit" disabled={slash ? unsupportedArguments || !activeChoice || activeChoice.disabled : !canSend || importing || !hasDraft} aria-label={t(slash ? 'conversation.runCommand' : 'conversation.send')} title={t(slash ? 'conversation.runCommand' : 'conversation.send')}><ArrowUp size={18} aria-hidden="true" /></button>}

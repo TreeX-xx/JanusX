@@ -1,10 +1,24 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-test('general settings reuses global detection and refreshes the Island result', async ({ page }) => {
+import { ISLAND_CHAT_ONLY } from '../../src/renderer/src/components/janus/janusIslandTypes'
+
+async function openGeneralStatus(page: Page) {
+  await page.getByTestId('open-general-settings').click()
+  await page.locator('[data-workbench-settings] summary').filter({ hasText: 'Development environment' }).click()
+  return page.getByTestId('workflowx-settings')
+}
+
+async function openStatus(page: Page) {
+  if (ISLAND_CHAT_ONLY) return openGeneralStatus(page)
+  await page.getByTestId('reopen-island').click()
+  await page.getByRole('tab').and(page.locator('[data-view=monitor]')).click()
+  return page.getByTestId('workflowx-monitor')
+}
+
+test('general settings reuses global detection and retains the refreshed result', async ({ page }) => {
   await page.goto('/?workflowx=global')
   await expect.poll(() => page.evaluate(() => (window as any).workflowxFixture?.calls.length)).toBe(1)
-  await page.getByTestId('open-general-settings').click()
-  const settings = page.getByTestId('workflowx-settings')
+  const settings = await openGeneralStatus(page)
   await expect(settings.getByText('Global environment', { exact: true })).toBeVisible()
   await expect(settings.getByText('Detected', { exact: true })).toBeVisible()
   await expect(settings.getByTestId('workflowx-sources')).toHaveText('Global · Codex')
@@ -23,18 +37,16 @@ test('general settings reuses global detection and refreshes the Island result',
   // 收起明细后，未检测到的下一步提示仍留在行内，不留一片没有信息的灰字。
   await settings.getByRole('button', { name: 'View WorkflowX sources' }).click()
   await expect(settings).toContainText('Import Claude or Codex configuration from WorkflowX')
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByTestId('reopen-island').click()
-  await page.locator('.janus-expanded-view-button[data-view="monitor"]').click()
-  await expect(page.getByTestId('workflowx-monitor').getByText('Not detected', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
+  const reopened = await openStatus(page)
+  await expect(reopened.getByText('Not detected', { exact: true })).toBeVisible()
 })
 
 test('general settings follows workspace changes and contains unavailable results', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 720 })
   await page.goto('/?workflowx=detected')
-  await page.getByTestId('open-general-settings').click()
-  const settings = page.getByTestId('workflowx-settings')
+  const settings = await openGeneralStatus(page)
   await expect(settings).toContainText('Current workspace: Workspace One')
   await page.evaluate(() => {
     (window as any).workflowxFixture.sourceScope = 'workspace'
@@ -64,13 +76,11 @@ test('detects global configuration with no workspace before opening Island; sour
   await expect.poll(() => page.evaluate(() => (window as any).workflowxFixture?.calls)).toEqual([null])
   await expect(page.getByTestId('harness')).toHaveAttribute('data-stage', 'collapsed')
   await expect(page.getByTestId('workflowx-monitor')).not.toBeVisible()
-  await page.getByTestId('reopen-island').click()
-  await page.locator('.janus-expanded-view-button[data-view="monitor"]').click()
-  const monitor = page.getByTestId('workflowx-monitor')
+  const monitor = await openStatus(page)
   await expect(monitor.getByText('Detected', { exact: true })).toBeVisible()
   const summary = monitor.getByRole('button', { name: 'View WorkflowX sources' })
   await expect(summary).toHaveAttribute('aria-expanded', 'false')
-  expect(await summary.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(12)
+  if (!ISLAND_CHAT_ONLY) expect(await summary.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(12)
   await summary.click()
   await expect(monitor.getByText('Codex · Global · Workflow skill')).toBeVisible()
   await expect(monitor.locator('code')).toContainText('.codex/skills/orchestrateX/SKILL.md')
@@ -96,9 +106,7 @@ test('refreshes after workspace changes and window focus, without any terminal o
   await page.evaluate(() => (window as any).workflowxFixture.setWorkspace('workspace-3'))
   await expect.poll(() => page.evaluate(() => (window as any).workflowxFixture.calls.at(-1))).toBe('workspace-3')
   await expect(page.getByTestId('harness')).toHaveAttribute('data-stage', 'collapsed')
-  await page.getByTestId('reopen-island').click()
-  await page.locator('.janus-expanded-view-button[data-view="monitor"]').click()
-  const monitor = page.getByTestId('workflowx-monitor')
+  const monitor = await openStatus(page)
   await expect(monitor.getByText('Not detected', { exact: true })).toBeVisible()
   await monitor.getByRole('button', { name: 'View WorkflowX sources' }).click()
   await page.evaluate(() => { (window as any).workflowxFixture.status = 'detected'; window.dispatchEvent(new Event('focus')) })

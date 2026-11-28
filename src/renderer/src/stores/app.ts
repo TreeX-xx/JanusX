@@ -8,8 +8,16 @@ export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/$
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 interface SidebarPreferences {
   sidebarCollapsed: boolean
+  sidebarTransparency: number
   expandedWorkspaceIds: string[]
   collapsedGroupIds: string[]
+}
+
+const DEFAULT_SIDEBAR_TRANSPARENCY = 80
+function normalizeSidebarTransparency(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value)))
+    : DEFAULT_SIDEBAR_TRANSPARENCY
 }
 
 const sidebarStorage = createJSONStorage<SidebarPreferences>(() => ({
@@ -32,6 +40,7 @@ interface AppStore extends SidebarPreferences {
   runningProjects: any[]
   setLoadState: (state: AppLoadState) => void
   toggleSidebar: () => void
+  setSidebarTransparency: (percent: number) => void
   setExpandedWorkspaceIds: (update: (ids: string[]) => string[]) => void
   setCollapsedGroupIds: (update: (ids: string[]) => string[]) => void
   pruneSidebarPreferences: (workspaces: { id: string; sidebarGroup?: { id: string } }[]) => void
@@ -48,6 +57,7 @@ interface AppStore extends SidebarPreferences {
 export const useAppStore = create<AppStore>()(persist((set) => ({
   loadState: 'no-workspace',
   sidebarCollapsed: false,
+  sidebarTransparency: DEFAULT_SIDEBAR_TRANSPARENCY,
   expandedWorkspaceIds: [],
   collapsedGroupIds: [],
   // Start with the tool rail visible and the content panel folded. A tool
@@ -59,6 +69,7 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
   runningProjects: [],
   setLoadState: (loadState) => set({ loadState }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  setSidebarTransparency: percent => set({ sidebarTransparency: normalizeSidebarTransparency(percent) }),
   setExpandedWorkspaceIds: update => set(s => ({ expandedWorkspaceIds: update(s.expandedWorkspaceIds) })),
   setCollapsedGroupIds: update => set(s => ({ collapsedGroupIds: update(s.collapsedGroupIds) })),
   pruneSidebarPreferences: workspaces => set(s => {
@@ -86,11 +97,12 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
 }), {
   name: 'janusx-workspace-sidebar',
   storage: sidebarStorage,
-  partialize: ({ sidebarCollapsed, expandedWorkspaceIds, collapsedGroupIds }) => ({ sidebarCollapsed, expandedWorkspaceIds, collapsedGroupIds }),
+  partialize: ({ sidebarCollapsed, sidebarTransparency, expandedWorkspaceIds, collapsedGroupIds }) => ({ sidebarCollapsed, sidebarTransparency, expandedWorkspaceIds, collapsedGroupIds }),
   merge: (persisted, current) => {
     const saved = persisted && typeof persisted === 'object' ? persisted as Partial<SidebarPreferences> : {}
     return { ...current,
       sidebarCollapsed: typeof saved.sidebarCollapsed === 'boolean' ? saved.sidebarCollapsed : false,
+      sidebarTransparency: normalizeSidebarTransparency(saved.sidebarTransparency),
       expandedWorkspaceIds: preferenceIds(saved.expandedWorkspaceIds),
       collapsedGroupIds: preferenceIds(saved.collapsedGroupIds),
     }

@@ -155,6 +155,7 @@ export interface LaunchTerminalPresetOptions {
    * Prefill the initial view's draft without submitting: the user reviews and
    * sends it manually. Blueprint "implement in terminal" passes Goal/AC here.
    */
+  initialView?: Terminal['conversationInitialView']
   initialInput?: string
   /** Shell profile id for an ordinary shell terminal; the default entry when omitted. */
   shellProfileId?: string
@@ -206,7 +207,7 @@ export async function launchTerminalPreset(
   const remote = Boolean(parseRuntimeResource(cwd))
   if (!remote && preset !== 'shell' && !options.attachOnly && !await ensureLocalCli(preset)) return null
   const conversationEnabled = executionCapability('conversation', preset, cwd).status === 'available' && !options.attachOnly
-  const initialView = conversationEnabled ? useConversationPreferences.getState().initialView : 'terminal'
+  const initialView = conversationEnabled ? options.initialView ?? useConversationPreferences.getState().initialView : 'terminal'
   const nativeInput = initialView === 'terminal' ? initialInput : undefined
 
   // Enter UI immediately with a warm cache or instant platform fallback.

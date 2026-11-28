@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeImage } from 'electron'
+import { app, BrowserWindow, nativeImage, nativeTheme } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import { installProductionCsp } from '../bootstrap/session'
 import { loadRendererWindow } from './renderer-loader'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
+import { THEME_CHANNELS } from '../../shared/ipc/theme'
 import icoPath from '../../../resources/icon.ico?asset'
 import pngPath from '../../../resources/icon.png?asset'
 
@@ -16,6 +17,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
   const theme = getThemeDefinition(configService.getCachedTheme())
   const appIcon = nativeImage.createFromPath(process.platform === 'win32' ? icoPath : pngPath)
   const macSidebar = process.platform === 'darwin'
+  if (macSidebar) nativeTheme.themeSource = theme.base
   const window = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -26,6 +28,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     frame: false,
     show: false,
     vibrancy: macSidebar ? 'sidebar' : undefined,
+    visualEffectState: macSidebar ? 'active' : undefined,
     backgroundColor: macSidebar ? '#00000000' : theme.tokens['shell-canvas'],
     autoHideMenuBar: true,
     webPreferences: {
@@ -35,6 +38,14 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
       webviewTag: false,
     },
   })
+  if (macSidebar) {
+    // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
+    window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {
+      if (event.senderFrame === window.webContents.mainFrame && (base === 'dark' || base === 'light')) {
+        nativeTheme.themeSource = base
+      }
+    })
+  }
   if (process.platform === 'win32' && !app.isPackaged) {
     // Windows caches taskbar icons by path separately from the native window icon.
     const icon = readFileSync(icoPath)

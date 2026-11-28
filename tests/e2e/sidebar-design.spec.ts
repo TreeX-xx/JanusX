@@ -4,6 +4,11 @@ async function fixtureState(page: Page) {
   return page.evaluate(() => (window as unknown as { sidebarFixture: { state: () => { workspace: string; terminal: string; pane: string; tab: string; terminals: number; scope: string } } }).sidebarFixture.state())
 }
 
+async function revealBranch(page: Page, path: string) {
+  const disclosure = page.locator('[data-branch-disclosure="' + path + '"]')
+  if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click()
+}
+
 async function expandFirst(page: Page) {
   await page.locator('.workspace-sidebar__expanded .ws').first().locator('button').first().click()
   await expect(page.locator('[data-sidebar-terminal="review"]')).toBeVisible()
@@ -18,8 +23,10 @@ async function expandFirst(page: Page) {
 test('sidebar clicks focus the existing pane and follow the terminal checkout', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-0', terminal: 'feature-cli', pane: 'right', tab: 'terminal:feature-cli', terminals: 3, scope: 'C:/projects/JanusX-sidebar' })
+  await revealBranch(page, 'C:/projects/JanusX')
   const shell = page.locator('[data-sidebar-terminal="shell"]')
   await shell.focus()
   await page.keyboard.press('Enter')
@@ -35,6 +42,7 @@ test('background terminal restores its workspace and can return to the prior pan
   await page.locator('.workspace-sidebar__expanded .ws').nth(1).locator('button').first().click()
   await page.locator('[data-sidebar-terminal="background"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-1', terminal: 'background', tab: 'terminal:background', terminals: 1, scope: 'C:/projects/Agent runtime' })
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-0', terminal: 'feature-cli', pane: 'right', terminals: 3 })
 })
@@ -113,6 +121,7 @@ test('worktree actions share the count slot and leave checkout selection alone',
 test('terminal drag keeps its existing transfer identity without selecting it', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').dragTo(page.locator('[data-terminal-drop-target]'))
   expect(await fixtureState(page)).toMatchObject({ terminal: 'review', pane: 'left', terminals: 3, droppedTerminal: 'feature-cli' })
 })

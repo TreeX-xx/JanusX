@@ -6,6 +6,7 @@ import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { WorkflowXStatus } from './janus/WorkflowXMonitor'
 import { useThemeStore } from '@/stores/theme'
+import { useAppStore } from '@/stores/app'
 import { ThemePreviewPicker } from './ThemePreviewPicker'
 import { AnswerEmphasisSettings } from './AnswerEmphasisSettings'
 import { DEFAULT_APP_THEME } from '../../../shared/ipc/theme'
@@ -14,6 +15,28 @@ import styles from './AppSettingsModal.module.css'
 import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
+
+function SidebarTransparencySetting() {
+  const { t } = useI18n('settings')
+  const percent = useAppStore(state => state.sidebarTransparency)
+  const setTransparency = useAppStore(state => state.setSidebarTransparency)
+
+  return <SettingsRow className={styles.generalRow}>
+    <div className={styles.generalLabelCol}>
+      <label className={styles.generalLabel} htmlFor="sidebar-transparency">{t('settings:general.sidebarTransparency.label')}</label>
+      <div className={styles.generalHelp} id="sidebar-transparency-help">
+        {t('settings:general.sidebarTransparency.help')}
+        <span className={styles.transparencyOverride}>{t('settings:general.sidebarTransparency.systemOverride')}</span>
+      </div>
+    </div>
+    <div className={styles.transparencyControl}>
+      <input id="sidebar-transparency" type="range" min={0} max={100} value={percent}
+        aria-valuetext={`${percent}%`} aria-describedby="sidebar-transparency-help"
+        onChange={event => setTransparency(event.currentTarget.valueAsNumber)} />
+      <span aria-hidden="true">{percent}%</span>
+    </div>
+  </SettingsRow>
+}
 
 // Note: .agents/notes/desktop/workspace-state-storage.md
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
@@ -68,10 +91,10 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   return (
     <SettingsSurface className={styles.generalPanel}>
       <SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t(view === 'appearance' ? 'settings:general.theme.label' : 'settings:general.section.preferences')}</h3>
+        {view === 'general' && <h3 className={styles.generalSectionTitle}>{t('settings:general.section.preferences')}</h3>}
         {view === 'appearance' && <><div className={`${styles.generalRow} ${styles.themeRow}`}>
           <div className={styles.generalLabelCol}>
-            <div className={styles.generalLabel}>{t('settings:general.theme.label')}</div>
+            <h3 className={styles.generalLabel}>{t('settings:general.theme.label')}</h3>
             <div className={styles.generalHelp}>{t('settings:general.theme.help')}</div>
             {themeError && <div className={styles.generalHelp} role="alert">{themeError}</div>}
           </div>
@@ -85,6 +108,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
             />
           </div>
         </div>
+        {window.electron?.platform === 'darwin' && <SidebarTransparencySetting />}
         <AnswerEmphasisSettings disabled={!themeLoaded || themeSaving} /></>}
         {view === 'general' && <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>

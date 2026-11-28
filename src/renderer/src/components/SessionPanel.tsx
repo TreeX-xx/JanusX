@@ -100,7 +100,7 @@ function CopyButton({ text, label, grow }: { text: string; label?: string; grow?
   )
 }
 
-export function SessionPanel({ active = true }: { active?: boolean }) {
+export function SessionPanel({ active = true, onOpenTerminal }: { active?: boolean; onOpenTerminal?: () => void }) {
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
   const loading = useSessionStore((s) => s.loading)
@@ -317,6 +317,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
             onToggle={handleToggle}
             onContinue={setContinueTarget}
             onDetail={setDetailTarget}
+            onOpenTerminal={onOpenTerminal}
           />
         ))}
       </div>
@@ -332,7 +333,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
             // failures surface on the panel error line.
             const id = detailTarget.id
             setDetailTarget(null)
-            void continueSession(id, undefined, 'resume')
+            void continueSession(id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.() })
           }}
           onContinue={() => {
             setDetailTarget(null)
@@ -398,7 +399,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
                   setContinuing(true)
                   try {
                     const result = await continueSession(continueSource.id, undefined, 'continue')
-                    if (result) setContinueTarget(null)
+                    if (result) { setContinueTarget(null); onOpenTerminal?.() }
                   } finally {
                     setContinuing(false)
                   }
@@ -455,12 +456,14 @@ const SessionCard = memo(function SessionCard({
   timelineTick,
   onToggle,
   onContinue,
+  onOpenTerminal,
   onDetail,
 }: {
   session: AgentSessionSummary
   expanded: boolean
   timelineTick: number
   onToggle: (sessionId: string) => void
+  onOpenTerminal?: () => void
   onContinue: (session: AgentSessionSummary) => void
   onDetail: (session: AgentSessionSummary) => void
 }) {
@@ -687,7 +690,7 @@ const SessionCard = memo(function SessionCard({
                         onClick={() => {
                           if (resuming) return
                           setResuming(true)
-                          void runContinue(session.id, undefined, 'resume').finally(() => setResuming(false))
+                          void runContinue(session.id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.() }).finally(() => setResuming(false))
                         }}
                         disabled={resuming}
                         className={`${styles.sessionAction} ${styles.resumeAction}`}

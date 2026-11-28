@@ -27,6 +27,7 @@ import { useAnimatedOpen } from '@/components/shared/CardFrame'
 import styles from './RightDock.module.css'
 
 export interface RightDockProps {
+  visible?: boolean
   effectiveCollapsed: boolean
   effectiveMaxWidth: number
   forcedCollapsed: boolean
@@ -41,6 +42,7 @@ interface ResizeSession {
 }
 
 export function RightDock({
+  visible = true,
   effectiveCollapsed,
   effectiveMaxWidth,
   forcedCollapsed,
@@ -320,7 +322,7 @@ export function RightDock({
             activeToolId={displayedToolId}
             workspaceId={activeWorkspaceId}
             workspacePath={workspacePath}
-            dockVisible={motion.rendered}
+            dockVisible={visible && motion.rendered}
             onClose={(id) => { dismissPreview(); closeTool(id) }}
           />
       </div>
