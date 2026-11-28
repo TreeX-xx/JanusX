@@ -34,7 +34,7 @@ test('wide folding moves the material edge and retains working controls and the 
     const main = document.querySelector('[data-terminal-drop-target]')!
     const tree = panel.querySelector('.ws')
     const geometry = () => ({
-      width: panel.getBoundingClientRect().width, main: main.getBoundingClientRect().left,
+      width: panel.getBoundingClientRect().width, main: main.getBoundingClientRect().left - slot.getBoundingClientRect().left,
       material: Number.parseFloat(getComputedStyle(shell, '::before').width),
     })
     const initial = geometry()
@@ -64,7 +64,8 @@ test('wide folding moves the material edge and retains working controls and the 
   await panel.locator('[data-id="tool-menu"]').click()
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
-  expect((await menu.boundingBox())!.x).toBeGreaterThanOrEqual(48)
+  const rail = (await panel.boundingBox())!
+  expect((await menu.boundingBox())!.x).toBeCloseTo(rail.x + rail.width + 6, 0)
   await page.keyboard.press('Escape')
   await panel.locator('[data-settings-trigger]').click()
   await expect(panel.locator('[data-settings-trigger]')).toHaveAttribute('aria-current', 'page')

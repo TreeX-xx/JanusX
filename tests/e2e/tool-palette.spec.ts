@@ -52,3 +52,56 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
     await page.screenshot({ path: test.info().outputPath(`tool-sessions-${theme}.png`) })
   })
 }
+
+test('sidebar toolbox follows the rail and drops below only when the menu cannot fit beside it', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/onboarding.html?existing&theme=dark')
+  const sidebar = page.locator('aside.workspace-sidebar')
+  const toolbox = sidebar.locator('[data-id="tool-menu"]')
+  const toggleSidebar = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const menu = page.getByRole('menu', { name: '工作区工具' })
+
+  const verifyPosition = async (placement: 'right' | 'below') => {
+    await expect(menu).toBeVisible()
+    await expect(async () => {
+      const [rail, trigger, list] = await Promise.all([sidebar.boundingBox(), toolbox.boundingBox(), menu.boundingBox()])
+      expect(list!.width).toBe(210)
+      expect(list!.x).toBeCloseTo(placement === 'right' ? rail!.x + rail!.width + 6 : trigger!.x, 0)
+      expect(list!.y).toBeCloseTo(placement === 'right' ? trigger!.y : trigger!.y + trigger!.height + 4, 0)
+      expect(list!.x + list!.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8)
+      expect(list!.y + list!.height).toBeLessThanOrEqual(page.viewportSize()!.height - 8)
+    }).toPass({ timeout: 3000 })
+  }
+
+  const idle = await toolbox.evaluate(node => getComputedStyle(node).backgroundColor)
+  await toolbox.click()
+  await page.mouse.move(900, 640)
+  await verifyPosition('right')
+  await expect(toolbox).not.toHaveCSS('background-color', idle)
+  await page.screenshot({ path: testInfo.outputPath('expanded.png') })
+  await page.keyboard.press('Escape')
+  await expect(toolbox).toBeFocused()
+  await expect(toolbox).toHaveCSS('background-color', idle)
+
+  await toggleSidebar.click()
+  await expect(sidebar).toHaveAttribute('data-compact', 'true')
+  await toolbox.press('ArrowDown')
+  await verifyPosition('right')
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
+  await page.screenshot({ path: testInfo.outputPath('folded.png') })
+
+  await page.setViewportSize({ width: 680, height: 640 })
+  await expect(menu).toHaveCount(0)
+  await toggleSidebar.click()
+  await toolbox.click()
+  await verifyPosition('right')
+  await page.setViewportSize({ width: 390, height: 640 })
+  await verifyPosition('below')
+  await page.screenshot({ path: testInfo.outputPath('narrow.png') })
+  await page.setViewportSize({ width: 390, height: Math.ceil((await menu.boundingBox())!.y) + 48 })
+  await expect.poll(() => menu.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
+  await menu.locator('[data-id="markdown"]').click()
+  await expect(menu).toHaveCount(0)
+  await expect(toolbox).toHaveAttribute('aria-expanded', 'false')
+})

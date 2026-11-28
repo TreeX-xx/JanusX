@@ -1,5 +1,6 @@
 /* A press can dismiss the floating UI before the titlebar drags again. */
-[data-outside-press] .titlebar-drag {
+[data-outside-press] .titlebar-drag,
+[data-outside-press] .workbench-titlebar::before {
   -webkit-app-region: no-drag;
 }
 

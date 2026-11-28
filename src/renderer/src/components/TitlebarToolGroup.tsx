@@ -1,5 +1,5 @@
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 // Note: .agents/notes/workbench/service-integrations.md — declared CPA launcher in the global tools menu.
 import { createPortal } from 'react-dom'
 import { ChevronDown, Globe, LayoutGrid, Puzzle } from 'lucide-react'
@@ -25,6 +25,10 @@ import { useI18n } from '@/i18n/useI18n'
 import { useAppStore } from '@/stores/app'
 import styles from './TitlebarToolGroup.module.css'
 
+// Sidebar flyout placement: .agents/notes/workbench/global-tool-layout.md
+const MENU_WIDTH = 210
+const WINDOW_MARGIN = 8
+
 /**
  * 顶栏全局工具入口：一个可展开的工具菜单。
  *
@@ -40,7 +44,7 @@ import styles from './TitlebarToolGroup.module.css'
  *
  * 全局工具只有一个实例；重复点击定位原工具，并展开已收起的工具区。
  */
-export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { sidebar?: boolean; collapsed?: boolean } = {}) {
+export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden = false }: { sidebar?: boolean; collapsed?: boolean; hidden?: boolean } = {}) {
   const superAgentEnabled = useSuperAgentEnabled()
   const { t } = useI18n()
   const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
@@ -58,30 +62,38 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { side
   const comboRef = useRef<HTMLDivElement | null>(null)
 
   const menuRef = useRef<HTMLDivElement>(null)
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 180 })
+  const [menuPosition, setMenuPosition] = useState<CSSProperties>({})
   useLayoutEffect(() => {
     if (!sidebar || !menuOpen) return
+    if (hidden) {
+      setMenuOpen(false)
+      return
+    }
+    const anchor = comboRef.current
+    if (!anchor) return
+    const rail = anchor.closest('aside')
     const update = () => {
-      const anchor = comboRef.current
-      if (!anchor) return
       const rect = anchor.getBoundingClientRect()
-      if (collapsed) {
-        const edge = anchor.closest('aside')?.getBoundingClientRect().right ?? rect.right
-        const height = menuRef.current?.offsetHeight ?? 0
-        setMenuPosition({ top: Math.max(8, Math.min(rect.top, window.innerHeight - height - 8)), left: edge + 6, width: 180 })
-      } else {
-        setMenuPosition({ top: rect.bottom + 4, left: rect.left, width: Math.max(180, rect.width) })
-      }
+      const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * WINDOW_MARGIN)
+      const right = (rail?.getBoundingClientRect().right ?? rect.right) + 6
+      const maxLeft = window.innerWidth - WINDOW_MARGIN - width
+      const beside = right <= maxLeft
+      const left = beside ? right : Math.max(WINDOW_MARGIN, Math.min(rect.left, maxLeft))
+      const top = beside ? rect.top : rect.bottom + 4
+      setMenuPosition({ top, left, width, maxHeight: Math.max(0, window.innerHeight - top - WINDOW_MARGIN) })
     }
     update()
     const observer = new ResizeObserver(update)
-    if (comboRef.current) observer.observe(comboRef.current)
+    observer.observe(anchor)
+    if (rail) observer.observe(rail)
+    rail?.addEventListener('transitionend', update)
     window.addEventListener('resize', update)
     return () => {
       observer.disconnect()
+      rail?.removeEventListener('transitionend', update)
       window.removeEventListener('resize', update)
     }
-  }, [menuOpen, sidebar, collapsed])
+  }, [menuOpen, sidebar, hidden])
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
 
   useOutsidePress(menuOpen, target => Boolean(comboRef.current?.contains(target) || menuRef.current?.contains(target)), () => setMenuOpen(false))
@@ -160,7 +172,8 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false }: { side
     else openGlobalTool(tool.open)
   }
 
-  const menu = menuOpen && <div ref={menuRef} className={styles.menu} style={sidebar ? { position: 'fixed', ...menuPosition, right: 'auto', zIndex: 10000 } : undefined} role="menu" aria-label={t('common:toolGroup.aria')}>
+  const menu = menuOpen && <div ref={menuRef} className={styles.menu} data-sidebar-flyout={sidebar || undefined}
+    style={sidebar ? menuPosition : undefined} role="menu" aria-label={t('common:toolGroup.aria')}>
             {tools.map((tool) => (
               <button
                 key={tool.id}

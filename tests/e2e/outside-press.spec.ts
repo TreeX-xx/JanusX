@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test'
 
 test('Island and the toolbox dismiss when the shell receives only click', async ({ page }) => {
-  await page.goto('/?titlebar=1')
-  const titlebar = page.locator('.titlebar-drag').first()
+  await page.goto('/onboarding.html?existing')
+  const titlebar = page.locator('.workbench-titlebar')
+  const dragRegion = () => titlebar.evaluate(node => getComputedStyle(node, '::before').getPropertyValue('-webkit-app-region'))
   const island = page.locator('.janus-island-shell')
   const toolbox = page.locator('button[data-id="tool-menu"]')
   const outside = page.locator('body')
-  await expect(titlebar).toHaveCSS('-webkit-app-region', 'drag')
+  await expect.poll(dragRegion).toBe('drag')
 
   await island.locator('.janus-island').dblclick()
   await expect(island).toHaveAttribute('data-stage', 'expanded')
-  await expect(titlebar).toHaveCSS('-webkit-app-region', 'no-drag')
+  await expect.poll(dragRegion).toBe('no-drag')
   await island.locator('.janus-chat-input').dispatchEvent('click', { detail: 1 })
   await expect(island).toHaveAttribute('data-stage', 'expanded')
   await outside.dispatchEvent('click', { detail: 1 })
@@ -18,11 +19,12 @@ test('Island and the toolbox dismiss when the shell receives only click', async 
 
   await toolbox.click()
   await expect(toolbox).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(dragRegion).toBe('no-drag')
   await page.getByRole('menu').dispatchEvent('click', { detail: 1 })
   await expect(toolbox).toHaveAttribute('aria-expanded', 'true')
   await outside.dispatchEvent('click', { detail: 1 })
   await expect(toolbox).toHaveAttribute('aria-expanded', 'false')
-  await expect(titlebar).toHaveCSS('-webkit-app-region', 'drag')
+  await expect.poll(dragRegion).toBe('drag')
 })
 
 test('model, effort and speed dismiss on click alone and preserve the draft', async ({ page }) => {
