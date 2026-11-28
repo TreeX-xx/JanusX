@@ -14,8 +14,7 @@
     "branchTerminals": "Sessions on {{name}}",
     "branchSession": "Start a session on another branch",
     "branch": "Switch branch",
-    "prompt": "Describe a task…",
-    "start": "Open session",
+    "start": "Start session",
     "categories": "Settings categories",
     "launchError": "Could not start the session. Try again.",
     "attach": "Add file reference",
@@ -235,11 +234,6 @@
         "title": "Review",
         "shortTitle": "Review",
         "ariaLabel": "Open memory review"
-      },
-      "sessions": {
-        "title": "Sessions",
-        "shortTitle": "Sessions",
-        "ariaLabel": "Open Sessions tool"
       },
       "repository": {
         "title": "Repository",

@@ -13,9 +13,6 @@ export const RIGHT_TOOL_PANEL_MIN_WIDTH = 240
 export const RIGHT_TOOL_PANEL_DEFAULT_WIDTH = 280
 export const RIGHT_TOOL_PANEL_MAX_WIDTH = 420
 export const FILES_PANEL_DEFAULT_WIDTH = 320
-export const SESSION_PANEL_MIN_WIDTH = 340
-export const SESSION_PANEL_DEFAULT_WIDTH = 360
-export const SESSION_PANEL_MAX_WIDTH = 520
 
 export function createDefaultRightToolPreferences(): RightToolPreferencesV1 {
   return {

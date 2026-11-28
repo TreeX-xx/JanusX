@@ -29,7 +29,7 @@ test('different-width switches lay out content once while the shell animates', a
   const samples = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>('[data-testid="right-tool-panel-shell"]')!
     const result: { shell: number; content: number; target: number }[] = []
-    for (const [id, target] of [['sessions', 518], ['files', 318], ['git', 518], ['files', 318]] as const) {
+    for (const [id, target] of [['repository', 518], ['files', 318], ['git', 518], ['files', 318]] as const) {
       document.querySelector<HTMLButtonElement>(`[data-rail-tool="${id}"]`)!.click()
       const start = performance.now()
       while (performance.now() - start < 450) {
@@ -46,51 +46,49 @@ test('different-width switches lay out content once while the shell animates', a
   await test.info().attach('switch-layout-samples.json', { body: JSON.stringify(samples), contentType: 'application/json' })
 })
 
-test('repeated Git/session switches reuse recent data and the scan schedule', async ({ page }) => {
+test('switching dock tools leaves history reads and subscriptions idle', async ({ page }) => {
   await page.goto('/tool-palette.html')
-  await page.getByRole('toolbar').getByRole('button', { name: /会话/ }).click()
-  const sessions = page.locator('#right-tool-panel-sessions')
-  await expect(sessions.locator('[data-session-id]')).toHaveCount(3)
-  await sessions.getByRole('textbox').fill('终端管理')
-  // Allow every rail target to activate, rather than only testing cancelled
-  // requests inside the 100ms feedback window.
-  const result = await page.evaluate(async () => {
-    for (let cycle = 0; cycle < 8; cycle++) {
-      document.querySelector<HTMLButtonElement>('[data-rail-tool="git"]')!.click()
-      await new Promise((resolve) => setTimeout(resolve, 160))
-      document.querySelector<HTMLButtonElement>('[data-rail-tool="sessions"]')!.click()
-      await new Promise((resolve) => setTimeout(resolve, 160))
+  const history = page.getByRole('button', { name: '会话历史', exact: true })
+  await history.click()
+  const panel = page.getByRole('region', { name: '会话历史' })
+  await expect(panel.locator('[data-session-id]')).toHaveCount(3)
+  await panel.getByRole('textbox').fill('终端管理')
+  await expect(panel.locator('[data-session-id="session-review"]')).toBeVisible()
+  await page.getByRole('button', { name: '新建会话', exact: true }).click()
+  const read = () => page.evaluate(() => (window as any).builtinExtensionFixture.state())
+  const before = await read()
+  for (let cycle = 0; cycle < 8; cycle++) {
+    for (const id of ['git', 'files']) {
+      const tool = page.locator(`#right-tool-rail-${id}`)
+      await tool.click()
+      await expect(tool).toHaveAttribute('aria-pressed', 'true')
     }
-    return (window as any).builtinExtensionFixture.state()
-  })
-  expect(result.sessionFilters.filter((filter: { cwd?: string }) => filter.cwd === 'C:/palette')).toHaveLength(1)
-  expect(result.sessionScans).toBeLessThanOrEqual(1)
-  await expect(sessions.getByRole('textbox')).toHaveValue('终端管理')
-  await expect(sessions.locator('[data-session-id="session-review"]')).toBeVisible()
-  expect(result.listeners).toBe(2)
-  expect(result.toolActivations).toEqual(['sessions', ...Array.from({ length: 8 }, () => ['git', 'sessions']).flat()])
-  await test.info().attach('switch-work.json', {
-    body: JSON.stringify({ roundTrips: 8, scopedListReads: result.sessionFilters.filter((filter: { cwd?: string }) => filter.cwd === 'C:/palette').length,
-      externalScans: result.sessionScans, listeners: result.listeners }, null, 2),
-    contentType: 'application/json',
-  })
+  }
+  const after = await read()
+  expect(after.sessionFilters).toEqual(before.sessionFilters)
+  expect(after.sessionScans).toBe(before.sessionScans)
+  expect(after.listeners).toBe(0)
+  expect(after.toolActivations).toEqual(Array.from({ length: 8 }, () => ['git', 'files']).flat())
+  await history.click()
+  await expect(panel.locator('[data-session-id="session-review"]')).toBeVisible()
+  await expect.poll(async () => (await read()).listeners).toBe(2)
 })
 
 test('a cached return catches up missed changes without a new event', async ({ page }) => {
   await page.clock.install()
   await page.goto('/tool-palette.html')
-  await page.locator('#right-tool-rail-sessions').click()
+  await page.getByRole('button', { name: '会话历史', exact: true }).click()
   const card = page.locator('[data-session-id="session-review"]')
   await expect(card).toBeVisible()
-  await page.locator('#right-tool-rail-git').click()
-  await expect(page.locator('#right-tool-rail-git')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '新建会话', exact: true }).click()
+  await expect(card).toHaveCount(0)
   // Simulate a mutation while the inactive panel has no event subscriptions.
   await page.evaluate(() => {
     const original = window.electron.session.list
     window.electron.session.list = async (filter) => (await original(filter)).map((session) =>
       session.id === 'session-review' ? { ...session, title: '后台更新后的标题' } : session)
   })
-  await page.locator('#right-tool-rail-sessions').click()
+  await page.getByRole('button', { name: '会话历史', exact: true }).click()
   await expect(card).toContainText('检查终端管理')
   await page.clock.fastForward(5100)
   await expect(card).toContainText('后台更新后的标题')

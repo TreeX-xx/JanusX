@@ -27,11 +27,11 @@ describe('right dock layout', () => {
     }
   })
   it('restores per-tool widths and protects the center on narrow viewports', () => {
-    const input = { panelCollapsed: false, panelWidth: 280, panelWidths: { sessions: 480, files: 310 }, hasActiveTool: true }
-    expect(getRightDockLayout({ ...input, availableWidth: 1200, activeToolId: 'sessions' })).toMatchObject({ panelWidth: 480, dockWidth: 528 })
+    const input = { panelCollapsed: false, panelWidth: 280, panelWidths: { git: 480, files: 310 }, hasActiveTool: true }
+    expect(getRightDockLayout({ ...input, availableWidth: 1200, activeToolId: 'git' })).toMatchObject({ panelWidth: 480, dockWidth: 528 })
     expect(getRightDockLayout({ ...input, availableWidth: 1200, activeToolId: 'files' })).toMatchObject({ panelWidth: 310, dockWidth: 358 })
-    expect(getRightDockLayout({ ...input, availableWidth: 400, activeToolId: 'sessions' })).toMatchObject({ panelWidth: 340, effectiveCollapsed: true, dockWidth: 48 })
-    expect(input.panelWidths.sessions).toBe(480)
+    expect(getRightDockLayout({ ...input, availableWidth: 400, activeToolId: 'git' })).toMatchObject({ panelWidth: 340, effectiveCollapsed: true, dockWidth: 48 })
+    expect(input.panelWidths.git).toBe(480)
   })
   it('shrinks the file tree before collapsing it on a narrow viewport', () => {
     const input = { panelCollapsed: false, panelWidth: 280, activeToolId: 'files', hasActiveTool: true }

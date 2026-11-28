@@ -100,7 +100,7 @@ export default function App() {
   )
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
-  const composing = page === 'compose' && showWorkspacePane
+  const composing = page === 'compose'
   const covered = settings !== null || page === 'history' || composing
   useBrowserOcclusion(covered || sidebar.floating)
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
@@ -302,11 +302,7 @@ export default function App() {
                 </WorkbenchErrorBoundary>
               </div>
             )}
-            {!showWorkspacePane && (
-              <>
-                <TerminalSelector />
-              </>
-            )}
+            {!showWorkspacePane && !composing && <TerminalSelector />}
           </div>
         </main>
 

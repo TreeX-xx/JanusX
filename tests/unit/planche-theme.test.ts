@@ -114,11 +114,9 @@ describe('planche theme contract', () => {
     // 无大模糊/渐变残留（扫描条纹用的 repeating 硬阶梯除外，非渐变洗色）
     expect(island).not.toMatch(/backdrop-filter:\s*blur/)
     expect(island.replaceAll('repeating-linear-gradient', '')).not.toMatch(/linear-gradient/)
-    const selector = read('components/TerminalSelector.module.css')
-    expect(selector).toContain(":global([data-theme='planche']) .card:hover")
-    // 选择器悬浮用套印影，不用黑硬影
-    expect(selector).toContain('3px 3px 0 var(--interaction-accent)')
-    expect(selector).not.toContain('3px 3px 0 #1C343B')
+    const launcher = read('components/TerminalSelector.tsx')
+    expect(launcher).toContain('<Button type="submit" variant="primary"')
+    expect(read('components/TerminalSelector.module.css')).toContain('var(--workbench-page, var(--shell-canvas))')
     const switcher = read('components/WorkbenchSwitcher.module.css')
     expect(switcher).toContain(":global([data-theme='planche']) .button:hover")
     expect(switcher).toContain('var(--shell-accent)')

@@ -23,7 +23,7 @@ type ElectronProcess = ReturnType<ElectronApplication['process']>
 
 const PROCESS_EXIT_TIMEOUT = 5_000
 
-test('embedded settings preserve the selected branch, draft and live terminal', async ({}, info) => {
+test('the session launcher starts in the selected checkout and preserves it across settings', async ({}, info) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-workbench-ui-')))
   const project = join(root, 'JanusX')
   const checkout = join(root, 'preview')
@@ -58,14 +58,14 @@ test('embedded settings preserve the selected branch, draft and live terminal', 
     await branch.click()
     await page.getByRole('option', { name: 'dev', exact: true }).click()
     await expect(branch).toContainText('dev')
-    const input = launcher.locator('[data-conversation-input]')
-    await input.fill('检查分支上的控件对齐')
-    await branch.click()
-    await page.getByRole('option', { name: 'main', exact: true }).click()
-    await expect(input).toHaveText('')
-    await branch.click()
-    await page.getByRole('option', { name: 'dev', exact: true }).click()
-    await expect(input).toHaveText('检查分支上的控件对齐')
+    const start = launcher.getByRole('button', { name: '启动会话', exact: true })
+    await expect(launcher.getByRole('textbox')).toHaveCount(0)
+    const view = launcher.getByRole('combobox', { name: '启动视图' })
+    await view.click()
+    await page.getByRole('option', { name: '对话', exact: true }).click()
+    await expect(launcher.getByRole('textbox')).toHaveCount(0)
+    await expect(sidebar.locator('[data-sidebar-terminal]')).toHaveCount(0)
+    await expect(start).toBeEnabled()
     const settings = page.locator('[data-workbench-settings]')
     const trigger = sidebar.locator('[data-settings-trigger]')
     const settleMark = () => trigger.evaluate(async element => {
@@ -91,8 +91,8 @@ test('embedded settings preserve the selected branch, draft and live terminal', 
     await expect(settings).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(settings).toHaveCount(0)
-    await expect(input).toHaveText('检查分支上的控件对齐')
-    await input.fill('')
+    await expect(branch).toContainText('dev')
+    await expect(view).toContainText('对话')
     await launcher.getByRole('combobox', { name: '选择终端' }).click()
     const icons = page.getByRole('listbox').locator('[data-preset]')
     expect(await icons.count()).toBeGreaterThan(1)
@@ -108,7 +108,14 @@ test('embedded settings preserve the selected branch, draft and live terminal', 
     await settleMark()
     await page.screenshot({ path: info.outputPath('terminal-picker.png') })
     await page.getByRole('option', { name: /Zsh|Bash|PowerShell/i }).first().click()
-    await launcher.getByRole('button', { name: '打开会话' }).click()
+    await expect(view).toHaveCount(0)
+    const createdPath = page.evaluate(() => new Promise<string>(resolve => {
+      const unsubscribe = window.electron.terminal.onCreated(event => { unsubscribe(); resolve(event.cwd) })
+    }))
+    await start.press('Enter')
+    expect(await createdPath).toBe(checkout)
+    await expect(sidebar.locator('[data-sidebar-terminal]')).toHaveCount(1)
+    await expect(page.locator('#right-tool-rail-sessions')).toHaveCount(0)
     const terminal = sidebar.locator('[data-sidebar-terminal]').first()
     await expect(terminal).toBeVisible()
     const terminalId = await terminal.getAttribute('data-sidebar-terminal')

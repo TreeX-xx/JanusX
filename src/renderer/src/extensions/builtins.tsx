@@ -1,6 +1,6 @@
-// Note: built-in view ownership and compatibility — see .agents/notes/workbench/service-integrations.md
+// Note: built-in right-hand views and compatibility — see .agents/notes/workbench/right-dock.md
 import { lazy, Suspense, type ComponentType } from 'react'
-import { Files, GitBranch, MessagesSquare, Clock3 } from 'lucide-react'
+import { Files, GitBranch, Clock3 } from 'lucide-react'
 import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import type { RightToolDefinition } from '@/right-tools/types'
 import type { ExtensionDefinition, ExtensionViewProps } from './types'
@@ -71,14 +71,6 @@ export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
     iconComponent: RepositoryIcon, order: 2, instancePolicy: 'single', mountPolicy: 'while-open',
     panelWidth: { min: 340, default: 380, max: 520 },
   }, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel }))),
-  builtinRightExtension({
-    id: 'sessions', title: 'Sessions',
-    titleKey: 'common:rightTool.tool.sessions.title',
-    shortTitleKey: 'common:rightTool.tool.sessions.shortTitle',
-    ariaLabelKey: 'common:rightTool.tool.sessions.ariaLabel',
-    iconComponent: MessagesSquare, order: 5, instancePolicy: 'single', mountPolicy: 'while-open',
-    panelWidth: { min: 340, default: 360, max: 520 },
-  }, () => import('@/components/SessionPanel').then(({ SessionPanel }) => ({ default: SessionPanel }))),
 ]
 
 export function builtinRightViewId(extension: BuiltinRightExtension): `extension:${string}/${string}` {

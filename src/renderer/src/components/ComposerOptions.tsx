@@ -56,7 +56,7 @@ export function ComposerOptions({ id, kind, title, options, active, onActiveChan
     const observer = new ResizeObserver(measure); observer.observe(anchor); observer.observe(viewport)
     return () => observer.disconnect()
   }, [maxHeight, container])
-  return <div ref={container} className={shared.panel} data-composer-options="" data-panel={kind} style={{ maxHeight: maxHeight ?? availableHeight }}
+  return <div ref={container} className={`${styles.commandPanel} ${shared.panel}`} data-composer-options="" data-panel={kind} style={{ maxHeight: maxHeight ?? availableHeight }}
     onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
       if (event.target instanceof HTMLSelectElement && event.key !== 'Escape') return
       onKeyDown(event)

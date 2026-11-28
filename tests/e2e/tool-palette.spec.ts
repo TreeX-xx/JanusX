@@ -47,7 +47,7 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
     await expect(item).toHaveCSS('background-color', hoverColor)
     await page.keyboard.press('Escape')
     await expect(toolMenu).toHaveCount(0)
-    await page.locator('#right-tool-rail-sessions').click()
+    await page.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(page.getByText('优化文件管理和工作区菜单的视觉层级', { exact: true }).first()).toBeVisible()
     await page.screenshot({ path: test.info().outputPath(`tool-sessions-${theme}.png`) })
   })

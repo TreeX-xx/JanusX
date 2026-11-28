@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-11-28T01:55:52Z",
+  "updated": "2026-11-28T05:44:38Z",
   "moduleState": "partial"
 }
 ---
@@ -37,7 +37,7 @@
 
 工作台组织 pane、Island、侧边工具、对话和文件编辑窗口。`RightDock` 承载侧栏工具，`FileEditor` 与共享查看器负责文件阅读和编辑，`JanusIsland` 提供对话、动作和通知入口。会话持久化、Agent 执行和 Note 事务分别由所属模块管理。
 
-主侧栏统一承载新建会话、历史、工具箱、项目树与设置入口。设置在主区展开，从设置返回时保留原有终端、草稿和编辑器。嵌入式分类、用量布局与控件尺寸见[设置布局](settings-layout.md)，分支选择和收起导航见[终端侧栏](../terminal/terminal-sidebar-states.md)。新建会话与历史页的标题栏留白，打开终端后显示会话名称。Island 保持整窗水平居中，使用原有胶囊和状态眼形，内嵌设置打开时仍可访问。
+主侧栏统一承载新建会话、历史、工具箱、项目树与设置入口。新建页先选择工作区、分支和引擎，支持双视图的引擎可选终端或对话。点击「启动会话」才在选中目录打开会话，首条消息和文件引用在会话内输入。历史在主区提供搜索、归档和恢复。设置在主区展开，从设置返回时保留原有终端、草稿和编辑器。嵌入式分类、用量布局与控件尺寸见[设置布局](settings-layout.md)，分支选择和收起导航见[终端侧栏](../terminal/terminal-sidebar-states.md)。新建会话与历史页的标题栏留白，打开终端后显示会话名称。Island 保持整窗水平居中，使用原有胶囊和状态眼形，内嵌设置打开时仍可访问。
 
 ## Design
 

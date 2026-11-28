@@ -2,37 +2,35 @@
   container-type: inline-size; position: relative; isolation: isolate; display: grid; align-items: safe center;
   width: 100%; height: 100%; overflow: auto; padding: 18px 24px 44px; background: var(--workbench-page, var(--shell-canvas)); color: var(--shell-text);
 }
-.root::before { opacity: var(--workbench-field-opacity); content: ''; position: absolute; pointer-events: none; z-index: -1; inset: 0; background: url('../assets/workbench-glyphs.svg') center / min(112%, 1200px) auto no-repeat; }
-.inner { width: clamp(min(100%, 510px), 61%, 744px); min-width: 0; margin-inline: auto; }
+/* A still from the SuperAgent startup field, with a quiet area around the launcher. */
+.root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: calc(.48 * var(--workbench-field-opacity));
+  background: radial-gradient(ellipse 42% 34% at center, transparent 28%, var(--startup-dot) 100%);
+  mask-image: url('../assets/session-dot-field.png'), linear-gradient(135deg, var(--startup-mask-solid) 20%, var(--startup-mask-soft) 55%, var(--startup-mask-faint));
+  mask-size: cover;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+}
+.inner { width: fit-content; min-width: min(100%, 310px); max-width: min(100%, 440px); margin-inline: auto; }
 .inner h1 { margin: 0; font-size: clamp(23px, 2.4cqw, 29px); font-weight: 570; letter-spacing: -.04em; line-height: 1.3; }
 .inner > p { margin: 6px 0 0; color: var(--shell-muted); font-size: 13px; line-height: 1.6; }
 .inner > p[role=alert] { color: var(--status-danger); }
-.options, .controls, .trailing, .emptyActions { display: flex; align-items: center; min-width: 0; gap: 7px; }
-.options { margin: 11px 0 14px; flex-wrap: wrap; }
-.chip { max-width: 100%; }
-.addWorkspace { display: inline-flex; align-items: center; gap: 6px; width: auto; max-width: 100%; min-height: 0; height: 27px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--workbench-composer, var(--shell-card)); box-shadow: none; color: var(--shell-muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
-.chip:disabled { cursor: default; }
-.addWorkspace:hover { background: var(--shell-hover); color: var(--shell-text); }
-.start:focus-visible, .addWorkspace:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: 2px; }
+.scope, .controls, .emptyActions { display: flex; align-items: center; min-width: 0; }
+.scope { gap: 2px; margin: 8px 0 18px -8px; }
+.scope > button { min-width: 0; max-width: 55%; }
+.controls { flex-wrap: wrap; gap: 8px; }
+.chip { min-width: 0; max-width: 100%; }
+.branch { max-width: min(240px, 48cqw); }
 .chip :global(.jx-select-prefix), .branch :global(.jx-select-prefix), .optionIcon { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; }
 .chip :global(.jx-select-prefix) > *, .branch :global(.jx-select-prefix) > *, .optionIcon > [data-preset] { width: 14px; height: 14px; }
-.composer {
-  position: relative;
-  padding: 13px 14px 9px;
-  border: 1px solid var(--control-border);
-  border-radius: 15px;
-  background: var(--workbench-input-surface, var(--shell-card));
-  box-shadow: var(--workbench-input-shadow);
-}
-.composer:focus-within { border-color: color-mix(in srgb, var(--shell-text) 25%, transparent); }
-.input { display: block; min-height: 40px; max-height: 180px; overflow-y: auto; outline: none; color: var(--shell-text); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.controls { justify-content: space-between; margin-top: 6px; }
-.trailing { gap: 6px; margin-inline-start: auto; max-width: 76%; }
-.branch { max-width: min(240px, 48cqw); }
-.start { flex: none; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 50%; background: var(--shell-text); color: var(--shell-canvas); cursor: pointer; }
-.start:disabled { opacity: .45; cursor: default; }
+.start { margin-inline-start: 4px; flex: none; white-space: nowrap; }
+.start[aria-busy=true] svg { animation: spin .85s linear infinite; }
 .emptyActions { gap: 12px; margin-top: 16px; flex-wrap: wrap; }
-@container (max-width: 560px) { .inner { width: 100%; } .options { gap: 5px; } }
-
-.start[data-has-draft=false] { background: var(--shell-active); color: var(--shell-muted); }
-.start:hover:not(:disabled) { background: var(--shell-text); color: var(--shell-canvas); }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .start[aria-busy=true] svg { animation: none; } }

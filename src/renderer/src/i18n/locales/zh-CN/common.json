@@ -14,8 +14,7 @@
     "branchTerminals": "{{name}} 的会话",
     "branchSession": "在其他分支新建会话",
     "branch": "切换分支",
-    "prompt": "描述任务…",
-    "start": "打开会话",
+    "start": "启动会话",
     "categories": "设置分类",
     "launchError": "启动失败，请重试",
     "attach": "添加文件引用",
@@ -235,11 +234,6 @@
         "title": "审核",
         "shortTitle": "审核",
         "ariaLabel": "打开记忆审核"
-      },
-      "sessions": {
-        "title": "会话",
-        "shortTitle": "会话",
-        "ariaLabel": "打开会话工具"
       },
       "repository": {
         "title": "仓库",

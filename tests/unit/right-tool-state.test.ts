@@ -12,9 +12,6 @@ import {
   RIGHT_TOOL_PANEL_DEFAULT_WIDTH,
   RIGHT_TOOL_PANEL_MAX_WIDTH,
   RIGHT_TOOL_PANEL_MIN_WIDTH,
-  SESSION_PANEL_DEFAULT_WIDTH,
-  SESSION_PANEL_MAX_WIDTH,
-  SESSION_PANEL_MIN_WIDTH,
   preferredRightToolPanelWidth,
   toggleRightToolFromRail,
 } from '../../src/renderer/src/right-tools/state'
@@ -31,15 +28,13 @@ function preferences(
 
 describe('right tool registry', () => {
   it('defines the single-instance while-open tools in stable order', () => {
-    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'workers', 'sessions', 'automations'])
+    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'workers', 'automations'])
     expect(RIGHT_TOOL_REGISTRY.every(({ instancePolicy }) => instancePolicy === 'single')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.every(({ mountPolicy }) => mountPolicy === 'while-open')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.some(({ id }) => (id as string) === 'office')).toBe(false)
   })
 
   it('keeps session management available while persona remains controlled', () => {
-    expect(isRightToolEnabled('sessions', { knowledge: true, persona: true })).toBe(true)
-    expect(isRightToolEnabled('sessions', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('files', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('git', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('assist', { knowledge: true, persona: true })).toBe(true)
@@ -251,8 +246,8 @@ describe('right tool persistence contract', () => {
 
     const state = useRightToolStore.getState()
     expect(state.openToolIds).toEqual([])
-    expect(state.panelWidths).toEqual({ sessions: 480, files: 310, git: 520 })
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'sessions')).toBe(480)
+    expect(state.panelWidths).toEqual({ files: 310, git: 520 })
+    expect(normalizeRightToolIds(['sessions', 'extension:janusx.sessions/panel', 'files'])).toEqual(['files'])
   })
 
   it('migrates an old envelope to defaults and the current version', async () => {
@@ -398,26 +393,21 @@ describe('right tool panel width', () => {
     expect(clampRightToolPanelWidth(400, 100)).toBe(240)
   })
 
-  it('uses a wider session default and keeps per-tab drag preferences independent', async () => {
-    expect([SESSION_PANEL_MIN_WIDTH, SESSION_PANEL_DEFAULT_WIDTH, SESSION_PANEL_MAX_WIDTH]).toEqual([340, 360, 520])
-    expect(preferredRightToolPanelWidth(280, undefined, 'sessions')).toBe(360)
-    expect(clampRightToolPanelWidth(100, 520, 'sessions')).toBe(340)
-    expect(clampRightToolPanelWidth(999, 520, 'sessions')).toBe(520)
-
+  it('keeps per-tool widths independent across switches and persistence', async () => {
     const { useRightToolStore } = (await loadStores()).storeModule
-    useRightToolStore.getState().setPanelWidth(480, 'sessions')
+    useRightToolStore.getState().setPanelWidth(480, 'git')
     useRightToolStore.getState().setPanelWidth(310, 'files')
     const state = useRightToolStore.getState()
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'sessions')).toBe(480)
+    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'git')).toBe(480)
     expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'files')).toBe(310)
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'git')).toBe(360)
+    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'repository')).toBe(380)
     expect(state.panelWidth).toBe(280)
 
     const persisted = useRightToolStore.persist.getOptions().partialize!(state)
-    expect(persisted.panelWidths).toEqual({ sessions: 480, files: 310 })
+    expect(persisted.panelWidths).toEqual({ git: 480, files: 310 })
   })
 
-  it('starts files at 320px and gives Git the session width range', () => {
+  it('starts Files at 320px and Git at 360px', () => {
     expect(FILES_PANEL_DEFAULT_WIDTH).toBe(320)
     expect(preferredRightToolPanelWidth(280, undefined, 'files')).toBe(320)
     expect(preferredRightToolPanelWidth(280, undefined, 'git')).toBe(360)

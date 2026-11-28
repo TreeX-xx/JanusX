@@ -1,15 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const panel = (page: Page, tool: string) => page.locator(`#right-tool-panel-${tool}`)
+const panel = (page: Page, tool: string) => tool === 'sessions'
+  ? page.getByRole('region', { name: '会话历史', exact: true })
+  : page.locator(`#right-tool-panel-${tool}`)
 const surface = (page: Page, tool: string) => panel(page, tool).locator('[data-workspace-transition]')
 async function control(page: Page, action: string, ...args: unknown[]) {
   return page.evaluate(({ action, args }) => (window as any).workspaceTransitionFixture[action](...args), { action, args })
 }
 async function select(page: Page, id: string) {
-  await page.getByRole('button', { name: `${id}，拖动可排序或分组`, exact: true }).click()
+  if (await panel(page, 'sessions').isVisible()) await control(page, 'selectScope', id)
+  else await page.getByRole('button', { name: `${id}，拖动可排序或分组`, exact: true }).click()
 }
 async function openTool(page: Page, tool: string) {
-  await page.locator(`#right-tool-rail-${tool}`).click()
+  if (tool === 'sessions') await page.getByRole('button', { name: '会话历史', exact: true }).click()
+  else {
+    if (await panel(page, 'sessions').isVisible()) await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    if (!await panel(page, tool).isVisible()) await page.locator(`#right-tool-rail-${tool}`).click()
+  }
   await expect(panel(page, tool)).toBeVisible()
   await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
 }

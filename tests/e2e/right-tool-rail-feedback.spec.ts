@@ -8,7 +8,7 @@ for (const theme of ['planche', 'dark']) {
     await page.clock.pauseAt(new Date('2026-10-19T00:01:00Z'))
     const rail = page.getByRole('toolbar')
     const git = rail.getByRole('button', { name: /Git/ })
-    const sessions = rail.getByRole('button', { name: /会话/ })
+    const repository = rail.locator('[data-rail-tool=repository]')
     await git.dispatchEvent('click')
     await page.clock.runFor(32)
     // A pending click must not activate a heavy intermediate panel.
@@ -17,15 +17,15 @@ for (const theme of ['planche', 'dark']) {
     const marker = page.getByTestId('right-tool-rail-indicator')
     const startY = (await rail.locator('[data-rail-tool="files"]').boundingBox())!.y
     await expect.poll(async () => (await marker.boundingBox())!.y).toBeGreaterThan(startY)
-    for (const button of [sessions, git, sessions]) {
+    for (const button of [repository, git, repository]) {
       await button.dispatchEvent('click')
       await page.clock.runFor(32)
     }
     await page.clock.runFor(160)
-    await expect(sessions).toHaveAttribute('aria-pressed', 'true')
+    await expect(repository).toHaveAttribute('aria-pressed', 'true')
     await expect(rail).toHaveAttribute('aria-busy', 'false')
-    expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual(['sessions'])
-    await expect.poll(async () => Math.abs((await marker.boundingBox())!.y - (await sessions.boundingBox())!.y)).toBeLessThan(0.5)
+    expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual(['repository'])
+    await expect.poll(async () => Math.abs((await marker.boundingBox())!.y - (await repository.boundingBox())!.y)).toBeLessThan(0.5)
     await page.screenshot({ path: test.info().outputPath(`rail-feedback-${theme}.png`) })
   })
 }
@@ -38,7 +38,7 @@ test('rail reversals cancel work while a fresh active-tool click still collapses
   const rail = page.getByRole('toolbar')
   const files = rail.getByRole('button', { name: /文件/ })
   const git = rail.getByRole('button', { name: /Git/ })
-  const sessions = rail.getByRole('button', { name: /会话/ })
+  const repository = rail.locator('[data-rail-tool=repository]')
   await git.dispatchEvent('click')
   await page.clock.runFor(32)
   await files.dispatchEvent('click')
@@ -58,11 +58,11 @@ test('rail reversals cancel work while a fresh active-tool click still collapses
   await page.clock.runFor(200)
   await expect(page.locator('#right-tool-panel-git')).toHaveCount(0)
   // Disabling a contribution while it is pending cancels activation too.
-  await sessions.dispatchEvent('click')
+  await repository.dispatchEvent('click')
   await page.clock.runFor(32)
-  await page.evaluate(() => (window as any).builtinExtensionFixture.disable('sessions'))
+  await page.evaluate(() => (window as any).builtinExtensionFixture.disable('repository'))
   await page.clock.runFor(200)
-  await expect(sessions).toHaveCount(0)
+  await expect(repository).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual([])
   // A still-registered closed tool can be reopened through the rail.
   await git.dispatchEvent('click')
@@ -86,15 +86,15 @@ test('rail pending work cancels on collapse and external activation; repeated ta
   await page.clock.runFor(400)
   await git.dispatchEvent('click')
   await page.clock.runFor(32)
-  await page.evaluate(() => (window as any).builtinExtensionFixture.open('sessions'))
+  await page.evaluate(() => (window as any).builtinExtensionFixture.open('repository'))
   await page.clock.runFor(200)
-  await expect(page.locator('#right-tool-panel-sessions')).toBeVisible()
+  await expect(page.locator('#right-tool-panel-repository')).toBeVisible()
   await git.dispatchEvent('click')
   await page.clock.runFor(64)
   await git.dispatchEvent('click')
   await page.clock.runFor(48)
   await expect(git).toHaveAttribute('aria-pressed', 'true')
-  expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual(['sessions', 'git'])
+  expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual(['repository', 'git'])
 })
 
 test('rail supports native keyboard activation and reduced motion', async ({ page }) => {
