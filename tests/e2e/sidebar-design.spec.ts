@@ -158,14 +158,35 @@ test('terminal drag keeps its existing transfer identity without selecting it', 
 })
 
 for (const theme of ['planche', 'dark', 'white']) {
-  test(`sidebar remains readable and compact in ${theme}`, async ({ page }) => {
+  test(`sidebar distinguishes terminal selection from hover and stays compact in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 760 })
     await page.goto(`/sidebar.html?theme=${theme}`)
     await expandFirst(page)
     await page.mouse.move(600, 600)
     const sidebar = page.locator('aside')
     expect(await sidebar.locator('.workspace-sidebar__expanded').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    await expect(page.locator('[data-sidebar-terminal="review"]')).toHaveCSS('font-family', await sidebar.evaluate(node => getComputedStyle(node).fontFamily))
+    const current = sidebar.locator('[data-sidebar-terminal="review"]')
+    await current.click()
+    const selectedFill = await current.evaluate(node => getComputedStyle(node).backgroundColor)
+    const clear = 'rgba(0, 0, 0, 0)'
+    expect(selectedFill).not.toBe(clear)
+    await expect(current).toHaveCSS('font-family', await sidebar.evaluate(node => getComputedStyle(node).fontFamily))
+    const branch = sidebar.getByRole('button', { name: 'C:/projects/JanusX', exact: true })
+    const disclosure = branch.locator('[data-branch-disclosure]')
+    const idleInk = await disclosure.evaluate(node => getComputedStyle(node).color)
+    await branch.hover()
+    await expect(disclosure).not.toHaveCSS('color', idleInk)
+    for (const target of [
+      branch, disclosure,
+      sidebar.locator('[data-sidebar-terminal="shell"]'), sidebar.locator('.ws').nth(1),
+      sidebar.getByRole('button', { name: '会话历史', exact: true }), sidebar.locator('[data-id="tool-menu"]'),
+    ]) {
+      await target.hover()
+      await expect(target).toHaveCSS('background-color', clear)
+      await expect(current).toHaveCSS('background-color', selectedFill)
+      await expect(current).toHaveAttribute('aria-current', 'true')
+    }
+    await page.mouse.move(600, 600)
     await sidebar.screenshot({ path: test.info().outputPath(`sidebar-${theme}.png`) })
     await page.getByRole('button', { name: '收起工作区侧栏' }).click()
     await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
