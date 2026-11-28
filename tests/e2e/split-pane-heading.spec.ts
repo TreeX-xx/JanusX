@@ -35,6 +35,38 @@ for (const navigation of ['docked', 'rail']) {
   })
 }
 
+test('holding a pane command shows progress below its label and clears on release', async ({ page }) => {
+  await page.goto('/pane-tabs.html?docked')
+  const headings = page.locator('[data-pane-heading]')
+  await headings.first().getByRole('button').click()
+  const merge = page.getByRole('menuitem', { name: /Merge panes/ })
+  await merge.focus()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 100)))
+
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion: motion })
+    await page.keyboard.down('Space')
+    try {
+      const feedback = await merge.evaluate(el => {
+        const line = getComputedStyle(el, '::before')
+        return {
+          bottom: line.bottom, thickness: line.borderBottomWidth, easing: line.animationTimingFunction,
+          overlay: getComputedStyle(el, '::after').content, labelOpacity: getComputedStyle(el.firstElementChild!).opacity,
+        }
+      })
+      expect(feedback).toEqual({
+        bottom: '2px', thickness: '2px', easing: motion === 'reduce' ? 'steps(4)' : 'linear',
+        overlay: 'none', labelOpacity: '1',
+      })
+    } finally {
+      await page.keyboard.up('Space')
+    }
+    expect(await merge.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+    await expect(headings).toHaveCount(2)
+  }
+})
+
 test('dragging a pane title previews a move; Escape cancels and a center drop moves the selected content', async ({ page }) => {
   await page.goto('/pane-tabs.html?docked')
   const panes = page.locator('[data-pane-region="project"] [data-pane-id]')

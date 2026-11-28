@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-14",
-  "updated": "2026-11-18T16:07:35Z",
+  "updated": "2026-11-28T08:55:35Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
@@ -78,7 +78,7 @@ CPA 是官方集成，待市场建立后可作为推荐项。主要用途为查�
 
 工作区扩展可声明 `launcher: 'tool-menu'`，宿主据此将入口放入顶栏工具箱，默认仍为中部新增菜单；该字段不改变页面的中部承载位置。顶栏按注册状态及作用域生成入口，打开后显示“已打开”，再次点击定位同一页面并展开工具区，未选项目或尚无终端时仍可打开应用级 CPA。打开走全局工具的回到工作区正面逻辑；展开工具箱时暂时隐藏原生网页，关闭菜单后恢复，避免网页遮住菜单。2026-10-17 起让位状态以冻结帧呈现（见[原生网页承载](../desktop/browser-surface.md)），不再露出空场黑块；同一规则补到中部"新建终端"菜单——它的浮层原先压在 CPA 原生页之下被遮挡，现按对话框/工具箱同一套遮挡租约在菜单挂载期间让位。禁用或注销扩展后入口随注册快照移除。
 
-中部标签栏的关闭由宿主统一使用 `HoldToConfirm`：终端、浏览器、Markdown、CPA 及所有工作区扩展均需连续按住一秒，支持鼠标与 Enter／空格键并显示进度。短按、提前松开、移出控件或失去焦点取消本次确认，不开始标签拖拽；关闭控件可通过键盘聚焦。入口来自工具箱或中部新增菜单均遵循同一规则，后续导入的工作区视图沿用宿主控件，无需插件逐个实现。浏览器仍释放对应网页，Markdown 只关闭呈现，扩展不因此停用，托管 CPA 服务及账号保留。禁用、注销或应用退出的生命周期清理不要求用户长按。
+中部标签栏的关闭由宿主统一使用 `HoldToConfirm`：终端、浏览器、Markdown、CPA 及所有工作区扩展均需连续按住一秒，支持鼠标与 Enter／空格键。长按菜单项或关闭图标时，控件底边的细线显示按住的时间，文字与图标保持原有对比度。启用减弱动态效果时，进度分四步显示。短按、提前松开、移出控件或失去焦点取消本次确认，不开始标签拖拽；关闭控件可通过键盘聚焦。入口来自工具箱或中部新增菜单均遵循同一规则，后续导入的工作区视图沿用宿主控件，无需插件逐个实现。浏览器仍释放对应网页，Markdown 只关闭呈现，扩展不因此停用，托管 CPA 服务及账号保留。禁用、注销或应用退出的生命周期清理不要求用户长按。
 
 统一关闭验证：`npx vitest run tests/unit/hold-to-confirm.test.ts tests/unit/extensions.test.ts tests/unit/global-tool-entry.test.ts` 通过 38 项；`npx playwright test tests/e2e/extensions.spec.ts tests/e2e/pane-tab-drag.spec.ts --project=island --workers=1` 通过 27 项。桌面 `desktop-cpa.spec.ts` 的 Browser／Markdown 关闭重开与 `desktop-smoke.spec.ts` 的原生浏览器释放通过；CPA 登录保留用例最终以 `--grep 'CPA native page' --repeat-each=2` 连续两次通过，验证短按保留原生网页、长按释放、跨项目及重启登录复用。桌面 CPA 关闭测试持续按住直至标签移除再松手，避免固定松手时间与原生事件调度竞争。严格类型检查、局部 ESLint、应用构建及 Notes 检查通过。日志和桌面截图位于 `artifacts/tool-close*`；本轮未重跑真实托管 OAuth／供应商查询，未打包 exe。
 
