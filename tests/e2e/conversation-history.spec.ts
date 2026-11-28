@@ -107,6 +107,42 @@ test('failed reads retry and late responses cannot enter a different thread', as
   await expect(page.getByText('Complete native original', { exact: true })).toHaveCount(0)
 })
 
+for (const view of ['transcript', 'archive'] as const) {
+  test(`expanding truncated reasoning reads its original in the ${view} row`, async ({ page }) => {
+    await page.goto('/codex-conversation.html?initialView=conversation')
+    await page.evaluate(() => (window as any).codexFixture.truncatedReasoning())
+    if (view === 'archive') await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
+    else await page.locator('.conversation-work-toggle').click()
+    const host = view === 'archive' ? reader(page) : page.locator('.conversation-work')
+    const row = host.locator('details'), toggle = row.locator('summary')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(host.getByRole('button', { name: 'Read full content', exact: true })).toHaveCount(0)
+    expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+
+    await page.evaluate(() => (window as any).codexFixture.archiveFailure(true))
+    await toggle.press('Enter')
+    await expect(row.getByRole('alert')).toBeVisible()
+    await expect(row.locator('pre')).toHaveText('Thinking preview')
+    await page.evaluate(() => (window as any).codexFixture.archiveFailure(false))
+    await row.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(row.locator('pre')).toContainText('Complete native original')
+    await expect(host.getByRole('button', { name: 'Read full content', exact: true })).toHaveCount(0)
+    await row.getByRole('button', { name: 'Next section', exact: true }).click()
+    await expect(row.getByRole('button', { name: 'Previous section', exact: true })).toBeEnabled()
+    expect((await row.locator('pre').textContent())!.length).toEqual(16000)
+    expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests.at(-1))).toMatchObject({
+      type: 'text', threadId: 'native-thread', itemId: 'older:thinking', turnId: 'older', offset: 16000, version: 'fixture-version',
+    })
+    await page.evaluate(() => (window as any).codexFixture.holdArchive())
+    await row.getByRole('button', { name: 'Previous section', exact: true }).click()
+    await toggle.press('Enter')
+    await page.evaluate(() => (window as any).codexFixture.releaseArchive())
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(row.locator('pre')).toHaveCount(0)
+    await expect(reader(page)).toHaveCount(view === 'archive' ? 1 : 0)
+  })
+}
+
 test('paged history folds reasoning and places plans and modified files below the owning reply', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await page.evaluate(() => (window as any).codexFixture.pagedTurnAttachments())

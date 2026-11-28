@@ -8,6 +8,7 @@ import { useRightToolStore } from '@/stores/right-tools'
 import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
 import { WorkDisclosure } from './chat/WorkDisclosure'
 import { ConversationToolCall } from './chat/ConversationToolCall'
+import { ReasoningHistoryText } from './chat/ReasoningHistoryText'
 import { ConversationFileChanges, ConversationFileChangesPanel, useTurnFilesPanel } from './ConversationFileChanges'
 import { ConversationImages } from './ConversationImages'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
@@ -406,7 +407,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />{item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}{fullContent(item)}{item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
                 </article>
                 : item.type === 'turnError' ? <ConversationNotice key={item.id} kind="failure" message={item.text} />
-                  : <div key={item.id}><ConversationToolCall item={item} openFile={path => void openFile(path)} />{fullContent(item)}</div>
+                  : <div key={item.id}><ConversationToolCall item={item} openFile={path => void openFile(path)}
+                    expandedText={item.type === 'reasoning' && item.truncated && item.status !== 'inProgress' && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
+                      ? <ReasoningHistoryText terminalId={terminalId} threadId={snapshot.threadId} item={item} /> : undefined} />
+                    {item.type !== 'reasoning' && fullContent(item)}</div>
                 })
                 return <div key={group.items[0].id}>
                   {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={group.activity} summary={{ ...group.summary,

@@ -236,6 +236,16 @@ Object.assign(window, { codexFixture: {
     state.items[state.items.length - 1] = { ...state.items.at(-1)!, text: 'Complete native original preview', truncated: true }
     publish()
   },
+  truncatedReasoning: () => {
+    const item: ConversationHistoryItem = { id: 'older:thinking', turnId: 'older', type: 'reasoning', status: 'completed',
+      text: 'Thinking preview', textLength: archiveBody.length, truncated: true }
+    window.electron.terminal.conversationHistory = async (id, request) => {
+      if (request.type === 'text') return archiveRead(id, request)
+      return { type: 'page', threadId: request.threadId, items: [item], olderCursor: null, newerCursor: null }
+    }
+    state.items = [item]; state.truncated = true; state.turnId = null; state.approvals = []; state.plans = []
+    publish()
+  },
   archiveRequests,
   archiveFailure: (value: boolean) => { archiveFailure = value },
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },

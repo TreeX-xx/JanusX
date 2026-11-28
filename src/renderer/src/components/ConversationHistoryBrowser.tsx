@@ -7,6 +7,7 @@ import { VirtualHistory } from './chat/VirtualHistory'
 import { MarkdownContent } from './chat/ChatContent'
 import { ConversationPrompt } from './ConversationPrompt'
 import { ConversationToolCall } from './chat/ConversationToolCall'
+import { ReasoningHistoryText } from './chat/ReasoningHistoryText'
 import { ToolDisclosure } from './chat/ToolDisclosure'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
@@ -147,7 +148,8 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
       {completion ? completion.state === 'completed' && <ConversationBrowserCompletion title={completion.title} />
         : item.type === 'reasoning' ? <ToolDisclosure stateKey={item.id} kind={item.type} target={item.activity ?? ''} status={item.status}
           statusLabel={t(`conversation.state.${item.status}`, { defaultValue: item.status })} startedAt={item.receivedAt} durationMs={item.durationMs}>
-          {() => <><MarkdownContent content={item.text} variant="conversation" workspacePath={workspacePath} />{readMore(item)}</>}
+          {() => item.truncated ? <ReasoningHistoryText terminalId={terminalId} threadId={threadId} item={item} />
+            : <MarkdownContent content={item.text} variant="conversation" workspacePath={workspacePath} />}
         </ToolDisclosure> : item.type !== 'plan' && <>
         <span className={styles.label}>{t(item.type === 'userMessage' ? 'conversation.historyUser' : item.type === 'agentMessage' ? 'conversation.historyAgent' : 'conversation.historyActivity')}</span>
         {item.type === 'userMessage' ? <div className={styles.user}><ConversationPrompt text={item.text} workspacePath={workspacePath} /></div>
