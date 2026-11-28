@@ -1,7 +1,8 @@
 import { app, BrowserWindow, nativeImage, nativeTheme } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { createRequire } from 'node:module'
 import { installProductionCsp } from '../bootstrap/session'
 import { loadRendererWindow } from './renderer-loader'
 import { configService } from '../config/service'
@@ -27,8 +28,8 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     icon: appIcon,
     frame: false,
     show: false,
-    vibrancy: macSidebar ? 'sidebar' : undefined,
-    visualEffectState: macSidebar ? 'active' : undefined,
+    transparent: macSidebar,
+    acceptFirstMouse: macSidebar,
     backgroundColor: macSidebar ? '#00000000' : theme.tokens['shell-canvas'],
     autoHideMenuBar: true,
     webPreferences: {
@@ -38,7 +39,17 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
       webviewTag: false,
     },
   })
+  let sidebarGlass = false
   if (macSidebar) {
+    try {
+      const mainDir = basename(__dirname) === 'chunks' ? dirname(__dirname) : __dirname
+      const glass = createRequire(import.meta.url)(join(mainDir, 'workbench-glass.node')) as {
+        install(handle: Buffer): boolean
+      }
+      sidebarGlass = glass.install(window.getNativeWindowHandle())
+    } catch (error) {
+      console.warn('[workbench] Using the opaque sidebar surface', error)
+    }
     // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
     window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {
       if (event.senderFrame === window.webContents.mainFrame && (base === 'dark' || base === 'light')) {
@@ -72,7 +83,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     initialBackground: theme.tokens['shell-canvas'],
     initialColorScheme: theme.base,
   }
-  if (macSidebar) query.sidebarMaterial = 'native'
+  if (sidebarGlass) query.sidebarMaterial = 'native'
   void loadRendererWindow(window, (url) => {
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
   }, query)

@@ -1007,19 +1007,23 @@ textarea::placeholder {
   --interaction-accent: var(--workbench-neutral);
   isolation: isolate;
   position: relative;
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
 }
-.workbench-shell::before {
-  content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1;
-  width: var(--workbench-sidebar-width); background: var(--workbench-material);
+.workbench-shell::before,
+.workbench-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  grid-row: 1 / -1;
+  z-index: -1;
   pointer-events: none;
-  border-inline-end: 1px solid var(--shell-border); transition: width 240ms cubic-bezier(.2,.8,.2,1);
 }
+.workbench-shell::before { grid-column: 1 / 2; background: var(--workbench-material); }
+.workbench-shell::after { grid-column: 2 / -1; background: var(--workbench-page); }
+.workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-sidebar-material='native'] .workbench-shell::before {
-    background:
-      radial-gradient(ellipse 150% 77% at 12% -2%, color-mix(in srgb, var(--workbench-glass-crown, var(--shell-chrome)) var(--sidebar-transparency), transparent), transparent 84%),
-      radial-gradient(ellipse 120% 58% at -8% 104%, color-mix(in srgb, var(--workbench-glass-foot, var(--shell-chrome)) var(--sidebar-transparency), transparent), transparent 86%),
-      var(--workbench-material);
     opacity: calc(100% - var(--sidebar-transparency));
   }
 }
@@ -1032,7 +1036,15 @@ textarea::placeholder {
 }
 .workbench-titlebar {
   display: flex; position: relative; z-index: 9999; align-items: center; flex: none; gap: 0;
-  height: 48px; padding: 0 12px; background: linear-gradient(to right, transparent var(--workbench-sidebar-width), var(--workbench-page) var(--workbench-sidebar-width));
+  grid-area: 1 / 1 / 2 / -1;
+  height: 48px; padding: 0 12px;
+}
+.workbench-titlebar::before {
+  content: ''; position: absolute; inset: 0 138px 0 0; z-index: -1;
+  -webkit-app-region: drag;
+}
+.workbench-titlebar:has(.window-controls[data-platform='mac'])::before {
+  inset-inline: 78px 0;
 }
 .workbench-titlebar-side {
   position: absolute; top: 0; bottom: 0; left: 0; width: var(--workbench-sidebar-width);
@@ -1058,7 +1070,6 @@ textarea::placeholder {
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
 .workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
 .workbench-history > div { max-width: 920px; margin-inline: auto; }
-@media (prefers-reduced-motion: reduce) { .workbench-shell::before { transition: none; } }
 
 /* Picker menus are portalled outside the compact controls. */
 .workbench-option-list .jx-select-icon {

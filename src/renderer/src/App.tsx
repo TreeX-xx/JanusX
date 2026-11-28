@@ -122,7 +122,7 @@ export default function App() {
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
   const sidebarWidth = sidebarCollapsed
     ? 52
-    : Math.min(244, Math.max(198, appGridWidth * 0.157))
+    : Math.round(Math.min(244, Math.max(198, appGridWidth * 0.157)))
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,
     panelCollapsed, panelWidth: rightToolPanelWidth, panelWidths: rightToolPanelWidths,
@@ -259,8 +259,10 @@ export default function App() {
   return (
     <JanusChatProvider>
     <div
-      className="workbench-shell h-screen flex flex-col"
+      className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
+      data-resizing={rightDockResizing || editorResizing}
       style={{
+        gridTemplateColumns: `var(--workbench-sidebar-width) minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
         '--workbench-sidebar-width': sidebarWidth + 'px',
         '--sidebar-transparency': transparency + '%',
         background: 'var(--window-canvas, var(--bg-app))',
@@ -271,12 +273,7 @@ export default function App() {
       <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
-        className={`workbench-grid relative flex-1 min-h-0 grid grid-rows-1 overflow-hidden ${dockStyles.workbenchGrid}`}
-        data-resizing={rightDockResizing || editorResizing}
-        style={{
-          // 文件窗口轨道常驻（隐藏时 0px）：双击打开时 workbenchGrid 的 240ms 过渡才能平滑展开
-          gridTemplateColumns: `var(--workbench-sidebar-width) minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
-        }}
+        className="workbench-grid relative min-w-0 min-h-0 grid grid-rows-1 overflow-hidden"
       >
         <Sidebar />
 

@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-20",
-  "updated": "2026-11-20T08:41:59Z",
+  "updated": "2026-11-28T02:35:52Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "codeRefs": [
@@ -37,7 +37,7 @@ Shared modal reveal focuses the panel only when focus is outside the panel. A fi
 
 Main, standalone editor, browser and editor-loading windows share WindowControls. Windows and Linux show minimize, maximize/restore and close at the right; macOS shows traffic lights at the left. Existing application themes and centered Island remain. Platform indicator colors are explicit, bounded exceptions in the theme audit; ordinary chrome uses theme tokens.
 
-On macOS the 14-point lights sit on 23-point centers with a 9-point leading inset. The group reveals its close, minimize and diagonal zoom glyphs on hover. Inactive windows use neutral lights. The native BrowserWindow supplies focus state even when an embedded web view owns keyboard focus.
+On macOS the 14-point lights sit on 23-point centers with a 9-point leading inset. The group reveals its close, minimize and diagonal zoom glyphs on hover. Inactive windows use neutral lights. The native BrowserWindow supplies focus state even when an embedded web view owns keyboard focus. The main window accepts the first mouse click when inactive. Its draggable region starts past the three traffic lights, whose button targets remain interactive. Closing presents the existing confirmation before the window closes. The arm64 preview on macOS 27 received a click in an inactive main window and completed zoom, restore, minimize, cancel, and confirmed close using the visible controls.
 
 The macOS main window reserves a 7-point strip inside each edge and combines adjacent strips at the corners. These handles provide an alternate gesture when the system frame does not pick up the drag. During a gesture the renderer captures the pointer and sends screen-coordinate deltas at most once per frame. The host accepts them only from the main window's top frame, anchors the opposite edge, clamps dimensions to native limits and the starting display, and ignores resize gestures while maximized or fullscreen. Losing capture or focus ends the gesture. The resize handles share the existing custom titlebar layout.
 

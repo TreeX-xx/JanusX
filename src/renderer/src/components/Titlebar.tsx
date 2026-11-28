@@ -198,7 +198,7 @@ export function Titlebar() {
 
   return (
     <div
-      className="workbench-titlebar titlebar-drag select-none"
+      className="workbench-titlebar select-none"
       data-collapsed={collapsed}
     >
       <WindowControls onClose={handleCloseClick} />

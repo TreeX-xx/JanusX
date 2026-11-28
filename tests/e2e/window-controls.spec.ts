@@ -95,6 +95,10 @@ test('native window state and close confirmation follow the shared controls', as
     await page.getByRole('dialog').getByRole('button', { name: /cancel/i }).click()
     await expect(controls).toBeVisible()
     await page.screenshot({ path: test.info().outputPath(process.platform + '-desktop-titlebar.png') })
+    await controls.locator('[data-window-action="close"]').click()
+    const closing = page.waitForEvent('close')
+    await page.getByRole('dialog').getByRole('button', { name: 'Quit', exact: true }).click()
+    await closing
   } finally {
     await app?.close()
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

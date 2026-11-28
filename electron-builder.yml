@@ -501,6 +501,7 @@ files:
 
 asarUnpack:
   - node_modules/node-pty/**/*
+  - out/main/workbench-glass.node
 
 publish:
   provider: github

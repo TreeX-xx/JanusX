@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { access, mkdir, mkdtemp, readdir, realpath, rm, stat, truncate, writeFile } from 'fs/promises'
+import { access, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, truncate, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, resolve } from 'path'
+import { dirname, join, resolve } from 'path'
 import type { ProjectAPI } from '../../src/shared/ipc/project'
 import type { TerminalAPI } from '../../src/shared/ipc/terminal'
 import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
@@ -237,6 +237,18 @@ for (const [theme, background, rgb] of [
       const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+      const mismatch = await sidebar.evaluate(async (rail) => {
+        const shell = rail.closest('.workbench-shell')!
+        let largest = 0
+        for (let frame = 0; frame < 18; frame++) {
+          await new Promise(requestAnimationFrame)
+          const material = getComputedStyle(shell, '::before')
+          largest = Math.max(largest, Math.abs(rail.getBoundingClientRect().width - parseFloat(material.width)),
+            parseFloat(material.borderInlineEndWidth))
+        }
+        return largest
+      })
+      expect(mismatch).toBeLessThan(1)
       if (glass) expect(await alpha()).toBeLessThan(255)
     } finally {
       await closeApplication(application)
@@ -255,7 +267,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
   let application: ElectronApplication | undefined
   try {
     await mkdir(join(profile, 'janusx'), { recursive: true })
-    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'white', themeMigratedToSlate: true }))
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'white', themeMigratedToSlate: true, language: 'en' }))
     application = await launch()
     const page = await application.firstWindow()
     await seedIntroducedLearning(page)
@@ -306,6 +318,9 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await expect(slider).toHaveValue('100')
     await closeSettings()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
+    if (!await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
+      await verifyCompositedSidebar(application, page, root)
+    }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
     await session.detach()
@@ -320,6 +335,70 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
+
+// Chromium's capturePage returns a transparent pixel even when AppKit composites solid gray below it.
+async function verifyCompositedSidebar(app: ElectronApplication, page: Page, root: string): Promise<void> {
+  const addon = join(root, 'capture.node')
+  const image = test.info().outputPath('composited-sidebar.png')
+  const headers = join(process.env.npm_config_nodedir ?? resolve(dirname(await realpath(process.execPath)), '..'), 'include/node')
+  execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup', '-framework', 'AppKit',
+    '-framework', 'ScreenCaptureKit', '-I', headers, resolve('tests/e2e/fixtures/macos-composited-windows.m'), '-o', addon])
+  const main = await app.browserWindow(page)
+  const mainId = await main.evaluate(win => win.id)
+  const backId = await app.evaluate(async ({ BrowserWindow }, id) => {
+    const front = BrowserWindow.fromId(id)!
+    const back = new BrowserWindow({ ...front.getBounds(), frame: false, show: false, focusable: false,
+      webPreferences: { sandbox: true, backgroundThrottling: false } })
+    await back.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;height:100vh;background:linear-gradient(#ae267b 50%,#207da5 50%)"></body>'))
+    back.showInactive()
+    front.moveTop()
+    await back.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    return back.id
+  }, mainId)
+  try {
+    await app.evaluate(({ BrowserWindow }, { mainId, backId, image, addon }) => {
+      const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
+      const captureId = (id: number) => Number(BrowserWindow.fromId(id)!.getMediaSourceId().split(':')[1])
+      loader.createRequire(addon)(addon).capture(captureId(mainId), captureId(backId), image)
+    }, { mainId, backId, image, addon })
+    await expect.poll(async () => {
+      const error = await readFile(image + '.error', 'utf8').catch(() => '')
+      return error || await access(image).then(() => 'ready', () => 'pending')
+    }).toBe('ready')
+    const sidebarWidth = await page.locator('.workspace-sidebar').evaluate(el => el.clientWidth)
+    const [pink, blue] = await app.evaluate(({ nativeImage }, { image, sidebarWidth }) => {
+      const screenshot = nativeImage.createFromPath(image)
+      const sample = (ratio: number) => {
+        const bitmap = screenshot.crop({ x: sidebarWidth - 16, y: Math.floor(screenshot.getSize().height * ratio), width: 1, height: 1 }).toBitmap()
+        return { red: bitmap[2], green: bitmap[1], blue: bitmap[0] }
+      }
+      return [sample(0.27), sample(0.76)]
+    }, { image, sidebarWidth })
+    expect(pink.red - pink.green).toBeGreaterThan(40)
+    expect(blue.blue - blue.red).toBeGreaterThan(40)
+
+    const close = page.locator('.workbench-titlebar [data-window-action="close"]')
+    const dialog = page.getByRole('dialog', { name: 'Confirm close', exact: true })
+    await expect(dialog).toHaveCount(0)
+    const point = await close.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    })
+    await main.evaluate(win => win.blur())
+    await expect.poll(() => main.evaluate(win => win.isFocused())).toBe(false)
+    await app.evaluate(({ BrowserWindow }, { mainId, point, addon }) => {
+      const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
+      const id = Number(BrowserWindow.fromId(mainId)!.getMediaSourceId().split(':')[1])
+      loader.createRequire(addon)(addon).click(id, point.x, point.y)
+    }, { mainId, point, addon })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(), backId)
+    await main.dispose()
+  }
+}
 
 async function cleanupRendererFixtures(
   page: Page | undefined,

@@ -96,8 +96,6 @@
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
   --workbench-sidebar-skin: radial-gradient(ellipse 165% 91% at 112% -7%, #29162e 0%, #2d152e 54%, transparent 72%), radial-gradient(ellipse 150% 92% at -6% 2%, #2e132c 0%, #251520 50%, transparent 70%), radial-gradient(ellipse 110% 72% at -14% 101%, #391e15 3%, #251a1b 63%, transparent 86%), linear-gradient(137deg, #24151f 5%, #191822 77%, #181822);
-  --workbench-glass-crown: #a3409a;
-  --workbench-glass-foot: #b06b46;
   --workbench-composer: #1d1d1d;
   --workbench-neutral: #cecece;
   --workbench-field-opacity: 1;
@@ -301,8 +299,6 @@
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
   --workbench-sidebar-skin: radial-gradient(ellipse 140% 77% at 5% 0%, #f0e5c9, transparent 88%), linear-gradient(154deg, #e8dbb7, #e3d5ac 62%, #ebddbd);
-  --workbench-glass-crown: #ead3a4;
-  --workbench-glass-foot: #bba17c;
   --workbench-composer: #f7eed5;
   --workbench-neutral: #434a49;
   --workbench-field-opacity: .55;
@@ -514,8 +510,6 @@
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
   --workbench-sidebar-skin: radial-gradient(ellipse 155% 86% at 105% -8%, #e8d8ed, transparent 79%), radial-gradient(ellipse 120% 65% at -12% 103%, #f2e4dd, transparent 83%), linear-gradient(148deg, #eee7ee, #eef0f3 59%, #e3e6ef);
-  --workbench-glass-crown: #d0b8df;
-  --workbench-glass-foot: #e8cbbd;
   --workbench-composer: #f3f4f6;
   --workbench-neutral: #464b50;
   --workbench-field-opacity: .55;
