@@ -239,7 +239,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
   return (
     <div className={`flex flex-col h-full overflow-hidden ${styles.panelGround}`}>
       <div className={styles.toolbar}>
-        <div>
+        <div className={styles.searchRow}>
           <input
             className={styles.searchInput}
             value={query}
@@ -247,8 +247,8 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
             placeholder={t('terminal:agentSession.searchPlaceholder')}
             aria-label={t('terminal:agentSession.searchPlaceholder')}
           />
+          <HistorySourcesButton compact />
         </div>
-        <HistorySourcesButton compact />
         <div className={styles.scopeFilters}>
           {(Object.keys(SCOPE_KEYS) as Scope[]).map((key) => (
             <button
