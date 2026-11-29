@@ -303,6 +303,7 @@ export function installElectronApiFallback(): void {
     },
     session: {
       list: () => Promise.resolve([]),
+      recent: () => Promise.resolve({ sessions: [], bindings: {} }),
       get: () => Promise.resolve(null),
       continue: unavailable,
       resendHandoff: unavailable,

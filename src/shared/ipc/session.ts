@@ -5,6 +5,7 @@
 // .agents/notes/sessions/records/session-content-truth-kernel.md
 export const SESSION_CHANNELS = {
   list: 'session:list',
+  recent: 'session:recent',
   get: 'session:get',
   continue: 'session:continue',
   resendHandoff: 'session:resend-handoff',
@@ -77,6 +78,22 @@ export interface SessionFilter {
   cwd?: string
   engine?: string
   includeArchived?: boolean
+}
+
+export const RECENT_SESSION_COUNT = 4
+export const RECENT_SESSION_LOOKUP_LIMIT = 512
+
+export interface RecentSessionQuery {
+  workspaceIds: string[]
+  terminalIds: string[]
+  historicalTerminalIds: string[]
+  sessionIds: string[]
+  hiddenSessionIds: string[]
+}
+
+export interface RecentSessionResult {
+  sessions: AgentSessionSummary[]
+  bindings: Record<string, string>
 }
 
 /**
@@ -191,6 +208,7 @@ export function canOfferSessionResume(source: { engine: string; external?: boole
 
 export interface SessionAPI {
   list(filter?: SessionFilter): Promise<AgentSessionSummary[]>
+  recent(query: RecentSessionQuery): Promise<RecentSessionResult>
   get(sessionId: string): Promise<AgentSessionDetail | null>
   continue(input: SessionContinueInput): Promise<SessionContinueResult>
   /** Redeliver a focused handoff that landed nowhere or unconfirmed. */

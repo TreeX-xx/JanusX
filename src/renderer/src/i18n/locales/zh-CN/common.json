@@ -1,4 +1,18 @@
 {
+  "recentSessions": {
+    "viewAll": "查看全部",
+    "closed": "已关闭",
+    "actions": "{{name}}的更多操作",
+    "lastTurn": "查看最近一轮",
+    "pin": "固定",
+    "unpin": "取消固定",
+    "pinned": "已固定",
+    "remove": "从最近移除",
+    "reader": "会话阅读",
+    "readOnly": "只读",
+    "resume": "继续会话",
+    "you": "你"
+  },
   "navigation": {
     "recent": "最近会话",
     "sessionCount": "会话数",

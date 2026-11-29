@@ -2,6 +2,8 @@ import { localHistorySources } from '../sessions/history-source-service'
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   SESSION_CHANNELS,
+  RECENT_SESSION_LOOKUP_LIMIT,
+  type RecentSessionQuery,
   type SessionContinueInput,
   type SessionFilter,
   type ShellRestoreManifest,
@@ -58,6 +60,20 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
   ipcMain.handle(SESSION_CHANNELS.list, async (_event, filter?: SessionFilter) => {
     await agentSessionRegistry.load().catch(() => undefined)
     return agentSessionRegistry.listSessions(filter)
+  })
+
+  ipcMain.handle(SESSION_CHANNELS.recent, async (_event, query?: Partial<RecentSessionQuery>) => {
+    const ids = (value: unknown) => Array.isArray(value)
+      ? value.slice(0, RECENT_SESSION_LOOKUP_LIMIT).filter((id): id is string => typeof id === 'string' && id.length <= 256)
+      : []
+    await agentSessionRegistry.load().catch(() => undefined)
+    return agentSessionRegistry.recentSessions({
+      workspaceIds: ids(query?.workspaceIds),
+      terminalIds: ids(query?.terminalIds),
+      historicalTerminalIds: ids(query?.historicalTerminalIds),
+      sessionIds: ids(query?.sessionIds),
+      hiddenSessionIds: ids(query?.hiddenSessionIds),
+    })
   })
 
   ipcMain.handle(SESSION_CHANNELS.get, async (_event, { sessionId }: { sessionId: string }) => {

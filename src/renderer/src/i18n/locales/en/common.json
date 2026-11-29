@@ -1,4 +1,18 @@
 {
+  "recentSessions": {
+    "viewAll": "View all",
+    "closed": "Closed",
+    "actions": "Actions for {{name}}",
+    "lastTurn": "Last turn",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinned": "Pinned",
+    "remove": "Remove from recent",
+    "reader": "Session reader",
+    "readOnly": "Read-only",
+    "resume": "Resume session",
+    "you": "You"
+  },
   "navigation": {
     "recent": "Recent sessions",
     "sessionCount": "Sessions",

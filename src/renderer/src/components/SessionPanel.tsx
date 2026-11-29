@@ -10,18 +10,12 @@ import { useI18n } from '@/i18n/useI18n'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import { buildContinueResumeArgs, buildProviderResumeCommand, canOfferSessionResume, isNativeResumeEngine, type TranscriptDetail } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
-import type { TerminalPreset } from '@/types'
+import { sessionEnginePreset } from '@/lib/session-engine-preset'
+import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
 import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
 import styles from './SessionPanel.module.css'
 import { WorkspaceTransition } from './shared/WorkspaceTransition'
-
-/** 会话 engine 与终端 preset 同名；未知 engine 落到 shell 字形（与旧 fallback 一致）。 */
-function sessionEnginePreset(engine: string): TerminalPreset {
-  return engine === 'claude' || engine === 'codex' || engine === 'opencode' || engine === 'janus' || engine === 'pi' || engine === 'dsh' || engine === 'agy'
-    ? engine
-    : 'shell'
-}
 
 type Scope = 'workspace' | 'project' | 'all' | 'archived'
 
@@ -100,7 +94,11 @@ function CopyButton({ text, label, grow }: { text: string; label?: string; grow?
   )
 }
 
-export function SessionPanel({ active = true, onOpenTerminal }: { active?: boolean; onOpenTerminal?: (terminalId: string) => void }) {
+export function SessionPanel({ active = true, initialScope = 'workspace', onOpenTerminal }: {
+  active?: boolean
+  initialScope?: 'workspace' | 'all'
+  onOpenTerminal?: (terminalId: string) => void
+}) {
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
   const loading = useSessionStore((s) => s.loading)
@@ -123,7 +121,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
   const expandedId = useWorktreeStore((s) =>
     scopePath ? (s.uiByPath[scopePath]?.expandedSessionId ?? null) : null,
   )
-  const [scope, setScope] = useState<Scope>('workspace')
+  const [scope, setScope] = useState<Scope>(initialScope)
   const expectedScopeKey = scope === 'all' || scope === 'archived' ? scope
     : scopePath ? `cwd:${scopePath}` : activeWorkspaceId ? `ws:${activeWorkspaceId}` : null
   const [continueTarget, setContinueTarget] = useState<AgentSessionSummary | null>(null)
@@ -134,6 +132,10 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
   const continueSource = continueTarget
     ? sessions.find((session) => session.id === continueTarget.id) ?? continueTarget : null
   const [detailTarget, setDetailTarget] = useState<AgentSessionSummary | null>(null)
+  const handleReadDetail = useCallback((session: AgentSessionSummary) => {
+    if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
+    setDetailTarget(session)
+  }, [])
   const [query, setQuery] = useState('')
   const [allCounts, setAllCounts] = useState<{ all: number; archived: number } | null>(null)
   // Note: open-card live refresh follows the same session:event — debounced
@@ -316,7 +318,7 @@ export function SessionPanel({ active = true, onOpenTerminal }: { active?: boole
             timelineTick={expandedId === session.id ? timelineTick : 0}
             onToggle={handleToggle}
             onContinue={setContinueTarget}
-            onDetail={setDetailTarget}
+            onDetail={handleReadDetail}
             onOpenTerminal={onOpenTerminal}
           />
         ))}

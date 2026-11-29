@@ -21,6 +21,7 @@ import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
 import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { SessionPanel } from '@/components/SessionPanel'
+import { RecentSessionReader } from '@/components/RecentSessionReader'
 import { Sidebar } from '@/components/Sidebar'
 import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { TerminalArea } from '@/components/TerminalArea'
@@ -101,6 +102,9 @@ export default function App() {
   const workbenchRef = useSessionEntryMotion()
   const page = useWorkbenchNavigation(s => s.page)
   const settings = useWorkbenchNavigation(s => s.settings)
+  const sessionReader = useWorkbenchNavigation(s => s.sessionReader)
+  const historyAll = useWorkbenchNavigation(s => s.historyAll)
+  const detailOpen = settings !== null || sessionReader !== null
   const panelCollapsed = useAppStore((s) => s.panelCollapsed)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
   const activeWorkspacePath = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId)?.path)
@@ -112,7 +116,7 @@ export default function App() {
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
   const composing = page === 'compose'
-  const overlayCovered = settings !== null || page === 'history' || composing
+  const overlayCovered = detailOpen || page === 'history' || composing
   const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
   const covered = overlayCovered || blueprintOpen
   useBrowserOcclusion(overlayCovered || sidebar.floating)
@@ -368,12 +372,16 @@ export default function App() {
             <Panel visible={!covered && !hideIdleRail} />
           </div>
         </RightDockLayoutProvider>
-        {composing && <div className="workbench-page" hidden={settings !== null}>
+        {composing && <div className="workbench-page" hidden={detailOpen}>
           <TerminalSelector />
         </div>}
-        {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={settings !== null}>
-          <SessionPanel active={settings === null} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+        {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
+          <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
+            active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
         </section>}
+        {sessionReader && <div className="workbench-page">
+          <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
+        </div>}
         {settings && <div className="workbench-page workbench-settings">
           <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
             initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}

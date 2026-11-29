@@ -56,8 +56,8 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   // the effect/callback dependency arrays honest.
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
-  const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
-  const { openSettings, closeSettings, navigate } = useWorkbenchNavigation.getState()
+  const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.sessionReader))
+  const { openSettings, closeSettings, closeSessionReader, navigate } = useWorkbenchNavigation.getState()
   const dockCollapsed = useAppStore(s => s.panelCollapsed)
   const activeTool = useRightToolStore(s => s.activeToolId)
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
@@ -228,7 +228,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <WorkspaceSidebarToggle layout={sidebar} />
       </div>
       <div className="workbench-location">
-        {settingsOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={closeSettings}><ArrowLeft /></button>
+        {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => useWorkbenchNavigation.getState().sessionReader ? closeSessionReader() : closeSettings()}><ArrowLeft /></button>
           : page === 'workspace' && activeWorkbench !== WORKSPACE_BLUEPRINT && terminalPreset && <>
             <span data-session-name="" title={terminalName}>
               <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
@@ -258,7 +258,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
            学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
-      <div className="workbench-titlebar-tools titlebar-no-drag" hidden={settingsOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
+      <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
         <TitlebarRunButton />
         <button type="button" className="workbench-title-action workbench-dock-trigger" aria-label={t('common:navigation.dock')} title={t('common:navigation.dock')}
           aria-pressed={!dockCollapsed && activeTool !== null} onClick={() => {

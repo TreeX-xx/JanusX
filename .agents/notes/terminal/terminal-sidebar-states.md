@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-28T07:42:47Z",
+  "updated": "2026-11-29T10:52:07Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -67,7 +67,11 @@ At window widths of 1100px and above, folding changes the 198–244px sidebar in
 
 Below 1100px the same tree floats below the titlebar with an 8px inset. The overlay opens on pointer hover or activation. A 120ms grace period lets the pointer cross from the trigger into the panel. Pressing Escape returns focus to the trigger. Outside clicks and terminal or page selection dismiss the overlay. Opening it reserves zero workspace width. Resizing back to a wider window restores the saved dock preference. Reduced motion disables both transitions.
 
-Clicking a branch row selects its worktree. When the branch has sessions, its leading icon toggles the terminal list independently of checkout selection. Users can expand a branch to drag a terminal. The launcher and conversation branch pickers use the same icon. Its stem stays fixed while the fork opens outward and folds inward. Reduced motion switches directly between these poses. The selected workspace and branch remain visible while composing. Only a visible session gets the active terminal highlight. Recent entries come from actual workspace terminals.
+Clicking a branch row selects its worktree. When the branch has sessions, its leading icon toggles the terminal list independently of checkout selection. Users can expand a branch to drag a terminal. The launcher and conversation branch pickers use the same icon. Its stem stays fixed while the fork opens outward and folds inward. Reduced motion switches directly between these poses. The selected workspace and branch remain visible while composing. Only a visible session gets the active terminal highlight.
+
+Recent sessions show four shortcuts with terminal icons, titles, status and a one-line conversation excerpt. A row without prose shows project and branch. Explicit visits determine the order, with saved conversations filling new lists and pinned rows first. The renderer persists identifiers and preferences locally. Removal hides the shortcut and leaves the conversation in history. The registry reads its cached summaries and resolves live identifiers through the terminal binding. It uses saved terminal membership for a closed terminal only when one record owns that identity. This keeps same-directory sessions distinct and keeps sidebar opening independent of transcript scans.
+
+A live shortcut focuses its terminal in the owning worktree. A saved closed session opens a read-only page in the main area. The row menu can open just the latest turn. Resume is a separate action when the recorded provider identity supports it. The reader fetches content on demand, and the full history entry opens the existing all-sessions view.
 
 Starting with saved compact navigation defers mounting the project tree until first use. Each project reads its worktrees on first disclosure. An outstanding initial read shows a small animated placeholder. Folding again retains loaded rows, in-flight reads and scroll position. In compact mode the project tree is inert and navigation stays interactive. A closed narrow overlay makes the whole sidebar inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, macOS sidebar transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
 

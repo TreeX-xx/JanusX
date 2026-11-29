@@ -42,6 +42,33 @@ function createInput(terminalId: string, workspaceId = 'ws-1') {
 }
 
 describe('agent session registry', () => {
+  it('reads recent summaries with exact live and unambiguous closed-terminal bindings', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const live = registry.createSession(createInput('live'))
+    const closed = registry.createSession(createInput('closed'))
+    registry.notePrompt('closed', 'How should recent history look?')
+    registry.recordTurnEnd('closed', 'done', undefined, 'Keep the summary visible.')
+    registry.detachTerminal('closed')
+    const reused = registry.createSession(createInput('reused'))
+    registry.detachTerminal('reused')
+    const second = registry.createSession(createInput('reused'))
+    registry.detachTerminal('reused')
+    const outside = registry.createSession(createInput('outside', 'ws-2'))
+    registry.notePrompt('outside', 'Other workspace')
+    const result = registry.recentSessions({
+      workspaceIds: ['ws-1'], terminalIds: ['live', 'unknown', 'outside'],
+      historicalTerminalIds: ['closed', 'reused'], sessionIds: [outside.id], hiddenSessionIds: [],
+    })
+    expect(result.bindings).toEqual({ live: live.id, closed: closed.id })
+    expect(result.sessions.map(row => row.id)).toEqual([live.id, closed.id])
+    expect(result.sessions.find(row => row.id === closed.id)?.conversationPreview).toContain('Keep the summary visible.')
+    expect(second.id).not.toBe(reused.id)
+    const seeded = registry.recentSessions({
+      workspaceIds: ['ws-1'], terminalIds: [], historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [closed.id],
+    })
+    expect(seeded.sessions).toEqual([])
+  })
+
   it('keeps identical provider IDs separate across local, WSL and SSH sources', async () => {
     const registry = track(new AgentSessionRegistry(await userDataDir()))
     const input = { engine: 'claude', providerSessionId: 'same-provider', transcriptPath: '/history.jsonl', firstPrompt: 'question', turnCount: 1 }

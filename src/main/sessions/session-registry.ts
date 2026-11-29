@@ -13,11 +13,14 @@ import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 import { isEnvironmentInjectionText } from './transcript-kernel'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { sameRuntimePath, withinRuntimePath } from '../../shared/runtime/path-identity'
+import { RECENT_SESSION_COUNT } from '../../shared/ipc/session'
 import type {
   AgentSessionDetail,
   AgentSessionStatus,
   AgentSessionSummary,
   AgentSessionTurnKind,
+  RecentSessionQuery,
+  RecentSessionResult,
   SessionFilter,
   SessionTurnRecord,
   ShellRestoreManifest,
@@ -930,6 +933,52 @@ export class AgentSessionRegistry {
 
   getSession(sessionId: string): AgentSessionRecord | null {
     return this.sessions.get(sessionId) ?? null
+  }
+
+  recentSessions(query: RecentSessionQuery): RecentSessionResult {
+    const workspaceIds = new Set(query.workspaceIds)
+    const hidden = new Set(query.hiddenSessionIds)
+    const chosen = new Map<string, AgentSessionRecord>()
+    const eligible = (record: AgentSessionRecord | undefined | null): record is AgentSessionRecord =>
+      Boolean(record && !record.archived && (workspaceIds.has(record.workspaceId) || record.external && !record.workspaceId))
+    const bindings = new Map(query.terminalIds.flatMap(terminalId => {
+      const record = this.recordForTerminal(terminalId)
+      if (!eligible(record)) return []
+      chosen.set(record.id, record)
+      return [[terminalId, record.id] as const]
+    }))
+    const historicalIds = new Set(query.historicalTerminalIds)
+    const historical = new Map<string, AgentSessionRecord | null>()
+    if (historicalIds.size > 0) {
+      for (const record of this.sessions.values()) {
+        for (const terminalId of record.terminalIds) {
+          if (historicalIds.has(terminalId)) historical.set(terminalId, historical.has(terminalId) ? null : record)
+        }
+      }
+    }
+    for (const [terminalId, record] of historical) {
+      if (!eligible(record) || bindings.has(terminalId)) continue
+      bindings.set(terminalId, record.id)
+      chosen.set(record.id, record)
+    }
+    for (const id of query.sessionIds) {
+      const record = this.sessions.get(id)
+      if (eligible(record)) chosen.set(id, record)
+    }
+    // Seed a new sidebar from saved conversations in the configured projects.
+    // This reads the loaded registry only. Bundled transcript previews already
+    // have the prose used by the history cards.
+    const latest = Array.from(this.sessions.values())
+      .filter(record => eligible(record) && workspaceIds.has(record.workspaceId) && !chosen.has(record.id)
+        && !hidden.has(record.id) && Boolean(record.firstPrompt || record.turns.length || record.transcriptPreview?.length))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, RECENT_SESSION_COUNT)
+    for (const record of latest) chosen.set(record.id, record)
+    const sessions = Array.from(chosen.values(), record => {
+      const summary = toSummary(record)
+      return { ...summary, firstPrompt: summary.firstPrompt?.slice(0, 160) ?? '' }
+    })
+    return { sessions, bindings: Object.fromEntries(bindings) }
   }
 
   listSessions(filter?: SessionFilter): AgentSessionSummary[] {

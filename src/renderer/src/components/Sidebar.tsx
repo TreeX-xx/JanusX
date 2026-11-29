@@ -53,6 +53,8 @@ import {
   type JanusProjectCandidate,
 } from './janus/janusProjectCandidate'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
+import { SidebarRecentSessions } from './SidebarRecentSessions'
 import { TitlebarToolGroup } from './TitlebarToolGroup'
 import styles from './Sidebar.module.css'
 
@@ -707,10 +709,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         removeWorkspace: s.removeWorkspace,
       }))
     )
-  const recentTerminals = useMemo(() => {
-    const all = workspaces.flatMap(ws => ws.id === activeWorkspaceId ? terminals : terminalSnapshots[ws.id]?.terminals ?? [])
-    return all.filter(term => term.updatedAt).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).slice(0, 4)
-  }, [workspaces, activeWorkspaceId, terminals, terminalSnapshots])
+  const recentTerminals = useMemo(() => workspaces.flatMap(ws =>
+    ws.id === activeWorkspaceId ? terminals : terminalSnapshots[ws.id]?.terminals ?? []
+  ), [workspaces, activeWorkspaceId, terminals, terminalSnapshots])
   const orderedWorkspaces = useMemo(() => sortWorkspaceSidebar(workspaces), [workspaces])
   useEffect(() => {
     const refresh = () => {
@@ -730,7 +731,16 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
   const blueprintAvailable = useExtensionViews().some(view => view.id === WORKSPACE_BLUEPRINT && view.location === 'workbench')
   const blueprintActive = useAppStore(state => state.activeWorkbench === WORKSPACE_BLUEPRINT)
-  const visibleTerminalId = !blueprintActive && page === 'workspace' && !settingsOpen ? activeTerminalId : null
+  const readerOpen = useWorkbenchNavigation(s => s.sessionReader !== null)
+  const detailOpen = settingsOpen || readerOpen
+  const visibleTerminalId = !blueprintActive && page === 'workspace' && !detailOpen ? activeTerminalId : null
+  useEffect(() => {
+    if (visibleTerminalId) useRecentSessions.getState().visit(terminalRecentKey(visibleTerminalId))
+  }, [visibleTerminalId])
+
+  const branchOf = (terminal: Terminal) => groupTerminalsByWorktree(
+    useWorktreeStore.getState().worktreesByWorkspace[terminal.workspaceId] ?? EMPTY_WORKTREE_LIST, [terminal],
+  ).find(group => group.terminals.length)?.worktree?.branch ?? undefined
 
   const expandedWorkspaceIds = useAppStore(s => s.expandedWorkspaceIds)
   const collapsedGroupIds = useAppStore(s => s.collapsedGroupIds)
@@ -928,6 +938,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     const state = useWorkspaceStore.getState()
     const workspace = state.workspaces.find((item) => item.id === terminal.workspaceId)
     if (!workspace) return
+    useRecentSessions.getState().visit(terminalRecentKey(terminal.id), true)
     closeOverlay?.()
     parkWorkspaceBlueprint()
     const switchingWorkspace = state.activeWorkspaceId !== workspace.id
@@ -1364,14 +1375,14 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
         <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
-            aria-current={!settingsOpen && (page === 'compose' || page === 'workspace' && !blueprintActive && !hasWorkspacePanes) ? 'page' : undefined}
+            aria-current={!detailOpen && (page === 'compose' || page === 'workspace' && !blueprintActive && !hasWorkspacePanes) ? 'page' : undefined}
             onClick={() => { navigate('compose'); closeOverlay?.() }}>
             <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
           </button>
         </ThemedTooltip>
         <ThemedTooltip label={t('common:navigation.history')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.history')}
-            aria-current={!settingsOpen && page === 'history' ? 'page' : undefined}
+            aria-current={!detailOpen && page === 'history' ? 'page' : undefined}
             onClick={() => { navigate('history'); closeOverlay?.() }}>
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
@@ -1454,10 +1465,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                 </div>
               </>
             )}
-            {recentTerminals.length > 0 && <section className={styles.recents}>
-              <h3>{t('common:navigation.recent')}</h3>
-              {recentTerminals.map(term => <button type="button" key={term.id} title={term.cwd} onClick={() => handleTerminalSelect(term)}>{term.name || terminalPresetLabel(term.preset, t)}</button>)}
-            </section>}
+            <SidebarRecentSessions visible={visible} workspaces={workspaces} terminals={recentTerminals}
+              activeWorkspaceId={activeWorkspaceId} visibleTerminalId={visibleTerminalId}
+              branchOf={branchOf} onSelectTerminal={handleTerminalSelect} onCloseSidebar={closeOverlay} />
           </div>
           <TeamFooter />
         </>}
