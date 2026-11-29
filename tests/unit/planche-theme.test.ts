@@ -160,7 +160,7 @@ describe('planche theme contract', () => {
     expect(shellEditor).toContain('shell-icon-btn')
     expect(shellEditor).toContain('data-on=')
     expect(shellEditor).not.toContain('shell-accent-soft')
-    expect(shellEditor).toContain('filetab-indicator')
+    expect(shellEditor).toContain('className={paneTabs.tabIndicator}')
     expect(read('components/viewers/MarkdownViewer.tsx')).toContain('viewer-divider')
     expect(read('components/viewers/HtmlViewer.tsx')).toContain('viewer-divider')
     expect(read('components/StandaloneFileEditor.tsx')).toContain('filetab-close')

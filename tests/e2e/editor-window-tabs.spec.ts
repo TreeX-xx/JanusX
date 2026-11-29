@@ -16,6 +16,19 @@ function editorWindows(application: ElectronApplication): Page[] {
   return application.windows().filter((page) => new URL(page.url()).searchParams.get('editorWindow') === '1')
 }
 
+async function closeEditorApp(application: ElectronApplication | undefined) {
+  if (!application) return
+  const child = application.process()
+  // macOS helpers can keep Playwright's output pipes open after Electron exits.
+  const releasePipes = () => {
+    child.stdout?.destroy()
+    child.stderr?.destroy()
+  }
+  if (child.exitCode === null && child.signalCode === null) child.once('exit', releasePipes)
+  else releasePipes()
+  await application.close().catch(() => undefined)
+}
+
 test('file opens share one workspace editor window and switch existing tabs', async () => {
   const entry = resolve('out/main/index.js')
   let root = ''
@@ -87,8 +100,11 @@ test('file opens share one workspace editor window and switch existing tabs', as
     const frames = await editorPage.evaluate(() => (window as any).editorThemeFrames as Array<{ theme: string; background: string }>)
     expect(frames.every(frame => frame.theme === 'dark')).toBe(true)
     expect(frames.some(frame => frame.background === 'rgb(239, 228, 197)')).toBe(false)
-    expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
-      .find(window => new URL(window.webContents.getURL()).searchParams.get('editorWindow') === '1')?.getBackgroundColor())).toBe('#151517')
+    const canvas = await editorPage.locator('.editor-window').evaluate(node =>
+      getComputedStyle(node).getPropertyValue('--shell-canvas').trim().toLowerCase())
+    const nativeBackground = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
+      .find(window => new URL(window.webContents.getURL()).searchParams.get('editorWindow') === '1')?.getBackgroundColor())
+    expect(nativeBackground?.toLowerCase()).toBe(canvas)
     await mainPage.evaluate(() => (window as any).electron.theme.update('planche'))
     await expect(editorPage.locator('html')).toHaveAttribute('data-theme', 'planche')
     await expect(editorPage.locator('html')).toHaveCSS('background-color', 'rgb(239, 228, 197)')
@@ -140,7 +156,7 @@ test('file opens share one workspace editor window and switch existing tabs', as
     await expect(code).toContainText('export const first = true')
     await expect(code).not.toContainText('export const second = true')
   } finally {
-    if (application) await application.close().catch(() => undefined)
+    await closeEditorApp(application)
     if (root) await rm(root, { recursive: true, force: true })
   }
 })
@@ -205,7 +221,7 @@ test('native editor close uses the themed dialog and respects save failure and d
     await expect.poll(() => editorWindows(application!).length).toBe(0)
     expect(await readFile(filePath, 'utf8')).not.toContain('// must stay unsaved')
   } finally {
-    if (application) await application.close().catch(() => undefined)
+    await closeEditorApp(application)
     // `root` is the exact directory returned by mkdtemp for this test.
     await rm(root, { recursive: true, force: true })
   }
@@ -268,7 +284,7 @@ test('HTML editor opens files above 32 MiB, serves local resources and previews 
     await expect(page.locator('iframe')).toHaveCount(0)
     await expect.poll(async () => (await fetch(url!)).status).toBe(404)
   } finally {
-    if (application) await application.close().catch(() => undefined)
+    await closeEditorApp(application)
     // Exact temporary directory created for this test.
     await rm(root, { recursive: true, force: true })
   }

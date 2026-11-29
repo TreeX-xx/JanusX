@@ -2,6 +2,8 @@ import { WindowControls } from './WindowControls'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useEditorCloseDialog } from './EditorCloseDialog'
 import { FileViewerContent } from '@/components/FileViewerContent'
+import { FileTypeIcon } from './FileTypeIcon'
+import paneTabs from './TerminalArea.module.css'
 import { SlidingSelection } from '@/components/shared/SlidingSelection'
 import { DiffCounts } from '@/components/shared/DiffCounts'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
@@ -10,6 +12,8 @@ import { GitCompareArrows, Dock, ExternalLink, X, Pin, PinOff, RefreshCw, Save, 
 import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
 import { isEditorFindShortcut, isMonacoKeyboardEvent, openEditorFind, watchFindWidgetControls, type FindableEditor } from '@/lib/editor-find'
 import { attachWheelScrollX, revealStripItem } from '@/lib/wheel-scroll-x'
+import { classifyFile } from '@/lib/file-classification'
+import { resolveFilePresentation } from '@/lib/file-presentation'
 import { useI18n } from '@/i18n/useI18n'
 import { ViewerActive, ViewerToolbarTarget } from './viewers/ViewerToolbar'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
@@ -249,11 +253,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
       <div
         {...(transferring ? { inert: '' } : {})}
         className="editor-titlebar relative h-[38px] shrink-0 flex items-center select-none"
-        style={{
-          ...titlebarDrag,
-          background: 'var(--shell-pane-chrome)',
-          borderBottom: '1px solid var(--shell-border)',
-        }}
+        style={titlebarDrag}
       >
         {!embedded && <div
           data-editor-window-drag-strip
@@ -262,15 +262,15 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
           aria-hidden="true"
         />}
         {!embedded && <WindowControls onClose={handleWindowClose} />}
-        {/*-- Note: 外壳标签收敛到工作台滑动指示块体系 — .agents/notes/workbench/preview-editor-display-style.md --*/}
+        {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/preview-editor-display-style.md */}
         <div
           data-editor-drag-region
           ref={tabStripRef}
-          className="filetab-strip relative flex min-w-0 flex-1 self-stretch items-center gap-1 overflow-x-auto"
+          className="filetab-strip relative flex h-8 min-w-0 flex-1 items-center gap-1 overflow-x-auto"
           style={titlebarDrag}
         >
           <SlidingSelection containerRef={tabStripRef} activeId={activeFileId} itemAttribute="data-tab-id"
-            layoutKey={openFiles.map((file) => file.id).join(',')} className="filetab-indicator" testId="editor-tab-indicator" />
+            layoutKey={openFiles.map((file) => file.id).join(',')} className={paneTabs.tabIndicator} testId="editor-tab-indicator" />
           {openFiles.map((file) => {
             const isActive = file.id === activeFileId
             return (
@@ -279,30 +279,37 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
                 data-editor-tab={file.absolutePath}
                 data-tab-id={file.id}
                 data-active={isActive ? 'true' : 'false'}
-                className="filetab relative flex h-[31px] max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[7px] px-3 font-mono text-[11px]"
+                className={`${paneTabs.tab} filetab font-mono`}
                 style={noDrag}
-                onClick={() => setActiveFile(file.id)}
               >
                 {file.isDirty ? <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--shell-accent)' }} /> : null}
+                <FileTypeIcon presentation={resolveFilePresentation(classifyFile(file.name))} />
+                <button
+                  type="button"
+                  aria-pressed={isActive}
+                  title={file.path}
+                  className="filetab-name w-0 min-w-[8ch] flex-1 truncate text-left"
+                  onClick={() => setActiveFile(file.id)}
+                >
+                  {file.name}
+                </button>
+                <DiffCounts additions={changeStats.get(file.path)?.additions ?? 0} deletions={changeStats.get(file.path)?.deletions ?? 0} />
                 {file.externalChanged ? (
                   <button
                     type="button"
-                    className="shrink-0 border-0 bg-transparent p-0 hover:opacity-80"
+                    className="relative shrink-0 border-0 bg-transparent p-0 hover:opacity-80"
                     style={{ color: 'var(--shell-accent-strong)' }}
                     title="Disk version changed ? click to reload"
-                    onClick={(event) => { event.stopPropagation(); void reloadOpenFile(file.absolutePath) }}
+                    onClick={() => void reloadOpenFile(file.absolutePath)}
                   >
                     <RefreshCw size={11} strokeWidth={2} />
                   </button>
                 ) : null}
-                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{file.name}</span>
-                <DiffCounts additions={changeStats.get(file.path)?.additions ?? 0} deletions={changeStats.get(file.path)?.deletions ?? 0} />
                 <button
                   type="button"
                   aria-label={t('editor:fileEditor.closeTab', { name: file.name })}
-                  className="filetab-close ml-1 shrink-0 border-0 p-0"
-                  onClick={(event) => {
-                    event.stopPropagation()
+                  className="filetab-close h-5 w-5 shrink-0 border-0 p-0"
+                  onClick={() => {
                     confirmClose([file.id], () => {
                       closeFile(file.id)
                       if (useEditorStore.getState().openFiles.length === 0) closeWindow()

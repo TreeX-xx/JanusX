@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-20",
-  "updated": "2026-11-20T05:15:30Z",
+  "updated": "2026-11-29T14:55:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -69,10 +69,12 @@ A–D 与外壳 UI 验证：`npm run typecheck`、`npm run theme:check`（0 new�
 
 窗口外壳与应用整体语言的断层已按既有规则收敛：
 
-1. **tab 形态（已裁决并落地）**：`StandaloneFileEditor` 标签从 `rounded-t-md` 折页形 + 激活填充 `--shell-canvas` + 底部 1px 强调线，收敛到**滑动指示块体系**：浮动 pill（7px 圆角）配滑动指示块（`SlidingSelection` + `theme-hovers.css` 的 `.filetab-indicator`，与 `TerminalArea.module.css` 的 `.tab`/`.tabIndicator` 同参，指示块随选中项 160ms 平移），激活项仅文字提亮加粗。未采用 configTab 的 2px 强调条方案。标签条横向滚动条隐藏，滚轮驱动横向滚动（`lib/wheel-scroll-x.ts`：竖向滚轮换轴成横向位移，触控板横向手势与平台已换轴的 shift+滚轮走原生不叠加；只在真正滚动时接管事件，到边放行父级链，无溢出条完全不拦截），与工作台 pane 条同规（`TerminalArea` strip 同一接线）。选中/打开的 tab 以最小位移滚入可视区（`revealStripItem`，不触碰祖先滚动容器）。此前"由滚轮/触控板控制"只有触控板原生生效，竖向滚轮换轴于 2026-10-21 补齐。标签关闭钮补齐可见性与悬浮反馈：常态清晰可见（Lucide X + 命中膨胀），悬浮转删除色并亮出底色反馈；内联 color/opacity 曾压制 hover 规则，已移除。
+1. **文件标签**沿用 v0.9.10 终端标签的样式。内嵌面板和浮窗共用 `StandaloneFileEditor`，直接使用 `TerminalArea.module.css` 的标签和选中底色。标签通常为 144 × 32px，圆角 7px，间距 4px。文件类型图标沿用文件树的图形，选中时图标与文件名共用主题正文色。关闭按钮悬停和键盘聚焦时使用正文色与中性悬停底色，键盘焦点环使用次要文字色。长文件名显示省略号，悬停可读路径。未保存圆点、磁盘刷新按钮和 Git 增删计数随文件显示。状态较多时标签可加宽，给文件名至少留出 8 个等宽字符的位置。指针悬停或键盘焦点进入标签时显示关闭按钮，纯触屏上常显。关闭含未保存修改的文件时会提示保存。`SlidingSelection` 在 160ms 内滑到当前文件，系统启用减少动态效果时直接就位。标签条隐藏滚动条，`attachWheelScrollX` 将竖向滚轮转为横向位移，横向触控板手势沿用原生滚动，到边时放行父级滚动。`revealStripItem` 仅滚动标签条，使新打开或选中的文件进入视口。
 2. **控件选中态（已落地）**：选中的预览模式、比较开关等使用强调色图标与底部 2px 强调条。内嵌预览和浮窗的选中控件、标签提示与 Markdown 强调共用设置中的“内容强调色”。图标钮为 28px，圆角为 6px，`::before` 以 `inset: -1px` 将命中区扩展至约 30px。见[主题机制](theme-system.md)和[工作台关闭控件命中区](./workbench-close-hit-slop.md)。
 3. **主题字面量（已落地）**：`MonacoViewer.tsx` 加载态、容器与错误浮层不再硬编码 `#0a0a0a`/`#555`/`#d4d4d4`/`#202024`/`#45454d`（含加载点 `#ff7830`），改走 `definition.ts` → 生成 CSS 令牌：容器/加载底 `--shell-canvas`（与 Monaco `editor.background` 两主题一致）、浮层 `--popover-background`/`--shell-text`/`--shell-border`，planche 黑底闪断消除。planche 契约测试补上 MonacoViewer 无字面量断言与外壳图标钮契约。
-4. 一致的部分保留：标题栏 38px 与主 `Titlebar` 同高、发丝线底边、`--shell-pane-chrome` 令牌用法。
+4. **标题栏**高 38px，标签行与编辑窗口共用画布底色。浮窗保留顶部拖动区和原生窗口操作入口。
+
+2026-11-29 在三种内置主题下核对了标签栏。12 项浏览器用例覆盖窄窗、键盘切换、关闭按钮和减少动态效果。3 项 macOS Electron 用例覆盖多文件复用、保存或放弃修改，以及内嵌与浮窗之间的草稿迁移。
 
 验证：`npm run typecheck`、`npm run theme:check`（0 new）、`npm run check:notes` 与全量单测 3638 项通过（`npm run test:unit -- --run`）；planche 契约新增 MonacoViewer 无字面量与外壳图标钮断言。未跑桌面 e2e 与真实窗口视觉确认；滑动指示块与 2px 强调条在 planche 下的渲染效果待真机复核。2026-10-21 标签条滚轮补齐同轮验证：typecheck、theme:check（0 new）、check:notes、全量单测 3670 项全绿；`wheel-scroll-x` 单测 7 项覆盖换轴/到边放行/最小位移入视口，planche 契约钉住文件窗口与 pane 条两处 `attachWheelScrollX` 接线。滚轮手感待真机复核。同日黄框清零（`unicodeHighlight` 三项 false）：planche 契约新增整项关闭断言，typecheck 与契约测试通过；黄框消失待真机过目。
 
