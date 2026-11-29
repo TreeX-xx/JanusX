@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-28T03:54:51Z",
+  "updated": "2026-11-29T15:52:24Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662"
 }
 ---
@@ -39,7 +39,7 @@ An expanded workspace row in `Sidebar.tsx` exposes its actions through two chann
 
 ## Decision
 
-Each expanded workspace row has a folder disclosure button on the left and a fixed action slot on the right. The folder toggles the children, and selecting the name activates and expands the workspace. The action slot reveals its `⋯` button on hover or keyboard focus. Clicking `⋯` opens the same `WorkspaceContextMenu` that right-click opens elsewhere, anchored under the button with its right edge aligned to the button's right edge; a second click on the same button closes it. The button carries `aria-expanded` and the `common:workspace.moreActions` label, and the hover `×` shortcut to delete is gone, so delete is reachable only through the menu's red item and its confirmation dialog. The `onContextMenu` handler is removed from expanded rows, so right-click on an expanded row falls through to the default and opens nothing. Group headers open their menu on right-click in the docked and floating sidebar. `Shift+F10` on a focused row still opens the menu near the row's top-left corner so keyboard users keep a path that does not depend on the pointer. The row tooltip and aria description drop the "right-click for run configuration" clause in both locales because the sentence would be false.
+Each expanded workspace row has a folder disclosure button on the left and a fixed action slot on the right. The folder toggles the children, and selecting the name activates and expands the workspace. The action slot reveals its `⋯` button on hover or keyboard focus. Clicking `⋯` opens `WorkspaceContextMenu` to the right of the button with their top edges aligned. Clicking the button again closes the menu. The button carries `aria-expanded` and the `common:workspace.moreActions` label, and the hover `×` shortcut to delete is gone, so delete is reachable only through the menu's red item and its confirmation dialog. The `onContextMenu` handler is removed from expanded rows, so right-click on an expanded row falls through to the default and opens nothing. Group headers open their menu on right-click in the docked and floating sidebar. `Shift+F10` on a focused row still opens the menu near the row's top-left corner so keyboard users keep a path that does not depend on the pointer. The row tooltip and aria description drop the "right-click for run configuration" clause in both locales because the sentence would be false.
 
 ## Alternatives considered
 
@@ -51,4 +51,4 @@ Each expanded workspace row has a folder disclosure button on the left and a fix
 ## Consequences
 
 - **Gains**: Every action on a workspace row is reachable from one visible button, and delete sits behind the menu plus its confirmation rather than a hover target. The folder glyph gives rows the same visual anchor the empty-workspace screen uses. The `desktop-smoke` e2e drives the menu through the button's accessible name instead of a right-click, so the spec documents the discoverable path.
-- **Costs and limits**: Project rows use the ellipsis button or Shift+F10. Group headers keep their right-click menu. The `⋯` button anchors the menu by subtracting `MENU_WIDTH` from the button's right edge and lets the menu's own clamp keep it on screen, so a change to the menu width must update the constant, never the inline style. The [row reveal behavior](./workspace-row-hover-reveal.md) keeps the menu anchor stable. The folder icon shows whether the workspace is open or closed.
+- **Costs and limits**: Project rows use the ellipsis button or Shift+F10. Group headers keep their right-click menu. Near a window edge, the menu shifts inward to stay visible. The [row reveal behavior](./workspace-row-hover-reveal.md) keeps the menu anchor stable. The folder icon shows whether the workspace is open or closed.

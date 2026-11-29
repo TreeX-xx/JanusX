@@ -91,9 +91,14 @@ test('hover and keyboard reveal actions without moving the project name', async 
   await expect(row.getByRole('button', { name: '更多操作' })).toHaveCSS('opacity', '1')
   expect(await name.boundingBox()).toEqual(before)
   await page.mouse.move(600, 600)
-  await row.getByRole('button', { name: '更多操作' }).focus()
+  const more = row.getByRole('button', { name: '更多操作' })
+  await more.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: '运行配置…', exact: true })).toBeVisible()
+  const buttonBox = (await more.boundingBox())!
+  const menuBox = (await page.locator('[data-workspace-context-menu]').boundingBox())!
+  expect(menuBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width)
+  expect(menuBox.y).toBeCloseTo(buttonBox.y, 0)
 })
 
 test('workspace folders preview children and selecting the name opens that workspace', async ({ page }) => {

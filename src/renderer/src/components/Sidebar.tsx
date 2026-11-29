@@ -1129,11 +1129,12 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const handleWorkspaceMenuButtonClick = useCallback((workspace: Workspace, event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
+    // Workspace menu placement: .agents/notes/sessions/workspace-row-actions-menu.md
     resetWorkspaceDrag()
     setContextMenu((current) =>
       current?.target.kind === 'workspace' && current.target.workspace.id === workspace.id
         ? null
-        : { x: rect.right - MENU_WIDTH, y: rect.bottom + 4, target: { kind: 'workspace', workspace } },
+        : { x: rect.right + 4, y: rect.top, target: { kind: 'workspace', workspace } },
     )
   }, [resetWorkspaceDrag])
 
