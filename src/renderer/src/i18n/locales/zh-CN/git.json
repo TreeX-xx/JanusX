@@ -36,6 +36,25 @@
     "noDiff": "没有文本差异，可能仅修改了文件属性。",
     "truncated": "仅显示前 256 KiB 差异。打开文件查看完整内容。"
   },
+  "reader": {
+    "back": "返回变更列表",
+    "mode": "文件视图",
+    "diff": "差异",
+    "source": "源码",
+    "edit": "在编辑器打开",
+    "close": "收起代码阅读区",
+    "stagedDiff": "HEAD → 暂存区",
+    "workingDiff": "暂存区 → 工作区",
+    "version": {
+      "index": "暂存区版本",
+      "head": "HEAD 版本",
+      "worktree": "工作区版本"
+    },
+    "loading": "正在读取文件…",
+    "binary": "二进制文件，无法显示文本。",
+    "empty": "文件内容为空。",
+    "truncated": "仅显示前 256 KiB。"
+  },
   "filePreview": {
     "stats": "新增 {{additions}} 行，删除 {{deletions}} 行",
     "loading": "正在加载差异…",

@@ -502,6 +502,7 @@ const gitAPI: GitAPI = {
   log: (cwd, maxCount) => ipcRenderer.invoke(GIT_CHANNELS.log, cwd, maxCount),
   history: (cwd, query) => ipcRenderer.invoke(GIT_CHANNELS.history, cwd, query),
   diff: (cwd, relativePath, staged) => ipcRenderer.invoke(GIT_CHANNELS.diff, cwd, relativePath, staged),
+  changeSource: (cwd, relativePath, staged) => ipcRenderer.invoke(GIT_CHANNELS.changeSource, cwd, relativePath, staged),
   commitFileDiff: (cwd, hash, relativePath) => ipcRenderer.invoke(GIT_CHANNELS.commitFileDiff, cwd, hash, relativePath),
   stage: (cwd, paths) => ipcRenderer.invoke(GIT_CHANNELS.stage, cwd, paths),
   unstage: (cwd, paths) => ipcRenderer.invoke(GIT_CHANNELS.unstage, cwd, paths),

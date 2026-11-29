@@ -60,7 +60,23 @@ Object.assign(window.electron.git, {
     if (failDiff) throw new Error('Diff unavailable')
     if (path.endsWith('file-004.tsx')) return { content: 'Binary files /dev/null and image differ', truncated: false }
     if (path.endsWith('file-005.tsx')) return { content: '', truncated: false }
+    if (path.endsWith('file-001.tsx')) return { content: `diff --git a/${path} b/${path}
+@@ -71,6 +71,6 @@ function resolveView()
+   const current = readWorkspace()
+   const selected = current.activeFile
+   if (!selected) return null
+-  return renderPreview(selected)
++  return renderSource(selected)
+ }
+ export function closeView() {`, truncated: false }
     return { content: `diff --git a/${path} b/${path}\n@@ -1,2 +1,3 @@\n-export const view = 'stacked'\n+export const view = 'tabs'\n+// ${staged ? 'staged' : 'working'} changes\n keepContext()`, truncated: false }
+  },
+  changeSource: async (cwd, path, staged) => {
+    operations.push({ action: 'changeSource', cwd, value: { path, staged } })
+    if (diffDelay) await new Promise(resolve => setTimeout(resolve, diffDelay))
+    const version = staged ? 'index' : 'worktree'
+    return { version, binary: false, truncated: false, content: Array.from({ length: 180 }, (_, i) =>
+      i === 73 ? `export const reviewed = '${version}:${path}'` : `// source line ${i + 1}`).join('\n') }
   },
   commitFileDiff: async (cwd, hash, path) => {
     operations.push({ action: 'commitFileDiff', cwd, value: { hash, path } })

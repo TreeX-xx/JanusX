@@ -1,14 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Check, ChevronDown, ChevronRight, FileDiff, Folder, FolderTree, List, Minus, Plus, Search, X } from 'lucide-react'
-import type { GitDiff, GitFileChange } from '../../../../shared/ipc/git'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Check, ChevronDown, ChevronRight, Folder, FolderTree, List, Minus, Plus, Search, X } from 'lucide-react'
+import type { GitFileChange } from '../../../../shared/ipc/git'
+import { useRightToolStore } from '@/stores/right-tools'
 import { useI18n } from '@/i18n/useI18n'
 import { ToolbarMenu } from '../viewers/ToolbarMenu'
 import type { GitViewState } from './view-state'
 import { GitFilePreview, GitFileStats } from './GitFilePreview'
+import { GitChangeReader } from './GitChangeReader'
 import styles from '../GitPanel.module.css'
 
 interface Props {
-  cwd: string; files: GitFileChange[]; loading: boolean; visible: boolean
+  cwd: string; files: GitFileChange[]; loading: boolean; visible: boolean; active: boolean
   state: GitViewState; update: (patch: Partial<GitViewState>) => void; saveScroll: (key: 'changesScroll', value: number) => void
   onStage: (file: GitFileChange) => void; onBulk: (staged: boolean) => void
   onDiscard: (file: GitFileChange) => void; onOpen: (file: GitFileChange) => void
@@ -42,7 +44,7 @@ function treeRows(files: GitFileChange[], collapsed: Record<string, boolean>, gr
   return rows
 }
 
-export function GitChanges({ cwd, files, loading, visible, state, update, saveScroll, onStage, onBulk, onDiscard, onOpen, onCommit }: Props) {
+export function GitChanges({ cwd, files, loading, visible, active, state, update, saveScroll, onStage, onBulk, onDiscard, onOpen, onCommit }: Props) {
   const { t } = useI18n('git')
   const scroll = useRef<HTMLDivElement>(null)
   const initialScroll = useRef(state.changesScroll)
@@ -68,6 +70,23 @@ export function GitChanges({ cwd, files, loading, visible, state, update, saveSc
     return { staged, group, items, rows, collapsed, total: files.filter(file => file.staged === staged).length }
   }), [files, filtered, state.fileMode, state.collapsed, query])
   const selected = files.find(file => `${file.staged}:${file.path}` === state.selectedFile)
+  const [reading, setReading] = useState(false)
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const selectFile = useCallback((file: GitFileChange, button: HTMLButtonElement) => {
+    opener.current = button
+    update({ selectedFile: `${file.staged}:${file.path}` })
+    setReading(true)
+  }, [update])
+  const closeReader = useCallback(() => {
+    setReading(false)
+    requestAnimationFrame(() => {
+      const target = opener.current?.isConnected ? opener.current : scroll.current?.closest('section')?.querySelector('input')
+      target?.focus({ preventScroll: true })
+    })
+  }, [])
+  useEffect(() => {
+    if (!active || !visible || !selected) setReading(false)
+  }, [active, visible, selected])
   const stagedCount = files.filter(file => file.staged).length
   const canCommit = stagedCount > 0 && !!state.subject.trim() && !loading && !files.some(file => file.status === 'UU')
   const submit = async () => {
@@ -102,7 +121,7 @@ export function GitChanges({ cwd, files, loading, visible, state, update, saveSc
                 {!query && state.collapsed[`${group}:${row.path}`] ? <ChevronRight size={12} /> : <ChevronDown size={12} />}<Folder size={13} /><span>{row.name}</span><span className={styles.count}>{row.count}</span>
               </button>
               : <GitFileItem key={row.file.path} cwd={cwd} file={row.file} depth={row.depth} list={state.fileMode === 'list'} loading={loading}
-                selected={state.selectedFile === `${row.file.staged}:${row.file.path}`} onSelect={update} onStage={onStage} onOpen={onOpen} onDiscard={onDiscard} />)}
+                selected={state.selectedFile === `${row.file.staged}:${row.file.path}`} onSelect={selectFile} onStage={onStage} onOpen={onOpen} onDiscard={onDiscard} />)}
           </div>)}
           {total === 0 && <p className={styles.groupEmpty}>{t(staged ? 'staged.empty' : 'changes.empty')}</p>}
         </div>}
@@ -110,7 +129,11 @@ export function GitChanges({ cwd, files, loading, visible, state, update, saveSc
       {query && filtered.length === 0 && <p className={styles.message}>{t('changes.noMatch')}</p>}
       {files.length === 0 && <p className={styles.clean}><Check size={15} />{t('clean')}</p>}
     </div>
-    {selected && <ChangeDiff key={`${selected.staged}:${selected.path}`} cwd={cwd} file={selected} onClose={() => update({ selectedFile: null })} onOpen={() => onOpen(selected)} />}
+    {reading && active && visible && selected && <GitChangeReader anchor={scroll} cwd={cwd} file={selected} onClose={closeReader} onOpen={() => {
+      setReading(false)
+      useRightToolStore.getState().dismissOverlay()
+      onOpen(selected)
+    }} />}
     <form className={styles.composer} onSubmit={e => { e.preventDefault(); void submit() }}>
       <input aria-label={t('commit.placeholder')} placeholder={t('commit.placeholder')} value={state.subject} disabled={loading} onChange={e => update({ subject: e.target.value })} onKeyDown={e => { if (e.nativeEvent.isComposing && e.key === 'Enter') e.preventDefault() }} />
       {state.descriptionOpen && <textarea aria-label={t('commit.description')} placeholder={t('commit.description')} rows={3} value={state.description} disabled={loading} onChange={e => update({ description: e.target.value })} />}
@@ -124,13 +147,13 @@ export function GitChanges({ cwd, files, loading, visible, state, update, saveSc
 
 const GitFileItem = memo(function GitFileItem({ cwd, file, depth, list, loading, selected, onSelect, onStage, onOpen, onDiscard }: {
   cwd: string; file: GitFileChange; depth: number; list: boolean; loading: boolean; selected: boolean
-  onSelect: (patch: Partial<GitViewState>) => void; onStage: (file: GitFileChange) => void; onOpen: (file: GitFileChange) => void; onDiscard: (file: GitFileChange) => void
+  onSelect: (file: GitFileChange, button: HTMLButtonElement) => void; onStage: (file: GitFileChange) => void; onOpen: (file: GitFileChange) => void; onDiscard: (file: GitFileChange) => void
 }) {
   const { t } = useI18n('git')
   const slash = file.path.lastIndexOf('/')
   return <GitFilePreview cwd={cwd} file={file} enabled={!loading}><div className={styles.fileRow} data-selected={selected} style={{ '--depth': depth } as CSSProperties}>
     <span className={styles.fileStatus} data-status={file.status}>{file.status === '??' ? '?' : file.status}</span>
-    <button type="button" className={styles.fileName} aria-label={file.path} aria-pressed={selected} onClick={() => onSelect({ selectedFile: `${file.staged}:${file.path}` })}>
+    <button type="button" className={styles.fileName} aria-label={file.path} aria-pressed={selected} onClick={event => onSelect(file, event.currentTarget)}>
       <span>{file.path.slice(slash + 1)}</span>{list && slash > -1 && <small>{file.path.slice(0, slash)}</small>}
     </button>
     <GitFileStats file={file} />
@@ -143,26 +166,3 @@ const GitFileItem = memo(function GitFileItem({ cwd, file, depth, list, loading,
     </div>
   </div></GitFilePreview>
 }, (a, b) => a.cwd === b.cwd && a.depth === b.depth && a.list === b.list && a.loading === b.loading && a.selected === b.selected && a.onSelect === b.onSelect && a.onStage === b.onStage && a.onOpen === b.onOpen && a.onDiscard === b.onDiscard && a.file.path === b.file.path && a.file.status === b.file.status && a.file.staged === b.file.staged && a.file.additions === b.file.additions && a.file.deletions === b.file.deletions)
-
-function ChangeDiff({ cwd, file, onClose, onOpen }: { cwd: string; file: GitFileChange; onClose: () => void; onOpen: () => void }) {
-  const { t } = useI18n('git')
-  const [diff, setDiff] = useState<GitDiff | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let cancelled = false
-    setDiff(null); setError('')
-    window.electron.git.diff(cwd, file.path, file.staged).then(value => { if (!cancelled) setDiff(value) }, reason => { if (!cancelled) setError(String(reason.message ?? reason)) })
-    return () => { cancelled = true }
-  }, [cwd, file])
-  return <section className={styles.detail} aria-label={t('changes.diff')} data-testid="git-diff-detail">
-    <div className={styles.detailHeader}><FileDiff size={14} /><strong title={file.path}>{file.path.split('/').at(-1)}</strong><span>{t(file.staged ? 'staged.title' : 'changes.title')}</span>
-      <button type="button" className={styles.iconButton} aria-label={t('closeDetail')} onClick={onClose}><X size={14} /></button></div>
-    <div className={styles.detailScroll}>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : !diff ? <p className={styles.message}>{t('history.loadingChanges')}</p>
-        : diff.content ? <pre className={styles.patch}>{diff.content.split('\n').map((line, i) => <div key={i} data-line={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : line.startsWith('@@') ? 'hunk' : undefined}>{line || ' '}</div>)}</pre>
-          : <p className={styles.message}>{t('changes.noDiff')}</p>}
-      {diff?.truncated && <p className={styles.message}>{t('changes.truncated')}</p>}
-    </div>
-    <button type="button" className={styles.detailOpen} disabled={file.status === 'D'} onClick={onOpen}>{t('changes.open')}</button>
-  </section>
-}

@@ -5,6 +5,7 @@ export const GIT_CHANNELS = {
   commitChanges: 'git:commit-changes',
   history: 'git:history',
   diff: 'git:diff',
+  changeSource: 'git:change-source',
   commitFileDiff: 'git:commit-file-diff',
 } as const
 
@@ -24,6 +25,7 @@ export interface GitHistoryCursor { offset: number; snapshot: string }
 export interface GitHistoryQuery { scope: GitHistoryScope; limit?: number; cursor?: GitHistoryCursor }
 export interface GitHistoryPage { commits: GitHistoryCommit[]; cursor: GitHistoryCursor | null; snapshot: string }
 export interface GitDiff { content: string; truncated: boolean }
+export interface GitChangeSource extends GitDiff { version: 'worktree' | 'index' | 'head'; binary: boolean }
 export interface GitCommitChange { path: string; status: 'M' | 'A' | 'D' | 'R'; additions: number | null; deletions: number | null }
 export interface GitStatus {
   /** false 表示该工作区不是 Git 仓库（结构化返回，不通过抛错传递）。 */
@@ -39,6 +41,7 @@ export interface GitAPI {
   log(cwd: string, maxCount?: number): Promise<GitCommit[]>
   history(cwd: string, query: GitHistoryQuery): Promise<GitHistoryPage>
   diff(cwd: string, relativePath: string, staged: boolean): Promise<GitDiff>
+  changeSource(cwd: string, relativePath: string, staged: boolean): Promise<GitChangeSource>
   commitFileDiff(cwd: string, hash: string, relativePath: string): Promise<GitDiff>
   stage(cwd: string, paths: string[]): Promise<GitStatus>
   unstage(cwd: string, paths: string[]): Promise<GitStatus>

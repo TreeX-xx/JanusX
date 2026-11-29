@@ -36,6 +36,25 @@
     "noDiff": "No text diff. Only file attributes may have changed.",
     "truncated": "Showing the first 256 KiB of the diff. Open the file for its full content."
   },
+  "reader": {
+    "back": "Back to changes",
+    "mode": "File view",
+    "diff": "Diff",
+    "source": "Source",
+    "edit": "Open in editor",
+    "close": "Close code reader",
+    "stagedDiff": "HEAD → Index",
+    "workingDiff": "Index → Working tree",
+    "version": {
+      "index": "Index",
+      "head": "HEAD",
+      "worktree": "Working tree"
+    },
+    "loading": "Loading file…",
+    "binary": "This binary file has no text preview.",
+    "empty": "This file is empty.",
+    "truncated": "Showing the first 256 KiB."
+  },
   "filePreview": {
     "stats": "{{additions}} lines added, {{deletions}} lines deleted",
     "loading": "Loading diff…",

@@ -1,5 +1,6 @@
 /* Note: .agents/notes/workbench/git-workbench.md */
 .panel, .workspace, .view { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; overflow: hidden; color: var(--shell-text); font-size: 12px; }
+[data-git-list][inert] { visibility: hidden; }
 .view[hidden] { display: none; }
 .panel button, .panel input, .panel textarea { font: inherit; }
 .panel button { cursor: pointer; }

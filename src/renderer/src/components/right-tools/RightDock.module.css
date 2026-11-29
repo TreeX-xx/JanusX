@@ -242,3 +242,29 @@
   top: var(--island-companion-offset, 0px);
   transition: none;
 }
+
+/* Note: .agents/notes/workbench/git-workbench.md — the list remains the drag/resize anchor. */
+.toolPanel:has(> [data-git-reader-layout]) { position: relative; }
+.panel:has([data-git-reader-layout=split]) {
+  overflow: visible;
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.panel:has([data-git-reader-layout=split])::before {
+  content: '';
+  position: absolute;
+  inset: -1px -1px -1px calc(-1px - var(--git-reader-width));
+  z-index: -1;
+  border: 1px solid var(--shell-border);
+  border-radius: inherit;
+  background: var(--shell-canvas);
+  box-shadow: var(--popover-shadow);
+}
+.panel:has([data-git-reader-layout=split]) > header {
+  align-self: flex-end;
+  width: calc(100% + var(--git-reader-width));
+}
+.host:has([data-git-reader-layout=split]), .toolPanel:has(> [data-git-reader-layout=split]) { overflow: visible; }
+.panel:has([data-git-reader-layout=split]) :is(.floatCorner, .floatLeft) { left: calc(-1 * var(--git-reader-width)); }
