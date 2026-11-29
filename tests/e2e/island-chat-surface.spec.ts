@@ -16,7 +16,7 @@ test('opening can reverse mid-morph and reopen without leaving a displaced eye o
   const eyes = (await shell.locator('.janus-collapsed-core').boundingBox())!
   expect(Math.abs(eyes.x - frame.x - 12)).toBeLessThanOrEqual(1)
   await page.keyboard.press('Escape')
-  await expect.poll(async () => Math.round((await shell.boundingBox())!.width)).toBe(52)
+  await expect.poll(async () => Math.round((await shell.boundingBox())!.width)).toBe(46)
   await expect(shell.locator('.janus-expanded-shell')).toBeHidden()
   const capsule = (await shell.boundingBox())!
   const restingEyes = (await shell.locator('.janus-collapsed-core').boundingBox())!
@@ -34,7 +34,7 @@ test('reduced motion does not leave a delayed frame or content transition', asyn
   )].flatMap(node => node.getAnimations()).filter(animation => animation instanceof CSSTransition).length)).toBe(0)
   await page.keyboard.press('Escape')
   await expect(shell.locator('.janus-expanded-shell')).toBeHidden()
-  expect(Math.round((await shell.boundingBox())!.width)).toBe(52)
+  expect(Math.round((await shell.boundingBox())!.width)).toBe(46)
 })
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {

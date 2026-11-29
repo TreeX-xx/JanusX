@@ -61,29 +61,41 @@ test('approval panel is distinct, compact, and exposes explicit decisions', asyn
   await expect(harness(page)).toHaveAttribute('data-approval-decision', 'rejected')
 })
 
-test('single activation opens the notification center sheet on the capsule', async ({ page }) => {
+test('the centered companion opens quick ask and keeps notification history reachable', async ({ page }) => {
   const island = page.locator('.janus-island')
   const shell = page.locator('.janus-island-shell')
+  const input = page.getByRole('textbox', { name: 'Ask Janus' })
   await tap(island)
-
-  // 单击不进 peek：折叠胶囊自身纵向长出通知面（空态可见）。
+  await expect(input).toBeFocused()
   await expect(harness(page)).toHaveAttribute('data-stage', 'collapsed')
-  await expect(shell).toHaveAttribute('data-notif', 'true', { timeout: 1_000 })
   await expect(harness(page)).toHaveAttribute('data-single-count', '0')
+  await page.keyboard.press('Escape')
+  await expect(island).toBeFocused()
+  await expect(input).toBeHidden()
+  await island.press('Enter')
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click()
   await expect(page.getByText('No notice history')).toBeVisible()
   await nativeDoubleClick(shell.locator('.janus-notif-head strong'))
   await expect(shell).toHaveAttribute('data-stage', 'collapsed')
   await expect(shell).toHaveAttribute('data-notif', 'true')
-
-  // 点空白处只收起；记录保留由通知专项回归覆盖。
   await page.mouse.click(30, 500)
-  await expect(shell).toHaveAttribute('data-notif', 'false', { timeout: 2_000 })
+  await expect(shell).toHaveAttribute('data-notif', 'false')
+  await tap(island)
+  await expect(input).toBeFocused()
+  await tap(island)
+  await expect(input).toBeHidden()
+})
 
-  // 再开再单击 = 收起，不再触发延迟清史。
-  await tap(island)
-  await expect(shell).toHaveAttribute('data-notif', 'true', { timeout: 1_000 })
-  await tap(island)
-  await expect(shell).toHaveAttribute('data-notif', 'false', { timeout: 2_000 })
+test('sending a quick question opens the current chat once', async ({ page }) => {
+  await page.getByTestId('toggle-streaming').click()
+  const face = page.locator('.janus-island')
+  await face.press('Enter')
+  const input = page.getByRole('textbox', { name: 'Ask Janus' })
+  await input.fill('What was the last change?')
+  await input.press('Enter')
+  await expect(harness(page)).toHaveAttribute('data-stage', 'expanded')
+  await expect(harness(page)).toHaveAttribute('data-last-sent-prompt', 'What was the last change?')
+  await expect(harness(page)).toHaveAttribute('data-double-count', '1')
 })
 
 test('pulling down opens notifications and repeated pulls keep them open', async ({ page }) => {
@@ -121,7 +133,7 @@ test('short, reversed and cancelled pulls do not open notifications', async ({ p
     await expect(island).not.toHaveClass(/is-dragging/)
   }
   await tap(island)
-  await expect(shell).toHaveAttribute('data-notif', 'true')
+  await expect(shell).toHaveAttribute('data-quick', 'true')
 })
 
 test('pulling from peek returns to the capsule and opens notifications', async ({ page }) => {
@@ -715,11 +727,11 @@ test('notification sheet and expanded geometry stay inside desktop and compact v
     await page.setViewportSize(viewport)
     const island = page.locator('.janus-island')
     const shell = page.locator('.janus-island-shell')
-    // 单击直达通知中心：island 纵向长出的通知面也必须完整落在视口内。
     await tap(island)
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     await expect(shell).toHaveAttribute('data-notif', 'true', { timeout: 1_000 })
     await expect(island).toBeInViewport()
-    const sheetBox = await island.boundingBox()
+    const sheetBox = await shell.locator('.janus-notif-sheet').boundingBox()
     expect(sheetBox).not.toBeNull()
     expect(sheetBox!.x).toBeGreaterThanOrEqual(0)
     expect(sheetBox!.x + sheetBox!.width).toBeLessThanOrEqual(viewport.width)
@@ -876,7 +888,7 @@ test.describe('run-orb budding', () => {
     await expect(shell).toHaveAttribute('data-stage', 'expanded')
     for (const theme of ['dark', 'planche']) {
       await page.evaluate(theme => (window as any).__applyRunTheme(theme), theme)
-      for (const target of [run, page.getByRole('status').filter({ hasText: 'already running' }), page.locator('[data-id="tool-menu"]')]) {
+      for (const target of [run, page.getByRole('status').filter({ hasText: 'already running' })]) {
         await expect.poll(() => target.evaluate(element => {
           const rect = element.getBoundingClientRect()
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
@@ -890,8 +902,12 @@ test.describe('run-orb budding', () => {
     await expect(run).toBeVisible()
     await run.click()
     expect(await page.evaluate(() => (window as any).__runOrbFixture.startCalls)).toEqual([])
-    await page.locator('[data-id="tool-menu"]').click()
-    await expect(page.getByRole('menu')).toBeVisible()
+    const dock = page.locator('.workbench-dock-trigger')
+    const dockState = () => dock.evaluate(element => element.getAttribute('aria-expanded') ?? element.getAttribute('aria-pressed'))
+    const before = await dockState()
+    await dock.click()
+    await expect.poll(dockState).not.toBe(before)
+    await dock.click()
   })
 
   test('actual titlebar keeps the run button and indicators apart in both themes', async ({ page }) => {

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 const islandPort = Number(process.env.JANUS_E2E_PORT ?? 41731)
 
 const desktopTestFiles = [
+  'desktop-janus-companion.spec.ts',
   'desktop-superagent.spec.ts',
   'desktop-superagent-live.spec.ts',
   'browser-control-desktop.spec.ts',

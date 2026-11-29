@@ -26,6 +26,7 @@
 }
 
 .panel {
+  --git-reader-motion: 220ms cubic-bezier(.2, .8, .2, 1);
   position: absolute;
   top: 0;
   right: 48px;
@@ -45,7 +46,7 @@
   transition: opacity 240ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
     top 240ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
     right 240ms cubic-bezier(0.2, 0.8, 0.2, 1), width 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 240ms ease, border-radius 240ms ease, box-shadow 240ms ease;
+    border-color 240ms ease, border-radius 240ms ease, box-shadow 240ms ease, --git-reader-progress var(--git-reader-motion);
 }
 
 /* The grid owns geometry; lay content out once at the destination width.
@@ -244,18 +245,25 @@
 }
 
 /* Note: .agents/notes/workbench/git-workbench.md — the list remains the drag/resize anchor. */
+@property --git-reader-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
 .toolPanel:has(> [data-git-reader-layout]) { position: relative; }
 .panel:has([data-git-reader-layout=split]) {
+  --git-reader-extent: calc(var(--git-reader-width) * var(--git-reader-progress));
   overflow: visible;
   isolation: isolate;
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
+.panel:has([data-git-reader-layout=split][data-visible=true]) { --git-reader-progress: 1; }
 .panel:has([data-git-reader-layout=split])::before {
   content: '';
   position: absolute;
-  inset: -1px -1px -1px calc(-1px - var(--git-reader-width));
+  inset: -1px -1px -1px calc(-1px - var(--git-reader-extent));
   z-index: -1;
   border: 1px solid var(--shell-border);
   border-radius: inherit;
@@ -264,7 +272,7 @@
 }
 .panel:has([data-git-reader-layout=split]) > header {
   align-self: flex-end;
-  width: calc(100% + var(--git-reader-width));
+  width: calc(100% + var(--git-reader-extent));
 }
 .host:has([data-git-reader-layout=split]), .toolPanel:has(> [data-git-reader-layout=split]) { overflow: visible; }
-.panel:has([data-git-reader-layout=split]) :is(.floatCorner, .floatLeft) { left: calc(-1 * var(--git-reader-width)); }
+.panel:has([data-git-reader-layout=split]) :is(.floatCorner, .floatLeft) { left: calc(-1 * var(--git-reader-extent)); }

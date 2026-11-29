@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function open(page: Page, theme = 'dark', width = 360) {
   const errors: string[] = []
@@ -290,6 +290,22 @@ test('file previews handle binary, empty, failed and late responses without open
   expect(errors).toEqual([])
 })
 
+function observeReaderTransitions(panel: Locator) {
+  return panel.evaluateHandle(panel => {
+    const directions: string[] = []
+    const shell = panel.closest<HTMLElement>('#right-tool-panel')!
+    shell.addEventListener('transitionstart', event => {
+      const reader = panel.querySelector<HTMLElement>('[data-git-reader-layout]')
+      if (!reader) return
+      const split = reader.dataset.gitReaderLayout === 'split'
+      if (event.target === (split ? shell : reader) && event.propertyName === (split ? '--git-reader-progress' : 'opacity')) {
+        directions.push(reader.inert ? 'close' : 'open')
+      }
+    })
+    return directions
+  })
+}
+
 test('floating Git opens a reader on the left without moving the list or the workbench', async ({ page }) => {
   const { panel, errors } = await open(page, 'dark', 0)
   const shell = page.getByTestId('right-tool-panel-shell')
@@ -304,12 +320,14 @@ test('floating Git opens a reader on the left without moving the list or the wor
     await Promise.allSettled(animations.map(animation => animation.finished))
   })
   const before = await Promise.all([file.boundingBox(), list.boundingBox(), draft.boundingBox(), center.boundingBox()])
-  await file.click()
+  const transitions = await observeReaderTransitions(panel)
+  await file.dblclick()
   const reader = panel.getByTestId('git-diff-detail')
   await expect(reader).toHaveAttribute('data-git-reader-layout', 'split')
   await expect(reader).toContainText('+  return renderSource(selected)')
   await expect(reader.locator('[data-kind=add] > span')).toHaveText('74')
   expect(await Promise.all([file.boundingBox(), list.boundingBox(), draft.boundingBox(), center.boundingBox()])).toEqual(before)
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
   const bounds = (await reader.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
   expect(bounds.x + bounds.width).toBeCloseTo(before[1]!.x, 0)
@@ -330,6 +348,7 @@ test('floating Git opens a reader on the left without moving the list or the wor
   await expect(draft).toHaveValue('Review file viewer')
   await page.keyboard.press('Escape')
   await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual(['open', 'close'])
   await expect(next).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(shell).toHaveAttribute('aria-hidden', 'true')
@@ -348,7 +367,8 @@ test('narrow floating Git returns to the same file, scroll, search and draft', a
   await file.scrollIntoViewIfNeeded()
   const top = await list.evaluate(el => el.scrollTop)
   expect(top).toBeGreaterThan(0)
-  await file.click()
+  const transitions = await observeReaderTransitions(panel)
+  await file.dblclick()
   const reader = panel.getByTestId('git-diff-detail')
   await expect(reader).toHaveAttribute('data-git-reader-layout', 'page')
   await expect(draft).toHaveCount(0)
@@ -358,10 +378,56 @@ test('narrow floating Git returns to the same file, scroll, search and draft', a
   await page.getByTestId('right-tool-panel-shell').screenshot({ path: test.info().outputPath('git-reader-narrow.png') })
   await reader.getByRole('button', { name: '返回变更列表' }).click()
   await expect(file).toBeFocused()
+  await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual(['open', 'close'])
   await expect(search).toHaveValue('file-')
   await expect(draft).toHaveValue('Keep this draft')
   expect(await list.evaluate(el => el.scrollTop)).toBe(top)
   expect(errors).toEqual([])
+})
+
+test('a closing reader can reopen on another file and respects reduced motion', async ({ page }) => {
+  const { panel } = await open(page, 'dark', 0)
+  const shell = page.getByTestId('right-tool-panel-shell')
+  const reader = panel.getByTestId('git-diff-detail')
+  const first = panel.getByRole('button', { name: 'src/components/file-001.tsx', exact: true })
+  const nextPath = 'src/components/file-002.tsx'
+  await first.dblclick()
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  const during = await reader.evaluate(async (reader, path) => {
+    const shell = reader.closest<HTMLElement>('#right-tool-panel')!
+    reader.querySelector<HTMLButtonElement>('button[aria-label="收起代码阅读区"]')!.click()
+    await new Promise(requestAnimationFrame)
+    const transition = shell.getAnimations().find(a => (a as CSSTransition).transitionProperty === '--git-reader-progress')!
+    transition.currentTime = Number(transition.effect!.getTiming().duration) / 2
+    const box = reader.getBoundingClientRect()
+    const extent = shell.querySelector('[data-git-list]')!.getBoundingClientRect().left - box.left
+    const frame = getComputedStyle(shell, '::before')
+    const frameLeft = shell.getBoundingClientRect().left + shell.clientLeft + parseFloat(frame.left) + parseFloat(frame.borderLeftWidth)
+    const header = shell.querySelector(':scope > header')
+    const frameAligned = Math.abs(box.left - frameLeft) <= 1 && (!header || Math.abs(box.left - header.getBoundingClientRect().left) < 1)
+    const inert = reader.hasAttribute('inert')
+    shell.querySelector<HTMLButtonElement>(`button[aria-label="${path}"]`)!.click()
+    return { extent, width: box.width, frameAligned, inert }
+  }, nextPath)
+  expect(during.extent).toBeGreaterThan(0)
+  expect(during.extent).toBeLessThan(during.width)
+  expect(during.frameAligned).toBe(true)
+  expect(during.inert).toBe(true)
+  await expect(reader).toHaveAttribute('aria-label', nextPath)
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  await expect(reader).not.toHaveAttribute('inert', '')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const transitions = await observeReaderTransitions(panel)
+  await page.keyboard.press('Escape')
+  await expect(reader).toHaveCount(0)
+  await first.dblclick()
+  await expect(reader).toContainText('+  return renderSource(selected)')
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  await page.keyboard.press('Escape')
+  await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual([])
 })
 
 test('moving the open Git float adapts the reader and ignores a previous file response', async ({ page }) => {
@@ -369,6 +435,7 @@ test('moving the open Git float adapts the reader and ignores a previous file re
   const reader = panel.getByTestId('git-diff-detail')
   await page.evaluate(() => (window as any).gitWorkbenchFixture.diffDelay(500))
   await panel.getByRole('button', { name: 'src/components/file-001.tsx', exact: true }).click()
+  await expect(reader.getByRole('status').locator('svg')).toHaveCSS('animation-name', 'spin')
   await reader.getByRole('button', { name: '源码', exact: true }).click()
   await page.evaluate(() => (window as any).gitWorkbenchFixture.diffDelay(0))
   const next = panel.getByRole('button', { name: 'src/components/file-002.tsx', exact: true })

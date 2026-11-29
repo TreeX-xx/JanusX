@@ -12,12 +12,22 @@
   container-type: inline-size;
 }
 .reader[data-git-reader-layout=split] {
+  /* Slide a full-width diff out from the list edge without rewrapping its contents. */
+  --reader-offset: calc(var(--git-reader-width) - var(--git-reader-extent));
   inset-inline-end: 100%;
   width: var(--git-reader-width);
+  translate: var(--reader-offset) 0;
+  clip-path: inset(0 var(--reader-offset) 0 0);
   border-inline-end: 1px solid var(--shell-border);
   border-end-start-radius: 11px;
 }
 .reader[data-git-reader-layout=page] { inset-inline: 0; z-index: 3; }
+.reader[data-git-reader-layout=page][data-visible=false] { opacity: 0; translate: 16px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .reader[data-git-reader-layout=page] {
+    transition: opacity var(--git-reader-motion, 220ms ease-out), translate var(--git-reader-motion, 220ms ease-out);
+  }
+}
 .toolbar, .fileHeading > div, .toolbar button, .modes { display: flex; align-items: center; }
 .toolbar { flex: none; gap: 6px; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--shell-border-soft); }
 .toolbar button {
@@ -52,4 +62,8 @@
 .line[data-kind=del] { color: var(--shell-diff-del); background: color-mix(in srgb, var(--shell-diff-del) 8%, transparent); }
 .message, .notice { padding: 12px 14px; margin: 0; color: var(--shell-muted); overflow-wrap: anywhere; }
 .message button { text-decoration: underline; }
+.message[role=status] { display: flex; align-items: center; gap: 7px; }
 .notice { flex: none; padding-block: 7px; font-size: 11px; border-top: 1px solid var(--shell-border-soft); }
+
+.fileHeading[draggable=true], .number[draggable=true] { cursor: grab; }
+.line[data-janus-reference=true] { box-shadow: inset 3px 0 0 var(--shell-text); outline: 1px solid var(--shell-muted); outline-offset: -1px; }

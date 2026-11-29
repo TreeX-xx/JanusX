@@ -1,4 +1,24 @@
 {
+  "review": {
+    "ask": "问 Janus",
+    "close": "收起提问",
+    "atLine": "{{path}} · 第 {{line}} 行",
+    "placeholder": "有什么想问 Janus 的？",
+    "scopedPlaceholder": "问 Janus 关于这处改动…",
+    "send": "发送问题",
+    "explain": "解释改动",
+    "commit": "起草提交说明",
+    "chat": "完整对话",
+    "notifications": "通知中心",
+    "handoff": "递给 Janus",
+    "drag": "点击解释改动，或拖到标题栏的 Janus",
+    "answer": "Janus 对这处改动的回复",
+    "locate": "定位到差异行",
+    "partial": "本次仅引用了差异的前段。",
+    "reading": "正在阅读这处改动…",
+    "dismiss": "收起回复",
+    "emptyAnswer": "模型没有返回内容，请重试。"
+  },
   "noWorkspace": "未加载工作区",
   "notRepository": {
     "title": "当前目录不是 Git 仓库",

@@ -1,4 +1,24 @@
 {
+  "review": {
+    "ask": "Ask Janus",
+    "close": "Close quick ask",
+    "atLine": "{{path}} · line {{line}}",
+    "placeholder": "What would you like to ask?",
+    "scopedPlaceholder": "Ask about this change…",
+    "send": "Send question",
+    "explain": "Explain change",
+    "commit": "Draft commit message",
+    "chat": "Full conversation",
+    "notifications": "Notifications",
+    "handoff": "Ask Janus about this change",
+    "drag": "Click to explain, or drag to Janus in the title bar",
+    "answer": "Janus response to this change",
+    "locate": "Go to changed line",
+    "partial": "This review uses the first part of the diff.",
+    "reading": "Reading this change…",
+    "dismiss": "Dismiss response",
+    "emptyAnswer": "The model returned an empty response. Try again."
+  },
   "noWorkspace": "No workspace loaded",
   "notRepository": {
     "title": "This folder is not a Git repository",

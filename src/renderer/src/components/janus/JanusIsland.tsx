@@ -4,7 +4,10 @@ import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { Download, X } from 'lucide-react'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from '@/i18n/useI18n'
-import { JanusEye } from './JanusEye'
+import { JanusCompanion, type CompanionPose } from './JanusCompanion'
+import { JanusQuickAsk } from './JanusQuickAsk'
+import { askAboutChange, gitReviewDragType, useJanusGitReview } from '@/stores/janus-git-review'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useIslandGesture } from './useIslandGesture'
 import { useJanusGaze, type JanusGazeControls } from './useJanusGaze'
 import { useIslandSpeak, type IslandSpeakControls } from './useIslandSpeak'
@@ -105,7 +108,7 @@ export function JanusIsland({
   productNotice = null,
   onOpenProductFile,
 }: JanusIslandProps) {
-  const { t } = useI18n('janus')
+  const { t } = useI18n(['janus', 'git'])
   const automationNotices = useAutomationsStore(state => state.notices)
   const workerNotices = useSuperAgentUIStore(state => state.notices)
   const workspaces = useWorkspaceStore(state => state.workspaces)
@@ -139,6 +142,42 @@ export function JanusIsland({
   const chatLoading = isStreaming || pendingContent.length > 0
   // P4 通知中心展开态（island 整体纵向变大；非 stage）
   const [notifOpen, setNotifOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [attentive, setAttentive] = useState(false)
+  const [nodding, setNodding] = useState(false)
+  const nodTimer = useRef<ReturnType<typeof setTimeout>>()
+  const nod = useCallback(() => {
+    clearTimeout(nodTimer.current)
+    setNodding(true)
+    nodTimer.current = setTimeout(() => setNodding(false), 520)
+  }, [])
+  useEffect(() => () => clearTimeout(nodTimer.current), [])
+  const reviewSource = useJanusGitReview(state => state.source)
+  const reviewAnswer = useJanusGitReview(state => state.answer)
+  const receiving = useJanusGitReview(state => state.dragging)
+  const reviewDirection = useJanusGitReview(state => state.direction)
+  useEffect(() => { if (reviewAnswer?.status === 'answered') nod() }, [reviewAnswer, nod])
+  useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen), 'workspace')
+  const focusCompanion = useCallback(() =>
+    shellRef.current?.querySelector<HTMLElement>('.janus-island')?.focus({ preventScroll: true }), [])
+  const closeQuick = useCallback(() => {
+    setQuickOpen(false)
+    focusCompanion()
+  }, [focusCompanion])
+  useOutsidePress(quickOpen && !hostCovered, target => Boolean(shellRef.current?.contains(target)), () => setQuickOpen(false))
+  useEffect(() => {
+    if (!quickOpen) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      closeQuick()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => window.removeEventListener('keydown', escape, true)
+  }, [quickOpen, closeQuick])
+  useEffect(() => { setQuickOpen(false) }, [activeWorkspace?.id, stage, hostCovered])
+
   const [trayOpen, setTrayOpen] = useState(false)
   const [selectedNoticeKey, setSelectedNoticeKey] = useState<string | null>(null)
   const notificationOpenerRef = useRef<HTMLElement | null>(null)
@@ -261,6 +300,7 @@ export function JanusIsland({
     speak?.silence()
   }, [selectNotice])
   const openNotifCenter = useCallback((key?: string) => {
+    setQuickOpen(false)
     prepareNoticeReader(key)
     setNotifOpen(true)
   }, [prepareNoticeReader])
@@ -271,7 +311,7 @@ export function JanusIsland({
       // The opener may be hidden until the reader has actually unmounted.
       requestAnimationFrame(() => {
         const opener = notificationOpenerRef.current
-        const target = opener?.isConnected && opener.getClientRects().length ? opener
+        const target = opener?.isConnected && !opener.closest('[inert], [aria-hidden="true"]') && opener.getClientRects().length ? opener
           : shellRef.current?.querySelector<HTMLElement>('.janus-island')
         target?.focus({ preventScroll: true })
       })
@@ -283,17 +323,19 @@ export function JanusIsland({
     else { prepareNoticeReader(); setTrayOpen(true) }
   }, [trayOpen, closeNotifications, prepareNoticeReader])
   const handleDoubleTap = useCallback(() => {
+    setQuickOpen(false)
     closeNotifications(false)
     onDoubleActivate()
   }, [closeNotifications, onDoubleActivate])
   const handleSingleTap = useCallback(() => {
     if (stage === 'collapsed') {
       if (notifOpen) closeNotifCenter()
-      else openNotifCenter()
+      else if (quickOpen) closeQuick()
+      else setQuickOpen(true)
       return
     }
     onSingleActivate()
-  }, [stage, notifOpen, closeNotifCenter, openNotifCenter, onSingleActivate])
+  }, [stage, notifOpen, quickOpen, closeQuick, closeNotifCenter, onSingleActivate])
 
   const handleIslandKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.repeat || event.target !== event.currentTarget) return
@@ -367,11 +409,11 @@ export function JanusIsland({
   speakBusyRef.current = islandSpeak.snapshot.speaking !== null
   const { enqueue, silence, setPaused, removeAutomation } = islandSpeak
   useEffect(() => { removedAutomations.forEach(removeAutomation) }, [removedAutomations, removeAutomation])
-  const speaking = stage === 'collapsed' && !notifOpen ? islandSpeak.snapshot.speaking : null
+  const speaking = stage === 'collapsed' && !notifOpen && !quickOpen ? islandSpeak.snapshot.speaking : null
 
   useEffect(() => {
-    if (stage !== 'collapsed' || notifOpen || trayOpen) silence()
-  }, [stage, notifOpen, trayOpen, silence])
+    if (stage !== 'collapsed' || notifOpen || trayOpen || quickOpen) silence()
+  }, [stage, notifOpen, trayOpen, quickOpen, silence])
   useOutsidePress(!hostCovered && (notifOpen || trayOpen), target => {
     const surface = trayOpen ? shellRef.current?.querySelector('.janus-notify-anchor') : shellRef.current
     return Boolean(surface?.contains(target))
@@ -399,8 +441,8 @@ export function JanusIsland({
   useEffect(() => {
     const was = prevStreamingRef.current
     prevStreamingRef.current = isStreaming
-    if (was && !isStreaming && !error) janusGazeRef.current?.react('nod')
-  }, [isStreaming, error])
+    if (was && !isStreaming && !error) nod()
+  }, [isStreaming, error, nod])
   useEffect(() => {
     const prev = prevErrorRef.current
     prevErrorRef.current = error
@@ -540,11 +582,14 @@ export function JanusIsland({
 
   // Every source feeds the same history, including arrivals while Chat is active.
   // Baseline notices are retained silently. Only the idle capsule auto-presents new occurrences.
-  const notificationsInitialized = useRef(false)
+  const previousNoticeIds = useRef<Set<string> | null>(null)
   useEffect(() => {
-    const present = notificationsInitialized.current && stage === 'collapsed' && !notifOpen && !trayOpen
-    notificationsInitialized.current = true
+    const previous = previousNoticeIds.current
+    const present = previous !== null && stage === 'collapsed' && !notifOpen && !trayOpen && !quickOpen
+    previousNoticeIds.current = new Set(notifications.map(item => item.id))
     for (const notification of [...notifications].sort((a, b) => a.createdAt - b.createdAt)) {
+      const showCard = notification.severity === 'attention' || notification.severity === 'failed' || notification.groupKey?.startsWith('reminder:')
+      if (present && !showCard && !notification.silent && notification.severity === 'success' && !previous?.has(notification.id)) nod()
       enqueue({
         id: notification.id,
         title: notification.copy.titleText ?? t(notification.copy.titleKey),
@@ -554,9 +599,9 @@ export function JanusIsland({
         at: notification.createdAt,
         groupKey: notification.groupKey,
         notification,
-      }, present && !notification.silent)
+      }, Boolean(present && !notification.silent && showCard))
     }
-  }, [notifications, stage, notifOpen, trayOpen, enqueue, t])
+  }, [notifications, stage, notifOpen, trayOpen, quickOpen, enqueue, nod, t])
 
   // P3 念词伴随：开讲时眼神扫向文字侧。
   const prevSpeakIdRef = useRef<string | null>(null)
@@ -680,6 +725,14 @@ export function JanusIsland({
     )
     : null
 
+  let pose: CompanionPose = 'idle'
+  if (attentive || quickOpen || expanded || chatLoading) pose = 'listen'
+  if (nodding) pose = 'done'
+  if (reviewAnswer?.status === 'reading') pose = 'read'
+  if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
+  if (receiving) pose = 'receive'
+  const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
+
   return (
     <>
       {veil}
@@ -697,9 +750,11 @@ export function JanusIsland({
       data-peek-layout={splitCapsule ? 'split' : 'single'}
       data-capsule-tier={capsuleTierValue}
       data-loading={chatLoading ? 'true' : 'false'}
+      data-quick={quickOpen}
       data-speaking={speaking ? 'true' : 'false'}
       data-notif={notifOpen ? 'true' : 'false'}
       data-notif-empty={islandSpeak.snapshot.historyCount === 0}
+      onPointerDown={event => { if (reviewSource && stage === 'collapsed') event.stopPropagation() }}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
@@ -712,23 +767,29 @@ export function JanusIsland({
         data-mode={mode}
         data-stage={stage}
         className={`janus-island${isSwitching ? ' switching' : ''}`}
-        role={stage !== 'expanded' && !splitCapsule && !speaking && !notifOpen ? 'button' : undefined}
-        tabIndex={stage !== 'expanded' && !splitCapsule ? 0 : undefined}
-        aria-expanded={stage === 'collapsed' && !speaking ? notifOpen : undefined}
-        aria-label={stage !== 'expanded' && !splitCapsule
-          ? capsuleTopNotification?.kind === 'product' && productNotice
+        role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
+        tabIndex={activateFace ? 0 : undefined}
+        aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}
+        aria-controls={stage === 'collapsed' && !notifOpen ? 'janus-quick-ask' : undefined}
+        aria-label={activateFace ? (stage === 'collapsed'
+          ? t(notifOpen ? 'janus:island.aria.closeNotif' : 'git:review.ask')
+          : capsuleTopNotification?.kind === 'product' && productNotice
             ? t('janus:island.aria.openProductPreview', { path: productNotice.relPath })
-            : stage === 'peek'
-              ? t('janus:island.aria.closeKnowledgePeek')
-              : notifOpen
-                ? t('janus:island.aria.closeNotif')
-                : islandSpeak.snapshot.historyCount > 0
-                  ? t('janus:island.notif.badgeAria', { count: islandSpeak.snapshot.unreadCount })
-                  : t('janus:island.aria.openNotif')
-          : undefined}
-        onKeyDown={stage !== 'expanded' ? handleIslandKeyDown : undefined}
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={event => setPaused(event.currentTarget.contains(document.activeElement))}
+            : t('janus:island.aria.closeKnowledgePeek')) : undefined}
+        onKeyDown={activateFace ? handleIslandKeyDown : undefined}
+        onMouseEnter={() => { setAttentive(true); setPaused(true) }}
+        onMouseLeave={event => { setAttentive(false); setPaused(event.currentTarget.contains(document.activeElement)) }}
+        onDragOver={event => {
+          if (stage !== 'collapsed' || !receiving || !event.dataTransfer.types.includes(gitReviewDragType)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+        }}
+        onDrop={event => {
+          if (stage !== 'collapsed' || !receiving || !reviewSource || event.dataTransfer.getData(gitReviewDragType) !== reviewSource.path) return
+          event.preventDefault()
+          setQuickOpen(false)
+          void askAboutChange(t('git:review.explain'), activeModel)
+        }}
         onFocusCapture={() => setPaused(true)}
         onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(event.currentTarget.matches(':hover')) }}
         onClickCapture={handleClickCapture}
@@ -740,7 +801,7 @@ export function JanusIsland({
       >
         <div className="janus-collapsed-core">
           <div ref={(el) => { eyeContainerRef.current = el }} className="janus-face-mini">
-            <JanusEye mode={eyeMode} className="janus-eye-group" />
+            <JanusCompanion pose={pose} direction={reviewDirection} label={expanded ? modeLabel : undefined} />
           </div>
         </div>
 
@@ -877,6 +938,19 @@ export function JanusIsland({
           toolTraces={toolTraces}
         />
       </div>
+      {stage === 'collapsed' && <JanusQuickAsk key={reviewSource ? JSON.stringify([reviewSource.cwd, reviewSource.path, reviewSource.staged]) : activeWorkspace?.id ?? 'workspace'}
+        open={quickOpen} source={reviewSource} busy={reviewSource ? reviewAnswer?.status === 'reading' : isStreaming}
+        unread={islandSpeak.snapshot.unreadCount} onClose={closeQuick} onChat={handleDoubleTap} onNotifications={() => openNotifCenter()}
+        onAsk={question => {
+          if (reviewSource) {
+            setQuickOpen(false)
+            reviewSource.focus()
+            void askAboutChange(question, activeModel)
+          } else {
+            handleDoubleTap()
+            onChatSend(question)
+          }
+        }} />}
       {stage === 'expanded' && auxiliaryDescriptor && auxiliaryLayout ? (
         <JanusAuxiliaryIsland
           module={auxiliaryDescriptor}

@@ -1,0 +1,166 @@
+/* The 28px character and its 46px pointer target share one title-bar anchor.
+   Popovers are positioned below it, so receiving an event never moves the face. */
+.janus-island-shell[data-stage="collapsed"][data-quick] {
+  width: 46px;
+  height: 32px;
+  overflow: visible;
+}
+.janus-island-shell[data-stage="collapsed"][data-quick] > .janus-island {
+  position: absolute;
+  inset: -6px 0 auto;
+  width: 46px;
+  height: 44px;
+  overflow: visible;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.janus-island-shell[data-stage="collapsed"] > .janus-island::before,
+.janus-island-shell[data-stage="collapsed"] > .janus-island::after { display: none; }
+.janus-island-shell[data-stage="collapsed"][data-quick] > .janus-island > .janus-collapsed-core {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: grid;
+  place-items: center;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-collapsed-core {
+  background: transparent;
+  border: 0;
+}
+.janus-companion {
+  --orange-angle: -53deg;
+  --ivory-angle: 53deg;
+  --orange-y: 0em;
+  --ivory-y: 0em;
+  --orange-width: 1;
+  --ivory-width: 1;
+  --visor-width: .46em;
+  --tilt: -3deg;
+  --look-x: 0em;
+  --look-y: 0em;
+  display: block;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  font-size: 28px;
+  pointer-events: none;
+  transform-origin: 50% 68%;
+  transform: translate(var(--face-x, 0px), var(--face-y, 0px)) rotate(calc(var(--tilt) + var(--rot, 0deg)));
+  transition: transform 200ms ease-out;
+}
+.janus-companion-gesture { position: absolute; inset: 0; }
+.janus-companion-band, .janus-companion-visor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.janus-companion-band {
+  width: .94em;
+  height: .234em;
+  border-radius: .105em .075em .10em .075em;
+  transition: transform 180ms cubic-bezier(.25,.75,.25,1);
+}
+.janus-companion-band.orange {
+  background: linear-gradient(170deg, #ffac70, #f28343 65%, #e77636);
+  box-shadow: inset 0 -.028em 0 #98421655;
+  transform: translate(-50%, -50%) translateY(var(--orange-y)) rotate(var(--orange-angle)) scaleX(var(--orange-width));
+}
+.janus-companion-band.ivory {
+  background: linear-gradient(170deg, #fff9e8, #e9dfc8 70%, #d0c4af);
+  box-shadow: inset 0 0 0 .018em #ac9f88;
+  transform: translate(-50%, -50%) translateY(var(--ivory-y)) rotate(var(--ivory-angle)) scaleX(var(--ivory-width));
+  transition-delay: 24ms;
+}
+.janus-companion-visor {
+  width: var(--visor-width);
+  height: .265em;
+  transform: translate(-50%,-50%);
+  background: linear-gradient(170deg,#49453e,#262523 74%);
+  box-shadow: inset 0 0 0 .015em #7a6e59;
+  border-radius: .11em .10em .12em .09em;
+  transition: width 180ms ease-out;
+}
+.janus-companion-gaze, .janus-companion-lids {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .07em;
+}
+.janus-companion-gaze {
+  transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
+  transition: transform 120ms ease-out;
+}
+.janus-companion-lids i { width: max(.056em, 1.8px); height: .10em; border-radius: .04em; background: #fff4da; }
+.janus-companion-lids i + i { height: .09em; }
+.janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) {
+  --orange-angle: -5deg; --ivory-angle: 1deg; --orange-y: -.16em; --ivory-y: .17em;
+  --orange-width: .78; --ivory-width: .60; --tilt: -7deg; --visor-width: .56em;
+}
+.janus-companion:is([data-pose="read"], [data-pose="receive"]) {
+  --tilt: 9deg; --orange-angle: 5deg; --look-x: .073em; --look-y: .033em;
+}
+.janus-companion[data-direction="-1"]:is([data-pose="read"], [data-pose="receive"]) { --tilt: -9deg; --orange-angle: -5deg; --look-x: -.073em; }
+.janus-companion[data-pose="attention"] { --orange-angle: -11deg; --tilt: -6deg; --look-y: .018em; }
+/* The idle gaze scheduler closes the old eyes during a long hover. The
+   listening character blinks once and keeps its eyes open to receive input. */
+.janus-island-shell[data-stage="collapsed"] .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
+.janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 340ms ease; }
+.janus-companion[data-pose="done"] .janus-companion-gesture { animation: janus-companion-nod 480ms ease-in-out; }
+.janus-companion[data-pose="done"] .janus-companion-lids i { width: .078em; height: .065em; background: transparent; border-top: 1px solid #fff4da; border-radius: 75% 75% 0 0; }
+@keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
+@keyframes janus-companion-nod { 34% { transform: translateY(.06em) rotate(5deg) scaleY(.90); } 68% { transform: translateY(-.025em) rotate(-3deg); } }
+
+.janus-quick-ask, .janus-island-shell[data-stage="collapsed"] :is(.janus-speak-strip, .janus-notif-sheet) {
+  position: absolute;
+  inset: calc(100% + 3px) auto auto 50%;
+  translate: -50% 0;
+  width: min(344px, calc(100vw - 24px));
+  box-sizing: border-box;
+  border: 1px solid var(--island-panel-border, var(--shell-border));
+  border-radius: 12px;
+  color: var(--shell-text);
+  background: var(--island-panel-background, var(--shell-canvas));
+  box-shadow: var(--island-panel-shadow);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+.janus-quick-ask {
+  padding: 12px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-5px);
+  transition: opacity 150ms ease, transform 180ms ease, visibility 0s linear 180ms;
+  font-size: 12px;
+}
+.janus-quick-ask[data-open="true"] { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.janus-quick-head, .janus-quick-input, .janus-quick-actions, .janus-quick-head > span, .janus-quick-actions button { display: flex; gap: 7px; align-items: center; }
+.janus-quick-head { justify-content: space-between; color: var(--shell-muted); margin-bottom: 8px; }
+.janus-quick-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.janus-quick-head strong { color: var(--shell-text); font-size: 12px; }
+.janus-quick-head button { padding: 0 4px; }
+.janus-quick-head kbd { font: 10px/18px var(--font-mono, monospace); }
+.janus-quick-input { border: 1px solid var(--shell-border); border-radius: 7px; background: var(--shell-canvas); padding: 4px; }
+.janus-quick-input:focus-within { border-color: var(--shell-muted); }
+.janus-quick-input input { flex: 1; width: 0; border: none; outline: none; background: transparent; padding: 3px 5px; color: var(--shell-text); font: inherit; user-select: text; }
+.janus-quick-input button { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 5px; background: var(--shell-text); color: var(--shell-canvas); }
+.janus-quick-input button:disabled { background: var(--shell-hover); color: var(--shell-dim); }
+.janus-quick-actions { margin-top: 8px; gap: 5px; }
+.janus-quick-actions button { min-height: 23px; gap: 4px; border: 1px solid var(--shell-border-soft); border-radius: 5px; color: var(--shell-muted); padding: 1px 6px; font-size: 11px; }
+.janus-quick-chat { margin-inline-start: auto; }
+.janus-quick-actions button:hover, .janus-quick-head button:hover { color: var(--shell-text); background: var(--shell-hover); }
+.janus-quick-ask button:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 1px; }
+.janus-island-shell[data-stage="collapsed"] .janus-speak-strip { min-height: 92px; padding: 10px 12px; }
+.janus-island-shell[data-stage="collapsed"] .janus-speak-close { top: 8px; right: 8px; }
+.janus-island-shell[data-stage="collapsed"] .janus-notif-sheet { height: min(400px, calc(100dvh - 65px)); padding: 10px 12px; }
+.janus-island-shell[data-notif-empty="true"][data-stage="collapsed"] .janus-notif-sheet { height: 104px; }
+.janus-island-shell[data-stage="collapsed"] .janus-notif-head { padding-left: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .janus-companion, .janus-companion *, .janus-quick-ask { transition: none !important; animation: none !important; }
+  .janus-companion { transform: none; }
+}

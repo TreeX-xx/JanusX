@@ -4,6 +4,7 @@ import type { GitFileChange } from '../../../../shared/ipc/git'
 import { useRightToolStore } from '@/stores/right-tools'
 import { useI18n } from '@/i18n/useI18n'
 import { ToolbarMenu } from '../viewers/ToolbarMenu'
+import { useAnimatedOpen } from '../shared/CardFrame'
 import type { GitViewState } from './view-state'
 import { GitFilePreview, GitFileStats } from './GitFilePreview'
 import { GitChangeReader } from './GitChangeReader'
@@ -71,19 +72,25 @@ export function GitChanges({ cwd, files, loading, visible, active, state, update
   }), [files, filtered, state.fileMode, state.collapsed, query])
   const selected = files.find(file => `${file.staged}:${file.path}` === state.selectedFile)
   const [reading, setReading] = useState(false)
+  const readerMotion = useAnimatedOpen(reading)
   const opener = useRef<HTMLButtonElement | null>(null)
+  const restoreFileFocus = useRef(false)
   const selectFile = useCallback((file: GitFileChange, button: HTMLButtonElement) => {
     opener.current = button
     update({ selectedFile: `${file.staged}:${file.path}` })
     setReading(true)
   }, [update])
   const closeReader = useCallback(() => {
+    restoreFileFocus.current = true
     setReading(false)
-    requestAnimationFrame(() => {
+  }, [])
+  useLayoutEffect(() => {
+    if (restoreFileFocus.current && !reading && active && visible) {
       const target = opener.current?.isConnected ? opener.current : scroll.current?.closest('section')?.querySelector('input')
       target?.focus({ preventScroll: true })
-    })
-  }, [])
+    }
+    restoreFileFocus.current = false
+  }, [reading, active, visible])
   useEffect(() => {
     if (!active || !visible || !selected) setReading(false)
   }, [active, visible, selected])
@@ -129,11 +136,12 @@ export function GitChanges({ cwd, files, loading, visible, active, state, update
       {query && filtered.length === 0 && <p className={styles.message}>{t('changes.noMatch')}</p>}
       {files.length === 0 && <p className={styles.clean}><Check size={15} />{t('clean')}</p>}
     </div>
-    {reading && active && visible && selected && <GitChangeReader anchor={scroll} cwd={cwd} file={selected} onClose={closeReader} onOpen={() => {
-      setReading(false)
-      useRightToolStore.getState().dismissOverlay()
-      onOpen(selected)
-    }} />}
+    {readerMotion.rendered && active && visible && selected && <GitChangeReader anchor={scroll} cwd={cwd} file={selected}
+      open={reading} visible={reading && readerMotion.visible} onClose={closeReader} onOpen={() => {
+        setReading(false)
+        useRightToolStore.getState().dismissOverlay()
+        onOpen(selected)
+      }} />}
     <form className={styles.composer} onSubmit={e => { e.preventDefault(); void submit() }}>
       <input aria-label={t('commit.placeholder')} placeholder={t('commit.placeholder')} value={state.subject} disabled={loading} onChange={e => update({ subject: e.target.value })} onKeyDown={e => { if (e.nativeEvent.isComposing && e.key === 'Enter') e.preventDefault() }} />
       {state.descriptionOpen && <textarea aria-label={t('commit.description')} placeholder={t('commit.description')} rows={3} value={state.description} disabled={loading} onChange={e => update({ description: e.target.value })} />}
