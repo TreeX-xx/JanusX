@@ -44,7 +44,8 @@ export function applyThemeToDocument(theme: AppTheme, syncNative = false): void 
   if (!protectedSurface || !resolved.pluginBase) for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--${key}`, value); ownedTokens.add(key)
   }
-  if (root.dataset.sidebarMaterial === 'native' && (changed || syncNative || root.style.colorScheme !== resolved.base)) {
+  if (root.dataset.sidebarMaterial === 'native' && window.electron?.platform === 'darwin' &&
+      (changed || syncNative || root.style.colorScheme !== resolved.base)) {
     window.electron.theme.setSidebarAppearance(resolved.base)
   }
   root.style.colorScheme = resolved.base

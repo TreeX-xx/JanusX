@@ -42,19 +42,19 @@ body {
 /* Note: .agents/notes/workbench/standalone-editor-initial-theme.md
    Keep the persisted canvas until the workbench has painted its own surfaces. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  html[data-sidebar-material='native']:has(#root .workspace-sidebar) {
+  html[data-sidebar-material]:has(#root .workspace-sidebar) {
     --window-canvas: transparent;
   }
-  html[data-sidebar-material='native'] .workbench-shell {
+  html[data-sidebar-material] .workbench-shell {
     --sidebar-text-shadow: color-mix(in srgb, var(--shell-canvas) var(--sidebar-transparency), transparent);
   }
-  html[data-sidebar-material='native'] .workspace-sidebar {
+  html[data-sidebar-material] .workspace-sidebar {
     text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
     --shell-hover: color-mix(in srgb, var(--shell-text) 9%, transparent);
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
   }
-  html[data-sidebar-material='native'] .workspace-sidebar button { text-shadow: inherit; }
-  html[data-sidebar-material='native'] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
+  html[data-sidebar-material] .workspace-sidebar button { text-shadow: inherit; }
+  html[data-sidebar-material] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
     filter: drop-shadow(0 0 1px var(--sidebar-text-shadow));
   }
 }
@@ -758,7 +758,7 @@ textarea::placeholder {
   --window-edge-radius: 0px;
   padding: var(--window-edge-width);
 }
-html[data-sidebar-material='native'] .workbench-shell { --window-edge-radius: 12px; }
+html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform='mac']) { --window-edge-radius: 12px; }
 .workbench-shell:has(> .workbench-titlebar .window-controls[data-maximized='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
 .workbench-shell > .workbench-titlebar::after {
@@ -794,11 +794,11 @@ html[data-sidebar-material='native'] .workbench-shell { --window-edge-radius: 12
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   /* Paint the session tint once, behind the active pane and its titlebar.
      See .agents/notes/workbench/standalone-editor-initial-theme.md. */
-  html[data-sidebar-material='native'] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
+  html[data-sidebar-material] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
   }
-  html[data-sidebar-material='native'] .workbench-shell::before {
+  html[data-sidebar-material] .workbench-shell::before {
     opacity: calc(100% - var(--sidebar-transparency));
   }
 }
@@ -818,7 +818,7 @@ html[data-sidebar-material='native'] .workbench-shell { --window-edge-radius: 12
     background: var(--conversation-background);
     background-clip: padding-box;
   }
-  html[data-sidebar-material='native'] .workbench-shell[data-conversation-wallpaper][data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas])::after {
+  html[data-sidebar-material] .workbench-shell[data-conversation-wallpaper][data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas])::after {
     mask-image: linear-gradient(to right, black var(--rail-overlap),
       rgb(0 0 0 / calc(100% - var(--conversation-transparency))) var(--rail-overlap));
   }

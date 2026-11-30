@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
+import { release } from 'node:os'
 import { installProductionCsp } from '../bootstrap/session'
 import { loadRendererWindow } from './renderer-loader'
 import { syncNativeAppearance, workbenchZoomPreferences } from './appearance'
@@ -19,7 +20,8 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
   syncNativeAppearance()
   const theme = getThemeDefinition(configService.getCachedTheme())
   const appIcon = nativeImage.createFromPath(process.platform === 'win32' ? icoPath : pngPath)
-  const macSidebar = process.platform === 'darwin'
+  const mac = process.platform === 'darwin'
+  const windows = process.platform === 'win32'
   const window = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -29,12 +31,14 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     icon: appIcon,
     frame: false,
     show: false,
-    transparent: macSidebar,
+    // On Windows the alpha canvas composites directly while the normal HWND keeps its resize and snap frame.
+    transparent: mac,
+    backgroundMaterial: windows ? 'none' : undefined,
     // On macOS the content clips its own corners so the clear sidebar has no native bezel.
-    roundedCorners: !macSidebar,
-    hasShadow: !macSidebar,
-    acceptFirstMouse: macSidebar,
-    backgroundColor: macSidebar ? '#00000000' : theme.tokens['shell-canvas'],
+    roundedCorners: !mac,
+    hasShadow: !mac,
+    acceptFirstMouse: mac,
+    backgroundColor: mac || windows ? '#00000000' : theme.tokens['shell-canvas'],
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../../preload/index.mjs'),
@@ -44,26 +48,31 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
       webviewTag: false,
     },
   })
-  let sidebarGlass = false
-  if (macSidebar) {
+  // Windows can still composite both alpha surfaces when the regional backdrop is unavailable.
+  let sidebarMaterial: 'native' | 'alpha' | undefined = windows ? 'alpha' : undefined
+  if (mac || (windows && Number(release().split('.')[2]) >= 22000)) {
     try {
       const mainDir = basename(__dirname) === 'chunks' ? dirname(__dirname) : __dirname
       const glass = createRequire(import.meta.url)(join(mainDir, 'workbench-glass.node')) as {
         setTransparency(handle: Buffer, percent: number, width: number): boolean
       }
       const handle = window.getNativeWindowHandle()
-      sidebarGlass = glass.setTransparency(handle, 100, 0)
-      if (sidebarGlass) window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown, width?: unknown) => {
-        if (event.senderFrame === window.webContents.mainFrame && typeof percent === 'number' &&
-            Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+      if (glass.setTransparency(handle, 100, 0)) {
+        sidebarMaterial = 'native'
+        window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown, width?: unknown) => {
+          if (event.senderFrame !== window.webContents.mainFrame || typeof percent !== 'number' ||
+              !Number.isFinite(percent) || percent < 0 || percent > 100) return
           if (width !== undefined && (typeof width !== 'number' || !Number.isFinite(width) || width < 0)) return
           const points = typeof width === 'number' ? width * window.webContents.getZoomFactor() : window.getContentSize()[0]
-          glass.setTransparency(handle, percent, points)
-        }
-      })
+          try { glass.setTransparency(handle, percent, points) }
+          catch (error) { console.warn('[workbench] Could not update the sidebar backdrop', error) }
+        })
+      }
     } catch (error) {
-      console.warn('[workbench] Using the opaque sidebar surface', error)
+      console.warn('[workbench] Native sidebar backdrop unavailable', error)
     }
+  }
+  if (mac) {
     // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
     window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {
       if (event.senderFrame === window.webContents.mainFrame && !configService.getAppearance().followSystemTheme && (base === 'dark' || base === 'light')) {
@@ -71,7 +80,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
       }
     })
   }
-  if (process.platform === 'win32' && !app.isPackaged) {
+  if (windows && !app.isPackaged) {
     // Windows caches taskbar icons by path separately from the native window icon.
     const icon = readFileSync(icoPath)
     const hash = createHash('sha256').update(icon).digest('hex').slice(0, 16)
@@ -97,7 +106,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     initialBackground: theme.tokens['shell-canvas'],
     initialColorScheme: theme.base,
   }
-  if (sidebarGlass) query.sidebarMaterial = 'native'
+  if (sidebarMaterial) query.sidebarMaterial = sidebarMaterial
   void loadRendererWindow(window, (url) => {
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
   }, query)

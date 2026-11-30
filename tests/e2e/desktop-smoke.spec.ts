@@ -6,6 +6,7 @@ import type { ProjectAPI } from '../../src/shared/ipc/project'
 import type { TerminalAPI } from '../../src/shared/ipc/terminal'
 import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+import { verifyWindowsCompositedGlass } from './fixtures/win32-composited-glass'
 import { createServer } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import type { BrowserAPI } from '../../src/shared/ipc/browser'
@@ -377,9 +378,10 @@ for (const [theme, background, rgb] of [
       })
       const page = await application.firstWindow()
       const mac = process.platform === 'darwin'
+      const transparent = mac || process.platform === 'win32'
       if (mac) expect(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(theme === 'dark' ? 'dark' : 'light')
       // Electron exposes only the RGB part of a BrowserWindow background.
-      expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toBe(mac ? '#000000' : background)
+      expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toBe(transparent ? '#000000' : background)
       await page.waitForLoadState('domcontentloaded')
       expect(new URL(page.url()).searchParams.get('initialTheme')).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -402,14 +404,14 @@ for (const [theme, background, rgb] of [
       await expect.poll(() => page.evaluate(() => (window as any).startupFrames.length)).toBeGreaterThan(5)
       const frames = await page.evaluate(() => (window as any).startupFrames as Array<{ theme: string; background: string; sidebar: boolean }>)
       expect(frames.every(frame => frame.theme === theme)).toBe(true)
-      const glass = mac && await page.evaluate(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)
+      const glass = transparent && await page.evaluate(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)
       expect(frames.every(frame => frame.background === (glass && frame.sidebar ? 'rgba(0, 0, 0, 0)' : rgb))).toBe(true)
       const sidebar = page.locator('.workspace-sidebar')
       await expect(sidebar).toBeVisible()
       const alpha = () => page.locator('.workbench-shell').evaluate(element => Math.round(Number(getComputedStyle(element, '::before').opacity) * 255))
       expect(await alpha()).toBe(255)
       await expect(page.locator('main').first()).toHaveCSS('background-color', rgb)
-      if (mac) {
+      if (transparent) {
         const session = await page.context().newCDPSession(page)
         await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
         await expect.poll(alpha).toBe(255)
@@ -424,6 +426,9 @@ for (const [theme, background, rgb] of [
       })
       expect(frame).toEqual(['1px', '1px', '1px', '1px', 'none'])
       await page.screenshot({ path: test.info().outputPath(`startup-${theme}.png`) })
+      // The session launcher paints moving dots across this edge. Settings exposes the solid window canvas.
+      await page.locator('[data-settings-trigger]').click()
+      await expect(page.locator('[data-workbench-settings]')).toBeVisible()
       const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
@@ -440,13 +445,13 @@ for (const [theme, background, rgb] of [
       const bounds = (await sidebar.boundingBox())!
       const window = await application.browserWindow(page)
       try {
-        const colors = await window.evaluate(async (win, rect) => {
+        const sample = () => window.evaluate(async (win, rect) => {
           const bytes = (await win.webContents.capturePage(rect)).toBitmap()
           const argb = new Set<number>()
           for (let offset = 0; offset < bytes.length; offset += 4) argb.add(bytes.readUInt32LE(offset))
           return [...argb].map(value => value.toString(16))
         }, { x: Math.round(bounds.x + bounds.width) - 4, y: Math.round(bounds.y) - 4, width: 8, height: 8 })
-        expect(colors).toEqual(['ff' + background.slice(1).toLowerCase()])
+        await expect.poll(sample).toEqual(['ff' + background.slice(1).toLowerCase()])
       } finally { await window.dispose() }
       await toggle.click()
       await expect(sidebar).not.toHaveAttribute('inert', '')
@@ -458,8 +463,8 @@ for (const [theme, background, rgb] of [
   })
 }
 
-test('macOS terminal and conversation canvases share the wallpaper and independently adjustable alpha', async () => {
-  test.skip(process.platform !== 'darwin')
+test('terminal and conversation canvases share the wallpaper and independently adjustable alpha', async () => {
+  test.skip(process.platform !== 'darwin' && process.platform !== 'win32')
   const root = await mkdtemp(join(tmpdir(), 'janusx-conversation-canvas-'))
   let app: ElectronApplication | undefined
   try {
@@ -591,8 +596,9 @@ test('macOS terminal and conversation canvases share the wallpaper and independe
       await expect.poll(alpha).toBe(expectedAlpha)
       await checkTerminalBackground()
     }
-    if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
-      await verifyCompositedGlass(app, page, root, 'conversation')
+    if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency || nativeTheme.shouldUseHighContrastColors)) {
+      if (process.platform === 'win32') await verifyWindowsCompositedGlass(app, page)
+      else await verifyCompositedGlass(app, page, root, 'conversation')
     }
     await systemMaterial('reduce')
     await expect.poll(alpha).toBe(255)
@@ -621,8 +627,8 @@ test('macOS terminal and conversation canvases share the wallpaper and independe
   }
 })
 
-test('macOS sidebar transparency changes the painted pixels and survives restart', async () => {
-  test.skip(process.platform !== 'darwin')
+test('sidebar transparency changes the painted pixels and survives restart', async () => {
+  test.skip(process.platform !== 'darwin' && process.platform !== 'win32')
   const root = await mkdtemp(join(tmpdir(), 'janusx-sidebar-glass-'))
   const profile = join(root, 'profile')
   const launch = () => electron.launch({
@@ -683,7 +689,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
     await openAppearance()
     await page.locator('input[value="dark"]').locator('..').click()
-    await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
+    if (process.platform === 'darwin') await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
     await slider.press('End')
     await expect(slider).toHaveValue('100')
     await closeSettings()
@@ -694,7 +700,7 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
     await toggle.click()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
-    if (!await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
+    if (process.platform === 'darwin' && !await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
       await verifyCompositedGlass(application, page, root, 'sidebar')
     }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })

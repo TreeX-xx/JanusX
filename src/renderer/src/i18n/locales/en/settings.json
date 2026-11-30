@@ -188,7 +188,8 @@
     "sidebarTransparency": {
       "label": "Sidebar transparency",
       "help": "At 0% the sidebar is solid. Intermediate settings add a light frost. At 100% the background is fully transparent.",
-      "systemOverride": "Your macOS accessibility settings currently keep the sidebar solid."
+      "alphaHelp": "Increase to fade the sidebar’s theme color and see behind the window.",
+      "systemOverride": "Your accessibility settings currently keep the sidebar solid."
     },
     "theme": {
       "followSystem": "Follow system appearance",

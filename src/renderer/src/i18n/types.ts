@@ -4363,6 +4363,7 @@ export type TypedI18nKey =
   | 'settings:general.session.label'
   | 'settings:general.session.section'
   | 'settings:general.session.terminal'
+  | 'settings:general.sidebarTransparency.alphaHelp'
   | 'settings:general.sidebarTransparency.help'
   | 'settings:general.sidebarTransparency.label'
   | 'settings:general.sidebarTransparency.systemOverride'

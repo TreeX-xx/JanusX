@@ -17,7 +17,8 @@
         // Seed the window before styles/modules load; persisted theme is
         // still read before React mounts. See standalone-editor-initial-theme Note.
         const prefix = params.has('initialTheme') ? 'initial' : 'editor'
-        if (params.get('sidebarMaterial') === 'native') document.documentElement.dataset.sidebarMaterial = 'native'
+        const material = params.get('sidebarMaterial')
+        if (material === 'native' || material === 'alpha') document.documentElement.dataset.sidebarMaterial = material
         if (params.has(`${prefix}Theme`)) {
           document.documentElement.dataset.theme = params.get(`${prefix}Theme`)
           document.documentElement.style.backgroundColor = `var(--window-canvas, var(--shell-canvas, ${params.get(`${prefix}Background`) || 'transparent'}))`

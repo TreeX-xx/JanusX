@@ -51,13 +51,13 @@ function TransparencyControl({ surface }: { surface: 'sidebar' | 'conversation' 
   </div>
 }
 
-function SidebarTransparencySetting() {
+function SidebarTransparencySetting({ frosted }: { frosted: boolean }) {
   const { t } = useI18n('settings')
   return <SettingsRow className={settings.generalRow}>
     <div className={settings.generalLabelCol}>
       <label className={settings.generalLabel} id="sidebar-transparency-label" htmlFor="sidebar-transparency">{t('settings:general.sidebarTransparency.label')}</label>
       <div className={settings.generalHelp} id="sidebar-transparency-help">
-        <span className={styles.standardHelp}>{t('settings:general.sidebarTransparency.help')}</span>
+        <span className={styles.standardHelp}>{t(frosted ? 'settings:general.sidebarTransparency.help' : 'settings:general.sidebarTransparency.alphaHelp')}</span>
         <span className={styles.systemHelp}>{t('settings:general.sidebarTransparency.systemOverride')}</span>
       </div>
     </div>
@@ -77,7 +77,7 @@ export function WorkspaceBackgroundSettings() {
   const input = useRef<HTMLInputElement>(null)
   const chooseButton = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState(false)
-  const native = document.documentElement.dataset.sidebarMaterial === 'native'
+  const material = document.documentElement.dataset.sidebarMaterial
   const sourceLabel = url ? fileName || t('settings:general.wallpaper.imported') : t('settings:general.wallpaper.themeColor')
 
   useEffect(() => { void load() }, [load])
@@ -91,7 +91,7 @@ export function WorkspaceBackgroundSettings() {
   }
 
   return <>
-    {native && <SidebarTransparencySetting />}
+    {material && <SidebarTransparencySetting frosted={material === 'native'} />}
     <SettingsRow className={styles.backgroundRow} role="group" aria-labelledby="conversation-background-heading">
       <div className={styles.controls}>
         <div className={settings.generalLabelCol}>
@@ -114,12 +114,12 @@ export function WorkspaceBackgroundSettings() {
             title={t('settings:general.wallpaper.remove')} onClick={() => void update(null)}><X size={15} aria-hidden="true" /></Button>}
         </div>
         {error && <p className={styles.error} role="alert">{t('settings:general.wallpaper.error')}</p>}
-        {native && <div className={styles.transparencyField}>
+        {material && <div className={styles.transparencyField}>
           <label id="conversation-transparency-label" htmlFor="conversation-transparency">{t('settings:general.conversationTransparency.label')}</label>
           <TransparencyControl surface="conversation" />
         </div>}
         <div className={settings.generalHelp} id="conversation-transparency-help">
-          {native && <span className={styles.standardHelp}>{t('settings:general.conversationTransparency.help')}</span>}
+          {material && <span className={styles.standardHelp}>{t('settings:general.conversationTransparency.help')}</span>}
           <span className={styles.systemHelp}>{t('settings:general.conversationTransparency.systemOverride')}</span>
         </div>
       </div>

@@ -102,13 +102,16 @@ export default function App() {
     const slot = sidebarSlotRef.current
     if (!slot || document.documentElement.dataset.sidebarMaterial !== 'native') return
     // The native frost ends at the sidebar, including during its width animation.
-    const sync = () => window.electron.theme.setSidebarTransparency?.(transparency, slot.getBoundingClientRect().right)
+    const effects = matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)')
+    const sync = () => window.electron.theme.setSidebarTransparency?.(effects.matches ? transparency : 0, slot.getBoundingClientRect().right)
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(slot)
+    effects.addEventListener('change', sync)
     window.addEventListener('resize', sync)
     return () => {
       observer.disconnect()
+      effects.removeEventListener('change', sync)
       window.removeEventListener('resize', sync)
     }
   }, [transparency])

@@ -109,8 +109,8 @@
 }
 .systemHelp { display: none; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  :global(html[data-sidebar-material='native']) .preview { background-image: var(--transparency-preview-backdrop); }
-  :global(html[data-sidebar-material='native']) .preview::before { opacity: calc(100% - var(--preview-transparency)); }
+  :global(html[data-sidebar-material]) .preview { background-image: var(--transparency-preview-backdrop); }
+  :global(html[data-sidebar-material]) .preview::before { opacity: calc(100% - var(--preview-transparency)); }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .standardHelp { display: none; }

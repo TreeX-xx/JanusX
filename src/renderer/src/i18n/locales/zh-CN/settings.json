@@ -188,7 +188,8 @@
     "sidebarTransparency": {
       "label": "侧栏透明度",
       "help": "0% 显示主题底色，中间档位带有轻微磨砂，100% 透出窗口背后的内容。",
-      "systemOverride": "当前 macOS 辅助功能设置使侧栏保持纯色。"
+      "alphaHelp": "调高透明度，侧栏底色会逐渐淡出，露出窗后内容。",
+      "systemOverride": "当前辅助功能设置使侧栏保持纯色。"
     },
     "theme": {
       "followSystem": "主题跟随系统",
