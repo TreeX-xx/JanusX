@@ -1,0 +1,14 @@
+{
+  "fill" : { "solid" : "srgb:0.16863,0.16863,0.18039,1.00000" },
+  "groups" : [
+    {
+      "layers" : [
+        { "image-name" : "JanusX.svg", "name" : "JanusX" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0 },
+      "translucency" : { "enabled" : false, "value" : 0 },
+      "specular" : false
+    }
+  ],
+  "supported-platforms" : { "squares" : ["macOS"] }
+}

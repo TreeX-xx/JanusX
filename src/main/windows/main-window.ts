@@ -12,6 +12,7 @@ import { getThemeDefinition } from '../../shared/theme/registry'
 import { THEME_CHANNELS } from '../../shared/ipc/theme'
 import icoPath from '../../../resources/icon.ico?asset'
 import pngPath from '../../../resources/icon.png?asset'
+import macDockIconPath from '../../../resources/macos/dock-icon.png?asset'
 
 // Note: build-owned assets — see .agents/notes/desktop/reproducible-verification.md
 export function createMainWindow(onClosed: () => void): BrowserWindow {
@@ -19,7 +20,6 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
   // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
   syncNativeAppearance()
   const theme = getThemeDefinition(configService.getCachedTheme())
-  const appIcon = nativeImage.createFromPath(process.platform === 'win32' ? icoPath : pngPath)
   const mac = process.platform === 'darwin'
   const windows = process.platform === 'win32'
   const window = new BrowserWindow({
@@ -28,7 +28,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     minWidth: 1000,
     minHeight: 600,
     title: 'JanusX',
-    icon: appIcon,
+    icon: mac ? undefined : nativeImage.createFromPath(windows ? icoPath : pngPath),
     frame: false,
     show: false,
     // On Windows the alpha canvas composites directly while the normal HWND keeps its resize and snap frame.
@@ -73,6 +73,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     }
   }
   if (mac) {
+    if (!app.isPackaged) app.dock?.setIcon(macDockIconPath)
     // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
     window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {
       if (event.senderFrame === window.webContents.mainFrame && !configService.getAppearance().followSystemTheme && (base === 'dark' || base === 'light')) {

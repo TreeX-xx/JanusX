@@ -39,6 +39,7 @@ export default defineConfig(async ({ command }) => {
         this.addWatchFile(resolve(__dirname, 'resources/workspace-runtime/cli.py'))
         this.addWatchFile(resolve(__dirname, 'resources/icon.png'))
         this.addWatchFile(resolve(__dirname, 'resources/icon.ico'))
+        this.addWatchFile(resolve(__dirname, 'resources/macos/dock-icon.png'))
         this.emitFile({ type: 'asset', fileName: 'workspace-backend.cjs', source: result.outputFiles[0].text })
         const piBrowser = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/browser/pi-browser.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(piBrowser.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))

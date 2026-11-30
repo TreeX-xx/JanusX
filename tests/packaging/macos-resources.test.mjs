@@ -29,6 +29,21 @@ test('rejects invalid architecture before packaging', async () => {
   await assert.rejects(checkMacNativeResources({ root, arch: 'universal' }), /Unsupported Mac architecture/)
 })
 
+test('the dev Dock PNG matches the packaged Mac icon and its catalog resolves by name', { skip: process.platform !== 'darwin' }, async t => {
+  const { mac } = parse(await readFile(join(root, 'electron-builder.yml'), 'utf8'))
+  const catalog = mac.extraResources.find(resource => resource.to === 'Assets.car')
+  const temp = await mkdtemp(join(tmpdir(), 'janusx-mac-icon-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const fallback = join(temp, 'fallback.iconset'), named = join(temp, 'catalog.iconset')
+  execFileSync('iconutil', ['-c', 'iconset', '-o', fallback, join(root, mac.icon)])
+  execFileSync('iconutil', ['-c', 'iconset', '-o', named, join(root, catalog.from), mac.extendInfo.CFBundleIconName])
+  const retina = 'icon_512x512@2x.png'
+  const dock = await readFile(join(root, 'resources/macos/dock-icon.png'))
+  assert.equal(dock.readUInt32BE(16), 1024)
+  assert.ok(dock.equals(await readFile(join(fallback, retina))))
+  assert.equal((await readFile(join(named, retina))).readUInt32BE(16), 1024)
+})
+
 test('requires Mac signing and rejects a valid signature for a different application', async t => {
   const config = parse(await readFile(join(root, 'electron-builder.yml'), 'utf8'))
   assert.equal(config.mac.forceCodeSigning, true)
