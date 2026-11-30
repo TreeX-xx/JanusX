@@ -157,7 +157,8 @@ export default function App() {
   const editorResizeSessionRef = useRef<EditorResizeSession | null>(null)
   const editorBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
-  const expandedWidth = Math.round(Math.min(244, Math.max(198, appGridWidth * 0.157)))
+  // Docked sizing matches the CSS fallback. See .agents/notes/terminal/terminal-sidebar-states.md.
+  const expandedWidth = Math.round(Math.min(280, Math.max(216, appGridWidth * 0.1875)))
   const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,

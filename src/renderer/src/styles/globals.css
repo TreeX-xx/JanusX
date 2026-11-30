@@ -742,7 +742,7 @@ textarea::placeholder {
 /* Note: .agents/notes/terminal/terminal-sidebar-states.md
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
-  --workbench-expanded-width: clamp(198px, 15.7vw, 244px);
+  --workbench-expanded-width: clamp(216px, 18.75vw, 280px);
   --sidebar-fold-motion: 260ms cubic-bezier(.35, .04, .18, 1);
   --workbench-page: var(--shell-canvas);
   --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
@@ -870,9 +870,10 @@ html[data-sidebar-material='native'] .workbench-shell { --window-edge-radius: 12
   transition: opacity 110ms ease-out, transform 155ms ease-out, visibility 0s 155ms;
 }
 .workbench-sidebar-slot > .workspace-sidebar[data-floating] {
+  --workbench-expanded-width: min(198px, calc(100vw - 16px));
   --workspace-sidebar-fill: var(--shell-chrome);
   inset: 8px auto 8px 8px;
-  width: min(var(--workbench-expanded-width), calc(100vw - 16px));
+  width: var(--workbench-expanded-width);
   border-radius: 10px;
   box-shadow: 0 8px 28px rgb(0 0 0 / 24%), 0 0 0 1px var(--shell-border);
   transition: transform 180ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease-out;

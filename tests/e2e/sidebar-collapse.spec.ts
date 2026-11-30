@@ -11,6 +11,25 @@ const collapse = async (page: Page) => {
 }
 const saved = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).state, preferenceKey)
 
+test('expanded sidebar scales with the workbench and floats below 1100px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/onboarding.html?existing')
+  const panel = page.locator('.workspace-sidebar')
+  const slot = page.locator('.workbench-sidebar-slot')
+  for (const [windowWidth, sidebarWidth] of [[1100, 216], [1280, 240], [1440, 270], [1920, 280]]) {
+    await page.setViewportSize({ width: windowWidth, height: 800 })
+    await expect(panel).toHaveCSS('width', `${sidebarWidth}px`)
+    await expect(slot).toHaveCSS('width', `${sidebarWidth}px`)
+  }
+
+  await page.setViewportSize({ width: 1099, height: 800 })
+  await expect(slot).toHaveCSS('width', '0px')
+  await page.locator('[aria-controls="workspace-sidebar-content"]').click()
+  await expect(panel).not.toHaveAttribute('inert', '')
+  await expect(panel).toHaveCSS('width', '198px')
+  await expect(slot).toHaveCSS('width', '0px')
+})
+
 test('collapsed project children leave the tab order and the sidebar toggle retains focus', async ({ page }) => {
   await page.goto('/sidebar.html')
   await page.locator('.workspace-sidebar__expanded .ws').first().locator('button').first().focus()

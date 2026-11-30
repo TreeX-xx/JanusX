@@ -86,7 +86,6 @@ function Preview() {
   const sidebar = useWorkspaceSidebar()
   return <div className="workbench-shell h-screen" data-sidebar-folded={sidebar.collapsed || undefined} data-sidebar-narrow={sidebar.narrow || undefined} style={{
     gridTemplateColumns: 'auto minmax(0, 1fr)',
-    '--workbench-expanded-width': '252px',
     '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
     color: 'var(--shell-text)',
   } as React.CSSProperties}>
