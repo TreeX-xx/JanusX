@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-11-30T17:49:32Z",
+  "updated": "2026-11-30T17:50:19Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -74,6 +74,12 @@ macOS 验证通过 12 项浏览器回归及 83 项相关单测。原生测试用
 SuperAgent 复用 CodexConversation 的原生事件／请求投影，通过独立 stdio 传输直接拥有 App Server 进程，无需 TUI。工作、执行与环境 lease 归 Agent 模块，原生权限、审批／问答及验证由[Worker 决策](../agent/superagent-workers.md)维护。P4 起现有 JanusChat 的正常输入由同一 Janus 分派工作，卡片按可变数量呈现并提供容量、停止和关闭；[分派与调度决策](../agent/superagent-scheduling.md)维护队列、输入归属及报告交付。
 
 该通路只允许当前工作 profile 内的原生决定，补充经过持久输入队列，未知请求明确显示阻塞并可停止，不提供终端兜底。原有终端双模式的启动、命令、回答和切换规则继续适用于下文范围，不因复用协议处理而改变。
+
+## Codex 回合内连续输入
+
+JanusX 启动本地 Codex 纯终端和双模式 App Server 时传入 `-c features.instant_interrupt=false`。双模式运行中的普通输入和异步问答仍通过 `turn/steer` 追加到同一轮。Codex 完成当前模型请求后取出待处理输入，补充消息与工具结果可以一同送入下一次模型请求。用户主动停止仍使用 `turn/interrupt`。系统终端独立启动的 Codex 读取其自身的 `[features].instant_interrupt` 配置。
+
+Codex CLI 0.172.0 的本地 WebSocket 对照实验在 `custom_tool_call` 已执行、来源响应尚未结束时追加两条消息。开启即时打断会发送 `mode=discard_partial_items` 的 `response.interrupt`，续请求仍以 `previous_response_id` 引用该响应。夹具模拟服务端丢弃调用时，5 次均返回 400。关闭即时打断后，5 次均按序处理两条补充并完成下一轮。对实际故障会话的隔离副本执行 `thread/resume` 后，新请求带有原调用与结果，补充输入仅一条，已完成命令的重执行次数为零。[原生回归](../../../tests/unit/codex-conversation-cli.test.ts)
 
 ## Codex 重连提示恢复
 
@@ -824,13 +830,15 @@ Windows Claude Code 2.1.316 已验证并接入同会话任务投影。Mods 在�
 
 每次按 Enter 或点击发送时，前端先把文字存入运行期 outbox，立即显示待发气泡并清空输入框，不等待 IPC 或原生消息回传。首次发送复用原输入表单，以实际位置差执行 420ms 缓出动画，从中部落到底部；草稿高度与 pane 尺寸参与起点测量，流式回复和焦点不等待动画。切换视图、隐藏 pane 或卸载取消动画；已有历史不重播，减少动态效果时直接使用最终布局。
 
-五个引擎共用投递队列保存提交状态，普通发送不指定 delivery，由 liveInput 能力决定工作中是否立即派发。Codex、Claude 与 OpenCode 直接提交原生输入，Pi、DSH 等空闲后派发；底层协议保留显式 queue／steer，输入区不显示投递方式选择器。Codex 使用 turn/steer 并携带 expectedTurnId，完成竞态失败不自动重发为新轮，协议依据为 [官方 app-server 文档](https://learn.chatgpt.com/docs/app-server)。OpenCode 活跃时使用原生 prompt 的 steer 投递。Claude 活跃时使用 daemon 的普通 reply，交给原生输入处理，不强制 nextTurn；空闲仍使用 nextTurn:true。活跃输入收到 daemon 确认后保持已发送待同步，实际消费由原生模型／工具边界决定，不再因十秒内没有新 turn.start 就判定断线。
+六个引擎共用投递队列保存提交状态，普通发送不指定 delivery，由 liveInput 能力决定工作中是否立即派发。Codex、Claude 与 OpenCode 直接提交原生输入，Pi、DSH 和 Antigravity 等当前轮次空闲后派发；底层协议保留显式 queue／steer，输入区不显示投递方式选择器。Codex 使用 turn/steer 并携带 expectedTurnId，完成竞态失败不自动重发为新轮，协议依据为 [官方 app-server 文档](https://learn.chatgpt.com/docs/app-server)。OpenCode 活跃时使用原生 prompt 的 steer 投递。Claude 活跃时使用 daemon 的普通 reply，交给原生输入处理，不强制 nextTurn；空闲仍使用 nextTurn:true。活跃输入收到 daemon 确认后保持已发送待同步，实际消费由原生模型／工具边界决定，不再因十秒内没有新 turn.start 就判定断线。
 
 IPC 仍串行提交，原生已接收的不同文字不阻塞后续输入；重复文字等待前一条原生回显，以免确认身份混淆。停止与发送按钮同时保留，队列最多保留 100 条；后台任务本身不阻止下一轮主对话。每条文字显示等待发送、发送中、已发送待同步或未确认状态，原生回传用发送前不存在的 user item 身份与正文确认。队列跨 pane remount 保留但不持久化到磁盘，pane 未挂载时的后续调度等重新订阅快照；应用退出不承诺恢复待发文字。
 
 同一会话、同一控制代次断开时暂停派发，保留发送中、已发送待同步和等待发送状态。重连后按原生回显确认已提交消息，并按当前会话的发送条件继续派发待发项。重复正文仍等待前一条回显。同一进程和线程中切换视图时，旧控制代次下尚未派发的消息保留原文并停止发送。已派发的消息继续等待原 IPC 结果和原生回显。关闭会话、切换线程或更换进程仍使受影响的条目失效。IPC 在途时禁止切换视图。
 
-发送结果未知时，保留该条消息及同一控制代次当时的待发项供手动恢复，未经确认的提交不会自动重发。原生回显已经确认的提交即使随后收到 IPC 错误也按已送达处理。历史失败项仍可恢复或删除，后来主动提交的消息按当前会话状态派发。输入区落后于已收到的快照时，用最新快照调度，同时保留入队时绑定的会话和控制代次。
+原生已接收消息、所属轮次失败或中断且仍无正文回显时，该条标为送达待确认，保留原文和附件，允许恢复草稿或移除。其他普通输入继续按顺序派发。迟到的回显按轮次确认原消息，同文的新提交仍需自己的回显。正常结束、工具失败和暂时断线保留待同步状态。[队列测试](../../../tests/unit/conversation-outbox.test.ts) [界面恢复测试](../../../tests/e2e/codex-conversation.spec.ts)
+
+IPC 本身拒绝提交时，该条消息及同一控制代次当时的待发项保留供手动恢复。原生已回显的消息即使随后收到 IPC 错误也按已送达处理。队列按最新快照调度，并保留入队时绑定的会话和控制代次。
 
 验证（2026-11-04）：修复前 Codex、Claude、OpenCode 三项浏览器用例均复现第二条消息被本地强制排队；去掉 AgentComposer 和 AgentSessionPane 的默认 queue 后，通过 Enter 与发送按钮连续提交三条消息，全程无须结束当前轮。conversation-outbox、codex-conversation、claude-conversation、opencode-conversation、native-conversation、conversation-questions 共 60 项单元测试通过，覆盖原生活跃提交、重复身份、延迟回显、失败保留、控制代次和提问校验。codex-conversation、conversation-context、conversation-attachment-recovery、conversation-input-editing、conversation-questions 共 35 个不同浏览器用例分轮通过，覆盖 Pi／DSH 等待空闲、remount 后继续派发、必答问题暂存及删除消息、回答后立即派发、附件和多行占位提示回归。旧 OpenCode 强制排队断言改为必答问题阻塞场景后复验通过；类型检查与变更源码 ESLint 通过。日志在 artifacts/conversation-live-input。此次未修改原生适配器，界面与协议夹具不代表真实供应商模型采纳输入的效果。
 

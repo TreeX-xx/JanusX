@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
-import { DesktopCodexConversation } from '../terminal/codex-conversation'
+import { CODEX_INPUT_CONFIG, DesktopCodexConversation } from '../terminal/codex-conversation'
 import type { QuotaReadReason } from '../../shared/codex-quota'
 import { openCodexSideChat } from '../terminal/codex-side-chat'
 import { NativeSideChats, validateSideChatCommand } from '../terminal/native-side-chat'
@@ -887,6 +887,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           : managed.openSideChat(threadId, signal))
         runtimeProgram = remote.command; runtimeArgs = remote.args
         if ('env' in remote) Object.assign(launchEnv, remote.env)
+      } else if (engine === 'codex') {
+        runtimeArgs = ['-c', CODEX_INPUT_CONFIG, ...runtimeArgs]
       }
       if (terminalStates.get(id)?.userKillRequested || appShutdown.isQuitting) throw new Error('Terminal launch cancelled')
       const runtimeMs = Math.round(performance.now() - runtimeStartedAt)

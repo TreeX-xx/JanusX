@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { basename } from 'node:path'
 
 export default function (pi) {
-  let context, settledLeaf, turnId = '', assistantId = '', userId = ''
+  let context, settledLeaf, turnId = '', assistantId = '', userId = '', assistantOutcome
   const completedLeaf = ctx => ctx?.sessionManager.getBranch?.().reverse().find(entry => entry.type === 'message' &&
     entry.message.role === 'assistant' && entry.message.stopReason === 'stop')?.id
   const questions = nativeQuestions(event => link.emit(event))
@@ -99,6 +99,7 @@ export default function (pi) {
       }
     }
     const status = done ? (msg.stopReason === 'aborted' ? 'interrupted' : msg.stopReason === 'error' || msg.isError ? 'failed' : 'completed') : 'inProgress'
+    if (done && msg.role === 'assistant') assistantOutcome = status
     if (done && msg.errorMessage) link.emit({ type: 'item', item: { id: `${base}:error`, turnId, type: 'error', text: msg.errorMessage, status: 'failed' } })
     if (msg.role === 'toolResult') {
       link.emit({ type: 'item', item: { id: base, turnId, type: 'commandExecution', text: `${msg.toolName ?? 'Tool'}\n${blocks.filter(b => b.type === 'text').map(b => b.text).join('\n')}`, status } })
@@ -129,6 +130,6 @@ export default function (pi) {
   })
   pi.on('message_update', event => message(event, false))
   pi.on('message_end', event => message(event, true))
-  pi.on('agent_settled', () => { link.emit({ type: 'end' }); turnId = '' })
+  pi.on('agent_settled', () => { link.emit({ type: 'end', outcome: assistantOutcome }); turnId = ''; assistantOutcome = undefined })
   pi.on('session_shutdown', event => { questions.cancel(); if (event.reason === 'quit') link.emit({ type: 'error', error: 'Pi session closed.' }); setTimeout(link.stop, 150) })
 }

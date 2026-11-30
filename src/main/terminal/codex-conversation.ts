@@ -1,7 +1,7 @@
 // Engine-owned implementation. See .agents/notes/agent/ideas/superagent-harness-reliability.md
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
-import type { CodexUpdatePrompt, CodexUpdateCommand, ConversationCommand, ConversationPlan, ConversationSnapshot } from '../../shared/conversation-display'
+import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
@@ -10,6 +10,10 @@ import type { CodexRpc } from './codex-managed-transport'
 import type { CodexQuotaEvent, QuotaReadReason } from '../../shared/codex-quota'
 
 export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
+
+// Consume steers between model requests so an interrupted stream cannot discard
+// the call whose result Codex submits next. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
@@ -28,7 +32,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   override start(options: Parameters<NativeCodexConversation['start']>[0]) {
     this.quotaLaunch = quotaLaunchRoute(options.env)
     this.quotaCwd = this.quotaLaunch === 'unsupported' ? undefined : options.cwd
-    return super.start(options)
+    return super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
   }
 
   syncQuotaThread(): void {
@@ -78,6 +82,10 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         this.reportTimer = undefined
         this.allowance.recheckReport()
       }, 500)
+    }
+    const turn = message.params?.turn
+    if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
+      recordUnsuccessfulTurn(this.state, turn.id)
     }
     super.receive(message, requestThreadId)
   }

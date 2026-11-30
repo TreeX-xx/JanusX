@@ -1,9 +1,21 @@
 import { describe, it, expect, onTestFinished, vi } from 'vitest'
-import { DesktopCodexConversation, codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
+import { CodexConversation, DesktopCodexConversation, codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
 import { parseConversationSlashCommand } from '../../src/shared/conversation-display'
 import { EventEmitter, once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
 import { codexFixture } from './codex-conversation.fixture'
+
+it('configures the desktop app-server to consume steers at sampling boundaries', async () => {
+  const session = new DesktopCodexConversation('desktop', () => {})
+  const options = { command: 'codex', args: ['-c', 'tools.update_plan.enabled=true'], cwd: '/project', env: {} }
+  const start = vi.spyOn(CodexConversation.prototype, 'start').mockResolvedValue(options)
+  try {
+    await session.start(options)
+    expect(start).toHaveBeenCalledExactlyOnceWith({ ...options, args: [
+      '-c', 'tools.update_plan.enabled=true', '-c', 'features.instant_interrupt=false',
+    ] })
+  } finally { start.mockRestore(); await session.dispose() }
+})
 
 async function openTransport() {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })

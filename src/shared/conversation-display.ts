@@ -30,11 +30,19 @@ export interface AgyNativeUsage {
   cost?: { totalUsd: number; subagentUsd?: number; estimated: boolean }
 }
 export type ConversationSnapshot = EngineSnapshot & {
+  /** Recent native failures and stops survive coalesced snapshots and pane remounts. */
+  unsuccessfulTurns?: { threadId: string; ids: string[] }
   codexUpdatePrompt?: CodexUpdatePrompt
   agyMode?: { value: string; options: Array<{ id: string; name: string }> }
   agyAuth?: AgyAuthState
   agyStopping?: boolean
   agyUsage?: AgyNativeUsage
+}
+
+export function recordUnsuccessfulTurn(state: ConversationSnapshot, turnId: string | null | undefined): void {
+  if (!state.threadId || typeof turnId !== 'string' || !turnId) return
+  const ids = state.unsuccessfulTurns?.threadId === state.threadId ? state.unsuccessfulTurns.ids : []
+  if (!ids.includes(turnId)) state.unsuccessfulTurns = { threadId: state.threadId, ids: [...ids, turnId].slice(-500) }
 }
 
 /** Desktop adapters have narrower platform support than the engine contracts. */

@@ -4331,6 +4331,7 @@ export type TypedI18nKey =
   | 'terminal:conversation.delivery.restore'
   | 'terminal:conversation.delivery.sending'
   | 'terminal:conversation.delivery.steer'
+  | 'terminal:conversation.delivery.unconfirmed'
   | 'terminal:conversation.dialog'
   | 'terminal:conversation.diffUnavailable'
   | 'terminal:conversation.disconnected'

@@ -462,15 +462,18 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               <div className={styles.user} data-side-source="message" data-side-item={item.id}><ConversationPrompt text={item.text} workspacePath={terminal?.cwd} /></div>
               <div className={styles.delivery} role="status">
                 <span title={t(`conversation.delivery.${item.status}`)} aria-label={t(`conversation.delivery.${item.status}`)} role="img">{item.status === 'queued' ? <Clock size={14} /> : item.status === 'sending' ? <LoaderCircle size={14} /> : item.status === 'accepted' ? <Check size={14} /> : <CircleAlert size={14} />}</span>
-                {(item.status === 'queued' || item.status === 'failed') && <button type="button" title={t('conversation.delivery.restore')} aria-label={t('conversation.delivery.restore')} onClick={() => {
-                  const draft = findTerminalInState(useWorkspaceStore.getState(), terminalId)?.conversationDraft ?? ''
-                  setDraft(draft ? `${draft}\n\n${item.draftText ?? item.text}` : item.draftText ?? item.text)
-                  if (item.references?.length) setConversationReferences(terminalId, current => [...current, ...item.references!.filter(ref => !current.some(old => old.id === ref.id))])
-                  removeOutgoingMessage(terminalId, item.id); inputRef.current?.focus()
-                }}><Undo2 size={14} aria-hidden="true" /></button>}
-                {(item.status === 'queued' || item.status === 'failed') && <button type="button" title={t('conversation.delivery.remove')} aria-label={t('conversation.delivery.remove')} onClick={() => removeOutgoingMessage(terminalId, item.id)}><Trash2 size={14} aria-hidden="true" /></button>}
+                {(item.status === 'queued' || item.status === 'failed' || item.status === 'unconfirmed') && <>
+                  <button type="button" title={t('conversation.delivery.restore')} aria-label={t('conversation.delivery.restore')} onClick={() => {
+                    const draft = findTerminalInState(useWorkspaceStore.getState(), terminalId)?.conversationDraft ?? ''
+                    setDraft(draft ? `${draft}\n\n${item.draftText ?? item.text}` : item.draftText ?? item.text)
+                    if (item.references?.length) setConversationReferences(terminalId, current => [...current, ...item.references!.filter(ref => !current.some(old => old.id === ref.id))])
+                    removeOutgoingMessage(terminalId, item.id); inputRef.current?.focus()
+                  }}><Undo2 size={14} aria-hidden="true" /></button>
+                  <button type="button" title={t('conversation.delivery.remove')} aria-label={t('conversation.delivery.remove')} onClick={() => removeOutgoingMessage(terminalId, item.id)}><Trash2 size={14} aria-hidden="true" /></button>
+                </>}
               </div>
               {item.error && <p className={styles.error} role="alert">{item.error}</p>}
+              {item.status === 'unconfirmed' && <p className={styles.error} role="status">{t('conversation.delivery.unconfirmed')}</p>}
             </div>)}
             {editing && !snapshot?.items.some(item => item.id === editing.item.id) && <div className={styles.userMessage}>{editor}</div>}
             {snapshot?.retry && snapshot.retry.turnId === snapshot.turnId && <ConversationNotice kind="retry" message={snapshot.retry.message} />}

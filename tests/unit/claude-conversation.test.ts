@@ -180,6 +180,7 @@ describe('Claude conversation control and projection', () => {
     expect(controller.state.plans?.at(-1)).toMatchObject({ turnId: 'next', version: 1, stale: true, steps: plan })
     emit('plan.updated', { turnId: 'next', plan })
     emit('turn.complete', { turnId: 'next', reason: 'error' })
+    expect(controller.state.unsuccessfulTurns).toEqual({ threadId: controller.state.threadId, ids: ['t', 'next'] })
     expect(controller.state.plans?.at(-1)).toMatchObject({ version: 2, outcome: 'failed', steps: plan })
     await controller.dispose()
   })

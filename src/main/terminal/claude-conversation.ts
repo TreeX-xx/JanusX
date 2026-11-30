@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, extname, join } from 'node:path'
-import type { ConversationCommand, ConversationSnapshot, ConversationItem } from '../../shared/conversation-display'
+import { recordUnsuccessfulTurn, type ConversationCommand, type ConversationSnapshot, type ConversationItem } from '../../shared/conversation-display'
 import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion } from '../../shared/conversation-questions'
 import modSource from './claude-mod.js?raw'
 import { readClaudeCatalog } from './claude-models'
@@ -492,6 +492,7 @@ export class ClaudeConversation {
     } else if (event.type === 'turn.complete') {
       for (const request of this.state.questions ?? []) if (request.turnId === e.turnId) this.session.questions.resolve(request.id)
       const outcome = e.reason === 'aborted' ? 'interrupted' : e.reason === 'error' ? 'failed' : 'completed'
+      if (outcome !== 'completed') recordUnsuccessfulTurn(this.state, e.turnId)
       this.state.plans = this.state.plans?.map(plan => plan.turnId === e.turnId ? { ...plan, outcome } : plan)
       if (this.state.turnId === e.turnId) {
         if (this.state.turnStartedAt !== undefined) {

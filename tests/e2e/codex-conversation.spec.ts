@@ -50,6 +50,35 @@ for (const [engine, label] of [['codex', 'Codex'], ['claude', 'Claude'], ['openc
   await expect(input).toHaveText('')
 })
 
+test('recovers a draft and sends again after an accepted message loses its native echo', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toBeVisible()
+  await page.evaluate(() => {
+    const fixture = (window as any).codexFixture
+    fixture.retryStatus('retry')
+    const terminal = (window as any).electron.terminal
+    const original = terminal.conversationCommand
+    terminal.conversationCommand = async (id: string, command: { type: string; text: string }) => {
+      if (command.type !== 'send') return original(id, command)
+      terminal.conversationCommand = original
+      fixture.calls.sends.push(command.text)
+      return terminal.conversation(id)
+    }
+  })
+  await input.fill('Keep this draft'); await input.press('Enter')
+  await expect(page.locator('[data-delivery="accepted"]')).toBeVisible()
+  await page.evaluate(() => (window as any).codexFixture.retryStatus('failed'))
+  const unconfirmed = page.locator('[data-delivery="unconfirmed"]')
+  await expect(unconfirmed).toContainText('Keep this draft')
+  await input.fill('A new request'); await input.press('Enter')
+  await expect(page.getByText('A new request', { exact: true })).toBeVisible()
+  await unconfirmed.getByRole('button', { name: 'Edit / restore draft' }).click()
+  await expect(input).toHaveText('Keep this draft')
+  await expect(unconfirmed).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual(['Keep this draft', 'A new request'])
+})
+
 for (const [engine, label] of [['pi', 'Pi'], ['dsh', 'DeepSeek']]) test(`${label} waits for idle when its adapter cannot accept live input`, async ({ page }) => {
   await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
   const input = page.getByRole('combobox', { name: `Message ${label}`, exact: true })

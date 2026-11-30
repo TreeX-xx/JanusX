@@ -456,7 +456,8 @@ export class OpenCodeConversation extends NativeConversation {
               }
             } else if (msg.type === 'idle') {
               if (msg.outcome !== 'succeeded') for (const item of this.state.items) if (item.turnId === turn && item.status === 'inProgress') item.status = msg.outcome
-              this.receive({ type: 'end', error: msg.error?.message })
+              const outcome = msg.outcome === 'failed' || msg.outcome === 'interrupted' ? msg.outcome : undefined
+              this.receive({ type: 'end', outcome, error: msg.error?.message })
             }
           }
           if (!idle && turn && !this.state.turnId) this.receive({ type: 'start', turnId: turn })

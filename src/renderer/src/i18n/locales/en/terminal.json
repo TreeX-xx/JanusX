@@ -519,6 +519,7 @@
       "queued": "Waiting to send",
       "sending": "Sending…",
       "accepted": "Sent · waiting for conversation sync",
+      "unconfirmed": "Turn ended before delivery was confirmed. Check the terminal before resending.",
       "failed": "Not confirmed · queue paused; check the terminal before resending",
       "restore": "Edit / restore draft",
       "mode": "Delivery mode",

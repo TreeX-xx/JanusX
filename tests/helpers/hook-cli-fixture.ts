@@ -115,7 +115,7 @@ export async function hookCliFixture(options: { codexStatusProbe?: boolean; code
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   const url = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
-  return { root, home, cwd, env, url, responseRequests, close: async () => {
+  return { root, home, cwd, env, url, server, responseRequests, close: async () => {
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))
   } }

@@ -178,6 +178,94 @@ describe('conversation outbox', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
+  it.each([true, false])('releases later submissions after an accepted input loses its echo on a failed turn (live=%s)', async liveInput => {
+    const { state, send, publish } = setup()
+    state.capabilities = { ...state.capabilities, liveInput }
+    state.turnId = liveInput ? 'first' : null
+    send.mockImplementation(async () => structuredClone(state))
+    enqueueConversationMessage(state, 'same')
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('accepted'))
+    enqueueConversationMessage(state, 'same')
+    enqueueConversationMessage(state, 'third')
+    expect(send).toHaveBeenCalledTimes(1)
+
+    // An idle submission can start and fail between renderer snapshots.
+    state.turnId = null
+    state.items.push({ id: 'failure', turnId: 'first', type: 'turnError', text: 'Provider failed', status: 'failed' })
+    publish()
+    await vi.waitFor(() => expect(conversationOutbox(state.id).map(item => item.status))
+      .toEqual(liveInput ? ['unconfirmed', 'accepted', 'accepted'] : ['unconfirmed', 'accepted', 'queued']))
+    state.items.push({ id: 'late', turnId: 'first', type: 'userMessage', text: 'same', status: 'completed' })
+    publish()
+    expect(conversationOutbox(state.id).filter(item => item.text === 'same').map(item => item.status)).toEqual(['accepted'])
+    state.items.push({ id: 'second', turnId: 'second', type: 'userMessage', text: 'same', status: 'completed' })
+    publish()
+    await vi.waitFor(() => expect(conversationOutbox(state.id).map(item => item.text)).toEqual(['third']))
+    expect(send.mock.calls.map(([, command]) => command.text)).toEqual(['same', 'same', 'third'])
+    expect(new Set(send.mock.calls.map(([, command]) => command.commandId)).size).toBe(3)
+  })
+
+  it('keeps a settled failure across a late IPC acknowledgement and only accepts an echo from its failed turn', async () => {
+    const { state, send, publish } = setup()
+    const reply = Promise.withResolvers<ConversationSnapshot>()
+    state.turnId = 'first'
+    send.mockReturnValueOnce(reply.promise).mockImplementation(async () => structuredClone(state))
+    enqueueConversationMessage(state, 'again')
+    const old = structuredClone(state)
+    state.turnId = null
+    state.items.push({ id: 'error', turnId: 'first', type: 'turnError', text: 'failure', status: 'failed' }); publish()
+    reply.resolve(old)
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('unconfirmed'))
+    enqueueConversationMessage(state, 'again')
+    state.turnId = 'second'
+    state.items.push({ id: 'second-echo', turnId: 'second', type: 'userMessage', text: 'again', status: 'completed' }); publish()
+    expect(conversationOutbox(state.id).map(item => item.status)).toEqual(['unconfirmed'])
+    removeOutgoingMessage(state.id, conversationOutbox(state.id)[0].id)
+    expect(conversationOutbox(state.id)).toEqual([])
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps an accepted input through old failures, tool errors, retries and successful completion', async () => {
+    const { state, send, publish } = setup()
+    state.items.push({ id: 'old', turnId: 'old', type: 'turnError', text: 'old error', status: 'failed' })
+    send.mockImplementation(async () => structuredClone(state))
+    enqueueConversationMessage(state, 'pending')
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('accepted'))
+    state.turnId = 'active'; publish()
+    state.items.push({ id: 'tool', turnId: 'active', type: 'commandExecution', text: 'tool failed', status: 'failed' })
+    state.retry = { turnId: 'active', message: 'retrying' }; publish()
+    state.retry = undefined; state.turnId = null; publish()
+    state.items.push({ id: 'other', turnId: 'other', type: 'turnError', text: 'unrelated', status: 'failed' }); publish()
+    expect(conversationOutbox(state.id)[0].status).toBe('accepted')
+    state.items.push({ id: 'echo', turnId: 'next', type: 'userMessage', text: 'pending', status: 'completed' }); publish()
+    expect(conversationOutbox(state.id)).toEqual([])
+  })
+
+  it('uses a native stop for the owning thread and keeps attachments recoverable without resending', async () => {
+    const { state, send, publish } = setup()
+    const references = [{ id: 'image', kind: 'image' as const, path: '/tmp/screen.png', name: 'screen.png' }]
+    send.mockImplementation(async () => structuredClone(state))
+    state.turnId = 't'
+    enqueueConversationMessage(state, 'prompt with reference', undefined, ['/tmp/screen.png'], references, 'prompt')
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('accepted'))
+    state.turnId = null
+    state.unsuccessfulTurns = { threadId: 'other-thread', ids: ['t'] }; publish()
+    expect(conversationOutbox(state.id)[0].status).toBe('accepted')
+    state.unsuccessfulTurns = { threadId: 'thread', ids: ['t'] }; publish()
+    expect(conversationOutbox(state.id)[0]).toMatchObject({ status: 'unconfirmed', references, draftText: 'prompt', imagePaths: ['/tmp/screen.png'] })
+    expect(send).toHaveBeenCalledOnce()
+  })
+
+  it('binds an idle submission to a fast successful turn before an unrelated later failure', async () => {
+    const { state, send, publish } = setup()
+    send.mockImplementation(async () => structuredClone(state))
+    enqueueConversationMessage(state, 'pending')
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('accepted'))
+    state.items.push({ id: 'answer', turnId: 'first', type: 'agentMessage', text: 'done', status: 'completed' }); publish()
+    state.unsuccessfulTurns = { threadId: 'thread', ids: ['later'] }; publish()
+    expect(conversationOutbox(state.id)[0].status).toBe('accepted')
+  })
+
   it('ignores an old process response after the runtime restarts', async () => {
     const { state, send } = setup()
     let resolve!: (snapshot: ConversationSnapshot) => void

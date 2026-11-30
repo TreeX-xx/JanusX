@@ -2,6 +2,7 @@ import { toolActivity } from '../../shared/work-output'
 import { ConversationCatalog, type NativeCatalogEntry } from './conversation-catalog'
 import { ConversationSession, conversationState } from './conversation-session'
 import { randomUUID } from 'node:crypto'
+import { recordUnsuccessfulTurn } from '../../shared/conversation-display'
 import type { ConversationCommand, ConversationEngine, ConversationItem, ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationQuestionAnswer, ConversationQuestionRequest } from '../../shared/conversation-questions'
 
@@ -44,6 +45,7 @@ export abstract class NativeConversation {
     } else if (event.type === 'start') {
       if (!this.state.turnId) { this.state.turnId = event.turnId ?? randomUUID(); this.state.turnStartedAt = Date.now() }
     } else if (event.type === 'end') {
+      if (event.error || event.outcome === 'failed' || event.outcome === 'interrupted') recordUnsuccessfulTurn(this.state, this.state.turnId)
       if (event.error) this.receive({ type: 'item', item: { id: `error:${this.state.turnId}`, turnId: this.state.turnId ?? '', type: 'error', text: event.error, status: 'failed' } })
       for (const item of this.state.items) if (item.turnId === this.state.turnId) {
         if (item.status === 'inProgress') item.status = event.outcome ?? 'completed'

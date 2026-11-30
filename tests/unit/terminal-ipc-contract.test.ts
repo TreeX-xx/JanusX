@@ -78,7 +78,7 @@ describe('overlapping launch preparation', () => {
     const spawn = vi.mocked(terminalManager.create).mockImplementationOnce(() => { throw new Error('probe spawn boundary') })
     const previous = spawn.mock.calls.length
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const result = create({}, { id: 'parallel-prepare', cwd: process.cwd(), preset: 'codex' }).then(() => null, (error: Error) => error)
+    const result = create({}, { id: 'parallel-prepare', cwd: process.cwd(), preset: 'codex', extraArgs: ['resume', 'session-id'] }).then(() => null, (error: Error) => error)
     try {
       expect(capture).toHaveBeenCalledWith('parallel-prepare', process.cwd())
       expect(finishResolve).toBeTypeOf('function')
@@ -88,6 +88,7 @@ describe('overlapping launch preparation', () => {
       finishCapture()
       expect((await result)?.message).toBe('probe spawn boundary')
       expect(spawn.mock.calls.length).toBe(previous + 1)
+      expect(spawn.mock.calls[previous][0].programArgs).toEqual(['-c', 'features.instant_interrupt=false', 'resume', 'session-id'])
     } finally { finishResolve(null); finishCapture(); await result; capture.mockRestore(); errors.mockRestore() }
   })
 
