@@ -86,8 +86,8 @@ test('swatch and hex form one control and the preview separates weight from code
 })
 
 test('Worker settings navigation opens plugin management when the SuperAgent page is unavailable', async ({ page }) => {
-  await page.goto('/host-boundary.html')
-  await page.getByRole('button',{name:'Settings',exact:true}).waitFor()
+  await page.goto('/onboarding.html?existing')
+  await page.locator('[data-settings-trigger]').waitFor()
   await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-worker-settings')))
   await expect(page.locator('[data-tab="plugins"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-tab="agent"]')).not.toHaveAttribute('aria-current', 'page')
@@ -95,19 +95,19 @@ test('Worker settings navigation opens plugin management when the SuperAgent pag
 
 test('color picker and other-window changes update the mounted output and file previews', async ({ page, context }) => {
   await page.goto('/theme-settings.html?emphasis')
-  const picker = page.getByLabel('Choose content accent color', { exact: true })
+  const picker = page.getByLabel('Choose content accent color')
   await expect(picker).toBeEnabled()
   const inlineCode = page.getByRole('region', { name: 'Conversation output' }).getByText('important_field', { exact: true })
   const defaultColor = await inlineCode.evaluate(el => getComputedStyle(el).color)
 
   const previews = await Promise.all(['embedded', 'floating'].map(async host => {
     const preview = await context.newPage()
-    await preview.goto(`/editor-preview.html${host === 'embedded' ? '?embedded' : ''}`)
+    await preview.goto(`/editor-preview.html?en${host === 'embedded' ? '&embedded' : ''}`)
     const editor = preview.locator(`[data-editor-host="${host}"]`)
     await expect(editor).toBeVisible()
     await preview.evaluate(() => (window as any).previewHarness.open('accent.md', 'A paragraph with **emphasis** and `field_name`.'))
     await expect(editor.locator('[data-editor-tab][data-active=true]')).toHaveText('accent.md')
-    const mode = editor.getByRole('radio', { name: '预览', exact: true })
+    const mode = editor.getByRole('radio', { name: 'Preview', exact: true })
     await mode.click()
     const markdown = editor.locator('.markdown-preview')
     return { mode, code: markdown.locator('code'), strong: markdown.locator('strong') }

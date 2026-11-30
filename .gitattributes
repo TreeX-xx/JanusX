@@ -1,2 +1,7 @@
 # Keep the executable SDK CLI importable by the Windows Vite/Vitest loader.
 packages/plugin-sdk/tools/cli.mjs text eol=lf
+
+# These files are published as-is and contribute to the locked settings UI archive.
+packages/ui/package.json text eol=lf
+packages/ui/README.md text eol=lf
+packages/ui/src/*.css text eol=lf

@@ -5,17 +5,18 @@ Shared React controls and settings layout for the desktop and independently buil
 ```tsx
 import { Button, Input, Select, SettingsCheckbox, SettingsSurface, SettingsSection, SettingsRow, settingsStyles } from '@janusx/ui'
 
-<SettingsSurface className={settingsStyles.panel}>
-  <SettingsSection>
-    <h3>Connection</h3>
+<SettingsSurface layout="form" className={settingsStyles.panel}>
+  <SettingsSection heading="Connection">
     <SettingsRow>
       <label htmlFor="endpoint">Endpoint</label>
       <Input id="endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} />
     </SettingsRow>
-    <Button variant="primary" onClick={save}>Save</Button>
+    <div className={settingsStyles.actions}><Button variant="primary" onClick={save}>Save</Button></div>
   </SettingsSection>
 </SettingsSurface>
 ```
+
+Use `layout="form"` for a left-aligned column up to 736 px and `layout="wide"` for previews, charts and directories that fill the available width. A section with a `heading` groups its rows on one surface. Place `SettingsGroup` inside an existing fieldset or below a custom section header to preserve its label, actions and disabled behavior.
 
 Controls inherit the semantic palette, including `--shell-canvas`, `--shell-text`, `--shell-muted`, `--shell-hover`, `--shell-border-soft`, `--control-border`, `--popover-background`, and `--popover-shadow`, from the app theme. Independent plugins import `@janusx/plugin-sdk/theme.css` before mounting controls and apply the host theme context; controls do not embed a separate dark fallback palette. Actions and selected controls use neutral foreground/background contrast. Error and success text retain semantic colors. Custom page CSS should only set sizing and placement; use `variant` and `size` for button appearance. Use `tab` for tab lists and reserve `plain` for structural buttons such as navigation or expandable list rows.
 

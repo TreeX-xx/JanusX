@@ -29,8 +29,7 @@ export function BrowserTerminalSettings({ onManage, kind = 'browser' }: { onMana
     catch (cause) { setError(true); setMessage(cause instanceof Error ? cause.message : String(cause)); await refresh().catch(() => {}) }
     finally { setBusy(false) }
   }
-  return <SettingsSection aria-busy={busy} data-browser-terminal-settings={kind === 'browser' || undefined} data-control-terminal-settings={kind}>
-    <h3>{t('terminals.title')}</h3>
+  return <SettingsSection heading={t('terminals.title')} aria-busy={busy} data-browser-terminal-settings={kind === 'browser' || undefined} data-control-terminal-settings={kind}>
     <p className={styles.hint}>{text('hint')}</p>
     <div className={styles.actions}>
       {onManage && <Button onClick={onManage}>{t('terminals.manage')}</Button>}

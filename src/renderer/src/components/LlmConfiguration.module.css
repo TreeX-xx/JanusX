@@ -79,8 +79,18 @@
 .notice svg { flex-shrink: 0; margin-top: 3px; }
 .deleteConfirm { display: flex; gap: 8px; width: 100%; align-items: center; font-size: 12px; padding-top: 8px; }
 .deleteConfirm span { flex: 1; }
+:global([data-workbench-settings]) .bindingPanel,
+:global([data-workbench-settings]) .channelList {
+  padding: var(--jx-settings-inset);
+  border: 1px solid var(--shell-border);
+  border-radius: var(--jx-settings-radius);
+  background: var(--jx-settings-surface);
+}
+:global([data-workbench-settings]) .channelList { padding-block: 0; }
+:global([data-workbench-settings]) .channelRow { padding-block: 10px; }
+:global([data-workbench-settings]) .channelRow:last-child { border-bottom: 0; }
 @container (max-width: 600px) {
-  .agentPage { grid-template-columns: minmax(0, 1fr); }
+  .agentPage { grid-template-columns: minmax(0, 1fr); row-gap: var(--jx-settings-heading-gap); }
   .agentRow { grid-template-columns: 20px 95px minmax(0, 1fr) 14px; min-height: 48px; }
   .summary { grid-column: 3; grid-row: 1; }
   .agentRow > svg:last-child { grid-column: 4; }

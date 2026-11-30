@@ -22,12 +22,17 @@ export const SettingsCheckbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttri
   return <input {...props} ref={ref} type="checkbox" data-jx-control="checkbox" />
 })
 
-export function SettingsSurface({ as: Tag = 'div', scrollable, ...props }: HTMLAttributes<HTMLElement> & { as?: 'div' | 'main' | 'section', scrollable?: boolean }) {
-  if (scrollable) return <ScrollArea as={Tag} {...props} data-jx-surface="settings" data-jx-settings-scroll="" />
-  return <Tag {...props} data-jx-surface="settings" />
+export function SettingsSurface({ as: Tag = 'div', scrollable, layout, ...props }: HTMLAttributes<HTMLElement> & { as?: 'div' | 'main' | 'section', scrollable?: boolean, layout?: 'form' | 'wide' }) {
+  if (scrollable) return <ScrollArea as={Tag} {...props} data-jx-surface="settings" data-jx-settings-layout={layout} data-jx-settings-scroll="" />
+  return <Tag {...props} data-jx-surface="settings" data-jx-settings-layout={layout} />
 }
-export function SettingsSection(props: HTMLAttributes<HTMLElement>) {
-  return <section {...props} data-jx-section="" />
+export function SettingsGroup(props: HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} data-jx-settings-group="" />
+}
+export function SettingsSection({ heading, children, ...props }: HTMLAttributes<HTMLElement> & { heading?: string }) {
+  return <section aria-label={heading} {...props} data-jx-section="">
+    {heading === undefined ? children : <><h3>{heading}</h3><SettingsGroup>{children}</SettingsGroup></>}
+  </section>
 }
 export function SettingsFieldset(props: FieldsetHTMLAttributes<HTMLFieldSetElement>) {
   return <fieldset {...props} data-jx-section="" />

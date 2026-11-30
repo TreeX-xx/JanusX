@@ -134,41 +134,43 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
         </div>
         <HistorySourcesButton onChanged={() => setNow(Date.now())} />
       </div>
-      <div className={styles.rangeToolbar}>
-        <div className={styles.rangeRow} role="group" aria-label={t('settings:usageStats.timeRange')}>
-          {RANGES.map((candidate) => <SettingsButton variant="tab" key={candidate} type="button" className={`${styles.tab} ${candidate === range ? styles.tabActive : ''}`} aria-pressed={candidate === range} onClick={() => setRange(candidate)}>{t(`settings:usageStats.${RANGE_KEYS[candidate]}`)}</SettingsButton>)}
+      <div className={styles.filters}>
+        <div className={styles.rangeToolbar}>
+          <div className={styles.rangeRow} role="group" aria-label={t('settings:usageStats.timeRange')}>
+            {RANGES.map((candidate) => <SettingsButton variant="tab" key={candidate} type="button" className={`${styles.tab} ${candidate === range ? styles.tabActive : ''}`} aria-pressed={candidate === range} onClick={() => setRange(candidate)}>{t(`settings:usageStats.${RANGE_KEYS[candidate]}`)}</SettingsButton>)}
+          </div>
+          <div className={styles.rangeTotals}>
+            <span>{t('settings:usageStats.input')} <b data-testid="usage-input">{unavailableEngine ? '–' : formatCount(view.inputTokens + view.cacheReadTokens + view.cacheWriteTokens)}</b>{count > 0 && (!view.cacheKnown || writeReports < count) && <small> · {t('settings:usageStats.partial')}</small>}</span>
+            <span>{t('common:navigation.sessionCount')} <b>{unavailableEngine ? '–' : view.terminals.toLocaleString(currentLanguage)}</b></span>
+          </div>
         </div>
-        <div className={styles.rangeTotals}>
-          <span>{t('settings:usageStats.input')} <b data-testid="usage-input">{unavailableEngine ? '–' : formatCount(view.inputTokens + view.cacheReadTokens + view.cacheWriteTokens)}</b>{count > 0 && (!view.cacheKnown || writeReports < count) && <small> · {t('settings:usageStats.partial')}</small>}</span>
-          <span>{t('common:navigation.sessionCount')} <b>{unavailableEngine ? '–' : view.terminals.toLocaleString(currentLanguage)}</b></span>
+        {range === 'custom' && (
+          <div className={styles.customBar}>
+            <label className={styles.dateField}>
+              <span>{t('settings:usageStats.customStart')}</span>
+              <SettingsInput type="date" value={startInput} max={endInput} onChange={(event) => setStartInput(event.target.value)} aria-label={t('settings:usageStats.customStart')} />
+            </label>
+            <span className={styles.dateSep} aria-hidden="true">–</span>
+            <label className={styles.dateField}>
+              <span>{t('settings:usageStats.customEnd')}</span>
+              <SettingsInput type="date" value={endInput} min={startInput} onChange={(event) => setEndInput(event.target.value)} aria-label={t('settings:usageStats.customEnd')} />
+            </label>
+            {customErrorKey
+              ? <p className={styles.error} role="alert">{t(`settings:usageStats.${customErrorKey}`)}</p>
+              : <p className={styles.customMeta}>{formatRangeLabel(normalized.start, normalized.end)}{trendBucketHint ? ` · ${trendBucketHint}` : ''}</p>}
+          </div>
+        )}
+        <div className={styles.tabRow} data-usage-engine role="group" aria-label={t('settings:usageStats.terminalType')}>
+          <SettingsButton variant="tab" type="button" className={`${styles.tab} ${activeType === 'all' ? styles.tabActive : ''}`} aria-pressed={activeType === 'all'} onClick={() => setActiveType('all')}>{t('settings:usageStats.typeAll')}</SettingsButton>
+          {EXTERNAL_CLI_TOOL_ORDER.map((toolId) => {
+            const meta = EXTERNAL_CLI_TOOL_META[toolId]
+            return <SettingsButton variant="tab" key={toolId} type="button" className={`${styles.tab} ${toolId === activeType ? styles.tabActive : ''}`} aria-pressed={toolId === activeType} onClick={() => setActiveType(toolId)}>
+              {iconFailed[toolId] ? <span className={llmStyles.terminalTabMonogram}>{meta.monogram}</span>
+                : <TerminalPresetIcon className={llmStyles.terminalTabIcon} preset={toolId} onError={() => setIconFailed((prev) => ({ ...prev, [toolId]: true }))} />}
+              {meta.displayName}
+            </SettingsButton>
+          })}
         </div>
-      </div>
-      {range === 'custom' && (
-        <div className={styles.customBar}>
-          <label className={styles.dateField}>
-            <span>{t('settings:usageStats.customStart')}</span>
-            <SettingsInput type="date" value={startInput} max={endInput} onChange={(event) => setStartInput(event.target.value)} aria-label={t('settings:usageStats.customStart')} />
-          </label>
-          <span className={styles.dateSep} aria-hidden="true">–</span>
-          <label className={styles.dateField}>
-            <span>{t('settings:usageStats.customEnd')}</span>
-            <SettingsInput type="date" value={endInput} min={startInput} onChange={(event) => setEndInput(event.target.value)} aria-label={t('settings:usageStats.customEnd')} />
-          </label>
-          {customErrorKey
-            ? <p className={styles.error} role="alert">{t(`settings:usageStats.${customErrorKey}`)}</p>
-            : <p className={styles.customMeta}>{formatRangeLabel(normalized.start, normalized.end)}{trendBucketHint ? ` · ${trendBucketHint}` : ''}</p>}
-        </div>
-      )}
-      <div className={styles.tabRow} data-usage-engine role="group" aria-label={t('settings:usageStats.terminalType')}>
-        <SettingsButton variant="tab" type="button" className={`${styles.tab} ${activeType === 'all' ? styles.tabActive : ''}`} aria-pressed={activeType === 'all'} onClick={() => setActiveType('all')}>{t('settings:usageStats.typeAll')}</SettingsButton>
-        {EXTERNAL_CLI_TOOL_ORDER.map((toolId) => {
-          const meta = EXTERNAL_CLI_TOOL_META[toolId]
-          return <SettingsButton variant="tab" key={toolId} type="button" className={`${styles.tab} ${toolId === activeType ? styles.tabActive : ''}`} aria-pressed={toolId === activeType} onClick={() => setActiveType(toolId)}>
-            {iconFailed[toolId] ? <span className={llmStyles.terminalTabMonogram}>{meta.monogram}</span>
-              : <TerminalPresetIcon className={llmStyles.terminalTabIcon} preset={toolId} onError={() => setIconFailed((prev) => ({ ...prev, [toolId]: true }))} />}
-            {meta.displayName}
-          </SettingsButton>
-        })}
       </div>
       <div className={`${styles.summary} ${isEmpty ? styles.summaryEmpty : ''} ${refreshing ? styles.dimmed : ''}`} data-testid="usage-summary" data-refreshing={refreshing ? 'true' : undefined}>
         {refreshing && <span className={styles.refreshBar} data-refresh-bar="" aria-hidden="true" />}

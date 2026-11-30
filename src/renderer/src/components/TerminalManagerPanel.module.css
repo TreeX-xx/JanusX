@@ -1,20 +1,23 @@
 /* Shell 配置先供扫读，再按需编辑；颜色与控件尺寸沿用设置中心令牌。 */
-.configured {
-  min-width: 0;
-  padding: 0 0 20px;
-  border-bottom: 1px solid var(--shell-border-soft);
-}
+.configured { min-width: 0; }
 
 .sectionHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding-bottom: 14px;
+  padding-bottom: var(--jx-settings-heading-gap);
 }
 
-.sectionHeader h3 { margin: 0; }
+.sectionTitle, .sectionHeader h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.entryList { composes: jx-settings-card from global; }
+.externalList { composes: jx-settings-card from global; }
+.candidates { composes: jx-settings-card from global; }
+.externalList, .candidates { padding: 0 var(--jx-settings-inset); }
 .externalList { gap: 0; }
+.candidates { padding-block: 10px; }
+.entryList > * { padding-inline: var(--jx-settings-inset); }
+.entry:first-child { border-top: 0; }
 
 .addButton,
 .stateButton,

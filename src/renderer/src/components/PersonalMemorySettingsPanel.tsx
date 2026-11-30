@@ -2,7 +2,6 @@ import { SettingsSurface, SettingsSection, SettingsLabel } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { Select } from './ui/Select'
 import { useEffect, useState } from 'react'
-import { Clock3, MessageSquare, UserRound } from 'lucide-react'
 import type { PersonalMemorySettings } from '../../../shared/personal-memory-settings'
 import { useI18n } from '@/i18n/useI18n'
 import { settingsStyles as styles } from '@janusx/ui'
@@ -25,14 +24,13 @@ export function PersonalMemorySettingsPanel() {
     catch { setError(t('knowledge:review.failed')) }
     finally { setBusy(false) }
   }
-  return <SettingsSurface className={styles.panel}>
+  return <SettingsSurface layout="form" className={styles.panel}>
     <p className={styles.hint}>{t('knowledge:memorySettings.description')}</p>
     {error && <p role="alert" className={styles.statusError}>{error}</p>}
     {!settings && !error && <p role="status">{t('knowledge:state.loading.title')}</p>}
     {settings && <>
-      {[{ title: 'capture', icon: UserRound, keys: ['captureConversations', 'inferEngineeringHabits'] as const },
-        { title: 'recall', icon: MessageSquare, keys: ['useInChat'] as const }].map(group => <SettingsSection key={group.title} className={styles.section} aria-busy={busy}>
-        <h3 className={styles.sectionTitle}><group.icon size={14} aria-hidden />{t(`knowledge:memorySettings.groups.${group.title}`)}</h3>
+      {[{ title: 'capture', keys: ['captureConversations', 'inferEngineeringHabits'] as const },
+        { title: 'recall', keys: ['useInChat'] as const }].map(group => <SettingsSection key={group.title} heading={t(`knowledge:memorySettings.groups.${group.title}`)} aria-busy={busy}>
       {group.keys.map(key =>
         <SettingsLabel key={key} className={styles.row}>
           <span className={styles.label}><span className={styles.labelText}>{t(`knowledge:memorySettings.${key}`)}</span>
@@ -41,8 +39,7 @@ export function PersonalMemorySettingsPanel() {
             onChange={event => void update({ [key]: event.target.checked })} />
         </SettingsLabel>)}
       </SettingsSection>)}
-      <SettingsSection className={styles.section} aria-busy={busy}>
-      <h3 className={styles.sectionTitle}><Clock3 size={14} aria-hidden />{t('knowledge:memorySettings.groups.retention')}</h3>
+      <SettingsSection heading={t('knowledge:memorySettings.groups.retention')} aria-busy={busy}>
       <SettingsLabel className={styles.row}><span className={styles.label}>
         <span className={styles.labelText}>{t('knowledge:memorySettings.retention')}</span>
         <span className={styles.hint}>{t('knowledge:memorySettings.retentionHint')}</span></span>

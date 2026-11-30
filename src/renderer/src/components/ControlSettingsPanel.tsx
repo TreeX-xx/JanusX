@@ -29,9 +29,8 @@ export function ControlSettingsPanel({ kind, onManageIntegrations }: { kind: 'br
     try { await action() } catch (cause) { setError(true); setMessage(cause instanceof Error ? cause.message : String(cause)) }
     finally { setBusy(false) }
   }
-  return <SettingsSurface className={styles.panel} data-control-settings={kind}>
-    <SettingsSection className={styles.section}>
-      <h3 className={styles.sectionTitle}>{t(`${kind}.section`)}</h3>
+  return <SettingsSurface layout="form" className={styles.panel} data-control-settings={kind}>
+    <SettingsSection heading={t(`${kind}.section`)}>
       <SettingsRow className={styles.row}>
         <div className={styles.label}><span className={styles.labelText}>{t('provider')}</span><span className={styles.hint}>{t(`${kind}.providerHint`)}</span></div>
         <span>{kind === 'browser' ? `Chrome DevTools MCP ${runtime?.browser.version ?? '1.12.0'}` : 'Cua Driver'}</span>

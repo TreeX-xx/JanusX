@@ -18,7 +18,7 @@ test('settings select supports keyboard selection and Escape without closing set
 })
 
 for (const theme of ['dark', 'planche', 'white']) {
-  for (const plugin of ['blueprint', 'cpa']) {
+  for (const plugin of ['blueprint', 'cpa', 'superagent']) {
     test(`${plugin} settings share neutral controls and fit ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 650, height: 900 })
       await page.goto(`/settings-plugins.html?plugin=${plugin}&theme=${theme}`)
@@ -42,13 +42,20 @@ for (const theme of ['dark', 'planche', 'white']) {
         await install.click()
         await expect(install).toBeDisabled()
         await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'mcp.change').length)).toBe(1)
-      } else {
+      } else if (plugin === 'cpa') {
         const mode = frame.getByRole('combobox')
         await mode.click()
         await frame.getByRole('option').last().click()
         await expect(frame.locator('[data-jx-control="input"]')).toHaveCount(1)
         await frame.getByRole('button', { name: 'Save', exact: true }).click()
         await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'settings.save').length)).toBe(1)
+      } else {
+        const capacity = frame.getByRole('spinbutton', { name: 'Concurrency limit' })
+        await expect(capacity).toHaveValue('3')
+        await capacity.fill('4')
+        await frame.getByRole('button', { name: 'Save', exact: true }).click()
+        await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string; input: unknown }> }).settingsCalls
+          .filter(call => call.method === 'settings.capacity').map(call => call.input))).toEqual([4])
       }
       for (const width of [650, 360]) {
         await page.setViewportSize({ width, height: 900 })

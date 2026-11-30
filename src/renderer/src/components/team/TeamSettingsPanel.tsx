@@ -64,9 +64,8 @@ export function TeamSettingsPanel() {
   }
 
   return (
-    <SettingsSurface className={styles.panel}>
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('team:gate.title')}</h3>
+    <SettingsSurface layout="form" className={styles.panel}>
+      <SettingsSection heading={t('team:gate.title')}>
         {status !== 'authed' ? (
           <SettingsRow className={styles.row}>
             <div className={styles.label}>
@@ -98,8 +97,7 @@ export function TeamSettingsPanel() {
         )}
       </SettingsSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('team:footer.switchOrg')}</h3>
+      <SettingsSection heading={t('team:footer.switchOrg')}>
         {tenants.map((tenant) => {
           const isActive = tenant.id === activeTenantId
           return (
@@ -184,10 +182,7 @@ export function TeamSettingsPanel() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>
-          {t('team:panel.members')} · {active?.name ?? '—'}
-        </h3>
+      <SettingsSection heading={`${t('team:panel.members')} · ${active?.name ?? '—'}`}>
         {members.length === 0 && <div className={styles.status}>{t('team:panel.empty')}</div>}
         {members.map((m) => {
           const isMe = m.user.id === user?.id
@@ -239,8 +234,7 @@ export function TeamSettingsPanel() {
       </SettingsSection>
 
       {canManage && (
-        <SettingsSection className={styles.section}>
-          <h3 className={styles.sectionTitle}>{t('team:panel.inviteSection')}</h3>
+        <SettingsSection heading={t('team:panel.inviteSection')}>
           <SettingsRow className={styles.row}>
             <div className={styles.label}>
               <span className={styles.labelText}>{t('team:panel.inviteRole')}</span>

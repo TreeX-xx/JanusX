@@ -158,6 +158,8 @@
     },
     "section": {
       "preferences": "Language preferences",
+      "display": "Display and theme",
+      "workspaceAppearance": "Workspace appearance",
       "environment": "Development environment",
       "application": "Application maintenance"
     },

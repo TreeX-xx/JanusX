@@ -1,5 +1,5 @@
-.panel { min-width: 0; margin-top: 0; scroll-margin-top: 16px; color: var(--shell-text); }
-.panel h3 { margin: 0 0 16px; color: var(--shell-text); font-size: 14px; font-weight: 600; }
+.panel { max-inline-size: 736px; min-width: 0; margin-top: 0; scroll-margin-top: 16px; color: var(--shell-text); }
+.panel h3 { margin: 0 0 var(--jx-settings-heading-gap); color: var(--shell-text); font-size: 15px; font-weight: 600; }
 .panel h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .panel p, .notice p { line-height: 1.6; font-size: 12px; margin: 10px 0; }
 .item { min-width: 0; padding: 10px 0; }
@@ -42,15 +42,15 @@
 .item .location > span { flex: 0 0 4em; }
 .item .location code { font-size: 11px; }
 .details > .actions + .actions { margin-top: 12px; padding-top: 4px; }
-.maintenanceSection { min-width: 0; margin-top: 0; }
-.maintenanceSection + .maintenanceSection { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--shell-border); }
-.sectionSummary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; box-sizing: border-box; padding: 8px 0; border-radius: 4px; font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; }
+.maintenanceSection { composes: jx-settings-card from global; margin: 0; padding: 0 var(--jx-settings-inset); }
+.maintenanceSection + .maintenanceSection { margin-top: var(--jx-settings-section-gap); }
+.sectionSummary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; box-sizing: border-box; padding: 8px 0; border-radius: 4px; font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; }
 .sectionSummary:hover { color: var(--shell-muted); }
 
 .sectionSummary::-webkit-details-marker { display: none; }
 .sectionSummary::after { content: ''; width: 6px; height: 6px; margin-right: 4px; border: solid var(--shell-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); flex-shrink: 0; }
 .maintenanceSection[open] > .sectionSummary::after { transform: rotate(45deg); }
-.sectionBody { min-width: 0; padding: 8px 0 0; }
+.sectionBody { min-width: 0; padding: 12px 0 16px; border-top: 1px solid var(--shell-border-soft); }
 .sectionBody > .heading { align-items: flex-start; margin-bottom: 6px; }
 .sectionBody > p:first-child { margin-top: 0; }
 .panel [role='alert'] { color: var(--shell-diff-del); overflow-wrap: anywhere; }

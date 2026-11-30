@@ -29,6 +29,33 @@ test('daily preferences, appearance and data management have distinct destinatio
   await expect(page.locator('[data-tab="storage"]')).toHaveAttribute('aria-current', 'page')
 })
 
+test('settings tabs align with the page title and fit their content at desktop and narrow widths', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings.html')
+  const settings = page.locator('[data-workbench-settings]')
+  const tabs = settings.locator('nav [data-tab]')
+  const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-tab')!))
+  const forms = new Set(['general', 'notifications', 'storage', 'browser-control', 'computer-control', 'personal', 'agent', 'team', 'about'])
+  expect(ids).toEqual(expect.arrayContaining([...forms]))
+
+  for (const id of ids) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await settings.locator(`nav [data-tab="${id}"]`).click()
+    const main = settings.locator('main[data-jx-settings-scroll]')
+    const content = main.locator(':scope > :first-child')
+    await expect(content, id).toBeVisible()
+    const title = (await settings.locator('header h2').first().boundingBox())!
+    const box = (await content.boundingBox())!
+    expect(Math.abs(box.x - title.x), id).toBeLessThan(1)
+    if (forms.has(id)) expect(box.width, id).toBeCloseTo(736, 0)
+    else expect(box.width, id).toBeGreaterThan(736)
+
+    await page.setViewportSize({ width: 640, height: 860 })
+    await expect(settings.getByRole('combobox', { name: '设置分类' }), id).toBeVisible()
+    expect(await main.evaluate(node => node.scrollWidth <= node.clientWidth), id).toBe(true)
+  }
+})
+
 test('background image and preview fit together without native transparency', async ({ page }) => {
   await page.goto('/settings.html?tab=appearance&theme=white')
   const group = page.getByRole('group', { name: '终端与对话背景', exact: true })

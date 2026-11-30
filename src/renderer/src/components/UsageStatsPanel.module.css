@@ -1,4 +1,4 @@
-.panel { container-type: inline-size; display: flex; flex-direction: column; gap: 22px; color: var(--shell-text); }
+.panel { container-type: inline-size; display: flex; flex-direction: column; gap: var(--jx-settings-section-gap); color: var(--shell-text); }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .headInfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .headInfo > .title { font-size: 20px; letter-spacing: -0.5px; }
@@ -8,6 +8,12 @@
 .label, .hint { color: var(--shell-muted); font-size: 11px; line-height: 1.6; }
 .hint { margin: 4px 0 12px; }
 .panel button:focus-visible, .chart rect:focus-visible, .dateField input:focus-visible { outline: 2px solid var(--shell-text); outline-offset: 3px; }
+.filters {
+  composes: jx-settings-card from global;
+  display: grid;
+  gap: var(--jx-settings-heading-gap);
+  padding: 12px var(--jx-settings-inset);
+}
 .rangeToolbar, .rangeTotals { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .rangeToolbar { justify-content: space-between; }
 .rangeTotals { color: var(--shell-muted); font-size: 11px; }
@@ -16,11 +22,11 @@
 .rangeRow .tab { margin: 0; height: 26px; border: 0; border-radius: 4px; padding: 0 13px; font-size: 11px; font-weight: 500; }
 .rangeRow .tabActive { background: var(--shell-canvas); box-shadow: 0 1px 3px color-mix(in srgb, var(--shell-text) 8%, transparent); }
 /* Terminal types retain the shared engine-tab language. */
-.tabRow { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--shell-border-soft, var(--shell-border)); padding-bottom: 8px; }
+.tabRow { display: flex; gap: 4px; flex-wrap: wrap; border-top: 1px solid var(--shell-border-soft); padding-top: 10px; }
 .tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -9px; background: transparent; color: var(--shell-dim); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: color 0.16s ease, border-color 0.16s ease; }
 .tab:hover { color: var(--shell-text); }
 .tabActive { color: var(--shell-text); border-bottom-color: var(--so-accent, var(--shell-accent)); }
-.customBar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--shell-border); border-radius: 10px; background: var(--shell-card); }
+.customBar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-block: 8px; border-block-start: 1px solid var(--shell-border-soft); }
 .dateField { display: inline-flex; align-items: center; gap: 8px; color: var(--shell-muted); font-size: 11px; }
 .dateField input { min-height: var(--control-h, 30px); background: var(--shell-canvas); border: 1px solid var(--control-border, var(--shell-border)); padding: 6px 10px; border-radius: 6px; color: var(--shell-text); font: inherit; font-size: 12px; color-scheme: inherit; transition: border-color 0.18s ease, background 0.18s ease; }
 .dateField input:hover { border-color: color-mix(in srgb, var(--surface-tint) 16%, transparent); }
@@ -38,11 +44,11 @@
   .refreshBar::after { animation: none; width: 100%; opacity: 0.45; }
 }
 .summary {
+  composes: jx-settings-card from global;
   position: relative;
   display: grid;
   grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
-  padding: 10px 0;
-  border-block: 1px solid var(--shell-border-soft, var(--shell-border));
+  padding: 8px var(--jx-settings-inset);
 }
 .metric { min-width: 0; padding: 0 12px; }
 .metric:first-of-type { padding-inline-start: 0; }
@@ -61,7 +67,7 @@
   --part-write: #bd9257;
   --part-output: #9683b4;
 }
-.trend .title { font-size: 14px; }
+.trend .title, .heatmapSection .title, .breakdown .title { font-size: 15px; }
 .trendReading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; font-size: 12px; font-variant-numeric: tabular-nums; min-height: 18px; }
 .trendReading span { color: var(--shell-muted); font-size: 11px; }
 .plot { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; margin: 22px 0 32px; }

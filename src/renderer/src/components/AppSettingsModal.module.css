@@ -199,7 +199,7 @@
   min-height: 0;
   width: min(100%, 1100px);
   margin-inline: auto;
-  padding: 10px var(--so-body-pad-x) var(--so-body-pad-y);
+  padding: 22px var(--so-body-pad-x) var(--so-body-pad-y);
 }
 
 .mobileCategories { display: none; }
@@ -212,44 +212,34 @@
 }
 .generalPanel {
   container: general-settings / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
   padding: 0;
 }
+
+.generalPanel > p { margin: 0; }
 
 .generalRow, .generalRow[data-jx-row] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
   gap: 24px;
-  align-items: start;
-  padding: 4px 0;
+  align-items: center;
 }
 
 .generalLabelCol {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
-.generalPanel .generalSection[data-jx-section] { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 0; border: 0; }
-.generalPanel .generalSection + .generalSection[data-jx-section] { padding-top: 24px; border-top: 1px solid var(--shell-border); }
-.environmentSection { padding-top: 20px; border-top: 1px solid var(--shell-border); }
-.environmentSection > summary { padding: 6px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.environmentSection { padding: 0 var(--jx-settings-inset); border: 1px solid var(--shell-border); border-radius: var(--jx-settings-radius); background: var(--jx-settings-surface); }
+.environmentSection > summary { padding: 12px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
 .environmentSection[open] > summary { margin-bottom: 12px; }
 .environmentSection > summary:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
 
-.generalSectionTitle { margin: 0 0 18px; color: var(--shell-text); font-size: 14px; font-weight: 600; }
-.generalSection > .generalHelp { margin-top: 10px; }
 .generalRowWide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .generalRowWide:last-child { border-bottom: 0; padding-bottom: 0; }
 .generalRowWide:first-of-type { padding-top: 0; }
-.themeRow .generalControlCol { max-width: 520px; }
-.themeRow { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 0; }
-@container general-settings (max-width: 540px) {
-  .themeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-}
+.themeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 @container general-settings (max-width: 420px) {
   .generalRow, .generalRow[data-jx-row] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
@@ -285,8 +275,6 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 0;
-  background: transparent;
 }
 
 .lsCardHeader {

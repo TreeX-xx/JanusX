@@ -21,8 +21,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
   gap: clamp(20px, 3cqi, 40px);
   align-items: center;
-  padding-block: 16px;
-  border-block: 1px solid var(--shell-border-soft);
 }
 .controls { display: grid; gap: 8px; min-width: 0; }
 .source { display: flex; align-items: center; gap: 8px; min-width: 0; }

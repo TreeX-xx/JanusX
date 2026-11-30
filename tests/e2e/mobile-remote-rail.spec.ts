@@ -148,7 +148,9 @@ for (const theme of ['dark', 'planche', 'white']) test(`mobile remote is enabled
   await remote.getByRole('button', { name: '拒绝', exact: true }).click()
   await expect(remote.getByText('Pixel 8', { exact: true })).toBeVisible()
   await expect(pairAnother).toBeVisible()
-  await page.mouse.click(300, 50)
+  const bounds = (await remote.boundingBox())!
+  const outsideX = bounds.x > 8 ? bounds.x - 4 : bounds.x + bounds.width + 4
+  await page.mouse.click(outsideX, bounds.y + 4)
   await expect(remote).toHaveCount(0)
   const finalSettings = await settings(page)
   await openPairing.click()

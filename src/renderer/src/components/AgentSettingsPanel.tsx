@@ -7,7 +7,6 @@ import { Select } from './ui/Select'
 import { getAgentSettings, normalizeAgentMaxStepsInput, normalizeSafeCompileAutoAllowInput, updateAgentSettings, type AgentSettings } from '@/services/agent-settings'
 import { normalizeAgentApprovalMode, type AgentApprovalMode } from '../../../shared/ipc/agent-runtime'
 import { settingsStyles as styles } from '@janusx/ui'
-import { ShieldCheck } from 'lucide-react'
 
 type StatusState = 'idle' | 'loading' | 'saving' | 'saved' | 'error'
 const DEFAULT_SETTINGS: AgentSettings = { approvalMode: 'per-action', agentMaxSteps: 40, safeCompileAutoAllow: true }
@@ -74,9 +73,8 @@ export function AgentSettingsPanel() {
     { value: 'plan', label: t('settings:agent.default.mode.plan') },
   ]
 
-  return <SettingsSurface className={styles.panel}>
-    <SettingsSection className={styles.section} aria-label={t('settings:agent.section.permissions')}>
-      <h3 className={styles.sectionTitle}><ShieldCheck size={18} aria-hidden="true" />{t('settings:agent.section.permissions')}</h3>
+  return <SettingsSurface layout="form" className={styles.panel}>
+    <SettingsSection heading={t('settings:agent.section.permissions')}>
       <SettingsRow className={styles.row}>
         <div className={styles.label}>
           <span className={styles.labelText}>{t('settings:agent.default.label')}</span>
@@ -96,14 +94,14 @@ export function AgentSettingsPanel() {
         disabled={isBusy}
         onChange={handleSafeCompileChange}
       />
-    <SettingsFooter className={styles.footer} sticky={false}>
+    </SettingsSection>
+    <SettingsFooter className={styles.footer}>
       <div className={statusClass} role="status">{status === 'loading' && t('settings:footer.loading')}{status === 'saving' && t('settings:footer.saving')}{status === 'saved' && t('settings:footer.saved')}{status === 'idle' && isDirty && t('settings:footer.unsaved')}{status === 'error' && error}</div>
       <div className={styles.actions}>
         <SettingsButton variant="ghost" type="button"  onClick={() => { setDraft(settings); setStatus('idle'); setError('') }} disabled={isBusy || !isDirty}>{t('settings:footer.reset')}</SettingsButton>
         <SettingsButton variant="primary" type="button"  onClick={() => void handleSave()} disabled={isBusy || !isDirty}>{t('settings:footer.save')}</SettingsButton>
       </div>
     </SettingsFooter>
-    </SettingsSection>
   </SettingsSurface>
 }
 

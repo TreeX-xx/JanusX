@@ -121,7 +121,7 @@ export function TerminalManagerPanel() {
   }
 
   return (
-    <SettingsSurface className={styles.generalPanel}>
+    <SettingsSurface layout="wide" className={styles.generalPanel}>
       {/* ── 已配置 shell 条目 ── */}
       <section className={shellStyles.configured} aria-labelledby="configured-shells-heading">
         <div className={shellStyles.sectionHeader}>
@@ -166,7 +166,7 @@ export function TerminalManagerPanel() {
       {/* ── 外部 CLI：检测/安装 + 新建入口显隐（自「通用」移来） ── */}
       <section className={`${styles.generalRow} ${styles.generalRowWide}`} aria-labelledby="external-cli-heading">
         <div className={styles.generalLabelCol}>
-          <h3 id="external-cli-heading" className={styles.generalLabel}>{t('terminal:shellSettings.externalCli.title')}</h3>
+          <h3 id="external-cli-heading" className={shellStyles.sectionTitle}>{t('terminal:shellSettings.externalCli.title')}</h3>
           <div className={styles.generalHelp}>{t('terminal:shellSettings.externalCli.help')}</div>
         </div>
         <div className={styles.generalControlCol}>
@@ -186,11 +186,11 @@ export function TerminalManagerPanel() {
       {/* ── 检测候选区：扫描按钮与候选列表同住一张卡 ── */}
       <div className={`${styles.generalRow} ${styles.generalRowWide}`}>
         <div className={styles.generalLabelCol}>
-          <div className={styles.generalLabel}>{t('terminal:shellSettings.candidates.title')}</div>
+          <h3 className={shellStyles.sectionTitle}>{t('terminal:shellSettings.candidates.title')}</h3>
           <div className={styles.generalHelp}>{t('terminal:shellSettings.candidates.help')}</div>
         </div>
         <div className={styles.generalControlCol}>
-          <div className={styles.lsCard}>
+          <div className={`${styles.lsCard} ${shellStyles.candidates}`}>
             <div className={styles.lsCardHeader}>
               <div className={styles.lsCardInfo}>
                 <span className={styles.lsCardDesc}>

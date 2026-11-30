@@ -1,5 +1,5 @@
 import { InputGroup } from '@janusx/ui'
-import { SettingsSurface, SettingsSection, SettingsFooter, SettingsRow, Input as SettingsInput, Button as SettingsButton, SettingsCheckbox } from '@janusx/ui'
+import { SettingsSurface, SettingsGroup, SettingsFooter, SettingsRow, Input as SettingsInput, Button as SettingsButton, SettingsCheckbox } from '@janusx/ui'
 // Note: .agents/notes/workbench/service-integrations.md — settings layout and managed CPA lifecycle.
 import { useEffect, useId, useState } from 'react'
 import { Copy, Eye, EyeOff, FileText, Play, RotateCw, Shuffle, Square } from 'lucide-react'
@@ -90,13 +90,13 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
   const runtimeError = mode === 'managed' && (status?.error || status?.updateError || status?.operationError)
   const failure = error ?? (runtimeError ? operationError(new Error(runtimeError)) : null)
 
-  return <SettingsSurface as="section" className={styles.panel} aria-label={t('common:cpa.title')} data-cpa-settings>
+  return <SettingsSurface layout="form" as="section" className={styles.panel} aria-label={t('common:cpa.title')} data-cpa-settings>
     <header className={styles.intro}>
       <h3>CPA <span>CLIProxyAPI</span></h3>
       <p className={formStyles.hint}>{t('common:cpa.description')}</p>
     </header>
 
-    <SettingsSection className={styles.group}>
+    <SettingsGroup>
       <SettingsRow className={styles.fieldRow}>
         <span className={formStyles.labelText}>{t('common:cpa.mode')}</span>
         <Select role="combobox" ariaLabel={t('common:cpa.mode')} value={mode} disabled={busy} className={styles.select}
@@ -124,10 +124,10 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
           disabled={busy} onChange={(event) => { setDraft(event.target.value); edit() }} />
         <p className={formStyles.hint}>{t('common:cpa.loginHelp')}</p>
       </div>}
-    </SettingsSection>
+    </SettingsGroup>
 
     {mode === 'managed' && <>
-      <SettingsSection className={styles.group}>
+      <SettingsGroup>
         <div className={styles.keyRow}>
           <div className={formStyles.label}>
             <label className={formStyles.labelText} htmlFor={`${fieldId}-key`}>{t('common:cpa.managementKey')}</label>
@@ -158,9 +158,9 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
             </SettingsButton>}
           </div>
         </div>
-      </SettingsSection>
+      </SettingsGroup>
 
-      <SettingsSection className={styles.group}>
+      <SettingsGroup>
         <SettingToggle label={t('common:cpa.autoUpdate')} hint={t('common:cpa.updateHelp')}
           checked={autoUpdate} disabled={busy} onChange={(value) => { setAutoUpdate(value); edit() }} />
         {canOperate && <div className={styles.updateActions}>
@@ -169,9 +169,9 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
             <RotateCw size={13} aria-hidden="true" />{t('common:cpa.updateNow')}
           </SettingsButton>
         </div>}
-      </SettingsSection>
+      </SettingsGroup>
 
-      <SettingsSection className={styles.group}>
+      <SettingsGroup>
         <div className={styles.runtimeRow}>
           <span className={formStyles.labelText}>{t('common:cpa.runtimeStatus')}</span>
           {status && <div className={styles.runtimeInfo} role="status">
@@ -186,7 +186,7 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
           <SettingsButton type="button" disabled={busy || !running} onClick={() => void operate('restart')}><RotateCw size={13} aria-hidden="true" />{t('common:cpa.restart')}</SettingsButton>
           <SettingsButton type="button" className={`${styles.logsButton}`} disabled={busy} onClick={() => void operate('openLogs')}><FileText size={13} aria-hidden="true" />{t('common:cpa.logs')}</SettingsButton>
         </div>}
-      </SettingsSection>
+      </SettingsGroup>
     </>}
 
     <p className={formStyles.hint}>{t('common:cpa.quotaHelp')}</p>

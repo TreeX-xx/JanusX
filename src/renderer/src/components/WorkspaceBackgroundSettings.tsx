@@ -95,7 +95,7 @@ export function WorkspaceBackgroundSettings() {
     <SettingsRow className={styles.backgroundRow} role="group" aria-labelledby="conversation-background-heading">
       <div className={styles.controls}>
         <div className={settings.generalLabelCol}>
-          <h3 className={settings.generalLabel} id="conversation-background-heading">{t('settings:general.wallpaper.label')}</h3>
+          <h4 className={settings.generalLabel} id="conversation-background-heading">{t('settings:general.wallpaper.label')}</h4>
           <p className={settings.generalHelp} id="conversation-wallpaper-help">{t('settings:general.wallpaper.help')}</p>
         </div>
         <div className={styles.source} aria-busy={saving}>

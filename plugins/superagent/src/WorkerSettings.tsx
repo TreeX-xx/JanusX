@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Input, SettingsFooter, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'
-import { Cpu, Layers3 } from 'lucide-react'
 import { WorkerProfile, type Profile } from './WorkerProfile'
 
 export type Backend = 'codex' | 'claude'
@@ -25,7 +24,7 @@ export function WorkerSettings({ call, zh }: Props) {
     return () => { active = false }
   }, [call, revision])
 
-  return <SettingsSurface className={styles.panel + ' worker-settings'}>
+  return <SettingsSurface layout="form" className={styles.panel}>
     {initial ? <Editor initial={initial} call={call} zh={zh} /> : error ? <div>
       <p role="alert">{error}</p>
       <Button onClick={() => setRevision(value => value + 1)}>{zh ? '重新加载' : 'Reload'}</Button>
@@ -96,8 +95,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   }
 
   return <>
-    <SettingsSection aria-labelledby="worker-engines">
-      <h3 id="worker-engines" className={styles.sectionTitle}><Cpu size={17} />{text('Worker engines', 'Worker 引擎')}</h3>
+    <SettingsSection heading={text('Worker engines', 'Worker 引擎')}>
       {backends.map(id => <WorkerProfile key={id} backend={id} profile={profiles[id]} enabled={policy.enabled.includes(id)}
         isDefault={policy.defaultBackend === id} busy={busy} call={call} zh={zh} resetKey={resetKey}
         onProfile={profile => { setProfiles(current => ({ ...current, [id]: profile })); edited() }}
@@ -110,8 +108,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
           edited()
         }} />)}
     </SettingsSection>
-    <SettingsSection aria-labelledby="worker-scheduling">
-      <h3 id="worker-scheduling" className={styles.sectionTitle}><Layers3 size={17} />{text('Worker scheduling', 'Worker 调度')}</h3>
+    <SettingsSection heading={text('Worker scheduling', 'Worker 调度')}>
       <SettingsRow><div className={styles.label}>
         <label htmlFor="worker-capacity">{text('Concurrency limit', '并发上限')}</label>
         <p className={styles.hint} id="capacity-hint">{saved.capacity === null ? text('Scheduling is unavailable.', '调度当前不可用。') :

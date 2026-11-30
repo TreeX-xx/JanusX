@@ -117,10 +117,7 @@
 }
 
 .embeddedPanel .configBody {
-  gap: 20px;
-}
-
-.embeddedPanel .configBody {
+  gap: var(--jx-settings-section-gap);
   padding: 0;
   max-height: none;
   overflow: visible;
@@ -135,6 +132,16 @@
   padding-bottom: 14px;
   border-bottom: 1px solid var(--so-rule-soft);
 }
+
+.embeddedPanel .runtimeStatus {
+  margin: 0;
+  padding: 10px var(--jx-settings-inset);
+  border: 1px solid var(--shell-border);
+  border-radius: var(--jx-settings-radius);
+  background: var(--jx-settings-surface);
+}
+.embeddedPanel .runtimeStatus strong { font-size: 13px; }
+.embeddedPanel .runtimeStatus > div > span { font-size: 12px; }
 
 .runtimeIndicator {
   width: 6px;

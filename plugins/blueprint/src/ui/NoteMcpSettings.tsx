@@ -1,4 +1,4 @@
-import { SettingsFieldset, Button as SettingsButton } from '@janusx/ui'
+import { SettingsGroup, SettingsFieldset, Button as SettingsButton } from '@janusx/ui'
 import { useEffect, useId, useState } from 'react'
 import { Plug, RefreshCw } from './SettingsIcons'
 import { settingsText as t } from './settings-text'
@@ -42,41 +42,43 @@ export function NoteMcpSettings() {
         <h3 className={styles.mcpTitle} id={`${id}-mcp`}><Plug size={14} aria-hidden="true" />{t('blueprint:review.mcp')}</h3>
         <NoteMcpHelp />
       </div>
-      <p className={settingsStyles.hint}>{t('blueprint:review.mcpIntro')}</p>
-      {error && <p className={`${settingsStyles.hint} ${settingsStyles.statusError}`} role="alert">{error}</p>}
-      {status && !status.available && <p className={settingsStyles.hint}>{t('blueprint:review.mcpUnavailable')}</p>}
-      <div className={styles.clientList}>
-        {status?.clients.map(client => (
-          <div key={client.id} className={styles.client} role="group" aria-label={client.label}>
-            <div className={settingsStyles.clientIdentity}>
-              <span className={settingsStyles.clientIcon} data-client={client.id} aria-hidden="true">
-                <CliIcon client={client.id} />
-              </span>
-              <div className={styles.clientInfo}>
-                <div className={styles.clientHeading}>
-                  <strong>{client.label}</strong>
-                  <span className={`${settingsStyles.status} ${client.state === 'current' ? settingsStyles.statusSuccess : ['conflict', 'unreadable'].includes(client.state) ? settingsStyles.statusError : ''}`}>{t(`blueprint:review.mcpState.${client.state}`)}</span>
+      <SettingsGroup>
+        <p className={settingsStyles.hint}>{t('blueprint:review.mcpIntro')}</p>
+        {error && <p className={`${settingsStyles.hint} ${settingsStyles.statusError}`} role="alert">{error}</p>}
+        {status && !status.available && <p className={settingsStyles.hint}>{t('blueprint:review.mcpUnavailable')}</p>}
+        <div className={styles.clientList}>
+          {status?.clients.map(client => (
+            <div key={client.id} className={styles.client} role="group" aria-label={client.label}>
+              <div className={settingsStyles.clientIdentity}>
+                <span className={settingsStyles.clientIcon} data-client={client.id} aria-hidden="true">
+                  <CliIcon client={client.id} />
+                </span>
+                <div className={styles.clientInfo}>
+                  <div className={styles.clientHeading}>
+                    <strong>{client.label}</strong>
+                    <span className={`${settingsStyles.status} ${client.state === 'current' ? settingsStyles.statusSuccess : ['conflict', 'unreadable'].includes(client.state) ? settingsStyles.statusError : ''}`}>{t(`blueprint:review.mcpState.${client.state}`)}</span>
+                  </div>
+                  {client.path && <code className={styles.clientPath}>{client.path}</code>}
+                  {client.id === 'pi' && <p className={settingsStyles.hint}>{t('blueprint:review.mcpPiExtension')}</p>}
+                  {client.id === 'janus' && <p className={settingsStyles.hint}>{t('blueprint:review.mcpJanusVersion')}</p>}
                 </div>
-                {client.path && <code className={styles.clientPath}>{client.path}</code>}
-                {client.id === 'pi' && <p className={settingsStyles.hint}>{t('blueprint:review.mcpPiExtension')}</p>}
-                {client.id === 'janus' && <p className={settingsStyles.hint}>{t('blueprint:review.mcpJanusVersion')}</p>}
               </div>
+              {['absent', 'outdated', 'current'].includes(client.state) && <div className={`${settingsStyles.actions} ${styles.clientActions}`}>
+                <SettingsButton variant="primary"  type="button" disabled={!status.available || client.state === 'current'} onClick={() => void change({ client: client.id, expectedHash: client.hash, action: 'import' })}>{t(client.state === 'absent' ? 'blueprint:review.mcpImport' : 'blueprint:review.mcpUpdate')}</SettingsButton>
+                {client.state !== 'absent' && <SettingsButton variant="ghost"  type="button" onClick={() => void change({ client: client.id, expectedHash: client.hash, action: 'remove' })}>{t('blueprint:review.mcpRemove')}</SettingsButton>}
+              </div>}
             </div>
-            {['absent', 'outdated', 'current'].includes(client.state) && <div className={`${settingsStyles.actions} ${styles.clientActions}`}>
-              <SettingsButton variant="primary"  type="button" disabled={!status.available || client.state === 'current'} onClick={() => void change({ client: client.id, expectedHash: client.hash, action: 'import' })}>{t(client.state === 'absent' ? 'blueprint:review.mcpImport' : 'blueprint:review.mcpUpdate')}</SettingsButton>
-              {client.state !== 'absent' && <SettingsButton variant="ghost"  type="button" onClick={() => void change({ client: client.id, expectedHash: client.hash, action: 'remove' })}>{t('blueprint:review.mcpRemove')}</SettingsButton>}
-            </div>}
-          </div>
-        ))}
-      </div>
-      <div className={styles.feedback}>
-        <div className={styles.feedbackText}>
-          {probe && <p className={`${settingsStyles.hint} ${probe.ok ? settingsStyles.statusSuccess : settingsStyles.statusError}`} role="status">{t(probe.ok ? 'blueprint:review.mcpProbePassed' : 'blueprint:review.mcpProbeFailed')}</p>}
+          ))}
         </div>
-        <SettingsButton type="button" disabled={!status?.available} onClick={() => void test()}>
-          <RefreshCw size={12} aria-hidden="true" />{t('blueprint:review.mcpTest')}
-        </SettingsButton>
-      </div>
+        <div className={styles.feedback}>
+          <div className={styles.feedbackText}>
+            {probe && <p className={`${settingsStyles.hint} ${probe.ok ? settingsStyles.statusSuccess : settingsStyles.statusError}`} role="status">{t(probe.ok ? 'blueprint:review.mcpProbePassed' : 'blueprint:review.mcpProbeFailed')}</p>}
+          </div>
+          <SettingsButton type="button" disabled={!status?.available} onClick={() => void test()}>
+            <RefreshCw size={12} aria-hidden="true" />{t('blueprint:review.mcpTest')}
+          </SettingsButton>
+        </div>
+      </SettingsGroup>
     </SettingsFieldset>
   )
 }

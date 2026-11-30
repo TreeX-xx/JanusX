@@ -57,12 +57,17 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
     finally { setLanguageSaving(false) }
   }
 
+  if (view === 'appearance') return (
+    <SettingsSurface layout="wide" className={styles.generalPanel}>
+      <AppearanceSettings />
+      <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
+    </SettingsSurface>
+  )
+
   return (
-    <SettingsSurface className={styles.generalPanel}>
-      <SettingsSection className={styles.generalSection}>
-        {view === 'general' && <h3 className={styles.generalSectionTitle}>{t('settings:general.section.preferences')}</h3>}
-        {view === 'appearance' && <AppearanceSettings />}
-        {view === 'general' && <SettingsRow className={styles.generalRow}>
+    <SettingsSurface layout="form" className={styles.generalPanel}>
+      <SettingsSection heading={t('settings:general.section.preferences')}>
+        <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.language.label')}</div>
             <div className={styles.generalHelp}>{t('settings:general.language.help')}</div>
@@ -78,12 +83,10 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
               ariaLabel={t('settings:general.language.label')}
             />
           </div>
-        </SettingsRow>}
-        <div className={styles.generalHelp}>{t('settings:general.autoSave')}</div>
+        </SettingsRow>
       </SettingsSection>
 
-      {view === 'general' && <><SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t('settings:general.session.section')}</h3>
+      <SettingsSection heading={t('settings:general.session.section')}>
         <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.session.label')}</div>
@@ -97,8 +100,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t('settings:general.remote.label')}</h3>
+      <SettingsSection heading={t('settings:general.remote.label')}>
         <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.remote.enable')}</div>
@@ -118,7 +120,8 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         <div className={`${styles.generalRow} ${styles.generalRowWide}`}>
           <WorkflowXStatus surface="settings" />
         </div>
-      </details></>}
+      </details>
+      <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>
   )
 }

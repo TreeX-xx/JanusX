@@ -10,7 +10,7 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--jx-settings-heading-gap);
 }
 
 .toolbar {
@@ -76,9 +76,9 @@
 
 /* 平面列表，用分隔线组织层级。 */
 .groups {
+  composes: jx-settings-card from global;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--shell-border);
 }
 
 .vendorGroup {
@@ -104,7 +104,7 @@
 .vendorHeader {
   grid-template-columns: 16px 24px minmax(0, 1fr) auto;
   min-height: 44px;
-  padding: 6px 10px;
+  padding: 10px var(--jx-settings-inset);
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;

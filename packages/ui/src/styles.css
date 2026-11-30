@@ -1,6 +1,13 @@
 @import './scrollbars.css';
 
 /* Note: .agents/notes/workbench/settings-layout.md. Public, theme-token based controls; no brand accent. */
+:root, [data-jx-surface='settings'] {
+  --jx-settings-surface: color-mix(in srgb, var(--shell-pane-chrome) 75%, var(--shell-canvas));
+  --jx-settings-radius: 10px;
+  --jx-settings-section-gap: 32px;
+  --jx-settings-heading-gap: 12px;
+  --jx-settings-inset: 16px;
+}
 [data-jx-surface='settings'] {
   --so-accent: var(--shell-text);
   --so-accent-ink: var(--shell-text);
@@ -239,6 +246,47 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 .jx-settings-client-identity { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .jx-settings-client-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid var(--shell-border-soft); border-radius: 8px; background: var(--shell-card); }
 .jx-settings-client-icon img, .jx-settings-client-icon svg { width: 22px; height: 22px; object-fit: contain; }
+
+/* Grouped preferences and wide content share their rhythm. See .agents/notes/workbench/settings-layout.md. */
+[data-jx-surface][data-jx-settings-layout] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--jx-settings-section-gap);
+  min-inline-size: 0;
+}
+[data-jx-settings-layout='form'] { inline-size: min(100%, 736px); }
+[data-jx-section][data-jx-section]:has(> [data-jx-settings-group]) {
+  gap: var(--jx-settings-heading-gap);
+  padding: 0;
+  border: 0;
+}
+[data-jx-section]:has(> [data-jx-settings-group]) > :is(h3, legend, .jx-settings-section-title) {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.jx-settings-card, [data-jx-settings-group] {
+  min-inline-size: 0;
+  border: 1px solid var(--shell-border);
+  border-radius: var(--jx-settings-radius);
+  background: var(--jx-settings-surface);
+}
+[data-jx-settings-group] > :not([hidden]) {
+  padding: 10px var(--jx-settings-inset);
+  border-block: 0;
+}
+[data-jx-settings-group] > :not([hidden]) ~ :not([hidden]) {
+  border-block-start: 1px solid var(--shell-border-soft);
+}
+[data-jx-settings-group] .jx-settings-label { gap: 2px; }
+[data-jx-settings-group] .jx-settings-number { justify-content: space-between; }
+[data-jx-settings-group] .jx-settings-dependent { gap: 0; margin-block-start: 10px; }
+[data-jx-settings-group] .jx-settings-dependent > [data-jx-row] {
+  padding-block: 10px;
+  border-block-start: 1px solid var(--shell-border-soft);
+}
+[data-jx-settings-group] .jx-settings-dependent > :last-child { padding-block-end: 0; }
+[data-jx-surface][data-jx-settings-layout] > [data-jx-footer] { margin-inline: 0; padding-inline: 0; }
 @container settings-form (max-width: 500px) {
   [data-jx-row][data-jx-row]:has(.jx-settings-text) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   [data-jx-row]:has(.jx-settings-text) > :last-child, .jx-settings-text { width: 100%; justify-self: stretch; }

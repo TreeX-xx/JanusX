@@ -11,6 +11,7 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 
 const params = new URLSearchParams(location.search)
 const kind = params.get('plugin') ?? 'blueprint'
+const locale = params.get('lang') === 'zh-CN' ? 'zh-CN' : 'en'
 const theme = getThemeDefinition(params.get('theme'))
 document.documentElement.dataset.theme = theme.id
 for (const [key, value] of Object.entries(theme.tokens)) document.documentElement.style.setProperty(`--${key}`, value)
@@ -37,7 +38,16 @@ if (!params.has('frame')) {
       const input = native ? request.params.input : request.params
       calls.push({ method, input })
       let result: unknown = null
-      if (method === 'app.getInfo') result = { locale: 'en', theme: { id: theme.id, tokens: theme.tokens } }
+      if (method === 'app.getInfo') result = {
+        locale, pluginApiVersion: '1', capabilities: [],
+        theme: { id: theme.id, tokens: Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => [`--${key}`, value])) },
+      }
+      else if (method === 'context.subscribe') result = { subscriptionId: 'fixture-context' }
+      else if (kind === 'superagent' && method === 'settings.read') result = {
+        defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
+        profiles: { codex: { model: null, effort: null }, claude: { model: null, effort: null } },
+      }
+      else if (kind === 'superagent' && method === 'settings.models') result = []
       else if (method === 'storage.get') result = stored.get(input.key) ?? { revision: 0, value: null }
       else if (method === 'storage.set') { result = { revision: (stored.get(input.key)?.revision ?? 0) + 1, value: input.value }; stored.set(input.key, result as { revision: number; value: unknown }) }
       else if (method === 'models.catalog') result = [{ id: 'local', name: 'Local provider', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] }]
@@ -61,6 +71,9 @@ if (!params.has('frame')) {
   })
   frame.src = location.pathname + location.search + '&frame=1'
   document.getElementById('root')!.append(frame)
+} else if (kind === 'superagent') {
+  await import('../../../plugins/superagent/src/settings-entry')
+  window.parent.postMessage('fixture-ready', location.origin)
 } else {
   let content: React.ReactNode
   if (kind === 'blueprint') {
@@ -70,15 +83,18 @@ if (!params.has('frame')) {
     ])
     const connection = connect()
     window.parent.postMessage('fixture-ready', location.origin)
-    await connection; setLocale('en')
-    content = <><Settings models={[]} saved={() => undefined} /><LegacyImport changed={() => { document.body.dataset.imported = 'true' }} /></>
+    await connection; setLocale(locale)
+    content = <>
+      <Settings models={[]} saved={() => undefined} />
+      {!params.has('settings-only') && <LegacyImport changed={() => { document.body.dataset.imported = 'true' }} />}
+    </>
   } else {
     const [{ setApi }, { CpaSettingsPanel }, { setLocale }] = await Promise.all([
       import('../../../plugins/cpa/src/ui/bridge'), import('../../../plugins/cpa/src/ui/CpaSettingsPanel'), import('../../../plugins/cpa/src/ui/i18n'),
     ])
     const connection = connectPlugin()
     window.parent.postMessage('fixture-ready', location.origin)
-    setApi(await connection); setLocale('en')
+    setApi(await connection); setLocale(locale)
     content = <CpaSettingsPanel />
   }
   createRoot(document.getElementById('root')!).render(<SettingsSurface style={{ padding: 24, minHeight: '100vh', boxSizing: 'border-box' }}>{content}</SettingsSurface>)

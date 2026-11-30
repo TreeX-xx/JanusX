@@ -77,6 +77,6 @@ Object.assign(window.electron.git, {
 Object.assign(window.electron.window, { confirmEditorClose: async () => { harness.closed++ } })
 applyThemeToDocument(params.get('theme') ?? 'dark')
 await initI18n()
-await changeLanguage('zh-CN')
+await changeLanguage(params.has('en') ? 'en' : 'zh-CN')
 await harness.open('notes.md')
 ReactDOM.createRoot(document.getElementById('root')!).render(<StandaloneFileEditor embedded={params.has('embedded')} />)
