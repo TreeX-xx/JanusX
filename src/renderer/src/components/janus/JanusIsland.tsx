@@ -5,7 +5,7 @@ import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { Download, X } from 'lucide-react'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from '@/i18n/useI18n'
-import { JanusCompanion, type CompanionPose } from './JanusCompanion'
+import { JanusCompanion, JanusDockBackplate, type CompanionPose } from './JanusCompanion'
 import { JanusQuickAsk } from './JanusQuickAsk'
 import { askAboutChange, gitReviewDragType, useJanusGitReview } from '@/stores/janus-git-review'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
@@ -78,6 +78,7 @@ import { useIslandPresence } from '../island/islandMotion'
 import { useAuxiliaryIslandLayout } from './useAuxiliaryIslandLayout'
 
 export function JanusIsland({
+  dockHost = typeof document !== 'undefined' ? document.body : null,
   stage = 'collapsed',
   onSingleActivate,
   onDoubleActivate,
@@ -360,6 +361,7 @@ export function JanusIsland({
     islandRef,
     pullHintRef,
     isDraggingRef,
+    consumeClickSequence,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
@@ -383,6 +385,12 @@ export function JanusIsland({
           release: t('janus:island.pullHint.release'),
         },
   })
+
+  const collapseFromDock = () => {
+    consumeClickSequence()
+    onDismiss()
+    requestAnimationFrame(focusCompanion)
+  }
 
   // The expanded panel keeps the same eyes in a quiet reading pose with normal blinks.
   // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
@@ -723,6 +731,10 @@ export function JanusIsland({
   return (
     <>
       {veil}
+      {!hostCovered && dockHost && createPortal(
+        <JanusDockBackplate expanded={expanded} label={t('janus:island.aria.collapseChat')} onCollapse={collapseFromDock} />,
+        dockHost,
+      )}
     <div
       ref={shellRef}
       style={{ visibility: hostCovered ? 'hidden' : undefined }}

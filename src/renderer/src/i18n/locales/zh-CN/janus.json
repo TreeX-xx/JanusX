@@ -564,6 +564,7 @@
     },
     "aria": {
       "openIsland": "打开 Janus Island",
+      "collapseChat": "收起对话",
       "openNotif": "打开通知中心",
       "closeNotif": "收起通知中心",
       "closeKnowledgePeek": "关闭知识预览",

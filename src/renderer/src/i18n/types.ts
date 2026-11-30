@@ -2334,6 +2334,7 @@ export type TypedI18nKey =
   | 'janus:island.age.unknown'
   | 'janus:island.aria.closeKnowledgePeek'
   | 'janus:island.aria.closeNotif'
+  | 'janus:island.aria.collapseChat'
   | 'janus:island.aria.openIsland'
   | 'janus:island.aria.openNotif'
   | 'janus:island.aria.openProductPreview'

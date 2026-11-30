@@ -143,6 +143,34 @@ test('approaching the right-hand companion wakes it without moving focus or open
   await expect(island).toHaveAttribute('data-presence', 'quiet')
 })
 
+test('the Janus front pane travels into chat while the original titlebar slot collapses it', async ({ page }) => {
+  await page.goto('/?titlebar=1')
+  const face = page.locator('.janus-island')
+  const backplate = page.getByRole('button', { name: 'Collapse conversation', exact: true })
+  const slot = (await face.boundingBox())!
+  const front = face.locator('.janus-companion')
+  await expect(backplate).toBeHidden()
+
+  await face.dblclick()
+  await expect(face).toHaveAttribute('data-stage', 'expanded')
+  await expect(backplate).toBeVisible()
+  expect(await backplate.boundingBox()).toEqual(slot)
+  await expect.poll(async () => (await front.boundingBox())!.x).toBeLessThan(slot.x - 100)
+  await expect(front.locator('.janus-companion-accent')).toBeHidden()
+  await expect(page.locator('.janus-companion-lids')).toHaveCount(1)
+  await expect(face.locator('.janus-chat-input')).toBeFocused()
+  await backplate.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Collapse conversation')
+
+  await backplate.click()
+  await expect(face).toHaveAttribute('data-stage', 'collapsed')
+  await expect(face).toBeFocused()
+  await expect.poll(() => face.boundingBox()).toEqual(slot)
+  await expect(front.locator('.janus-companion-accent')).toBeVisible()
+  await expect(backplate).toBeHidden()
+  await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-quick', 'false')
+})
+
 test('the compact Windows titlebar reserves its caption buttons and keeps Island panels in view', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Win32' }))
   await page.setViewportSize({ width: 460, height: 600 })
@@ -169,6 +197,21 @@ test('the compact Windows titlebar reserves its caption buttons and keeps Island
   expect(frame.y).toBeGreaterThanOrEqual(slot.y + slot.height)
   expect(frame.x).toBeGreaterThanOrEqual(0)
   expect(frame.x + frame.width).toBeLessThanOrEqual(460)
+  const backplate = page.getByRole('button', { name: 'Collapse conversation', exact: true })
+  expect(await backplate.boundingBox()).toEqual(slot)
+  await expect(backplate).toHaveCSS('transition-duration', '0s')
+  await backplate.press('Space')
+  await expect(face).toHaveAttribute('data-stage', 'collapsed')
+  await expect(face).toBeFocused()
+  await expect(backplate).toBeHidden()
+
+  // The second click lands on the returned face when motion is reduced.
+  await page.clock.install()
+  await face.dblclick()
+  await backplate.dblclick()
+  await page.clock.runFor(500)
+  await expect(face).toHaveAttribute('data-stage', 'collapsed')
+  await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-quick', 'false')
 })
 
 test('the companion opens quick ask and keeps notification history reachable', async ({ page }) => {

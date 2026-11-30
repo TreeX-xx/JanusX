@@ -52,6 +52,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const { t } = useI18n('common')
   useGlobalRunning()
   useWorkflowXDetection()
+  const [islandDock, setIslandDock] = useState<HTMLDivElement | null>(null)
   const islandStage = useIslandStore((state) => state.stage)
   const knowledgePeek = useIslandStore((state) => state.knowledge)
   // Stable wrapper: the store dispatch is created once, and a useCallback keeps
@@ -260,9 +261,10 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
           <WorkbenchSwitcher />
         </div>
         <JanusRunOrbs />
-        <div className="janus-island-dock">
+        <div className="janus-island-dock" ref={setIslandDock}>
           <div className="titlebar-no-drag janus-island-cluster">
             <JanusIsland
+              dockHost={islandDock}
               stage={islandStage}
               onSingleActivate={handleIslandSingleActivate}
               onDoubleActivate={handleIslandDoubleActivate}

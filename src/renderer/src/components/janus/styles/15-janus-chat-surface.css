@@ -1,9 +1,21 @@
 /* Chat-first Island: one quiet frame, with the same eyes as the notice sheet. */
+:root {
+  --janus-chat-morph-duration: 360ms;
+  --janus-chat-morph: var(--janus-chat-morph-duration) cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+/* The titlebar cluster moves vertically in time with the chat frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .janus-island-cluster:where(:not([data-memo-layout], [data-tool-companion], [data-auxiliary-layout])):has(> .janus-island-shell[data-view="chat"]:not([data-stage="peek"])) {
+    transition: top var(--janus-chat-morph);
+  }
+}
+
 .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) {
   transition:
-    width 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
-    height 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
-    top 360ms cubic-bezier(0.32, 0.72, 0.24, 1);
+    width var(--janus-chat-morph),
+    height var(--janus-chat-morph),
+    top var(--janus-chat-morph);
 }
 
 /* Numeric endpoints let the original eyes travel with the frame in both directions. */
@@ -15,9 +27,9 @@
 
 .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core {
   transition:
-    inset 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
+    inset var(--janus-chat-morph),
     opacity 100ms ease,
-    transform 360ms cubic-bezier(0.32, 0.72, 0.24, 1);
+    transform var(--janus-chat-morph);
 }
 
 .janus-island-shell[data-view="chat"] .janus-expanded-shell {

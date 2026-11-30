@@ -1,4 +1,6 @@
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
+
+// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
 export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention' | 'done'
 
 // A clipped corner distinguishes the two stacked panes at title-bar scale.
@@ -16,4 +18,27 @@ export function JanusCompanion({ pose, direction, label }: { pose: CompanionPose
       </span>
     </span>
   </span>
+}
+
+export function JanusDockBackplate({ expanded, label, onCollapse }: { expanded: boolean; label: string; onCollapse: () => void }) {
+  return (
+    <ThemedTooltip label={label} placement="bottom" disabled={!expanded} dismissOnScroll={false}>
+      <button
+        type="button"
+        className="janus-dock-backplate"
+        data-island-companion
+        aria-label={label}
+        aria-controls="janus-expanded-panel"
+        aria-expanded={expanded}
+        aria-hidden={!expanded}
+        disabled={!expanded}
+        onClick={onCollapse}
+      >
+        <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true" focusable="false">
+          <path className="janus-dock-pane" d={pane} />
+          <path d="m12.5 20 4.5-4 4.5 4" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    </ThemedTooltip>
+  )
 }

@@ -11,6 +11,8 @@ interface ThemedTooltipProps {
   /** 悬浮多久后出现（毫秒，对齐原生 tooltip 节奏） */
   delayMs?: number
   disabled?: boolean
+  /** A fixed titlebar control can keep its hint while the panel beneath it scrolls. */
+  dismissOnScroll?: boolean
   /**
    * text：居中纯文本（默认，pre-wrap 保留换行）。
    * panel：左对齐结构化内容（标签/数值列），供用量卡片等同构浮层。
@@ -38,6 +40,7 @@ export function ThemedTooltip({
   placement = 'top',
   delayMs = 350,
   disabled = false,
+  dismissOnScroll = true,
   variant = 'text',
   openOnClick = false,
 }: ThemedTooltipProps) {
@@ -120,7 +123,7 @@ export function ThemedTooltip({
       if (openOnClick && event.target instanceof Node && anchorRef.current?.contains(event.target)) return
       hide()
     }
-    window.addEventListener('scroll', hide, true)
+    if (dismissOnScroll) window.addEventListener('scroll', hide, true)
     window.addEventListener('resize', hide)
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown, openOnClick)
@@ -130,7 +133,7 @@ export function ThemedTooltip({
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown, openOnClick)
     }
-  }, [armed, hide, openOnClick])
+  }, [armed, hide, openOnClick, dismissOnScroll])
 
   useEffect(() => { if (disabled) hide() }, [disabled, hide])
 

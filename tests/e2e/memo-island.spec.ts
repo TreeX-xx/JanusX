@@ -19,6 +19,22 @@ async function checkBounds(page: Page, width: number, height: number) {
   return { main, memo }
 }
 
+for (const [mode, width, height] of [['parallel', 1280, 720], ['focus', 800, 600]] as const) {
+  test(`the titlebar backplate stays in place during the ${mode} memo layout`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/memo.html?island=1')
+    const backplate = page.getByRole('button', { name: 'Collapse conversation', exact: true })
+    const slot = (await backplate.boundingBox())!
+    await page.getByRole('button', { name: 'Open memo on the right' }).click()
+    await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', mode)
+    expect(await backplate.boundingBox()).toEqual(slot)
+    await backplate.click()
+    await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-stage', 'collapsed')
+    await expect(page.locator('.memo-panel')).toBeHidden()
+    await expect(page.locator('.janus-island')).toBeFocused()
+  })
+}
+
 test('joint cluster fits ordinary and minimum windows with readable memo and usable controls', async ({ page }) => {
   await openMemo(page)
   await page.getByRole('button', { name: 'Add star', exact: true }).click()

@@ -52,7 +52,8 @@ export function useMemoIslandLayout(trigger: RefObject<HTMLButtonElement | null>
       if (exiting) { geometry(restore, animate); return }
       let next: MemoIslandLayout
       if (island) {
-        const titlebarBottom = island.closest('.titlebar-drag')?.getBoundingClientRect().bottom ?? 0
+        const titlebar = island.closest('.workbench-titlebar, .titlebar-drag') ?? document.querySelector('.janus-dock-backplate')
+        const titlebarBottom = titlebar?.getBoundingClientRect().bottom ?? 0
         next = layoutMemoIslands({ viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, filesCollapsed, previousMode: previousMode.current, topInset: titlebarBottom + MEMO_PANEL_MARGIN })
         let visiblePane = pane
         if (next.mode === 'focus' && previousMode.current !== 'focus') {
@@ -83,7 +84,8 @@ export function useMemoIslandLayout(trigger: RefObject<HTMLButtonElement | null>
     }
     let frame = 0
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => layout()) }
-    const mutation = new MutationObserver(schedule)
+    // Release the memo's inert chat surface before the closing control returns focus.
+    const mutation = new MutationObserver(() => layout())
     mutation.observe(anchor, { attributes: true, attributeFilter: ['data-stage', 'data-view', 'hidden'] })
     const resize = new ResizeObserver(schedule)
     if (!island) resize.observe(anchor)

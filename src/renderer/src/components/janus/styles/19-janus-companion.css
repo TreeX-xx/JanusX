@@ -30,6 +30,42 @@
   background: transparent;
   border: 0;
 }
+
+/* The button uses the original hit target even when a companion panel moves the chat. */
+.janus-dock-backplate {
+  position: fixed;
+  right: anchor(--janus-dock right, 12px);
+  top: calc(anchor(--janus-dock top, 8px) - 6px);
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--shell-muted);
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 100ms ease;
+}
+.janus-dock-backplate:disabled {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease calc(var(--janus-chat-morph-duration) - 100ms), visibility 0s var(--janus-chat-morph-duration);
+}
+.janus-dock-backplate svg { stroke: currentColor; }
+.janus-dock-pane {
+  fill: color-mix(in srgb, var(--shell-accent) 8%, var(--shell-chrome));
+  stroke-width: 1.2;
+}
+.janus-dock-backplate:is(:hover, :focus-visible) { color: var(--shell-text); }
+.janus-dock-backplate:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
 .janus-companion {
   --lift: 0px;
   --tilt: 0deg;
@@ -53,8 +89,9 @@
 .janus-companion-accent {
   fill: var(--shell-accent);
   transform: translate(3px, -3px);
-  transition: transform 170ms ease-out, opacity 140ms ease;
+  transition: transform 170ms ease-out, opacity 140ms ease, visibility 0s var(--janus-chat-morph-duration);
 }
+.janus-island[data-stage="expanded"] .janus-companion-accent { visibility: hidden; transition-delay: 0s; }
 .janus-companion-pane {
   fill: var(--shell-text);
   stroke: var(--shell-canvas);
@@ -179,6 +216,6 @@
 .janus-island-shell[data-notif-empty="true"][data-stage="collapsed"] .janus-notif-sheet { height: 104px; }
 .janus-island-shell[data-stage="collapsed"] .janus-notif-head { padding-left: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .janus-companion, .janus-companion *, .janus-quick-ask { transition: none !important; animation: none !important; }
+  .janus-companion, .janus-companion *, .janus-quick-ask, .janus-dock-backplate { transition: none !important; animation: none !important; }
   .janus-companion { transform: none; }
 }

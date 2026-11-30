@@ -564,6 +564,7 @@
     },
     "aria": {
       "openIsland": "Open Janus Island",
+      "collapseChat": "Collapse conversation",
       "openNotif": "Open notification center",
       "closeNotif": "Close notification center",
       "closeKnowledgePeek": "Close knowledge peek",

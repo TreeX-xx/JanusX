@@ -202,7 +202,7 @@ export function JanusIslandExpandedShell({
   }, [janusRunning, mode, stage])
 
   return (
-            <div className="janus-expanded-shell">
+            <div id="janus-expanded-panel" className="janus-expanded-shell">
               <div className="janus-expanded-topbar">
                 <div className="janus-expanded-left">
                   <div className="janus-expanded-brand island-title">
