@@ -111,6 +111,21 @@ describe('conversation outbox', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('reconciles a dispatched command after a view switch but never dispatches an old queued command', async () => {
+    const { state, send, publish } = setup()
+    const reply = Promise.withResolvers<ConversationSnapshot>()
+    send.mockReturnValue(reply.promise)
+    enqueueConversationMessage(state, 'sent')
+    enqueueConversationMessage(state, 'queued')
+    state.mode = 'terminal'; state.controlEpoch++; publish()
+    reply.resolve(structuredClone(state))
+    await vi.waitFor(() => expect(conversationOutbox(state.id).map(item => item.status)).toEqual(['accepted', 'failed']))
+    state.mode = 'conversation'; state.controlEpoch++; publish()
+    state.items.push({ id: 'echo', turnId: 't', type: 'userMessage', text: 'sent', status: 'completed' }); publish()
+    expect(conversationOutbox(state.id).map(item => [item.text, item.status])).toEqual([['queued', 'failed']])
+    expect(send).toHaveBeenCalledOnce()
+  })
+
   it('keeps new-thread entries waiting when the previous thread rejects its pending send', async () => {
     const { state, send, publish } = setup()
     let reject!: (error: Error) => void
@@ -122,6 +137,18 @@ describe('conversation outbox', () => {
     reject(new Error('old delivery unknown'))
     await vi.waitFor(() => expect(conversationOutbox(state.id).map(item => item.status)).toEqual(['failed', 'accepted']))
     expect(send.mock.calls.map(([, command]) => command.text)).toEqual(['old thread', 'new thread'])
+  })
+
+  it.each(['thread', 'closed'] as const)('invalidates an accepted message when the session changes (%s)', async reason => {
+    const { state, send, publish } = setup()
+    send.mockResolvedValue(structuredClone(state))
+    enqueueConversationMessage(state, 'already dispatched')
+    await vi.waitFor(() => expect(conversationOutbox(state.id)[0].status).toBe('accepted'))
+    if (reason === 'thread') state.threadId = 'new-thread'
+    else state.connection = 'closed'
+    publish()
+    expect(conversationOutbox(state.id)[0].status).toBe('failed')
+    expect(send).toHaveBeenCalledOnce()
   })
 
   it('continues after a native echo has already confirmed a send whose IPC subsequently rejects', async () => {
@@ -158,7 +185,8 @@ describe('conversation outbox', () => {
     bindConversationOutbox(state.id, 10)
     enqueueConversationMessage(state, 'old runtime')
     bindConversationOutbox(state.id, 20)
-    const restarted = { ...state, revision: 0, threadId: 'restarted' }
+    const restarted: ConversationSnapshot = { ...state, revision: 0,
+      items: [{ id: 'new-process-echo', turnId: 't', type: 'userMessage', text: 'old runtime', status: 'completed' }] }
     observeConversationOutbox(restarted)
     resolve({ ...state, revision: 100 })
     await Promise.resolve(); await Promise.resolve()

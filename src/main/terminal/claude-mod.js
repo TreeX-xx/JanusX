@@ -367,19 +367,43 @@ export function register(on) {
       metaPrompts.add(e.text)
       if (metaPrompts.size > 100) metaPrompts.delete(metaPrompts.values().next().value)
     }
-    const prompt = !e.isMeta && e.origin.kind !== 'task-notification' ? { text: e.text } : null
+    const prompt = !e.isMeta && e.origin.kind !== 'task-notification'
+      ? { text: e.text, nativeText: e.text, turnId: e.turnId, origin: e.origin.kind } : null
     if (prompt) {
       userPrompts.push(prompt)
       if (userPrompts.length > 100) userPrompts.shift()
     }
     try {
       const result = await next(e)
-      if (result?.drop && prompt) userPrompts = userPrompts.filter(value => value !== prompt)
+      if (prompt && typeof result?.drop === 'string') userPrompts = userPrompts.filter(value => value !== prompt)
+      else if (prompt && typeof result?.text === 'string') prompt.nativeText = result.text
       return result
     } catch (error) {
       if (prompt) userPrompts = userPrompts.filter(value => value !== prompt)
       throw error
     }
+  })
+  on('session.append', { door: 'delivery' }, async ($, e, next) => {
+    const turnId = currentTurn
+    const result = await next(e)
+    const row = result?.message
+    if (!turnId || turnId !== currentTurn || e.agentId || row?.name !== 'queued_command' ||
+      row.isMeta || !Array.isArray(row.content) || typeof result.uuid !== 'string' || !result.uuid) return result
+    // This native row confirms one input was consumed inside the running turn.
+    // Match the submitted text within its own block, without copying Claude's
+    // model-facing reminder into the UI. A multiline prompt can contain another.
+    const blocks = row.content.filter(block => block.type === 'text').map(block => '\n' + block.text + '\n')
+    let delivered
+    for (const prompt of userPrompts) {
+      if (prompt.turnId !== turnId || prompt.origin !== e.origin.kind || !prompt.nativeText) continue
+      if ((!delivered || prompt.nativeText.length > delivered.nativeText.length)
+        && blocks.some(block => block.includes('\n' + prompt.nativeText + '\n'))) delivered = prompt
+    }
+    if (delivered) {
+      userPrompts = userPrompts.filter(prompt => prompt !== delivered)
+      record('turn.input', { turnId, id: result.uuid, text: delivered.text })
+    }
+    return result
   })
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
     const task = e.props.task

@@ -374,6 +374,12 @@ export class ClaudeConversation {
     }
     return item
   }
+  private recordUserMessage(id: string, turnId: string, text: string, sequence: number): void {
+    // Latch the native receipt even if a later turn overtakes the daemon reply.
+    const pending = this.pendingDialogEcho
+    if (pending && sequence > pending.afterSequence && text === pending.text) pending.observed = true
+    Object.assign(this.item(id, turnId, 'userMessage'), { text: text.slice(0, MAX_TEXT), status: 'completed' })
+  }
   private receive(event: Json): void {
     const e = event.data ?? {}
     if (event.type === 'turn.inactive') {
@@ -416,15 +422,15 @@ export class ClaudeConversation {
       if (e.model && !this.state.settingsOverride) this.state.model = typeof e.model === 'string' ? e.model : e.model.model ?? this.state.model
       if (!e.isMeta && e.text) {
         const inputs = Array.isArray(e.inputs) && e.inputs.length ? e.inputs.slice(-100) : [e.text]
-        // Latch the receipt before another turn or a delayed daemon reply overtakes this batch.
-        const pending = this.pendingDialogEcho
-        if (pending && event.seq > pending.afterSequence && inputs.includes(pending.text)) pending.observed = true
         inputs.forEach((text: unknown, index: number) => {
           if (typeof text !== 'string') return
           const id = index === inputs.length - 1 ? `user:${e.turnId}` : `user:${e.turnId}:${index}`
-          Object.assign(this.item(id, e.turnId, 'userMessage'), { text: text.slice(0, MAX_TEXT), status: 'completed' })
+          this.recordUserMessage(id, e.turnId, text, event.seq)
         })
       }
+    } else if (event.type === 'turn.input') {
+      if (typeof e.turnId !== 'string' || e.turnId !== this.state.turnId || typeof e.text !== 'string' || typeof e.id !== 'string' || !e.id) return
+      this.recordUserMessage(`user:${e.turnId}:input:${e.id}`, e.turnId, e.text, event.seq)
     } else if (event.type === 'plan.updated') {
       if (typeof e.turnId !== 'string' || e.turnId !== this.state.turnId || !Array.isArray(e.plan) || e.plan.length > 100 ||
         !e.plan.every((step: Json) => step && typeof step.step === 'string' && step.step.length <= 2000 && ['pending', 'inProgress', 'completed'].includes(step.status))) return

@@ -27,7 +27,7 @@ export function bindConversationOutbox(id: string, pid: number | undefined): voi
   if (runtimes.has(id) && runtimes.get(id) !== pid) {
     snapshots.delete(id)
     inFlight.delete(id)
-    update(id, conversationOutbox(id).map(item => ({ ...item, status: 'failed', error: 'Conversation restarted. Check the terminal before sending again.' })))
+    update(id, conversationOutbox(id).map(item => ({ ...item, status: 'failed', dispatched: false, error: 'Conversation restarted. Check the terminal before sending again.' })))
   }
   runtimes.set(id, pid)
 }
@@ -64,8 +64,10 @@ export function observeConversationOutbox(snapshot: ConversationSnapshot): void 
     if (item.dispatched && snapshot.threadId === item.threadId
       && snapshot.items.some(native => native.type === 'userMessage' && native.text === item.text && !item.baseline.includes(native.id))) return []
     if (item.status === 'queued' && item.delivery === 'steer' && snapshot.turnId !== item.expectedTurnId) return [{ ...item, status: 'failed' as const, error: 'The target turn ended. Restore this message to send it again.' }]
-    // A disconnected session can reconnect with the same binding and replay its native events.
-    if (item.status !== 'failed' && (snapshot.threadId !== item.threadId || snapshot.controlEpoch !== item.controlEpoch || snapshot.connection === 'closed')) {
+    // A view switch revokes permission to dispatch queued commands. An in-flight
+    // command still has its own IPC result and native echo in the same thread.
+    const lostControlBeforeSend = !item.dispatched && snapshot.controlEpoch !== item.controlEpoch
+    if (item.status !== 'failed' && (snapshot.threadId !== item.threadId || lostControlBeforeSend || snapshot.connection === 'closed')) {
       return [{ ...item, status: 'failed' as const, error: 'Conversation changed or closed. Check the terminal before sending again.' }]
     }
     return [item]
