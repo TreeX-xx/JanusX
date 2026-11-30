@@ -107,3 +107,25 @@ test('failed preview reads retry on reopen and only one card stays expanded', as
   await expect(second).toHaveAttribute('data-expanded', 'true')
   await expect(page.locator('[data-session-id][data-expanded="true"]')).toHaveCount(1)
 })
+
+test('a failed continuation stays visible in the confirmation dialog until retry', async ({ page }) => {
+  await page.goto('/session-panel.html')
+  const card = page.locator('[data-session-id="session-0"]')
+  await card.locator('button[aria-expanded]').click()
+  await card.getByRole('button', { name: '在新会话中继续' }).click()
+  const dialog = page.getByRole('dialog')
+  await page.evaluate(() => {
+    window.electron.session.continue = async () => { throw new Error('Original session history is unavailable') }
+  })
+  const confirm = dialog.getByRole('button', { name: '开始新会话' })
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toHaveText('Original session history is unavailable')
+  await page.evaluate(() => window.sessionFixture.emit())
+  await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(2)
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.evaluate(() => {
+    window.electron.session.continue = async () => ({ sessionId: 'continued', terminalId: 'new-terminal' })
+  })
+  await confirm.click()
+  await expect(dialog).toHaveCount(0)
+})

@@ -5,6 +5,7 @@ import { stat } from 'node:fs/promises'
 import type { TranscriptTurn } from '../../shared/ipc/session'
 import { kernelMessagesFromRecords, parseJsonLine, type KernelMessage, type TranscriptKernelEngine } from './transcript-kernel'
 import { sessionReadFailure, type SessionReadIssue } from './read-issue'
+import type { CodexHistoryPrefix } from './codex-rollout'
 
 export const SNAPSHOT_TURN_CAP = 100
 export const SNAPSHOT_TEXT_CAP = 200_000
@@ -130,6 +131,7 @@ export async function readTranscriptSnapshot(
   engine: TranscriptKernelEngine,
   keepTurns = SNAPSHOT_TURN_CAP,
   onIssue?: (reason: SessionReadIssue['reason']) => void,
+  prefix: readonly CodexHistoryPrefix[] = [],
 ): Promise<TranscriptSnapshot | null> {
   try {
     const info = await stat(path)
@@ -179,6 +181,11 @@ export async function readTranscriptSnapshot(
         for (const message of messages) source.push(message)
       }
     }
+    let incomplete = false
+    for (const part of prefix) {
+      const read = await readTranscriptLines(part.path, 0, part.endByteOffset, consume)
+      incomplete ||= read.dropped || read.completeOffset !== part.endByteOffset
+    }
     const { dropped } = await readTranscriptLines(path, 0, info.size, consume)
     const collector = engine === 'codex' && !hasSource ? mirror : source
     collector.finish()
@@ -188,7 +195,7 @@ export async function readTranscriptSnapshot(
       providerSessionId, cwd, createdAt, updatedAt: new Date(info.mtimeMs).toISOString(),
       firstPrompt: collector.firstPrompt, title: titles.custom ?? titles.automatic, lastExcerpt: collector.lastExcerpt,
       totalTurns: collector.totalTurns, turns: collector.turns,
-      truncated: dropped || collector.truncated,
+      truncated: incomplete || dropped || collector.truncated,
     }
   } catch (error) {
     onIssue?.(sessionReadFailure(error))

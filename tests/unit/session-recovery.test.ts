@@ -66,6 +66,24 @@ describe('native session recovery preflight', () => {
     await expect(prepareSessionRecovery({ ...source, transcriptPath: outside }, options)).rejects.toThrow('native provider')
   })
 
+  it('verifies the thread in a segmented filename against its complete native header', async () => {
+    const { home, cwd, options } = await fixture()
+    const id = '11111111-1111-4111-8111-111111111111'
+    const page = '22222222-2222-4222-8222-222222222222'
+    const path = await history(join(home, '.codex', 'archived_sessions', `rollout-date-${id}_${page}.jsonl`))
+    const source = { engine: 'codex', cwd, providerSessionId: id, transcriptPath: path }
+    const header = (owner: string) => JSON.stringify({ type: 'session_meta', payload: {
+      id: owner, session_id: owner, cwd, history_mode: 'paginated', instructions: 'x'.repeat(90000),
+    } }) + '\n'
+    await writeFile(path, header(id))
+    expect((await prepareSessionRecovery(source, options)).environment).toEqual({ codexHome: join(home, '.codex') })
+    await expect(prepareSessionRecovery({ ...source, providerSessionId: page }, options)).rejects.toThrow('identity')
+    await writeFile(path, header(page))
+    await expect(prepareSessionRecovery(source, options)).rejects.toThrow('identity')
+    await writeFile(path, '{}\n')
+    await expect(prepareSessionRecovery(source, options)).rejects.toThrow('identity')
+  })
+
   it('requires the Opencode session to exist in the active readable sqlite store', async () => {
     const { home, cwd, options } = await fixture()
     const path = join(home, '.local', 'share', 'opencode', 'opencode.db')

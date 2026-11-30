@@ -13,6 +13,7 @@ import {
   type KernelTurn,
 } from './transcript-kernel'
 import { readOpencodeTurns } from './opencode-sessions'
+import type { CodexHistoryPrefix } from './codex-rollout'
 
 /** Most-recent pairs kept; older pairs drop with the truncated flag set. */
 export const TRANSCRIPT_TURN_CAP = SNAPSHOT_TURN_CAP
@@ -65,6 +66,7 @@ export async function readTranscriptDetail(
   transcriptPath: string,
   engine: string,
   sessionId?: string,
+  codexHistoryPrefix?: CodexHistoryPrefix[],
 ): Promise<TranscriptDetail | null> {
   // Opencode detail reads query the sqlite store for one session; the
   // transcript path carries the database location.
@@ -92,7 +94,7 @@ export async function readTranscriptDetail(
   }
   if (engine !== 'claude' && engine !== 'codex' && engine !== 'pi' && engine !== 'agy') return null
   if (!transcriptPath) return null
-  const snapshot = await readTranscriptSnapshot(transcriptPath, engine)
+  const snapshot = await readTranscriptSnapshot(transcriptPath, engine, SNAPSHOT_TURN_CAP, undefined, codexHistoryPrefix)
   if (!snapshot || snapshot.totalTurns === 0) return null
   return { transcriptPath, turns: snapshot.turns, totalTurns: snapshot.totalTurns, truncated: snapshot.truncated }
 }

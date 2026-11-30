@@ -111,7 +111,7 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     // Janus history resolves from the provider session id when the record
     // carries no transcript path; other engines need the recorded path.
     if (!record.transcriptPath && record.engine !== 'janus') return null
-    return readTranscriptDetail(record.transcriptPath ?? '', record.engine, record.providerSessionId)
+    return readTranscriptDetail(record.transcriptPath ?? '', record.engine, record.providerSessionId, record.codexHistoryPrefix)
   })
 
   ipcMain.handle(SESSION_CHANNELS.saveLayout, async (_event, layout: ShellRestoreManifest) => {

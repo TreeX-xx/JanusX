@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-11-30T05:41:34Z",
+  "updated": "2026-11-30T17:27:56Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662",
   "moduleState": "partial",
   "codeRefs": [
@@ -59,4 +59,4 @@
 
 会话标签激活复用同筛选最近 5 秒内的列表，慢读取合并，停留后补查隐藏期间漏掉的变化；事件刷新仍立即进入原有防抖流程。未变化摘要保留引用，扫描调度跨标签切换延续，隐藏面板不发起扫描。边界与验证见[会话侧栏渐进呈现](session-open-stall.md)。
 
-Claude、Codex、Opencode 的同引擎 Continue 与 Resume 已统一为提供方原生恢复，内部、外部和归档记录均有恢复入口。主进程先校验原 cwd、历史身份与配置来源，再建立终端；不自动发送首条 prompt，恢复后的回合继续由 Hook 跟踪。缺少 ID 的 Continue 明确说明并保留任务交接，显式 Resume 则报错。实际问题、Orca 参考、验证及边界归 [转录详情与原生恢复](session-resume-detail.md)。新终端继续同一个提供方对话，不创建独立历史分支，也不恢复仓库文件。Pi、Janus CLI、DSH 和应用冷启动自动恢复保持后续范围。
+Claude、Codex、Opencode 的同引擎 Continue 与 Resume 已统一为提供方原生恢复，内部、外部和归档记录均有恢复入口。主进程先校验原 cwd、历史身份与配置来源，再建立终端；不自动发送首条 prompt，恢复后的回合继续由 Hook 跟踪。缺少 ID 的 Continue 明确说明并保留任务交接，显式 Resume 则报错。Codex 分页按原生父页引用识别，已验证的连续分页共用线程 ID 续接。实际问题、Orca 参考、验证及边界归 [转录详情与原生恢复](session-resume-detail.md)。新终端继续同一个提供方对话，不创建独立历史分支，也不恢复仓库文件。Pi、Janus CLI、DSH 和应用冷启动自动恢复保持后续范围。

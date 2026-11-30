@@ -309,6 +309,7 @@
     "archived": "Archived",
     "continueTitle": "Continue in New Session",
     "continueBody": "Open a fresh sequential session for the same task. The original session stays untouched and readable.",
+    "continueIdentityConflict": "Several history files share this session ID. Check the original CLI to identify the conversation to resume.",
     "continueResumeBody": "Load native session history in a new terminal and continue the original conversation. The original session record remains available.",
     "continueHandoffBody": "This record has no provider session ID, so its full conversation cannot be resumed. A new session will receive a task handoff.",
     "continueStart": "Start new session",

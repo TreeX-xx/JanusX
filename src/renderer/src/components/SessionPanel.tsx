@@ -126,7 +126,6 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   const expectedScopeKey = scope === 'all' || scope === 'archived' ? scope
     : scopePath ? `cwd:${scopePath}` : activeWorkspaceId ? `ws:${activeWorkspaceId}` : null
   const [continueTarget, setContinueTarget] = useState<AgentSessionSummary | null>(null)
-  const [continuing, setContinuing] = useState(false)
   const [sourceError, setSourceError] = useState('')
   // Hooks can bind identity after the dialog opens. Explain the live record,
   // rather than keeping a stale no-id snapshot while main will resume it.
@@ -297,7 +296,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
         {loading && sessions.length === 0 && (
           <div className="text-xs" style={{ color: 'var(--shell-dim)' }}>{t('terminal:agentSession.loading')}</div>
         )}
-        {error && (
+        {error && !continueSource && (
           <div className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>
         )}
         {sourceError && <div role="alert" className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{sourceError}</div>}
@@ -336,7 +335,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
             // failures surface on the panel error line.
             const id = detailTarget.id
             setDetailTarget(null)
-            void continueSession(id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.(result.terminalId) })
+            void continueSession(id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) })
           }}
           onContinue={() => {
             setDetailTarget(null)
@@ -347,79 +346,108 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
       )}
 
       {continueSource && createPortal(
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
-        >
-            <div
-              className="overflow-hidden"
-              style={{
-                width: 460,
-                background: 'var(--shell-chrome)',
-                border: '1px solid var(--shell-border)',
-                borderRadius: 8,
-                boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
-              }}
-            >
-              <SessionDialogHeader
-                heading={t('terminal:agentSession.continueTitle')}
-                onClose={() => setContinueTarget(null)}
-              />
-            <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
-              {isNativeResumeEngine(continueSource.engine)
-                ? t(buildContinueResumeArgs(continueSource)
-                  ? 'terminal:agentSession.continueResumeBody'
-                  : 'terminal:agentSession.continueHandoffBody')
-                : t('terminal:agentSession.continueBody')}
-              {!buildContinueResumeArgs(continueSource) && <div
-                style={{
-                  marginTop: 10,
-                  padding: '8px 10px',
-                  background: SURFACE_INSET,
-                  border: '1px solid var(--shell-border-soft)',
-                  borderRadius: 6,
-                  color: 'var(--shell-text)',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                &ldquo;{continueSource.firstPrompt || continueSource.engine}&rdquo;
-              </div>}
-            </div>
-            <div
-              className="flex justify-end"
-              style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
-            >
-              <button
-                onClick={() => setContinueTarget(null)}
-                className="rounded cursor-pointer"
-                style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
-              >
-                {t('common:action.cancel')}
-              </button>
-              <button
-                onClick={async () => {
-                  if (continuing) return
-                  setContinuing(true)
-                  try {
-                    const result = await continueSession(continueSource.id, undefined, 'continue')
-                    if (result) { setContinueTarget(null); onOpenTerminal?.(result.terminalId) }
-                  } finally {
-                    setContinuing(false)
-                  }
-                }}
-                disabled={continuing}
-                className={`rounded cursor-pointer ${styles.cardAction}`}
-                style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
-              >
-                {t(buildContinueResumeArgs(continueSource)
-                  ? 'terminal:agentSession.continueResumeStart'
-                  : 'terminal:agentSession.continueStart')}
-              </button>
-            </div>
-          </div>
-        </div>,
+        <SessionContinueDialog key={continueSource.id} session={continueSource}
+          onClose={() => setContinueTarget(null)} onOpenTerminal={onOpenTerminal} />,
         document.body,
       )}
+    </div>
+  )
+}
+
+function SessionContinueDialog({ session, onClose, onOpenTerminal }: {
+  session: AgentSessionSummary
+  onClose: () => void
+  onOpenTerminal?: (terminalId: string) => void
+}) {
+  const { t } = useI18n('terminal')
+  const [continuing, setContinuing] = useState(false)
+  const [error, setError] = useState('')
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const resumeArgs = buildContinueResumeArgs(session)
+  const bodyKey = resumeArgs ? 'terminal:agentSession.continueResumeBody'
+    : isNativeResumeEngine(session.engine) ? 'terminal:agentSession.continueHandoffBody' : 'terminal:agentSession.continueBody'
+  async function confirm() {
+    if (continuing || session.identityConflict) return
+    setContinuing(true)
+    setError('')
+    const result = await useSessionStore.getState().continueSession(session.id, undefined, 'continue')
+    if (!mounted.current) return
+    setContinuing(false)
+    if ('error' in result) setError(result.error)
+    else { onClose(); onOpenTerminal?.(result.terminalId) }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 flex items-center justify-center"
+      style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('terminal:agentSession.continueTitle')}
+        className="overflow-hidden"
+        style={{
+          width: 460,
+          background: 'var(--shell-chrome)',
+          border: '1px solid var(--shell-border)',
+          borderRadius: 8,
+          boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
+        }}
+      >
+        <SessionDialogHeader
+          heading={t('terminal:agentSession.continueTitle')}
+          onClose={onClose}
+        />
+        <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
+          {session.identityConflict
+            ? <div role="alert">{t('terminal:agentSession.continueIdentityConflict')}</div>
+            : t(bodyKey)}
+          {!session.identityConflict && !resumeArgs && <div
+            style={{
+              marginTop: 10,
+              padding: '8px 10px',
+              background: SURFACE_INSET,
+              border: '1px solid var(--shell-border-soft)',
+              borderRadius: 6,
+              color: 'var(--shell-text)',
+              whiteSpace: 'pre-wrap',
+              maxHeight: '35vh',
+              overflowY: 'auto',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            &ldquo;{session.firstPrompt || session.engine}&rdquo;
+          </div>}
+          {error && <div role="alert" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>}
+        </div>
+        <div
+          className="flex justify-end"
+          style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
+        >
+          <button
+            onClick={onClose}
+            className="rounded cursor-pointer"
+            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
+          >
+            {t('common:action.cancel')}
+          </button>
+          <button
+            onClick={() => void confirm()}
+            disabled={continuing || session.identityConflict}
+            className={`rounded cursor-pointer ${styles.cardAction}`}
+            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
+          >
+            {t(resumeArgs
+              ? 'terminal:agentSession.continueResumeStart'
+              : 'terminal:agentSession.continueStart')}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -693,7 +721,7 @@ const SessionCard = memo(function SessionCard({
                         onClick={() => {
                           if (resuming) return
                           setResuming(true)
-                          void runContinue(session.id, undefined, 'resume').then(result => { if (result) onOpenTerminal?.(result.terminalId) }).finally(() => setResuming(false))
+                          void runContinue(session.id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) }).finally(() => setResuming(false))
                         }}
                         disabled={resuming}
                         className={`${styles.sessionAction} ${styles.resumeAction}`}

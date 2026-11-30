@@ -3,6 +3,7 @@
 // Node-only: the existing Linux backend uses this same provider policy.
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { targetPath } from '../platform/environment'
 
@@ -12,6 +13,17 @@ export interface ProviderPathContext {
   env: NodeJS.ProcessEnv
   cwd?: string
   args?: readonly string[]
+}
+
+export function providerStoreFromTranscript(path: string, storeDirectory: string): string | undefined {
+  let directory = dirname(resolve(path))
+  while (true) {
+    if (basename(directory) === storeDirectory
+      || (storeDirectory === 'sessions' && basename(directory) === 'archived_sessions')) return directory
+    const parent = dirname(directory)
+    if (parent === directory) return undefined
+    directory = parent
+  }
 }
 export type ProviderPathSource = 'default' | 'environment' | 'argument' | 'global-settings' | 'project-settings'
 export interface ProviderPaths {

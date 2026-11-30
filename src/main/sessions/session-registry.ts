@@ -14,6 +14,7 @@ import { isEnvironmentInjectionText } from './transcript-kernel'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { sameRuntimePath, withinRuntimePath } from '../../shared/runtime/path-identity'
 import { RECENT_SESSION_COUNT } from '../../shared/ipc/session'
+import type { CodexHistoryPrefix } from './codex-rollout'
 import type {
   AgentSessionDetail,
   AgentSessionStatus,
@@ -28,6 +29,9 @@ import type {
 } from '../../shared/ipc/session'
 
 export interface AgentSessionRecord extends AgentSessionDetail {
+  codexHistoryPrefix?: CodexHistoryPrefix[]
+  /** Previously visible external page IDs can still be opened from recent history. */
+  absorbedPageIds?: string[]
   transcriptTurnCount?: number
   shell?: string
   preset?: string
@@ -40,6 +44,7 @@ export interface AgentSessionRecord extends AgentSessionDetail {
 }
 
 export interface ImportExternalSessionInput {
+  codexHistoryPrefix?: CodexHistoryPrefix[]
   workspaceId?: string
   engine: string
   cwd: string
@@ -346,6 +351,8 @@ export class AgentSessionRegistry {
       status: 'active',
       providerSessionId: input.providerSessionId,
       transcriptPath: input.transcriptPath,
+      ...(history?.codexHistoryPrefix && history.transcriptPath === input.transcriptPath
+        ? { codexHistoryPrefix: history.codexHistoryPrefix } : {}),
       continuedFrom: input.continuedFrom,
       terminalIds: [input.terminalId],
       turns: (history?.turns ?? []).map((turn) => ({ ...turn, id: randomUUID(), checkpointId: undefined })),
@@ -523,13 +530,17 @@ export class AgentSessionRegistry {
     if (providerSessionId && record.providerSessionId !== providerSessionId) {
       if (record.providerSessionId) {
         delete record.title
+        delete record.codexHistoryPrefix
+        delete record.absorbedPageIds
         record.transcriptPath = transcriptPath
       }
       record.providerSessionId = providerSessionId
       changed = true
     }
-    if (transcriptPath && record.transcriptPath !== transcriptPath) {
+    if (transcriptPath && record.transcriptPath !== transcriptPath &&
+      !record.codexHistoryPrefix?.some(part => sameRuntimePath(part.path, transcriptPath))) {
       record.transcriptPath = transcriptPath
+      delete record.codexHistoryPrefix
       changed = true
     }
     if (!changed) return
@@ -584,6 +595,9 @@ export class AgentSessionRegistry {
       this.sameConversation(record, other),
     )
     if (!duplicate) return false
+    if (duplicate.codexHistoryPrefix && (record.archived !== duplicate.archived ||
+      [...this.sessions.values()].some(session => session.continuedFrom === duplicate.id))) return false
+    if (duplicate.identityConflict) record.identityConflict = true
     if (!record.providerSessionId && duplicate.providerSessionId) {
       record.providerSessionId = duplicate.providerSessionId
     }
@@ -595,6 +609,10 @@ export class AgentSessionRegistry {
       record.transcriptPath = duplicate.transcriptPath
     }
     if (!record.title && duplicate.title) record.title = duplicate.title
+    if (duplicate.codexHistoryPrefix) {
+      record.codexHistoryPrefix = duplicate.codexHistoryPrefix
+      record.absorbedPageIds = [...new Set([...(record.absorbedPageIds ?? []), duplicate.id, ...(duplicate.absorbedPageIds ?? [])])]
+    }
     if (record.turns.length === 0 && duplicate.turns.length > 0) {
       record.turns = duplicate.turns
     }
@@ -692,6 +710,58 @@ export class AgentSessionRegistry {
     this.persist()
   }
 
+  /** A verified page chain can repair already-persisted conflicts. Terminal-owned
+   * sessions and referenced origins retain their IDs, turns and checkpoints. */
+  private reconcileCodexPages(input: ImportExternalSessionInput, updatedAt: string, turnCount: number): AgentSessionRecord | undefined {
+    const prefix = input.codexHistoryPrefix
+    if (input.engine !== 'codex' || !prefix?.length) return
+    const paths = [input.transcriptPath, ...prefix.map(part => part.path)]
+    const records = [...this.sessions.values()]
+    const scoped = records.filter(record => record.engine === 'codex'
+      && parseRuntimeResource(record.cwd)?.workspaceId === parseRuntimeResource(input.cwd)?.workspaceId)
+    const members = scoped.filter(record => {
+      if (!sameRuntimePath(record.cwd, input.cwd)) return false
+      if (record.providerSessionId && record.providerSessionId !== input.providerSessionId) return false
+      const path = record.transcriptPath
+      const store = record.providerStorePath
+      return path ? paths.some(member => sameRuntimePath(member, path))
+        : record.providerSessionId === input.providerSessionId && (!store || paths.some(member => withinRuntimePath(member, store)))
+    })
+    const owner = members.find(record => !record.external && !record.archived) ?? members.find(record => !record.external)
+      ?? members.find(record => !record.archived) ?? members[0]
+    if (!owner) return
+    const conflict = scoped.some(record => record.providerSessionId === input.providerSessionId && !members.includes(record))
+    const origins = new Set(records.map(record => record.continuedFrom))
+    let changed = false
+    for (const record of members) {
+      if (record !== owner && record.external && record.archived === owner.archived && !origins.has(record.id)
+        && !record.terminalIds.length && !record.checkpointIds.length) {
+        owner.absorbedPageIds = [...new Set([...(owner.absorbedPageIds ?? []), record.id, ...(record.absorbedPageIds ?? [])])]
+        this.sessions.delete(record.id)
+        changed = true
+        continue
+      }
+      if (!record.providerSessionId) {
+        record.providerSessionId = input.providerSessionId
+        changed = true
+      }
+      if (Boolean(record.identityConflict) !== conflict) {
+        if (conflict) record.identityConflict = true
+        else delete record.identityConflict
+        changed = true
+      }
+      if (record.transcriptPath !== input.transcriptPath || JSON.stringify(record.codexHistoryPrefix) !== JSON.stringify(prefix)) {
+        record.transcriptPath = input.transcriptPath
+        record.codexHistoryPrefix = prefix
+        delete record.transcriptUpdatedAt
+        changed = true
+      }
+      if (record !== owner && this.updateTranscriptProjection(record, input, updatedAt, turnCount)) changed = true
+    }
+    if (changed) { this.persist(); this.notify(owner.id) }
+    return owner
+  }
+
   /**
    * Import a provider transcript as a read-only external session. Hook-owned
    * sessions stay the source of truth: when the same engine plus provider id
@@ -722,8 +792,9 @@ export class AgentSessionRegistry {
       providerSessionId,
       transcriptPath,
     }
-    const existing =
-      Array.from(this.sessions.values()).find(
+    const existing = engine === 'codex' && input.codexHistoryPrefix?.length
+      ? this.reconcileCodexPages(input, updatedAt, turnCount)
+      : Array.from(this.sessions.values()).find(
         (record) => record.engine === engine && record.providerSessionId === providerSessionId
           && parseRuntimeResource(record.cwd)?.workspaceId === parseRuntimeResource(cwd)?.workspaceId
           && sameRuntimePath(record.cwd, cwd)
@@ -842,6 +913,7 @@ export class AgentSessionRegistry {
       providerSessionId,
       transcriptPath,
       continuedFrom: undefined,
+      ...(engine === 'codex' && input.codexHistoryPrefix ? { codexHistoryPrefix: input.codexHistoryPrefix } : {}),
       terminalIds: [],
       // Two seed turns keep the question and the tail answer apart instead
       // of one hybrid pair that misreads as a single exchange.
@@ -949,7 +1021,7 @@ export class AgentSessionRegistry {
   }
 
   getSession(sessionId: string): AgentSessionRecord | null {
-    return this.sessions.get(sessionId) ?? null
+    return this.sessions.get(sessionId) ?? [...this.sessions.values()].find(record => record.absorbedPageIds?.includes(sessionId)) ?? null
   }
 
   recentSessions(query: RecentSessionQuery): RecentSessionResult {
@@ -979,8 +1051,8 @@ export class AgentSessionRegistry {
       chosen.set(record.id, record)
     }
     for (const id of query.sessionIds) {
-      const record = this.sessions.get(id)
-      if (eligible(record)) chosen.set(id, record)
+      const record = this.getSession(id)
+      if (eligible(record)) chosen.set(record.id, record)
     }
     // Seed a new sidebar from saved conversations in the configured projects.
     // This reads the loaded registry only. Bundled transcript previews already

@@ -309,6 +309,7 @@
     "archived": "归档",
     "continueTitle": "在新会话中继续",
     "continueBody": "为同一任务开一个全新的顺序会话，原会话保持不动、仍可查阅。",
+    "continueIdentityConflict": "多份历史记录使用了同一个会话 ID，无法确定要恢复的对话。请在原 CLI 中核对记录。",
     "continueResumeBody": "将在新终端中加载原生会话历史，继续原对话。原会话记录仍可查阅。",
     "continueHandoffBody": "这条记录缺少原生会话 ID，无法恢复完整对话。将开启新会话并发送任务交接。",
     "continueStart": "开始新会话",

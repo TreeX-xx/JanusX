@@ -23,7 +23,8 @@ const collector: ExternalSessionSink = {
 async function scopedSession(root: string, key: string, transcriptPath?: string) {
   sessions.clear()
   await scanExternalSessions(collector, { cwdRoots: [root], remote: true })
-  const matches = [...sessions.values()].filter(item => `${item.engine}:${item.providerSessionId}` === key && (!transcriptPath || item.transcriptPath === transcriptPath))
+  const matches = [...sessions.values()].filter(item => `${item.engine}:${item.providerSessionId}` === key &&
+    (!transcriptPath || item.transcriptPath === transcriptPath || item.codexHistoryPrefix?.some(part => part.path === transcriptPath)))
   if (matches.length > 1) throw new Error('Remote session identity is ambiguous; select an exact history file')
   const record = matches[0]
   if (!record) throw new Error('Remote provider history is no longer available')
@@ -46,10 +47,10 @@ async function dispatch(data: { method: string; root: string; owner: number; arg
   }
   if (data.method === 'session.transcript' || data.method === 'session.resume') {
     const record = await scopedSession(data.root, data.args[0], data.args[1])
-    if (data.method === 'session.transcript') return readTranscriptDetail(record.transcriptPath, record.engine, record.providerSessionId)
+    if (data.method === 'session.transcript') return readTranscriptDetail(record.transcriptPath, record.engine, record.providerSessionId, record.codexHistoryPrefix)
     const args = buildProviderResumeArgs(record.engine, record.providerSessionId, record.transcriptPath)
     if (!args || !['claude', 'codex', 'opencode', 'pi'].includes(record.engine)) throw new Error('This provider does not support native resume')
-    const detail = await readTranscriptDetail(record.transcriptPath, record.engine, record.providerSessionId)
+    const detail = await readTranscriptDetail(record.transcriptPath, record.engine, record.providerSessionId, record.codexHistoryPrefix)
     if (!detail) throw new Error('Cannot read the original provider history; no process was started')
     if (!(await stat(record.cwd)).isDirectory()) throw new Error('Original session directory is unavailable')
     // The desktop's remote terminal adapter validates/resolves the CLI using the
