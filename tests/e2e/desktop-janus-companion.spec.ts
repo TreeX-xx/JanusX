@@ -88,7 +88,15 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     const anchor = await face.boundingBox()
     expect(anchor!.width).toBe(46)
     expect(Math.abs(anchor!.x + anchor!.width / 2 - await page.evaluate(() => innerWidth / 2))).toBeLessThan(1)
-    await page.screenshot({ animations: 'disabled', path: info.outputPath('01-idle.png') })
+    const wordmark = page.locator('[data-settings-trigger] [role="img"]')
+    const mark = figure.locator('.janus-companion-mark')
+    for (const theme of ['dark', 'planche', 'white'] as const) {
+      await page.evaluate(value => window.electron.theme.update(value), theme)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      const brandAccent = await wordmark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)
+      expect(await mark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe(brandAccent)
+      await page.screenshot({ animations: 'disabled', path: info.outputPath(theme === 'white' ? '01-idle.png' : `idle-${theme}.png`) })
+    }
     await face.click()
     const ask = page.locator('#janus-quick-ask')
     await expect(ask.getByRole('textbox')).toBeFocused()

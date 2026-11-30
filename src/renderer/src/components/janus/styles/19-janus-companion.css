@@ -31,14 +31,7 @@
   border: 0;
 }
 .janus-companion {
-  --orange-angle: -53deg;
-  --ivory-angle: 53deg;
-  --orange-y: 0em;
-  --ivory-y: 0em;
-  --orange-width: 1;
-  --ivory-width: 1;
-  --visor-width: .60em;
-  --tilt: -3deg;
+  --tilt: 0deg;
   --look-x: 0em;
   --look-y: 0em;
   display: block;
@@ -52,66 +45,59 @@
   transition: transform 200ms ease-out;
 }
 .janus-companion-gesture { position: absolute; inset: 0; }
-.janus-companion-band, .janus-companion-visor {
+.janus-companion-mark {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 0;
+  background: color-mix(in srgb, var(--shell-text) 74%, var(--shell-canvas));
+  /* Trace the four tips clockwise. Both poses keep the same vertices so the X can unfold. */
+  clip-path: polygon(
+    8% 19%, 29% 19%, 46% 34%, 54% 34%, 72% 17%, 92% 17%,
+    75% 44%, 73% 50%, 75% 56%, 90% 80%, 71% 80%, 54% 65%,
+    46% 65%, 29% 81%, 10% 81%, 25% 56%, 27% 50%, 25% 44%
+  );
+  transition: clip-path 180ms cubic-bezier(.25,.75,.25,1);
 }
-.janus-companion-band {
-  width: .94em;
-  height: .234em;
-  border-radius: .105em .075em .10em .075em;
-  transition: transform 180ms cubic-bezier(.25,.75,.25,1);
+.janus-companion-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 66% 54%;
+  background: var(--shell-accent);
 }
-.janus-companion-band.orange {
-  background: linear-gradient(170deg, #ffac70, #f28343 65%, #e77636);
-  box-shadow: inset 0 -.028em 0 #98421655;
-  transform: translate(-50%, -50%) translateY(var(--orange-y)) rotate(var(--orange-angle)) scaleX(var(--orange-width));
-}
-.janus-companion-band.ivory {
-  background: linear-gradient(170deg, #fff9e8, #e9dfc8 70%, #d0c4af);
-  box-shadow: inset 0 0 0 .018em #ac9f88;
-  transform: translate(-50%, -50%) translateY(var(--ivory-y)) rotate(var(--ivory-angle)) scaleX(var(--ivory-width));
-  transition-delay: 24ms;
-}
-.janus-companion-visor {
-  width: var(--visor-width);
-  height: .35em;
-  transform: translate(-50%,-50%);
-  background: linear-gradient(170deg,#49453e,#262523 74%);
-  box-shadow: inset 0 0 0 .015em #7a6e59;
-  border-radius: .14em .13em .14em .12em;
-  transition: width 180ms ease-out;
+.janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) .janus-companion-mark {
+  clip-path: polygon(
+    5% 26%, 27% 25%, 43% 32%, 56% 32%, 71% 13%, 91% 12%,
+    78% 41%, 77% 50%, 78% 59%, 88% 75%, 69% 75%, 54% 67%,
+    44% 67%, 29% 76%, 11% 76%, 22% 58%, 23% 50%, 22% 43%
+  );
 }
 .janus-companion-gaze, .janus-companion-lids {
   position: absolute;
   inset: 0;
+}
+.janus-companion-lids {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .10em;
+  gap: 4px;
+  color: var(--shell-canvas);
 }
 .janus-companion-gaze {
   transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
   transition: transform 120ms ease-out;
 }
-.janus-companion-lids i { width: .11em; height: .17em; border-radius: .06em; background: #fff4da; }
-.janus-companion-lids i + i { height: .15em; }
-.janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) {
-  --orange-angle: -5deg; --ivory-angle: 1deg; --orange-y: -.19em; --ivory-y: .20em;
-  --orange-width: .85; --ivory-width: .68; --tilt: -7deg; --visor-width: .70em;
-}
+.janus-companion-lids i { width: 4px; height: 6px; border-radius: 2px; background: currentColor; }
+.janus-companion[data-pose="listen"] { --tilt: -4deg; }
 .janus-companion:is([data-pose="read"], [data-pose="receive"]) {
-  --tilt: 9deg; --orange-angle: 5deg; --look-x: .073em; --look-y: .033em;
+  --tilt: 6deg; --look-x: 2px; --look-y: 1px;
 }
-.janus-companion[data-direction="-1"]:is([data-pose="read"], [data-pose="receive"]) { --tilt: -9deg; --orange-angle: -5deg; --look-x: -.073em; }
-.janus-companion[data-pose="attention"] { --orange-angle: -11deg; --tilt: -6deg; --look-y: .018em; }
+.janus-companion[data-direction="-1"]:is([data-pose="read"], [data-pose="receive"]) { --tilt: -6deg; --look-x: -2px; }
+.janus-companion[data-pose="attention"] { --tilt: -6deg; --look-y: -1px; }
 /* The idle gaze scheduler closes the old eyes during a long hover. The
    listening character blinks once and keeps its eyes open to receive input. */
 .janus-island-shell[data-stage="collapsed"] .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
 .janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 340ms ease; }
 .janus-companion[data-pose="done"] .janus-companion-gesture { animation: janus-companion-nod 480ms ease-in-out; }
-.janus-companion[data-pose="done"] .janus-companion-lids i { width: .12em; height: .09em; background: transparent; border-top: .05em solid #fff4da; border-radius: 75% 75% 0 0; }
+.janus-companion[data-pose="done"] .janus-companion-lids i { height: 4px; background: transparent; border-top: 2px solid currentColor; border-radius: 75% 75% 0 0; }
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
 @keyframes janus-companion-nod { 34% { transform: translateY(.06em) rotate(5deg) scaleY(.90); } 68% { transform: translateY(-.025em) rotate(-3deg); } }
 
