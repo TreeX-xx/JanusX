@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useRunningStore } from '@/stores/running'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { sortWorkspaceSidebar } from '../../../../shared/workspace-sidebar'
 import type { JanusMode } from './JanusEye'
 import type { Workspace } from '@/types'
 
@@ -11,77 +12,50 @@ import type { Workspace } from '@/types'
    后台运行仅通过 hasRunning/runningCount 暴露，不再覆盖本体。
    ════════════════════════════════════════════════════════════ */
 
-const WS_SWITCH_DURATION = 600  // 延长到 600ms，更自然
+// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+const WORKSPACE_GLANCE_HOLD_MS = 200
+type WorkspaceGlance = 'up' | 'down'
 
 interface JanusState {
   mode: JanusMode
-  isSwitching: boolean
+  workspaceGlance?: WorkspaceGlance
   activeWorkspace: Workspace | undefined
   /** 是否有任意工作区在运行（驱动 body.has-running） */
   hasRunning: boolean
   runningCount: number
-  /** 眼睛容器 ref — 挂载后可执行切换渐隐动画 */
-  eyeContainerRef: React.MutableRefObject<HTMLDivElement | null>
 }
 
 export function useJanusState(): JanusState {
-  const [isSwitching, setIsSwitching] = useState(false)
-  const eyeContainerRef = useRef<HTMLDivElement | null>(null)
-  const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastWsIdRef = useRef<string | null>(null)
-  const seenFirstRef = useRef(false)
-
+  const [workspaceGlance, setWorkspaceGlance] = useState<WorkspaceGlance>()
   const runningCount = useRunningStore((s) => Object.keys(s.runningByWorkspace).length)
-  const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const workspaces = useWorkspaceStore((s) => s.workspaces)
-  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId)
+  const activeWorkspace = useWorkspaceStore((s) => s.workspaces.find(w => w.id === s.activeWorkspaceId))
 
   /*-- mode 推导 — 运转外移到运行球，本体仅：休眠 / 秩序 --*/
   const mode: JanusMode = !activeWorkspace ? 'sleep' : 'order'
 
-  /*-- 工作区切换：眼睛渐隐再现 --*/
   useEffect(() => {
-    if (!activeWorkspaceId) {
-      lastWsIdRef.current = null
-      seenFirstRef.current = false
-      return
-    }
-    if (!seenFirstRef.current) {
-      seenFirstRef.current = true
-      lastWsIdRef.current = activeWorkspaceId
-      return
-    }
-    if (lastWsIdRef.current === activeWorkspaceId) return
-    lastWsIdRef.current = activeWorkspaceId
+    let settleTimer: number | undefined
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const unsubscribe = useWorkspaceStore.subscribe((next, previous) => {
+      const from = previous.activeWorkspaceId
+      const to = next.activeWorkspaceId
+      if (from === to) return
+      window.clearTimeout(settleTimer)
 
-    if (switchTimerRef.current) clearTimeout(switchTimerRef.current)
-    setIsSwitching(true)
+      const pair = sortWorkspaceSidebar(next.workspaces.filter(w => w.id === from || w.id === to))
+      if (pair.length !== 2 || reducedMotion.matches) {
+        setWorkspaceGlance(undefined)
+        return
+      }
+      setWorkspaceGlance(pair[0].id === from ? 'down' : 'up')
+      settleTimer = window.setTimeout(() => setWorkspaceGlance(undefined), WORKSPACE_GLANCE_HOLD_MS)
+    })
 
-    const el = eyeContainerRef.current
-    if (el) {
-      el.style.transition = 'opacity 0.25s ease-out, transform 0.25s ease-out'
-      el.style.opacity = '0'
-      el.style.transform = 'scale(0.3)'
-      setTimeout(() => {
-        const ref = eyeContainerRef.current
-        if (!ref) return
-        ref.style.transition = 'opacity 0.3s ease-in, transform 0.3s ease-in'
-        ref.style.opacity = '1'
-        ref.style.transform = 'scale(1)'
-      }, 250)
-    }
-
-    switchTimerRef.current = setTimeout(() => {
-      setIsSwitching(false)
-      switchTimerRef.current = null
-    }, WS_SWITCH_DURATION)
-  }, [activeWorkspaceId])
-
-  useEffect(() => {
     return () => {
-      if (switchTimerRef.current) clearTimeout(switchTimerRef.current)
+      unsubscribe()
+      window.clearTimeout(settleTimer)
     }
   }, [])
 
-  return { mode, isSwitching, activeWorkspace, eyeContainerRef, hasRunning: runningCount > 0, runningCount }
+  return { mode, workspaceGlance, activeWorkspace, hasRunning: runningCount > 0, runningCount }
 }

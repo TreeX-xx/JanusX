@@ -114,8 +114,9 @@ export function JanusIsland({
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const removedAutomations = useAutomationsStore(state => state.removedIds)
   useEffect(subscribeAutomations, [])
-  const { mode, isSwitching, activeWorkspace, eyeContainerRef, hasRunning } = useJanusState()
+  const { mode, workspaceGlance, activeWorkspace, hasRunning } = useJanusState()
   const { janusRunning } = useProjectRunning(activeWorkspace)
+  const eyeContainerRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
   const companionToolId = useIslandStore(state => state.companionToolId)
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
@@ -434,10 +435,9 @@ export function JanusIsland({
     if (stage !== 'expanded') setTrayOpen(false)
   }, [stage])
 
-  // P2 真实事件 → 原语：nod=回合完成（流式下降沿且无错误）、fail=出错、greet=工作区落定。
+  // A completed turn nods. A new error triggers the failure reaction.
   const prevStreamingRef = useRef(isStreaming)
   const prevErrorRef = useRef(error)
-  const prevWorkspaceRef = useRef(activeWorkspace)
   useEffect(() => {
     const was = prevStreamingRef.current
     prevStreamingRef.current = isStreaming
@@ -448,11 +448,6 @@ export function JanusIsland({
     prevErrorRef.current = error
     if (!prev && error) janusGazeRef.current?.react('fail')
   }, [error])
-  useEffect(() => {
-    if (prevWorkspaceRef.current === activeWorkspace) return
-    prevWorkspaceRef.current = activeWorkspace
-    janusGazeRef.current?.react('greet')
-  }, [activeWorkspace])
 
   const runNotificationAction = useCallback((notificationId: string, actionId: IslandNotificationActionId, commandId?: string) => {
     const record = islandSpeakRef.current?.snapshot.history.find(item => item.id === notificationId)
@@ -766,7 +761,8 @@ export function JanusIsland({
         ref={islandRef}
         data-mode={mode}
         data-stage={stage}
-        className={`janus-island${isSwitching ? ' switching' : ''}`}
+        className="janus-island"
+        data-workspace-glance={pose === 'idle' || pose === 'listen' ? workspaceGlance : undefined}
         role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
         tabIndex={activateFace ? 0 : undefined}
         aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}
@@ -800,7 +796,7 @@ export function JanusIsland({
         onPointerCancel={handlePointerCancel}
       >
         <div className="janus-collapsed-core">
-          <div ref={(el) => { eyeContainerRef.current = el }} className="janus-face-mini">
+          <div ref={eyeContainerRef} className="janus-face-mini">
             <JanusCompanion pose={pose} direction={reviewDirection} label={expanded ? modeLabel : undefined} />
           </div>
         </div>

@@ -429,13 +429,13 @@ body.is-running {
   }
 }
 
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:hover:not(.is-dragging):not(.switching),
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:focus-visible:not(.is-dragging):not(.switching) {
+.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:hover:not(.is-dragging):not([data-workspace-glance]),
+.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:focus-visible:not(.is-dragging):not([data-workspace-glance]) {
   animation: island-hover-breathe 1.6s ease-in-out infinite;
 }
 
 /* hifi: running-state hover - centripetal lift + brighter border */
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-mode="running"][data-stage="collapsed"]:hover:not(.is-dragging):not(.switching) {
+.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-mode="running"][data-stage="collapsed"]:hover:not(.is-dragging):not([data-workspace-glance]) {
   animation: none;
   transform: translateY(-1px) scale(1.03);
   border-color: color-mix(in srgb, var(--surface-tint) 20%, transparent);
@@ -502,14 +502,6 @@ body.is-running {
   100% { transform: rotate(360deg); }
 }
 
-/* 宸ヤ綔鍖哄垏鎹㈤棯鐑?*/
-.janus-island.switching {
-  border-color: color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--surface-tint) 12%, transparent), 0 0 20px color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  transform: scale(1.05);
-  transition: box-shadow 0.3s ease-out, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
 /* Pull hint */
 .pull-hint {
   position: absolute;
@@ -547,14 +539,9 @@ body.is-running {
   transition: opacity 0.22s ease, filter 0.22s ease;
 }
 
-/* Janus behavior system output channel (useJanusGaze, P1):
-   CSS vars are written onto .janus-face-mini (custom props inherit);
-   transform lives on the eye group so face-mini's inline scale (workspace
-   switch flash) and hover scale(1.06) stay outer multipliers. Gaze shift
-   (eye tracking) + face shift (head micro-move) + head rotation (idle
-   acts) compose before the squash/lid scale so reaction offsets stay
-   unscaled and gaze rotates with the head. Lid folds into scaleY so mode
-   keyframe transforms never conflict. */
+/* The gaze scheduler writes custom properties on .janus-face-mini.
+   The eye group applies movement and rotation before lid scaling so gaze
+   follows the head and reaction offsets keep their size. */
 .janus-eye-group {
   transform:
     translate(var(--face-x, 0px), var(--face-y, 0px))
@@ -565,7 +552,7 @@ body.is-running {
 
 /* Idle breath (act system baseline): a barely-there swell on the face core
    while collapsed in order mode. Kept off .janus-island so the hover breathe
-   keyframes and switching flash stay untouched. Reduced-motion kills it. */
+   keyframes stay independent. Reduced-motion kills it. */
 @keyframes janus-idle-breath {
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.012); }

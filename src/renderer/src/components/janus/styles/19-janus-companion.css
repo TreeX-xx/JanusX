@@ -67,7 +67,7 @@
   transition: transform 120ms ease-out;
 }
 .janus-companion-lids i { width: 4px; height: 6px; border-radius: 2px; background: currentColor; }
-.janus-island-shell[data-stage="collapsed"] .janus-companion[data-pose="listen"] {
+.janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }
 .janus-companion:is([data-pose="read"], [data-pose="receive"]) {
@@ -84,6 +84,29 @@
 .janus-companion[data-pose="done"] .janus-companion-lids i { height: 4px; background: transparent; border-top: 2px solid currentColor; border-radius: 75% 75% 0 0; }
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
 @keyframes janus-companion-nod { 34% { transform: translateY(2px) rotate(4deg); } 68% { transform: translateY(-.7px) rotate(-2deg); } }
+
+/* The eyes lead the head toward the selected sidebar row. CSS transitions
+   can reverse mid-glance from the actual position of each layer. */
+@media (prefers-reduced-motion: no-preference) {
+  .janus-companion-gesture {
+    transform-origin: 50% 58%;
+    transition: translate 160ms ease-out, rotate 160ms ease-out;
+  }
+  .janus-companion-lids { transition: translate 150ms ease-out; }
+  [data-workspace-glance="up"] { --janus-workspace-step: -1; }
+  [data-workspace-glance="down"] { --janus-workspace-step: 1; }
+  [data-workspace-glance] .janus-companion-gaze { --lid: 1; }
+  [data-workspace-glance] .janus-companion-lids {
+    translate: -2px calc(var(--janus-workspace-step) * 1.25px);
+    transition-duration: 85ms;
+  }
+  [data-workspace-glance] .janus-companion-gesture {
+    translate: -1px calc(var(--janus-workspace-step) * 1px);
+    rotate: calc(var(--janus-workspace-step) * -5deg);
+    transition-duration: 135ms;
+    transition-delay: 28ms;
+  }
+}
 
 .janus-quick-ask, .janus-island-shell[data-stage="collapsed"] :is(.janus-speak-strip, .janus-notif-sheet) {
   position: absolute;
