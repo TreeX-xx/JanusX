@@ -110,3 +110,21 @@ test('recent rows focus existing terminals and keep visit order during backgroun
   await page.evaluate(() => (window as any).recentSessionFixture.closeLive())
   await expect(live).toHaveAccessibleDescription(/已关闭/)
 })
+
+test('a running Codex row picks up its first title and later rename without opening history', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&recentSessions')
+  await page.evaluate(() => {
+    const fixture = (window as any).recentSessionFixture
+    fixture.setProviderTitle(undefined)
+    fixture.addLive()
+  })
+  const recent = page.getByRole('region', { name: '最近会话', exact: true })
+  const row = recent.locator('[data-recent-session="session:recent-live"]')
+  await expect(row.getByRole('button', { name: 'Codex', exact: true })).toBeVisible()
+  for (const title of ['修复最近会话标题', '验证后台改名']) {
+    await page.evaluate(value => (window as any).recentSessionFixture.setProviderTitle(value), title)
+    await expect(row.getByRole('button', { name: title, exact: true })).toBeVisible({ timeout: 8000 })
+  }
+  await expect(recent.locator('[data-recent-session]').first()).toHaveAttribute('data-recent-session', 'terminal:live-shell')
+  expect(await page.evaluate(() => (window as any).recentSessionFixture.historyScans)).toBe(0)
+})

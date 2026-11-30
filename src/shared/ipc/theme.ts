@@ -8,6 +8,9 @@ export const THEME_CHANNELS = {
   get: 'theme:get',
   update: 'theme:update',
   changed: 'theme:changed',
+  preferences: 'appearance:get',
+  updatePreferences: 'appearance:update',
+  preferencesChanged: 'appearance:changed',
   sidebarAppearance: 'theme:sidebar-appearance',
   sidebarTransparency: 'theme:sidebar-transparency',
 } as const
@@ -23,12 +26,42 @@ export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number]
 
 export const DEFAULT_APP_THEME: AppTheme = 'dark'
 
+export const UI_ZOOM_LEVELS = [75, 90, 100, 110, 125, 150] as const
+export type UiZoom = (typeof UI_ZOOM_LEVELS)[number]
+export interface AppearancePreferences {
+  theme: AppTheme
+  followSystemTheme: boolean
+  lightTheme: AppTheme
+  darkTheme: AppTheme
+  uiZoom: UiZoom
+}
+export interface AppearanceSnapshot extends AppearancePreferences {
+  systemDark: boolean
+}
+
+export const DEFAULT_APPEARANCE: AppearancePreferences = {
+  theme: DEFAULT_APP_THEME, followSystemTheme: false, lightTheme: 'white', darkTheme: 'dark', uiZoom: 100,
+}
+
+export function readAppearance(value: Partial<AppearancePreferences> = {}): AppearancePreferences {
+  return {
+    theme: normalizeAppTheme(value.theme),
+    followSystemTheme: value.followSystemTheme === true,
+    lightTheme: typeof value.lightTheme === 'string' && value.lightTheme ? value.lightTheme : DEFAULT_APPEARANCE.lightTheme,
+    darkTheme: normalizeAppTheme(value.darkTheme),
+    uiZoom: UI_ZOOM_LEVELS.find(level => level === value.uiZoom) ?? DEFAULT_APPEARANCE.uiZoom,
+  }
+}
+
 export function normalizeAppTheme(value: unknown): AppTheme {
   if (typeof value === 'string' && value.length > 0) return value
   return DEFAULT_APP_THEME
 }
 
 export interface ThemeAPI {
+  getPreferences(): Promise<AppearanceSnapshot>
+  updatePreferences(patch: Partial<AppearancePreferences>): Promise<AppearanceSnapshot>
+  onPreferencesChanged(callback: (snapshot: AppearanceSnapshot) => void): () => void
   get(): Promise<AppTheme>
   setSidebarAppearance(base: 'light' | 'dark'): void
   setSidebarTransparency(percent: number, width?: number): void

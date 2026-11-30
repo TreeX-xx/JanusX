@@ -136,7 +136,9 @@ function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderP
     if (!active || !shareable) return
     const direction = () => {
       const rect = scroll.current?.getBoundingClientRect()
-      return rect && rect.left + rect.width / 2 < window.innerWidth / 2 ? -1 : 1
+      const face = document.querySelector('.janus-island[data-stage="collapsed"]')?.getBoundingClientRect()
+      const faceX = face ? face.left + face.width / 2 : window.innerWidth
+      return rect && rect.left + rect.width / 2 < faceX ? -1 : 1
     }
     return attachReviewSource({ direction, focus: () => scroll.current?.focus({ preventScroll: true }), cwd, path: file.path, staged: file.staged, line: firstSource, patch: patchText, truncated })
   }, [active, cwd, file.path, file.staged, firstSource, patchText, shareable, truncated])

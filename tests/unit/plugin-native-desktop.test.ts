@@ -14,6 +14,7 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   class Contents extends EventEmitter {
     destroyed = false; url = ''; handler: any
+    getZoomFactor = vi.fn(() => 1)
     setWebRTCIPHandlingPolicy() {} setWindowOpenHandler(handler: any) { this.handler = handler }
     loadURL = vi.fn(async (url: string) => { this.url = url })
     isDestroyed() { return this.destroyed } close() { this.destroyed = true }
@@ -92,6 +93,9 @@ describe('trusted native desktop and isolated browser', () => {
     await f.call('bounds', { rect: { x: 5, y: 30, width: 900, height: 500 } })
     expect(browser.view.bounds).toEqual({ x: 105, y: 90, width: 595, height: 370 })
     expect(f.children.has(browser.view)).toBe(true)
+    f.carrier.view.webContents.getZoomFactor.mockReturnValue(1.25)
+    await f.call('bounds', { rect: { x: 20, y: 40, width: 100, height: 80 } })
+    expect(browser.view.bounds).toEqual({ x: 125, y: 110, width: 125, height: 100 })
     await f.call('bounds', { rect: { x: 0, y: 0, width: 0, height: 0 } })
     expect(f.children.size).toBe(0)
     f.runtime.closeBrowsers('official.cpa')

@@ -218,7 +218,7 @@ async function bootstrapApp(): Promise<void> {
   // Resolve persisted theme before any startup/second-instance window can be created.
   // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
   const { configService } = await import('./config/service')
-  await configService.getTheme()
+  await configService.get()
 
   let mainWindow: BrowserWindow | null = null
   let quitAck: (() => void) | null = null

@@ -69,6 +69,57 @@ function string(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+export interface TranscriptTitles { custom?: string; automatic?: string }
+
+/** Claude keeps its custom title even when a later automatic title arrives. */
+export function collectTranscriptTitle(engine: TranscriptKernelEngine, record: Record<string, unknown>, titles: TranscriptTitles): void {
+  if (engine === 'claude') {
+    if (record.type === 'custom-title') titles.custom = string(record.customTitle) ?? titles.custom
+    if (record.type === 'ai-title') titles.automatic = string(record.aiTitle) ?? titles.automatic
+  }
+  if (engine === 'pi' && record.type === 'session_info') titles.automatic = string(record.name) ?? titles.automatic
+}
+
+/** The next incremental read replays the final line if the writer had not terminated it. */
+export async function readTranscriptLines(path: string, start: number, size: number, consume: (line: Buffer) => void) {
+  let parts: Buffer[] = []
+  let bytes = 0
+  let skipping = false
+  let position = start
+  let completeOffset = start
+  let dropped = false
+  if (start >= size) return { completeOffset, dropped }
+  const stream = createReadStream(path, { highWaterMark: 64 * 1024, start, end: size - 1 })
+  for await (const chunk of stream) {
+    const buffer = chunk as Buffer
+    let offset = 0
+    while (offset < buffer.length) {
+      const newline = buffer.indexOf(10, offset)
+      const end = newline < 0 ? buffer.length : newline
+      const part = buffer.subarray(offset, end)
+      if (!skipping) {
+        bytes += part.length
+        if (bytes > MAX_RECORD_BYTES) {
+          parts = []
+          skipping = true
+          dropped = true
+        } else parts.push(part)
+      }
+      if (newline >= 0) {
+        completeOffset = position + newline + 1
+        if (!skipping) consume(Buffer.concat(parts, bytes))
+        parts = []
+        bytes = 0
+        skipping = false
+      }
+      offset = end + 1
+    }
+    position += buffer.length
+  }
+  if (!skipping && bytes) consume(Buffer.concat(parts, bytes))
+  return { completeOffset, dropped }
+}
+
 /**
  * Read a fixed file-size snapshot, yielding between chunks. Records may cross
  * any number of chunks; an oversized row is discarded through its newline.
@@ -86,12 +137,10 @@ export async function readTranscriptSnapshot(
     const source = new TurnCollector(Math.max(1, keepTurns))
     const mirror = new TurnCollector(Math.max(1, keepTurns))
     let hasSource = false
-    let dropped = false
     let providerSessionId: string | undefined
     let cwd: string | undefined
     let createdAt: string | undefined
-    let title: string | undefined
-    let customTitle: string | undefined
+    const titles: TranscriptTitles = {}
     let parsedRecords = 0, knownRecords = 0
     const consume = (line: Buffer) => {
       const record = parseJsonLine(line.toString('utf8'))
@@ -101,12 +150,7 @@ export async function readTranscriptSnapshot(
         : engine === 'agy' ? ['USER_INPUT', 'PLANNER_RESPONSE'].includes(String(record.type))
         : engine === 'pi' ? ['session', 'session_info', 'message'].includes(String(record.type))
           : ['user', 'assistant', 'system', 'custom-title', 'ai-title'].includes(String(record.type))) knownRecords++
-      // Provider-authored titles are metadata, never conversation turns.
-      if (engine === 'claude') {
-        if (record.type === 'custom-title') customTitle = string(record.customTitle) ?? customTitle
-        if (record.type === 'ai-title') title = string(record.aiTitle) ?? title
-      }
-      if (engine === 'pi' && record.type === 'session_info') title = string(record.name) ?? title
+      collectTranscriptTitle(engine, record, titles)
       const payload = record.payload && typeof record.payload === 'object'
         ? record.payload as Record<string, unknown> : undefined
       if (engine === 'codex') {
@@ -135,42 +179,14 @@ export async function readTranscriptSnapshot(
         for (const message of messages) source.push(message)
       }
     }
-    let parts: Buffer[] = []
-    let bytes = 0
-    let skipping = false
-    const stream = createReadStream(path, { highWaterMark: 64 * 1024, end: info.size - 1 })
-    for await (const chunk of stream) {
-      const buffer = chunk as Buffer
-      let offset = 0
-      while (offset < buffer.length) {
-        const newline = buffer.indexOf(10, offset)
-        const end = newline < 0 ? buffer.length : newline
-        const part = buffer.subarray(offset, end)
-        if (!skipping) {
-          bytes += part.length
-          if (bytes > MAX_RECORD_BYTES) {
-            parts = []
-            skipping = true
-            dropped = true
-          } else parts.push(part)
-        }
-        if (newline >= 0) {
-          if (!skipping) consume(Buffer.concat(parts, bytes))
-          parts = []
-          bytes = 0
-          skipping = false
-        }
-        offset = end + 1
-      }
-    }
-    if (!skipping && bytes) consume(Buffer.concat(parts, bytes))
+    const { dropped } = await readTranscriptLines(path, 0, info.size, consume)
     const collector = engine === 'codex' && !hasSource ? mirror : source
     collector.finish()
     if (!parsedRecords) onIssue?.('corrupt')
     else if (!knownRecords) onIssue?.('unsupported-schema')
     return {
       providerSessionId, cwd, createdAt, updatedAt: new Date(info.mtimeMs).toISOString(),
-      firstPrompt: collector.firstPrompt, title: customTitle ?? title, lastExcerpt: collector.lastExcerpt,
+      firstPrompt: collector.firstPrompt, title: titles.custom ?? titles.automatic, lastExcerpt: collector.lastExcerpt,
       totalTurns: collector.totalTurns, turns: collector.turns,
       truncated: dropped || collector.truncated,
     }

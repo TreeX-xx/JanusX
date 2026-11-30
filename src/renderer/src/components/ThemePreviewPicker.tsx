@@ -1,9 +1,11 @@
 import { useId, useSyncExternalStore, type CSSProperties } from 'react'
 import { Check } from 'lucide-react'
-import { getThemeDefinition, listThemeDefinitions, subscribeThemeRegistry, themeRegistryRevision } from '../../../shared/theme/registry'
+import { DEFAULT_APPEARANCE } from '../../../shared/ipc/theme'
+import { listThemeDefinitions, subscribeThemeRegistry, themeRegistryRevision } from '../../../shared/theme/registry'
 import styles from './ThemePreviewPicker.module.css'
 
 interface ThemePreviewPickerProps {
+  base?: 'light' | 'dark'
   value: string
   label: string
   disabled?: boolean
@@ -11,19 +13,22 @@ interface ThemePreviewPickerProps {
   onChange: (id: string) => void
 }
 
-export function ThemePreviewPicker({ value, label, disabled, getLabel, onChange }: ThemePreviewPickerProps) {
+export function ThemePreviewPicker({ value, base, label, disabled, getLabel, onChange }: ThemePreviewPickerProps) {
   const name = useId()
   useSyncExternalStore(subscribeThemeRegistry, themeRegistryRevision)
+  const choices = listThemeDefinitions().filter(definition => !base || definition.base === base)
+  const fallback = base === 'light' ? DEFAULT_APPEARANCE.lightTheme : DEFAULT_APPEARANCE.darkTheme
+  const selected = choices.find(definition => definition.id === value)?.id ?? fallback
   return (
     <fieldset className={styles.picker} aria-label={label} disabled={disabled} aria-busy={disabled}>
-      {listThemeDefinitions().map((definition) => (
-        <label key={definition.id} className={styles.card} data-selected={getThemeDefinition(value).id === definition.id}>
+      {choices.map((definition) => (
+        <label key={definition.id} className={styles.card} data-selected={selected === definition.id}>
           <input
             className={styles.radio}
             type="radio"
             name={name}
             value={definition.id}
-            checked={getThemeDefinition(value).id === definition.id}
+            checked={selected === definition.id}
             onChange={() => onChange(definition.id)}
           />
           <span

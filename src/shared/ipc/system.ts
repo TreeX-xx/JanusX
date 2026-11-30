@@ -16,7 +16,7 @@ export const SYSTEM_CHANNELS = {
   minimizedEditors: 'editor-window:minimized', restoreEditor: 'editor-window:restore',
   requestEditorClose: 'editor-window:request-close', confirmEditorClose: 'editor-window:confirm-close',
   toastReady: 'desktop-toast:ready', toastPainted: 'desktop-toast:painted', toastAction: 'desktop-toast:action', toastShow: 'desktop-toast:show', toastHide: 'desktop-toast:hide',
-  getLanguage: 'app:getLanguage', setLanguage: 'app:setLanguage',
+  getLanguage: 'app:getLanguage', setLanguage: 'app:setLanguage', languageChanged: 'app:languageChanged', systemLocale: 'app:systemLocale',
   openVSCode: 'system:openVSCode',
   prepareQuit: 'app:prepareQuit',
   prepareQuitAck: 'app:prepareQuitAck',
@@ -98,6 +98,9 @@ export interface SystemAPI {
   pickHistorySource(engine: HistoryEngine): Promise<string | null>
   getLanguage(): Promise<string | null>
   setLanguage(lang: string): Promise<void>
+  getSystemLocale(): Promise<string>
+  /** A null notification asks following windows to refresh the system locale. */
+  onLanguageChanged(callback: (preference: string | null) => void): () => void
   onPrepareQuit(callback: () => Promise<void> | void): () => void
 }
 export interface DesktopToastAPI {

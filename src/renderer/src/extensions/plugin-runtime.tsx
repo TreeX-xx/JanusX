@@ -43,7 +43,6 @@ export async function refreshPlugins(): Promise<void> {
   const sourceAllowed = (record: PluginHostSnapshot['plugins'][number]) => record.source.kind === 'official' || next.developmentMode
   syncPluginThemes(next.plugins.filter(record => record.enabled && sourceAllowed(record)
     && (['ready', 'loading', 'active'].includes(record.state) || record.state === 'error' && record.error === 'VIEW_LOAD_FAILED')).map(record => record.manifest))
-  useThemeStore.getState().applyExternal(useThemeStore.getState().theme)
   for (const [id, entry] of mounted) {
     const record = next.plugins.find(record => record.manifest.id === id)
     if (!record || !record.enabled || !sourceAllowed(record) || !['ready', 'loading', 'active', 'error'].includes(record.state)

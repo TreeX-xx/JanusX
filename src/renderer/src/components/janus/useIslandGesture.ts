@@ -91,6 +91,8 @@ export function useIslandGesture({
       // subsequent mousedown event, breaking Select dropdown outside-click detection.
       if (enableComplexGestures) e.preventDefault()
 
+      // Keep the release and click on this surface when the second press moves it into the panel.
+      if (e.nativeEvent.isTrusted) e.currentTarget.setPointerCapture(e.pointerId)
       const now = Date.now()
       const point = { x: e.clientX, y: e.clientY }
       if (isDoubleTapWithinTolerance(
@@ -104,8 +106,6 @@ export function useIslandGesture({
         activatePointerDoubleTap()
         return
       }
-
-      e.currentTarget.setPointerCapture(e.pointerId)
 
       isPointerDown.current = true
       isDragging.current = false
@@ -167,7 +167,7 @@ export function useIslandGesture({
     (e: React.PointerEvent) => {
       if (!isPointerDown.current) return
       isPointerDown.current = false
-      e.currentTarget.releasePointerCapture(e.pointerId)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
 
       if (!enableComplexGestures) {
         if (Math.hypot(e.clientX - startX.current, e.clientY - startY.current) <= 12) {
@@ -187,7 +187,6 @@ export function useIslandGesture({
         const hint = pullHintRef.current
         if (hint) {
           hint.style.opacity = '0'
-          hint.style.transform = 'translateX(-50%)'
         }
 
         const swipedDown = currentDragY.current >= SWIPE_THRESHOLD
@@ -243,7 +242,6 @@ export function useIslandGesture({
 
     const hint = pullHintRef.current
     if (hint) hint.style.opacity = '0'
-    if (hint) hint.style.transform = 'translateX(-50%)' // 重置位置
 
     currentDragY.current = 0
   }, [clearPendingTap])

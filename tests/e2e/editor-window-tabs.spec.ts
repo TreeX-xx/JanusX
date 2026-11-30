@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createDesktopTestEnv } from './desktop-test-env'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 type EditorWindowAPI = Window & {
   electron: {
@@ -28,6 +28,109 @@ async function closeEditorApp(application: ElectronApplication | undefined) {
   else releasePipes()
   await application.close().catch(() => undefined)
 }
+
+test('workbench zoom and system preferences follow across windows and restart', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-appearance-'))
+  const profile = join(root, 'profile')
+  const configPath = join(profile, 'janusx/config.json')
+  const file = join(root, 'example.ts')
+  let application: ElectronApplication | undefined
+  const launch = () => electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + profile], env: createDesktopTestEnv(root) })
+  const nativeZooms = () => application!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
+    .filter(win => win.webContents.getURL().includes('index.html')).map(win => Math.round(win.webContents.getZoomFactor() * 100)))
+  const simulateSystemDark = (dark: boolean) => application!.evaluate(({ nativeTheme }, dark) => {
+    Object.defineProperty(nativeTheme, 'shouldUseDarkColors', { configurable: true, get: () => dark })
+    nativeTheme.emit('updated')
+  }, dark)
+  try {
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(configPath, JSON.stringify({ theme: 'white', language: 'en' }))
+    await writeFile(file, 'export const example = 1')
+    application = await launch()
+    await seedIntroducedLearning(application.context())
+    let main = await application.firstWindow()
+    await main.reload()
+    await main.locator('[data-settings-trigger]').click()
+    await main.locator('[data-tab="appearance"]').click()
+    const follow = main.getByRole('switch', { name: 'Follow system appearance' })
+    await expect(follow).not.toBeChecked()
+    await expect(main.locator('input[value="white"]')).toBeChecked()
+    const zoom = main.getByRole('button', { name: 'Interface size' })
+    await zoom.click()
+    await main.getByRole('option', { name: '125%' }).click()
+    await expect.poll(nativeZooms).toEqual([125])
+    const guestUrl = 'data:text/html,appearance-zoom'
+    await main.evaluate(async url => {
+      const browser = window.electron.browser
+      await browser.createSurface({ surfaceId: 'appearance-guest', carrier: 'pane', url })
+      await browser.setBounds('appearance-guest', { x: 40, y: 56, width: 160, height: 80 })
+    }, guestUrl)
+    await expect.poll(() => application!.evaluate(({ BrowserWindow, WebContentsView }, url) => {
+      const views = BrowserWindow.getAllWindows().flatMap(win => win.contentView.children)
+      const guest = views.find(view => view instanceof WebContentsView && view.webContents.getURL() === url)
+      return guest instanceof WebContentsView ? { bounds: guest.getBounds(), zoom: guest.webContents.getZoomFactor() } : null
+    }, guestUrl)).toEqual({ bounds: { x: 50, y: 70, width: 200, height: 100 }, zoom: 1 })
+    await main.evaluate(() => window.electron.browser.destroySurface('appearance-guest'))
+    await main.evaluate(({ file, root }) => window.electron.window.openEditor({ filePath: file, workspacePath: root, floating: true }), { file, root })
+    await expect.poll(() => editorWindows(application!).length).toBe(1)
+    const editor = editorWindows(application!)[0]
+    await expect(editor.locator('html')).toHaveAttribute('data-theme', 'white')
+    await expect.poll(nativeZooms).toEqual([125, 125])
+    // DevTools key dispatch goes straight to the DOM. Use Electron's native keyboard route.
+    const pressZoomKey = async (page: Page, keyCode: string) => {
+      const window = await application!.browserWindow(page)
+      await window.evaluate((win, keyCode) => {
+        const modifiers: Array<'meta' | 'control'> = [process.platform === 'darwin' ? 'meta' : 'control']
+        win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+      }, keyCode)
+      await window.dispose()
+    }
+    await pressZoomKey(editor, '0')
+    await expect.poll(nativeZooms).toEqual([100, 100])
+    await expect(zoom).toHaveText('100% (default)')
+    await pressZoomKey(main, '=')
+    await expect.poll(nativeZooms).toEqual([110, 110])
+
+    await simulateSystemDark(false)
+    await follow.click()
+    await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
+    await main.getByRole('group', { name: 'Light appearance' }).locator('input[value="planche"]').locator('..').click()
+    await expect(editor.locator('html')).toHaveAttribute('data-theme', 'planche')
+    await simulateSystemDark(true)
+    for (const view of [main, editor]) await expect(view.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await follow.click()
+    await expect(editor.locator('html')).toHaveAttribute('data-theme', 'white')
+    await follow.click()
+    await expect(main.locator('input[value="planche"]')).toBeChecked()
+
+    await application.evaluate(({ app }) => { app.getPreferredSystemLanguages = () => ['zh-Hans-CN'] })
+    await main.locator('[data-tab="general"]').click()
+    await main.getByRole('button', { name: 'Interface language' }).click()
+    await main.getByRole('option', { name: 'Follow system' }).click()
+    for (const view of [main, editor]) await expect(view.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(main.getByRole('button', { name: '界面语言' })).toHaveText('跟随系统')
+    await application.evaluate(({ app }) => { app.getPreferredSystemLanguages = () => ['en-GB'] })
+    await main.evaluate(() => window.dispatchEvent(new Event('languagechange')))
+    for (const view of [main, editor]) await expect(view.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(main.getByRole('button', { name: 'Interface language' })).toHaveText('Follow system')
+    await expect.poll(async () => JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({
+      theme: 'white', lightTheme: 'planche', followSystemTheme: true, language: 'system', uiZoom: 110,
+    })
+    await closeEditorApp(application)
+    application = await launch()
+    main = await application.firstWindow()
+    await main.locator('[data-settings-trigger]').click()
+    await main.locator('[data-tab="appearance"]').click()
+    await expect.poll(nativeZooms).toEqual([110])
+    await expect(main.locator('#follow-system-theme')).toBeChecked()
+    await expect(main.locator('input[value="planche"]')).toBeChecked()
+    expect(await main.evaluate(() => window.electron.system.getLanguage())).toBe('system')
+  } finally {
+    await closeEditorApp(application)
+    await rm(root, { recursive: true, force: true, maxRetries: 5 })
+  }
+})
 
 test('file opens share one workspace editor window and switch existing tabs', async () => {
   const entry = resolve('out/main/index.js')
@@ -58,13 +161,14 @@ test('file opens share one workspace editor window and switch existing tabs', as
     await mainPage.evaluate(async () => {
       await (window as any).electron.theme.update('dark')
     })
-    await application.evaluate(({ ipcMain }) => {
-      ipcMain.removeHandler('theme:get')
-      ipcMain.handle('theme:get', async () => {
+    const initialAppearance = await mainPage.evaluate(() => window.electron.theme.getPreferences())
+    await application.evaluate(({ ipcMain }, appearance) => {
+      ipcMain.removeHandler('appearance:get')
+      ipcMain.handle('appearance:get', async () => {
         await new Promise(resolve => setTimeout(resolve, 400))
-        return 'dark'
+        return appearance
       })
-    })
+    }, initialAppearance)
     await application.context().addInitScript(() => {
       if (new URLSearchParams(location.search).get('editorWindow') !== '1') return
       const frames: Array<{ theme: string | undefined; background: string }> = []

@@ -288,4 +288,8 @@
 .janus-island-actions .memo-trigger:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
 .janus-island-shell:not([data-stage="expanded"]) > .janus-island-actions,
 .janus-island-shell:not([data-view="chat"]) > .janus-island-actions { display: none; }
-.janus-island-shell[data-stage="expanded"][data-view="chat"]:not([data-memo-layout]) { width: min(860px, calc(100vw - 128px)); }
+.janus-island-shell[data-stage="expanded"][data-view="chat"]:not([data-memo-layout]) { --janus-chat-width-inset: 128px; }
+/* Count the exterior rail in the right-anchored footprint until a joint layout takes over. */
+.janus-island-shell[data-stage="expanded"][data-view="chat"]:has(> .janus-island-actions):where(:not([data-memo-layout], [data-tool-companion])) {
+  margin-right: 48px;
+}

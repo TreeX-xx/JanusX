@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { installProductionCsp } from '../bootstrap/session'
 import { loadRendererWindow } from './renderer-loader'
+import { syncNativeAppearance, workbenchZoomPreferences } from './appearance'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 import { THEME_CHANNELS } from '../../shared/ipc/theme'
@@ -15,10 +16,10 @@ import pngPath from '../../../resources/icon.png?asset'
 export function createMainWindow(onClosed: () => void): BrowserWindow {
   // Bootstrap loads the profile before creating any main window.
   // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  syncNativeAppearance()
   const theme = getThemeDefinition(configService.getCachedTheme())
   const appIcon = nativeImage.createFromPath(process.platform === 'win32' ? icoPath : pngPath)
   const macSidebar = process.platform === 'darwin'
-  if (macSidebar) nativeTheme.themeSource = theme.base
   const window = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -39,6 +40,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
       preload: join(__dirname, '../../preload/index.mjs'),
       sandbox: false,
       webSecurity: true,
+      ...workbenchZoomPreferences(),
       webviewTag: false,
     },
   })
@@ -64,8 +66,8 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     }
     // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
     window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {
-      if (event.senderFrame === window.webContents.mainFrame && (base === 'dark' || base === 'light')) {
-        nativeTheme.themeSource = base
+      if (event.senderFrame === window.webContents.mainFrame && !configService.getAppearance().followSystemTheme && (base === 'dark' || base === 'light')) {
+        if (nativeTheme.themeSource !== base) nativeTheme.themeSource = base
       }
     })
   }

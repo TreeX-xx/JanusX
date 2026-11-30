@@ -413,9 +413,10 @@ body.is-running {
 /* Pull hint */
 .pull-hint {
   position: absolute;
-  top: 40px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 44px;
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   font-size: 11px;
   color: var(--shell-muted);
   opacity: 0;

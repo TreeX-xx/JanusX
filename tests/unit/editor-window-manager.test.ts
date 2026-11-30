@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SYSTEM_CHANNELS } from '../../src/shared/ipc/system'
+import { getThemeDefinition } from '../../src/shared/theme/registry'
 
 interface MockEditorWindow {
   destroyed: boolean
@@ -52,7 +53,7 @@ vi.mock('electron', () => ({
 vi.mock('../../src/main/windows/renderer-loader', () => ({
   loadRendererWindow: mocks.loadRendererWindow,
 }))
-vi.mock('../../src/main/config/service', () => ({ configService: { getTheme: mocks.getTheme } }))
+vi.mock('../../src/main/config/service', () => ({ configService: { getTheme: mocks.getTheme, getAppearance: () => ({ uiZoom: 125 }) } }))
 
 import { EditorWindowManager } from '../../src/main/windows/editor-window'
 
@@ -124,12 +125,14 @@ describe('EditorWindowManager', () => {
     expect(event.preventDefault).not.toHaveBeenCalled()
   })
 
-  it.each([['dark', '#151517'], ['planche', '#EFE4C5']])('seeds %s before loading and keeps concurrent opens hidden until first paint', async (theme, background) => {
+  it.each(['dark', 'planche'])('seeds %s and the saved zoom before the first paint', async theme => {
+    const background = getThemeDefinition(theme).tokens['shell-canvas']
     mocks.getTheme.mockResolvedValue(theme)
     const manager = new EditorWindowManager()
     await Promise.all(['one.ts', 'two.ts'].map(file => manager.open({ filePath: `C:/Workspace/${file}`, workspacePath: 'C:/Workspace' })))
     expect(mocks.BrowserWindow).toHaveBeenCalledTimes(1)
-    expect(mocks.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining({ show: false, backgroundColor: background }))
+    expect(mocks.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining({ show: false, backgroundColor: background,
+      webPreferences: expect.objectContaining({ zoomFactor: 1.25, zoomMode: 'isolated' }) }))
     expect(mocks.windows[0].show).not.toHaveBeenCalled()
     const args = mocks.loadRendererWindow.mock.calls[0] as unknown as [unknown, (url: URL) => void, Record<string, string>]
     const url = new URL('http://localhost/')

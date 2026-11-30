@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, nativeTheme } from 'electron'
 import { localDefaultShell, localShellProfileSeed } from '../platform/local-shell'
 import { join } from 'node:path'
 import { readFile, rename } from 'node:fs/promises'
@@ -28,7 +28,8 @@ import {
   type ExperimentalFeatures,
 } from '../../shared/ipc/experimental'
 import { normalizeAgentApprovalMode, type AgentApprovalMode } from '../../shared/ipc/agent-runtime'
-import { DEFAULT_APP_THEME, normalizeAppTheme, type AppTheme } from '../../shared/ipc/theme'
+import { DEFAULT_APP_THEME, normalizeAppTheme, readAppearance, type AppearanceSnapshot, type AppTheme } from '../../shared/ipc/theme'
+import { resolveAppearanceTheme } from '../../shared/theme/registry'
 import {
   DEFAULT_HIDDEN_CLI_PRESETS,
   normalizeShellProfiles,
@@ -155,27 +156,28 @@ export class ConfigService {
     // merge 与写盘同队列执行，防止并发 update 交错丢字段
     return this.writeQueue.run(async () => {
       const current = await this.get()
-      this.config = { ...current, ...partial }
+      const next = { ...current, ...partial }
       if (partial.theme !== undefined) {
-        this.config.theme = normalizeAppTheme(partial.theme)
+        next.theme = normalizeAppTheme(partial.theme)
       }
       if (partial.notificationSettings) {
-        this.config.notificationSettings = normalizeAgentNotificationSettings({
+        next.notificationSettings = normalizeAgentNotificationSettings({
           ...current.notificationSettings,
           ...partial.notificationSettings,
         })
       }
       if (partial.knowledgeSettings) {
-        this.config.knowledgeSettings = normalizeKnowledgeSettings({
+        next.knowledgeSettings = normalizeKnowledgeSettings({
           ...current.knowledgeSettings,
           ...partial.knowledgeSettings,
         })
       }
       if (partial.agentApprovalMode !== undefined) {
-        this.config.agentApprovalMode = normalizeAgentApprovalMode(partial.agentApprovalMode)
+        next.agentApprovalMode = normalizeAgentApprovalMode(partial.agentApprovalMode)
       }
-      await this.persist()
-      return this.config
+      await writeFileAtomic(this.configPath, JSON.stringify(next, null, 2))
+      this.config = next
+      return next
     })
   }
 
@@ -367,27 +369,28 @@ export class ConfigService {
 
   /** 同步读缓存主题（PTY OSC 探针热路径用，不做 IO；未加载时回落默认）。 */
   getCachedTheme(): AppTheme {
-    return normalizeAppTheme(this.config?.theme)
+    if (!this.config?.followSystemTheme) return normalizeAppTheme(this.config?.theme)
+    return resolveAppearanceTheme(this.getAppearance())
+  }
+
+  getAppearance(): AppearanceSnapshot {
+    const preferences = readAppearance(this.config ?? {})
+    return { ...preferences, systemDark: preferences.followSystemTheme && nativeTheme.shouldUseDarkColors }
   }
 
   async getTheme(): Promise<AppTheme> {
-    return normalizeAppTheme((await this.get()).theme)
-  }
-
-  async updateTheme(theme: unknown): Promise<AppTheme> {
-    const normalized = normalizeAppTheme(theme)
-    await this.update({ theme: normalized })
-    return normalized
+    await this.get()
+    return this.getCachedTheme()
   }
 
   async getLanguage(): Promise<string | null> {
     const config = await this.get()
     const lang = config.language
-    return lang === 'zh-CN' || lang === 'en' ? lang : null
+    return lang === 'zh-CN' || lang === 'en' || lang === 'system' ? lang : null
   }
 
   async setLanguage(lang: string): Promise<void> {
-    if (lang !== 'zh-CN' && lang !== 'en') {
+    if (lang !== 'zh-CN' && lang !== 'en' && lang !== 'system') {
       throw new Error(`Unsupported language: ${lang}`)
     }
     await this.update({ language: lang })

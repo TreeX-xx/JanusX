@@ -11,8 +11,7 @@
    运行时 `defineTheme()` 注册的主题由 `applyThemeToDocument()` 应用完整变量，不需要生成 CSS。
 3. 跑 `npm run theme:css`，提交应用 `themes.generated.css` 和公开 SDK 的 `theme.css`。两份生成物同源，不手工维护副本；更新 SDK 后按官方插件构建流程更新相关归档锁。
 
-完成后主题选择自动出现：设置通用页读 `listThemeDefinitions()`，
-未知 id 经 `getThemeDefinition()` 回落默认（经典黑），永不白屏。
+「设置 → 外观」从 `listThemeDefinitions()` 读取主题。「主题跟随系统」按定义的 `base` 筛选浅色或深色候选。手动模式中的未知 ID 回退经典黑，跟随模式回退对应的纯白或经典黑，设置保留所选 ID。
 
 ## 约定
 

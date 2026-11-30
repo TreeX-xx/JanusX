@@ -15,7 +15,7 @@ describe('visible external session sync', () => {
     const target = surface()
     let active = true
     const scan = vi.fn().mockResolvedValue(undefined)
-    const stop = startExternalSessionSync(scan, target, () => active)
+    const stop = startExternalSessionSync(scan, { surface: target, isActive: () => active })
     await vi.advanceTimersByTimeAsync(120)
     expect(scan).toHaveBeenCalledTimes(1)
     for (let cycle = 0; cycle < 8; cycle++) {
@@ -42,7 +42,7 @@ describe('visible external session sync', () => {
     const target = surface()
     let finish!: () => void
     const scan = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
-    const stop = startExternalSessionSync(scan, target)
+    const stop = startExternalSessionSync(scan, { surface: target })
     await vi.advanceTimersByTimeAsync(120)
     expect(scan).toHaveBeenCalledTimes(1)
     target.dispatchEvent(new Event('focus'))
@@ -63,7 +63,7 @@ describe('visible external session sync', () => {
     const target = surface()
     Object.defineProperty(target.document, 'visibilityState', { value: 'hidden', configurable: true })
     const scan = vi.fn().mockRejectedValueOnce(new Error('transient')).mockResolvedValue(undefined)
-    const stop = startExternalSessionSync(scan, target)
+    const stop = startExternalSessionSync(scan, { surface: target })
     await vi.advanceTimersByTimeAsync(EXTERNAL_SESSION_SYNC_MS * 2)
     expect(scan).not.toHaveBeenCalled()
     Object.defineProperty(target.document, 'visibilityState', { value: 'visible', configurable: true })

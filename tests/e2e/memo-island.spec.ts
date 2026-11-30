@@ -140,9 +140,9 @@ test('memo dialogs and keyboard navigation stay with the companion, leaving rest
   await page.locator('.memo-shell-header').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.memo-panel')).toHaveCount(0)
   await expect(page.locator('.janus-island-cluster')).not.toHaveAttribute('data-memo-layout', /.+/)
-  await expect.poll(async () => (await page.locator('.janus-island-shell').boundingBox())?.width).toBe(860)
-  const main = (await page.locator('.janus-island-shell').boundingBox())!
-  expect(main.x + main.width / 2).toBe(640)
+  await expect.poll(() => page.locator('.janus-island-shell').boundingBox()).toMatchObject({ width: 760, height: 540 })
+  const rail = (await page.locator('.janus-island-actions').boundingBox())!
+  expect(rail.x + rail.width).toBe(page.viewportSize()!.width - 12)
 })
 
 test('entering focus mode keeps an active chat editor visible', async ({ page }) => {

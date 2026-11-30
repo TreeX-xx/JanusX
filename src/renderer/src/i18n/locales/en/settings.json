@@ -122,6 +122,12 @@
     }
   },
   "general": {
+    "preferenceSaveError": "Could not save this preference. Try again.",
+    "uiZoom": {
+      "label": "Interface size",
+      "help": "Scale the workbench. Use {{modifier}} +/− to zoom or {{modifier}} 0 to reset.",
+      "default": "100% (default)"
+    },
     "emphasis": {
       "label": "Content accent color",
       "help": "Colors inline code in conversations and highlights text and selected controls in file previews and Blueprint node details. Saved separately for each theme.",
@@ -185,6 +191,10 @@
       "systemOverride": "Your macOS accessibility settings currently keep the sidebar solid."
     },
     "theme": {
+      "followSystem": "Follow system appearance",
+      "followHelp": "Switch themes when your system changes between light and dark.",
+      "lightTheme": "Light appearance",
+      "darkTheme": "Dark appearance",
       "label": "Appearance theme",
       "help": "Choose the interface appearance. Running terminal apps may need a redraw or restart.",
       "dark": "Classic Black (default)",

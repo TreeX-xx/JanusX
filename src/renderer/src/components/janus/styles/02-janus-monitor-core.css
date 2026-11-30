@@ -427,9 +427,8 @@
 
 .janus-island-shell {
   position: fixed;
-  left: 50%;
-  top: 6px;
-  transform: translateX(-50%);
+  right: 12px;
+  top: 8px;
   width: 52px;
   height: 26px;
   z-index: 2001;
@@ -442,12 +441,13 @@
 }
 
 .janus-island-shell[data-stage="peek"] {
+  top: 52px;
   width: 300px;
   height: 74px;
 }
 
 .janus-island-shell[data-stage="expanded"] {
-  top: 12px;
+  top: 52px;
   width: min(900px, calc(100vw - 72px));
   height: min(460px, calc(100vh - 90px));
   transition:

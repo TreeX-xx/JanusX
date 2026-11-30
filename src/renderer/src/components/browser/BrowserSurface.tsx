@@ -118,10 +118,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
         }
         const rect = node.getBoundingClientRect()
         void setBrowserSurfaceBounds(surfaceId, {
-          x: Math.round(rect.left),
-          y: Math.round(rect.top),
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
+          x: rect.left, y: rect.top, width: rect.width, height: rect.height,
         })
       })
     }

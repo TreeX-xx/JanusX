@@ -123,6 +123,10 @@ export class AgentSessionRegistry {
       this.batchDirty = true
       return
     }
+    this.emitChange(sessionId)
+  }
+
+  private emitChange(sessionId?: string): void {
     try {
       this.changeListener?.(sessionId)
     } catch (err) {
@@ -517,6 +521,10 @@ export class AgentSessionRegistry {
       return
     }
     if (providerSessionId && record.providerSessionId !== providerSessionId) {
+      if (record.providerSessionId) {
+        delete record.title
+        record.transcriptPath = transcriptPath
+      }
       record.providerSessionId = providerSessionId
       changed = true
     }
@@ -533,6 +541,15 @@ export class AgentSessionRegistry {
     record.updatedAt = new Date().toISOString()
     this.persist()
     this.notify(record.id)
+  }
+
+  noteProviderTitle(terminalId: string, providerSessionId: string, title: string): void {
+    const record = this.recordForTerminal(terminalId)
+    if (!record || record.archived || record.providerSessionId !== providerSessionId || record.title === title) return
+    record.title = title
+    this.persist()
+    // A boot backfill can last a minute. A live rename should reach the sidebar during it.
+    this.emitChange(record.id)
   }
 
   /**
@@ -994,7 +1011,7 @@ export class AgentSessionRegistry {
       .map((record) => toSummary(record))
   }
 
-  private recordForTerminal(terminalId: string): AgentSessionRecord | null {
+  recordForTerminal(terminalId: string): AgentSessionRecord | null {
     const sessionId = this.terminalToSession.get(terminalId)
     if (!sessionId) return null
     return this.sessions.get(sessionId) ?? null

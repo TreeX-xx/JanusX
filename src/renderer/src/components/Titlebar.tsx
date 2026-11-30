@@ -259,6 +259,36 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
           <TitlebarToolSeparator />
           <WorkbenchSwitcher />
         </div>
+        <JanusRunOrbs />
+        <div className="janus-island-dock">
+          <div className="titlebar-no-drag janus-island-cluster">
+            <JanusIsland
+              stage={islandStage}
+              onSingleActivate={handleIslandSingleActivate}
+              onDoubleActivate={handleIslandDoubleActivate}
+              onDismiss={handleIslandDismiss}
+              messages={messages}
+              pendingContent={pendingContent}
+              isStreaming={isStreaming}
+              error={error}
+              modelOptions={modelOptions}
+              activeModel={activeModel}
+              modelNotice={modelNotice}
+              onChatSelectModel={handleChatSelectModel}
+              onChatSend={handleChatSend}
+              onChatRewrite={handleChatRewrite}
+              onChatStop={handleChatStop}
+              onChatRetry={handleChatRetry}
+              onChatClear={handleChatClearAndInvalidatePeek}
+              conversationController={conversationController}
+              resourceController={resourceController}
+              toolTraces={toolTraces}
+              knowledgeTrace={knowledgePeek.trace}
+              knowledgePeekActive={knowledgePeek.presentation !== 'hidden'}
+              knowledgePeekEmpty={knowledgePeek.presentation === 'empty'}
+            />
+          </div>
+        </div>
       </div>
 
       <PersonalMemoryWorkbench
@@ -267,40 +297,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       />
       <PluginWorkbenchHost />
       <PluginWorkspaceHandoffHost />
-
-      {/* 灵动岛 + 运行球簇 */}
-      <div
-        className="titlebar-no-drag janus-island-cluster"
-        style={{ zIndex: 2000 }}
-      >
-        <JanusIsland
-          stage={islandStage}
-          onSingleActivate={handleIslandSingleActivate}
-          onDoubleActivate={handleIslandDoubleActivate}
-          onDismiss={handleIslandDismiss}
-          messages={messages}
-          pendingContent={pendingContent}
-          isStreaming={isStreaming}
-          error={error}
-          modelOptions={modelOptions}
-          activeModel={activeModel}
-          modelNotice={modelNotice}
-          onChatSelectModel={handleChatSelectModel}
-          onChatSend={handleChatSend}
-          onChatRewrite={handleChatRewrite}
-          onChatStop={handleChatStop}
-          onChatRetry={handleChatRetry}
-          onChatClear={handleChatClearAndInvalidatePeek}
-          conversationController={conversationController}
-          resourceController={resourceController}
-          toolTraces={toolTraces}
-          knowledgeTrace={knowledgePeek.trace}
-          knowledgePeekActive={knowledgePeek.presentation !== 'hidden'}
-          knowledgePeekEmpty={knowledgePeek.presentation === 'empty'}
-        />
-        <JanusRunOrbs />
-      </div>
-
     </div>
   )
 }

@@ -106,7 +106,11 @@ export default function App() {
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(slot)
-    return () => observer.disconnect()
+    window.addEventListener('resize', sync)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', sync)
+    }
   }, [transparency])
   const workbenchRef = useSessionEntryMotion()
   const page = useWorkbenchNavigation(s => s.page)

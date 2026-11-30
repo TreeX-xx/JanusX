@@ -45,8 +45,8 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] {
-  width: min(860px, calc(100vw - 32px));
-  height: min(640px, calc(100dvh - 80px));
+  width: min(760px, calc(100vw - var(--janus-chat-width-inset, 32px)));
+  height: min(540px, calc(100dvh - var(--janus-chat-height-inset, 80px)));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -218,8 +218,8 @@
 
 @media (max-width: 640px) {
   .janus-island-shell[data-stage="expanded"][data-view="chat"] {
-    width: calc(100vw - 16px);
-    height: calc(100dvh - 64px);
+    --janus-chat-width-inset: 16px;
+    --janus-chat-height-inset: 64px;
   }
   .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style].janus-chat--with-sidebar {
     grid-template-columns: minmax(0, 1fr) !important;

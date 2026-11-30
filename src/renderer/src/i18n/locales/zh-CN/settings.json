@@ -122,6 +122,12 @@
     }
   },
   "general": {
+    "preferenceSaveError": "未能保存此设置，请重试。",
+    "uiZoom": {
+      "label": "界面大小",
+      "help": "调整整个工作台的大小。按 {{modifier}} 加号或减号缩放，按 {{modifier}} 0 恢复默认。",
+      "default": "100%（默认）"
+    },
     "emphasis": {
       "label": "内容强调色",
       "help": "用于对话中的行内代码，以及文件预览和蓝图节点详情中的强调文字、链接和选中控件。按主题分别保存。",
@@ -185,6 +191,10 @@
       "systemOverride": "当前 macOS 辅助功能设置使侧栏保持纯色。"
     },
     "theme": {
+      "followSystem": "主题跟随系统",
+      "followHelp": "系统切换浅色或深色外观时，自动使用对应的主题。",
+      "lightTheme": "系统浅色时",
+      "darkTheme": "系统深色时",
       "label": "外观主题",
       "help": "选择界面外观。已运行的终端应用可能需要重绘或重启后生效。",
       "dark": "经典黑（默认）",

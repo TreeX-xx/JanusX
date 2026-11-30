@@ -6,8 +6,11 @@ export const EXTERNAL_SESSION_SYNC_MS = 5000
  * Keep this scheduler mounted across tab switches so they do not restart it. */
 export function startExternalSessionSync(
   scan: () => Promise<unknown>,
-  surface: Pick<Window, 'document' | 'addEventListener' | 'removeEventListener'> = window,
-  isActive: () => boolean = () => true,
+  { surface = window, isActive = () => true, intervalMs = EXTERNAL_SESSION_SYNC_MS }: {
+    surface?: Pick<Window, 'document' | 'addEventListener' | 'removeEventListener'>
+    isActive?: () => boolean
+    intervalMs?: number
+  } = {},
 ): () => void {
   let disposed = false
   let running = false
@@ -24,7 +27,7 @@ export function startExternalSessionSync(
       // A transient store/IPC failure retries on the next visible pass.
     } finally {
       running = false
-      if (!disposed) timer = setTimeout(() => void run(), EXTERNAL_SESSION_SYNC_MS)
+      if (!disposed) timer = setTimeout(() => void run(), intervalMs)
     }
   }
   const wake = () => { void run() }

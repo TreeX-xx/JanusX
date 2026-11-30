@@ -1,6 +1,7 @@
 import { type BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'node:path'
+import { registerWorkbenchZoom } from './appearance'
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -54,6 +55,7 @@ export async function loadRendererWindow(
   configureUrl?: (url: URL) => void,
   fileQuery?: Record<string, string>,
 ): Promise<void> {
+  if (fileQuery?.desktopToast !== '1') registerWorkbenchZoom(window.webContents)
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(await resolveDevRendererUrl(process.env['ELECTRON_RENDERER_URL']))
     configureUrl?.(url)

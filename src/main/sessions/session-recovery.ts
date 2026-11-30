@@ -54,11 +54,11 @@ async function findSessionFile(root: string, engine: string, id: string): Promis
   return undefined
 }
 
-function providerHome(path: string, storeDirectory: string): string | undefined {
+export function providerStoreFromTranscript(path: string, storeDirectory: string): string | undefined {
   let directory = dirname(resolve(path))
   while (true) {
     if (basename(directory) === storeDirectory
-      || (storeDirectory === 'sessions' && basename(directory) === 'archived_sessions')) return dirname(directory)
+      || (storeDirectory === 'sessions' && basename(directory) === 'archived_sessions')) return directory
     const parent = dirname(directory)
     if (parent === directory) return undefined
     directory = parent
@@ -107,8 +107,9 @@ export async function prepareSessionRecovery(
 
   if (!matchesSessionFile(path, source.engine, id)) throw new Error('Session history does not match the recorded provider identity')
   await access(path, constants.R_OK).catch(() => { throw new Error(`Original session history is unreadable: ${path}`) })
-  const home = providerHome(path, source.engine === 'claude' ? 'projects' : 'sessions')
-  if (!home) throw new Error('Session history is outside a native provider session store')
+  const nativeStore = providerStoreFromTranscript(path, source.engine === 'claude' ? 'projects' : 'sessions')
+  if (!nativeStore) throw new Error('Session history is outside a native provider session store')
+  const home = dirname(nativeStore)
   return {
     transcriptPath: path,
     environment: source.engine === 'claude' ? { claudeConfigDir: home } : { codexHome: home },

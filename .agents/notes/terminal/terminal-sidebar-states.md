@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-30T05:27:33Z",
+  "updated": "2026-11-30T05:41:34Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -73,7 +73,7 @@ Clicking a branch row selects its worktree. When the branch has sessions, its le
 
 Recent sessions show up to four single-line titles in muted text, each preceded by a subdued 12px monochrome terminal preset icon. Selection, hover and keyboard focus use the same neutral row styles in single-pane and split layouts. Hovering or focusing a title with the keyboard opens a tooltip with the full title, available conversation excerpt, engine, status, project or working directory, branch and pin state. Explicit visits determine the order, with saved conversations filling new lists and pinned rows first. The renderer persists identifiers and preferences locally. Removal hides the shortcut and leaves the conversation in history. The registry reads its cached summaries and resolves live identifiers through the terminal binding. It uses saved terminal membership for a closed terminal only when one record owns that identity. This keeps same-directory sessions distinct and keeps sidebar opening independent of transcript scans.
 
-A live shortcut focuses its terminal in the owning worktree. A saved closed session opens a read-only page in the main area. The row menu can open just the latest turn. Resume is a separate action when the recorded provider identity supports it. The reader fetches content on demand, and the full history entry opens the existing all-sessions view.
+While the sidebar and window are visible, recent rows check their live local terminals for provider title changes. The first title and later renames update the existing row in place. A live shortcut focuses its terminal in the owning worktree. A saved closed session opens a read-only page in the main area. The row menu can open just the latest turn. Resume is a separate action when the recorded provider identity supports it. The reader fetches content on demand, and the full history entry opens the existing all-sessions view.
 
 Starting with saved compact navigation defers mounting the project tree until first use. Each project reads its worktrees on first disclosure. An outstanding initial read shows a small animated placeholder. Folding again retains loaded rows, in-flight reads and scroll position. In compact mode the project tree is inert and navigation stays interactive. A closed narrow overlay makes the whole sidebar inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, macOS sidebar transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
 

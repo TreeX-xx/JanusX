@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
+import { startExternalSessionSync } from '@/lib/external-session-sync'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
 import { boundRecentKey, sessionRecentKey, terminalRecentKey, useRecentSessions, type RecentKey } from '@/stores/recent-sessions'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import type { Terminal, Workspace } from '@/types'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
-import { RECENT_SESSION_COUNT, type AgentSessionSummary, type RecentSessionQuery, type RecentSessionResult } from '../../../shared/ipc/session'
+import { RECENT_SESSION_COUNT, hasLiveSessionTitle, type AgentSessionSummary, type RecentSessionQuery, type RecentSessionResult } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { SidebarActionMenu } from './SidebarActionMenu'
@@ -119,6 +120,14 @@ export function SidebarRecentSessions({
       return row && !suppressed.has(key) ? [row] : []
     }).slice(0, RECENT_SESSION_COUNT)
   }, [bindings, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
+
+  const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
+    terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))
+  useEffect(() => {
+    if (!visible || titleTerminalIds === '[]') return
+    const ids: string[] = JSON.parse(titleTerminalIds)
+    return startExternalSessionSync(() => window.electron.session.refreshLiveTitles(ids), { intervalMs: 2000 })
+  }, [visible, titleTerminalIds])
 
   if (rows.length === 0) return null
   const openReader = (row: RecentRow, lastTurnOnly: boolean) => {

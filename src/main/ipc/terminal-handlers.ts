@@ -715,6 +715,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
 
     let instance
     let conversation: ConversationController | undefined
+    let nativeBinding: { providerSessionId: string; transcriptPath?: string } | undefined
     let baselinePromise: Promise<void> | undefined
     let baselineMs = 0
     try {
@@ -854,6 +855,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
             sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.conversation, snapshot)
           },
           (threadId, transcriptPath) => {
+            nativeBinding = { providerSessionId: threadId, transcriptPath }
             agentSessionRegistry.noteProviderSession(id, threadId, transcriptPath)
             // The owned Codex connection identifies its visible thread exactly;
             // hooks remain outside telemetry. See usage-telemetry-hook-decoupling.md.
@@ -1004,6 +1006,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         args,
         providerStorePath: instance.config.providerStorePath,
       })
+      if (nativeBinding) agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
     }
 
     // AC5/AC6: capture the pid of the pty we are about to register callbacks

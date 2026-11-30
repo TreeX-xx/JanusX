@@ -6,11 +6,11 @@ test('opening can reverse mid-morph and reopen without leaving a displaced eye o
   const shell = page.locator('.janus-island-shell')
   await page.getByTestId('reopen-island').click()
   const openingWidth = (await shell.boundingBox())!.width
-  expect(openingWidth).toBeLessThan(860)
+  expect(openingWidth).toBeLessThan(760)
   await page.keyboard.press('Escape')
   await expect(shell).toHaveAttribute('data-stage', 'collapsed')
   await page.getByTestId('reopen-island').click()
-  await expect.poll(async () => Math.round((await shell.boundingBox())!.width)).toBe(860)
+  await expect.poll(() => shell.boundingBox()).toMatchObject({ width: 760, height: 540 })
   await expect(shell.locator('.janus-chat-input')).toBeVisible()
   const frame = (await shell.boundingBox())!
   const eyes = (await shell.locator('.janus-collapsed-core').boundingBox())!
@@ -106,6 +106,7 @@ for (const theme of ['dark', 'planche', 'white']) {
       const eyes = shell.locator('.janus-collapsed-core')
       await expect(input).toBeVisible()
       await expect(eyes).toBeVisible()
+      await expect(shell).toHaveCSS('height', '540px')
       await expect.poll(async () => {
         const box = await panel.boundingBox()
         return box !== null && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 720

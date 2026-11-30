@@ -106,7 +106,72 @@ test('approval panel is distinct, compact, and exposes explicit decisions', asyn
   await expect(harness(page)).toHaveAttribute('data-approval-decision', 'rejected')
 })
 
-test('the centered companion opens quick ask and keeps notification history reachable', async ({ page }) => {
+test('approaching the right-hand companion wakes it without moving focus or opening a panel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/?titlebar=1')
+  const island = page.locator('.janus-island')
+  const dockToggle = page.locator('.workbench-dock-trigger')
+  await dockToggle.focus()
+  const box = (await island.boundingBox())!
+  const x = box.x + box.width / 2
+  const bottom = box.y + box.height
+  expect(x).toBeGreaterThan(page.viewportSize()!.width * .8)
+  await expect(island).toHaveAttribute('data-presence', 'quiet')
+  const accent = island.locator('.janus-companion-accent')
+  await expect(accent).toHaveCSS('opacity', '0')
+
+  await page.mouse.move(x, bottom + 10)
+  expect(await island.evaluate(el => el.matches(':hover'))).toBe(false)
+  await expect(island).toHaveAttribute('data-presence', 'active')
+  await expect(accent).toHaveCSS('opacity', '1')
+  await expect(accent).toHaveCSS('transition-duration', '0s')
+  await expect(dockToggle).toBeFocused()
+  await expect(island).toHaveAttribute('aria-expanded', 'false')
+  await page.mouse.move(x, bottom + 18)
+  await expect(island).toHaveAttribute('data-presence', 'active')
+  await page.mouse.move(x, bottom + 32)
+  await expect(island).toHaveAttribute('data-presence', 'quiet')
+  expect(await island.boundingBox()).toEqual(box)
+
+  await island.focus()
+  await expect(island).toHaveAttribute('data-presence', 'active')
+  await island.press('Space')
+  await expect(page.getByRole('textbox', { name: 'Ask Janus' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(island).toBeFocused()
+  await dockToggle.focus()
+  await expect(island).toHaveAttribute('data-presence', 'quiet')
+})
+
+test('the compact Windows titlebar reserves its caption buttons and keeps Island panels in view', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Win32' }))
+  await page.setViewportSize({ width: 460, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/?titlebar=1')
+  const face = page.locator('.janus-island')
+  const controls = page.locator('.window-controls[data-platform="windows"]')
+  const slot = (await face.boundingBox())!
+  expect(slot.x + slot.width).toBeLessThan((await controls.boundingBox())!.x)
+  await page.keyboard.press('Control+,')
+  await expect(page.locator('.workbench-titlebar-tools')).toBeHidden()
+  expect(await face.boundingBox()).toEqual(slot)
+  await face.press('Enter')
+  const ask = page.locator('.janus-quick-ask')
+  await expect(ask.getByRole('textbox')).toBeFocused()
+  await ask.getByRole('button', { name: 'Notifications', exact: true }).click()
+  const reader = (await page.locator('.janus-notif-sheet').boundingBox())!
+  expect(reader.x).toBeGreaterThanOrEqual(12)
+  expect(reader.x + reader.width).toBeLessThanOrEqual(448)
+  await page.keyboard.press('Escape')
+  await face.dblclick()
+  await expect(face).toHaveAttribute('data-stage', 'expanded')
+  const frame = (await page.locator('.janus-expanded-shell').boundingBox())!
+  expect(frame.y).toBeGreaterThanOrEqual(slot.y + slot.height)
+  expect(frame.x).toBeGreaterThanOrEqual(0)
+  expect(frame.x + frame.width).toBeLessThanOrEqual(460)
+})
+
+test('the companion opens quick ask and keeps notification history reachable', async ({ page }) => {
   const island = page.locator('.janus-island')
   const shell = page.locator('.janus-island-shell')
   const input = page.getByRole('textbox', { name: 'Ask Janus' })
@@ -699,7 +764,7 @@ test('dragging does not leave a stale single activation', async ({ page }) => {
   await expect(harness(page)).toHaveAttribute('data-double-count', '0')
 })
 
-test('chat header drag keeps the panel and capsule centered', async ({ page }) => {
+test('chat header drag preserves the top-right anchor', async ({ page }) => {
   const island = page.locator('.janus-island')
   const shell = page.locator('.janus-island-shell')
   // The harness boots streaming: the collapsed capsule must already expose
@@ -713,13 +778,11 @@ test('chat header drag keeps the panel and capsule centered', async ({ page }) =
   await pointer(island, 'pointerup', { x: 104, y: 22, pointerId: 2 })
   await expect(harness(page)).toHaveAttribute('data-stage', 'expanded')
 
-  const topbar = island.locator('.janus-expanded-topbar')
-  const anchor = await topbar.boundingBox()
-  expect(anchor).not.toBeNull()
-  const brandBox = (await island.locator('.janus-expanded-brand').boundingBox())!
+  const brand = island.locator('.janus-expanded-brand')
+  await brand.hover()
+  const brandBox = (await brand.boundingBox())!
   const startX = brandBox.x + brandBox.width / 2
   const startY = brandBox.y + brandBox.height / 2
-  await page.mouse.move(startX, startY)
   await page.mouse.down()
   await page.mouse.move(startX + 120, startY + 80, { steps: 8 })
   await page.mouse.up()
@@ -734,16 +797,14 @@ test('chat header drag keeps the panel and capsule centered', async ({ page }) =
   await expect.poll(async () => island.evaluate((element) => getComputedStyle(element).boxShadow))
     .toBe('none')
 
-  // Collapsing clears the offset: the capsule always stays centered.
+  // The second gesture returns the capsule to its right-hand slot.
   await tap(island, { x: 110, y: 25 })
   await page.waitForTimeout(50)
   await pointer(island, 'pointerdown', { x: 114, y: 27, pointerId: 3 })
   await pointer(island, 'pointerup', { x: 114, y: 27, pointerId: 3 })
   await expect(harness(page)).toHaveAttribute('data-stage', 'collapsed')
   await expect(shell).toHaveAttribute('data-loading', 'true')
-  await shell.evaluate((element) => {
-    if ((element as HTMLElement).style.transform !== '') throw new Error('capsule must stay centered')
-  })
+  await expect.poll(async () => Math.round((await shell.boundingBox())!.x + 46)).toBe(page.viewportSize()!.width - 12)
 })
 
 test('Chat session rail collapses and expands', async ({ page }) => {
@@ -927,7 +988,7 @@ test.describe('run-orb budding', () => {
     expect(await stopCalls(page)).toEqual([])
   })
 
-  test('expanded Island covers the run launcher and feedback at overlapping coordinates', async ({ page }) => {
+  test('expanded Island sits below the titlebar and covers overlapping run feedback', async ({ page }) => {
     await page.setViewportSize({ width: 720, height: 720 })
     await page.goto('/?runOrbs=1&titlebar=1')
     const run = page.locator('[data-id="run-project"]')
@@ -939,13 +1000,18 @@ test.describe('run-orb budding', () => {
     await expect(shell).toHaveAttribute('data-stage', 'expanded')
     for (const theme of ['dark', 'planche']) {
       await page.evaluate(theme => (window as any).__applyRunTheme(theme), theme)
-      for (const target of [run, page.getByRole('status').filter({ hasText: 'already running' }), remote]) {
+      for (const target of [run, remote]) {
         await expect.poll(() => target.evaluate(element => {
           const rect = element.getBoundingClientRect()
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-          return Boolean(hit?.closest('.janus-island-shell[data-stage="expanded"]'))
+          return element.contains(hit)
         })).toBe(true)
       }
+      const feedback = page.getByRole('status').filter({ hasText: 'already running' })
+      await expect.poll(() => feedback.evaluate(element => {
+        const rect = element.getBoundingClientRect()
+        return Boolean(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('.janus-island-shell[data-stage="expanded"]'))
+      })).toBe(true)
       await page.screenshot({ path: `artifacts/island-expanded-run-layer-${theme}.png`, animations: 'disabled' })
     }
     await page.keyboard.press('Escape')
@@ -982,8 +1048,10 @@ test.describe('run-orb budding', () => {
         const runBox = await run.boundingBox()
         const chipsBox = await page.locator('.janus-run-orbs').boundingBox()
         const islandBox = await page.locator('.janus-island-shell').boundingBox()
-        expect(chipsBox!.x + chipsBox!.width).toBeLessThan(runBox!.x)
-        expect(islandBox!.x + islandBox!.width / 2).toBeCloseTo(width / 2, 0)
+        expect(runBox!.x + runBox!.width).toBeLessThan(chipsBox!.x)
+        expect(chipsBox!.x + chipsBox!.width).toBeLessThan(islandBox!.x)
+        expect(islandBox!.x).toBeGreaterThan(width / 2)
+        expect(islandBox!.x + islandBox!.width).toBeLessThanOrEqual(width - 8)
         await page.screenshot({ path: `artifacts/run-controls-${theme}-${width}.png` })
       }
     }

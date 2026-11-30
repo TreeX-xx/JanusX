@@ -58,11 +58,15 @@ if (params.has('recentSessions')) {
     createdAt: '2026-11-25T02:00:00.000Z', updatedAt: '2026-11-25T03:00:00.000Z', archived: false,
   }
   const noResume: AgentSessionSummary = { ...base, id: 'recent-readonly', title: '整理安装问题', engine: 'codex', providerSessionId: undefined }
-  const live: AgentSessionSummary = { ...base, id: 'recent-live', title: '优化后台安装提示', engine: 'codex', status: 'active', providerSessionId: 'verified-codex' }
+  const live: AgentSessionSummary = { ...base, id: 'recent-live', title: undefined, engine: 'codex', status: 'active', providerSessionId: 'verified-codex' }
   const rows = [base, noResume, live]
+  let providerTitle: string | undefined = '优化后台安装提示'
+  const sessionEvents = new Set<(event: { type: string; sessionId?: string }) => void>()
   const state = {
     opened: [] as string[],
     resumed: [] as SessionContinueInput[],
+    setProviderTitle: (title?: string) => { providerTitle = title },
+    historyScans: 0,
     addLive: () => {
       const store = useWorkspaceStore.getState()
       store.addTerminalForWorkspace({
@@ -84,6 +88,16 @@ if (params.has('recentSessions')) {
   })
   Object.assign(window.electron.session, {
     list: async () => rows,
+    onEvent: (listener: (event: { type: string; sessionId?: string }) => void) => {
+      sessionEvents.add(listener)
+      return () => sessionEvents.delete(listener)
+    },
+    scanExternal: async () => { state.historyScans++; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
+    refreshLiveTitles: async (ids: string[]) => {
+      if (!ids.includes('live-agent') || providerTitle === live.title) return
+      live.title = providerTitle
+      for (const listener of sessionEvents) listener({ type: 'updated', sessionId: live.id })
+    },
     recent: async (query: RecentSessionQuery) => {
       const terminals = useWorkspaceStore.getState().terminals
       const bindings = Object.fromEntries(query.terminalIds.flatMap(id => {
@@ -92,7 +106,7 @@ if (params.has('recentSessions')) {
         if (item?.preset === 'claude') return [[id, base.id]]
         return []
       }))
-      return { sessions: rows, bindings }
+      return { sessions: structuredClone(rows), bindings }
     },
     get: async (id: string) => {
       state.opened.push(id)

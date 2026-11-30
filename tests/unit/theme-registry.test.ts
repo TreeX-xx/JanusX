@@ -8,7 +8,9 @@ import {
   isKnownTheme,
   listThemeDefinitions,
   removeTheme,
+  resolveAppearanceTheme,
 } from '../../src/shared/theme/registry'
+import { readAppearance, type UiZoom } from '../../src/shared/ipc/theme'
 import { assertThemeCompleteness, getThemeTokens, SEMANTIC_TOKENS } from '../../src/shared/theme/tokens'
 import { renderThemeCss } from '../../src/shared/theme/css-codegen'
 import type { ThemeDefinition } from '../../src/shared/theme/definition'
@@ -32,6 +34,22 @@ describe('theme registry (M1 unified structure)', () => {
     expect(isKnownTheme('nope')).toBe(false)
     expect(getThemeBase('planche')).toBe('light')
     expect(getThemeBase('whatever')).toBe('dark')
+  })
+
+  it('keeps legacy manual choices and resolves paired palettes against the registry of each window', () => {
+    const legacy = readAppearance({ theme: 'planche', uiZoom: 123 as UiZoom })
+    expect(legacy).toMatchObject({ theme: 'planche', followSystemTheme: false, uiZoom: 100 })
+    expect(resolveAppearanceTheme({ ...legacy, systemDark: true })).toBe('planche')
+    const saved = { ...legacy, followSystemTheme: true, lightTheme: 'test-paper', systemDark: false }
+    expect(resolveAppearanceTheme(saved)).toBe('white')
+    defineTheme({ ...getThemeDefinition('planche'), id: 'test-paper' })
+    try {
+      expect(resolveAppearanceTheme(saved)).toBe('test-paper')
+      expect(resolveAppearanceTheme({ ...saved, systemDark: true })).toBe('dark')
+    } finally {
+      removeTheme('test-paper')
+    }
+    expect(resolveAppearanceTheme(saved)).toBe('white')
   })
 
   it('lets third parties register without touching components', () => {

@@ -103,8 +103,8 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(island).toBeVisible()
     await expect.poll(() => island.evaluate(el => {
       const rect = el.getBoundingClientRect()
-      return Math.abs(rect.left + rect.width / 2 - innerWidth / 2)
-    })).toBeLessThan(1)
+      return rect.left / innerWidth
+    })).toBeGreaterThan(.75)
     await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '36px')
     await settleMark()
     await page.screenshot({ path: info.outputPath('settings.png') })

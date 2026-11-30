@@ -171,7 +171,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
         const scan = await window.electron.session.scanExternal()
         setSourceError(scan.remote?.errors.join('\n') ?? '')
       } catch (error) { setSourceError(String(error)) }
-    }, window, () => activeRef.current,
+    }, { isActive: () => activeRef.current },
   ), [])
 
   const handleToggle = useCallback((sessionId: string) => {

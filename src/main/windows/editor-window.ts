@@ -2,6 +2,7 @@ import { BrowserWindow, shell, type WebContents } from 'electron'
 import { join, normalize } from 'node:path'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 import { loadRendererWindow } from './renderer-loader'
+import { workbenchZoomPreferences } from './appearance'
 import { SYSTEM_CHANNELS, type MinimizedEditor } from '../../shared/ipc/system'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
@@ -120,6 +121,7 @@ export class EditorWindowManager {
         preload: join(__dirname, '../../preload/index.mjs'),
         sandbox: false,
         webSecurity: true,
+        ...workbenchZoomPreferences(),
         webviewTag: false,
       },
     })

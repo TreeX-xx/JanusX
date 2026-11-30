@@ -26,6 +26,7 @@ import { registerMemoHandlers } from './memo-handlers'
 import { registerRoundtableHandlers } from './roundtable-handlers'
 import { registerKnowledgeHandlers } from './knowledge-handlers'
 import { registerLanguageHandlers } from './language-handlers'
+import { registerAppearanceHandlers } from '../windows/appearance'
 import { registerLlmHandlers } from './llm-handlers'
 import { registerOfficeHandlers } from './office-handlers'
 import { registerProjectHandlers } from './project-handlers'
@@ -151,6 +152,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerRoundtableHandlers(getCurrentMainWindow)
   registerRuntimeTelemetryHandlers()
   registerSettingsHandlers(options.getAllowedWindows)
+  registerAppearanceHandlers()
   registerLanguageHandlers()
   registerSubAgentRunHandlers()
   registerKnowledgeHandlers()

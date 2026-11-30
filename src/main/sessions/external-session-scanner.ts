@@ -3,8 +3,7 @@
 // Provider titles and first-prompt separation:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
 import { readdir, stat } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
-import { createInterface } from 'node:readline'
+import { codexTitleIndexPath, readCodexThreadTitles } from './codex-thread-titles'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -81,6 +80,7 @@ const EXCERPT_MAX_CHARS = 500
 
 interface FileCandidate {
   path: string
+  store: string
   mtimeMs: number
   size: number
 }
@@ -133,7 +133,7 @@ async function collectCandidates(root: string, maxFiles: number, issue: (path: s
     try {
       const info = await stat(path)
       if (!info.isFile() || info.size <= 0) continue
-      candidates.push({ path, mtimeMs: info.mtimeMs, size: info.size })
+      candidates.push({ path, store: root, mtimeMs: info.mtimeMs, size: info.size })
     } catch (error) {
       issue(path, sessionReadFailure(error))
       continue
@@ -161,27 +161,6 @@ function piSessionIdFromFilename(path: string): string | undefined {
 
 // Per-registry cache: unchanged polling passes avoid re-reading tool-heavy files.
 const parsedFiles = new WeakMap<ExternalSessionSink, Map<string, { mtimeMs: number; size: number; parsed: ParsedTranscript | null; issues: SessionReadIssue['reason'][] }>>()
-
-/** Read on each scan: Codex can rename a thread without changing its rollout. */
-async function codexThreadTitles(store: string): Promise<Map<string, string>> {
-  const titles = new Map<string, string>()
-  const source = createReadStream(join(dirname(store), 'session_index.jsonl'), { encoding: 'utf8' })
-  const lines = createInterface({ input: source, crlfDelay: Infinity })
-  try {
-    for await (const line of lines) {
-      const row = parseJsonLine(line)
-      if (typeof row?.id !== 'string' || typeof row.thread_name !== 'string') continue
-      const title = row.thread_name.trim()
-      if (title) titles.set(row.id, title)
-    }
-  } catch {
-    // Older CLIs have no index; rollout content remains available.
-  } finally {
-    lines.close()
-    source.destroy()
-  }
-  return titles
-}
 
 async function parseFile(candidate: FileCandidate, engine: 'claude' | 'codex' | 'pi', onIssue: (reason: SessionReadIssue['reason']) => void): Promise<ParsedTranscript | null> {
   const snapshot = await readTranscriptSnapshot(candidate.path, engine, 2, onIssue)
@@ -332,7 +311,15 @@ export async function scanExternalSessions(
       const unique = new Map<string, FileCandidate>()
       for (const store of stores.values()) for (const candidate of await collectCandidates(store, maxFiles, issue)) unique.set(runtimePathKey(candidate.path), candidate)
       const candidates = [...unique.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, maxFiles)
-      const titles = engine === 'codex' ? new Map((await Promise.all([...stores.values()].map(codexThreadTitles))).flatMap(map => [...map])) : undefined
+      const titlesByIndex = new Map<string, Map<string, string>>()
+      if (engine === 'codex') {
+        const indexes = new Set(candidates.map(candidate => codexTitleIndexPath(candidate.store)))
+        await Promise.all([...indexes].map(async path => {
+          // Older CLIs have no title index. Their rollout content is still usable.
+          const titles = await readCodexThreadTitles(path).catch(() => undefined)
+          if (titles) titlesByIndex.set(path, titles)
+        }))
+      }
       for (const candidate of candidates) {
         summary.scanned += 1
         visited.add(candidate.path)
@@ -352,7 +339,7 @@ export async function scanExternalSessions(
           providerSessionId: parsed.providerSessionId,
           transcriptPath: candidate.path,
           firstPrompt: parsed.firstPrompt,
-          title: titles?.get(parsed.providerSessionId) ?? parsed.title,
+          title: titlesByIndex.get(codexTitleIndexPath(candidate.store))?.get(parsed.providerSessionId) ?? parsed.title,
           ...(parsed.lastExcerpt ? { lastExcerpt: parsed.lastExcerpt } : {}),
           turnCount: parsed.turnCount,
           preview: parsed.preview,

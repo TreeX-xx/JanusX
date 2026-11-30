@@ -155,6 +155,25 @@ describe('external session scanner', () => {
     expect(registry.listSessions().find(row => row.engine === 'codex')?.title).toBe('Renamed merge discussion')
   })
 
+  it('keeps Codex titles scoped to each profile when both retain the same thread id', async () => {
+    const home = await tempDir('scan-home-')
+    const registry = new AgentSessionRegistry(await tempDir('scan-data-'))
+    registries.push(registry)
+    for (const profile of ['.codex', 'second']) {
+      await writeJsonl(join(home, profile, 'session_index.jsonl'), [{ id: 'shared', thread_name: profile }])
+      await writeJsonl(join(home, profile, 'sessions', 'shared.jsonl'), [
+        { type: 'session_meta', payload: { id: 'shared', cwd: '/repo' } },
+        { type: 'event_msg', payload: { type: 'user_message', message: 'Question' } },
+      ])
+    }
+    await scanExternalSessions(registry, { env: {}, home, additionalStores: { codex: [join(home, 'second', 'sessions')] } })
+    const rows = registry.listSessions()
+    expect(rows).toHaveLength(2)
+    for (const profile of ['.codex', 'second']) {
+      expect(rows.find(row => row.transcriptPath === join(home, profile, 'sessions', 'shared.jsonl'))?.title).toBe(profile)
+    }
+  })
+
   it('never duplicates repeat scans and refreshes excerpts on growth', async () => {
     const home = await tempDir('scan-home-')
     const data = await tempDir('scan-data-')

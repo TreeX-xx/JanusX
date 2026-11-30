@@ -132,6 +132,10 @@
   50% { opacity: 1; transform: scale(1.15); }
 }
 
+.janus-island-shell[data-loading="true"][data-stage="collapsed"] [data-presence="quiet"] .janus-face-mini::after {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .janus-island-shell[data-loading="true"][data-stage="collapsed"] .janus-face-mini::after {
     animation: none;

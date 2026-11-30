@@ -1,7 +1,8 @@
-import { localHistorySources } from '../sessions/history-source-service'
+import { localHistorySources, readHistorySourceSettings } from '../sessions/history-source-service'
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   SESSION_CHANNELS,
+  RECENT_SESSION_COUNT,
   RECENT_SESSION_LOOKUP_LIMIT,
   type RecentSessionQuery,
   type SessionContinueInput,
@@ -9,6 +10,7 @@ import {
   type ShellRestoreManifest,
 } from '../../shared/ipc/session'
 import { agentSessionRegistry } from '../sessions/session-registry'
+import { LiveSessionTitles } from '../sessions/live-session-titles'
 import { scanExternalSessions, type ExternalScanSummary } from '../sessions/external-session-scanner'
 import { readTranscriptDetail } from '../sessions/transcript-reader'
 import { continueAgentSession, resendSessionHandoff } from './terminal-handlers'
@@ -41,6 +43,7 @@ export function runScanSerialized(): Promise<ExternalScanSummary> {
 }
 
 export function registerSessionHandlers(getMainWindow: () => BrowserWindow | null): void {
+  const liveTitles = new LiveSessionTitles(agentSessionRegistry)
   void agentSessionRegistry
     .load()
     .then(() => runScanSerialized().catch((err) => console.error('[sessions] boot backfill failed:', err)))
@@ -62,10 +65,13 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     return agentSessionRegistry.listSessions(filter)
   })
 
+  const ids = (value: unknown, limit = RECENT_SESSION_LOOKUP_LIMIT) => Array.isArray(value)
+    ? value.slice(0, limit).filter((id): id is string => typeof id === 'string' && id.length <= 256)
+    : []
+  ipcMain.handle(SESSION_CHANNELS.refreshLiveTitles, async (_event, terminalIds: unknown) => {
+    await liveTitles.refresh(ids(terminalIds, RECENT_SESSION_COUNT), await readHistorySourceSettings())
+  })
   ipcMain.handle(SESSION_CHANNELS.recent, async (_event, query?: Partial<RecentSessionQuery>) => {
-    const ids = (value: unknown) => Array.isArray(value)
-      ? value.slice(0, RECENT_SESSION_LOOKUP_LIMIT).filter((id): id is string => typeof id === 'string' && id.length <= 256)
-      : []
     await agentSessionRegistry.load().catch(() => undefined)
     return agentSessionRegistry.recentSessions({
       workspaceIds: ids(query?.workspaceIds),

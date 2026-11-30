@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-11-30T05:32:30Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -36,6 +36,8 @@ Renderer copy mixes languages with no convention. Core modules read Chinese-firs
 ## Decision
 
 The renderer ships a standard i18n chain: `react-i18next` rendering, parser extraction, and generated key types. User-visible strings live behind namespace lazy loading with a settings-tab switch, zustand state, and store-backed persistence plus hot reload. The extract, type-generation, and key-check steps run inside the release gate, so missing keys fail the build instead of reaching users. Main-process logs, terminal output, and model replies stay outside the pipeline.
+
+General settings store the language preference separately from the displayed language. Existing explicit Chinese and English choices carry forward. An unset preference or `system` follows the first preferred system language reported by Electron, mapping Chinese locales to Simplified Chinese and other locales to English. Language notifications and window focus refresh the displayed locale. Changes propagate to open windows, and applying a translation never overwrites the saved system preference.
 
 ## Alternatives considered
 

@@ -24,7 +24,7 @@
 .window-controls button:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -3px; }
 
 .window-controls[data-platform='windows'] { order: 100; margin-right: -12px; margin-left: auto; }
-.workbench-titlebar:has(.workbench-titlebar-tools:not([hidden])) .window-controls[data-platform='windows'] { margin-left: 8px; }
+.workbench-titlebar .window-controls[data-platform='windows'] { margin-left: 8px; }
 .window-controls[data-platform='windows'] button { width: 46px; }
 .window-controls[data-platform='windows'] button:hover { background: color-mix(in srgb, var(--shell-text) 10%, transparent); }
 .window-controls[data-platform='windows'] button:active { background: color-mix(in srgb, var(--shell-text) 16%, transparent); }

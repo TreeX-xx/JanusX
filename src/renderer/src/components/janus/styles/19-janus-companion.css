@@ -1,5 +1,4 @@
-/* The 36px character and its 46px pointer target share one title-bar anchor.
-   Popovers are positioned below it, so receiving an event never moves the face. */
+/* The mark changes shape inside a stationary 46 × 44 pointer target. */
 .janus-island-shell[data-stage="collapsed"][data-quick] {
   width: 46px;
   height: 32px;
@@ -12,6 +11,7 @@
   height: 44px;
   overflow: visible;
   border: 0;
+  will-change: auto;
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 8px;
@@ -48,9 +48,19 @@
   display: block;
   width: 100%;
   height: 100%;
-  fill: color-mix(in srgb, var(--shell-text) 74%, var(--shell-canvas));
+  transition: scale 170ms ease-out;
 }
-.janus-companion-accent { fill: var(--shell-accent); }
+.janus-companion-accent {
+  fill: var(--shell-accent);
+  transform: translate(3px, -3px);
+  transition: transform 170ms ease-out, opacity 140ms ease;
+}
+.janus-companion-pane {
+  fill: var(--shell-text);
+  stroke: var(--shell-canvas);
+  stroke-width: 1.1;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
 .janus-companion-gesture, .janus-companion-gaze, .janus-companion-lids {
   position: absolute;
   inset: 0;
@@ -60,13 +70,28 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: var(--on-accent);
+  color: var(--shell-canvas);
 }
 .janus-companion-gaze {
   transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
   transition: transform 120ms ease-out;
 }
-.janus-companion-lids i { width: 4px; height: 6px; border-radius: 2px; background: currentColor; }
+.janus-companion-lids i {
+  width: 3.5px; height: 6px; border-radius: 1.5px; background: currentColor;
+  transition: width 140ms ease, height 140ms ease, background-color 140ms ease;
+}
+.janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-collapsed-core { animation: none; }
+[data-presence="quiet"] .janus-companion,
+[data-presence="quiet"] .janus-companion-gaze { transform: none; }
+[data-presence="quiet"] .janus-companion-mark { scale: .84 .75; }
+[data-presence="quiet"] .janus-companion-accent { transform: none; opacity: 0; }
+[data-presence="quiet"] .janus-companion-pane {
+  fill: color-mix(in srgb, var(--shell-muted) 9%, var(--shell-chrome));
+  stroke: color-mix(in srgb, var(--shell-muted) 72%, var(--shell-chrome));
+  stroke-width: 1.4;
+}
+[data-presence="quiet"] .janus-companion-lids { gap: 3px; color: var(--shell-muted); }
+[data-presence="quiet"] .janus-companion-lids i { width: 4px; height: 1.6px; }
 .janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }
@@ -109,10 +134,10 @@
 }
 
 .janus-quick-ask, .janus-island-shell[data-stage="collapsed"] :is(.janus-speak-strip, .janus-notif-sheet) {
-  position: absolute;
-  inset: calc(100% + 3px) auto auto 50%;
-  translate: -50% 0;
-  width: min(344px, calc(100vw - 24px));
+  position: fixed;
+  --janus-card-width: min(344px, calc(100vw - 24px));
+  inset: 52px clamp(12px, anchor(--janus-dock right, 12px), calc(100vw - var(--janus-card-width) - 12px)) auto auto;
+  width: var(--janus-card-width);
   box-sizing: border-box;
   border: 1px solid var(--island-panel-border, var(--shell-border));
   border-radius: 12px;

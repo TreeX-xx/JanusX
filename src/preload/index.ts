@@ -69,7 +69,7 @@ import { AGENT_SETTINGS_CHANNELS, NOTIFICATION_SETTINGS_CHANNELS, type AgentSett
 import { CONTROL_CHANNELS, type ControlAPI } from '../shared/ipc/control'
 import { LOCAL_INTEGRATION_CHANNELS, type LocalIntegrationsAPI } from '../shared/local-integrations'
 import { EXPERIMENTAL_CHANNELS, type ExperimentalAPI } from '../shared/ipc/experimental'
-import { THEME_CHANNELS, type AppTheme, type ThemeAPI } from '../shared/ipc/theme'
+import { THEME_CHANNELS, type AppearanceSnapshot, type AppTheme, type ThemeAPI } from '../shared/ipc/theme'
 import { SYSTEM_CHANNELS, type DesktopToastAPI, type DialogAPI, type SystemAPI, type WindowAPI } from '../shared/ipc/system'
 import { TEAM_CHANNELS, type TeamAPI } from '../shared/ipc/team'
 import { UPDATER_CHANNELS, UPDATER_EVENT_CHANNELS, type UpdaterAPI } from '../shared/ipc/updater'
@@ -607,6 +607,9 @@ const themeAPI: ThemeAPI = {
   setSidebarAppearance: base => ipcRenderer.send(THEME_CHANNELS.sidebarAppearance, base),
   setSidebarTransparency: (percent, width) => ipcRenderer.send(THEME_CHANNELS.sidebarTransparency, percent, width),
   get: () => ipcRenderer.invoke(THEME_CHANNELS.get),
+  getPreferences: () => ipcRenderer.invoke(THEME_CHANNELS.preferences),
+  updatePreferences: patch => ipcRenderer.invoke(THEME_CHANNELS.updatePreferences, patch),
+  onPreferencesChanged: callback => subscribeIpcEvent<AppearanceSnapshot>(THEME_CHANNELS.preferencesChanged, callback),
   update: (theme: AppTheme) => ipcRenderer.invoke(THEME_CHANNELS.update, theme),
   onChanged: (callback) => subscribeIpcEvent<AppTheme>(THEME_CHANNELS.changed, callback),
 }
@@ -705,6 +708,8 @@ const systemAPI: SystemAPI = {
   pickHistorySource: (engine) => ipcRenderer.invoke('history-sources:pick', engine),
   getLanguage: () => ipcRenderer.invoke(SYSTEM_CHANNELS.getLanguage),
   setLanguage: (lang) => ipcRenderer.invoke(SYSTEM_CHANNELS.setLanguage, lang),
+  getSystemLocale: () => ipcRenderer.invoke(SYSTEM_CHANNELS.systemLocale),
+  onLanguageChanged: callback => subscribeIpcEvent<string | null>(SYSTEM_CHANNELS.languageChanged, callback),
   onPrepareQuit: (callback) => {
     const handler = async () => {
       await callback()
@@ -717,6 +722,7 @@ const systemAPI: SystemAPI = {
 const sessionAPI: SessionAPI = {
   list: (filter) => ipcRenderer.invoke(SESSION_CHANNELS.list, filter),
   recent: (query) => ipcRenderer.invoke(SESSION_CHANNELS.recent, query),
+  refreshLiveTitles: (terminalIds) => ipcRenderer.invoke(SESSION_CHANNELS.refreshLiveTitles, terminalIds),
   get: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.get, { sessionId }),
   continue: (input) => ipcRenderer.invoke(SESSION_CHANNELS.continue, input),
   resendHandoff: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.resendHandoff, { sessionId }),

@@ -77,11 +77,6 @@ import { useProjectRunning } from './useProjectRunning'
 import { useIslandPresence } from '../island/islandMotion'
 import { useAuxiliaryIslandLayout } from './useAuxiliaryIslandLayout'
 
-/* ════════════════════════════════════════════════════════════
-   JanusIsland �?52×26px 折叠态胶�?
-   状态由 useJanusState 统一管理，视觉由 data-mode 属性驱�?
-   ════════════════════════════════════════════════════════════ */
-
 export function JanusIsland({
   stage = 'collapsed',
   onSingleActivate,
@@ -145,7 +140,7 @@ export function JanusIsland({
   // P4 通知中心展开态（island 整体纵向变大；非 stage）
   const [notifOpen, setNotifOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
-  const [attentive, setAttentive] = useState(false)
+  const [faceFocused, setFaceFocused] = useState(false)
   const [nodding, setNodding] = useState(false)
   const nodTimer = useRef<ReturnType<typeof setTimeout>>()
   const nod = useCallback(() => {
@@ -398,7 +393,7 @@ export function JanusIsland({
     faceRef: eyeContainerRef,
     islandRef,
     mode: eyeMode,
-    enabled: stage !== 'peek',
+    enabled: stage !== 'peek' && !hostCovered,
     panelOpen: notifOpen,
     chatOpen: expanded,
     suspendRef: isDraggingRef,
@@ -709,10 +704,7 @@ export function JanusIsland({
     }
   }, [janusRunning, hasRunning])
 
-  // The veil is a viewport backdrop (position:fixed inset:0). It must live at
-  // body level: any transformed ancestor (shell translateX, cluster centering,
-  // drag offset) would trap it into a shell-sized square with sharp corners
-  // painting above the panel instead of a full-viewport dim below it.
+  // Keep the viewport backdrop outside the panel and its animated layout ancestors.
   const veil = stage === 'expanded' && !hostCovered && typeof document !== 'undefined'
     ? createPortal(
       <div className="janus-veil" aria-hidden="true" style={{ zIndex: 1999, ...(companionVeil ?? {}) }} />,
@@ -721,7 +713,7 @@ export function JanusIsland({
     : null
 
   let pose: CompanionPose = 'idle'
-  if (attentive || quickOpen || expanded || chatLoading) pose = 'listen'
+  if (janusGaze.pointerNear || faceFocused || quickOpen || expanded) pose = 'listen'
   if (nodding) pose = 'done'
   if (reviewAnswer?.status === 'reading') pose = 'read'
   if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
@@ -762,6 +754,7 @@ export function JanusIsland({
         data-mode={mode}
         data-stage={stage}
         className="janus-island"
+        data-presence={pose === 'idle' && !workspaceGlance ? 'quiet' : 'active'}
         data-workspace-glance={pose === 'idle' || pose === 'listen' ? workspaceGlance : undefined}
         role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
         tabIndex={activateFace ? 0 : undefined}
@@ -773,8 +766,8 @@ export function JanusIsland({
             ? t('janus:island.aria.openProductPreview', { path: productNotice.relPath })
             : t('janus:island.aria.closeKnowledgePeek')) : undefined}
         onKeyDown={activateFace ? handleIslandKeyDown : undefined}
-        onMouseEnter={() => { setAttentive(true); setPaused(true) }}
-        onMouseLeave={event => { setAttentive(false); setPaused(event.currentTarget.contains(document.activeElement)) }}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={event => setPaused(event.currentTarget.contains(document.activeElement))}
         onDragOver={event => {
           if (stage !== 'collapsed' || !receiving || !event.dataTransfer.types.includes(gitReviewDragType)) return
           event.preventDefault()
@@ -786,8 +779,14 @@ export function JanusIsland({
           setQuickOpen(false)
           void askAboutChange(t('git:review.explain'), activeModel)
         }}
-        onFocusCapture={() => setPaused(true)}
-        onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(event.currentTarget.matches(':hover')) }}
+        onFocusCapture={event => {
+          setFaceFocused(event.target === event.currentTarget)
+          setPaused(true)
+        }}
+        onBlurCapture={event => {
+          setFaceFocused(false)
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(event.currentTarget.matches(':hover'))
+        }}
         onClickCapture={handleClickCapture}
         onDoubleClick={handleDoubleClick}
         onPointerDown={handlePointerDown}

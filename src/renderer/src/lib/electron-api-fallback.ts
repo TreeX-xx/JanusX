@@ -1,11 +1,25 @@
 import { APP_REPOSITORY_URL, UPDATER_RELEASES_URL } from '../../../shared/ipc/updater'
 import { EXPERIMENTAL_ENABLED_ALL } from '../../../shared/ipc/experimental'
-import { DEFAULT_APP_THEME } from '../../../shared/ipc/theme'
+import { DEFAULT_APPEARANCE, readAppearance, type AppearancePreferences, type AppearanceSnapshot } from '../../../shared/ipc/theme'
 import type { ExternalCliToolId } from '../../../shared/ipc/external-cli'
 
 export function installElectronApiFallback(): void {
   if (window.electron) return
 
+  const appearanceKey = 'janusx-preview-appearance'
+  const languageKey = 'janusx-preview-language'
+  const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
+  function storedAppearance(): AppearancePreferences | null {
+    try {
+      const raw = localStorage.getItem(appearanceKey)
+      return raw === null ? null : readAppearance(JSON.parse(raw))
+    } catch { return null }
+  }
+  async function appearance(): Promise<AppearanceSnapshot> {
+    const saved = storedAppearance() ?? { ...DEFAULT_APPEARANCE, theme: await window.electron.theme.get() }
+    document.documentElement.style.zoom = saved.uiZoom === 100 ? '' : String(saved.uiZoom / 100)
+    return { ...saved, systemDark: saved.followSystemTheme && Boolean(colorScheme?.matches) }
+  }
   window.electron = {
     blueprintReview: {
       repairPrepare: () => Promise.reject(new Error('Electron repair API is unavailable')),
@@ -304,6 +318,7 @@ export function installElectronApiFallback(): void {
     session: {
       list: () => Promise.resolve([]),
       recent: () => Promise.resolve({ sessions: [], bindings: {} }),
+      refreshLiveTitles: async () => {},
       get: () => Promise.resolve(null),
       continue: unavailable,
       resendHandoff: unavailable,
@@ -382,10 +397,27 @@ export function installElectronApiFallback(): void {
       update: (settings) => Promise.resolve({ ...EXPERIMENTAL_ENABLED_ALL, ...settings }),
     },
     theme: {
-      get: () => Promise.resolve(DEFAULT_APP_THEME),
+      get: async () => storedAppearance()?.theme ?? DEFAULT_APPEARANCE.theme,
+      getPreferences: appearance,
+      updatePreferences: async patch => {
+        const current = await appearance()
+        const theme = patch.theme === undefined ? current.theme : await window.electron.theme.update(patch.theme)
+        localStorage.setItem(appearanceKey, JSON.stringify(readAppearance({ ...current, ...patch, theme })))
+        return appearance()
+      },
+      onPreferencesChanged: callback => {
+        const refresh = () => { void appearance().then(callback) }
+        const onStorage = (event: StorageEvent) => { if (event.key === appearanceKey) refresh() }
+        colorScheme?.addEventListener('change', refresh)
+        window.addEventListener('storage', onStorage)
+        return () => { colorScheme?.removeEventListener('change', refresh); window.removeEventListener('storage', onStorage) }
+      },
       setSidebarAppearance: () => {},
       setSidebarTransparency: () => {},
-      update: (theme) => Promise.resolve(theme),
+      update: async theme => {
+        localStorage.setItem(appearanceKey, JSON.stringify({ ...storedAppearance(), theme, followSystemTheme: false }))
+        return theme
+      },
       onChanged: () => () => {},
     },
     updater: {
@@ -469,7 +501,16 @@ export function installElectronApiFallback(): void {
       onEditorEmbedded: () => () => {},
       onEditorRefresh: () => () => {},
     },
-    system: { getDefaultShell: unavailable, getPlatform: unavailable, openVSCode: unavailable, getRuntimeTelemetry: unavailable, listUsageLedger: unavailable, getHistorySources: unavailable, saveHistorySources: unavailable, pickHistorySource: unavailable, getLanguage: () => Promise.resolve(null), setLanguage: unavailable, onPrepareQuit: () => () => {} },
+    system: { getDefaultShell: unavailable, getPlatform: unavailable, openVSCode: unavailable, getRuntimeTelemetry: unavailable, listUsageLedger: unavailable, getHistorySources: unavailable, saveHistorySources: unavailable, pickHistorySource: unavailable,
+      getLanguage: async () => localStorage.getItem(languageKey),
+      setLanguage: async lang => localStorage.setItem(languageKey, lang),
+      getSystemLocale: async () => navigator.language,
+      onLanguageChanged: callback => {
+        const changed = (event: StorageEvent) => { if (event.key === languageKey) callback(event.newValue ?? 'system') }
+        window.addEventListener('storage', changed)
+        return () => window.removeEventListener('storage', changed)
+      },
+      onPrepareQuit: () => () => {} },
     shellProfiles: {
       list: unavailable,
       save: unavailable,

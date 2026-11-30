@@ -1,12 +1,13 @@
 // Note: Janus 眼睛行为系统 rAF 桥 — 把 janusBehavior 的输出写成 CSS 变量。
 // 变量挂 face 容器，子级自定义属性继承（face 平移/压扁 + 眼组注视/眼睑）。
 // 停帧策略：输出收敛且下个事件 >300ms 时取消 rAF，按 nextWakeupAt 唤醒。
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { JanusMode } from './janusIdentity'
 import { JanusGazeScheduler, type JanusGazeFrame, type JanusReaction } from './janusBehavior'
 
 const HOVER_PAD = 14
+const LEAVE_PAD = 22
 
 export interface UseJanusGazeOptions {
   /** 承载 --gaze/--lid/--face 变量的容器（janus-face-mini） */
@@ -27,6 +28,7 @@ export interface UseJanusGazeOptions {
 }
 
 export interface JanusGazeControls {
+  pointerNear: boolean
   react: (kind: JanusReaction) => void
   lookAt: (x: number, y: number, durationMs: number) => void
   scheduler: JanusGazeScheduler
@@ -38,7 +40,7 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
   if (!schedulerRef.current) schedulerRef.current = new JanusGazeScheduler()
   const scheduler = schedulerRef.current
 
-  const pointerRef = useRef<{ x: number; y: number; movedAt: number } | null>(null)
+  const [pointerNear, setPointerNear] = useState(false)
   const presentationRef = useRef({ mode, panelOpen, chatOpen })
   presentationRef.current = { mode, panelOpen, chatOpen }
   const resumeRef = useRef<(() => void) | null>(null)
@@ -64,6 +66,8 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
     let wakeTimer: ReturnType<typeof setTimeout> | null = null
     let lastT = performance.now()
     let running = true
+    let pointer: { x: number; y: number; movedAt: number } | null = null
+    let near = false
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const stepOnce = () => {
@@ -76,13 +80,18 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
       const center = rect
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
         : { x: 0, y: 0 }
-      const pointer = pointerRef.current
       const pointerFresh = !!pointer && now - pointer.movedAt < 1400
-      const hover = !!pointer && !!rect && suspendRef?.current !== true &&
-        pointer.x >= rect.left - HOVER_PAD && pointer.x <= rect.right + HOVER_PAD &&
-        pointer.y >= rect.top - HOVER_PAD && pointer.y <= rect.bottom + HOVER_PAD
+      const pad = near ? LEAVE_PAD : HOVER_PAD
+      const hover = !!pointer && !!rect &&
+        pointer.x >= rect.left - pad && pointer.x <= rect.right + pad &&
+        pointer.y >= rect.top - pad && pointer.y <= rect.bottom + pad
 
       const { mode, panelOpen, chatOpen } = presentationRef.current
+      const nextNear = !chatOpen && hover
+      if (near !== nextNear) {
+        near = nextNear
+        setPointerNear(near)
+      }
       const frame = scheduler.step({
         now,
         dtMs,
@@ -90,7 +99,7 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
         pointer: pointer ? { x: pointer.x, y: pointer.y } : null,
         pointerFresh,
         islandCenter: center,
-        hover,
+        hover: hover && suspendRef?.current !== true,
         panelOpen: panelOpen || chatOpen,
         busy: suspendRef?.current === true || busyRef?.current === true,
         reducedMotion: motionPreference.matches && !chatOpen,
@@ -130,8 +139,17 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
     }
     resumeRef.current = resume
 
+    const clearPointer = () => {
+      pointer = null
+      if (near) {
+        near = false
+        setPointerNear(false)
+      }
+      resume()
+    }
     const onPointerMove = (event: PointerEvent) => {
-      pointerRef.current = { x: event.clientX, y: event.clientY, movedAt: performance.now() }
+      if (event.pointerType === 'touch') return clearPointer()
+      pointer = { x: event.clientX, y: event.clientY, movedAt: performance.now() }
       resume()
     }
 
@@ -141,6 +159,8 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
       state: 'wander', settled: false, nextWakeupAt: performance.now() + 2000,
     })
     window.addEventListener('pointermove', onPointerMove, { passive: true })
+    document.documentElement.addEventListener('pointerleave', clearPointer)
+    window.addEventListener('blur', clearPointer)
     motionPreference.addEventListener('change', resume)
     raf = requestAnimationFrame(tick)
 
@@ -150,6 +170,9 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
       if (raf) cancelAnimationFrame(raf)
       if (wakeTimer) clearTimeout(wakeTimer)
       window.removeEventListener('pointermove', onPointerMove)
+      document.documentElement.removeEventListener('pointerleave', clearPointer)
+      window.removeEventListener('blur', clearPointer)
+      if (near) setPointerNear(false)
       motionPreference.removeEventListener('change', resume)
     }
   }, [busyRef, enabled, islandRef, scheduler, suspendRef, writeVars])
@@ -166,5 +189,5 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
     resumeRef.current?.()
   }, [scheduler])
 
-  return { react, lookAt, scheduler }
+  return { pointerNear, react, lookAt, scheduler }
 }
