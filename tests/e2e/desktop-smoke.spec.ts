@@ -105,7 +105,7 @@ test('the session launcher starts in the selected checkout and preserves it acro
       const rect = el.getBoundingClientRect()
       return Math.abs(rect.left + rect.width / 2 - innerWidth / 2)
     })).toBeLessThan(1)
-    await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '28px')
+    await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '36px')
     await settleMark()
     await page.screenshot({ path: info.outputPath('settings.png') })
     await settings.getByRole('combobox').filter({ visible: true }).last().click()

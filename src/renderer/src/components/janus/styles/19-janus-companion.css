@@ -1,4 +1,4 @@
-/* The 28px character and its 46px pointer target share one title-bar anchor.
+/* The 36px character and its 46px pointer target share one title-bar anchor.
    Popovers are positioned below it, so receiving an event never moves the face. */
 .janus-island-shell[data-stage="collapsed"][data-quick] {
   width: 46px;
@@ -37,7 +37,7 @@
   --ivory-y: 0em;
   --orange-width: 1;
   --ivory-width: 1;
-  --visor-width: .46em;
+  --visor-width: .60em;
   --tilt: -3deg;
   --look-x: 0em;
   --look-y: 0em;
@@ -45,7 +45,7 @@
   position: relative;
   width: 1em;
   height: 1em;
-  font-size: 28px;
+  font-size: 36px;
   pointer-events: none;
   transform-origin: 50% 68%;
   transform: translate(var(--face-x, 0px), var(--face-y, 0px)) rotate(calc(var(--tilt) + var(--rot, 0deg)));
@@ -76,11 +76,11 @@
 }
 .janus-companion-visor {
   width: var(--visor-width);
-  height: .265em;
+  height: .35em;
   transform: translate(-50%,-50%);
   background: linear-gradient(170deg,#49453e,#262523 74%);
   box-shadow: inset 0 0 0 .015em #7a6e59;
-  border-radius: .11em .10em .12em .09em;
+  border-radius: .14em .13em .14em .12em;
   transition: width 180ms ease-out;
 }
 .janus-companion-gaze, .janus-companion-lids {
@@ -89,17 +89,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .07em;
+  gap: .10em;
 }
 .janus-companion-gaze {
   transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
   transition: transform 120ms ease-out;
 }
-.janus-companion-lids i { width: max(.056em, 1.8px); height: .10em; border-radius: .04em; background: #fff4da; }
-.janus-companion-lids i + i { height: .09em; }
+.janus-companion-lids i { width: .11em; height: .17em; border-radius: .06em; background: #fff4da; }
+.janus-companion-lids i + i { height: .15em; }
 .janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) {
-  --orange-angle: -5deg; --ivory-angle: 1deg; --orange-y: -.16em; --ivory-y: .17em;
-  --orange-width: .78; --ivory-width: .60; --tilt: -7deg; --visor-width: .56em;
+  --orange-angle: -5deg; --ivory-angle: 1deg; --orange-y: -.19em; --ivory-y: .20em;
+  --orange-width: .85; --ivory-width: .68; --tilt: -7deg; --visor-width: .70em;
 }
 .janus-companion:is([data-pose="read"], [data-pose="receive"]) {
   --tilt: 9deg; --orange-angle: 5deg; --look-x: .073em; --look-y: .033em;
@@ -111,7 +111,7 @@
 .janus-island-shell[data-stage="collapsed"] .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
 .janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 340ms ease; }
 .janus-companion[data-pose="done"] .janus-companion-gesture { animation: janus-companion-nod 480ms ease-in-out; }
-.janus-companion[data-pose="done"] .janus-companion-lids i { width: .078em; height: .065em; background: transparent; border-top: 1px solid #fff4da; border-radius: 75% 75% 0 0; }
+.janus-companion[data-pose="done"] .janus-companion-lids i { width: .12em; height: .09em; background: transparent; border-top: .05em solid #fff4da; border-radius: 75% 75% 0 0; }
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
 @keyframes janus-companion-nod { 34% { transform: translateY(.06em) rotate(5deg) scaleY(.90); } 68% { transform: translateY(-.025em) rotate(-3deg); } }
 
