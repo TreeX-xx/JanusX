@@ -1,5 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from 'vitest'
-import { codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
+import { DesktopCodexConversation, codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
 import { parseConversationSlashCommand } from '../../src/shared/conversation-display'
 import { EventEmitter, once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
@@ -251,6 +251,52 @@ describe('Codex retry and turn failure lifecycle', () => {
 })
 
 describe('Codex conversation ownership and event projection', () => {
+  it('relays native client callbacks in chat while keeping human requests pending', async () => {
+    const { server, endpoint, downstream } = await openTransport()
+    const desktop = new DesktopCodexConversation('desktop', () => {})
+    onTestFinished(() => desktop.dispose())
+    const wire = desktop as any
+    wire.attach({ id: 'main', turns: [] })
+    await desktop.command({ type: 'mode', mode: 'conversation' })
+    wire.endpoint = endpoint
+    const connected = once(server, 'connection')
+    wire.connect(downstream)
+    const [socket] = await connected as [WebSocket]
+
+    for (const request of [
+      { id: 1, method: 'attestation/generate', params: {} },
+      { id: 2, method: 'account/chatgptAuthTokens/refresh', params: { reason: 'unauthorized' } },
+    ]) {
+      socket.send(JSON.stringify(request))
+      await vi.waitFor(() => expect(downstream.send).toHaveBeenCalledWith(JSON.stringify(request)))
+      expect(desktop.snapshot().needsTerminal, request.method).toBe(false)
+      const reply = request.id === 1
+        ? { id: request.id, error: { code: -32601, message: 'Unavailable in fixture client' } }
+        : { id: request.id, result: { accessToken: 'fixture-only', chatgptAccountId: 'fixture-account' } }
+      const received = once(socket, 'message')
+      downstream.emit('message', Buffer.from(JSON.stringify(reply)))
+      expect(JSON.parse((await received)[0].toString())).toEqual(reply)
+    }
+
+    const prompt = { id: 4, method: 'mcpServer/elicitation/request', params: {
+      threadId: 'main', turnId: 't', serverName: 'fixture', mode: 'form', message: 'Choose a project',
+      requestedSchema: { type: 'object', properties: { project: { type: 'string' } }, required: ['project'] },
+    } }
+    socket.send(JSON.stringify(prompt))
+    await vi.waitFor(() => expect(desktop.snapshot().needsTerminal).toBe(true))
+    socket.send(JSON.stringify({ method: 'serverRequest/resolved', params: { requestId: 2 } }))
+    const approval = { id: 5, method: 'item/fileChange/requestApproval', params: { threadId: 'main', turnId: 't', itemId: 'edit' } }
+    socket.send(JSON.stringify(approval))
+    await vi.waitFor(() => expect(desktop.snapshot().approvals).toHaveLength(1))
+    expect(desktop.snapshot().needsTerminal).toBe(true)
+    expect(wire.acceptsNativeCommand({ id: approval.id, result: { decision: 'decline' } })).toBe(false)
+    socket.send(JSON.stringify({ method: 'serverRequest/resolved', params: { requestId: prompt.id } }))
+    await vi.waitFor(() => expect(desktop.snapshot().needsTerminal).toBe(false))
+    expect(desktop.snapshot().approvals[0].id).toBe(approval.id)
+    socket.send(JSON.stringify({ id: 8, method: 'fixture/unrecognizedRequest', params: {} }))
+    await vi.waitFor(() => expect(desktop.snapshot().needsTerminal).toBe(true))
+  })
+
   it('selects identity only from owned native start/resume responses, ignoring other thread notifications', async () => {
     const { server, endpoint, downstream } = await openTransport()
     const bind = vi.fn()

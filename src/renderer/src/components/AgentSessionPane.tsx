@@ -98,6 +98,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const conversation = (snapshot?.mode ?? terminal?.conversationInitialView) === 'conversation'
   const readingPending = switching || (readingSnapshot && !snapshot)
   const targetView = conversation ? 'terminal' : 'conversation'
+  const modeSwitchDisabled = switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
+    !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')
   const switchLabel = t(conversation ? 'conversation.switchToTerminal' : 'conversation.switchToConversation')
   const ViewIcon = conversation ? TerminalSquare : MessageSquare
   const agyMode = conversation ? snapshot?.agyMode : undefined
@@ -121,8 +123,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const working = Boolean(pendingSend || delivering || snapshot?.turnId || snapshot?.submitting || snapshot?.backgroundTasks)
   const empty = !outgoing.length && !editing && !working && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
   const noticeError = editing ? '' : error || snapshot?.error || ''
-  const showInteraction = Boolean(startup || updatePrompt || agyAuth || snapshot?.needsTerminal ||
-    activeAction === 'new' || empty && snapshot?.connection === 'disconnected' && snapshot.error)
+  const codexTerminalRequest = snapshot?.engine === 'codex' && snapshot.needsTerminal
+  const inlineTerminalRequest = codexTerminalRequest && !empty
+  const showInteraction = Boolean(startup || updatePrompt || agyAuth || (snapshot?.needsTerminal && !inlineTerminalRequest) ||
+    creatingConversation || empty && snapshot?.connection === 'disconnected' && snapshot.error)
   const canReviewContext = showInteraction && Boolean(snapshot?.items.length) && !updatePrompt && !startupActive
   const interactionHidden = canReviewContext && readingContext
   const showWelcome = empty && !showInteraction && !noticeError
@@ -342,6 +346,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (conversationHost.current) conversationHost.current.inert = !conversation || !visible || switching
   }, [conversation, visible, switching])
 
+  const codexTerminalNotice = codexTerminalRequest && !startup && !updatePrompt && !creatingConversation && <p className={styles.notice}>
+    {!snapshot.questions?.some(request => request.status === 'unknown') && <span role="status">{t('conversation.codexTerminalRequest')}{' '}</span>}
+    <button type="button" disabled={modeSwitchDisabled} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button>
+  </p>
+  // A bound Codex TUI displays its own disconnect. Keep local view-switch failures visible.
+  const terminalError = error || (snapshot?.engine === 'codex' && snapshot.threadId && snapshot.connection === 'disconnected' ? undefined : snapshot?.error)
+
   return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
   <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
     <header className={styles.header}>
@@ -359,13 +370,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
       <div className={styles.sideChatHost} ref={setSideChatHeader} />
       <ThemedTooltip label={switchLabel} placement="bottom" disabled={switching}>
         <button type="button" aria-label={switchLabel}
-          disabled={switching || (busy && !(conversation && activeAction === 'new')) || !!editing || sending || !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')}
+          disabled={modeSwitchDisabled}
           onClick={() => void changeMode(targetView)}>
           <ViewIcon aria-hidden="true" />
         </button>
       </ThemedTooltip>
     </header>
-    {!conversation && (error || snapshot?.error) && <ConversationNotice kind="error" message={error || snapshot?.error || ''} />}
+    {!conversation && terminalError && <ConversationNotice kind="error" message={terminalError} />}
     <div className={styles.body}>
       <div ref={terminalHost} className={styles.terminal}
         data-refresh-content={!visible || conversation ? 'inactive' : switching ? 'pending' : 'ready'} style={{ visibility: !conversation ? 'visible' : 'hidden', pointerEvents: conversation || switching ? 'none' : 'auto' }} aria-hidden={conversation}>
@@ -482,6 +493,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.agyStopping && <p className={styles.notice} role="status">{t('conversation.agyStopping')}</p>}
             {snapshot?.agyUsage && <AgyUsageNotice usage={snapshot.agyUsage} />}
             {!showInteraction && noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}
+            {inlineTerminalRequest && codexTerminalNotice}
           </div>
         </ScrollArea>
         {showInteraction && snapshot && <div className={styles.interactionLayer} id={interactionId} hidden={interactionHidden}>
@@ -510,7 +522,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   </div>
                 </>}
             </section>}
-            {!agyAuth && snapshot.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
+            {!inlineTerminalRequest && codexTerminalNotice}
+            {snapshot.engine !== 'codex' && !agyAuth && snapshot.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
             {startup?.status === 'cancelled' && <p className={styles.notice}>{t('conversation.startupPaused')} <button type="button" disabled={busy} onClick={() => void action({ type: 'startup', startupId: startup.id, action: 'resume', controlEpoch: snapshot.controlEpoch })}>{t('conversation.startupResume')}</button></p>}
             {activeAction === 'new' && <p className={styles.notice} role="status">{t('conversation.newPending')} <button type="button" disabled={switching} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></p>}
             {noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}

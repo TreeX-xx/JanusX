@@ -5031,6 +5031,7 @@ export type TypedI18nKey =
   | 'terminal:conversation.codexContinuing'
   | 'terminal:conversation.codexSkipOnce'
   | 'terminal:conversation.codexSkipVersion'
+  | 'terminal:conversation.codexTerminalRequest'
   | 'terminal:conversation.codexUpdateNow'
   | 'terminal:conversation.codexUpdateTitle'
   | 'terminal:conversation.codexUpdateVersions'

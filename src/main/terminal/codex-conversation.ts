@@ -58,6 +58,10 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    // The proxy has already forwarded these account callbacks to the TUI. Tracking their
+    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+    if (message.id !== undefined &&
+        (message.method === 'attestation/generate' || message.method === 'account/chatgptAuthTokens/refresh')) return
     if (message.method === 'thread/settings/updated' && message.params?.threadId === this.state.threadId &&
         typeof message.params?.threadSettings?.modelProvider === 'string') {
       this.settingsProvider = message.params.threadSettings.modelProvider

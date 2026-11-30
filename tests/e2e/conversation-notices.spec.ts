@@ -1,5 +1,52 @@
 import { test, expect } from '@playwright/test'
-import { CodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
+import { CodexConversation, DesktopCodexConversation } from '../../src/main/terminal/codex-conversation'
+
+test('a terminal request stays with the conversation through a round trip and releases the draft on resolution', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox')
+  await input.fill('保留这份草稿')
+  await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
+  const native = new DesktopCodexConversation('codex', () => {})
+  const wire = native as any
+  const show = () => page.evaluate(snapshot => (window as any).codexFixture.progressSnapshot(snapshot), native.snapshot())
+  const history = page.getByRole('region', { name: '对话记录', exact: true })
+  const handoff = history.getByRole('button', { name: '切换到终端', exact: true })
+  const send = page.getByRole('button', { name: '发送', exact: true })
+  try {
+    wire.attach({ id: 'native-thread', turns: [] })
+    wire.receive({ method: 'item/completed', params: { threadId: 'native-thread', turnId: 't', item: { id: 'answer', type: 'agentMessage', text: '已有回复' } } })
+    wire.receive({ id: 6, method: 'attestation/generate', params: {} })
+    await show()
+    await expect(history.getByText('已有回复')).toBeVisible()
+    await expect(handoff).toHaveCount(0)
+    await expect(send).toBeEnabled()
+    wire.receive({ id: 7, method: 'mcpServer/elicitation/request', params: {
+      threadId: 'native-thread', turnId: 't', serverName: 'fixture', mode: 'form', message: 'Choose a project',
+      requestedSchema: { type: 'object', properties: { project: { type: 'string' } }, required: ['project'] },
+    } })
+    await show()
+    await expect(history.getByText('已有回复')).toBeVisible()
+    await expect(handoff).toBeInViewport()
+    await expect(page.locator('[data-conversation-interactions]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /查看对话|返回待处理提示/ })).toHaveCount(0)
+    await expect(send).toBeDisabled()
+    await handoff.click()
+    await expect(page.locator('.xterm')).toBeVisible()
+    await page.getByRole('button', { name: '切换到对话视图' }).click()
+    await expect(handoff).toBeVisible()
+    await expect(input).toHaveText('保留这份草稿')
+    await expect(send).toBeDisabled()
+    wire.receive({ method: 'serverRequest/resolved', params: { requestId: 7 } })
+    await show()
+    await expect(handoff).toHaveCount(0)
+    await expect(send).toBeEnabled()
+    await expect(input).toHaveText('保留这份草稿')
+    expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+  } finally {
+    await native.dispose()
+  }
+})
 
 test('native reasoning and tool starts restore the running footer before any reply text', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')

@@ -626,6 +626,7 @@
     },
     "reviewContext": "查看对话",
     "returnToInteraction": "返回待处理提示",
+    "codexTerminalRequest": "Codex 正在等待你的回应。",
     "useTerminal": "请在终端完成初始化或处理此请求。",
     "prompt": "向 {{agent}} 发送消息",
     "placeholder": "描述你的任务，或输入 / 查看指令",
