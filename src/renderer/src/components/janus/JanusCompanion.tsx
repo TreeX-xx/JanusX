@@ -1,4 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
+import { Folder } from 'lucide-react'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
+import type { Workspace } from '@/types'
 
 // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
 export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention' | 'done'
@@ -18,6 +21,24 @@ export function JanusCompanion({ pose, direction, label }: { pose: CompanionPose
       </span>
     </span>
   </span>
+}
+
+export function JanusWorkspaceHint({ workspace }: { workspace: Workspace }) {
+  const previousId = useRef(workspace.id)
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    if (workspace.id === previousId.current) return
+    previousId.current = workspace.id
+    setVisible(true)
+    const timer = window.setTimeout(() => setVisible(false), 1200)
+    return () => window.clearTimeout(timer)
+  }, [workspace.id])
+
+  return <div className="janus-workspace-hint" role="status" aria-hidden={!visible}>
+    <Folder size={13} strokeWidth={1.6} aria-hidden="true" />
+    <span dir="auto">{workspace.name}</span>
+  </div>
 }
 
 export function JanusDockBackplate({ expanded, label, onCollapse }: { expanded: boolean; label: string; onCollapse: () => void }) {

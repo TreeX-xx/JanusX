@@ -5,7 +5,7 @@ import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { Download, X } from 'lucide-react'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from '@/i18n/useI18n'
-import { JanusCompanion, JanusDockBackplate, type CompanionPose } from './JanusCompanion'
+import { JanusCompanion, JanusDockBackplate, JanusWorkspaceHint, type CompanionPose } from './JanusCompanion'
 import { JanusQuickAsk } from './JanusQuickAsk'
 import { askAboutChange, gitReviewDragType, useJanusGitReview } from '@/stores/janus-git-review'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
@@ -726,6 +726,8 @@ export function JanusIsland({
   if (reviewAnswer?.status === 'reading') pose = 'read'
   if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
   if (receiving) pose = 'receive'
+  const canGlance = pose === 'idle' || pose === 'listen'
+  const glance = canGlance ? workspaceGlance : undefined
   const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
 
   return (
@@ -761,13 +763,16 @@ export function JanusIsland({
         data-plugin-island-count aria-label={t('plugins:islandStatusCount', { count: pluginSnapshot.island!.length })}
         onClick={() => useIslandStore.getState().dispatch({ type: 'plugin-peek' })}>{pluginSnapshot.island!.length}</button>}
       <div ref={pullHintRef} className="pull-hint" />
+      {stage === 'collapsed' && !hostCovered && !quickOpen && canGlance && activeWorkspace &&
+        <JanusWorkspaceHint workspace={activeWorkspace} />}
       <div
         ref={islandRef}
         data-mode={mode}
         data-stage={stage}
         className="janus-island"
-        data-presence={pose === 'idle' && !workspaceGlance ? 'quiet' : 'active'}
-        data-workspace-glance={pose === 'idle' || pose === 'listen' ? workspaceGlance : undefined}
+        data-presence={pose === 'idle' && !glance ? 'quiet' : 'active'}
+        data-workspace-glance={glance?.direction}
+        data-glance-tucked={glance?.tucked || undefined}
         role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
         tabIndex={activateFace ? 0 : undefined}
         aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}

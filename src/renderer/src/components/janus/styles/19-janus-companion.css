@@ -88,6 +88,8 @@
 }
 .janus-companion-accent {
   fill: var(--shell-accent);
+  transform-box: fill-box;
+  transform-origin: center;
   transform: translate(3px, -3px);
   transition: transform 170ms ease-out, opacity 140ms ease, visibility 0s var(--janus-chat-morph-duration);
 }
@@ -147,26 +149,73 @@
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
 @keyframes janus-companion-nod { 34% { transform: translateY(2px) rotate(4deg); } 68% { transform: translateY(-.7px) rotate(-2deg); } }
 
-/* The eyes lead the head toward the selected sidebar row. CSS transitions
-   can reverse mid-glance from the actual position of each layer. */
+/* The eyes lead the front pane toward the sidebar. The back pane trails
+   on the opposite edge and can reverse from its current position. */
 @media (prefers-reduced-motion: no-preference) {
   .janus-companion-gesture {
     transform-origin: 50% 58%;
-    transition: translate 160ms ease-out, rotate 160ms ease-out;
+    transition: translate 200ms ease-out, rotate 200ms ease-out;
   }
-  .janus-companion-lids { transition: translate 150ms ease-out; }
+  .janus-companion-lids { transition: translate 160ms ease-out, color 120ms ease; }
+  [data-workspace-glance] { --janus-pane-spread: 4.5px; }
   [data-workspace-glance="up"] { --janus-workspace-step: -1; }
   [data-workspace-glance="down"] { --janus-workspace-step: 1; }
-  [data-workspace-glance] .janus-companion-gaze { --lid: 1; }
+  [data-glance-tucked] { --janus-pane-spread: 1.5px; }
+  [data-workspace-glance] .janus-companion,
+  [data-workspace-glance] .janus-companion-gaze { transform: none; }
+  [data-workspace-glance] .janus-companion[data-pose="idle"] .janus-companion-pane {
+    fill: var(--shell-chrome-raised);
+    stroke: var(--shell-muted);
+  }
+  [data-workspace-glance] .janus-companion[data-pose="idle"] .janus-companion-lids { color: var(--shell-text); }
   [data-workspace-glance] .janus-companion-lids {
-    translate: -2px calc(var(--janus-workspace-step) * 1.25px);
-    transition-duration: 85ms;
+    translate: -2.75px calc(var(--janus-workspace-step) * 2px);
+    transition-duration: 80ms, 120ms;
   }
   [data-workspace-glance] .janus-companion-gesture {
-    translate: -1px calc(var(--janus-workspace-step) * 1px);
-    rotate: calc(var(--janus-workspace-step) * -5deg);
-    transition-duration: 135ms;
-    transition-delay: 28ms;
+    translate: -1.5px calc(var(--janus-workspace-step) * 1.75px);
+    rotate: calc(var(--janus-workspace-step) * -7deg);
+    transition-duration: 150ms;
+    transition-delay: 20ms;
+  }
+  [data-workspace-glance] .janus-companion-accent {
+    transform: translate(var(--janus-pane-spread), calc(-1 * var(--janus-workspace-step) * var(--janus-pane-spread)))
+      rotate(calc(var(--janus-workspace-step) * 4deg));
+    transition: transform 170ms cubic-bezier(.2,.8,.25,1) 35ms, opacity 100ms ease;
+  }
+}
+
+.janus-workspace-hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(224px, 48vw);
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border: 1px solid var(--shell-border);
+  border-radius: 7px;
+  background: var(--shell-chrome);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  color: var(--shell-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  pointer-events: none;
+}
+.janus-workspace-hint svg { flex: none; color: var(--shell-muted); }
+.janus-workspace-hint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.janus-workspace-hint[aria-hidden="true"] { visibility: hidden; opacity: 0; }
+.janus-island-shell:has(> .janus-island.is-dragging) > .janus-workspace-hint,
+.workbench-titlebar-end:has(.janus-run-orb-popover) .janus-workspace-hint { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .janus-workspace-hint { transition: opacity 120ms ease-out, translate 150ms ease-out; }
+  .janus-workspace-hint[aria-hidden="true"] {
+    translate: 0 -3px;
+    transition: opacity 100ms ease-in, translate 100ms ease-in, visibility 0s linear 100ms;
   }
 }
 

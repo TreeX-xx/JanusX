@@ -13,8 +13,11 @@ import type { Workspace } from '@/types'
    ════════════════════════════════════════════════════════════ */
 
 // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
-const WORKSPACE_GLANCE_HOLD_MS = 200
-type WorkspaceGlance = 'up' | 'down'
+const WORKSPACE_GLANCE_HOLD_MS = 300
+interface WorkspaceGlance {
+  direction: 'up' | 'down'
+  tucked: boolean
+}
 
 interface JanusState {
   mode: JanusMode
@@ -36,23 +39,30 @@ export function useJanusState(): JanusState {
   useEffect(() => {
     let settleTimer: number | undefined
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const settle = () => {
+      window.clearTimeout(settleTimer)
+      setWorkspaceGlance(undefined)
+    }
     const unsubscribe = useWorkspaceStore.subscribe((next, previous) => {
       const from = previous.activeWorkspaceId
       const to = next.activeWorkspaceId
       if (from === to) return
-      window.clearTimeout(settleTimer)
 
       const pair = sortWorkspaceSidebar(next.workspaces.filter(w => w.id === from || w.id === to))
       if (pair.length !== 2 || reducedMotion.matches) {
-        setWorkspaceGlance(undefined)
+        settle()
         return
       }
-      setWorkspaceGlance(pair[0].id === from ? 'down' : 'up')
-      settleTimer = window.setTimeout(() => setWorkspaceGlance(undefined), WORKSPACE_GLANCE_HOLD_MS)
+      const direction = pair[0].id === from ? 'down' : 'up'
+      // Another step in the same direction folds the back pane in or out while the eyes stay on target.
+      setWorkspaceGlance(current => ({ direction, tucked: current?.direction === direction && !current.tucked }))
+      window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(settle, WORKSPACE_GLANCE_HOLD_MS)
     })
-
+    reducedMotion.addEventListener('change', settle)
     return () => {
       unsubscribe()
+      reducedMotion.removeEventListener('change', settle)
       window.clearTimeout(settleTimer)
     }
   }, [])
