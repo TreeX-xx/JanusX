@@ -34,6 +34,15 @@
   --tilt: 0deg;
   --look-x: 0em;
   --look-y: 0em;
+  --eye-ink: var(--on-accent);
+  /* The two strokes overlap at the eyes to keep the resting X in one piece. */
+  --rising-stroke: polygon(
+    10% 81%, 29% 81%, 46% 65%, 75% 44%, 92% 17%, 72% 17%, 54% 34%, 25% 56%
+  );
+  --falling-stroke: polygon(
+    8% 19%, 29% 19%, 46% 34%, 54% 34%, 75% 44%, 73% 50%, 75% 56%,
+    90% 80%, 71% 80%, 54% 65%, 46% 65%, 25% 56%, 27% 50%, 25% 44%
+  );
   display: block;
   position: relative;
   width: 1em;
@@ -44,30 +53,30 @@
   transform: translate(var(--face-x, 0px), var(--face-y, 0px)) rotate(calc(var(--tilt) + var(--rot, 0deg)));
   transition: transform 200ms ease-out;
 }
-.janus-companion-gesture { position: absolute; inset: 0; }
-.janus-companion-mark {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--shell-text) 74%, var(--shell-canvas));
-  /* Trace the four tips clockwise. Both poses keep the same vertices so the X can unfold. */
-  clip-path: polygon(
-    8% 19%, 29% 19%, 46% 34%, 54% 34%, 72% 17%, 92% 17%,
-    75% 44%, 73% 50%, 75% 56%, 90% 80%, 71% 80%, 54% 65%,
-    46% 65%, 29% 81%, 10% 81%, 25% 56%, 27% 50%, 25% 44%
-  );
-  transition: clip-path 180ms cubic-bezier(.25,.75,.25,1);
-}
-.janus-companion-mark::after {
+.janus-companion-gesture, .janus-companion-mark { position: absolute; inset: 0; }
+.janus-companion-mark::before, .janus-companion-mark::after {
   content: '';
   position: absolute;
-  inset: 0 0 66% 54%;
-  background: var(--shell-accent);
+  inset: 0;
+  transition: clip-path 180ms ease;
 }
-.janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) .janus-companion-mark {
-  clip-path: polygon(
-    5% 26%, 27% 25%, 43% 32%, 56% 32%, 71% 13%, 91% 12%,
-    78% 41%, 77% 50%, 78% 59%, 88% 75%, 69% 75%, 54% 67%,
-    44% 67%, 29% 76%, 11% 76%, 22% 58%, 23% 50%, 22% 43%
+.janus-companion-mark::before {
+  background: color-mix(in srgb, var(--shell-text) 74%, var(--shell-canvas));
+  clip-path: var(--falling-stroke);
+}
+.janus-companion-mark::after {
+  background: var(--shell-accent);
+  clip-path: var(--rising-stroke);
+}
+.janus-companion:is([data-pose="listen"], [data-pose="read"], [data-pose="receive"], [data-pose="attention"]) {
+  --eye-ink: var(--shell-text);
+  /* The footer X opens accent-up and ink-down. Keep vertex order for a reversible morph. */
+  --rising-stroke: polygon(
+    12% 25%, 12% 36%, 36% 36%, 65% 36%, 88% 36%, 88% 25%, 64% 25%, 35% 25%
+  );
+  --falling-stroke: polygon(
+    12% 75%, 12% 64%, 32% 64%, 41% 64%, 53% 64%, 62% 64%, 70% 64%,
+    88% 64%, 88% 75%, 66% 75%, 57% 75%, 43% 75%, 34% 75%, 27% 75%
   );
 }
 .janus-companion-gaze, .janus-companion-lids {
@@ -79,14 +88,16 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: var(--shell-canvas);
+  color: var(--eye-ink);
+  /* Switch ink as the strokes clear the eyes, near the low point of the blink. */
+  transition: color 0s linear 65ms;
 }
 .janus-companion-gaze {
   transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
   transition: transform 120ms ease-out;
 }
 .janus-companion-lids i { width: 4px; height: 6px; border-radius: 2px; background: currentColor; }
-.janus-companion[data-pose="listen"] { --tilt: -4deg; }
+.janus-island-shell[data-stage="collapsed"] .janus-companion[data-pose="listen"] { --rot: 0deg; }
 .janus-companion:is([data-pose="read"], [data-pose="receive"]) {
   --tilt: 6deg; --look-x: 2px; --look-y: 1px;
 }
@@ -95,7 +106,7 @@
 /* The idle gaze scheduler closes the old eyes during a long hover. The
    listening character blinks once and keeps its eyes open to receive input. */
 .janus-island-shell[data-stage="collapsed"] .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
-.janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 340ms ease; }
+.janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 220ms ease; }
 .janus-companion[data-pose="done"] .janus-companion-gesture { animation: janus-companion-nod 480ms ease-in-out; }
 .janus-companion[data-pose="done"] .janus-companion-lids i { height: 4px; background: transparent; border-top: 2px solid currentColor; border-radius: 75% 75% 0 0; }
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
@@ -147,6 +158,6 @@
 .janus-island-shell[data-notif-empty="true"][data-stage="collapsed"] .janus-notif-sheet { height: 104px; }
 .janus-island-shell[data-stage="collapsed"] .janus-notif-head { padding-left: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .janus-companion, .janus-companion *, .janus-quick-ask { transition: none !important; animation: none !important; }
+  .janus-companion, .janus-companion *, .janus-companion-mark::before, .janus-companion-mark::after, .janus-quick-ask { transition: none !important; animation: none !important; }
   .janus-companion { transform: none; }
 }

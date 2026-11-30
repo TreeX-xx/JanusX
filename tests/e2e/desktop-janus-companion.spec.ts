@@ -97,6 +97,23 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
       expect(await mark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe(brandAccent)
       await page.screenshot({ animations: 'disabled', path: info.outputPath(theme === 'white' ? '01-idle.png' : `idle-${theme}.png`) })
     }
+    // A horizontal stroke has two distinct Y coordinates. The accent sits above the eyes.
+    const strokeRows = () => mark.evaluate(el => ['::after', '::before'].map(pseudo => {
+      const outline = getComputedStyle(el, pseudo).clipPath
+      const ys = Array.from(outline.matchAll(/[\d.]+%\s+([\d.]+)%/g), match => Number(match[1]))
+      return [...new Set(ys)].sort((a, b) => a - b)
+    }))
+    const restingRows = await strokeRows()
+    expect(restingRows.every(rows => rows.length > 2 && rows[0] < 50 && rows.at(-1)! > 50)).toBe(true)
+    await face.hover()
+    await expect.poll(async () => {
+      const [upper, lower] = await strokeRows()
+      return upper.length === 2 && lower.length === 2 && upper[1] < 50 && lower[0] > 50
+    }).toBe(true)
+    const openEyeInk = await wordmark.evaluate(el => getComputedStyle(el, '::before').backgroundColor)
+    await expect(eye).toHaveCSS('background-color', openEyeInk)
+    await page.mouse.move(95, 500)
+    await expect.poll(strokeRows).toEqual(restingRows)
     await face.click()
     const ask = page.locator('#janus-quick-ask')
     await expect(ask.getByRole('textbox')).toBeFocused()
