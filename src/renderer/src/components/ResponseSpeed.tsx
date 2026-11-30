@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Zap } from 'lucide-react'
 import styles from './ResponseSpeed.module.css'
 
@@ -18,9 +19,32 @@ export function SpeedGlyph({ tier, phase }: { tier: SpeedLevel; phase: SpeedPhas
   </span>
 }
 
-export function SpeedTrace({ tier, phase }: { tier: SpeedLevel; phase: SpeedPhase }) {
+// Composer speed feedback follows .agents/notes/workbench/terminal-dialog-dual-mode.md.
+export function SpeedTrace({ tier, phase, onFinish }: { tier: SpeedLevel; phase: SpeedPhase; onFinish(): void }) {
+  const outbound = useRef<SVGRectElement>(null)
+  useLayoutEffect(() => {
+    if (phase !== 'confirmed') return
+    const path = outbound.current
+    const fade = path?.ownerSVGElement?.getAnimations()[0]
+    if (!fade?.effect) {
+      // Reduced motion shows the static confirmation for the same 420 ms.
+      const timer = window.setTimeout(onFinish, 420)
+      return () => window.clearTimeout(timer)
+    }
+    const lap = path?.getAnimations()[0]?.effect?.getComputedTiming()
+    if (lap) {
+      // An immediate reply can arrive before the first frame of the orbit.
+      fade.effect.updateTiming({ delay: Math.max(0, Number(lap.duration) - Number(lap.localTime)) })
+    }
+    fade.onfinish = onFinish
+    fade.oncancel = onFinish
+    return () => {
+      fade.onfinish = null
+      fade.oncancel = null
+    }
+  }, [phase, onFinish])
   return <svg className={styles.trace} data-speed-trace={tier} data-phase={phase} aria-hidden="true">
-    <rect className={styles.outbound} pathLength="100" x="1" y="1" />
+    <rect ref={outbound} className={styles.outbound} pathLength="100" x="1" y="1" />
     {tier === 'ultrafast' && <rect className={styles.returnTrace} pathLength="100" x="1" y="1" />}
   </svg>
 }

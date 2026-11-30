@@ -100,22 +100,25 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const speedPending = !!speedFeedback && speedFeedback.phase !== 'confirmed'
   const speedIcon = speedPending ? speedFeedback.tier : speed
   const speedPhase = speedPending ? 'pending' : speedFeedback?.tier === speed ? 'confirmed' : null
+  const clearSpeedFeedback = useCallback(() => {
+    setSpeedFeedback(current => current === speedFeedback ? null : current)
+  }, [speedFeedback])
   useLayoutEffect(() => {
     setSpeedFeedback(null)
     return () => { speedRequest.current = null }
   }, [terminalId, snapshot?.threadId, snapshot?.controlEpoch, snapshot?.model, showSpeed, visible])
   useEffect(() => {
-    if (!speedFeedback || speedFeedback.phase === 'pending') return
-    if (speedFeedback.phase === 'accepted' && currentTier !== undefined && speed === speedFeedback.tier) {
+    if (speedFeedback?.phase === 'confirmed' && speedFeedback.tier !== speed) clearSpeedFeedback()
+    if (speedFeedback?.phase !== 'accepted') return
+    if (currentTier !== undefined && speed === speedFeedback.tier) {
       setSpeedFeedback({ ...speedFeedback, phase: 'confirmed' })
       return
     }
     // The settings notification may follow the IPC reply. Expire the decoration
     // if it never arrives; the persistent icon always uses the native snapshot.
-    const delay = speedFeedback.phase === 'accepted' ? 3000 : 420
-    const timer = window.setTimeout(() => setSpeedFeedback(current => current === speedFeedback ? null : current), delay)
+    const timer = window.setTimeout(clearSpeedFeedback, 3000)
     return () => window.clearTimeout(timer)
-  }, [speedFeedback, speed, currentTier])
+  }, [speedFeedback, speed, currentTier, clearSpeedFeedback])
   const speedTitle = currentTier === undefined ? t('conversation.speedUnknown')
     : hasSpeedMenu ? t('conversation.speedMenu', { speed: t(`conversation.speed.${speed}`) })
     : speed === 'ultrafast' ? t('conversation.speedReset')
@@ -342,7 +345,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }
 
   return <form ref={root} className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
-    {visible && showSpeed && speedPhase && <SpeedTrace tier={speedIcon} phase={speedPhase} />}
+    {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}
     {showSpeed && <span className="sr-only" role="status">{speedPhase && t(speedPending ? 'conversation.speedChanging' : 'conversation.speedChanged', { speed: t(`conversation.speed.${speedIcon}`) })}</span>}
     {effortFeedback.id > 0 && <EffortActivation key={effortFeedback.id} effort={effortFeedback.effort} suppressed={Boolean(currentPanel || speedFeedback)}
       label={effortFeedback.effort && effortFeedback.effort !== 'default' ? t(`conversation.efforts.${effortFeedback.effort}`, { defaultValue: effortFeedback.effort }) : t('conversation.defaultEffort')}

@@ -238,11 +238,14 @@ for (const theme of ['dark', 'planche', 'white']) test(`Codex speed feedback fol
     await expect(icon).toHaveCount(2)
     expect(await icon.last().evaluate(el => getComputedStyle(el).animationName)).not.toBe('none')
     await expect(composer.getByRole('status').filter({ hasText: 'Switching response speed' })).toHaveCSS('width', '1px')
+    const orbit = await trace.locator('rect').first().evaluateHandle(rect => rect.getAnimations()[0])
     await page.evaluate(() => (window as any).codexFixture.releaseSpeed(false))
     await expect(page.getByRole('listbox', { name: 'Response speed' })).toHaveCount(0)
     await expect(trace).toHaveAttribute('data-phase', 'pending')
     await page.evaluate(tier => (window as any).codexFixture.nativeSpeed(tier), tier === 'fast' ? 'priority' : tier)
     await expect(trace).toHaveAttribute('data-phase', 'confirmed')
+    expect(await orbit.evaluate(animation => animation.playState)).toBe('running')
+    await orbit.dispose()
     await expect(trace).toHaveCount(0)
     await expect(button.locator('[data-speed-icon] svg')).toHaveCount(tier === 'fast' ? 1 : 2)
     await expect(icon.last()).not.toHaveCSS('fill', 'none')
@@ -265,7 +268,7 @@ for (const theme of ['dark', 'planche', 'white']) test(`Codex speed feedback fol
   }
 })
 
-test('Codex speed uses static pending feedback with reduced motion and clears it on failure', async ({ page }) => {
+test('Codex speed uses static feedback with reduced motion on failure and success', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/codex-conversation.html?initialView=conversation')
   const button = page.getByRole('button', { name: /Enable fast mode/ })
@@ -280,6 +283,11 @@ test('Codex speed uses static pending feedback with reduced motion and clears it
   await expect(page.locator('[data-conversation-notice="error"]')).toContainText('Fixture settings update failed')
   await expect(trace).toHaveCount(0)
   await expect(button.locator('[data-speed-icon=standard] svg')).toHaveCSS('fill', 'none')
+  await page.evaluate(() => (window as any).codexFixture.settingsFail(false))
+  await button.click()
+  await expect(trace).toHaveAttribute('data-phase', 'confirmed')
+  expect(await trace.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+  await expect(trace).toHaveCount(0)
 })
 
 test('Codex speed plays the glyph animation even with an immediate native confirmation', async ({ page }) => {
@@ -306,6 +314,39 @@ test('Codex speed plays the glyph animation even with an immediate native confir
     await expect(button).toHaveAttribute('data-speed-display', tier)
     await expect(button).toBeEnabled()
     await expect(button).toHaveAttribute('data-confirmed-motion', motion)
+  }
+})
+
+test('Codex speed completes the first border lap on immediate confirmation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/codex-conversation.html?initialView=conversation&ultrafast')
+  await page.getByRole('button', { name: 'Choose model', exact: true }).click()
+  await page.getByRole('option', { name: 'Fixture Deep', exact: true }).click()
+  const button = page.locator('[data-speed-active]')
+  const trace = page.locator('[data-speed-trace]')
+  for (const [tier, option] of [['fast', /^Fast\b/i], ['ultrafast', /^Ultrafast\b/i]] as const) {
+    await button.click()
+    await page.getByRole('option', { name: option }).click()
+    await expect(trace).toHaveAttribute('data-phase', 'confirmed')
+    await expect(button).toBeEnabled()
+    const travel = await trace.evaluate(async svg => {
+      const paths = Array.from(svg.querySelectorAll('rect'))
+      const distances = paths.map(() => 0)
+      while (svg.isConnected) {
+        const opacity = Number(getComputedStyle(svg).opacity)
+        paths.forEach((path, index) => {
+          const style = getComputedStyle(path)
+          if (opacity * Number(style.opacity) < .5) return
+          const offset = parseFloat(style.strokeDashoffset)
+          // The return trace starts at +10 and travels in the opposite direction.
+          distances[index] = Math.max(distances[index], index === 0 ? -offset : offset - 10)
+        })
+        await new Promise(requestAnimationFrame)
+      }
+      return distances
+    })
+    expect(travel).toHaveLength(tier === 'fast' ? 1 : 2)
+    for (const distance of travel) expect(distance).toBeGreaterThan(90)
   }
 })
 
