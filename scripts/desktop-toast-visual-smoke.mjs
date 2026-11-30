@@ -27,7 +27,7 @@ const html = (await readFile('src/renderer/index.html', 'utf8'))
   .replace('<title>JanusX</title>', '<title>JanusX Toast Visual Test</title><link rel="stylesheet" href="./toast.css">')
   .replace('./src/main.tsx', './toast.js')
 await writeFile(join(root, 'renderer/index.html'), html)
-await build({ entryPoints: ['src/preload/index.ts'], bundle: true, platform: 'node', format: 'esm', external: ['electron'], outfile: join(root, 'preload/index.mjs') })
+await build({ entryPoints: ['src/preload/index.ts'], bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: join(root, 'preload/index.cjs') })
 await build({
   stdin: { resolveDir: process.cwd(), loader: 'ts', contents: `
     import {app, BrowserWindow, ipcMain} from 'electron'

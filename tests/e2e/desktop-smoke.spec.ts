@@ -404,7 +404,7 @@ for (const [theme, background, rgb] of [
       await expect.poll(() => page.evaluate(() => (window as any).startupFrames.length)).toBeGreaterThan(5)
       const frames = await page.evaluate(() => (window as any).startupFrames as Array<{ theme: string; background: string; sidebar: boolean }>)
       expect(frames.every(frame => frame.theme === theme)).toBe(true)
-      const glass = transparent && await page.evaluate(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)
+      const glass = mac && await page.evaluate(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)
       expect(frames.every(frame => frame.background === (glass && frame.sidebar ? 'rgba(0, 0, 0, 0)' : rgb))).toBe(true)
       const sidebar = page.locator('.workspace-sidebar')
       await expect(sidebar).toBeVisible()
@@ -424,7 +424,8 @@ for (const [theme, background, rgb] of [
         const style = getComputedStyle(el, '::after')
         return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.pointerEvents]
       })
-      expect(frame).toEqual(['1px', '1px', '1px', '1px', 'none'])
+      const edge = process.platform === 'win32' && await page.evaluate(() => matchMedia('(forced-colors: none)').matches) ? '0px' : '1px'
+      expect(frame).toEqual([edge, edge, edge, edge, 'none'])
       await page.screenshot({ path: test.info().outputPath(`startup-${theme}.png`) })
       // The session launcher paints moving dots across this edge. Settings exposes the solid window canvas.
       await page.locator('[data-settings-trigger]').click()
@@ -627,7 +628,7 @@ test('terminal and conversation canvases share the wallpaper and independently a
   }
 })
 
-test('sidebar transparency changes the painted pixels and survives restart', async () => {
+test('sidebar transparency changes the painted pixels and both surface preferences survive restart', async () => {
   test.skip(process.platform !== 'darwin' && process.platform !== 'win32')
   const root = await mkdtemp(join(tmpdir(), 'janusx-sidebar-glass-'))
   const profile = join(root, 'profile')
@@ -667,12 +668,16 @@ test('sidebar transparency changes the painted pixels and survives restart', asy
       } finally { await window.dispose() }
     }
     const slider = page.locator('#sidebar-transparency')
+    const conversation = page.locator('#conversation-transparency')
     await openAppearance()
     await expect(slider).toHaveValue('0')
+    await expect(conversation).toHaveValue('0')
+    if (process.platform === 'win32') await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const preview = page.locator('[data-transparency-preview="sidebar"]')
     await expect(preview).toBeVisible()
     const previewAlpha = () => preview.evaluate(el => Math.round(Number(getComputedStyle(el, '::before').opacity) * 255))
     await slider.fill('5')
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(slider).toHaveAttribute('aria-valuetext', '5%')
     await expect.poll(previewAlpha).toBe(252)
     await expect.poll(() => paintedAlpha(application!, page)).toBe(252)
@@ -687,7 +692,11 @@ test('sidebar transparency changes the painted pixels and survives restart', asy
     await expect(slider).toHaveAttribute('aria-valuetext', '0%')
     await closeSettings()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    if (process.platform === 'win32') await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     await openAppearance()
+    await conversation.fill('43')
+    await expect(slider).toHaveValue('0')
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await page.locator('input[value="dark"]').locator('..').click()
     if (process.platform === 'darwin') await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
     await slider.press('End')
@@ -705,6 +714,7 @@ test('sidebar transparency changes the painted pixels and survives restart', asy
     }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    if (process.platform === 'win32') await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', '1px')
     await openAppearance()
     await expect.poll(previewAlpha).toBe(255)
     await session.detach()
@@ -714,6 +724,7 @@ test('sidebar transparency changes the painted pixels and survives restart', asy
     await reopened.locator('[data-settings-trigger]').click()
     await reopened.locator('[data-tab="appearance"]').click()
     await expect(reopened.locator('#sidebar-transparency')).toHaveValue('100')
+    await expect(reopened.locator('#conversation-transparency')).toHaveValue('43')
   } finally {
     await closeApplication(application)
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

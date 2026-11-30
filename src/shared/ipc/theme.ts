@@ -25,6 +25,7 @@ export const BUILT_IN_THEME_IDS = ['dark', 'planche', 'white'] as const
 export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number]
 
 export const DEFAULT_APP_THEME: AppTheme = 'dark'
+export const DEFAULT_SURFACE_TRANSPARENCY = 0
 
 export const UI_ZOOM_LEVELS = [75, 90, 100, 110, 125, 150] as const
 export type UiZoom = (typeof UI_ZOOM_LEVELS)[number]

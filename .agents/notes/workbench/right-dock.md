@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-29T12:25:11Z",
+  "updated": "2026-11-30T16:56:25Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -34,6 +34,8 @@
 The right side freezes four singleton tabs in a fixed strip while the file tree speaks no visual language. Adding a tool squeezes the tab row, tool state drifts across stores, and file kinds, selection, and version-control states collide in one channel.
 
 ## Decision
+
+The built-in tool views load on demand. Hovering or focusing the titlebar dock button starts loading the tool it would open. Hovering or focusing a rail button warms that tool. Clicking or opening a tool from a notification also loads it on first use.
 
 Mobile remote appears in the titlebar when enabled in General settings. Its pairing popover opens below the button and stays within the window. The desktop footer is removed entirely. Gate, status and pairing behavior belong to [Android pairing](../remote/android-pairing-handshake.md).
 

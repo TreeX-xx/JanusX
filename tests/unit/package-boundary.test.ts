@@ -144,7 +144,7 @@ describe('package output contract', () => {
       write('package.json', JSON.stringify({ main: 'out/main/index.js', bin: { mcp: 'out/main/note-mcp.js' }, dependencies: { ai: '3.4.33', '@janusx/llm-core': 'file:packages/llm-core' } }))
       write('packages/llm-core/package.json', JSON.stringify({ peerDependencies: { ai: '3.4.33' }, devDependencies: { ai: '3.4.33' } }))
       write('tsconfig.json', '{}')
-      for (const path of ['out/main/index.js', 'out/main/note-mcp.js', 'out/preload/index.mjs', 'out/renderer/index.html']) write(path, '')
+      for (const path of ['out/main/index.js', 'out/main/note-mcp.js', 'out/preload/index.cjs', 'out/renderer/index.html']) write(path, '')
       expect(() => checkPackageBoundary(root)).not.toThrow()
       rmSync(join(root, 'out/main/note-mcp.js'))
       expect(() => checkPackageBoundary(root)).toThrow('out/main/note-mcp.js')

@@ -100,7 +100,8 @@ test('main-window close/reopen preserves IPC with a hidden auxiliary window', as
       await expect(page.locator('[data-main-window-resize="e"]')).toBeHidden()
       await page.evaluate(() => (window as DesktopWindow).electron.window.maximize())
       await expect(page.locator('.window-controls').first()).toHaveAttribute('data-maximized', 'false')
-      await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', '1px')
+      const edge = process.platform === 'win32' && await page.evaluate(() => matchMedia('(forced-colors: none)').matches) ? '0px' : '1px'
+      await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', edge)
     }
 
     await page.evaluate(() => (window as DesktopWindow).electron.window.minimize())

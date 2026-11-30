@@ -6,7 +6,7 @@ import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId } from '@/extensions/built
 import type { TypedI18nKey } from '@/i18n/types'
 import { Sparkles } from 'lucide-react'
 
-// Built-ins register before preference hydration; components load only on mount.
+// Register built-in view metadata before resolving saved tool preferences.
 for (const { definition } of BUILTIN_RIGHT_EXTENSIONS) extensionRegistry.register(definition)
 
 const ASSISTANT_TOOL = {

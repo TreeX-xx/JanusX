@@ -16,7 +16,7 @@
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/index.ts","role":"entry"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/register.ts","role":"implementation"}
   ],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-30T16:56:25Z",
   "moduleState": "partial"
 }
 ---
@@ -28,6 +28,8 @@
 桌面宿主装配 Electron 启动、窗口、IPC、应用数据目录和退出清理。平台适配与分发在这里维护；终端、会话与插件各自定义领域行为。
 
 ## Design
+
+主窗口、独立编辑器、独立浏览器外壳与桌面通知窗口使用沙箱渲染进程。它们共用一个打包为 CommonJS 的 preload，通过 Electron IPC 调用宿主。Windows 驻留内存和四类窗口的桥接验证见[工作台启动实测](../workbench/long-session-performance.md#工作台启动内存优化)。
 
 启动及退出时按[应用配置目录](application-profile.md)和[退出顺序](application-shutdown.md)组织宿主服务。工作区私有状态按稳定身份保存在应用数据目录；迁移条件、旧目录清理和恢复限制见[工作区存储](workspace-state-storage.md)。[窗口控件](window-controls.md)与[平台边界](platform-runtime-boundaries.md)维护 Windows 和 macOS 的差异。
 

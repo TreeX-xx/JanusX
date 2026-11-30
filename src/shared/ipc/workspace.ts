@@ -163,6 +163,8 @@ export interface FileTreeAPI {
 export interface HtmlPreviewRequest { workspacePath: string; documentPath: string; content: string }
 export interface HtmlPreviewLease { id: string; url: string }
 
+export const CONVERSATION_ATTACHMENT_CHUNK_BYTES = 1024 * 1024
+
 export type ConversationAttachmentImport =
   | { type: 'path'; path: string }
   | { type: 'begin'; name: string; size: number }

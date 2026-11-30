@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { AppLoadState } from '@/types'
+import { DEFAULT_SURFACE_TRANSPARENCY } from '../../../shared/ipc/theme'
 import { useExperimentalStore } from './experimental'
 
 export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/${string}` | null
@@ -19,11 +20,10 @@ export function surfaceTransparency(sliderPercent: number): number {
   return 100 * (sliderPercent / 100) ** 1.5
 }
 
-const DEFAULT_SIDEBAR_TRANSPARENCY = 0
-function normalizeTransparency(value: unknown, fallback: number): number {
+function normalizeTransparency(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(100, Math.round(value)))
-    : fallback
+    : DEFAULT_SURFACE_TRANSPARENCY
 }
 
 const sidebarStorage = createJSONStorage<SidebarPreferences>(() => ({
@@ -64,8 +64,8 @@ interface AppStore extends SidebarPreferences {
 export const useAppStore = create<AppStore>()(persist((set) => ({
   loadState: 'no-workspace',
   sidebarCollapsed: false,
-  sidebarTransparency: DEFAULT_SIDEBAR_TRANSPARENCY,
-  conversationTransparency: 0,
+  sidebarTransparency: DEFAULT_SURFACE_TRANSPARENCY,
+  conversationTransparency: DEFAULT_SURFACE_TRANSPARENCY,
   expandedWorkspaceIds: [],
   collapsedGroupIds: [],
   // Start with the tool rail visible and the content panel folded. A tool
@@ -77,8 +77,8 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
   runningProjects: [],
   setLoadState: (loadState) => set({ loadState }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-  setSidebarTransparency: percent => set({ sidebarTransparency: normalizeTransparency(percent, DEFAULT_SIDEBAR_TRANSPARENCY) }),
-  setConversationTransparency: percent => set({ conversationTransparency: normalizeTransparency(percent, 0) }),
+  setSidebarTransparency: percent => set({ sidebarTransparency: normalizeTransparency(percent) }),
+  setConversationTransparency: percent => set({ conversationTransparency: normalizeTransparency(percent) }),
   setExpandedWorkspaceIds: update => set(s => ({ expandedWorkspaceIds: update(s.expandedWorkspaceIds) })),
   setCollapsedGroupIds: update => set(s => ({ collapsedGroupIds: update(s.collapsedGroupIds) })),
   pruneSidebarPreferences: workspaces => set(s => {
@@ -111,8 +111,8 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
     const saved = persisted && typeof persisted === 'object' ? persisted as Partial<SidebarPreferences> : {}
     return { ...current,
       sidebarCollapsed: typeof saved.sidebarCollapsed === 'boolean' ? saved.sidebarCollapsed : false,
-      sidebarTransparency: normalizeTransparency(saved.sidebarTransparency, DEFAULT_SIDEBAR_TRANSPARENCY),
-      conversationTransparency: normalizeTransparency(saved.conversationTransparency, 0),
+      sidebarTransparency: normalizeTransparency(saved.sidebarTransparency),
+      conversationTransparency: normalizeTransparency(saved.conversationTransparency),
       expandedWorkspaceIds: preferenceIds(saved.expandedWorkspaceIds),
       collapsedGroupIds: preferenceIds(saved.collapsedGroupIds),
     }

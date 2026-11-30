@@ -19,7 +19,7 @@ export function activeConversationReferences(text: string, references: Conversat
       return (left < 0 ? text.length : left) - (right < 0 ? text.length : right)
     })
 }
-export const CONVERSATION_ATTACHMENT_CHUNK_BYTES = 1024 * 1024
+export { CONVERSATION_ATTACHMENT_CHUNK_BYTES } from './ipc/workspace'
 export const MAX_CONVERSATION_NATIVE_IMAGES = 8
 export const CONVERSATION_NATIVE_IMAGE_BUDGET = 10 * 1024 * 1024
 export const CONVERSATION_PROMPT_LIMIT = 32000

@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-11-30T07:03:14Z",
+  "updated": "2026-11-30T17:13:18Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0" }
@@ -14,6 +14,57 @@
 ---
 
 # 长时间使用后的交互卡顿与便携版进程负载
+
+## 工作台启动内存优化
+
+2026-12-01 调整了工作台首次打开时加载的界面和 Note 索引。文件、Git、仓库、自动化工具在鼠标移入、键盘聚焦或打开时才加载对应面板。设置中的模型、用量、终端管理等内容跟随所选页签加载，历史、运行配置及终端区在显示或恢复时加载。插件通知和终端生命周期监听从启动起可用。生产构建中工作台主脚本由 3.13 MB 降至 1.63 MB。[右侧工具](../../../src/renderer/src/extensions/builtins.tsx) · [设置](../../../src/renderer/src/components/AppSettingsModal.tsx) · [工作台](../../../src/renderer/src/App.tsx)
+
+Note 索引在空闲时只预热当前工作区所选的工作树，没有选择工作树时预热该工作区根目录。切换选择会取消尚未开始的预热。已开始的扫描完成后才处理最新选择，未访问的工作区也可在首次查询时直接建立索引。[工作区恢复与切换](../../../src/renderer/src/features/workspace/useWorkspaceBootstrap.ts)
+
+主窗口、独立编辑器、浏览器外壳和通知窗都改用 Electron 沙箱，四个窗口共用只依赖 Electron 的 CommonJS 预加载脚本，渲染进程因此省去完整 Node 环境的初始化。主进程在首次流式聊天时加载专用 AI SDK，在首次调用 Windows 自定义批处理时加载 execa。圆桌依赖保留为后续工作。[预加载桥接](../../../src/preload/index.ts) · [Electron 进程沙箱](https://www.electronjs.org/docs/latest/tutorial/sandbox) · [流式聊天](../../../src/main/llm/chat-model-stream.ts) · [进程启动](../../../src/main/platform/process-host/core.ts)
+
+测试使用 Windows 11 build 26200、Electron 45.3.3，以及本次修改前后两份生产构建。两组使用相同的发布依赖、原生窗口组件、图形加速设置和 1400 × 900 窗口，以 JanusX 应用名从 `app.asar` 启动，确认处于发布模式。每次使用独立的新配置，关闭自动更新检查，初始终端数为零。启动内存在连接调试器前按整棵进程树取 Windows 私有工作集与私有提交量，全程使用运行时自然回收。[Windows 内存计数器](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2)
+
+启动场景按优化前后各三次交错执行，表中取中位数。四工作区样本每个工作区各有一个模块和 300 篇 Note，进入首页时选中第一个工作区。两分钟空闲值各取一次。
+
+| 私有内存指标（MiB） | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 空白首页，30 秒整组私有工作集 | 384.6 | 334.6 |
+| 其中主进程 | 193.9 | 189.3 |
+| 其中主窗口渲染进程 | 136.2 | 91.6 |
+| 空白首页，30 秒整组私有提交量 | 522.1 | 469.9 |
+| 空白首页，120 秒整组私有工作集 | 285.4 | 224.3 |
+| 恢复四个工作区，30 秒整组私有工作集 | 417.9 | 373.7 |
+| 其中主进程 | 227.7 | 204.3 |
+| 其中主窗口渲染进程 | 133.9 | 112.6 |
+| 恢复四个工作区，30 秒整组私有提交量 | 553.5 | 507.2 |
+| 四类窗口同时显示，整组私有工作集 | 682.6 | 492.7 |
+
+空白首页 30 秒整组私有工作集少了 50.0 MiB，四工作区少了 44.2 MiB。空白首页直接点击文件面板直到内容出现，用时 31 → 29 ms。点击设置直到默认用量页出现，用时 132 → 123 ms。四工作区场景在内存采样后首次读取第四个工作区的一篇 Note，用时 4 → 676 ms，其中包含按需建立该工作区索引。
+
+四窗口场景通过主进程诊断连接打开真实独立编辑器、浏览器和桌面通知。确认四窗均已绘制，继续等待四秒后采样，进程树共九个进程，包含浏览器网页渲染进程。三轮中位数少了 189.9 MiB。同一诊断在操作前记录到主进程已解析的归档内脚本数为 1639 → 1497。两个构建都完成主题和 Windows build 读取、Markdown 文件打开、跨分块附件导入、通知绘制、Windows 批处理与真实 cmd 终端回显。
+
+150 项单元测试和 40 项浏览器回归通过，包含工具首次加载、设置导航、工作区或工作树切换，以及回到已预热项目。[按需加载回归](../../../tests/e2e/right-dock-hover.spec.ts) · [索引切换回归](../../../tests/e2e/host-boundary.spec.ts)
+
+本机原始结果在 `artifacts/startup-workbench-20261201-001657/` 下。`release-empty.json`、`release-workspaces.json` 和 `release-windows-all.json` 保留每次采样的进程、内存和对应功能检查。
+
+## Windows 空白启动与圆桌依赖
+
+2026-11-30 至 12-01 在 Windows 11（26200）上测试 0.9.10。运行中的安装版与测试用发布包的 `app.asar` SHA-256 相同（前 12 位为 `fbf456a7f82f`）。在独立 Windows 桌面上分别启动发布包和 Electron 45.3.3 的最小窗口，各三次。每次使用全新配置、零工作区、零终端和 1400 × 900 窗口，关闭自动更新检查，使用默认图形加速。在连接调试器之前读取 Windows 进程计数器。下表为启动后 30 秒的中位数，单位为 MiB。私有工作集衡量进程独占的驻留物理内存，私有提交量衡量系统已为进程承诺的私有内存。[Windows 指标定义](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2)
+
+| 指标 | JanusX 空白首页 | Electron 空窗口 |
+| --- | ---: | ---: |
+| 进程组私有工作集 | 383.0 | 93.6 |
+| 其中主进程 | 194.2 | 29.5 |
+| 其中主窗口渲染进程 | 136.6 | 22.5 |
+| 其中 GPU 进程 | 32.7 | 22.9 |
+| 进程组私有提交量 | 528.3 | 184.6 |
+
+发布包三次的整组私有工作集为 379.8–388.3 MiB，渲染进程 JS 已用堆约 12.6 MiB。另一次空白启动在 30、60、120 秒分别占用 379.4、297.6、285.2 MiB 私有工作集，主进程从 191.3 降至 107.7 MiB。首次加载的高位与停留首页两分钟后的占用应分别记录。
+
+圆桌 IPC 随主窗口注册，经服务模块静态导入运行时。一次单独的空白启动在 20 秒时已解析应用归档内的 1,639 个主进程脚本，其中 410 个来自 LangGraph、LangChain Core 和 LangSmith。隔离对照在同版 Electron 测试宿主中加载同一份发布 JS，只在实验组把 LangGraph 导入和图状态定义推迟到首次构建圆桌执行图。两组各三次，30 秒整组私有工作集中位数从 384.3 降至 326.7 MiB，私有提交量从 529.1 降至 471.5 MiB。两组都通过真实 IPC 启动无模型提供方的圆桌、读取等待输入状态并结束会话，三个调用的合计中位耗时从 25 增至 243 ms。圆桌延迟加载已列为待办，实施时还需验证已配置模型的圆桌和已有会话恢复。[圆桌 IPC](../../../src/main/ipc/roundtable-handlers.ts) · [执行图](../../../src/main/roundtable/runtime.ts)
+
+本机原始数据位于 `artifacts/windows-startup-memory-31af9f16-buz0xl0t/`。`samples.json` 记录发布包与空窗口，`idle.json` 记录两分钟空闲曲线，`module-loads.json` 记录已解析脚本，`roundtable-ab.json` 记录圆桌对照和首次使用检查。
 
 ## 0.9.10 安装版的现场占用（2026-11-30）
 
@@ -126,7 +177,7 @@ Windows 安装版已运行约 33 分钟，有两组 Codex 会话和一组 Claude
 
 renderer 的 `App.tsx` 在 idle callback（timeout 2500 ms）中无条件预热 Monaco、shell 和终端创建路径。`monaco-runtime.ts` 引入完整 `editor.main`，所以动态分包避免首包载入，却没有避免启动稍后常驻。安装包中 App 分块约 3.19 MB，editor-find 分块约 7.74 MB，TS worker 约 13.26 MB（十进制磁盘字节）；这些数不是运行内存，也不能据此认定所有 worker 已启动。worker 构造仍由实际语言请求触发。
 
-`useWorkspaceBootstrap.ts/scheduleIndexWarmup` 顺序预热所有非活动工作区的 Note 索引；renderer 的空闲时刻不能保证 main 空闲。活跃项目还会加载蓝图、文件树、Git 并恢复 shell。`TerminalContextCoordinator` 启动 20 秒后开始全历史扫描，此后每 5 分钟再扫，零终端也运行。功能预热和后台恢复叠加，使“首屏已出现”不等于“启动工作结束”。
+当时的 `useWorkspaceBootstrap.ts/scheduleIndexWarmup` 顺序预热所有已登记工作区的 Note 索引；renderer 的空闲时刻不能保证 main 空闲。活跃项目还会加载蓝图、文件树、Git 并恢复 shell。`TerminalContextCoordinator` 启动 20 秒后开始全历史扫描，此后每 5 分钟再扫，零终端也运行。功能预热和后台恢复叠加，使“首屏已出现”不等于“启动工作结束”。
 
 ### 卡顿的三条竞争路径
 
@@ -199,7 +250,7 @@ renderer 的 `App.tsx` 在 idle callback（timeout 2500 ms）中无条件预热 
 | Chat 日志，`src/main/janus/chat-store.ts` | 优化前整读日志并保留所有有效快照，最后只使用一个；2A 已改为流式恢复最新有效快照及身份集合。保存仍追加全部会话快照 | 后续再做耐久检查点/轮换或会话级增量，降低重复序列化与磁盘增长 |
 | Chat 展示，`useJanusChat.ts`、`janusChatConversations.ts` | 启动取回全部会话正文；保存随会话变化传递完整集合。`MAX_CHAT_MESSAGES` 常量不构成实际裁剪，`capChatMessages` 返回原消息 | 列表先取摘要，当前会话按需取正文，长历史分页。保留完整持久历史，不用消息截断换取内存下降 |
 | 编辑器，`src/renderer/src/stores/editor.ts` | `loadedFileCache` 保存磁盘文本和图片 base64；2A 已加每 renderer 的估算 16 MiB/128 项 LRU，总量包括打开文件的磁盘快照，单项超过 2 MiB 不缓存 | 打开/未保存内容继续由 openFiles 持有，淘汰不关闭 tab；真实大项目下再调整预算，不将缓存上限当作整个编辑器内存上限 |
-| Note 索引，`../janus-agentX/packages/harness-node/src/note-service.ts`、`useWorkspaceBootstrap.ts` | 所有非活动工作区顺序预热；共享服务按 root 保留 indexes/overlayCache，`unwatchAll` 关闭 watcher 而未清空这两类缓存，未发现总量淘汰 | 活动/近期工作区优先，加入显式释放和总预算；失效与跨库解析仍按需执行。涉及共享依赖，应在其维护边界内实施并验证 JanusX 集成 |
+| Note 索引，`../janus-agentX/packages/harness-node/src/note-service.ts`、`useWorkspaceBootstrap.ts` | 12 月 1 日起仅预热活动工作区或工作树。此前审查发现共享服务按 root 保留 indexes/overlayCache，`unwatchAll` 关闭 watcher 后仍保留这两类缓存 | 在共享依赖内评估多项目长期使用时的释放和总预算。[启动实测](#工作台启动内存优化) |
 | 终端与浏览器 | xterm、输出队列和重放按实例限量，尚无全局内存预算；浏览器非活动 tab detach 后仍存活，关闭 tab 则正常关闭 webContents | 先量化实例数和保留对象，再设计冷热视图与总预算。后台页面冻结主要减少 CPU；销毁重载可能损失表单及页面状态，应单独设计恢复策略 |
 
 Map 中多个索引可能引用同一文档，React ref 与 state 也可能共享对象，不能把每条引用都算作一份内容。编辑器缓存保留不代表 Monaco model 已泄漏；浏览器隐藏保留亦是既有生命周期选择。知识库尚无足够堆证据指向某个具体缓存，继续保留检索投影、任务批量上限和有界结果缓存作为候选，不将其列为已证实根因。

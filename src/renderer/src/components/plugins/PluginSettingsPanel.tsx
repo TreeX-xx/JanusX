@@ -10,7 +10,6 @@ import { useExtensionCommands } from '@/extensions/react'
 import { extensionCommands } from '@/extensions/commands'
 import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { acquireBrowserOcclusion } from '@/stores/browser-occlusion'
 import type { InstalledPlugin, PluginManageRequest } from '../../../../shared/ipc/plugins'
 import styles from './PluginSettingsPanel.module.css'
 import { PluginConfigurationForm } from './PluginConfigurationForm'
@@ -302,16 +301,4 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {conflicts.map(conflict => <p key={conflict.key} role="status" className={styles.error}>KEYBINDING_CONFLICT · {conflict.key} · {conflict.commandIds.join(', ')}</p>)}
     </div>}
   </div>
-}
-
-export function PluginNotifications() {
-  const [message, setMessage] = useState<{ source: string; message: string } | null>(null)
-  useEffect(() => {
-    const listener = (event: Event) => setMessage((event as CustomEvent<{ source: string; message: string }>).detail)
-    window.addEventListener('janusx:plugin-toast', listener)
-    return () => window.removeEventListener('janusx:plugin-toast', listener)
-  }, [])
-  useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(null), 5000); return () => clearTimeout(timer) }, [message])
-  useEffect(() => message ? acquireBrowserOcclusion() : undefined, [message])
-  return message ? <div className={styles.toast} role="status"><strong>{message.source}</strong><p>{message.message}</p></div> : null
 }

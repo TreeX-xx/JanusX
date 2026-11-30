@@ -53,7 +53,7 @@
       }
     }
   },
-  "updated": "2026-10-26T14:16:34Z",
+  "updated": "2026-11-30T17:05:38Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
@@ -68,6 +68,8 @@
 通用身份、文件结构、分享边界、Wiki 导航和 WorkflowX 独立使用规则见 [统一 Note、蓝图与 Harness 标准](../blueprint/unified-note-blueprint-harness.md)。本提案只定义跨功能闭环，不重复定义上述规则。初始分析使用 2026-09-16 的工作树，包含已有未提交修改；下表保留当时的接点和断点。当前实现边界见下述实施状态及对应 implemented Note，不能把设计要求直接当成已发布能力。
 
 ### 当前实施状态与下一步
+
+圆桌执行图的延迟加载已列为待办。主窗口打开时，圆桌 IPC 会把 LangGraph 及其依赖载入主进程。隔离实验记录了启动内存与首次圆桌调用的取舍，后续实施还需覆盖已配置模型的执行和已有会话恢复。[Windows 空白启动与圆桌依赖](../workbench/long-session-performance.md#windows-空白启动与圆桌依赖)
 
 2026-09-18 的 [共享项目会话](../sessions/threads/project-conversation-controller.md) 已将新 Note 蓝图入口接入主 Chat controller，共享消息、单 turn、停止、steering、模型、资源、问题及审批。维护任务只保留提案与审计，采用共享历史生成提案。旧维护生成与对话运行路径的退出及保留的结算能力见 [旧维护循环移除](./legacy-loop-removal.md)。
 

@@ -118,8 +118,8 @@ export class EditorWindowManager {
       frame: false,
       autoHideMenuBar: true,
       webPreferences: {
-        preload: join(__dirname, '../../preload/index.mjs'),
-        sandbox: false,
+        preload: join(__dirname, '../../preload/index.cjs'),
+        sandbox: true,
         webSecurity: true,
         ...workbenchZoomPreferences(),
         webviewTag: false,

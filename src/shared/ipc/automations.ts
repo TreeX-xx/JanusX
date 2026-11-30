@@ -1,0 +1,17 @@
+export const AUTOMATIONS_CHANNELS = {
+  listCards: 'automations:cards:list',
+  saveCard: 'automations:cards:save',
+  removeCard: 'automations:cards:remove',
+  list: 'automations:list',
+  save: 'automations:save',
+  preview: 'automations:preview',
+  run: 'automations:run',
+  cancel: 'automations:cancel',
+  remove: 'automations:remove',
+  history: 'automations:history',
+  changed: 'automations:changed',
+  removed: 'automations:removed',
+  draft: 'automations:draft',
+  completed: 'automations:completed',
+  focus: 'automations:focus',
+} as const

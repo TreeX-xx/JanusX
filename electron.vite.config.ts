@@ -65,7 +65,8 @@ export default defineConfig(async ({ command }) => {
       }
     },
     preload: {
-      plugins: [externalizeDepsPlugin(), {
+      // Sandboxed renderers can require Electron only. Bundle the IPC contracts into one script.
+      plugins: [{
         name: 'sandboxed-remote-preload',
         buildStart() { this.addWatchFile(resolve(__dirname, 'src/preload/remote.ts')) },
         async generateBundle() {
@@ -83,6 +84,7 @@ export default defineConfig(async ({ command }) => {
       }],
       build: {
         rollupOptions: {
+          output: { format: 'cjs', entryFileNames: '[name].cjs', inlineDynamicImports: true },
           input: {
             index: resolve(__dirname, 'src/preload/index.ts')
           }

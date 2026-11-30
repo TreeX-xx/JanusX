@@ -42,6 +42,15 @@ it.each(['not json', JSON.stringify({ state: { sidebarCollapsed: 'false', expand
   expect(() => useAppStore.getState().toggleSidebar()).not.toThrow()
 })
 
+it.each([
+  [{ sidebarTransparency: 80 }, { sidebarTransparency: 80, conversationTransparency: 0 }],
+  [{ conversationTransparency: 45 }, { sidebarTransparency: 0, conversationTransparency: 45 }],
+])('restores a partial transparency preference %o', async (saved, expected) => {
+  storage(JSON.stringify({ state: saved, version: 0 }))
+  const { useAppStore } = await import('../../src/renderer/src/stores/app')
+  expect(useAppStore.getState()).toMatchObject(expected)
+})
+
 it('keeps navigation working when browser storage is unavailable', async () => {
   vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('quota') } })
   const { useAppStore } = await import('../../src/renderer/src/stores/app')

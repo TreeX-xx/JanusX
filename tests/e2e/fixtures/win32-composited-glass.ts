@@ -16,9 +16,13 @@ export async function verifyWindowsCompositedGlass(app: ElectronApplication, pag
     const area = screen.getDisplayMatching(bounds).workArea
     front.setBounds({ x: area.x + 24, y: area.y + 32, width: Math.min(bounds.width, area.width - 48),
       height: Math.min(bounds.height, area.height - 64) })
-    const back = new BrowserWindow({ ...front.getContentBounds(), frame: false, show: false,
+    const rect = front.getContentBounds()
+    // Black around all four edges makes a light DWM border visible in a desktop pixel sample.
+    const margin = 16
+    const back = new BrowserWindow({ x: rect.x - margin, y: rect.y - margin, width: rect.width + 2 * margin,
+      height: rect.height + 2 * margin, frame: false, show: false,
       skipTaskbar: true, alwaysOnTop: true, focusable: false })
-    await back.loadURL('data:text/html,' + encodeURIComponent('<style>body{margin:0;height:100vh;background:repeating-linear-gradient(to right,#111 0 4px,#eee 4px 8px)}</style>'))
+    await back.loadURL('data:text/html,' + encodeURIComponent(`<style>html{background:black}body{position:absolute;inset:${margin + 4}px;margin:0;background:repeating-linear-gradient(to right,#111 0 4px,#eee 4px 8px)}</style>`))
     back.showInactive()
     // Exercise non-default zoom while keeping the sidebar docked on small displays.
     front.webContents.setZoomFactor(front.getContentSize()[0] >= 1375 ? 1.25 : .9)
@@ -37,10 +41,10 @@ export async function verifyWindowsCompositedGlass(app: ElectronApplication, pag
       return [sidebar.x + 8, sidebar.x + sidebar.width - 32, canvas.x + 12].map(left =>
         screen.dipToScreenPoint({ x: Math.round(x + left * zoom), y: Math.round(row) }))
     }, { mainId, canvas, sidebar })
-    const lines = positions.map(p => [p.x, p.y].join(',')).join(';')
-    const sample = async () => {
+    const sample = async (points = positions, count = 24) => {
+      const lines = points.map(p => [p.x, p.y].join(',')).join(';')
       const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-        '-File', resolve('tests/e2e/fixtures/win32-composited-lines.ps1'), lines, '24'], { windowsHide: true })
+        '-File', resolve('tests/e2e/fixtures/win32-composited-lines.ps1'), lines, String(count)], { windowsHide: true })
       return stdout.trim().split(/\r?\n/).map(line => line.split(',').map(Number))
     }
     const spread = (line: number[]) => Math.max(...line) - Math.min(...line)
@@ -79,6 +83,21 @@ export async function verifyWindowsCompositedGlass(app: ElectronApplication, pag
       expect(difference(right, rightReference)).toBeLessThanOrEqual(3)
       expect(difference(center, centerReference)).toBeLessThanOrEqual(3)
     }).toPass({ timeout: 10_000 })
+    if (material === 'native') {
+      await main.evaluate(win => win.minimize())
+      await expect.poll(() => main.evaluate(win => win.isMinimized())).toBe(true)
+      await main.evaluate(win => { win.restore(); win.moveTop(); win.focus() })
+      await expect.poll(() => main.evaluate(win => win.isFocused())).toBe(true)
+      const edges = await app.evaluate(({ BrowserWindow, screen }, id) => {
+        const win = BrowserWindow.fromId(id)!
+        const { x, y, width, height } = screen.dipToScreenRect(win, win.getContentBounds())
+        const midY = y + Math.floor(height / 2)
+        const midX = x + Math.floor(width / 2)
+        // DWM paints the first client row at the top and just outside the other three edges.
+        return [{ x: x - 1, y: midY }, { x: x + width, y: midY }, { x: x + 40, y }, { x: midX, y: y + height }]
+      }, mainId)
+      await expect.poll(async () => Math.max(...(await sample(edges, 1)).flat())).toBeLessThanOrEqual(3)
+    }
     await setSidebar('80')
   } finally {
     await app.evaluate(({ BrowserWindow }, { mainId, backId, bounds, topmost, zoom }) => {

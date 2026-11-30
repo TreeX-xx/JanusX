@@ -108,8 +108,8 @@ class DesktopToastWindow {
       webPreferences: {
         // This module is emitted under out/main/chunks in production and
         // development builds; the preload bundle is emitted under out/preload.
-        preload: join(__dirname, '../../preload/index.mjs'),
-        sandbox: false,
+        preload: join(__dirname, '../../preload/index.cjs'),
+        sandbox: true,
         // Hidden toasts must paint before the window is shown.
         backgroundThrottling: false,
       },

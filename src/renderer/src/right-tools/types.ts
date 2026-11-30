@@ -15,6 +15,7 @@ export interface RightToolDefinition {
   order: number
   instancePolicy: 'single'
   mountPolicy: 'while-open'
+  preload?: () => void
   feature?: 'persona'
   panelWidth?: { min: number; default: number; max: number }
 }

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { CONVERSATION_ATTACHMENT_CHUNK_BYTES } from '../shared/conversation-context'
-import type { ConversationAttachmentImport } from '../shared/ipc/workspace'
-import { AUTOMATIONS_CHANNELS as automationChannels, type AutomationsAPI } from '../shared/automations'
+import { CONVERSATION_ATTACHMENT_CHUNK_BYTES, type ConversationAttachmentImport } from '../shared/ipc/workspace'
+import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automations'
+import type { AutomationsAPI } from '../shared/automations'
 
 const automationsAPI: AutomationsAPI = {
   listCards: () => ipcRenderer.invoke(automationChannels.listCards),
@@ -24,7 +24,6 @@ import { WORKSPACE_STORAGE_CHANNELS, type WorkspaceStorageAPI } from '../shared/
 import { WORKSPACE_RUNTIME_CHANNELS, type WorkspaceRuntimeAPI } from '../shared/workspace-runtime'
 import { BLUEPRINT_REVIEW_CHANNELS } from '../shared/ipc/legacy-review-channels'
 import type { BlueprintReviewAPI } from '../../plugins/blueprint/src/shared/ipc/blueprint-review'
-import os from 'node:os'
 import { JANUS_PERSONA } from '../shared/janus/persona'
 import { OFFICE_EVENT_CHANNELS, OFFICE_INVOKE_CHANNELS, type OfficeAPI } from '../shared/office'
 import {
@@ -60,7 +59,8 @@ import { GIT_CHANNELS, type GitAPI } from '../shared/ipc/git'
 import { LLM_CHANNELS, type LlmAPI } from '../shared/ipc/llm'
 import { EXTERNAL_CLI_CHANNELS, type ExternalCliAPI } from '../shared/ipc/external-cli'
 import { WORKFLOWX_CHANNELS, type WorkflowXAPI } from '../shared/ipc/workflowx'
-import { JANUS_CHAT_CHANNELS, type JanusChatAPI } from '../shared/ipc/janus-chat'
+import { JANUS_CHAT_CHANNELS } from '../shared/ipc/janus-chat-channels'
+import type { JanusChatAPI } from '../shared/ipc/janus-chat'
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../shared/ipc/superagent'
 import { MEMO_CHANNELS, type MemoAPI } from '../shared/ipc/memo'
 import { HARNESS_COMMAND_CHANNELS, HARNESS_EVENT_CHANNELS, type HarnessAPI } from '../shared/ipc/harness'
@@ -825,10 +825,9 @@ contextBridge.exposeInMainWorld('electron', {
     dismiss: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.dismiss),
   } satisfies WorkspaceStorageAPI,
   /*-- 同步暴露平台与 Windows build 号，供渲染端构造 xterm windowsPty 用 --*/
-  /*-- preload 在 Node 环境，可同步读取；os.release() 形如 "10.0.22621"，第三段为 build 号 --*/
   platform: process.platform,
   windowsBuild:
-    process.platform === 'win32' ? Number(os.release().split('.')[2]) || undefined : undefined,
+    process.platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
 
   /*-- Janus 人格 prompt 单一来源：主进程 Analyzer 与渲染层 JanusChat 共用 --*/
   janusPersona: JANUS_PERSONA,

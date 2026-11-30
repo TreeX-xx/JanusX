@@ -28,7 +28,7 @@ const REQUIRED_TREE_EXCLUSIONS = [
 ]
 
 const REQUIRED_OUTPUTS = [
-  'out/preload/index.mjs',
+  'out/preload/index.cjs',
   'out/renderer/index.html',
 ]
 
