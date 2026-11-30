@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-29T10:52:07Z",
+  "updated": "2026-11-30T05:14:06Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -69,7 +69,7 @@ Below 1100px the same tree floats below the titlebar with an 8px inset. The over
 
 Clicking a branch row selects its worktree. When the branch has sessions, its leading icon toggles the terminal list independently of checkout selection. Users can expand a branch to drag a terminal. The launcher and conversation branch pickers use the same icon. Its stem stays fixed while the fork opens outward and folds inward. Reduced motion switches directly between these poses. The selected workspace and branch remain visible while composing. Only a visible session gets the active terminal highlight.
 
-Recent sessions show four shortcuts with terminal icons, titles, status and a one-line conversation excerpt. A row without prose shows project and branch. Explicit visits determine the order, with saved conversations filling new lists and pinned rows first. The renderer persists identifiers and preferences locally. Removal hides the shortcut and leaves the conversation in history. The registry reads its cached summaries and resolves live identifiers through the terminal binding. It uses saved terminal membership for a closed terminal only when one record owns that identity. This keeps same-directory sessions distinct and keeps sidebar opening independent of transcript scans.
+Recent sessions show four shortcuts with terminal icons, titles, status and a one-line conversation excerpt. A row without prose shows project and branch. The `⋯` menu opens 4 px to the right of the recent session’s button, with their top edges aligned. It shifts inward at the window edges. Explicit visits determine the order, with saved conversations filling new lists and pinned rows first. The renderer persists identifiers and preferences locally. Removal hides the shortcut and leaves the conversation in history. The registry reads its cached summaries and resolves live identifiers through the terminal binding. It uses saved terminal membership for a closed terminal only when one record owns that identity. This keeps same-directory sessions distinct and keeps sidebar opening independent of transcript scans.
 
 A live shortcut focuses its terminal in the owning worktree. A saved closed session opens a read-only page in the main area. The row menu can open just the latest turn. Resume is a separate action when the recorded provider identity supports it. The reader fetches content on demand, and the full history entry opens the existing all-sessions view.
 

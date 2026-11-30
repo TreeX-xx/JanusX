@@ -6,7 +6,14 @@ import './viewer-controls.css'
 import { ViewerActive } from './ViewerToolbar'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 
-export function ToolbarMenu({ label, children, icon: Icon = Ellipsis }: { label: string; children: ReactNode; icon?: LucideIcon }) {
+interface ToolbarMenuProps {
+  label: string
+  children: ReactNode
+  icon?: LucideIcon
+  placement?: 'bottom-end' | 'right-start'
+}
+
+export function ToolbarMenu({ label, children, icon: Icon = Ellipsis, placement = 'bottom-end' }: ToolbarMenuProps) {
   const [open, setOpen] = useState(false)
   const active = useContext(ViewerActive)
   useBrowserOcclusion(open)
@@ -19,10 +26,15 @@ export function ToolbarMenu({ label, children, icon: Icon = Ellipsis }: { label:
     if (!open || !trigger.current || !panel.current) return
     const anchor = trigger.current.getBoundingClientRect()
     const rect = panel.current.getBoundingClientRect()
-    setPosition({ left: Math.max(8, Math.min(anchor.right - rect.width, window.innerWidth - rect.width - 8)),
-      top: Math.max(8, Math.min(anchor.bottom + 4, window.innerHeight - rect.height - 8)) })
+    const toRight = placement === 'right-start'
+    const left = toRight ? anchor.right + 4 : anchor.right - rect.width
+    const top = toRight ? anchor.top : anchor.bottom + 4
+    setPosition({
+      left: Math.max(8, Math.min(left, window.innerWidth - rect.width - 8)),
+      top: Math.max(8, Math.min(top, window.innerHeight - rect.height - 8)),
+    })
     panel.current.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)')?.focus()
-  }, [open])
+  }, [open, placement])
   useEffect(() => {
     if (!open) return
     const outside = (event: PointerEvent) => {

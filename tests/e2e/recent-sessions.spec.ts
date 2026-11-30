@@ -13,8 +13,15 @@ test('recent sessions keep closed conversations readable and resume only on expl
   await expect(closed).toHaveAttribute('aria-current', 'true')
   expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([])
 
-  await recent.getByRole('button', { name: '补齐工作台使用说明的更多操作' }).click()
-  await page.getByRole('button', { name: '查看最近一轮', exact: true }).click()
+  const actions = recent.getByRole('button', { name: '补齐工作台使用说明的更多操作' })
+  await actions.click()
+  const menu = page.getByRole('dialog', { name: '补齐工作台使用说明的更多操作' })
+  await expect(menu).toBeVisible()
+  const triggerBox = (await actions.boundingBox())!
+  const menuBox = (await menu.boundingBox())!
+  expect(menuBox.x).toBeCloseTo(triggerBox.x + triggerBox.width + 4, 0)
+  expect(menuBox.y).toBeCloseTo(triggerBox.y, 0)
+  await menu.getByRole('button', { name: '查看最近一轮', exact: true }).click()
   await expect(reader.getByRole('heading', { name: '查看最近一轮' })).toBeVisible()
   await expect(reader.getByText('补一下窄窗用法。')).toBeVisible()
   await expect(reader.getByText('初版说明是什么？')).toHaveCount(0)

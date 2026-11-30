@@ -180,7 +180,7 @@ export function SidebarRecentSessions({
                 </span>
               </button>
               <div className={styles.menu}>
-                <ToolbarMenu label={t('common:recentSessions.actions', { name })}>
+                <ToolbarMenu label={t('common:recentSessions.actions', { name })} placement="right-start">
                   {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}
                   <button type="button" disabled={!isPinned && pinned.length >= RECENT_SESSION_COUNT}
                     onClick={() => useRecentSessions.getState().togglePin(key)}>
