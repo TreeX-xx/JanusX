@@ -145,6 +145,9 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const efforts = [...(model?.efforts ?? [])]
   if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => effortOrder.indexOf(a.effort) - effortOrder.indexOf(b.effort))
   const initializing = !snapshot || snapshot.connection === 'starting'
+  const effortLabel = snapshot?.effort && snapshot.effort !== 'default'
+    ? t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })
+    : t(initializing ? 'conversation.chooseEffort' : 'conversation.defaultEffort')
   const available = snapshot?.connection === 'ready' && !importing && !busy && !switching && !snapshot.settingsUpdating && !snapshot.submitting && !snapshot.questions?.some(request => request.blocking !== false)
   const canConfigure = available && snapshot?.capabilities.settings && !snapshot.modelsLoading && !snapshot.modelsError
     && !(['claude', 'opencode'].includes(snapshot.engine) && (snapshot.turnId || snapshot.approvals.length || snapshot.needsTerminal))
@@ -402,8 +405,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         {(!snapshot || snapshot.capabilities.settings) ? <><ComposerOptionTrigger ref={modelButton} disabled={!snapshot || snapshot.connection !== 'ready'} aria-label={t('conversation.chooseModel')} title={snapshot?.model ?? t('conversation.chooseModel')} aria-expanded={currentPanel === 'model'} onClick={() => panel === 'model' ? close() : open('model')}>
           {groupedModels && model?.provider && <small className={styles.modelProviderTag} title={model.provider.name}>{model.provider.name}</small>}
           <span>{model?.displayName || snapshot?.model || t('conversation.chooseModel')}</span><ChevronDown size={12} aria-hidden="true" /></ComposerOptionTrigger>
-        <ComposerOptionTrigger ref={effortButton} disabled={!snapshot || snapshot.connection !== 'ready'} className={`${styles.effortControl} ${effortToneClass(snapshot?.effort)}`} aria-label={t('conversation.chooseEffort')} aria-expanded={panel === 'effort'} onClick={() => panel === 'effort' ? close() : open('effort')}>
-          <EffortGlyph effort={snapshot?.effort} /><span>{snapshot?.effort && snapshot.effort !== 'default' ? t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort }) : initializing ? t('conversation.chooseEffort') : t('conversation.defaultEffort')}</span><ChevronDown size={12} aria-hidden="true" /></ComposerOptionTrigger></>
+        <ComposerOptionTrigger ref={effortButton} disabled={!snapshot || snapshot.connection !== 'ready'} className={`${styles.effortControl} ${effortToneClass(snapshot?.effort)}`} aria-label={t('conversation.chooseEffort')} title={effortLabel} aria-expanded={currentPanel === 'effort'} onClick={() => panel === 'effort' ? close() : open('effort')}>
+          <EffortGlyph effort={snapshot?.effort} /><span>{effortLabel}</span><ChevronDown size={12} aria-hidden="true" /></ComposerOptionTrigger></>
           : <><span className={optionStyles.control}>{snapshot.model || t(`provider.${snapshot.engine}`)}</span>{snapshot.effort && <span className={`${optionStyles.control} ${styles.effortControl} ${effortToneClass(snapshot.effort)}`}><EffortGlyph effort={snapshot.effort} />{t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })}</span>}</>}
       </div>
       <span className={styles.inputHint}>{t(snapshot?.settingsUpdating && !speedPending ? 'conversation.settingsUpdating' : 'conversation.inputHint')}</span>

@@ -1,7 +1,7 @@
 import { SettingsSurface, SettingsSection, SettingsRow, Input as SettingsInput, Button as SettingsButton, SettingsFooter, Textarea as SettingsTextarea } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { Select } from './ui/Select'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   getNotificationSettings,
   getFeishuControlStatus,
@@ -19,9 +19,19 @@ import {
 import { RefreshIconButton } from './ui/RefreshIconButton'
 import { useI18n } from '@/i18n/useI18n'
 import { settingsStyles as styles } from '@janusx/ui'
+import layout from './NotificationSettingsPanel.module.css'
 
 type StatusState = 'idle' | 'loading' | 'saving' | 'saved' | 'error'
 type TestStatusState = 'idle' | 'testing' | 'success' | 'error'
+
+function NotificationSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <SettingsSection className={styles.section} aria-label={title}>
+      <h3 className={styles.sectionTitle}>{title}</h3>
+      <div className={layout.group}>{children}</div>
+    </SettingsSection>
+  )
+}
 
 export function NotificationSettingsPanel() {
   const { t } = useI18n('settings')
@@ -195,9 +205,8 @@ export function NotificationSettingsPanel() {
         : styles.status
 
   return (
-    <SettingsSurface className={styles.panel}>
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.desktop')}</h3>
+    <SettingsSurface className={`${styles.panel} ${layout.panel}`}>
+      <NotificationSection title={t('settings:notification.section.desktop')}>
         <SettingSwitch
           label={t('settings:notification.toggle.desktop.label')}
           hint={t('settings:notification.toggle.desktop.hint')}
@@ -219,10 +228,9 @@ export function NotificationSettingsPanel() {
           disabled={isBusy || !draft.desktopEnabled}
           onChange={(checked) => updateDraft('notifyOnFailure', checked)}
         />
-      </SettingsSection>
+      </NotificationSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.runtime')}</h3>
+      <NotificationSection title={t('settings:notification.section.runtime')}>
         <SettingsRow className={styles.row}>
           <div className={styles.label}>
             <span className={styles.labelText}>{t('settings:notification.row.completeThreshold.label')}</span>
@@ -242,10 +250,9 @@ export function NotificationSettingsPanel() {
             <span className={styles.unit}>{t('settings:notification.unit.sec')}</span>
           </div>
         </SettingsRow>
-      </SettingsSection>
+      </NotificationSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.failure')}</h3>
+      <NotificationSection title={t('settings:notification.section.failure')}>
         <SettingSwitch
           label={t('settings:notification.toggle.includeErrorMessage.label')}
           hint={t('settings:notification.toggle.includeErrorMessage.hint')}
@@ -277,10 +284,9 @@ export function NotificationSettingsPanel() {
             <span className={styles.unit}>{t('settings:notification.unit.chars')}</span>
           </div>
         </SettingsRow>
-      </SettingsSection>
+      </NotificationSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.remote')}</h3>
+      <NotificationSection title={t('settings:notification.section.remote')}>
         <SettingSwitch
           label={t('settings:notification.toggle.remote.label')}
           hint={t('settings:notification.toggle.remote.hint')}
@@ -382,11 +388,10 @@ export function NotificationSettingsPanel() {
             </details>
           </>
         )}
-      </SettingsSection>
+      </NotificationSection>
 
       {draft.remote.enabled && (
-        <SettingsSection className={styles.section}>
-          <h3 className={styles.sectionTitle}>{t('settings:notification.section.feishu')}</h3>
+        <NotificationSection title={t('settings:notification.section.feishu')}>
           <SettingSwitch
             label={t('settings:notification.toggle.feishu.label')}
             hint={t('settings:notification.toggle.feishu.hint')}
@@ -570,7 +575,7 @@ export function NotificationSettingsPanel() {
             </div>
             </>
           )}
-        </SettingsSection>
+        </NotificationSection>
       )}
 
       <SettingsFooter className={styles.footer}>

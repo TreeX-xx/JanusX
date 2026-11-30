@@ -1,0 +1,59 @@
+.panel[data-jx-surface] {
+  inline-size: min(100%, 736px);
+  gap: 32px;
+  padding-block-start: 12px;
+}
+
+.panel[data-jx-surface] > [data-jx-section] {
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+
+.panel [data-jx-section] > h3 {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.group {
+  min-inline-size: 0;
+  border: 1px solid var(--shell-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--shell-pane-chrome) 75%, var(--shell-canvas));
+}
+
+.panel .group > * {
+  padding: 10px 16px;
+  border-block: 0;
+}
+
+.panel .group > * + * {
+  border-block-start: 1px solid var(--shell-border-soft);
+}
+
+.group :global(.jx-settings-label) {
+  gap: 2px;
+}
+
+.group :global(.jx-settings-number) {
+  justify-content: space-between;
+}
+
+.group :global(.jx-settings-dependent) {
+  gap: 0;
+  margin-block-start: 10px;
+}
+
+.group :global(.jx-settings-dependent) > [data-jx-row] {
+  padding-block: 10px;
+  border-block-start: 1px solid var(--shell-border-soft);
+}
+
+.group :global(.jx-settings-dependent) > :last-child {
+  padding-block-end: 0;
+}
+
+.panel[data-jx-surface] > [data-jx-footer] {
+  margin-inline: 0;
+  padding-inline: 0;
+}

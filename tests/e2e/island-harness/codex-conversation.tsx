@@ -5,6 +5,7 @@ import { PNG_PIXEL } from '../../helpers/image-fixture'
 import { AgentSessionPane } from '../../../src/renderer/src/components/AgentSessionPane'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import { CODEX_CONVERSATION_CAPABILITIES, type DesktopConversationCommand as ConversationCommand, type ConversationSnapshot } from '../../../src/shared/conversation-display'
@@ -25,6 +26,11 @@ const fixtureNoop = () => {}
 let pendingStartup = new URLSearchParams(location.search).has('pendingStartup')
 useThemeStore.getState().applyExternal(new URLSearchParams(location.search).get('theme') === 'light' ? 'planche' : new URLSearchParams(location.search).get('theme') ?? 'dark')
 useWorkspaceStore.setState({ activeWorkspaceId: 'ws', terminals: [{ id: 'codex', workspaceId: 'ws', name: 'Codex', preset: 'codex', cwd: 'C:/fixture', shell: 'powershell.exe', pid: 42, status: 'wait', conversationEnabled: true, conversationInitialView: initialView }], activeTerminalId: 'codex' })
+if (new URLSearchParams(location.search).has('worktree')) {
+  useWorktreeStore.setState({ worktreesByWorkspace: { ws: [
+    { id: 'C:/fixture', workspaceId: 'ws', path: 'C:/fixture', branch: 'feature/long-branch-name-in-the-composer', isMain: true, detached: false, external: false },
+  ] } })
+}
 if (split) useWorkspaceStore.setState(current => ({ terminals: [...current.terminals, { ...current.terminals[0], id: 'codex-second', pid: 43 }] }))
 // Keep the foreign pane in its owning snapshot, as splitPaneWithTerminal does.
 if (split && new URLSearchParams(location.search).has('crossWorkspace')) useWorkspaceStore.setState(current => ({

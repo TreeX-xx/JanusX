@@ -4,6 +4,7 @@ import { activateWorkspaceScope } from '@/features/workspace/actions'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { EMPTY_WORKTREE_LIST, sameScopePath, useWorktreeStore } from '@/stores/worktree'
 import { BranchIcon } from './ui/BranchIcon'
+import composerStyles from './ComposerOptions.module.css'
 import styles from './TerminalSelector.module.css'
 
 export function WorktreeSelect({ workspaceId, cwd, fromSession = false, disabled = false }: {
@@ -19,7 +20,8 @@ export function WorktreeSelect({ workspaceId, cwd, fromSession = false, disabled
       const root = path.replace(/\\/g, '/').replace(/\/$/, '')
       return parentPath[root.length] === '/' && sameScopePath(root, parentPath.slice(0, root.length))
     }).sort((a, b) => b.length - a.length)[0]
-  return <Select appearance="inline" className={styles.branch} dropdownClassName="workbench-option-list" role="combobox" prefix={<BranchIcon />} showArrow={false} value={selected ?? ''}
+  return <Select appearance={fromSession ? 'unstyled' : 'inline'} className={fromSession ? `${styles.branch} ${composerStyles.control}` : styles.branch}
+    dropdownClassName="workbench-option-list" role="combobox" prefix={<BranchIcon />} showArrow={false} showValueTitle={fromSession} value={selected ?? ''}
     ariaLabel={t(fromSession ? 'common:navigation.branchSession' : 'common:navigation.branch')} placeholder={t('common:navigation.branch')}
     disabled={disabled} options={trees.map(tree => ({ value: tree.path, label: tree.branch || tree.path.split(/[/\\]/).filter(Boolean).at(-1) || tree.path, icon: <BranchIcon /> }))}
     onChange={path => {

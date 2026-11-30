@@ -16,8 +16,8 @@ export interface SelectOption {
 }
 
 export interface SelectProps {
-  /** Compact choices share the keyboard behavior of a settings field. */
-  appearance?: 'chip' | 'inline'
+  /** An unstyled trigger takes its appearance from className and keeps the shared listbox. */
+  appearance?: 'chip' | 'inline' | 'unstyled'
   id?: string
   emptyLabel?: string
   ariaDescribedBy?: string
@@ -28,6 +28,8 @@ export interface SelectProps {
   prefix?: ReactNode
   /** A leading icon may convey the disclosure state itself. */
   showArrow?: boolean
+  /** Show the full selected label on hover when the trigger has limited space. */
+  showValueTitle?: boolean
   disabled?: boolean
   /** 透传到触发按钮的 className，便于覆盖尺寸/布局 */
   className?: string
@@ -61,6 +63,7 @@ export function Select({
   placeholder,
   prefix,
   showArrow = true,
+  showValueTitle,
   disabled,
   className,
   dropdownClassName,
@@ -169,12 +172,13 @@ export function Select({
       <button
         ref={triggerRef}
         id={id}
-        data-jx-control="select"
+        data-jx-control={appearance === 'unstyled' ? undefined : 'select'}
         data-jx-appearance={appearance}
         aria-describedby={ariaDescribedBy}
         type="button"
         className={className}
         style={style}
+        title={showValueTitle ? selected?.label ?? placeholder : undefined}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
