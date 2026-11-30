@@ -1,6 +1,6 @@
 import { ScrollArea } from '@janusx/ui'
 import { useLayoutEffect, useRef } from 'react'
-import { useAssistantPendingCount } from '@/components/knowledge/useAssistantPendingCount'
+import { usePluginSnapshot } from '@/extensions/plugin-runtime'
 // Note: .agents/notes/workbench/right-dock.md
 import { Puzzle } from 'lucide-react'
 import { getRightToolDefinitions, isRightToolEnabled, rightToolLabel } from '@/right-tools/registry'
@@ -33,7 +33,7 @@ export function RightToolRail({
   const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId)
   const personaEnabled = useExperimentalStore((s) => s.persona)
   const knowledgeEnabled = useExperimentalStore((s) => s.knowledge)
-  const pending = useAssistantPendingCount(visible)
+  const pending = usePluginSnapshot().pendingMemories ?? 0
   const visibleTools = getRightToolDefinitions().filter((tool) => isRightToolEnabled(tool.id, { persona: personaEnabled, knowledge: knowledgeEnabled })
     && (extensionRegistry.getView(tool.id)?.scope !== 'project' || workspaceId))
   const toolsRef = useRef<HTMLDivElement>(null)
@@ -83,7 +83,7 @@ export function RightToolRail({
               >
                 <ToolIcon tool={tool} />
                 {visible && visualToolId === tool.id && <span className={styles.toolLabel}>{rightToolLabel(tool, t, 'shortTitle')}</span>}
-                {tool.id === 'assist' && pending !== null && pending > 0 && <span className={styles.railBadge}>{pending > 99 ? '99+' : pending}</span>}
+                {tool.id === 'extension:official.personal-profile/memories' && pending > 0 && <span className={styles.railBadge}>{pending > 99 ? '99+' : pending}</span>}
               </button>
             </ThemedTooltip>
           )

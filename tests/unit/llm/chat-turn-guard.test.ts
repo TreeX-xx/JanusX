@@ -19,32 +19,12 @@ const { readMemo, createMemo } = vi.hoisted(() => ({ readMemo: vi.fn(), createMe
 vi.mock('../../../src/main/memo/service', () => ({ memoStore: () => ({ get: readMemo, getReadOnly: readMemo, create: createMemo }) }))
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/janusx-test' } }))
-vi.mock('../../../src/main/knowledge/context-service', () => ({
-  knowledgeContextService: { search, searchWithUser },
-}))
-vi.mock('../../../src/main/knowledge/memory-access', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../src/main/knowledge/memory-access')>(),
-  recordUserMemoryAccessBestEffort: recordAccess,
-  recordProjectMemoryAccessBestEffort: recordProjectAccess,
-}))
-vi.mock('../../../src/main/knowledge/observation-service', () => ({
-  knowledgeObservationService: { capture },
-}))
-// Engineering capture now passes through captureEngineeringUserMemory, which gates on
-// memoryDomainPolicy().inferEngineeringHabits (default false). Opt in so the gate is not
-// what the assertions are actually about.
-vi.mock('../../../src/main/knowledge/memory-domain-policy', () => ({
-  memoryDomainPolicy: async () => ({
-    project: false, personal: true, capturePersonal: true,
-    inferEngineeringHabits: true, recallPersonal: true, episodeTtlDays: 30,
-  }),
-}))
-vi.mock('../../../src/main/knowledge/processing-queue', () => ({
-  knowledgeProcessingQueue: { scheduleImmediate },
-}))
-vi.mock('../../../src/main/knowledge/user-turn-capture', () => ({
+vi.mock('../../../src/main/personal-profile/port', () => ({
+  profileChatContext: { search, searchWithUser },
+  captureEngineeringUserMemory: (input, context) => context.speaker === 'user' ? capture(input, context) : undefined,
   capturePersonChatTurn: capturePersonTurn,
   capturePersonEpisodeFromTurn: capturePersonEpisode,
+  recordUserMemoryAccessBestEffort: recordAccess,
 }))
 vi.mock('../../../src/main/llm/LlmService', () => ({
   llmService: {

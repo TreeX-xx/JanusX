@@ -8,7 +8,6 @@ import { registerNoteTools, connectConfiguredMcp, type McpToolManager } from '@j
 import { registerProjectTools } from '../agent/runtime/tools/project-tools'
 import { registerGitTools } from '../agent/runtime/tools/git-tools'
 import { registerCommandTools } from '../agent/runtime/tools/command-tools'
-import { registerUserMemoryTools } from '../agent/runtime/tools/user-memory-tools'
 import { registerPluginTools, type PluginAgentPort } from '../agent/runtime/tools/plugin-tools'
 import { harnessNoteService } from '../harness/service'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
@@ -38,7 +37,6 @@ export function registerAgentRuntimeHandlers(windowGetter: () => BrowserWindow |
   registerProjectTools(workspaceAgentRuntime.registry)
   registerGitTools(workspaceAgentRuntime.registry)
   registerCommandTools(workspaceAgentRuntime.registry)
-  registerUserMemoryTools(workspaceAgentRuntime.registry)
   registerPluginTools(workspaceAgentRuntime.registry, getPluginPort)
   mcpReady = connectConfiguredMcp(workspaceAgentRuntime.registry)
   registered = true

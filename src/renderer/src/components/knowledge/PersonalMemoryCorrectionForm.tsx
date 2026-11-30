@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { UserMemoryOverviewHabit } from '../../../../shared/knowledge'
@@ -27,7 +28,7 @@ export function PersonalMemoryCorrectionForm({ memory, onClose, onSubmitted }: {
     setBusy(true)
     setError('')
     try {
-      const result = await window.electron.knowledge.proposePersonalMemoryCorrection({ targetId: memory.id, targetHash: memory.contentHash!, content })
+      const result = await profileViewApi().proposePersonalMemoryCorrection({ targetId: memory.id, targetHash: memory.contentHash!, content })
       if (!mounted.current) return
       if (result.status === 'proposed' || result.status === 'applied') onSubmitted(result.status)
       else setError(t('knowledge:persona.correctionRejected'))

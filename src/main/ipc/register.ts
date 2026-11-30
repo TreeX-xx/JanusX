@@ -1,3 +1,4 @@
+import { registerKnowledgeHandlers } from './knowledge-handlers'
 import type { BrowserWindow } from 'electron'
 import { registerAutomationHandlers } from '../automations/host'
 import type { OfficeArtifactIndex } from '../office/office-artifact-index'
@@ -24,7 +25,6 @@ import { registerJanusChatHandlers } from './janus-chat-handlers'
 import { registerSuperAgentHandlers } from './superagent-handlers'
 import { registerMemoHandlers } from './memo-handlers'
 import { registerRoundtableHandlers } from './roundtable-handlers'
-import { registerKnowledgeHandlers } from './knowledge-handlers'
 import { registerLanguageHandlers } from './language-handlers'
 import { registerAppearanceHandlers } from '../windows/appearance'
 import { registerLlmHandlers } from './llm-handlers'
@@ -39,16 +39,7 @@ import { registerTeamHandlers } from './team-handlers'
 import { registerUpdaterHandlers } from './updater-handlers'
 import { registerPeerHandlers, registerRemoteHandlers } from './remote-handlers'
 import { handleTerminalHostWindowClosed, registerTerminalHandlers } from './terminal-handlers'
-import { knowledgeProcessingQueue } from '../knowledge/processing-queue'
-import { knowledgeObservationService } from '../knowledge/observation-service'
-import { installMemoryDomainControls } from '../knowledge/memory-domain-controls'
-import { memoryDomainPolicy } from '../knowledge/memory-domain-policy'
-import { observationScope } from '../knowledge/memory-evidence'
-import { runDeterministicStage } from '../knowledge/deterministic-extractor'
-import { runCandidateAction } from '../knowledge/candidate-actions'
-import { runLlmStage } from '../knowledge/llm-stage'
 import { appShutdown } from '../shutdown/AppShutdown'
-import { knowledgeRefinementTasks } from '../knowledge/refinement-tasks'
 import { terminalManager } from '../terminal/manager'
 import { subAgentRunRegistry } from '../janus-runner/subagent-run-registry'
 import { ipcMain } from 'electron'
@@ -151,56 +142,15 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerMemoHandlers()
   registerRoundtableHandlers(getCurrentMainWindow)
   registerRuntimeTelemetryHandlers()
+  registerKnowledgeHandlers()
   registerSettingsHandlers(options.getAllowedWindows)
   registerAppearanceHandlers()
   registerLanguageHandlers()
   registerSubAgentRunHandlers()
-  registerKnowledgeHandlers()
   registerTeamHandlers()
   registerUpdaterHandlers()
   registerRemoteHandlers()
   registerPeerHandlers()
-  // Phase 1-2: plug the deterministic stage into the processing queue and
-  // report unprocessed ranges from the persisted cursor on startup.
-  // Persist plans after deterministic batches; recover model tasks independently of cursors.
-  installMemoryDomainControls()
-  knowledgeProcessingQueue.configureCandidateActionHandler(runCandidateAction)
-  knowledgeProcessingQueue.configureDeterministicHandler((batch) =>
-    runDeterministicStage(batch, { allowHabitSource: async observation => {
-      const policy = await memoryDomainPolicy()
-      return observationScope(observation) === 'user' ? policy.personal : policy.inferEngineeringHabits
-    } }).then(() => undefined),
-  )
-  appShutdown.configure({ stopKnowledge: () => knowledgeProcessingQueue.dispose() })
-  knowledgeProcessingQueue.configureLlmHandler(runLlmStage)
-  knowledgeProcessingQueue.configureRefinementHandler(
-    workspaceId => knowledgeRefinementTasks.runDue(workspaceId ?? 'user'),
-    () => knowledgeRefinementTasks.stats(),
-  )
-  knowledgeProcessingQueue.startRefinementLoop()
-  // Phase 5 (§6): retention maintenance joins the queue — daily low-peak
-  // autoPrune + archive + compact with confirm:true. Best-effort: failures
-  // audit processing_failed and retry on the next due-check.
-  knowledgeProcessingQueue.configureMaintenanceHandler(async () => {
-    await knowledgeObservationService.autoPrune()
-    await knowledgeObservationService.archiveOldShards({ confirm: true })
-    await knowledgeObservationService.compactEvidence({ confirm: true })
-    const { userEpisodeService } = await import('../knowledge/user-episode-service')
-    await userEpisodeService.harvest(Date.now(), true)
-  })
-  void knowledgeProcessingQueue.startupRestore()
-    .then(async ({ pendingTotal }) => {
-      if (pendingTotal > 0) console.log(`[knowledge] processing queue restored with ${pendingTotal} pending observations`)
-      await knowledgeProcessingQueue.processRefinementsNow()
-    })
-    .catch((error: unknown) => {
-      console.error(`[knowledge] queue startup restore failed: ${error instanceof Error ? error.message : String(error)}`)
-    })
-  void knowledgeProcessingQueue.maybeRunMaintenanceIfDue()
-    .catch((error: unknown) => {
-      console.error(`[knowledge] maintenance startup run failed: ${error instanceof Error ? error.message : String(error)}`)
-    })
-  knowledgeProcessingQueue.startMaintenanceLoop()
   registerOfficeHandlers({
     getAllowedWindows: options.getAllowedWindows,
     resolveWorkspaceRoot: options.resolveWorkspaceRoot,

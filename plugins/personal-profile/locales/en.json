@@ -633,7 +633,7 @@
     },
     "title": "Personal profile",
     "navMeta": "Memory & preferences",
-    "description": "Control how Janus remembers and uses personal information. Disabling Personal profile stops personal capture, processing and chat recall while retaining existing data.",
+    "description": "Choose what Janus can remember and recall. Disabling the Personal Profile plugin pauses capture, processing and recall, and preserves your data.",
     "captureConversations": "Remember personal conversations",
     "captureConversationsHint": "Save recent Janus conversation records and propose personal memories. Explicit requests to remember remain available when this is off.",
     "inferEngineeringHabits": "Infer habits from project activity",

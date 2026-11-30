@@ -1,0 +1,138 @@
+{
+  "platform": "macOS 27.0 arm64",
+  "measurement": "Three Electron launches per state, warmed filesystem caches, no workspace or plugin panel open, 128 generated observations. First content is #root > *. Process-tree RSS is summed from ps every 250 ms after Electron attaches and sampled again at 10 s. Legacy counters are main-process fs/promises calls only.",
+  "samples": [
+    {
+      "state": "baseline",
+      "firstContentMs": 1869,
+      "peakRssMiB": 657,
+      "idleRssMiB": 657,
+      "native": 0,
+      "legacy": {
+        "files": 51,
+        "dirs": 5
+      }
+    },
+    {
+      "state": "absent",
+      "firstContentMs": 1466,
+      "peakRssMiB": 732,
+      "idleRssMiB": 732,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "disabled",
+      "firstContentMs": 1453,
+      "peakRssMiB": 735,
+      "idleRssMiB": 733,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "enabled",
+      "firstContentMs": 1519,
+      "peakRssMiB": 812,
+      "idleRssMiB": 812,
+      "native": 1,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "enabled",
+      "firstContentMs": 1379,
+      "peakRssMiB": 806,
+      "idleRssMiB": 806,
+      "native": 1,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "disabled",
+      "firstContentMs": 1354,
+      "peakRssMiB": 724,
+      "idleRssMiB": 724,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "absent",
+      "firstContentMs": 1348,
+      "peakRssMiB": 726,
+      "idleRssMiB": 726,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "baseline",
+      "firstContentMs": 1335,
+      "peakRssMiB": 731,
+      "idleRssMiB": 731,
+      "native": 0,
+      "legacy": {
+        "files": 51,
+        "dirs": 5
+      }
+    },
+    {
+      "state": "absent",
+      "firstContentMs": 1398,
+      "peakRssMiB": 721,
+      "idleRssMiB": 715,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "enabled",
+      "firstContentMs": 2283,
+      "peakRssMiB": 759,
+      "idleRssMiB": 428,
+      "native": 1,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    },
+    {
+      "state": "baseline",
+      "firstContentMs": 2436,
+      "peakRssMiB": 647,
+      "idleRssMiB": 391,
+      "native": 0,
+      "legacy": {
+        "files": 51,
+        "dirs": 5
+      }
+    },
+    {
+      "state": "disabled",
+      "firstContentMs": 3098,
+      "peakRssMiB": 596,
+      "idleRssMiB": 594,
+      "native": 0,
+      "legacy": {
+        "files": 0,
+        "dirs": 0
+      }
+    }
+  ]
+}

@@ -18,9 +18,13 @@
 import { llmService } from './LlmService'
 import { configService } from '../config/service'
 import { INTERACTIVE_RUN_LIMIT } from '@janus-agent/janus-agent'
-import { captureEngineeringUserMemory } from '../knowledge/engineering-user-memory'
-import { knowledgeProcessingQueue } from '../knowledge/processing-queue'
-import { knowledgeContextService } from '../knowledge/context-service'
+import {
+  captureEngineeringUserMemory,
+  capturePersonChatTurn,
+  capturePersonEpisodeFromTurn,
+  recordUserMemoryAccessBestEffort,
+  profileChatContext as knowledgeContextService,
+} from '../personal-profile/port'
 import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAgentEvent, ChatAnswerQuestionPayload, ChatQuestionAnswer, ChatSteerInput, ChatWorkspaceResource } from '../../shared/ipc/llm'
 import { attachMemoChatTools, memoSteeringContext } from '../memo/chat-tools'
@@ -43,13 +47,13 @@ import {
   buildJanusChatTurnPorts,
   type JanusCaptureInput,
 } from './janus-agent-ports'
-import { injectUserMemoryContext, type UserRecallResult } from '../knowledge/user-recall-service'
-import { capturePersonChatTurn, capturePersonEpisodeFromTurn } from '../knowledge/user-turn-capture'
+import type { UserRecallResult } from '../knowledge/user-recall-service'
+import { injectUserMemoryContext } from '../personal-profile/chat-context'
 import { sanitizeLoopMessages } from './loop-message-sanitize'
 import { ManagedChatSession } from './managed-chat-session'
 import type { ChatContextCheckpoint, ChatContextStatus } from '../../shared/chat-context'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
-import { containsMemoryDelivery, recordUserMemoryAccessBestEffort, trackMemoryStream } from '../knowledge/memory-access'
+import { containsMemoryDelivery, trackMemoryStream } from '../personal-profile/delivery'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
@@ -371,6 +375,7 @@ function createShellQuestionPort(requestId: string): NonNullable<ChatTurnPorts['
 
 /** 壳默认 ports：生产单例装配（可注入版本见 janus-agent-ports）。 */
 function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'personal' | 'project', conversationId?: string): ChatTurnPorts {
+  const allowTool = (name: string) => domain !== 'project' || !normalizeToolName(name).startsWith('usermemory')
   const deliveries = new Map<string, UserMemoryDelivery>()
   return buildJanusChatTurnPorts({
     callerId,
@@ -391,10 +396,13 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
       return { sessionId: child.id, ...child.workspace, status: child.status }
     },
     closeAgentSession: async id => { try { await workspaceAgentRuntime.cancelSession(id) } finally { workflowSessionParents.delete(id) } },
-    executeFunctionCall: (input, caller, signal) => workspaceAgentRuntime.executeFunctionCall(input, caller, signal),
+    executeFunctionCall: (input, caller, signal) => {
+      if (!allowTool(input.call.toolName)) throw new Error('Personal memory tools are unavailable in project conversations')
+      return workspaceAgentRuntime.executeFunctionCall(input, caller, signal)
+    },
     awaitBackground: (refs, options, caller) => workspaceAgentRuntime.awaitBackground(refs, options, caller),
-    listRegistryTools: () => workspaceAgentRuntime.registry.list(),
-    listRegistryManifests: () => workspaceAgentRuntime.registry.listManifests?.(),
+    listRegistryTools: () => workspaceAgentRuntime.registry.list().filter(tool => allowTool(tool.name)),
+    listRegistryManifests: () => workspaceAgentRuntime.registry.listManifests?.()?.filter(tool => allowTool(tool.canonicalName)),
     knowledgeSearch: async (input) => {
       const base = {
         query: input.query,
@@ -435,9 +443,6 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
       sessionId: conversationId ?? input.sessionId,
       ...(input.metadata ? { metadata: input.metadata } : {}),
     }, { speaker: input.actor === 'user' ? 'user' : input.actor === 'assistant' ? 'assistant' : 'unknown', sourceEventId: input.correlationId }),
-    scheduleSettled: (workspaceId) => {
-      knowledgeProcessingQueue.scheduleImmediate(workspaceId)
-    },
     // Note: strict providers reject mid-conversation system follow-ups — see .agents/notes/agent/chat-system-mid-conversation.md
     streamTextFn: (async (options: Record<string, unknown>) => {
       const messages = (options as { messages?: Array<{ role: string }> }).messages

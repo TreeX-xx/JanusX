@@ -29,7 +29,8 @@
     },
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/knowledge/retire-engineering-assets.ts",
+      "path": "plugins/personal-profile/src/service.ts",
+      "symbol": "createProfileService",
       "role": "implementation"
     }
   ],
@@ -37,7 +38,7 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/8688b5ab-1f7f-5ff9-ba1b-ef75b7fd5917"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/844bc2f1-3be4-4b47-83ca-0ef792bc5c1d"}
   ],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-30T17:34:19Z",
   "moduleState": "partial"
 }
 ---
@@ -46,7 +47,7 @@
 
 ## Responsibility
 
-本模块维护个人记忆、画像与对话召回，以及供用户和 Chat 共用的备忘录。工程文档和工程审核由[蓝图](../blueprint/module.md)维护。
+个人画像官方插件负责个人记忆、画像与对话召回，按需下载安装并启用。宿主维护供用户和 Chat 共用的备忘录。工程文档和工程审核由[蓝图](../blueprint/module.md)维护。
 
 ## Design
 
@@ -54,11 +55,13 @@
 
 [备忘录](user-todo-janus.md)以独立文件保存星节点和记录。手动编辑和模型工具共用局部操作与修订检查，发送时捕获对应的选星。备忘录和个人记忆有各自的数据与操作入口。
 
-旧工程 Wiki、图谱、工程召回和独立知识 MCP 已退出。`retireEngineeringAssets` 只清理可识别的旧工程产物，混合事实中保留个人及归属不明的记录。Laya 运行时与设置已退出。迁移和验证边界见[实施基线](../blueprint/implementation-baseline.md)。
+旧工程 Wiki、图谱、工程召回和独立知识 MCP 已退出。桌面启动保留旧库，插件首次启用后只读导入符合条件的个人数据。Laya 运行时与设置已退出。迁移和验证边界见[实施基线](../blueprint/implementation-baseline.md)。
 
 ## Related documents
 
-[个人工作台](personal-memory-workspace.md)记录后续产品方向。[记忆与知识演进专题](requirements/memory-knowledge.md)保留 M1–M4 和旧方案索引；[知识审核交付 Task](tasks/knowledge-review-status-audit-plan.md)保存当时的固定验收与执行证据。
+个人画像已拆出独立服务和三个插件视图。发行兼容范围、精选截图、数据迁移与启动采样见交付记录。架构和交互优化继续独立排期。[个人画像重构决策](personal-profile-plugin.md) · [插件化交付记录](personal-profile-plugin-migration.md) · [个人工作台设计讨论](personal-memory-workspace.md)
+
+[记忆与知识演进专题](requirements/memory-knowledge.md)保留 M1–M4 和旧方案索引；[知识审核交付 Task](tasks/knowledge-review-status-audit-plan.md)保存当时的固定验收与执行证据。
 
 ## Acceptance criteria
 

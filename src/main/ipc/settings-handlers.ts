@@ -9,6 +9,8 @@ import { controlStatus, stopBrowserControl, checkComputerRuntime } from '../brow
 import { remoteNotificationDispatcher } from '../remote-notifications/dispatcher'
 import { redactErrorText } from '../remote-notifications/secret-redaction'
 import type { KnowledgeSettings } from '../../shared/knowledge-settings'
+import { updateProfileSettings } from '../personal-profile/settings'
+import { activeProfilePlugin, callProfile } from '../personal-profile/port'
 import { KNOWLEDGE_CHANNELS } from '../../shared/ipc/knowledge'
 import {
   normalizeRemoteNotificationSettings,
@@ -114,12 +116,9 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
 
   ipcMain.handle(KNOWLEDGE_CHANNELS.getPersonalSettings, () => configService.getPersonalMemorySettings())
   ipcMain.handle(KNOWLEDGE_CHANNELS.updatePersonalSettings, async (_event, settings) => {
-    const { z } = await import('zod')
-    const input = z.object({ captureConversations: z.boolean().optional(), inferEngineeringHabits: z.boolean().optional(),
-      useInChat: z.boolean().optional(), episodeTtlDays: z.number().int().min(30).max(90).optional() }).strict().parse(settings)
-    const result = await configService.updatePersonalMemorySettings(input)
-    const { settleMemoryMutations } = await import('../knowledge/memory-domain-controls')
-    await settleMemoryMutations()
+    const result = await updateProfileSettings(settings)
+    const service = activeProfilePlugin()
+    if (service) await callProfile(service, 'host.settings-settle', null)
     return result
   })
 
@@ -147,8 +146,6 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
         const { stopMobileHost } = await import('../remote/mobile-host')
         await stopMobileHost()
       }
-      const { settleMemoryMutations } = await import('../knowledge/memory-domain-controls')
-      await settleMemoryMutations()
       return next
     },
   )

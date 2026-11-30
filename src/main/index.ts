@@ -345,8 +345,6 @@ async function bootstrapApp(): Promise<void> {
     resolveBundledOfficecliBinary({ resourcesPath: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources') }),
   )
   await initializeOfficecliProvider()
-  const { retireEngineeringAssets } = await import('./knowledge/retire-engineering-assets')
-  await retireEngineeringAssets().catch(() => console.warn('[memory] Some legacy engineering assets could not be retired; personal storage was retained'))
   createWindow()
   void refreshLlmRuntimeStatus()
 

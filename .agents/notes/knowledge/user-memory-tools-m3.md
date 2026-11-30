@@ -30,7 +30,7 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-11-30T17:37:47Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf"
 }
 ---
@@ -43,7 +43,9 @@ User memory has storage and recall but no recorded action surface. Without one, 
 
 ## Decision
 
-Exactly three tools live on the existing shell `ToolRegistry` in `src/main/agent/runtime/tools/user-memory-tools.ts`, wired beside the workspace tool sets in `agent-runtime-handlers.ts`. `user-memory.search` runs read-only user recall with cited matches and needs no approval. `user-memory.save` redacts secrets before storage and appends a `scope=user` preference fact to the candidate queue only; truth stays untouched until a human approves in the Inbox, and the write risk rides the per-action approval gate as confirm-before-save. `user-memory.forget` archives matched user facts through the shared revoke path, expires matched episodes, and audits every record, so later recall stays silent; its delete risk rides the approval gate plus an explicit `confirm:true`, a forgettable-query breadth guard, and a substantive-overlap bar shared with episode expiry in `matchesForgettingQuery`, so a lone particle never destroys the timeline. All three tools stay person-scoped and ignore workspace identity, which keeps project knowledge out of both output and mutation reach. Index removal needs no separate step: archival plus expiry drop records out of the rebuilt recall indexes.
+The host registers three tools on the shell registry when the authorized personal profile service starts and withdraws them when it stops. Each approval belongs to the activation that issued it. Project-domain chat excludes all three tools. Their storage and recall implementations run in the plugin process. [Host registration](../../../src/main/agent/runtime/tools/user-memory-tools.ts) · [Plugin implementations](../../../plugins/personal-profile/src/agent-tools.ts)
+
+`user-memory.search` runs read-only user recall with cited matches and needs no approval. `user-memory.save` redacts secrets before storage and appends a `scope=user` preference fact to the candidate queue only; truth stays untouched until a human approves in the Inbox, and the write risk rides the per-action approval gate as confirm-before-save. `user-memory.forget` archives matched user facts through the shared revoke path, expires matched episodes, and audits every record, so later recall stays silent; its delete risk rides the approval gate plus an explicit `confirm:true`, a forgettable-query breadth guard, and a substantive-overlap bar shared with episode expiry in `matchesForgettingQuery`, so a lone particle never destroys the timeline. All three tools stay person-scoped and ignore workspace identity, which keeps project knowledge out of both output and mutation reach. Index removal needs no separate step: archival plus expiry drop records out of the rebuilt recall indexes.
 
 ## Alternatives considered
 

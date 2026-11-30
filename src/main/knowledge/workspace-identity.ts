@@ -10,7 +10,7 @@ import { runtimePathKey } from '../../shared/runtime/path-identity'
 
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { app } from 'electron'
+import { memoryWorkspaceDirectory } from './platform'
 import type { CaptureObservationInput, Observation, StructuredCloneValue } from '../../shared/knowledge'
 import { knowledgeObservationService } from './observation-service'
 
@@ -40,7 +40,7 @@ export function configureKnowledgeWorkspacesDir(dir: string | null): void {
 }
 
 function workspacesDir(): string {
-  return workspacesDirOverride ?? join(app.getPath('userData'), 'janusx', 'workspaces')
+  return workspacesDirOverride ?? memoryWorkspaceDirectory()
 }
 
 /** Normalizes a path for equality: absolute, forward slashes, no trailing slash, case-folded on Windows. */

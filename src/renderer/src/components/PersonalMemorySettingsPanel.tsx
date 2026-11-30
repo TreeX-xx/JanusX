@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import { SettingsSurface, SettingsSection, SettingsLabel } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { Select } from './ui/Select'
@@ -13,14 +14,14 @@ export function PersonalMemorySettingsPanel() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    window.electron.knowledge.getPersonalSettings().then(value => { if (active) setSettings(value) })
+    profileViewApi().getPersonalSettings().then(value => { if (active) setSettings(value) })
       .catch(() => { if (active) setError(t('knowledge:error.loadFailed')) })
     return () => { active = false }
   }, [t])
   const update = async (partial: Partial<PersonalMemorySettings>) => {
     if (busy) return
     setBusy(true); setError('')
-    try { setSettings(await window.electron.knowledge.updatePersonalSettings(partial)) }
+    try { setSettings(await profileViewApi().updatePersonalSettings(partial)) }
     catch { setError(t('knowledge:review.failed')) }
     finally { setBusy(false) }
   }

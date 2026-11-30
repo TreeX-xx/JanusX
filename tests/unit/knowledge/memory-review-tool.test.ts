@@ -1,6 +1,8 @@
+import { bindProfileView } from '../../../src/renderer/src/services/personal-profile-api'
+import type { ProfileViewAPI } from '../../../src/shared/personal-profile-plugin'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import en from '../../../src/renderer/src/i18n/locales/en/knowledge.json'
+import en from '../../../plugins/personal-profile/locales/en.json'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -71,22 +73,22 @@ describe('unified memory review', () => {
     const engineering = fact('engineering', 'project')
     engineering.fact.provenance.workspaceId = 'project-a'
     const applied = { ...personal, id: 'done', status: 'applied' }
-    vi.stubGlobal('window', { electron: { knowledge: {
+    bindProfileView({
       listCandidates: vi.fn().mockResolvedValue([personal, engineering, applied]),
       listWikiPatchCandidates: vi.fn().mockResolvedValue([]),
       listGraphCandidates: vi.fn().mockResolvedValue([]),
-    } } })
+    } as unknown as ProfileViewAPI)
     const result = await loadReviewCandidates()
     expect(result.map(candidate => candidate.id)).toEqual(['personal'])
     expect(countInboxScopes(result)).toEqual({ user: 1, engineering: 0 })
   })
 
   it('rejects partial reads instead of showing a misleading empty or incomplete queue', async () => {
-    vi.stubGlobal('window', { electron: { knowledge: {
+    bindProfileView({
       listCandidates: vi.fn().mockRejectedValue(new Error('unavailable')),
       listWikiPatchCandidates: vi.fn().mockRejectedValue(new Error('unavailable')),
       listGraphCandidates: vi.fn().mockResolvedValue([]),
-    } } })
+    } as unknown as ProfileViewAPI)
     await expect(loadReviewCandidates()).rejects.toThrow('unavailable')
   })
 })

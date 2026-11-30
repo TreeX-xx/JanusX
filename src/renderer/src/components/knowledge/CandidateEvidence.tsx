@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeProvenance } from '../../../../shared/knowledge'
@@ -28,7 +29,7 @@ export function CandidateEvidence({ candidate, provenance, onBlocked }: {
     setReads(current => ({ ...current, [key]: { pending: true } }))
     try {
       if (!identity.workspaceId) throw new Error('unbound source')
-      const result = await window.electron.knowledge.observationRevocationContext(identity)
+      const result = await profileViewApi().observationRevocationContext(identity)
       if (mounted.current) setReads(current => ({ ...current, [key]: { content: result.content, revoked: result.revoked } }))
     } catch { if (mounted.current) setReads(current => ({ ...current, [key]: { failed: true } })) }
   }

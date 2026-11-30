@@ -22,4 +22,10 @@ Wide 2:1 landscape editorial product illustration for the Blueprint plugin in a 
 
 Wide 2:1 landscape editorial product illustration for the SuperAgent plugin in a professional software marketplace. A sculptural satin graphite dispatch hub with a luminous warm amber core, connected by three precise bent golden signal paths to three smaller graphite worker modules on a dark plum drafting surface. One coherent branching arrangement, readable in thumbnail. Three-quarter overhead axonometric studio photography, tactile materials, restrained amber highlights, gentle paper grain. Main objects well inside the central 65% of frame. Full bleed artwork. No lettering, labels, numbers, logos, borders or interface.
 
+**Personal Profile**
+
+The built-in ImageGen tool generated [the cover](personal-profile-feature.jpg). The square [catalog icon](personal-profile.jpg) uses its center crop.
+
+Wide 2:1 editorial studio product photograph for the Personal Profile plugin in a professional software marketplace. A compact archive of frosted jade glass index cards in a dark forest green desktop card holder, one translucent card at the front engraved with a simple anonymous cameo silhouette and two delicate divider lines, the other cards subtly stepped behind it. Three-quarter overhead view, tactile, realistic ground shadows, restrained mint highlights on deep petrol green paper. Keep the object centered within the middle 60 percent for a thumbnail, full bleed. No letters, text, numbers, logos, borders or UI.
+
 </details>

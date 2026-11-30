@@ -2,11 +2,13 @@ import { ArrowRight, Sparkles } from 'lucide-react'
 import type { PluginCatalogEntry } from '../../../../shared/ipc/plugins'
 import { useI18n } from '@/i18n/useI18n'
 import blueprintCover from '@/assets/plugins/blueprint-feature.jpg'
+import profileCover from '@/assets/plugins/personal-profile-feature.jpg'
 import superAgentCover from '@/assets/plugins/superagent-feature.jpg'
 import styles from './PluginSettingsPanel.module.css'
 
 const covers = [
   { id: 'official.blueprint', image: blueprintCover, copy: 'plugins:featureBlueprint' },
+  { id: 'official.personal-profile', image: profileCover, copy: 'plugins:featurePersonalProfile' },
   { id: 'official.superagent', image: superAgentCover, copy: 'plugins:featureSuperAgent' },
 ] as const
 

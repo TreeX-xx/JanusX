@@ -1,4 +1,4 @@
-import { useAssistantStore } from './assistant'
+import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage, StateStorage } from 'zustand/middleware'
@@ -116,9 +116,9 @@ export const useRightToolStore = create<RightToolStore>()(
       const available = (id: RightToolId) => isRightToolEnabled(id, useExperimentalStore.getState())
         && (getRightToolView(id)?.scope !== 'project' || !!useWorkspaceStore.getState().activeWorkspaceId)
       const route = (toolId: RightToolId, transition: typeof openRightTool): void => {
-        if (!available(toolId)) return
-        if (toolId === 'persona' || toolId === 'review') {
-          useAssistantStore.getState().setSection(toolId === 'persona' ? 'personal' : 'review')
+        if (!available(toolId)) {
+          if (toolId === 'persona' || toolId === 'review' || toolId === 'assist') openPluginManager()
+          return
         }
         const id = canonicalRightToolId(toolId) as RightToolId
         const result = transition(get(), id)

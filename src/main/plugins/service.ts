@@ -1,3 +1,4 @@
+import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
@@ -7,7 +8,7 @@ import { join, resolve, relative, isAbsolute, sep } from 'node:path'
 import { z } from 'zod'
 import semver from 'semver'
 import { PluginError, PLUGIN_API_VERSION, PLUGIN_CAPABILITIES, parsePluginManifest, validatePluginCall,
-  isSensitivePluginPath, matchesPluginViewer, type PluginDocument, type JsonValue, type PluginContext, type PluginStoredValue, type PluginIslandStatus, type PluginSettingValue } from '@janusx/plugin-sdk'
+  isSensitivePluginPath, matchesPluginViewer, type PluginDocument, type JsonValue, type PluginContext, type PluginStoredValue, type PluginIslandStatus, type PluginPermission, type PluginSettingValue } from '@janusx/plugin-sdk'
 import type { InstalledPlugin, PluginHostSnapshot, PluginLog, PluginMount, PluginIslandEntry } from '../../shared/ipc/plugins'
 import { hasPluginProjectAccess } from '../../shared/plugin-project-access'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
@@ -304,10 +305,14 @@ export class PluginService {
     }))
     return projects.filter((project): project is NonNullable<typeof project> => project !== null)
   }
-  private async startNative(record: RecordData): Promise<void> {
+  private async startNative(record: RecordData, selectedLegacyRoot?: string): Promise<void> {
     if (!record.manifest.native) return
     if (!this.deps.createNativeService) error('SOURCE_UNAVAILABLE', 'Native service runtime is unavailable.')
     const id = record.manifest.id
+    if (id === PERSONAL_PROFILE_PLUGIN && !record.manifest.permissions.some(item => item.name === 'memory.personal')) {
+      error('PERMISSION_DENIED', 'The personal profile service requires memory access.')
+    }
+    const legacyRoot = id === PERSONAL_PROFILE_PLUGIN ? process.env.JANUSX_KNOWLEDGE_ROOT?.trim() || selectedLegacyRoot : undefined
     await this.nativeStops.get(id)
     const directory = join(this.deps.directory, 'data', id, 'native')
     await mkdir(directory, { recursive: true })
@@ -337,7 +342,8 @@ export class PluginService {
     this.nativeServices.set(id, native)
     try {
       await native.start({ apiVersion: 1, pluginId: id, dataVersion: record.manifest.native.dataVersion, directory,
-        applicationDataDirectory: resolve(this.deps.directory, '../..'), allowLegacyImport: importLegacy, projects })
+        applicationDataDirectory: resolve(this.deps.directory, '../..'), allowLegacyImport: importLegacy, projects,
+        ...(legacyRoot ? { legacyMemoryDirectory: resolve(legacyRoot) } : {}) }, id === PERSONAL_PROFILE_PLUGIN ? 300_000 : undefined)
       native.onEvent((name, value) => {
         if (this.nativeServices.get(id) !== native || !record.enabled) return
         const event = nativeEventSchema.safeParse(value)
@@ -353,10 +359,12 @@ export class PluginService {
       this.nativeServices.delete(id); native.stop(); throw cause
     }
   }
-  officialNative(id: string, projectId?: string): NativePluginService | undefined {
+  officialNative(id: string, projectId?: string, permission?: PluginPermission['name']): NativePluginService | undefined {
     const record = this.records.get(id)
     const native = this.nativeServices.get(id)
-    if (record?.source.kind !== 'official' || !native?.active || (projectId && !hasPluginProjectAccess(record, projectId))) return
+    if (record?.source.kind !== 'official' || !native?.active) return
+    if (permission && !record.manifest.permissions.some(item => item.name === permission)) return
+    if (projectId && !hasPluginProjectAccess(record, projectId)) return
     try { this.allowed(record) } catch { return }
     return native
   }
@@ -378,7 +386,7 @@ export class PluginService {
       throw cause
     }
   }
-  enable(id: string, projects: string[] = []): Promise<void> {
+  enable(id: string, projects: string[] = [], selectedLegacyRoot?: string): Promise<void> {
     return this.queue.run(async () => {
       const record = this.record(id)
       if (!this.sourceAllowed(record)) error('DEVELOPMENT_MODE_REQUIRED', 'Enable local development mode first.')
@@ -391,7 +399,7 @@ export class PluginService {
       this.revokePlugin(id)
       try { await this.persist() } catch (cause) { Object.assign(record, old); record.enabled = false; record.state = 'disabled'; this.publish(); throw cause }
       this.packages.set(id, pkg)
-      try { await this.startNative(record) } catch (cause) {
+      try { await this.startNative(record, selectedLegacyRoot) } catch (cause) {
         this.disableRecord(record, 'SOURCE_UNAVAILABLE'); await this.persist(); this.publish(); throw cause
       }
       this.log('ENABLED', { pluginId: id }); this.publish()

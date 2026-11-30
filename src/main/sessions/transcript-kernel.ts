@@ -3,7 +3,7 @@
 // .agents/notes/sessions/requirements/session-content-truth.md
 // Codex instruction header variants and cached-title repair:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
-import { isRuntimeNotification } from '../knowledge/personal-memory-content'
+import { isRuntimeNotification } from './runtime-notification'
 
 export type TranscriptKernelEngine = 'claude' | 'codex' | 'pi' | 'janus' | 'agy'
 

@@ -8,12 +8,15 @@
 import { ipcMain, BrowserWindow, net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
-import { containsMemoryDelivery, recordUserMemoryAccessBestEffort } from '../knowledge/memory-access'
+import { containsMemoryDelivery } from '../personal-profile/delivery'
+import {
+  captureEngineeringUserMemory,
+  capturePersonChatTurn,
+  capturePersonEpisodeFromTurn,
+  recordUserMemoryAccessBestEffort,
+} from '../personal-profile/port'
 import { llmService } from '../llm/LlmService'
 import type { ProviderSettings } from '@janusx/llm-core'
-import { captureEngineeringUserMemory } from '../knowledge/engineering-user-memory'
-import { knowledgeProcessingQueue } from '../knowledge/processing-queue'
-import { capturePersonChatTurn, capturePersonEpisodeFromTurn } from '../knowledge/user-turn-capture'
 import { getModelCatalogService } from '../llm/ModelCatalogService'
 import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAnswerQuestionPayload, ChatWorkspaceResource, LlmRuntimeStatus } from '../../shared/ipc/llm'
@@ -41,6 +44,7 @@ interface ChatRequest {
   messages: ChatMessage[]
   providerId: string
   modelId?: string
+  domain?: 'personal' | 'project'
   sourceTag?: 'janus-chat' | 'launch-assistant'
   conversationId?: string
   workspaceId?: string
@@ -244,7 +248,7 @@ export function registerLlmHandlers(): void {
           'non-stream',
           formattedMessages,
           soleResource?.workspaceId ?? workspaceId,
-          soleResource?.workspacePath ?? workspacePath,
+          soleResource?.workspacePath ?? workspacePath, undefined, undefined, request.domain,
         )
         formattedMessages = recalled.messages
         userMemoryDelivery = recalled.userMemoryDelivery
@@ -265,7 +269,7 @@ export function registerLlmHandlers(): void {
         await recordUserMemoryAccessBestEffort(userMemoryDelivery, recallRequestId)
       }
 
-      if (sourceTag === 'janus-chat') {
+      if (sourceTag === 'janus-chat' && request.domain !== 'project') {
         const userMessage = [...formattedMessages].reverse().find((message) => message.role === 'user')
         // User memory closeout: the person timeline grows on every janus-chat
         // turn. Workspace-attached turns keep the project observations below
@@ -275,6 +279,7 @@ export function registerLlmHandlers(): void {
           const sessionId = request.conversationId
           await capturePersonChatTurn({
             userText: userMessage?.content,
+            correlationId: recallRequestId,
             assistantText: result.text || '',
             sessionId,
             providerId,
@@ -298,8 +303,7 @@ export function registerLlmHandlers(): void {
             sessionId,
           }, { speaker: 'user' })
         }
-        knowledgeProcessingQueue.scheduleImmediate(soleResource.workspaceId)
-        await capturePersonEpisodeFromTurn({ userText: userMessage?.content })
+        await capturePersonEpisodeFromTurn({ userText: userMessage?.content, sessionId, correlationId: recallRequestId })
       }
 
       return result.text || ''

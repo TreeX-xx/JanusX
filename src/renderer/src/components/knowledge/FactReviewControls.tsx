@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import type { CandidateFact } from '../../../../shared/knowledge'
@@ -19,7 +20,7 @@ export function FactReviewControls({ candidate, disabled, onApprove, onReject, a
     let current = true
     setLoaded(undefined); setError(false); setConfirmed(false)
     if (disabled) return () => { current = false }
-    void reviewCandidateInput(candidate).then(input => window.electron.knowledge.factReviewContext(input))
+    void reviewCandidateInput(candidate).then(input => profileViewApi().factReviewContext(input))
       .then(context => { if (current) setLoaded({ snapshot, context }) })
       .catch(() => { if (current) setError(true) })
     return () => { current = false }

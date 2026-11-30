@@ -633,7 +633,7 @@
     },
     "title": "个人画像",
     "navMeta": "记忆与偏好",
-    "description": "管理 Janus 如何记住和使用你的个人信息。关闭创新功能中的个人画像将停止个人记忆采集、处理与对话召回，已有资料保留。",
+    "description": "选择 Janus 可以记住和使用哪些信息。停用个人画像插件会暂停采集、处理和对话召回，已有资料保留。",
     "captureConversations": "积累个人对话",
     "captureConversationsHint": "从 Janus 对话保存近期记录并提出个人记忆候选；关闭后仍可主动要求记住。",
     "inferEngineeringHabits": "从工程活动提取个人习惯",

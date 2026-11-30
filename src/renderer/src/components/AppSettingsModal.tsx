@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, BookOpen, Brain, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, List, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, List, type LucideIcon } from 'lucide-react'
 import { useWorkbenchPageFocus } from '@/hooks/useWorkbenchPageFocus'
 import type { SettingsDestination } from '@/stores/workbench-navigation'
 import { GeneralSettingsPanel } from './GeneralSettingsPanel'
@@ -7,7 +7,6 @@ import { OPEN_STORAGE_SETTINGS, WorkspaceStoragePanel } from './WorkspaceStorage
 import { AboutSettingsPanel } from './AboutSettingsPanel'
 import { TerminalManagerPanel } from './TerminalManagerPanel'
 import { NotificationSettingsPanel } from './NotificationSettingsPanel'
-import { PersonalMemorySettingsPanel } from './PersonalMemorySettingsPanel'
 import { LlmConfigModal } from './LlmConfigModal'
 import { ModelCatalogPanel } from './ModelCatalogPanel'
 import { AgentSettingsPanel } from './AgentSettingsPanel'
@@ -29,8 +28,8 @@ import { ScrollArea, Select, SettingsSurface, Button as SettingsButton } from '@
 import { LocalIntegrationsPanel } from './LocalIntegrationsPanel'
 import { ControlSettingsPanel } from './ControlSettingsPanel'
 
-type BuiltinSettingsTab = 'general' | 'appearance' | 'storage' | 'terminal' | 'integrations' | 'plugins' | 'notifications' | 'personal' | 'agent' | 'llm' | 'usage' | 'models' | 'team' | 'about' | 'browser-control' | 'computer-control'
-export type SettingsTab = BuiltinSettingsTab | ExtensionViewId
+type BuiltinSettingsTab = 'general' | 'appearance' | 'storage' | 'terminal' | 'integrations' | 'plugins' | 'notifications' | 'agent' | 'llm' | 'usage' | 'models' | 'team' | 'about' | 'browser-control' | 'computer-control'
+export type SettingsTab = BuiltinSettingsTab | ExtensionViewId | 'personal'
 
 interface AppSettingsModalProps {
   navigationRequest?: SettingsDestination
@@ -48,13 +47,12 @@ const TAB_GROUPS: { id: string; tabs: SettingsTab[] }[] = [
   { id: 'models', tabs: ['usage', 'llm', 'models'] },
   { id: 'application', tabs: ['general', 'appearance', 'terminal', 'integrations', 'plugins', 'notifications', 'storage'] },
   { id: 'control', tabs: ['browser-control', 'computer-control'] },
-  { id: 'memory', tabs: ['personal'] },
   { id: 'collaboration', tabs: ['agent', 'team'] },
   { id: 'about', tabs: ['about'] },
 ]
 const TAB_ICONS: Record<BuiltinSettingsTab, LucideIcon> = {
   general: Settings, appearance: Palette, storage: Database, terminal: SquareTerminal, notifications: Bell,
-  personal: Brain, llm: SlidersHorizontal,
+  llm: SlidersHorizontal,
   models: ListFilter, usage: ChartNoAxesCombined, agent: ShieldCheck,
   team: Users, about: Info,
   plugins: Puzzle, integrations: BookOpen,
@@ -64,7 +62,6 @@ const TAB_ICONS: Record<BuiltinSettingsTab, LucideIcon> = {
 export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTab = 'general', initialIntegrationWorkspaceId, pluginConfiguration, pluginAuthorization }: AppSettingsModalProps) {
   const { t } = useI18n('settings')
   const { t: tTeam } = useI18n('team')
-  const { t: tKnowledge } = useI18n('knowledge')
   const { t: tCommon } = useI18n('common')
   const { t: tPlugins } = useI18n('plugins')
   const { t: tIntegrations } = useI18n('integrations')
@@ -75,7 +72,6 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   const [selectedTab, setActiveTab] = useState<SettingsTab>(initialTab)
   // 创新开关门控团队页：关闭时 tab 隐藏；正停在 team 页则退回 general，避免悬空态。
   const teamCollabEnabled = useExperimentalStore((s) => s.teamCollab)
-  const personaEnabled = useExperimentalStore((s) => s.persona)
   const pluginSnapshot = usePluginSnapshot()
   const pluginPages = useMemo(() => installedPluginSettings(pluginSnapshot), [pluginSnapshot])
   const previousPluginPages = useRef(pluginPages)
@@ -83,12 +79,11 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   const groups = [...TAB_GROUPS, { id: 'extensions', tabs: pluginPages.map(page => page.id) }].map((group) => ({
     ...group,
     tabs: group.tabs.filter((tab) =>
-      (tab !== 'team' || teamCollabEnabled) &&
-      (tab !== 'personal' || personaEnabled)),
+      (tab !== 'team' || teamCollabEnabled)),
   })).filter((group) => group.tabs.length > 0)
   const tabOrder = groups.flatMap((group) => group.tabs)
   // Note: installation owns plugin settings navigation; see .agents/notes/planning/blueprint-official-plugin.md
-  const activeTab = tabOrder.includes(selectedTab) ? selectedTab : selectedTab.startsWith('extension:') ? 'plugins' : 'general'
+  const activeTab = selectedTab === 'personal' ? (pluginPages.find(page => page.id === 'extension:official.personal-profile/settings')?.id ?? 'plugins') : tabOrder.includes(selectedTab) ? selectedTab : selectedTab.startsWith('extension:') ? 'plugins' : 'general'
   const pluginPage = pluginPages.find(page => page.id === activeTab)
 
   useEffect(() => {
@@ -100,8 +95,8 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   }, [isOpen])
 
   useEffect(() => {
-    setActiveTab((prev) => (prev === 'team' && !teamCollabEnabled || prev === 'personal' && !personaEnabled) ? 'general' : prev)
-  }, [teamCollabEnabled, personaEnabled])
+    setActiveTab((prev) => (prev === 'team' && !teamCollabEnabled) ? 'general' : prev)
+  }, [teamCollabEnabled])
 
   useEffect(() => {
     if (previousPluginPages.current.some(page => page.id === selectedTab) && !pluginPages.some(page => page.id === selectedTab)) setActiveTab('plugins')
@@ -137,7 +132,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
 
   // team 页文案走 team 命名空间（settings.json 存在历史编码损坏，不再追加 key）。
   const builtinTabNav = (tab: BuiltinSettingsTab) => tab === 'appearance' || tab === 'storage' ? tStorage(`navigation.${tab}.title`) :
-    tab === 'browser-control' ? tControl('browser.nav') : tab === 'computer-control' ? tControl('computer.nav') : tab === 'integrations' ? tIntegrations('title') : tab === 'plugins' ? tPlugins('plugins:nav') : tab === 'personal' ? tKnowledge('knowledge:memorySettings.title') : tab === 'team'
+    tab === 'browser-control' ? tControl('browser.nav') : tab === 'computer-control' ? tControl('computer.nav') : tab === 'integrations' ? tIntegrations('title') : tab === 'plugins' ? tPlugins('plugins:nav') : tab === 'team'
       ? tTeam('team:settingsTab.nav')
       : tab === 'terminal'
         ? tTerminal('terminal:shellSettings.nav')
@@ -151,7 +146,6 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
       case 'computer-control': return tControl('computer.title')
       case 'integrations': return tIntegrations('title')
       case 'plugins': return tPlugins('plugins:title')
-      case 'personal': return tKnowledge('knowledge:memorySettings.title')
       case 'team': return tTeam('team:settingsTab.title')
       case 'terminal': return tTerminal('terminal:shellSettings.title')
       default: return t(`settings:tab.${tab}.title`)
@@ -226,7 +220,6 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
           {activeTab === 'terminal' && <TerminalManagerPanel />}
           {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={onClose} />}
           {activeTab === 'notifications' && <NotificationSettingsPanel />}
-          {activeTab === 'personal' && <PersonalMemorySettingsPanel />}
           {activeTab === 'agent' && <AgentSettingsPanel />}
           {activeTab === 'llm' && <LlmConfigModal embedded />}
           {activeTab === 'usage' && <UsageStatsPanel embedded />}

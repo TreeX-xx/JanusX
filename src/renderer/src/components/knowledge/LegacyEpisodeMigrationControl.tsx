@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeAPI } from '../../../../shared/ipc/knowledge'
 import { useI18n } from '@/i18n/useI18n'
@@ -15,7 +16,7 @@ export function LegacyEpisodeMigrationControl() {
     if (pending.current || (confirm && !preview)) return
     pending.current = true; setBusy(true); setError(false); setDone(null)
     try {
-      const result = await window.electron.knowledge.migrateLegacyEpisodes(confirm ? { expectedHash: preview!.hash } : {})
+      const result = await profileViewApi().migrateLegacyEpisodes(confirm ? { expectedHash: preview!.hash } : {})
       if (!mounted.current) return
       setPreview(confirm ? null : result)
       if (confirm) setDone(result.migrated)

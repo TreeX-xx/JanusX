@@ -14,6 +14,7 @@ import styles from './PluginSettingsPanel.module.css'
 
 const usageKeys: Record<string, string> = {
   'official.blueprint': 'usageBlueprint', 'official.cpa': 'usageCpa',
+  'official.personal-profile': 'usagePersonalProfile',
   'official.docker': 'usageDocker', 'official.superagent': 'usageSuperAgent',
 }
 

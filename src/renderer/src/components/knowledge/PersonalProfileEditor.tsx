@@ -1,3 +1,4 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 // Note: explicit profile overrides stay private and bind the displayed snapshot — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -24,7 +25,7 @@ export function PersonalProfileEditor({ onClose, onSaved }: { onClose: () => voi
     setBusy(true)
     setError('')
     try {
-      const next = await window.electron.knowledge.personalProfileEditContext()
+      const next = await profileViewApi().personalProfileEditContext()
       if (request !== generation.current) return
       setContext(next)
       setDraft(next.overrides)
@@ -60,7 +61,7 @@ export function PersonalProfileEditor({ onClose, onSaved }: { onClose: () => voi
     setBusy(true)
     setError('')
     try {
-      await window.electron.knowledge.savePersonalProfile({ expectedHash: context.hash, overrides })
+      await profileViewApi().savePersonalProfile({ expectedHash: context.hash, overrides })
       if (request === generation.current) onSaved()
     } catch (reason) {
       if (request !== generation.current) return

@@ -19,7 +19,7 @@ export interface ExperimentalFeatures {
   knowledge: boolean
   /** 圆桌视图（灵动岛二级展开的 roundtable 页）。 */
   roundtable: boolean
-  /** 个人记忆采集、处理与召回，以及画像、详细设置和个人审核。关闭保留数据。 */
+  /** 旧版个人画像开关，仅用于迁移提示。当前启停由官方插件管理。 */
   persona: boolean
   /** Android 手机配对与 Claude Code 远程终端。关闭入口并停止连接，保留电脑终端。 */
   remoteControl: boolean

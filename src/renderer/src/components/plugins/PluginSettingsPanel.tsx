@@ -1,3 +1,4 @@
+import { useExperimentalStore } from '@/stores/experimental'
 import { ScrollArea, InputGroup } from '@janusx/ui'
 import { SettingsRow, Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
 import { SettingsCheckbox } from '../ui/SettingsCheckbox'
@@ -86,6 +87,7 @@ function PluginSkills({ manifest, review = false }: { manifest: InstalledPlugin[
 export function PluginSettingsPanel({ configurationTarget, authorizationTarget, onOpened }: { configurationTarget?: PluginConfigurationTarget | null; authorizationTarget?: PluginAuthorizationTarget | null; onOpened?: () => void }) {
   const { t } = useI18n('plugins')
   const snapshot = usePluginSnapshot()
+  const previouslyEnabled = useExperimentalStore(state => state.persona)
   const [tab, setTab] = useState<'installed' | 'discover' | 'developer'>('installed')
   const [query, setQuery] = useState('')
   useEffect(() => { if (configurationTarget) { setTab('installed'); setQuery('') } }, [configurationTarget])
@@ -163,6 +165,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {authorize && <section ref={actionSection} tabIndex={-1} className={`${styles.card} ${styles.review}`} role="region" aria-label={t('plugins:authorize')}>
       <span className={styles.label}>{authorize.manifest.name} — {t('plugins:permissions')}</span>
       <ScrollArea as="pre" className={styles.path}>{JSON.stringify(authorize.manifest.permissions, null, 2)}</ScrollArea>
+      {authorize.manifest.permissions.some(permission => permission.name === 'memory.personal') && <p role="note">{t('plugins:personalMemoryPermission')}</p>}
       {authorize.manifest.native && <p role="note">{t('plugins:nativePermissionHint')}</p>}
       <PluginSkills manifest={authorize.manifest} review />
       <PluginContexts manifest={authorize.manifest} review />
@@ -193,6 +196,8 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
         }}>{t(`plugins:${id}`)}{id === 'installed' ? ` (${snapshot.plugins.length})` : ''}</SettingsButton>)}
     </div>
     {failure && <p role="alert" className={styles.error}>{failure}</p>}
+    {tab === 'installed' && previouslyEnabled && !snapshot.plugins.some(record => record.manifest.id === 'official.personal-profile')
+      && <p className={styles.hint}>{t('plugins:personalProfileMigration')} <button type="button" onClick={() => setTab('discover')}>{t('plugins:discover')}</button></p>}
     {tab === 'discover' && <div role="tabpanel" id="plugin-panel-discover" aria-labelledby="plugin-tab-discover"><PluginCatalog
       pending={busy} onNavigate={clearActions} onAuthorize={record => { clearActions(); setAuthorize(record) }}
       onUninstall={id => { clearActions(); setConfirmation({ type: 'uninstall', id }) }}

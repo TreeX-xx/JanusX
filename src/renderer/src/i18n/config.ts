@@ -12,7 +12,6 @@ export const NAMESPACE_LIST = [
   'settings',
   'terminal',
   'blueprint',
-  'knowledge',
   'janus',
   'git',
   'editor',

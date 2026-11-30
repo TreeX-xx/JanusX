@@ -6,9 +6,10 @@ let browser: Browser, script: string, css: string
 beforeAll(async () => {
   browser = await chromium.launch({ headless: true })
   const result = await build({ stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
+    import {bindProfileView} from './src/renderer/src/services/personal-profile-api';
     import React from 'react'; import {createRoot} from 'react-dom/client'
     import i18n from 'i18next'; import {initReactI18next} from 'react-i18next'
-    import knowledge from './src/renderer/src/i18n/locales/en/knowledge.json'
+    import knowledge from './plugins/personal-profile/locales/en.json'
     import {MemoryReviewTool,MemoryReviewCard} from './src/renderer/src/components/knowledge/MemoryReviewTool'
     import {useExperimentalStore} from './src/renderer/src/stores/experimental'
     import {reviewCandidateInput} from './src/shared/review-candidate-snapshot'
@@ -28,7 +29,7 @@ beforeAll(async () => {
         candidateHash:(await reviewCandidateInput(window.item)).candidateHash,status,canRetry:status==='failed',reason:status==='failed'?'Missing source context':undefined}]
       await window.refresh()
     }
-    window.electron={knowledge:{
+    bindProfileView({
       listCandidates:async()=>window.item.type==='fact'?[structuredClone(window.item)]:[],
       listWikiPatchCandidates:async()=>window.item.type==='wiki-patch'?[structuredClone(window.item)]:[],
       listGraphCandidates:async()=>window.item.type==='graph-edge'?[structuredClone(window.item)]:[],
@@ -41,7 +42,7 @@ beforeAll(async () => {
       automationRun:async()=>{window.actions.push(['run'])},
       factReviewContext:async()=>structuredClone(window.conflictContext??{targets:[],competing:[]}),
       applyCandidate:async input=>{window.actions.push(['approve',input])},rejectCandidate:async input=>{window.actions.push(['reject',input])}
-    }}
+    })
     useExperimentalStore.setState({loaded:true,knowledge:true,persona:false})
     const root=createRoot(document.getElementById('root'))
     window.redraw=()=>root.render(<div id='inspector'><MemoryReviewCard key={JSON.stringify(window.item)} candidate={window.item} disabled={Boolean(window.busy)} onReview={()=>{}}/></div>)

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { sameRuntimePath } from '../../shared/runtime/path-identity'
 import type { MemorySpeaker } from '../../shared/knowledge'
-import { isRuntimeNotification } from '../knowledge/personal-memory-content'
+import { isRuntimeNotification } from './runtime-notification'
 import { claudeUserText, claudeAssistantText, codexUserText, codexAssistantText, piUserText, piAssistantText } from './external-session-scanner'
 
 export interface TranscriptEvidence { id: string; speaker: MemorySpeaker; content: string; timestamp?: string }

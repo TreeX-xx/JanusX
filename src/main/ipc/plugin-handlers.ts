@@ -18,6 +18,14 @@ import { PluginDistributionService } from '../plugins/distribution/service'
 import { downloadHostAsset } from '../lib/download'
 import officialTrust from '../../../plugins/catalog/trust.json'
 import { createOfficialNativeService } from '../plugins/native-process'
+import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
+import { connectProfilePlugin } from '../personal-profile/port'
+import { syncProfileTools } from '../agent/runtime/tools/user-memory-tools'
+import { reportProfileTerminalEvent } from '../personal-profile/terminal'
+import { alternateProfileSource } from '../personal-profile/legacy-source'
+import { updateProfileSettings } from '../personal-profile/settings'
+import { configService } from '../config/service'
+import { workspaceAgentRuntime } from '../agent/runtime/shell-runtime'
 import { appShutdown } from '../shutdown/AppShutdown'
 import { installLocalDevelopmentPlugin, type LocalPluginBuild } from '../plugins/local-development'
 import { readPluginImport } from '../plugins/distribution/import'
@@ -82,16 +90,37 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     const workspace = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), id).catch(() => undefined)
     return { root, name: workspace?.name ?? basename(registered) }
   }
+  let pendingMemories = 0
   const service = new PluginService({
     modelBackend: hostPluginModelBackend,
     directory: join(app.getPath('userData'), 'janusx', 'plugins'),
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
     createNativeService: (record, directory, stopped, credentials) => {
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
-      const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, (method, value, signal) => {
+      const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
         if (record.manifest.id === 'official.superagent' && method.startsWith('superagent.') && superAgentCall) {
           if (!native.active) throw new PluginError('PERMISSION_DENIED', 'Inactive SuperAgent plugin.')
           return superAgentCall(method, value, signal)
+        }
+        if (record.manifest.id === PERSONAL_PROFILE_PLUGIN && method.startsWith('profile.')) {
+          if (native.signal.aborted || !record.manifest.permissions.some(permission => permission.name === 'memory.personal')) {
+            throw new PluginError('PERMISSION_DENIED', 'Personal memory access requires activation.')
+          }
+          if (method === 'profile.settings.read') return { ...await configService.getPersonalMemorySettings() }
+          if (method === 'profile.settings.update') return { ...await updateProfileSettings(value) }
+          if (method === 'profile.processing.read') return JSON.parse(JSON.stringify(await configService.getKnowledgeSettings()))
+          if (method === 'profile.badge.update') {
+            const count = z.number().int().nonnegative().parse(value)
+            if (count !== pendingMemories) { pendingMemories = count; send(PLUGIN_CHANNELS.changed) }
+            return null
+          }
+          if (method === 'profile.terminal-event') {
+            const event = z.object({ type: z.enum(['captured', 'skipped', 'failed']), hookEvent: text, reason: text.optional(),
+              engine: z.enum(['claude', 'codex', 'opencode', 'pi']).optional(), terminalId: text.optional(),
+              workspaceId: text.optional(), workspacePath: z.string().optional(), observationId: text.optional() }).parse(value)
+            reportProfileTerminalEvent(event)
+            return null
+          }
         }
         return desktop.call(method, value, signal)
       })
@@ -119,7 +148,11 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       })).map(result => result.catch(() => null)))).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
       return roots.length ? roots : [{ root: project.root, name: project.name, branch: null, isMain: true }]
     },
-    changed: () => send(PLUGIN_CHANNELS.changed),
+    changed: () => {
+      syncProfileTools(workspaceAgentRuntime.registry)
+      if (!service.officialNative(PERSONAL_PROFILE_PLUGIN)) pendingMemories = 0
+      send(PLUGIN_CHANNELS.changed)
+    },
     event: (instanceId, packet) => { runtime?.send(instanceId, packet); send(PLUGIN_CHANNELS.event, { instanceId, packet }) },
     workspaceHandoff: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
     workbenchAction: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
@@ -127,6 +160,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     openView: (pluginId, viewId, instanceKey) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'openView', pluginId, viewId, ...(instanceKey ? { instanceKey } : {}) } }),
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
+  connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
   host.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) service.closeAll() })
@@ -138,6 +172,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     download: downloadHostAsset, install: (bytes, release) => service.installOfficial(bytes, release), changed: () => send(PLUGIN_CHANNELS.changed),
   })
   const ready = Promise.all([service.initialize(), distribution.initialize()]).then(async () => {
+    syncProfileTools(workspaceAgentRuntime.registry)
     if (typeof __JANUSX_LOCAL_PLUGIN__ !== 'undefined' && __JANUSX_LOCAL_PLUGIN__) {
       await installLocalDevelopmentPlugin(service, __JANUSX_LOCAL_PLUGIN__, { packaged: app.isPackaged, profile: app.getPath('userData') })
     }
@@ -175,7 +210,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'windowOpen': await runtime.openWindow(request.id, request.view, request.projectId, request.scopePath); break
         case 'windowCover': runtime.setCovered(request.covered); break
         case 'taskStart': case 'taskCancel': case 'credentialStatus': case 'credentialSet': data = await service.backgroundManage(request); break
-        case 'list': data = { ...service.snapshot(), distribution: distribution.snapshot() }; break
+        case 'list': data = { ...service.snapshot(), pendingMemories: service.officialNative(PERSONAL_PROFILE_PLUGIN) ? pendingMemories : 0, distribution: distribution.snapshot() }; break
         case 'catalogRefresh': await distribution.refresh(); break
         case 'installCancel': distribution.cancel(); break
         case 'installOfficial': await distribution.install(request.id); break
@@ -192,7 +227,22 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
           if (!selection.canceled && selection.filePaths[0]) await service.import(selection.filePaths[0], request.kind)
           break
         }
-        case 'enable': await service.enable(request.id, request.projects); break
+        case 'enable': {
+          const other = request.id === PERSONAL_PROFILE_PLUGIN && await alternateProfileSource(
+            app.getPath('userData'), app.getPath('appData'), process.env.JANUSX_KNOWLEDGE_ROOT)
+          let source: string | undefined
+          if (other) {
+            const zh = app.getLocale().startsWith('zh')
+            const { response } = await dialog.showMessageBox(window, { type: 'question',
+              message: zh ? '导入标准版 JanusX 的旧个人画像？' : 'Import personal memories from the standard JanusX profile?',
+              detail: other, buttons: zh ? ['使用当前用户目录', '导入旧画像', '取消'] : ['Use this profile', 'Import old memories', 'Cancel'],
+              defaultId: 0, cancelId: 2 })
+            if (response === 2) break
+            if (response === 1) source = other
+          }
+          await service.enable(request.id, request.projects, source)
+          break
+        }
         case 'disable': await service.disable(request.id); break
         case 'reload': await service.reload(request.id, true); break
         case 'rollback': await service.rollback(request.id); break

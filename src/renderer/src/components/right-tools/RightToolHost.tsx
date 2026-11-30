@@ -1,5 +1,4 @@
 import { Component, memo, type ErrorInfo, type ReactNode } from 'react'
-import { AssistantTool } from '@/components/knowledge/AssistantTool'
 import type { RightToolId } from '@/right-tools/types'
 import { getRightToolView } from '@/right-tools/registry'
 import { useExtensionViews } from '@/extensions/react'
@@ -44,7 +43,6 @@ export function RightToolHost({
             <ToolErrorBoundary key={`${view?.activationId ?? 0}:${view?.scope === 'project' ? workspaceId : 'application'}`}
               toolId={toolId} onClose={() => onClose(toolId)}>
               <ToolContent
-                toolId={toolId}
                 view={view}
                 workspaceId={workspaceId}
                 workspacePath={workspacePath}
@@ -59,13 +57,11 @@ export function RightToolHost({
 }
 
 const ToolContent = memo(function ToolContent({
-  toolId,
   view,
   workspaceId,
   workspacePath,
   active,
 }: {
-  toolId: RightToolId
   view: ReturnType<typeof getRightToolView>
   workspaceId: string | null
   workspacePath: string | null
@@ -73,7 +69,6 @@ const ToolContent = memo(function ToolContent({
 }) {
   if (view) return <ExtensionViewContent view={view} viewId={view.id} location="right"
     active={active} workspaceId={workspaceId} workspacePath={workspacePath} />
-  if (toolId === 'assist') return <AssistantTool active={active} workspaceId={workspaceId} workspacePath={workspacePath} />
   return null
 })
 

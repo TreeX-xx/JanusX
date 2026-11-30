@@ -3,7 +3,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent a
 import { createPortal } from 'react-dom'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { Download, X } from 'lucide-react'
-import { useAppStore } from '@/stores/app'
+import { openExtensionView } from '@/extensions/workbench'
 import { useI18n } from '@/i18n/useI18n'
 import { JanusCompanion, JanusDockBackplate, JanusWorkspaceHint, type CompanionPose } from './JanusCompanion'
 import { JanusQuickAsk } from './JanusQuickAsk'
@@ -66,9 +66,8 @@ const ROUNDTABLE_CARD_STATUS_KEYS: Record<AgentWorkState, string> = {
 import { faceClass } from './janusIslandRuntime'
 import { ISLAND_CHAT_ONLY } from './janusIslandTypes'
 
-import { useRightToolStore } from '@/stores/right-tools'
 import { useExperimentalStore } from '@/stores/experimental'
-import { getUserMemoryOverview } from '@/services/knowledge'
+import { PERSONAL_PROFILE_PLUGIN, PROFILE_WORKBENCH } from '../../../../shared/personal-profile-plugin'
 import type { JanusExpandedView, JanusIslandProps } from './janusIslandTypes'
 import type { RoundtableState } from '../../../../shared/roundtable/events'
 import type { RoundtableToolCall } from './agentWorkProjection'
@@ -251,9 +250,8 @@ export function JanusIsland({
     setAuxiliaryModule((module) => (module === 'agent-result' || module === 'roundtable-parchment' || module === 'roundtable-questions' ? null : module))
     setParchmentOpen(false)
   }, [roundtableState])
-  const setActiveWorkbench = useAppStore((s) => s.setActiveWorkbench)
   const roundtableEnabled = useExperimentalStore((s) => s.roundtable)
-  const personaEnabled = useExperimentalStore((s) => s.persona)
+  const personaEnabled = pluginSnapshot.plugins.some(plugin => plugin.manifest.id === PERSONAL_PROFILE_PLUGIN && plugin.enabled && plugin.state !== 'error')
   const loadExperimental = useExperimentalStore((s) => s.load)
 
   useEffect(() => {
@@ -265,23 +263,7 @@ export function JanusIsland({
     if (!roundtableEnabled && view === 'roundtable') setView('chat')
   }, [roundtableEnabled, view, setView])
 
-  // User memory M4: quiet badge for habit candidates awaiting review. Mount
-  // plus recall-turn refresh; failures stay silent (no badge, no banner).
-  const knowledgeTraceRequestId = knowledgeTrace?.requestId
-  const [memoryPending, setMemoryPending] = useState(0)
-  useEffect(() => {
-    if (!personaEnabled) {
-      setMemoryPending(0)
-      return
-    }
-    let alive = true
-    void getUserMemoryOverview().then((overview) => {
-      if (alive) setMemoryPending(overview?.pendingHabitCount ?? 0)
-    }).catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [knowledgeTraceRequestId, personaEnabled])
+  const memoryPending = pluginSnapshot.pendingMemories ?? 0
 
   const janusGazeRef = useRef<JanusGazeControls | null>(null)
   const islandSpeakRef = useRef<IslandSpeakControls | null>(null)
@@ -481,17 +463,17 @@ export function JanusIsland({
           .catch(cause => setPluginActionFailure(cause instanceof Error ? cause.message : 'INTERNAL_ERROR'))
       }
     } else if (actionId === 'open-knowledge') {
-      if (useExperimentalStore.getState().persona) setActiveWorkbench('knowledge')
+      if (!openExtensionView(PROFILE_WORKBENCH)) handleOpenPlugins()
       onDismiss()
     } else if (actionId === 'open-memory') {
-      if (useExperimentalStore.getState().persona) useRightToolStore.getState().openTool('persona')
+      if (!openExtensionView('extension:official.personal-profile/memories')) handleOpenPlugins()
       onDismiss()
     } else if (actionId === 'open-blueprint' || actionId === 'open-maintenance') {
       handleOpenPlugins()
     } else if (actionId === 'open-product' && notification?.productPath) {
       onOpenProductFile?.(notification.productPath)
     }
-  }, [closeNotifications, handleOpenPlugins, onDismiss, onOpenProductFile, setActiveWorkbench, conversationController, t])
+  }, [closeNotifications, handleOpenPlugins, onDismiss, onOpenProductFile, conversationController, t])
 
   // Minimal stage-B tool trace for the agent-result detail: the pane owns the
   // full work projection, the Island only mirrors tool calls so the detail can

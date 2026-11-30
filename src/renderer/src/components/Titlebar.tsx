@@ -1,3 +1,5 @@
+import { PROFILE_WORKBENCH } from '../../../shared/personal-profile-plugin'
+import { openExtensionView } from '@/extensions/workbench'
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
 import { useShallow } from 'zustand/react/shallow'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
@@ -17,7 +19,6 @@ import { useAppStore } from '@/stores/app'
 import { JanusIsland } from '@/components/janus'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { ArrowLeft } from 'lucide-react'
-import { PersonalMemoryWorkbench } from '@/components/knowledge'
 import { UpdaterBadge } from '@/components/UpdaterBadge'
 import { PromptDialog } from '@/components/common/PromptDialog'
 import { WorkbenchSwitcher } from '@/components/WorkbenchSwitcher'
@@ -139,7 +140,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 
   const activeWorkbench = useAppStore((s) => s.activeWorkbench)
   const setActiveWorkbench = useAppStore((s) => s.setActiveWorkbench)
-  const knowledgeEnabled = useExperimentalStore((s) => s.persona)
   const loadExperimental = useExperimentalStore((s) => s.load)
 
   useEffect(() => {
@@ -150,6 +150,11 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const previousActiveWorkspaceId = useRef(activeWorkspaceId)
   // Note: old blueprint shortcuts lead to installation; downloaded plugins own their UI.
   useEffect(() => {
+    if (activeWorkbench === 'knowledge') {
+      setActiveWorkbench(null)
+      if (!openExtensionView(PROFILE_WORKBENCH)) openSettings({ tab: 'plugins' })
+      return
+    }
     if (activeWorkbench !== 'blueprint') return
     setActiveWorkbench(null)
     openSettings({ tab: 'plugins' })
@@ -293,10 +298,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         </div>
       </div>
 
-      <PersonalMemoryWorkbench
-        isOpen={knowledgeEnabled && activeWorkbench === 'knowledge'}
-        onClose={() => setActiveWorkbench(null)}
-      />
       <PluginWorkbenchHost />
       <PluginWorkspaceHandoffHost />
     </div>

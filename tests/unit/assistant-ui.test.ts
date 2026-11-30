@@ -8,8 +8,9 @@ beforeAll(async () => {
   const result = await build({ stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
     import './src/renderer/src/styles/globals.css'
     import './src/renderer/src/styles/themes.generated.css'
+    import {bindProfileView} from './src/renderer/src/services/personal-profile-api';
     import React from 'react'; import {createRoot} from 'react-dom/client'; import i18n from 'i18next'; import {initReactI18next} from 'react-i18next'
-    import knowledge from './src/renderer/src/i18n/locales/en/knowledge.json'; import settings from './src/renderer/src/i18n/locales/en/settings.json'; import common from './src/renderer/src/i18n/locales/en/common.json'
+    import knowledge from './plugins/personal-profile/locales/en.json'; import settings from './src/renderer/src/i18n/locales/en/settings.json'; import common from './src/renderer/src/i18n/locales/en/common.json'
     import {AssistantTool} from './src/renderer/src/components/knowledge/AssistantTool'
     import {PersonalMemoryWorkbench} from './src/renderer/src/components/knowledge/PersonalMemoryWorkbench'
     import {useExperimentalStore} from './src/renderer/src/stores/experimental'
@@ -20,7 +21,7 @@ beforeAll(async () => {
     useExperimentalStore.setState({loaded:true,knowledge:true,persona:true,load:async()=>{}})
     const candidate=(id,scope)=>({id,type:'fact',status:'proposed',derivation:'deterministic',evidence:{observationIds:[]},fact:{id,content:id,kind:'preference',scope,confidence:0.9,tags:[],concepts:[],provenance:{workspaceId:scope==='user'?'user':'project',sourceObservationIds:[],fileRefs:[],createdAt:'2026-10-04'}}})
     window.reviewItems=[];window.delayCandidates=false
-    window.electron={knowledge:{
+    bindProfileView({
       userMemoryOverview:async()=>({profile:{identity:'Tree',formatPrefs:['Concise answers'],toolPrefs:['TypeScript']},habits:[{id:'memory-1',content:'Prefer explicit error handling and complete source references.',confirmed:true,contentHash:'hash',observationIds:['source-1'],lastSeenAt:'2026-10-04'},{id:'memory-2',content:'May prefer compact examples.',confirmed:false,contentHash:'hash',observationIds:[]}],recent:[{id:'recent-1',content:'Investigating terminal MCP coverage.',createdAt:'2026-10-04',expiresAt:'2026-12-03',contentHash:'hash',tags:[]}],pendingHabitCount:1}),
       listCandidates:async()=>{if(window.delayCandidates)await new Promise(resolve=>window.finishCandidates=resolve);return structuredClone(window.reviewItems)},listWikiPatchCandidates:async()=>[],listGraphCandidates:async()=>[],
       listObservations:async()=>[],listAudit:async()=>[],retentionStats:async()=>null,listTruth:async()=>({facts:[],wikiPages:[],graphEdges:[]}),getSettings:async()=>({mode:'deterministic-only'}),listConflicts:async()=>[],processingStats:async()=>null,
@@ -33,7 +34,7 @@ beforeAll(async () => {
       externalMcpStatus:async()=>({entry:'C:/app/knowledge-mcp.js',entryExists:true,isPackaged:false,clients:[{id:'codex',label:'Codex',support:'automatic',registered:true,current:false,configPath:'config.toml'},{id:'pi',label:'Pi',support:'unverified',registered:false,configPath:''},...[['claude-code','Claude Code'],['opencode','OpenCode'],['janus','Janus CLI'],['dsh','DeepSeek / dsh']].map(([id,label])=>({id,label,support:['claude-code','opencode'].includes(id)?'automatic':'unverified',registered:false,configPath:''}))]}),
       registerExternalMcp:async id=>{window.calls.push(id);return {ok:true,configPath:'config.toml'}},
       probeExternalMcp:async()=>({ok:true,stage:'query',tools:[]}),
-    }}
+    })
     window.seedReview=()=>window.reviewItems=[candidate('Engineering review item','project'),candidate('Personal review one','user'),candidate('Personal review two','user')]
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{knowledge,settings,common}},interpolation:{escapeValue:false}}).then(()=>{
       const root=createRoot(document.getElementById('root'))
@@ -84,13 +85,13 @@ async function mount(page: Page, mode: string) {
   await page.addScriptTag({ content: script })
   await page.waitForFunction(() => typeof window.show === 'function')
 }
-it('combines three sections and follows independent switches and legacy review jumps', async () => {
+it('shows compact profile and review sections and honors their activation', async () => {
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
   try {
     await mount(page, 'assist')
     await page.getByRole('tab', { name: 'Profile',exact:true}).click()
     await page.getByText('Tree', {exact:true}).waitFor()
-    await page.evaluate(() => (window as any).dock.getState().openTool('review'))
+    await page.getByRole('tab', { name: 'Review', exact: true }).click()
     await expect.poll(() => page.getByRole('tab', { name: 'Review',exact:true}).getAttribute('aria-selected')).toBe('true')
     await page.evaluate(() => (window as any).features.setState({knowledge:false}))
     expect(await page.getByRole('tab', { name: 'Knowledge',exact:true}).count()).toBe(0)

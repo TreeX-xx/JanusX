@@ -305,6 +305,12 @@ export class KnowledgeProcessingQueue {
     return this.maintenanceHandler !== null
   }
 
+  async drain(): Promise<void> {
+    this.dispose()
+    await this.queue.run(async () => {})
+    this.dispose()
+  }
+
   /** Clears pending debounce + maintenance timers (test hygiene; timers are unref'd). */
   dispose(): void {
     for (const timer of this.timers.values()) clearTimeout(timer)

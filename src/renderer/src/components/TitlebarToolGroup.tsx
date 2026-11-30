@@ -11,7 +11,6 @@ import { ToolboxIcon } from './ui/ToolboxIcon'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { useExperimentalStore } from '@/stores/experimental'
 import { useRightToolStore } from '@/stores/right-tools'
 import { canonicalRightToolId } from '@/right-tools/registry'
 import { useExtensionCommands, useToolbarWorkbenches } from '@/extensions/react'
@@ -242,16 +241,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
 
 /** 工具组与工作台分组之间的竖分隔线；没有可见工作台按钮时收起。 */
 export function TitlebarToolSeparator() {
-  const knowledge = useExperimentalStore((s) => s.persona)
-  const loadExperimental = useExperimentalStore((s) => s.load)
   const projectOpen = useWorkspaceStore(s => Boolean(s.activeWorkspaceId))
-  const pluginWorkbench = useToolbarWorkbenches(projectOpen).length > 0
-
-  useEffect(() => {
-    void loadExperimental()
-  }, [loadExperimental])
-
-  // 没有剩余工作台按钮时，分隔线也收起。
-  if (!knowledge && !pluginWorkbench) return null
+  if (!useToolbarWorkbenches(projectOpen).length) return null
   return <span className={styles.separator} aria-hidden="true" />
 }

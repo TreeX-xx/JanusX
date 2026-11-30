@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { isRightToolEnabled, RIGHT_TOOL_IDS, RIGHT_TOOL_REGISTRY } from '../../src/renderer/src/right-tools/registry'
 import {
   activateRightTool,
@@ -17,6 +18,11 @@ import {
 } from '../../src/renderer/src/right-tools/state'
 import type { RightToolPreferencesV1 } from '../../src/renderer/src/right-tools/types'
 
+const profileRight = 'extension:official.personal-profile/memories'
+function registerProfile() {
+  return extensionRegistry.register({ id: 'official.personal-profile', views: [{ id: 'memories', title: 'Memories',
+    location: 'right', scope: 'application', component: () => null }] })
+}
 const RIGHT_TOOL_STORAGE_KEY = 'janusx:right-tools:v1'
 
 function preferences(
@@ -28,7 +34,7 @@ function preferences(
 
 describe('right tool registry', () => {
   it('defines the single-instance while-open tools in stable order', () => {
-    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'automations'])
+    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'automations'])
     expect(RIGHT_TOOL_REGISTRY.every(({ instancePolicy }) => instancePolicy === 'single')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.every(({ mountPolicy }) => mountPolicy === 'while-open')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.some(({ id }) => (id as string) === 'office')).toBe(false)
@@ -37,16 +43,19 @@ describe('right tool registry', () => {
   it('keeps session management available while persona remains controlled', () => {
     expect(isRightToolEnabled('files', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('git', { knowledge: false, persona: false })).toBe(true)
-    expect(isRightToolEnabled('assist', { knowledge: true, persona: true })).toBe(true)
+    expect(isRightToolEnabled('assist', { knowledge: true, persona: true })).toBe(false)
+    const unregister = registerProfile()
+    try { expect(isRightToolEnabled('assist', { knowledge: false, persona: false })).toBe(true) } finally { unregister() }
     expect(isRightToolEnabled('assist', { knowledge: false, persona: false })).toBe(false)
   })
 })
 
 describe('right tool transitions', () => {
+  beforeEach(() => registerProfile())
   it('opens a closed tool once in registry order, activates it and expands', () => {
-    const result = openRightTool(preferences(['files', 'assist'], 'files'), 'git')
+    const result = openRightTool(preferences(['files', profileRight], 'files'), 'git')
 
-    expect(result.preferences.openToolIds).toEqual(['files', 'git', 'assist'])
+    expect(result.preferences.openToolIds).toEqual(['files', 'git', profileRight])
     expect(result.preferences.activeToolId).toBe('git')
     expect(result.panelCollapseCommand).toBe('expand')
   })
@@ -75,14 +84,14 @@ describe('right tool transitions', () => {
   })
 
   it('closes an inactive tool without changing the active tool', () => {
-    const result = closeRightTool(preferences(['files', 'git', 'assist'], 'git'), 'files')
+    const result = closeRightTool(preferences(['files', 'git', profileRight], 'git'), 'files')
 
-    expect(result.preferences.openToolIds).toEqual(['git', 'assist'])
+    expect(result.preferences.openToolIds).toEqual(['git', profileRight])
     expect(result.preferences.activeToolId).toBe('git')
   })
 
   it.each([
-    ['right neighbor', ['files', 'git', 'assist'] as const, 'git', 'git', ['files', 'assist'], 'assist', undefined],
+    ['right neighbor', ['files', 'git', profileRight] as const, 'git', 'git', ['files', profileRight], profileRight, undefined],
     ['left neighbor', ['files', 'git'] as const, 'git', 'git', ['files'], 'files', undefined],
     ['only tool', ['files'] as const, 'files', 'files', [], null, 'collapse'],
   ] as const)('closing the active tool selects the %s', (_label, openIds, activeId, closingId, expectedOpen, expectedActive, expectedCommand) => {
@@ -97,17 +106,18 @@ describe('right tool transitions', () => {
 })
 
 describe('right tool reconciliation', () => {
-  it('migrates legacy persona and review panels to one assistant', () => {
+  beforeEach(() => registerProfile())
+  it('migrates legacy persona and review panels to the installed profile view', () => {
     const state = reconcileRightToolPreferences(preferences(['files', 'persona', 'review', 'assist'], 'review'))
-    expect(state.openToolIds).toEqual(['files', 'assist'])
-    expect(state.activeToolId).toBe('assist')
-    expect(openRightTool(state, 'persona').preferences.activeToolId).toBe('assist')
+    expect(state.openToolIds).toEqual(['files', profileRight])
+    expect(state.activeToolId).toBe(profileRight)
+    expect(openRightTool(state, 'persona').preferences.activeToolId).toBe(profileRight)
   })
   it('filters unknown IDs, deduplicates and restores registry order', () => {
-    expect(normalizeRightToolIds(['assist', 'git', 'unknown', 'git', 'files'])).toEqual([
+    expect(normalizeRightToolIds([profileRight, 'git', 'unknown', 'git', 'files'])).toEqual([
       'files',
       'git',
-      'assist',
+      profileRight,
     ])
   })
 
@@ -115,7 +125,7 @@ describe('right tool reconciliation', () => {
     const result = reconcileRightToolPreferences({
       schemaVersion: 1,
       openToolIds: ['git', 'files'],
-      activeToolId: 'assist',
+      activeToolId: profileRight,
       panelWidth: 280,
     })
 

@@ -52,7 +52,7 @@ import {
 } from '../notifications/agent-hook-diagnostics'
 import { logTerminalDiagnostic } from '../terminal/diagnostics'
 import { getDefaultShellCommand, resolveShellProfileLaunch } from '../terminal/shell-profiles'
-import { agentTurnRecorder } from '../knowledge/agent-turn-recorder'
+import { profileTerminalRecorder as agentTurnRecorder } from '../personal-profile/terminal'
 import { readAssistantExcerpt } from '../sessions/transcript-excerpt'
 import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
@@ -431,8 +431,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       companionSessionState.handleLifecycle(terminal.terminalId, semantic)
       // Keep habit content out of the capture branch entirely while disabled.
       void (async () => {
-        if (!await agentTurnRecorder.isCaptureEnabled()) return
-        await agentTurnRecorder.handleHookPayload({ ...payload, raw: {
+        if (!await agentTurnRecorder.isCaptureEnabled(terminal.terminalId)) return
+        await agentTurnRecorder.handleHookPayload({ ...payload, terminalId: terminal.terminalId, raw: {
           ...(payload.raw && typeof payload.raw === 'object' ? payload.raw : {}),
           transcriptPath: getRawString(payload.raw, ['transcript_path', 'transcriptPath'])
             ?? agentSessionRegistry.transcriptPathForTerminal(terminal.terminalId),
