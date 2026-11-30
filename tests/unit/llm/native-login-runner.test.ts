@@ -29,6 +29,7 @@ describe('background native login renderer', () => {
     expect(await startNativeLogin('claude')).toEqual({ success: true })
     const config = vi.mocked(terminalManager.create).mock.calls.at(-1)?.[0]
     expect(config?.id).toBe('native-login-claude')
+    expect(config?.headless).toBe(true)
     expect(config?.program).toBe('/cli/claude')
     expect(config?.launch?.env.PATH).toEqual(expect.any(String))
     expect(config?.launch?.env.CLAUDE_CODE_NO_FLICKER).toBe('0')

@@ -13,6 +13,8 @@ export interface TerminalConfig {
   programArgs?: string[]
   /** Main-only launch snapshot; never accepted from a renderer DTO. */
   launch?: ResolvedLaunch
+  /** Set when the PTY output is captured without an xterm renderer. */
+  headless?: boolean
   providerStorePath?: string
   cols?: number
   rows?: number

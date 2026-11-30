@@ -9,11 +9,13 @@ export function envValue(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.
   return env[name] ?? (platform === 'win32'
     ? Object.entries(env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] : undefined)
 }
+/** An undefined override removes the key before node-pty serializes the environment. */
 export function mergeEnvironment(base: NodeJS.ProcessEnv, overrides: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv {
   const result = { ...base }
   for (const [key, value] of Object.entries(overrides)) {
     if (platform === 'win32') for (const existing of Object.keys(result)) if (existing.toLowerCase() === key.toLowerCase()) delete result[existing]
-    result[key] = value
+    if (value === undefined) delete result[key]
+    else result[key] = value
   }
   return result
 }

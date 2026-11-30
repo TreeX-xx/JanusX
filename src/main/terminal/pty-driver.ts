@@ -1,4 +1,5 @@
 // Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// Terminal color inheritance: .agents/notes/terminal/module.md
 import { spawn, type IPty } from 'node-pty'
 import { existsSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6,7 +7,7 @@ import { dirname, join } from 'node:path'
 import type { TerminalConfig } from './types'
 import { logTerminalDiagnostic } from './diagnostics'
 import { localRuntimeContext } from '../platform/runtime-context'
-import { environmentWithPath, mergeEnvironment } from '../platform/environment'
+import { environmentWithPath, envValue, mergeEnvironment } from '../platform/environment'
 
 const require = createRequire(import.meta.url)
 const CONPTY_FILES = ['conpty.dll', 'OpenConsole.exe'] as const
@@ -71,13 +72,26 @@ export function spawnLocalPty(
   const useBundledConptyDll = hasBundledConptyFiles()
   const cols = normalizePtyDimension(config.cols, DEFAULT_COLS, 2, MAX_COLS)
   const rows = normalizePtyDimension(config.rows, DEFAULT_ROWS, 1, MAX_ROWS)
+  const platform = context.identity.platform!
+  const launchEnv = mergeEnvironment(config.launch?.env ?? context.env, config.env ?? {}, platform)
+  const capabilities: NodeJS.ProcessEnv = { TERM: 'xterm-256color', TERM_PROGRAM: 'JanusX' }
+  if (!config.headless) {
+    capabilities.COLORTERM = 'truecolor'
+    const monochromeLauncher = envValue(context.env, 'TERM', platform) === 'dumb'
+      && envValue(context.env, 'NO_COLOR', platform) === '1'
+    // Drop the launcher's opt-out only when the PTY still carries its value.
+    if (monochromeLauncher && envValue(launchEnv, 'NO_COLOR', platform) === '1') {
+      capabilities.NO_COLOR = undefined
+    }
+  }
+  const env = mergeEnvironment(launchEnv, capabilities, platform)
 
   const baseOptions = {
     name: 'xterm-256color',
     cols,
     rows,
     cwd: config.cwd,
-    env: environmentWithPath(mergeEnvironment(config.launch?.env ?? context.env, { ...(config.env ?? {}), TERM: 'xterm-256color', TERM_PROGRAM: 'JanusX' }, context.identity.platform!), context.identity.platform!, officecliPathDir ? [officecliPathDir] : []) as Record<string, string>,
+    env: environmentWithPath(env, platform, officecliPathDir ? [officecliPathDir] : []),
     /*-- 显式启用 ConPTY（build≥18309 默认开，显式更稳妥），Windows 有效，非 Windows 忽略 --*/
     useConpty: true,
   }
