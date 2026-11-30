@@ -91,3 +91,11 @@ On Windows, `node scripts/performance/pty-startup-probe.mjs` independently runs 
 `node scripts/performance/launch-preparation-probe.mjs` compares serial and overlapping native `--version` probing plus production foreground capture, three alternating samples each. Reports under `artifacts/terminal-startup-round2/` include full snapshot digests; keep workspace writers idle. This is a component comparison, not a measurement of the entire IPC/Agent startup. Production `preparationMs` and `baselineMs` now overlap, so their sum is not total startup time.
 
 Set `JANUSX_PERF_DIRECTORY` to a separate artifact directory when freezing a new round with `snapshot-startup-probe.mjs`; retain earlier frozen baselines instead of overwriting them after edits.
+
+## 隐藏终端的驻留内存
+
+在 Windows 上用 `node scripts/performance/terminal-resident-memory.mjs baseline` 构建并测量优化前的终端页面。切换到待测改动后运行 `node scripts/performance/terminal-resident-memory.mjs candidate`。随后交替用 `baseline --reuse` 和 `candidate --reuse` 复测两份已冻结的页面。两版应使用相同的 Electron、依赖和窗口尺寸。
+
+每轮启动一个独立的 Electron 渲染进程，挂载三个实际终端组件，前台终端空闲，两个后台终端各接收相同的 160 帧合成 PTY 输出。脚本核对后台光标查询的回复，并在切回每个终端后核对最后一屏。Windows 计数器记录输出前、输出结束及空闲五秒后的私有工作集和私有提交量，最后采集 Blink 原生堆。测量期间由运行时自行回收内存。
+
+原始 `sample.json` 分轮写入 `artifacts/terminal-resident-memory/`。用 `JANUSX_PERF_DIRECTORY` 指定本轮目录，便于保留基线和多轮样本。该负载衡量终端渲染进程，整机和外部 CLI 的内存需分别采样。

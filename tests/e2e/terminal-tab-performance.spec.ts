@@ -88,6 +88,23 @@ test('hidden terminal resizes and alternate-buffer activation retains its screen
   expect(await page.evaluate(() => (window as any).paneFixture.metrics().resizes)).toBe(0)
 })
 
+test('hidden TUI answers cursor queries and paints its latest frame on activation', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&navigation')
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture.buffersReady())).toBe(true)
+  const screen = page.locator('.cli-terminal').nth(1).locator('.xterm-rows')
+  // Switching buffers can render once. Exercise the stream after that transition.
+  await page.evaluate(() => (window as any).paneFixture.output('b', '\x1b[?1049h\x1b[1;1HINITIAL'))
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture.terminalState('b').buffer)).toBe('alternate')
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await page.evaluate(() => (window as any).paneFixture.output('b', '\x1b[1;1HNEW FRAME\x1b[6n'))
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture.navigationInputs()
+    .some((event: { id: string; data: string }) => event.id === 'b' && event.data === '\x1b[1;10R'))).toBe(true)
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  expect(await screen.textContent()).not.toContain('NEW FRAME')
+  await page.locator('[data-tab-id="terminal:b"]').click()
+  await expect(screen).toContainText('NEW FRAME')
+})
+
 test('returning from a hidden workspace recovers changed geometry without replaying', async ({ page }) => {
   await page.goto('/pane-tabs.html?single&performance')
   await expect(page.getByRole('status')).toHaveCount(0)
