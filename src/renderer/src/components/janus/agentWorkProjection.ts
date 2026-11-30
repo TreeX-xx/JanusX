@@ -70,6 +70,8 @@ export function reduceAgentWorkEvent(
       next.errors[event.agentId] = event.error
       return next
     case 'round:started':
+    case 'round:failed':
+    case 'round:interrupted':
     case 'round:awaiting-user':
     case 'session:ended': {
       // Round boundary: any agent still flagged working/queued never delivered

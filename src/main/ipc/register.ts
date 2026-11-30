@@ -140,7 +140,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   })
   appShutdown.configure({ flushSuperAgentRecords: () => superAgent.close() })
   registerMemoHandlers()
-  registerRoundtableHandlers(getCurrentMainWindow)
+  registerRoundtableHandlers(getCurrentMainWindow, pluginService)
   registerRuntimeTelemetryHandlers()
   registerKnowledgeHandlers()
   registerSettingsHandlers(options.getAllowedWindows)

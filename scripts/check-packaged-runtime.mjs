@@ -88,8 +88,6 @@ for (const link of archiveSymlinks(archiveHeader)) {
 }
 for (const requiredEntry of [
   'node_modules/ai/package.json',
-  'node_modules/@langchain/langgraph/package.json',
-  'node_modules/@langchain/core/package.json',
   'out/main/index.js',
 ]) {
   if (!asarEntries.has(requiredEntry)) throw new Error(`app.asar runtime entry missing: ${requiredEntry}`)

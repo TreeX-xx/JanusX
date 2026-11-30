@@ -1,32 +1,65 @@
 import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
-import { ROUNDTABLE_CHANNELS } from '../../shared/ipc/roundtable'
-import { roundtableService } from '../roundtable/service'
+import { ROUNDTABLE_CHANNELS, type RoundtableStartInput } from '../../shared/ipc/roundtable'
+import type { RoundtableService } from '../roundtable/service'
+import type { PluginService } from '../plugins/service'
+import type { RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
 
-let subscribed = false
-function validateStartInput(input: unknown): { prompt: string; workspaceResources?: Array<{ workspaceId: string; workspaceName: string; workspacePath: string }>; toolTimeoutMs?: number } {
+function validateStartInput(input: unknown): RoundtableStartInput {
   if (typeof input === 'string') return { prompt: input }
   if (!input || typeof input !== 'object') throw new Error('Invalid roundtable start input')
   const value = input as Record<string, unknown>
   if (typeof value.prompt !== 'string') throw new Error('Roundtable prompt must be a string')
-  if (value.workspaceResources !== undefined && (!Array.isArray(value.workspaceResources) || value.workspaceResources.some((item) => {
-    if (!item || typeof item !== 'object') return true
-    const resource = item as Record<string, unknown>
-    return typeof resource.workspaceId !== 'string' || typeof resource.workspaceName !== 'string' || typeof resource.workspacePath !== 'string'
-  }))) throw new Error('Invalid roundtable workspace resources')
-  if (value.toolTimeoutMs !== undefined && (!Number.isInteger(value.toolTimeoutMs) || (value.toolTimeoutMs as number) < 1000 || (value.toolTimeoutMs as number) > 120000)) throw new Error('Invalid roundtable tool timeout')
-  return value as ReturnType<typeof validateStartInput>
-}
-export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | null): void {
-  ipcMain.handle(ROUNDTABLE_CHANNELS.start, (_event, input) => roundtableService.start(validateStartInput(input)))
-  ipcMain.handle(ROUNDTABLE_CHANNELS.advance, (_event, sessionId: string, input?: string, requestId?: string) => {
-    if (requestId !== undefined && typeof requestId !== 'string') throw new Error('Invalid roundtable request id')
-    return roundtableService.advance(sessionId, input, requestId)
+  const resources = value.workspaceResources
+  if (resources !== undefined && !Array.isArray(resources)) throw new Error('Invalid roundtable workspace resources')
+  const workspaceResources = resources?.map((resource: unknown) => {
+    if (!resource || typeof resource !== 'object' || !('workspaceId' in resource) || typeof resource.workspaceId !== 'string'
+      || !('workspaceName' in resource) || typeof resource.workspaceName !== 'string'
+      || !('workspacePath' in resource) || typeof resource.workspacePath !== 'string') throw new Error('Invalid roundtable workspace resource')
+    return { workspaceId: resource.workspaceId, workspaceName: resource.workspaceName, workspacePath: resource.workspacePath }
   })
-  ipcMain.handle(ROUNDTABLE_CHANNELS.end, (_event, sessionId: string) => roundtableService.end(sessionId))
-  ipcMain.handle(ROUNDTABLE_CHANNELS.state, (_event, sessionId: string) => roundtableService.getState(sessionId))
-  ipcMain.handle(ROUNDTABLE_CHANNELS.restore, (_event, sessionId: string) => roundtableService.restore(sessionId))
-  ipcMain.handle(ROUNDTABLE_CHANNELS.export, (_event, sessionId: string) => roundtableService.exportMarkdown(sessionId))
+  const { toolTimeoutMs, returnOnStart } = value
+  if (returnOnStart !== undefined && typeof returnOnStart !== 'boolean') throw new Error('Invalid roundtable receipt request')
+  if (toolTimeoutMs !== undefined && (typeof toolTimeoutMs !== 'number' || !Number.isInteger(toolTimeoutMs) || toolTimeoutMs < 1000 || toolTimeoutMs > 120000)) throw new Error('Invalid roundtable tool timeout')
+  return { prompt: value.prompt, workspaceResources, toolTimeoutMs, returnOnStart }
+}
+export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | null, plugins: Pick<PluginService, 'acquireRoundtable'>): void {
+  const services = new WeakMap<AbortSignal, RoundtableService>()
+  const publish = (event: RoundtableEventEnvelope) => {
+    const window = getMainWindow()
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(ROUNDTABLE_CHANNELS.event, event)
+  }
+  async function use<T>(operation: (service: RoundtableService) => Promise<T>): Promise<T> {
+    const access = await plugins.acquireRoundtable()
+    try {
+      const { RoundtableService } = await import('../roundtable/service')
+      access.signal.throwIfAborted()
+      let service = services.get(access.signal)
+      if (!service) {
+        service = new RoundtableService(access, publish)
+        services.set(access.signal, service)
+      }
+      return await operation(service)
+    } finally { access.release() }
+  }
+  ipcMain.handle(ROUNDTABLE_CHANNELS.start, (_event, input) => {
+    const request = validateStartInput(input)
+    if (!request.returnOnStart) return use(service => service.start(request))
+    let acknowledge!: (state: RoundtableState) => void
+    const receipt = new Promise<RoundtableState>(resolve => { acknowledge = resolve })
+    const finished = use(service => service.start(request, acknowledge))
+    // The invocation retains its plugin grant until the background round and its journal have settled.
+    return Promise.race([receipt, finished])
+  })
+  ipcMain.handle(ROUNDTABLE_CHANNELS.advance, (_event, sessionId: string, input?: string, requestId?: string) => {
+    if (typeof sessionId !== 'string' || (input !== undefined && typeof input !== 'string')) throw new Error('Invalid roundtable advance')
+    if (requestId !== undefined && (typeof requestId !== 'string' || !requestId.length || requestId.length > 128)) throw new Error('Invalid roundtable request id')
+    return use(service => service.advance(sessionId, input, requestId))
+  })
+  ipcMain.handle(ROUNDTABLE_CHANNELS.end, (_event, sessionId: string) => use(service => service.end(sessionId)))
+  ipcMain.handle(ROUNDTABLE_CHANNELS.state, (_event, sessionId: string) => use(service => service.restore(sessionId)))
+  ipcMain.handle(ROUNDTABLE_CHANNELS.restore, (_event, sessionId: string) => use(service => service.restore(sessionId)))
+  ipcMain.handle(ROUNDTABLE_CHANNELS.export, (_event, sessionId: string) => use(service => service.exportMarkdown(sessionId)))
   ipcMain.handle(ROUNDTABLE_CHANNELS.bundleBuild, (_event, sessionId: string, input: unknown) => {
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('Invalid roundtable session id')
     if (!input || typeof input !== 'object') throw new Error('Invalid bundle build input')
@@ -46,26 +79,19 @@ export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | 
       const entry = e as Record<string, unknown>
       return typeof entry.factId !== 'string' || typeof entry.reason !== 'string'
     }))) throw new Error('Invalid bundle exclusions')
-    return roundtableService.buildBundle(sessionId, value as {
+    return use(service => service.buildBundle(sessionId, value as {
       factIds?: string[]
       repoId: string
       bundleId?: string
       revision?: number
       parentUri?: string
       excluded?: Array<{ factId: string; reason: string }>
-    })
+    }))
   })
   ipcMain.handle(ROUNDTABLE_CHANNELS.bundleApply, (_event, root: string, bundle: unknown, reason: string) => {
     if (typeof root !== 'string' || !root) throw new Error('Invalid bundle apply root')
     if (!bundle || typeof bundle !== 'object') throw new Error('Invalid bundle')
     if (typeof reason !== 'string' || !reason) throw new Error('Bundle apply needs a reason')
-    return roundtableService.applyBundle(root, bundle as Parameters<typeof roundtableService.applyBundle>[1], reason)
+    return use(service => service.applyBundle(root, bundle as Parameters<RoundtableService['applyBundle']>[1], reason))
   })
-  if (!subscribed) {
-    subscribed = true
-    roundtableService.onEvent((event) => {
-      const window = getMainWindow()
-      if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(ROUNDTABLE_CHANNELS.event, event)
-    })
-  }
 }

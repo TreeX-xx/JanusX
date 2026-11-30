@@ -38,7 +38,7 @@ export async function checkPlugin(directory) {
   if (manifestStat.size > 64 * 1024) throw new PluginError('PACKAGE_LIMIT_EXCEEDED', 'Manifest exceeds 64 KiB.')
   const manifest = parsePluginManifest(await readFile(manifestFile, 'utf8'))
   // Match the host installer: declarative-only packages deliver only their manifest.
-  if (!manifest.contributes.views.length && !manifest.native) return manifest
+  if (!manifest.contributes.views.length && !manifest.native && !manifest.contributes.roundtable) return manifest
   const found = new Set()
   let count = 1
   let bytes = manifestStat.size
@@ -67,6 +67,8 @@ export async function checkPlugin(directory) {
     if (error.code === 'ENOENT') throw new PluginError('ENTRY_NOT_FOUND', 'Build the plugin before checking it.')
     throw error
   }
+  const workflow = manifest.contributes.roundtable
+  if (workflow && !found.has(workflow.entry.toLowerCase())) throw new PluginError('ENTRY_NOT_FOUND', 'The roundtable workflow is missing.')
   for (const view of manifest.contributes.views) {
     if (!found.has(view.entry.toLowerCase()) || !(await lstat(resolve(root, view.entry)).catch(() => null))?.isFile()) throw new PluginError('ENTRY_NOT_FOUND', 'A declared HTML entry is missing.')
   }

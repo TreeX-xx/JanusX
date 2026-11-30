@@ -172,6 +172,8 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       <PluginWorkflows manifest={authorize.manifest} review />
       <PluginWindows manifest={authorize.manifest} review />
       <PluginThemes manifest={authorize.manifest} />
+      {authorize.manifest.permissions.some(permission => permission.name === 'roundtable.run') && <p className={styles.hint}>{t('plugins:roundtableModelHint')}</p>}
+      {authorize.manifest.permissions.some(permission => permission.name === 'roundtable.attachments.read') && <p className={styles.hint}>{t('plugins:roundtableFilesHint')}</p>}
       {authorize.manifest.permissions.some(permission => permission.name === 'models.generate') && <p className={styles.hint}>{t('plugins:modelHint')}</p>}
       {authorize.manifest.permissions.some(permission => permission.name === 'ui.workspace') && <p className={styles.hint}>{t('plugins:workspaceHandoffHint')}</p>}
       <p className={styles.hint}>{t('plugins:grantHint')}</p>

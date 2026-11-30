@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "official.roundtable",
+  "name": "Janus Roundtable",
+  "description": "Discuss a topic in Janus Island with a host, refiners and challengers. Attach registered workspaces for read-only evidence.",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "agent.roundtable.v1"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "roundtable.run"
+    },
+    {
+      "name": "roundtable.attachments.read"
+    }
+  ],
+  "contributes": {
+    "views": [],
+    "roundtable": {
+      "entry": "dist/workflow.json"
+    }
+  }
+}

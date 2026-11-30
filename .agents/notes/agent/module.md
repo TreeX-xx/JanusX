@@ -146,7 +146,7 @@
       "role": "implementation"
     }
   ],
-  "updated": "2026-11-26T17:10:28Z",
+  "updated": "2026-11-30T17:58:36Z",
   "moduleState": "partial"
 }
 ---
@@ -166,6 +166,8 @@ JanusX 将普通对话、工具调用、Task 执行和可选的 SuperAgent 编�
 SuperAgent 的输入先持久化，工作绑定具体工作区与执行身份；[调度器](superagent-scheduling.md)控制容量、排队和恢复，[环境](superagent-environments.md)承载工作目录、批准与 Git 操作，[Worker](superagent-workers.md)维护原生线程、投递、汇报及停止语义。普通聊天和编排入口分别检查能力；当前宿主、官方实验插件和引擎的分工见[插件迁移](superagent-plugin-migration.md)，平台与真实模型验证见[验证记录](superagent-verification.md)。
 
 [项目流程](ideas/superagent-reusable-workflows.md)由 SuperAgent 在对话中保存和修订，同一项目中的新任务可以按名称调用。每次运行固定定义版本，输入框的逐步引擎标签只覆盖本次调用。
+
+圆桌由插件中心管理。展开的 Island 根据已启用的插件显示入口，宿主在实际使用时加载执行器。席位和阶段随插件分发，会议日志与续轮回执保存在用户目录。职责与恢复约定见[圆桌插件和会议执行](roundtable-plugin.md)。
 
 ## Planned direction
 

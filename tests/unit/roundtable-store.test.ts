@@ -27,10 +27,10 @@ describe('RoundtableStore', () => {
       await store.append('s2', event, state)
       await store.append('s2', { ...event, eventId: 'e2' }, { ...state, version: 2 })
 
-      const journal = await readFile(join(dir, 'events.jsonl'), 'utf8')
+      const journal = await readFile(join(dir, 'roundtable-sessions', 's2', 'events.jsonl'), 'utf8')
       expect(journal).not.toContain('evidence context')
       expect(journal.length).toBeLessThan(context.length)
-      expect(await readFile(join(dir, 'roundtable-context-s2.txt'), 'utf8')).toBe(context)
+      expect(await readFile(join(dir, 'roundtable-sessions', 's2', 'context.txt'), 'utf8')).toBe(context)
 
       const loaded = await store.load('s2')
       expect(loaded?.events).toHaveLength(2)
@@ -86,4 +86,31 @@ describe('RoundtableStore', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+})
+
+it('imports an out-of-order legacy session once, preserving its newest state and event history', async () => {
+  const { writeFile, appendFile } = await import('node:fs/promises')
+  const { EMPTY_ROUNDTABLE_STATE } = await import('../../src/shared/roundtable/state')
+  const dir = await mkdtemp(join(tmpdir(), 'roundtable-legacy-'))
+  try {
+    const journalPath = join(dir, 'legacy.jsonl')
+    const id = 'legacy-session'
+    const event = { type: 'round:awaiting-user' as const, sessionId: id, roundId: 'r1', roundNumber: 1, occurredAt: new Date().toISOString(), eventId: 'e1' }
+    const newest = { ...EMPTY_ROUNDTABLE_STATE, sessionId: id, phase: 'awaiting-user' as const, roundNumber: 1, version: 2, eventIds: ['e1', 'e2'] }
+    const rows = [
+      { sessionId: id, state: newest, event: { ...event, eventId: 'e2' } },
+      { sessionId: id, state: { ...newest, version: 1, phase: 'running' }, event },
+    ].map(row => JSON.stringify(row)).join('\n')
+    await writeFile(journalPath, rows)
+    const store = new RoundtableStore({ journalPath })
+    expect((await store.load(id, true))?.state.version).toBe(2)
+    const ended = { ...newest, phase: 'ended' as const, version: 3, eventIds: [...newest.eventIds, 'e3'] }
+    await store.append(id, { type: 'session:ended', eventId: 'e3', sessionId: id, occurredAt: event.occurredAt }, ended)
+    expect(await readFile(journalPath, 'utf8')).toBe(rows)
+    await rm(journalPath)
+    await appendFile(join(dir, 'roundtable-sessions', id, 'events.jsonl'), '{"partial":')
+    const reopened = new RoundtableStore({ journalPath })
+    expect((await reopened.load(id))?.events.map(entry => entry.eventId).sort()).toEqual(['e1', 'e2', 'e3'])
+    expect((await reopened.load(id, true))?.state).toMatchObject(ended)
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })

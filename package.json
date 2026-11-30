@@ -119,8 +119,6 @@
     "@janusx/llm-core": "file:packages/llm-core",
     "@janusx/note-tools": "file:packages/note-tools",
     "@janusx/plugin-sdk": "file:packages/plugin-sdk",
-    "@langchain/core": "1.2.9",
-    "@langchain/langgraph": "^1.4.13",
     "@larksuiteoapi/node-sdk": "^1.71.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@monaco-editor/react": "^4.7.0",

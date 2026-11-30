@@ -282,3 +282,71 @@ describe('official plugin distribution boundary', () => {
     expect(() => verifyPluginCatalog(signer({ ...catalog, releases: [...catalog.releases, ...catalog.releases] }), keys, 3, now)).toThrow('INVALID_PACKAGE')
   })
 })
+
+describe('roundtable workflow activation', () => {
+  it('restores metadata cold, shares an activation and checks signed content again after idle or revocation', async () => {
+    const manifest = JSON.parse(await readFile('plugins/roundtable/manifest.json', 'utf8'))
+    const workflow = await readFile('plugins/roundtable/src/workflow.json')
+    const id = manifest.id
+    const entry = manifest.contributes.roundtable.entry
+    const files = new Map<string, Buffer>([['manifest.json', Buffer.from(JSON.stringify(manifest))], [entry, workflow]])
+    const archive = await encodePluginArchive(files)
+    const release = signer({ ...(await fixture()).release, id, name: manifest.name, version: manifest.version, packageFormat: 'jxp/2',
+      bytes: archive.length, sha256: sha(archive), contentDigest: pluginContentDigest(files) })
+    const host = await serviceFixture()
+    await host.service.installPackage(encodeSignedPluginPackage(archive, release))
+    await expect(host.service.acquireRoundtable()).rejects.toMatchObject({ code: 'PLUGIN_DISABLED' })
+    await host.service.enable(id)
+    const [a, b] = await Promise.all([host.service.acquireRoundtable(), host.service.acquireRoundtable()])
+    expect(a.signal).toBe(b.signal)
+    expect(b.program).toMatchObject({ id: 'roundtable-default', stages: expect.any(Array) })
+    a.release()
+    expect(b.signal.aborted).toBe(false)
+    b.release()
+    expect(a.signal.aborted).toBe(true)
+
+    const record = JSON.parse(await readFile(join(host.directory, 'registry.json'), 'utf8')).plugins[0]
+    const path = join(record.packageDirectory, entry)
+    await writeFile(path, '{}')
+    const cold = await host.create()
+    expect(cold.snapshot().plugins[0]).toMatchObject({ enabled: true, state: 'ready' })
+    await expect(cold.acquireRoundtable()).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' })
+    await writeFile(path, workflow)
+    await cold.reload(id, true)
+    const active = await cold.acquireRoundtable()
+    expect(() => active.authorizeWorkspace('attached')).not.toThrow()
+    const disabling = cold.disable(id)
+    await vi.waitFor(() => expect(active.signal.aborted).toBe(true))
+    active.release()
+    await disabling
+    await expect(cold.acquireRoundtable()).rejects.toMatchObject({ code: 'PLUGIN_DISABLED' })
+    await cold.enable(id)
+    const next = await cold.acquireRoundtable()
+    expect(next.signal).not.toBe(active.signal)
+    expect(next.signal.aborted).toBe(false)
+    const closing = cold.dispose()
+    expect(next.signal.aborted).toBe(true)
+    next.release()
+    await closing
+    await expect(cold.acquireRoundtable()).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' })
+  })
+
+  it('allows topic-only workflows while enforcing the separate workspace grant', async () => {
+    const { mkdir } = await import('node:fs/promises')
+    const host = await serviceFixture()
+    const source = join(host.directory, 'dev')
+    const manifest = JSON.parse(await readFile('plugins/roundtable/manifest.json', 'utf8'))
+    manifest.permissions = [{ name: 'roundtable.run' }]
+    await mkdir(join(source, 'dist'), { recursive: true })
+    await writeFile(join(source, 'manifest.json'), JSON.stringify(manifest))
+    await cp('plugins/roundtable/src/workflow.json', join(source, manifest.contributes.roundtable.entry))
+    await host.service.setDevelopment(true)
+    await host.service.import(source, 'copied')
+    await host.service.enable(manifest.id)
+    const access = await host.service.acquireRoundtable()
+    expect(() => access.authorizeWorkspace('attached')).toThrow()
+    access.release()
+    await host.service.setDevelopment(false)
+    await expect(host.service.acquireRoundtable()).rejects.toThrow()
+  })
+})

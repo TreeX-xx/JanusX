@@ -818,6 +818,11 @@
     }
   },
   "roundtable": {
+    "lifecycle": {
+      "failed": "No participant completed this round. You can try again.",
+      "interrupted": "This round was interrupted. You can continue.",
+      "saveFailed": "The meeting could not be saved. Reopen it to review the last saved progress."
+    },
     "auxiliary": {
       "agentResultAria": "Agent result details",
       "agentResultTitle": "Agent Result",

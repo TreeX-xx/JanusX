@@ -1,14 +1,16 @@
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { UsersRound } from 'lucide-react'
+import { useI18n } from '@/i18n/useI18n'
 import type { JanusResourceController, Message } from './useJanusChat'
 import { RoundtableStage, type RoundtableRole, type RoundtableStageParticipant } from './RoundtableStage'
 import type { AgentResultCard } from '../../../../shared/roundtable/events'
-import type { RoundtableState } from '../../../../shared/roundtable/events'
+import type { RoundtableEventEnvelope, RoundtableState } from '../../../../shared/roundtable/events'
 import { EMPTY_AGENT_WORK_PROJECTION, reconcilePendingUserMessages, reduceAgentWorkEvent, type AgentWorkProjection, type PendingUserInput } from './agentWorkProjection'
 import { AgentResultCard as AgentResultCardView } from './AgentResultCard'
 import type { RoundtableHostQuestionBlock } from './JanusChat'
 import { buildRoundtableFilename, fetchRoundtableMarkdown, saveMarkdownViaDialog } from './roundtableExport'
+import { EMPTY_ROUNDTABLE_STATE, reduceRoundtableEvent } from '../../../../shared/roundtable/state'
 import { RoundtableArtifactCard } from './RoundtableArtifactCard'
 
 const ROUNDTABLE_SESSION_KEY = 'janusx.roundtable.sessionId'
@@ -22,7 +24,7 @@ interface JanusRoundtablePaneProps {
   parchmentDetailOpen: boolean
   onToggleParchment: () => void
   onOpenParchmentDetail: () => void
-  center?: (onSend: (text: string) => void, messages: Message[], workingRole: RoundtableRole | null, cards: AgentResultCard[], hostQuestions?: RoundtableHostQuestionBlock[], inputPlaceholder?: string) => ReactNode
+  center?: (onSend: (text: string) => Promise<void>, messages: Message[], workingRole: RoundtableRole | null, cards: AgentResultCard[], hostQuestions: RoundtableHostQuestionBlock[], inputPlaceholder: string | undefined, draftKey: string) => ReactNode
   workingAgents?: string[]
   resultCards?: AgentResultCard[]
   onOpenAgentResult?: (card: AgentResultCard) => void
@@ -40,7 +42,7 @@ const stageParticipants: RoundtableStageParticipant[] = [
 ]
 
 /** Map a runtime agent id to its dialog display name and card role. The host
- * runs as `janusx` (see defaultRoundtableWorkflow); it must not fall through
+ * runs as `janusx` in the official workflow and must not fall through
  * to the refiner/challenger branches. */
 function describeLiveAgent(agentId: string): { title: string; role: 'host' | 'refiner' | 'challenger' } {
   if (agentId === 'janusx' || agentId === 'host' || agentId.startsWith('host')) return { title: '主持人', role: 'host' }
@@ -72,12 +74,15 @@ export function JanusRoundtablePane({
   onStateChange,
   onRequestAuxiliaryClose,
 }: JanusRoundtablePaneProps) {
+  const { t } = useI18n('janus')
   void onClose
   void resourceController
   const [roundtableState, setRoundtableState] = useState<RoundtableState | null>(null)
   const [work, setWork] = useState<AgentWorkProjection>(EMPTY_AGENT_WORK_PROJECTION)
   const [pendingInputs, setPendingInputs] = useState<PendingUserInput[]>([])
-  const restoreAttempted = useRef(false)
+  const session = useRef<string | null>(null)
+  const restoring = useRef(false)
+  const [dispatchError, setDispatchError] = useState('')
   // Stage E: at-most-once dispatch per click. Renderer state lags behind the
   // main process, so rapid clicks would otherwise send duplicate IPC calls.
   const dispatchBusy = useRef(false)
@@ -99,7 +104,8 @@ export function JanusRoundtablePane({
     if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current)
   }, [])
   const updateState = (next: RoundtableState | null) => {
-    setRoundtableState(next)
+    session.current = next?.sessionId ?? null
+    setRoundtableState(previous => previous && next && previous.sessionId === next.sessionId && previous.version > next.version ? previous : next)
     if (next?.cards?.length) setWork((current) => ({ ...current, cards: next.cards }))
     // Snapshots also carry agent failures (`agentId: message`). Merge them so
     // errors stay visible even when their events were missed (remount gap).
@@ -111,7 +117,7 @@ export function JanusRoundtablePane({
       }
       return Object.keys(errors).length === Object.keys(current.errors).length ? current : { ...current, errors }
     })
-    if (next && (next.phase === 'awaiting-user' || next.phase === 'ended')) {
+    if (next && next.phase !== 'running') {
       // The snapshot says the round is over, so the optimistic running status
       // is over too. Clear it here as well as on the event stream: the IPC
       // resolve and the event can arrive in either order.
@@ -124,68 +130,47 @@ export function JanusRoundtablePane({
         : { ...current, workingAgents: [], queuedAgents: [] }))
     }
     if (next) setPendingInputs((items) => reconcilePendingUserMessages(next.userMessages, items))
-    onStateChange?.(next)
   }
 
-  // Stage D: the store is the stable source. Reattach to the last session on
-  // mount (Island remount, refresh) instead of starting blank.
-  useEffect(() => {
-    try {
-      if (roundtableState?.sessionId) localStorage.setItem(ROUNDTABLE_SESSION_KEY, roundtableState.sessionId)
-    } catch { /* private mode: stay memory-only */ }
-  }, [roundtableState?.sessionId])
+  useEffect(() => { onStateChange?.(roundtableState) }, [onStateChange, roundtableState])
 
   useEffect(() => {
-    if (roundtableState || restoreAttempted.current) return
-    restoreAttempted.current = true
-    let id: string | null = null
-    try { id = localStorage.getItem(ROUNDTABLE_SESSION_KEY) } catch { id = null }
-    if (!id || !window.electron.roundtable) return
-    let cancelled = false
-    void window.electron.roundtable.restore(id).then((restored) => {
-      if (!restored || cancelled) return
-      updateState(restored)
-    }).catch(() => undefined)
-    return () => { cancelled = true; restoreAttempted.current = false }
-  })
-
-  useEffect(() => window.electron.roundtable?.onEvent((event) => {
-    setWork((current) => reduceAgentWorkEvent(current, event))
-    // user:message events arrive before the start/advance round-trip resolves,
-    // so the discussion stream stays responsive and survives remounts.
-    if (event.type === 'user:message') {
-      setRoundtableState((current) => {
-        if (!current || current.sessionId !== event.sessionId) return current
-        if (current.userMessages.some((item) => item.id === event.message.id)) return current
-        return { ...current, userMessages: [...current.userMessages, event.message] }
-      })
-      // NOTE: do NOT clear pendingInputs here. On initial start current is
-      // null (no session yet), so the state update above is a no-op while the
-      // start() IPC stays pending for the whole first round. Clearing pending
-      // on the event would make the just-sent user bubble vanish until the
-      // round completes. Render already dedupes pending vs confirmed, and
-      // updateState() reconciles pending once start()/advance() resolves.
-      return
-    }
-      setRoundtableState((current) => {
-      if (!current) return current
-      if (event.type === 'session:ended') { setOptimisticRun(false); return { ...current, phase: 'ended' } }
-      if (event.type === 'round:started') return { ...current, phase: 'running', roundNumber: event.roundNumber, userInput: event.userInput }
-      if (event.type === 'round:awaiting-user') { setOptimisticRun(false); return { ...current, phase: 'awaiting-user', roundNumber: event.roundNumber } }
-      return current
-      })
-  }) ?? (() => undefined), [])
+    let mounted = true
+    try { session.current = localStorage.getItem(ROUNDTABLE_SESSION_KEY) } catch { /* private mode */ }
+    const id = session.current
+    const buffered: RoundtableEventEnvelope[] = []
+    restoring.current = Boolean(id)
+    if (id) void window.electron.roundtable?.restore(id).then(restored => {
+      if (restored && mounted && session.current === id) updateState(buffered.reduce(reduceRoundtableEvent, restored))
+    }).catch(error => { if (mounted) setDispatchError(String(error)) })
+      .finally(() => { if (mounted) restoring.current = false })
+    const unsubscribe = window.electron.roundtable?.onEvent(event => {
+      if (event.type === 'session:created' && dispatchBusy.current) session.current = event.sessionId
+      if (event.sessionId !== session.current) return
+      if (event.type === 'session:save-failed') {
+        setDispatchError(t('janus:roundtable.lifecycle.saveFailed'))
+        setOptimisticRun(false)
+        setRoundtableState(current => current ? { ...current, phase: 'interrupted' } : current)
+        return
+      }
+      setWork(current => reduceAgentWorkEvent(current, event))
+      if (restoring.current) { buffered.push(event); return }
+      setRoundtableState(current => reduceRoundtableEvent(current?.sessionId === event.sessionId ? current : EMPTY_ROUNDTABLE_STATE, event))
+      if (event.type === 'round:awaiting-user' || event.type === 'round:failed' || event.type === 'round:interrupted') setOptimisticRun(false)
+    })
+    return () => { mounted = false; unsubscribe?.() }
+  }, [t])
 
   const handleCenterSend = async (text: string) => {
     const current = roundtableState
     const trimmed = text.trim()
     const willStart = !current || current.phase === 'idle' || current.phase === 'ended'
-    const willAdvance = !willStart && current.phase === 'awaiting-user' && !!current.sessionId
+    const willAdvance = !willStart && ['awaiting-user', 'failed', 'interrupted'].includes(current.phase) && !!current.sessionId
     // Empty input is a valid advance ("continue from shared state"); only a
     // fresh start requires non-empty text. Previously `!trimmed` rejected the
     // "开启下一轮" button outright, making it a dead control.
-    if ((!willStart && !willAdvance) || (willStart && !trimmed)) return
-    if (!window.electron.roundtable || dispatchBusy.current) return
+    if (!window.electron.roundtable || restoring.current || dispatchBusy.current || (!willStart && !willAdvance)) throw new Error('Roundtable is busy')
+    if (willStart && !trimmed) return
     // Optimistic UI: show the user bubble on the right immediately, while the
     // left agent deck shows working cards. The pending entry survives until
     // start()/advance() resolves and updateState() reconciles it against the
@@ -194,6 +179,7 @@ export function JanusRoundtablePane({
     const pendingId = hasSupplement ? `roundtable-user-${Date.now()}-${Math.random().toString(36).slice(2)}` : null
     const targetRound = willStart ? 1 : (current?.roundNumber ?? 0) + 1
     const pendingTimestamp = Date.now()
+    setDispatchError('')
     setOptimisticRun(true)
     if (pendingId) {
       setPendingInputs((items) => [...items, {
@@ -206,9 +192,10 @@ export function JanusRoundtablePane({
         dispatchBusy.current = true
         try {
           const next = await window.electron.roundtable.start({
-            prompt: text,
+            prompt: text, returnOnStart: true,
             workspaceResources: resourceController.resources.map(({ workspaceId, workspacePath, workspaceName }) => ({ workspaceId, workspacePath, workspaceName })),
           })
+          if (next.sessionId) try { localStorage.setItem(ROUNDTABLE_SESSION_KEY, next.sessionId) } catch { /* private mode */ }
           updateState(next)
         } finally {
           dispatchBusy.current = false
@@ -225,11 +212,13 @@ export function JanusRoundtablePane({
           dispatchBusy.current = false
         }
       }
-    } catch {
+    } catch (error) {
+      setDispatchError(error instanceof Error ? error.message : String(error))
       // Dispatch failed: roll back the optimistic bubble so a retry shows a
       // single message. Runtime errors otherwise surface via the event stream.
       if (pendingId) setPendingInputs((items) => items.filter((item) => item.id !== pendingId))
       setOptimisticRun(false)
+      throw error
     }
   }
   const handleEnd = async () => {
@@ -285,15 +274,20 @@ export function JanusRoundtablePane({
       setExportBusy(false)
     }
   }
-  const dialogStatus = !roundtableState || roundtableState.phase === 'idle'
+  const draftKey = roundtableState?.sessionId && roundtableState.phase !== 'ended'
+    ? 'janusx.roundtable.draft.' + roundtableState.sessionId + '.' + Math.max(1, roundtableState.roundNumber)
+    : 'janusx.roundtable.draft.topic'
+  const dialogStatus = dispatchError || (!roundtableState || roundtableState.phase === 'idle'
     ? (optimisticRun || pendingInputs.length > 0
         ? `第 ${pendingInputs[0]?.roundNumber ?? 1} 轮讨论中`
         : '等待议题')
     : roundtableState.phase === 'running'
       ? `第 ${roundtableState.roundNumber} 轮讨论中`
+      : roundtableState.phase === 'failed' ? t('janus:roundtable.lifecycle.failed')
+      : roundtableState.phase === 'interrupted' ? t('janus:roundtable.lifecycle.interrupted')
       : roundtableState.phase === 'ended'
         ? '会议已结束 · FINAL'
-        : `第 ${roundtableState.roundNumber} 轮已完成`
+        : `第 ${roundtableState.roundNumber} 轮已完成`)
   const roundtableMessages: Message[] = [
     ...(roundtableState?.userMessages ?? []).map((item) => ({
       id: item.id, role: 'user' as const, content: item.text, timestamp: Date.parse(item.createdAt) || 0,
@@ -389,8 +383,8 @@ export function JanusRoundtablePane({
             <div className="janus-roundtable-dialog-toolbar" aria-label="会议操作">
               <span className="janus-roundtable-dialog-status">{dialogStatus}</span>
               <div className="janus-roundtable-dialog-actions">
-                {roundtableState?.phase === 'awaiting-user' && <button type="button" className="janus-roundtable-advance" title="沿用当前方案继续讨论（可先在输入框补充想法）" onClick={() => void handleCenterSend('')}>开启下一轮</button>}
-                {roundtableState?.phase === 'awaiting-user' && <button type="button" className="janus-roundtable-end" title="结束会议并生成终稿纪要" onClick={() => void handleEnd()}>结束会议</button>}
+                {roundtableState && ['awaiting-user', 'failed', 'interrupted'].includes(roundtableState.phase) && <button type="button" className="janus-roundtable-advance" title="沿用当前方案继续讨论（可先在输入框补充想法）" onClick={() => void handleCenterSend('').catch(() => {})}>开启下一轮</button>}
+                {roundtableState && ['awaiting-user', 'failed', 'interrupted'].includes(roundtableState.phase) && <button type="button" className="janus-roundtable-end" title="结束会议并生成终稿纪要" onClick={() => void handleEnd()}>结束会议</button>}
               </div>
             </div>
             {roundtableState?.phase === 'ended' ? (
@@ -428,7 +422,7 @@ export function JanusRoundtablePane({
                 {onOpenQuestions ? <button type="button" className="janus-roundtable-questions-banner__detail" onClick={onOpenQuestions}>查看详情</button> : null}
               </div>
             ) : null}
-            {center?.(handleCenterSend, roundtableMessages, workingRole, deckCards, questionBlocks, questionsPlaceholder)}
+            {center?.(handleCenterSend, roundtableMessages, workingRole, deckCards, questionBlocks, questionsPlaceholder, draftKey)}
           </main>
           <ScrollArea as="aside" axis="layout" className="janus-roundtable-state">
             <div className="janus-roundtable-agent-deck" aria-label="Agent 工作卡片">

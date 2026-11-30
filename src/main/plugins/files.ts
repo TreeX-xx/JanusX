@@ -149,9 +149,14 @@ export async function readPluginPackage(directory: string, expectedRoot?: string
     if (files.size >= 2000 || total > 50 * 1024 * 1024) fail('PACKAGE_LIMIT_EXCEEDED', 'Package exceeds its limit.')
     files.set(path, bytes)
   }
-  // A declarative-only package contains just its manifest and never loads executable resources.
   if (manifest!.contributes.views.length || manifest!.native) await walk('dist', 0)
+  else if (manifest!.contributes.roundtable) {
+    const { entry } = manifest!.contributes.roundtable
+    files.set(entry, await readPluginFile(root, entry, 64 * 1024))
+  }
   for (const entry of [manifest!.native?.entry, manifest!.native?.mcp?.entry]) if (entry && !files.has(entry)) fail('ENTRY_NOT_FOUND', 'A native entry is missing.')
+  const workflow = manifest!.contributes.roundtable
+  if (workflow && (!files.has(workflow.entry) || files.get(workflow.entry)!.length > 64 * 1024)) fail('MANIFEST_INVALID', 'Roundtable workflow must be a JSON file of at most 64 KiB.')
   for (const view of manifest!.contributes.views) if (!files.has(view.entry)) fail('ENTRY_NOT_FOUND', 'A declared HTML entry is missing.')
   const hash = createHash('sha256')
   for (const [path, bytes] of [...files].sort(([a], [b]) => a.localeCompare(b))) hash.update(path).update('\0').update(String(bytes.length)).update('\0').update(bytes)

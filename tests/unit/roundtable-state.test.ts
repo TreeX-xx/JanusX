@@ -86,7 +86,7 @@ describe('roundtable shared state', () => {
   it('demotes interrupted running snapshots without fabricating history', () => {
     const running = { ...EMPTY_ROUNDTABLE_STATE, phase: 'running' as const, sessionId: 's', roundNumber: 2 }
     const resumed = markInterrupted(running)
-    expect(resumed.phase).toBe('awaiting-user')
+    expect(resumed.phase).toBe('interrupted')
     expect(resumed.roundNumber).toBe(2)
     expect(resumed.errors).toHaveLength(1)
     expect(markInterrupted({ ...running, phase: 'awaiting-user' }).errors).toEqual([])

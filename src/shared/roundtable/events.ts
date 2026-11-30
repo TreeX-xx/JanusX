@@ -7,6 +7,7 @@ export interface AgentResultCard {
   sessionId: string
   roundId: string
   agentId: string
+  stageId?: string
   role: WorkflowRole
   title: string
   status: AgentWorkState
@@ -127,7 +128,10 @@ export interface RoundtableUserMessage {
 }
 
 export interface RoundtableState {
-  phase: 'idle' | 'running' | 'awaiting-user' | 'ended'
+  phase: 'idle' | 'running' | 'awaiting-user' | 'failed' | 'interrupted' | 'ended'
+  workflowId?: string
+  workflowVersion?: string
+  toolTimeoutMs?: number
   sessionId?: string
   roundNumber: number
   userInput?: string
@@ -148,27 +152,29 @@ export interface RoundtableState {
 }
 
 export type RoundtableEvent =
-  | ({ type: 'session:created'; sessionId: string; workflowId: string; workflowVersion: string })
+  | ({ type: 'session:created'; sessionId: string; workflowId: string; workflowVersion: string; toolTimeoutMs?: number; participants?: ParticipantInstance[]; workspaceResources?: RoundtableWorkspaceResource[]; workspaceContext?: string; workspaceContextFiles?: string[] })
   | ({ type: 'workspace:evidence-captured'; sessionId: string; refs: Extract<RoundtableEvidenceRef, { kind: 'workspace-file' }>[] })
   | ({ type: 'workspace:tool-started'; sessionId: string; roundId: string; agentId: string; toolCallId: string; toolName: string; workspaceId: string })
   | ({ type: 'workspace:tool-completed'; sessionId: string; roundId: string; agentId: string; toolCallId: string; toolName: string; workspaceId: string; evidenceRef?: Extract<RoundtableEvidenceRef, { kind: 'workspace-file' }> })
   | ({ type: 'workspace:tool-failed'; sessionId: string; roundId: string; agentId: string; toolCallId: string; toolName: string; workspaceId: string; errorCode: string; error: string })
   | ({ type: 'workspace:tool-cancelled'; sessionId: string; roundId: string; agentId: string; toolCallId: string; toolName: string; workspaceId: string })
-  | ({ type: 'round:started'; sessionId: string; roundId: string; roundNumber: number; trigger: 'initial-input' | 'user-advance'; userInput?: string })
+  | ({ type: 'round:started'; sessionId: string; roundId: string; roundNumber: number; trigger: 'initial-input' | 'user-advance'; userInput?: string; requestId?: string; message?: RoundtableUserMessage })
   | ({ type: 'user:message'; sessionId: string; message: RoundtableUserMessage })
   | ({ type: 'agent:queued'; sessionId: string; roundId: string; agentId: string; role: WorkflowRole })
   | ({ type: 'agent:working'; sessionId: string; roundId: string; agentId: string; role: WorkflowRole })
   | ({ type: 'agent:result'; sessionId: string; roundId: string; card: AgentResultCard })
   | ({ type: 'agent:error'; sessionId: string; roundId: string; agentId: string; role: WorkflowRole; error: string })
+  | ({ type: 'round:failed' | 'round:interrupted'; sessionId: string; roundId: string; roundNumber: number })
   | ({ type: 'round:awaiting-user'; sessionId: string; roundId: string; roundNumber: number })
   | ({ type: 'host:synthesis'; sessionId: string; roundId: string; synthesis: HostSynthesis })
   | ({ type: 'host:pool-update'; sessionId: string; roundId: string; ops: RoundtablePoolUpdateOp[] })
+  | ({ type: 'session:save-failed'; sessionId: string })
   | ({ type: 'session:ended'; sessionId: string })
 
 export type RoundtableEventEnvelope = RoundtableEvent & { eventId: string; occurredAt: string }
 
 export interface FixtureAgent {
-  run(input: { sessionId: string; roundId: string; roundNumber: number; userInput?: string; priorCards: AgentResultCard[]; priorFacts?: RoundtableFact[]; workspaceResources?: RoundtableWorkspaceResource[]; workspaceContext?: string; stageId: string; hostMode?: 'intake' | 'merge' | 'synthesis'; workspaceTools?: RoundtableWorkspaceToolExecutor }): Promise<string>
+  run(input: { signal: AbortSignal; topic?: string; sessionId: string; roundId: string; roundNumber: number; userInput?: string; priorCards: AgentResultCard[]; priorFacts?: RoundtableFact[]; workspaceResources?: RoundtableWorkspaceResource[]; workspaceContext?: string; stageId: string; hostMode?: 'intake' | 'merge' | 'synthesis'; workspaceTools?: RoundtableWorkspaceToolExecutor }): Promise<string>
 }
 
 export interface RoundtableWorkspaceToolExecutor {

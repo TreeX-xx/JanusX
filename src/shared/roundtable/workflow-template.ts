@@ -53,24 +53,6 @@ export function validateWorkflowTemplate(template: WorkflowTemplate): void {
   }
 }
 
-export const defaultRoundtableWorkflow: WorkflowTemplate = {
-  id: 'roundtable-default',
-  version: '1.1.0',
-  participants: [
-    { role: 'host', min: 1, max: 1, instances: [{ id: 'janusx', role: 'host', capabilities: ['synthesis'] }] },
-    { role: 'refiner', min: 1, max: 20, instances: [{ id: 'refiner-1', role: 'refiner', capabilities: ['improve'] }] },
-    { role: 'challenger', min: 1, max: 20, instances: [{ id: 'challenger-1', role: 'challenger', capabilities: ['critique'] }] },
-  ],
-  stages: [
-    { id: 'host-intake', role: 'host', hostMode: 'intake' },
-    { id: 'refiners', role: 'refiner', fanOut: 'refiner', join: 'refiners-join' },
-    { id: 'host-merge-1', role: 'host', hostMode: 'merge' },
-    { id: 'challengers', role: 'challenger', fanOut: 'challenger', join: 'challengers-join' },
-    { id: 'host-synthesis', role: 'host', hostMode: 'synthesis' },
-  ],
-  termination: 'user-only',
-}
-
 export function participantsForRole(template: WorkflowTemplate, role: WorkflowRole): ParticipantInstance[] {
   return template.participants.find((item) => item.role === role)?.instances ?? []
 }

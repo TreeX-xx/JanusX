@@ -818,6 +818,11 @@
     }
   },
   "roundtable": {
+    "lifecycle": {
+      "failed": "本轮未获得发言，可以重试",
+      "interrupted": "本轮已中断，可以继续",
+      "saveFailed": "会议记录未能保存。重新打开圆桌可查看已保存的进度。"
+    },
     "auxiliary": {
       "agentResultAria": "Agent 结果详情",
       "agentResultTitle": "Agent 结果",

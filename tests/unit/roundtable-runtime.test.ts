@@ -17,12 +17,12 @@ const template: WorkflowTemplate = {
   stages: [{ id: 'refiners', role: 'refiner' }, { id: 'challengers', role: 'challenger' }, { id: 'host', role: 'host' }],
 }
 
-const agents: Record<string, FixtureAgent> = Object.fromEntries(['r1', 'r2', 'c1', 'c2'].map((id) => [id, { run: async () => `${id} completed` }]))
+const agents: Record<string, FixtureAgent> = Object.fromEntries(['r1', 'r2', 'c1', 'c2', 'host'].map((id) => [id, { run: async () => `${id} completed` }]))
 
 describe('RoundtableRuntime', () => {
   it('accepts a registry without coupling the workflow to a fixed agent count', async () => {
     const registry = new AgentRegistry()
-    for (const [id, role] of [['r1', 'refiner'], ['r2', 'refiner'], ['c1', 'challenger'], ['c2', 'challenger']] as const) {
+    for (const [id, role] of [['r1', 'refiner'], ['r2', 'refiner'], ['c1', 'challenger'], ['c2', 'challenger'], ['host', 'host']] as const) {
       registry.register({ id, role, capabilities: [], run: async () => `${id} completed` })
     }
     const state = await new RoundtableRuntime(registry, template).start('Registry workflow')
@@ -123,7 +123,7 @@ describe('RoundtableRuntime', () => {
     await runtime.start('Idempotent topic')
     const pending = runtime.advance('first', 'key-1')
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const retry = await runtime.advance('retry-text', 'key-1')
+    const retry = await runtime.advance('first', 'key-1')
     expect(retry.phase).toBe('running')
     expect(retry.roundNumber).toBe(2)
     await expect(runtime.advance('other', 'key-2')).rejects.toThrow()
@@ -132,10 +132,60 @@ describe('RoundtableRuntime', () => {
     expect(done.phase).toBe('awaiting-user')
     expect(done.userMessages.map((item) => item.text)).toEqual(['Idempotent topic', 'first'])
     expect(done.advanceKeys?.['key-1']).toBe(2)
+    const restored = new RoundtableRuntime(agents, template)
+    restored.hydrate(done)
+    expect(await restored.advance('first', 'key-1')).toEqual(done)
+    await expect(restored.advance('changed', 'key-1')).rejects.toThrow('different input')
   })
 
   it('withTimeout rejects hanging tasks and passes fast ones', async () => {
     await expect(withTimeout(new Promise(() => undefined), 20, 'WORKSPACE_TOOL_TIMEOUT', 'timed out')).rejects.toMatchObject({ code: 'WORKSPACE_TOOL_TIMEOUT' })
     await expect(withTimeout(Promise.resolve('ok'), 1000, 'X', 'x')).resolves.toBe('ok')
   })
+})
+
+it('replays all statements and their facts, including repeated host stages', async () => {
+  const { replayRoundtableEvents } = await import('../../src/shared/roundtable/state')
+  const workflow = { ...template, stages: [...template.stages, { id: 'closing', role: 'host' }] }
+  const runtime = new RoundtableRuntime(agents, workflow)
+  const events: import('../../src/shared/roundtable/events').RoundtableEventEnvelope[] = []
+  runtime.onEvent(event => events.push(event))
+  await runtime.start('Trace all statements')
+  const state = await runtime.advance('Also track the second round', 'advance-2')
+  expect(replayRoundtableEvents(events)).toEqual(state)
+  const hostCards = state.cards.filter(card => card.role === 'host')
+  expect(new Set(hostCards.map(card => card.id)).size).toBe(4)
+  for (const card of hostCards) expect(state.facts.find(fact => fact.id === 'fact-' + card.id)?.sourceEventIds).toEqual(card.sourceEventIds)
+})
+
+it('records an unsuccessful round and stops a pending role even if it ignores cancellation', async () => {
+  const failed = new RoundtableRuntime({}, template)
+  expect((await failed.start('No agent installed')).phase).toBe('failed')
+  let release!: (reply: string) => void
+  let started!: () => void
+  const ready = new Promise<void>(resolve => { started = resolve })
+  const stages: string[] = []
+  const runtime = new RoundtableRuntime({ ...agents, r1: { run: () => {
+    started()
+    return new Promise(resolve => { release = resolve })
+  } } }, template)
+  runtime.onEvent(event => stages.push(event.type))
+  const running = runtime.start('Stop the active round')
+  await ready
+  runtime.cancel()
+  const interrupted = await running
+  expect(interrupted.phase).toBe('interrupted')
+  expect(interrupted.cards.some(card => card.agentId === 'host')).toBe(false)
+  const count = stages.length
+  release('late reply')
+  await Promise.resolve()
+  expect(stages).toHaveLength(count)
+})
+
+it('links a cited prior statement to its saved event', async () => {
+  const runtime = new RoundtableRuntime({ ...agents, host: { run: async ({ priorCards }) => 'Adopt [' + priorCards[0].id + ']' } }, template)
+  const state = await runtime.start('Cite the first proposal')
+  const proposal = state.cards[0]
+  const host = state.cards.find(card => card.agentId === 'host')
+  expect(host?.evidenceRefs).toEqual([{ kind: 'agent-card', cardId: proposal.id, sourceEventId: proposal.sourceEventIds[0] }])
 })

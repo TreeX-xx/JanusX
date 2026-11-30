@@ -8,6 +8,14 @@ import { join } from 'node:path'
 // Note: .agents/notes/terminal/ideas/agy-cli-integration.md
 const edits = [
   {
+    // git check-ignore may exit before reading stdin for a non-Git workspace.
+    file: '@janus-agent/agent-core/dist/main/agent/environment/janus-workspace-fs.js',
+    upstream: 'c03449f804f263c2908720d9598df7486946ea9d904d57c573a8c923303ad396',
+    patched: '40c90d174dca073190e821f5cec92abeb91b78abe89e70c0b78eda9fcba49cf7',
+    transform: source => source.replace("        command.stdin.end(`",
+      "        command.stdin.on('error', (error) => { if (error.code !== 'EPIPE') resolveIgnored(new Set(paths)); });\n        command.stdin.end(`"),
+  },
+  {
     file: '@janus-agent/agent-core/dist/shared/ipc/checkpoint.d.ts',
     upstream: '1862f15a79fb403414af4fc8c4dd2e53eb6c22817416e2683c6dec0f45f5a975',
     patched: 'd298d146e1fd81e6230d7372c2e31c0944f8902124638c47ad8229dc7eff7d8c',

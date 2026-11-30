@@ -14,7 +14,7 @@ type FeatureKey = keyof ExperimentalFeatures
 // Note: personal memory is managed by its official plugin — see .agents/notes/knowledge/personal-profile-plugin.md
 // Note: sessions and memos are default features — see .agents/notes/workbench/experimental-preview-features.md
 // Note: blueprint is installed and managed as an official plugin; see .agents/notes/planning/blueprint-official-plugin.md
-const DEV_FEATURES: FeatureKey[] = ['roundtable', 'remoteControl', 'teamCollab']
+const DEV_FEATURES: FeatureKey[] = ['remoteControl', 'teamCollab']
 
 // Note: every feature transition requires explicit confirmation — see .agents/notes/knowledge/assistant-persona-layout.md
 export function ExperimentalSettingsPanel() {

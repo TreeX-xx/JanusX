@@ -116,6 +116,7 @@ interface JanusChatProps {
   conversationStyle?: boolean
   /** Embed only the discussion and composer (workspace scope stays in the main chat view). */
   discussionOnly?: boolean
+  draftStorageKey?: string
   /**
    * V2 blueprint column: chipless composer matching design/blueprint-note-graph.html.
    * Hides the thread toolbar, resource scope, message edit actions, model
@@ -450,6 +451,7 @@ export function JanusChat({
   showContextIndicator = true,
   conversationStyle = false,
   discussionOnly = false,
+  draftStorageKey,
   minimalComposer = false,
   discussionFooter,
   transcriptOnly = false,
@@ -497,13 +499,22 @@ export function JanusChat({
 }: JanusChatProps) {
   const { t } = useI18n('janus')
   const memoTitle = (memoId: string) => useMemoStore.getState().memos.find(memo => memo.id === memoId)?.title
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => {
+    try { return draftStorageKey ? sessionStorage.getItem(draftStorageKey) ?? '' : '' } catch { return '' }
+  })
+  useEffect(() => {
+    if (!draftStorageKey) return
+    try {
+      if (input) sessionStorage.setItem(draftStorageKey, input)
+      else sessionStorage.removeItem(draftStorageKey)
+    } catch { /* Keep editing when browser storage is unavailable. */ }
+  }, [input, draftStorageKey])
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
-    if (transcriptOnly || !chatRequest || !visible || workerShortcuts) return
+    if (discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
     if (chatRequest.prefill) setInput(chatRequest.prefill)
     useIslandStore.getState().consumeChat(chatRequest.sequence)
-  }, [chatRequest, visible, transcriptOnly, workerShortcuts])
+  }, [chatRequest, visible, discussionOnly, transcriptOnly, workerShortcuts])
   const [historyPageSize, setHistoryPageSize] = useState(100)
   const historyEntries = useMemo(() => [...messages.slice(-historyPageSize).map((msg) => ({ kind: 'message' as const, timestamp: msg.timestamp, msg })), ...roundtableCards.map((card) => ({ kind: 'card' as const, timestamp: Date.parse(card.updatedAt || card.createdAt) || 0, card })), ...roundtableQuestions.map((block) => ({ kind: 'questions' as const, timestamp: block.timestamp, block}))]
           .sort((a, b) => transcriptOnly ? 0 : a.timestamp - b.timestamp), [messages, historyPageSize, roundtableCards, roundtableQuestions, transcriptOnly])

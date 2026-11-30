@@ -130,6 +130,8 @@
   "skillHint": "技能向内置 Agent 提供第三方指引。读取技能不会运行服务或增加权限，服务调用仍遵循宿主审批。启用前请审阅文本；停用插件会阻止后续读取，但无法清除对话中已经读取的内容。",
   "backgroundScope": "后台作用域",
   "taskInput": "输入（JSON）",
+  "roundtableModelHint": "每个讨论阶段使用 Janus 默认模型，一轮可能发起多次请求。停用插件会中断当前轮次。",
+  "roundtableFilesHint": "圆桌可以读取你在该场会议中附加的工作区文件，并将内容作为证据发送给模型。",
   "modelHint": "模型任务会将输入发送给你配置的 Janus 默认模型，可能产生费用。每个插件每分钟最多 2 次请求，每次最多申请 1,024 个输出 token。停用插件会阻止后续请求。",
   "modelUsage": "提供者报告的 token · 输入 {{input}} · 输出 {{output}}",
   "taskRun": "运行 {{title}}",

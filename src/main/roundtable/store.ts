@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
 import { app } from 'electron'
 import { dirname, join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { writeFileAtomic } from '../lib/atomic-file'
+import { migrateRoundtableState, reduceRoundtableEvent } from '../../shared/roundtable/state'
 import type { RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
 
 export interface RoundtableStorePaths { journalPath: string }
@@ -18,10 +18,6 @@ function contextPathFor(journalPath: string, sessionId: string): string | null {
   return join(dirname(journalPath), `roundtable-context-${sessionId}.txt`)
 }
 
-function hashContext(context: string): string {
-  return createHash('sha256').update(context, 'utf8').digest('hex')
-}
-
 const BUNDLE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
 
 function bundlePathFor(journalPath: string, bundleId: string, revision: number): string | null {
@@ -30,55 +26,108 @@ function bundlePathFor(journalPath: string, bundleId: string, revision: number):
   return join(dirname(journalPath), 'roundtable-bundles', `${bundleId}-r${revision}.json`)
 }
 
+function missing(cause: NodeJS.ErrnoException): undefined {
+  if (cause.code !== 'ENOENT') throw cause
+  return undefined
+}
+
 export class RoundtableStore {
-  private readonly contextHashes = new Map<string, string>()
+  private readonly pending = new Map<string, Promise<void>>()
   constructor(private readonly paths: RoundtableStorePaths = defaultPaths()) {}
-  async append(sessionId: string, event: RoundtableEventEnvelope, state: RoundtableState): Promise<void> {
-    await mkdir(dirname(this.paths.journalPath), { recursive: true })
-    // Stage B slimming: the full workspaceContext (up to 96KB) must not be
-    // duplicated into every journal line. Persist it once per session in a
-    // sidecar file and store only a light snapshot in the journal.
-    const context = state.workspaceContext ?? ''
-    let contextHash: string | undefined
-    if (context) {
-      contextHash = hashContext(context)
-      if (this.contextHashes.get(sessionId) !== contextHash) {
-        const sidecar = contextPathFor(this.paths.journalPath, sessionId)
-        if (sidecar) {
-          await mkdir(dirname(sidecar), { recursive: true })
-          await writeFile(sidecar, context, 'utf8')
-        }
-        this.contextHashes.set(sessionId, contextHash)
-      } else {
-        contextHash = this.contextHashes.get(sessionId)
-      }
-    }
-    const { workspaceContext: _dropped, ...lightState } = state
-    void _dropped
-    await appendFile(this.paths.journalPath, `${JSON.stringify({ id: randomUUID(), sessionId, event, state: lightState, contextHash })}\n`, 'utf8')
+
+  private directory(id: string): string {
+    if (!SESSION_ID_PATTERN.test(id)) throw new Error('Invalid roundtable session id')
+    return join(dirname(this.paths.journalPath), 'roundtable-sessions', id)
   }
-  async load(sessionId: string): Promise<{ events: RoundtableEventEnvelope[]; state: RoundtableState } | null> {
-    let content: string
-    try { content = await readFile(this.paths.journalPath, 'utf8') } catch { return null }
-    let latest: { events: RoundtableEventEnvelope[]; state: RoundtableState } | null = null
-    for (const line of content.split('\n')) {
-      try {
-        const value = JSON.parse(line) as { sessionId?: string; event?: RoundtableEventEnvelope; state?: RoundtableState }
-        if (value.sessionId !== sessionId || !value.event || !value.state) continue
-        latest ??= { events: [], state: value.state }
-        latest.events.push(value.event); latest.state = value.state
-      } catch { /* ignore corrupt journal lines */ }
-    }
-    if (!latest) return null
-    // Reattach the workspace context sidecar for light snapshots. Old journal
-    // lines that still embed a full workspaceContext keep working untouched.
-    if (!latest.state.workspaceContext) {
-      const sidecar = contextPathFor(this.paths.journalPath, sessionId)
-      if (sidecar) {
-        try { latest.state = { ...latest.state, workspaceContext: await readFile(sidecar, 'utf8') } } catch { /* sidecar missing: stay empty */ }
+
+  append(id: string, event: RoundtableEventEnvelope, state: RoundtableState): Promise<void> {
+    const directory = this.directory(id)
+    const write = (this.pending.get(id) ?? Promise.resolve()).then(() => this.write(directory, id, event, state))
+    this.pending.set(id, write)
+    const release = () => { if (this.pending.get(id) === write) this.pending.delete(id) }
+    void write.then(release, release)
+    return write
+  }
+
+  private async write(directory: string, id: string, event: RoundtableEventEnvelope, state: RoundtableState): Promise<void> {
+    const journal = join(directory, 'events.jsonl')
+    await mkdir(directory, { recursive: true })
+    const { workspaceContext, ...lightState } = state
+    const first = !(await stat(journal).catch(missing))
+    if (first && workspaceContext) await writeFileAtomic(join(directory, 'context.txt'), workspaceContext)
+    if (first && event.type !== 'session:created') {
+      const legacy = await this.legacy(id)
+      if (legacy) {
+        const { workspaceContext: _context, ...base } = legacy.state
+        const rows = legacy.events.map((entry, index) => JSON.stringify({
+          event: entry, ...(index === legacy.events.length - 1 ? { state: base } : {}),
+        }))
+        await writeFileAtomic(journal, rows.join('\n') + '\n')
       }
     }
-    return latest
+    const entry = event.type === 'session:created' ? { ...event, workspaceContext: undefined } : event
+    // A leading delimiter isolates a partial last record after a process crash.
+    await appendFile(journal, '\n' + JSON.stringify({ event: entry, ...(first ? { state: lightState } : {}) }) + '\n')
+    if (event.type === 'host:synthesis' || event.type === 'session:ended' || event.type === 'round:failed' || event.type === 'round:interrupted') {
+      const { size: offset } = await stat(journal)
+      await writeFileAtomic(join(directory, 'checkpoint.json'), JSON.stringify({ state: lightState, offset }))
+    }
+  }
+
+  async load(id: string, stateOnly = false): Promise<{ events: RoundtableEventEnvelope[]; state: RoundtableState } | null> {
+    const directory = this.directory(id)
+    await this.pending.get(id)
+    const file = await open(join(directory, 'events.jsonl'), 'r').catch(missing)
+    if (!file) return this.legacy(id)
+    try {
+      let state: RoundtableState | undefined
+      let offset = 0
+      const size = (await file.stat()).size
+      if (stateOnly) {
+        const saved = await readFile(join(directory, 'checkpoint.json'), 'utf8').catch(missing)
+        if (saved) try {
+          const checkpoint = JSON.parse(saved)
+          if (checkpoint.state?.sessionId === id && Number.isSafeInteger(checkpoint.offset) && checkpoint.offset > 0 && checkpoint.offset <= size) {
+            state = migrateRoundtableState(checkpoint.state)
+            offset = checkpoint.offset
+          }
+        } catch { /* Rebuild a damaged checkpoint from the session journal. */ }
+      }
+      const events: RoundtableEventEnvelope[] = []
+      if (offset < size) {
+        const chunks: Buffer[] = []
+        for await (const chunk of file.createReadStream({ start: offset, end: size - 1, autoClose: false })) chunks.push(chunk as Buffer)
+        for (const line of Buffer.concat(chunks).toString('utf8').split('\n')) {
+          if (!line) continue
+          let row
+          try { row = JSON.parse(line) } catch { continue }
+          if (row?.event?.sessionId !== id) continue
+          if (!stateOnly) events.push(row.event)
+          if (row.state?.sessionId === id) state = migrateRoundtableState(row.state)
+          else if (state) state = reduceRoundtableEvent(state, row.event)
+        }
+      }
+      if (!state) return this.legacy(id)
+      state.workspaceContext = await readFile(join(directory, 'context.txt'), 'utf8').catch(missing) ?? ''
+      return { events, state }
+    } finally { await file.close() }
+  }
+
+  private async legacy(id: string): Promise<{ events: RoundtableEventEnvelope[]; state: RoundtableState } | null> {
+    const content = await readFile(this.paths.journalPath, 'utf8').catch(missing)
+    if (!content) return null
+    const events: RoundtableEventEnvelope[] = []
+    let state: RoundtableState | undefined
+    for (const line of content.split('\n')) {
+      let row
+      try { row = JSON.parse(line) } catch { continue }
+      if (row?.sessionId !== id || !row.event || !row.state) continue
+      events.push(row.event)
+      if (!state || (row.state.version ?? 0) >= state.version) state = migrateRoundtableState(row.state)
+    }
+    if (!state) return null
+    if (!state.workspaceContext) state.workspaceContext = await readFile(contextPathFor(this.paths.journalPath, id)!, 'utf8').catch(missing) ?? ''
+    return { events, state }
   }
   /**
    * Persists a bundle proposal before anything lands in `.agents/notes`.

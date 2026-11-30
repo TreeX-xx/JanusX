@@ -1,6 +1,11 @@
 import { ScrollArea } from '@janusx/ui'
 import { useI18n } from '@/i18n/useI18n'
-import type { ParchmentDocument } from '../../../../shared/roundtable/events'
+import { projectParchment } from '../../../../shared/roundtable/parchment'
+import type { ParchmentDocument, RoundtableState } from '../../../../shared/roundtable/events'
+
+export function RoundtableMeetingMinutes({ state }: { state: RoundtableState | null }) {
+  return <JanusRoundtableParchment detailed document={state ? projectParchment(state) : undefined} />
+}
 
 interface JanusRoundtableParchmentProps {
   detailed?: boolean

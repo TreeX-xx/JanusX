@@ -1,5 +1,5 @@
 import { ScrollArea } from '@janusx/ui'
-import { useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { Download, X } from 'lucide-react'
@@ -49,9 +49,6 @@ import {
   type JanusAuxiliaryModuleDescriptor,
   type JanusAuxiliaryModuleType,
 } from './JanusAuxiliaryIsland'
-import { JanusRoundtableParchment } from './JanusRoundtableParchment'
-import { JanusRoundtableQuestions } from './JanusRoundtableQuestions'
-import { buildRoundtableFilename, copyTextToClipboard, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } from './roundtableExport'
 import type { AgentWorkState } from '../../../../shared/roundtable/events'
 
 /** i18n keys for the six card states shown in the agent-result eyebrow. */
@@ -66,15 +63,17 @@ const ROUNDTABLE_CARD_STATUS_KEYS: Record<AgentWorkState, string> = {
 import { faceClass } from './janusIslandRuntime'
 import { ISLAND_CHAT_ONLY } from './janusIslandTypes'
 
-import { useExperimentalStore } from '@/stores/experimental'
+import { roundtablePluginEnabled } from '../../../../shared/roundtable/plugin'
 import { PERSONAL_PROFILE_PLUGIN, PROFILE_WORKBENCH } from '../../../../shared/personal-profile-plugin'
 import type { JanusExpandedView, JanusIslandProps } from './janusIslandTypes'
 import type { RoundtableState } from '../../../../shared/roundtable/events'
 import type { RoundtableToolCall } from './agentWorkProjection'
-import { projectParchment } from '../../../../shared/roundtable/parchment'
 import { useProjectRunning } from './useProjectRunning'
 import { useIslandPresence } from '../island/islandMotion'
 import { useAuxiliaryIslandLayout } from './useAuxiliaryIslandLayout'
+
+const RoundtableMeetingMinutes = lazy(() => import('./JanusRoundtableParchment').then(module => ({ default: module.RoundtableMeetingMinutes })))
+const JanusRoundtableQuestions = lazy(() => import('./JanusRoundtableQuestions').then(module => ({ default: module.JanusRoundtableQuestions })))
 
 export function JanusIsland({
   dockHost = typeof document !== 'undefined' ? document.body : null,
@@ -117,8 +116,11 @@ export function JanusIsland({
   const companionToolId = useIslandStore(state => state.companionToolId)
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
   const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && view === 'chat' && companionToolId === 'automations')
-  const setView = useCallback((next: JanusExpandedView) => setStoredView(ISLAND_CHAT_ONLY ? 'chat' : next), [])
   const pluginSnapshot = usePluginSnapshot()
+  const roundtableEnabled = roundtablePluginEnabled(pluginSnapshot)
+  const setView = useCallback((next: JanusExpandedView) => {
+    setStoredView(ISLAND_CHAT_ONLY && !(next === 'roundtable' && roundtableEnabled) ? 'chat' : next)
+  }, [roundtableEnabled])
   const hostCovered = useBrowserOcclusionStore(s => s.count > 0)
   const pluginViews = useExtensionViews()
   const pluginViewRequest = useIslandStore(s => s.pluginViewRequest)
@@ -215,6 +217,7 @@ export function JanusIsland({
     setParchmentExportBusy(true)
     setParchmentExportNotice(null)
     try {
+      const { buildRoundtableFilename, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } = await import('./roundtableExport')
       const raw = await fetchRoundtableMarkdown(state.sessionId)
       const markdown = state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber)
       const outcome = await saveMarkdownViaDialog(buildRoundtableFilename(state), markdown)
@@ -232,6 +235,7 @@ export function JanusIsland({
     setParchmentExportBusy(true)
     setParchmentExportNotice(null)
     try {
+      const { copyTextToClipboard, fetchRoundtableMarkdown, withDraftWatermark } = await import('./roundtableExport')
       const raw = await fetchRoundtableMarkdown(state.sessionId)
       await copyTextToClipboard(state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber))
       setParchmentExportNotice('copied')
@@ -250,18 +254,14 @@ export function JanusIsland({
     setAuxiliaryModule((module) => (module === 'agent-result' || module === 'roundtable-parchment' || module === 'roundtable-questions' ? null : module))
     setParchmentOpen(false)
   }, [roundtableState])
-  const roundtableEnabled = useExperimentalStore((s) => s.roundtable)
   const personaEnabled = pluginSnapshot.plugins.some(plugin => plugin.manifest.id === PERSONAL_PROFILE_PLUGIN && plugin.enabled && plugin.state !== 'error')
-  const loadExperimental = useExperimentalStore((s) => s.load)
-
-  useEffect(() => {
-    void loadExperimental()
-  }, [loadExperimental])
-
-  // 创新开关关闭圆桌时，若正停在圆桌视图则退回聊天，避免悬空态。
   useEffect(() => {
     if (!roundtableEnabled && view === 'roundtable') setView('chat')
-  }, [roundtableEnabled, view, setView])
+    if (view !== 'roundtable' || stage !== 'expanded' || !roundtableEnabled) {
+      setRoundtableState(null)
+      setRoundtableToolCalls(current => current.length ? [] : current)
+    }
+  }, [roundtableEnabled, view, stage, setView])
 
   const memoryPending = pluginSnapshot.pendingMemories ?? 0
 
@@ -478,34 +478,37 @@ export function JanusIsland({
   // Minimal stage-B tool trace for the agent-result detail: the pane owns the
   // full work projection, the Island only mirrors tool calls so the detail can
   // show reads/failures next to evidence without re-plumbing props.
-  useEffect(() => window.electron.roundtable?.onEvent((event) => {
-    if (event.type === 'workspace:tool-started') {
-      setRoundtableToolCalls((items) => items.some((item) => item.toolCallId === event.toolCallId)
-        ? items
-        : [...items.slice(-19), { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'started' as const }])
-    } else if (event.type === 'workspace:tool-completed') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'completed' }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    } else if (event.type === 'workspace:tool-failed') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'failed', errorCode: event.errorCode, error: event.error }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    } else if (event.type === 'workspace:tool-cancelled') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'cancelled' }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    }
-  }) ?? (() => undefined), [])
+  useEffect(() => {
+    if (!roundtableEnabled || view !== 'roundtable' || stage !== 'expanded') return
+    return window.electron.roundtable?.onEvent((event) => {
+      if (event.type === 'workspace:tool-started') {
+        setRoundtableToolCalls((items) => items.some((item) => item.toolCallId === event.toolCallId)
+          ? items
+          : [...items.slice(-19), { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'started' as const }])
+      } else if (event.type === 'workspace:tool-completed') {
+        setRoundtableToolCalls((items) => {
+          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'completed' }
+          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
+          if (index < 0) return [...items.slice(-19), record]
+          const next = [...items]; next[index] = record; return next
+        })
+      } else if (event.type === 'workspace:tool-failed') {
+        setRoundtableToolCalls((items) => {
+          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'failed', errorCode: event.errorCode, error: event.error }
+          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
+          if (index < 0) return [...items.slice(-19), record]
+          const next = [...items]; next[index] = record; return next
+        })
+      } else if (event.type === 'workspace:tool-cancelled') {
+        setRoundtableToolCalls((items) => {
+          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'cancelled' }
+          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
+          if (index < 0) return [...items.slice(-19), record]
+          const next = [...items]; next[index] = record; return next
+        })
+      }
+    })
+  }, [roundtableEnabled, view, stage])
 
   // Notification projection (Note: island-hifi-optimized-alignment.md):
   // peek/expanded surfaces render from IslandNotification only; the former
@@ -880,6 +883,7 @@ export function JanusIsland({
         </div>
 
         <JanusIslandExpandedShell
+          roundtableEnabled={roundtableEnabled}
           pluginActionFailure={pluginActionFailure}
           stage={stage}
           view={view}
@@ -976,7 +980,7 @@ export function JanusIsland({
             </>
           ) : undefined}
         >
-          {displayedAuxiliary === 'roundtable-parchment' ? <JanusRoundtableParchment detailed document={roundtableState ? projectParchment(roundtableState) : undefined} /> : displayedAuxiliary === 'roundtable-questions' ? <JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /> : <ScrollArea key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
+          {displayedAuxiliary === 'roundtable-parchment' ? <Suspense fallback={null}><RoundtableMeetingMinutes state={roundtableState} /></Suspense> : displayedAuxiliary === 'roundtable-questions' ? <Suspense fallback={null}><JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /></Suspense> : <ScrollArea key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
             <div className="janus-agent-result-detail__eyebrow">{t('janus:roundtable.cardDetail.eyebrow')} // {activeAgentCard?.status ? t(ROUNDTABLE_CARD_STATUS_KEYS[activeAgentCard.status]) : t('janus:roundtable.cardDetail.waiting')}</div>
             <h2>{activeAgentCard?.title ?? t('janus:roundtable.cardDetail.titleFallback')}</h2>
             <p className="janus-agent-result-detail__summary">{activeAgentCard?.summary ?? t('janus:roundtable.cardDetail.summaryFallback')}</p>

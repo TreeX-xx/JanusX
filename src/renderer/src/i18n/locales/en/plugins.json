@@ -130,6 +130,8 @@
   "skillHint": "Skills supply third-party guidance to the built-in Agent. Reading a skill does not run its services or grant extra access. Service calls still follow host approval. Review this text before enabling; disabling the plugin stops future reads, but cannot erase content already read into a conversation.",
   "backgroundScope": "Background scope",
   "taskInput": "Input (JSON)",
+  "roundtableModelHint": "Each discussion stage uses your default Janus model. A round can make several requests. Disabling the plugin cancels the current round.",
+  "roundtableFilesHint": "Files from the workspaces you attach to a meeting can be read and sent to that model as evidence.",
   "modelHint": "Model tasks send their input to your default Janus model and may incur charges. Up to 2 requests per minute per plugin, with at most 1,024 output tokens per request. Disabling the plugin stops new requests.",
   "modelUsage": "Reported tokens · input {{input}} · output {{output}}",
   "taskRun": "Run {{title}}",
