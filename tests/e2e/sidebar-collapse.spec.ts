@@ -355,7 +355,7 @@ test('a floating project menu handles Escape before the sidebar and keyboard foc
   await trigger.focus()
   await trigger.press('Enter')
   await panel.locator('.ws').first().getByRole('button', { name: '更多操作' }).click()
-  const menu = page.locator('[data-workspace-context-menu]')
+  const menu = page.getByRole('dialog', { name: '更多操作', exact: true })
   await expect(menu).toBeVisible()
   await menu.hover()
   await page.keyboard.press('Escape')

@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app'
 export const COMPACT_SIDEBAR_WIDTH = 48
 const narrowQuery = '(width < 1100px)'
 const isNarrow = () => window.matchMedia(narrowQuery).matches
-const popupSelector = '[role="dialog"], [role="menu"], [role="listbox"], [data-workspace-context-menu]'
+const popupSelector = '[role="dialog"], [role="menu"], [role="listbox"]'
 function subscribeToWidth(update: () => void) {
   const media = window.matchMedia(narrowQuery)
   media.addEventListener('change', update)
@@ -38,7 +38,7 @@ export function useWorkspaceSidebar() {
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      if (document.querySelector('[aria-modal="true"], [data-workspace-context-menu]') ||
+      if (document.querySelector('[aria-modal="true"]') ||
           panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return
       event.preventDefault()
       closeOverlay()

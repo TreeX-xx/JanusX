@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type DragEventHandler, type MouseEventHandler, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type DragEventHandler, type ReactNode } from 'react'
 import type { WorkspaceSidebarGroup } from '@/types'
 import { useI18n } from '@/i18n/useI18n'
 import { ThemedTooltip } from './ui/ThemedTooltip'
+import { SidebarActionMenu, openSidebarRowActions } from './SidebarActionMenu'
 import styles from './Sidebar.module.css'
 
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
@@ -23,14 +24,16 @@ interface Props {
   dropTarget: boolean
   renameInput?: ReactNode
   onToggle: () => void
-  onContextMenu: MouseEventHandler<HTMLDivElement>
+  onOpenActions: () => void
+  onRename: () => void
+  onUngroup: () => void
   onDragOver: DragEventHandler<HTMLDivElement>
   onDrop: DragEventHandler<HTMLDivElement>
   children: () => ReactNode
 }
 
 export function SidebarWorkspaceGroup({ group, count, expanded, active, hasHiddenSplit, dropTarget, renameInput,
-  onToggle, onContextMenu, onDragOver, onDrop, children }: Props) {
+  onToggle, onOpenActions, onRename, onUngroup, onDragOver, onDrop, children }: Props) {
   const { t } = useI18n('common')
   const panel = useRef<HTMLDivElement>(null)
   const [retained, setRetained] = useState(expanded)
@@ -55,9 +58,14 @@ export function SidebarWorkspaceGroup({ group, count, expanded, active, hasHidde
   }, [expanded])
 
   return <div className={styles.groupSection}>
-    <div className={styles.groupHeader} data-expanded={expanded} data-active={active} data-drop-target={dropTarget}
+    <div className={styles.groupHeader} data-sidebar-action-row="" data-expanded={expanded} data-active={active} data-drop-target={dropTarget}
       data-contains-split={hasHiddenSplit || undefined}
-      onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop}>
+      onContextMenu={event => {
+        if (renameInput) return
+        event.preventDefault()
+        event.stopPropagation()
+        openSidebarRowActions(event.currentTarget)
+      }} onDragOver={onDragOver} onDrop={onDrop}>
       {renameInput ? <><GroupFolders />{renameInput}</> :
         <ThemedTooltip label={t('workspace.groupCountTitle', { name: group.name, count })}>
           <button type="button" className={styles.groupToggle} aria-expanded={expanded} aria-controls={panelId}
@@ -72,7 +80,12 @@ export function SidebarWorkspaceGroup({ group, count, expanded, active, hasHidde
           </button>
         </ThemedTooltip>}
       {!expanded && active && <span aria-hidden="true" className={styles.groupActiveDot} />}
-      <span className={styles.terminalCount}>{count}</span>
+      {renameInput ? <span className={styles.terminalCount}>{count}</span> :
+        <SidebarActionMenu label={`${group.name} · ${t('workspace.moreActions')}`} onOpen={onOpenActions}
+          summary={<span className={styles.terminalCount}>{count}</span>}>
+          <button type="button" onClick={onRename}>{t('workspace.renameGroup')}</button>
+          <button type="button" onClick={onUngroup}>{t('workspace.ungroup')}</button>
+        </SidebarActionMenu>}
     </div>
     <div ref={panel} id={panelId} className={styles.workspaceChildList} aria-hidden={!expanded} {...(!expanded ? { inert: '' } : {})}>
       <div className="min-h-0 overflow-hidden">{(expanded || retained) && children()}</div>

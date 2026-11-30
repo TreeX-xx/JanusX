@@ -2,10 +2,10 @@ import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 // Workspace row icons: .agents/notes/sessions/worktrees/worktree-path-avatar.md
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
-import { History, SquarePen, Ellipsis, Folder, FolderOpen, GitMerge, Plus, Trash2 } from 'lucide-react'
+import { History, SquarePen, Folder, FolderOpen, Plus } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_PENDING_LIST, EMPTY_STRING_LIST, EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
@@ -23,7 +23,7 @@ import { ModalCloseButton } from './ModalCloseButton'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { SidebarWorkspaceGroup } from './SidebarWorkspaceGroup'
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
-import { ToolbarMenu } from './viewers/ToolbarMenu'
+import { SidebarActionMenu, handleSidebarMenuShortcut } from './SidebarActionMenu'
 import { TerminalStatusLight } from './ui/TerminalStatusLight'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TeamFooter } from './team/TeamFooter'
@@ -60,133 +60,10 @@ import styles from './Sidebar.module.css'
 
 const WORKSPACE_DRAG_TYPE = 'application/x-janus-workspace'
 const GROUP_HOVER_DELAY = 300
-const MENU_MARGIN = 8
-const MENU_WIDTH = 188
 
 type WorkspaceDropIntent =
   | { mode: WorkspaceSidebarDropPosition | 'group-pending' | 'group'; targetId: string }
   | { mode: WorkspaceSidebarBoundary; targetId: null }
-
-type WorkspaceContextMenuState = {
-  x: number
-  y: number
-  target:
-    | { kind: 'workspace'; workspace: Workspace }
-    | { kind: 'group'; group: WorkspaceSidebarGroup }
-}
-
-interface WorkspaceContextMenuProps {
-  menu: WorkspaceContextMenuState
-  onRunConfiguration: (workspace: Workspace) => void
-  onCreateWorktree: (workspace: Workspace) => void
-  onHostedRepository: (workspace: Workspace) => void
-  onRenameGroup: (group: WorkspaceSidebarGroup) => void
-  onRemoveFromGroup: (workspaceId: string) => void
-  onClearGroup: (groupId: string) => void
-  onDelete: (workspace: Workspace) => void
-  onRelocate: (workspace: Workspace) => void
-  onIntegrations: (workspace: Workspace) => void
-}
-
-// Expanded rows reveal a fixed-slot ⋯ on hover/focus; names do not move.
-// See .agents/notes/sessions/workspace-row-hover-reveal.md.
-function WorkspaceContextMenu({
-  menu,
-  onRunConfiguration,
-  onCreateWorktree,
-  onHostedRepository,
-  onRenameGroup,
-  onRemoveFromGroup,
-  onClearGroup,
-  onDelete,
-  onRelocate,
-  onIntegrations,
-}: WorkspaceContextMenuProps) {
-  const { t } = useI18n('common')
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ x: menu.x, y: menu.y })
-  // Note: .agents/notes/workbench/right-dock.md — shared neutral popover surface.
-
-  useLayoutEffect(() => {
-    const element = menuRef.current
-    if (!element) return
-    const rect = element.getBoundingClientRect()
-    setPosition({
-      x: Math.max(MENU_MARGIN, Math.min(menu.x, window.innerWidth - rect.width - MENU_MARGIN)),
-      y: Math.max(MENU_MARGIN, Math.min(menu.y, window.innerHeight - rect.height - MENU_MARGIN)),
-    })
-  }, [menu.x, menu.y])
-
-  const itemClassName = 'block w-full border-0 bg-transparent px-3 py-1.5 text-left text-[12px] text-[var(--shell-text)] transition-colors hover:bg-[var(--popover-hover)] hover:text-[var(--shell-text)] focus-visible:bg-[var(--popover-hover)] focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-[var(--interaction-accent)]'
-  const separatorClassName = 'my-1 h-px bg-[var(--shell-border)]'
-  const target = menu.target
-
-  return createPortal(
-    <div
-      ref={menuRef}
-      data-workspace-context-menu=""
-      className="fixed overflow-hidden rounded-md py-1"
-      style={{
-        left: position.x,
-        top: position.y,
-        width: MENU_WIDTH,
-        zIndex: 1200,
-        background: 'var(--popover-background)',
-        border: '1px solid var(--control-border)',
-        boxShadow: 'var(--popover-shadow)',
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-      }}
-    >
-      {target.kind === 'workspace' ? (
-        <>
-          <button type="button" className={itemClassName} onClick={() => onRunConfiguration(target.workspace)}>
-            {t('common:workspace.runConfiguration')}
-          </button>
-          {(!isExternalWorkspaceRuntime(target.workspace.runtime)) && <button type="button" className={itemClassName} onClick={() => onIntegrations(target.workspace)}>{t('integrations:title')}</button>}
-          <button type="button" className={itemClassName} onClick={() => onCreateWorktree(target.workspace)}>
-            {t('common:workspace.createWorktree')}
-          </button>
-          <WorkspaceHostedMenuItem workspacePath={target.workspace.path} className={itemClassName} onSelect={() => onHostedRepository(target.workspace)} />
-          <button type="button" className={itemClassName} onClick={() => onRelocate(target.workspace)}>{t('storage:maintenance.relocate')}</button>
-          {target.workspace.sidebarGroup && (
-            <>
-              <div className={separatorClassName} />
-              <button type="button" className={itemClassName} onClick={() => onRenameGroup(target.workspace.sidebarGroup!)}>
-                {t('common:workspace.renameGroup')}
-              </button>
-              <button type="button" className={itemClassName} onClick={() => onRemoveFromGroup(target.workspace.id)}>
-                {t('common:workspace.removeFromGroup')}
-              </button>
-            </>
-          )}
-          <div className={separatorClassName} />
-          <button
-            type="button"
-            className={`${itemClassName} !text-[var(--shell-diff-del)] hover:!bg-[color-mix(in_srgb,_var(--interaction-accent)_10%,_transparent)]`}
-            onClick={() => onDelete(target.workspace)}
-          >
-            {t('common:workspace.deleteWorkspace')}
-          </button>
-        </>
-      ) : (
-        <>
-          <button type="button" className={itemClassName} onClick={() => onRenameGroup(target.group)}>
-            {t('common:workspace.renameGroup')}
-          </button>
-          <button type="button" className={itemClassName} onClick={() => onClearGroup(target.group.id)}>
-            {t('common:workspace.ungroup')}
-          </button>
-        </>
-      )}
-    </div>,
-    document.body,
-  )
-}
 
 function createWorkspaceSidebarGroupId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -559,6 +436,7 @@ function WorktreeSubList({
         const expanded = folded[worktree.path] === undefined ? focused : !folded[worktree.path]
         const hasHiddenSplit = !expanded && groupTerminals.some(terminal => splitTerminalIds.has(terminal.id))
         const terminalsId = `branch-terminals-${workspaceId}-${encodeURIComponent(worktree.path)}`
+        const count = <WorktreeTerminalBadge terminals={groupTerminals} />
         const selectBranch = () => {
           setFolded(state => ({ ...state, [worktree.path]: focused && expanded }))
           useWorkbenchNavigation.getState().navigate('workspace')
@@ -570,6 +448,7 @@ function WorktreeSubList({
             <div
               role="button"
               tabIndex={0}
+              data-sidebar-action-row={!worktree.isMain || undefined}
               aria-label={worktree.path}
               aria-expanded={groupTerminals.length ? expanded : undefined}
               aria-current={focused && isActiveWorkspace ? 'true' : undefined}
@@ -602,22 +481,11 @@ function WorktreeSubList({
                   {worktreeDisplayName(worktree.path, worktree.branch)}
                 </span>
               </span>
-              <div className={styles.worktreeTail}>
-                <WorktreeTerminalBadge terminals={groupTerminals} />
-                {!worktree.isMain && <div className={styles.worktreeTools}
-                  onPointerDown={event => event.stopPropagation()}
-                  onClick={event => event.stopPropagation()}
-                  onKeyDown={event => event.stopPropagation()}>
-                  <ToolbarMenu label={`${worktreeDisplayName(worktree.path, worktree.branch)} · ${t('common:workspace.moreActions')}`}>
-                    {worktree.branch && <button type="button" onClick={() => onShipRequest(worktree)}>
-                      <GitMerge size={14} aria-hidden="true" />{t('terminal:worktree.shipAction')}
-                    </button>}
-                    <button type="button" onClick={() => onDeleteRequest(worktree)}>
-                      <Trash2 size={14} aria-hidden="true" />{t('terminal:worktree.deleteTitle')}
-                    </button>
-                  </ToolbarMenu>
-                </div>}
-              </div>
+              {worktree.isMain ? count : <SidebarActionMenu summary={count}
+                label={`${worktreeDisplayName(worktree.path, worktree.branch)} · ${t('common:workspace.moreActions')}`}>
+                {worktree.branch && <button type="button" onClick={() => onShipRequest(worktree)}>{t('terminal:worktree.shipAction')}</button>}
+                <button type="button" data-danger="" onClick={() => onDeleteRequest(worktree)}>{t('terminal:worktree.deleteTitle')}</button>
+              </SidebarActionMenu>}
             </div>
             </ThemedTooltip>
             {expanded && groupTerminals.length > 0 && (
@@ -774,7 +642,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     worktree: WorktreeInfo
   } | null>(null)
   const [lastKeptBranchByWorkspace, setLastKeptBranchByWorkspace] = useState<Record<string, string>>({})
-  const [contextMenu, setContextMenu] = useState<WorkspaceContextMenuState | null>(null)
   const [draggedWorkspaceId, setDraggedWorkspaceId] = useState<string | null>(null)
   const [dropIntent, setDropIntent] = useState<WorkspaceDropIntent | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
@@ -812,24 +679,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     window.addEventListener(JANUS_PROJECT_CANDIDATE_EVENT, openCandidate)
     return () => window.removeEventListener(JANUS_PROJECT_CANDIDATE_EVENT, openCandidate)
   }, [workspaces])
-
-  useEffect(() => {
-    if (!contextMenu) return
-    const close = () => setContextMenu(null)
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close()
-    }
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('blur', close)
-    window.addEventListener('resize', close)
-    window.addEventListener('keydown', closeOnEscape)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('blur', close)
-      window.removeEventListener('resize', close)
-      window.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [contextMenu])
 
   useEffect(() => () => {
     if (groupHoverTimerRef.current) clearTimeout(groupHoverTimerRef.current)
@@ -1011,7 +860,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       return
     }
     clearGroupHover()
-    setContextMenu(null)
     draggedWorkspaceIdRef.current = workspace.id
     setDraggedWorkspaceId(workspace.id)
     suppressClickRef.current = workspace.id
@@ -1138,23 +986,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     else if (event.clientY > rect.bottom - edge) event.currentTarget.scrollTop += 12
   }, [])
 
-  const openWorkspaceContextMenu = useCallback((workspace: Workspace, x: number, y: number) => {
-    resetWorkspaceDrag()
-    setContextMenu({ x, y, target: { kind: 'workspace', workspace } })
-  }, [resetWorkspaceDrag])
-
-  const handleWorkspaceMenuButtonClick = useCallback((workspace: Workspace, event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    const rect = event.currentTarget.getBoundingClientRect()
-    // Workspace menu placement: .agents/notes/sessions/workspace-row-actions-menu.md
-    resetWorkspaceDrag()
-    setContextMenu((current) =>
-      current?.target.kind === 'workspace' && current.target.workspace.id === workspace.id
-        ? null
-        : { x: rect.right + 4, y: rect.top, target: { kind: 'workspace', workspace } },
-    )
-  }, [resetWorkspaceDrag])
-
   const handleWorkspaceKeyDown = useCallback((workspace: Workspace, event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -1166,19 +997,12 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       })
       return
     }
-    if (event.shiftKey && event.key === 'F10') {
-      event.preventDefault()
-      const rect = event.currentTarget.getBoundingClientRect()
-      openWorkspaceContextMenu(workspace, rect.left + 18, rect.top + 18)
-      return
-    }
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     void handleSelect(workspace.id, true)
-  }, [handleSelect, openWorkspaceContextMenu, setExpandedWorkspaceIds])
+  }, [handleSelect, setExpandedWorkspaceIds])
 
   const startRenamingGroup = useCallback((group: WorkspaceSidebarGroup) => {
-    setContextMenu(null)
     setCollapsedGroupIds((current) => current.filter((id) => id !== group.id))
     setGroupNameDraft(group.name)
     setRenamingGroupId(group.id)
@@ -1209,40 +1033,27 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     event.currentTarget.blur()
   }, [])
 
-  const handleGroupContextMenu = useCallback((group: WorkspaceSidebarGroup, event: React.MouseEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    resetWorkspaceDrag()
-    setContextMenu({ x: event.clientX, y: event.clientY, target: { kind: 'group', group } })
-  }, [resetWorkspaceDrag])
-
   const handleRunConfiguration = useCallback((workspace: Workspace) => {
-    setContextMenu(null)
     useWorkbenchNavigation.getState().openRunConfig({
       workspaceId: workspace.id, workspaceRoot: workspace.path, projectPath: workspace.path,
     })
     closeOverlay?.()
   }, [closeOverlay])
 
-  const handleCreateWorktree = useCallback((workspace: Workspace) => {
-    setContextMenu(null)
-    setComposerTarget(workspace)
-  }, [])
-
   const handleRemoveFromGroup = useCallback((workspaceId: string) => {
-    setContextMenu(null)
     updateWorkspaceLayout((current) => removeWorkspaceFromSidebarGroup(current, workspaceId))
   }, [updateWorkspaceLayout])
 
   const handleClearGroup = useCallback((groupId: string) => {
-    setContextMenu(null)
     updateWorkspaceLayout((current) => clearWorkspaceSidebarGroup(current, groupId))
   }, [updateWorkspaceLayout])
 
-  const handleContextDelete = useCallback((workspace: Workspace) => {
-    setContextMenu(null)
-    setDeleteTarget(workspace)
-  }, [])
+  const handleRelocate = (workspace: Workspace) => {
+    void window.electron.workspaceStorage?.data().then(async items => {
+      const item = items.find(item => item.workspaceIds.includes(workspace.id))
+      if (item) await relocateWorkspaceData(item, t('storage:maintenance.mismatch'), t('storage:maintenance.addNew'), t('storage:maintenance.cancel'))
+    }).catch(error => { void window.electron.dialog.showMessageBox({ message: String(error), buttons: ['OK'] }) })
+  }
 
   const dropTargetGroupId = dropIntent?.targetId
     ? orderedWorkspaces.find((workspace) => workspace.id === dropIntent.targetId)?.sidebarGroup?.id ?? null
@@ -1258,7 +1069,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     const isExpanded = expandedWorkspaceIds.includes(ws.id)
     const hasHiddenSplit = !isExpanded && splitWorkspaceIds.has(ws.id)
     const terminalCount = workspaceTerminals.length
-    const isMenuOpen = contextMenu?.target.kind === 'workspace' && contextMenu.target.workspace.id === ws.id
     const isDragged = draggedWorkspaceId === ws.id
     const isDropBefore = dropIntent?.targetId === ws.id && dropIntent.mode === 'before'
     const isDropAfter = dropIntent?.targetId === ws.id && dropIntent.mode === 'after'
@@ -1272,11 +1082,12 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         <ThemedTooltip label={t('common:workspace.wsTitle', { prefix: group ? `${group.name} · ` : '', name: ws.name })}>
           <div
             draggable
+            data-sidebar-action-row=""
             tabIndex={0}
             role="button"
             aria-current={isActive ? 'true' : undefined}
             aria-label={t('common:workspace.wsAriaLabel', { name: ws.name })}
-            aria-keyshortcuts="ArrowLeft ArrowRight"
+            aria-keyshortcuts="ArrowLeft ArrowRight Shift+F10"
             onClick={() => handleSelect(ws.id, true)}
             onKeyDown={(event) => handleWorkspaceKeyDown(ws, event)}
             onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
@@ -1346,23 +1157,20 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                 <WorkbenchIcon id="blueprint" size={15} />
               </button>
             </ThemedTooltip>}
-            <ThemedTooltip label={t('common:workspace.moreActions')}>
-              <button
-                type="button"
-                draggable={false}
-                aria-label={t('common:workspace.moreActions')}
-                aria-expanded={isMenuOpen}
-                onPointerDown={(event) => event.stopPropagation()}
-                onDragStart={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                }}
-                onClick={(event) => handleWorkspaceMenuButtonClick(ws, event)}
-                className={styles.menuButton}
-              >
-                <Ellipsis size={14} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </ThemedTooltip>
+            <SidebarActionMenu label={t('common:workspace.moreActions')} onOpen={resetWorkspaceDrag}>
+              <button type="button" onClick={() => handleRunConfiguration(ws)}>{t('common:workspace.runConfiguration')}</button>
+              {!isExternalWorkspaceRuntime(ws.runtime) && <button type="button" onClick={() => openLocalIntegrations(ws.id)}>{t('integrations:title')}</button>}
+              <button type="button" onClick={() => setComposerTarget(ws)}>{t('common:workspace.createWorktree')}</button>
+              <WorkspaceHostedMenuItem workspacePath={ws.path} onSelect={() => { void handleSelect(ws.id) }} />
+              <button type="button" onClick={() => handleRelocate(ws)}>{t('storage:maintenance.relocate')}</button>
+              {group && <>
+                <hr />
+                <button type="button" onClick={() => startRenamingGroup(group)}>{t('common:workspace.renameGroup')}</button>
+                <button type="button" onClick={() => handleRemoveFromGroup(ws.id)}>{t('common:workspace.removeFromGroup')}</button>
+              </>}
+              <hr />
+              <button type="button" data-danger="" onClick={() => setDeleteTarget(ws)}>{t('common:workspace.deleteWorkspace')}</button>
+            </SidebarActionMenu>
           </div>
         </ThemedTooltip>
         <WorkspaceChildren id={`workspace-terminals-${ws.id}`} open={isExpanded}>
@@ -1394,6 +1202,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       aria-hidden={hidden}
       {...(hidden ? { inert: '' } : {})}
       {...layout?.panelProps}
+      onKeyDown={handleSidebarMenuShortcut}
       aria-label={t('common:workspace.ariaLabel')}
     >
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
@@ -1459,7 +1268,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                     expanded={expanded} active={activeWorkspace?.sidebarGroup?.id === group.id}
                     hasHiddenSplit={!expanded && members.some(member => splitWorkspaceIds.has(member.id))}
                     dropTarget={dropIntent?.mode === 'group' && dropTargetGroupId === group.id}
-                    onContextMenu={event => handleGroupContextMenu(group, event)}
+                    onOpenActions={resetWorkspaceDrag}
+                    onRename={() => startRenamingGroup(group)}
+                    onUngroup={() => handleClearGroup(group.id)}
                     onDragOver={event => handleGroupDragOver(ws.id, event)}
                     onDrop={event => handleWorkspaceDrop(ws, event)}
                     onToggle={() => setCollapsedGroupIds(current => current.includes(group.id)
@@ -1512,29 +1323,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           </button>
         </ThemedTooltip>
       </footer>
-      {contextMenu && (
-        <WorkspaceContextMenu
-          menu={contextMenu}
-          onRunConfiguration={handleRunConfiguration}
-          onIntegrations={workspace => { setContextMenu(null); openLocalIntegrations(workspace.id) }}
-          onCreateWorktree={handleCreateWorktree}
-          onHostedRepository={workspace => {
-            setContextMenu(null)
-            void handleSelect(workspace.id)
-          }}
-          onRenameGroup={startRenamingGroup}
-          onRemoveFromGroup={handleRemoveFromGroup}
-          onClearGroup={handleClearGroup}
-          onDelete={handleContextDelete}
-          onRelocate={workspace => {
-            setContextMenu(null)
-            void window.electron.workspaceStorage?.data().then(async items => {
-              const item = items.find(item => item.workspaceIds.includes(workspace.id))
-              if (item) await relocateWorkspaceData(item, t('storage:maintenance.mismatch'), t('storage:maintenance.addNew'), t('storage:maintenance.cancel'))
-            }).catch(error => { void window.electron.dialog.showMessageBox({ message: String(error), buttons: ['OK'] }) })
-          }}
-        />
-      )}
       <HostedLoginDialog />
       {composerTarget && (
         <WorktreeComposer workspace={composerTarget} onClose={() => setComposerTarget(null)} />

@@ -164,7 +164,7 @@ test('hover and keyboard reveal actions without moving the project name', async 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: '运行配置…', exact: true })).toBeVisible()
   const buttonBox = (await more.boundingBox())!
-  const menuBox = (await page.locator('[data-workspace-context-menu]').boundingBox())!
+  const menuBox = (await page.getByRole('dialog', { name: '更多操作', exact: true }).boundingBox())!
   expect(menuBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width)
   expect(menuBox.y).toBeCloseTo(buttonBox.y, 0)
 })
@@ -220,6 +220,50 @@ test('worktree actions share the count slot and leave checkout selection alone',
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(more).toBeFocused()
+})
+
+test('group, workspace, worktree and recent session menus share the same column and surface', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped')
+  await expandFirst(page)
+  const triggers = [
+    page.getByRole('button', { name: 'Development · 更多操作', exact: true }),
+    page.locator('.ws').first().getByRole('button', { name: '更多操作', exact: true }),
+    page.getByRole('button', { name: 'feature/sidebar-design · 更多操作', exact: true }),
+    page.getByRole('region', { name: '最近会话' }).getByRole('button', { name: /的更多操作/ }).first(),
+  ]
+  const surfaces = []
+  const columns = []
+  for (const trigger of triggers) {
+    await trigger.click()
+    const panel = page.getByRole('dialog', { name: (await trigger.getAttribute('aria-label'))!, exact: true })
+    await expect(panel.getByRole('button').first()).toBeFocused()
+    const button = (await trigger.boundingBox())!
+    const menu = (await panel.boundingBox())!
+    expect([button.width, button.height]).toEqual([24, 24])
+    expect(menu.x).toBeCloseTo(button.x + button.width + 4, 0)
+    expect(menu.y).toBeCloseTo(Math.min(button.y, page.viewportSize()!.height - menu.height - 8), 0)
+    columns.push(menu.x)
+    surfaces.push(await panel.evaluate(el => {
+      const panel = getComputedStyle(el)
+      const item = getComputedStyle(el.querySelector('button')!)
+      return [panel.width, panel.padding, panel.borderRadius, panel.borderColor, panel.backgroundColor,
+        panel.boxShadow, panel.rowGap, item.padding, item.minHeight, item.borderRadius]
+    }))
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  }
+  expect(new Set(columns).size).toBe(1)
+  expect(surfaces).toEqual(Array(4).fill(surfaces[0]))
+
+  const project = page.locator('.ws').first()
+  await project.press('Shift+F10')
+  await expect(triggers[1]).toHaveAttribute('aria-expanded', 'true')
+  await triggers[2].click()
+  await expect(triggers[1]).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await triggers[2].click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('terminal drag keeps its existing transfer identity without selecting it', async ({ page }) => {

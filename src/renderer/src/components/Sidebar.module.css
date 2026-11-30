@@ -1,5 +1,6 @@
 /* Scrollbar tokens: .agents/notes/workbench/theme-system.md */
 .sidebar {
+  --sidebar-action-inset: 6px;
   --workspace-fold: 200ms cubic-bezier(.2, .75, .2, 1);
   --sidebar-split-ink: color-mix(in srgb, var(--workbench-neutral) 68%, var(--shell-accent));
   background: var(--workspace-sidebar-fill, var(--shell-chrome));
@@ -44,8 +45,8 @@
   align-items: center;
   gap: 6px;
   min-height: 30px;
-  margin: 4px 2px 2px;
-  padding: 0 6px;
+  margin: 4px 0 2px 2px;
+  padding: 0 var(--sidebar-action-inset) 0 6px;
   border-radius: 6px;
   color: var(--shell-muted);
 }
@@ -93,7 +94,7 @@
   align-items: center;
   gap: 7px;
   min-height: 31px;
-  padding: 0 6px;
+  padding: 0 var(--sidebar-action-inset) 0 6px;
   border-radius: 8px;
   color: var(--shell-muted);
   cursor: pointer;
@@ -116,7 +117,7 @@
 }
 .workspaceRow[aria-current='true'] .workspaceName { font-weight: 600; }
 
-.workspaceDisclosure, .headerAction, .menuButton {
+.workspaceDisclosure, .headerAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -147,13 +148,10 @@
   transform: scaleY(.88);
 }
 .workspaceDisclosure:is(:hover, :focus-visible), .disclosure:is(:hover, :focus-visible) { color: var(--shell-text); }
-.headerAction:hover, .menuButton:hover {
+.headerAction:hover {
   color: var(--shell-text);
   background: var(--shell-active);
 }
-.menuButton { opacity: 0; }
-.workspaceRow:hover .menuButton, .workspaceRow:focus-within .menuButton, .menuButton[aria-expanded='true'] { opacity: 1; }
-
 .worktreeRow, .terminalRow {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
@@ -161,7 +159,7 @@
   gap: 7px;
   min-width: 0;
   min-height: 29px;
-  padding: 2px 6px;
+  padding: 2px var(--sidebar-action-inset) 2px 6px;
   border-radius: 7px;
   color: var(--shell-muted);
   cursor: pointer;
@@ -170,12 +168,18 @@
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }
 .worktreeRow[aria-current='true'] .worktreeName { color: var(--shell-text); font-weight: 550; }
 
-/* Count and actions occupy the same trailing slot, keeping branch labels still. */
-.worktreeTail { display: grid; align-items: center; justify-items: end; }
-.worktreeTools, .worktreeTail .terminalCount { grid-area: 1 / 1; }
-.worktreeTools { display: flex; opacity: 0; pointer-events: none; }
-.worktreeRow:is(:hover, :focus-within, :has(.worktreeTools [aria-expanded='true'])) .worktreeTools { opacity: 1; pointer-events: auto; }
-.worktreeRow:is(:hover, :focus-within, :has(.worktreeTools [aria-expanded='true'])) .worktreeTail:has(.worktreeTools) .terminalCount { visibility: hidden; }
+/* The trailing slot keeps row labels and counts in place as actions appear. */
+.actionSlot { display: inline-grid; flex: none; align-items: center; justify-items: end; }
+.actionSummary, .actionTrigger { grid-area: 1 / 1; }
+.actionSummary { display: inline-flex; }
+.actionTrigger {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--shell-muted);
+  cursor: pointer; opacity: 0;
+}
+[data-sidebar-action-row]:is(:hover, :focus-within) .actionTrigger, .actionTrigger[aria-expanded='true'] { opacity: 1; }
+.actionTrigger:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--shell-text); background: var(--shell-active); }
+[data-sidebar-action-row]:is(:hover, :focus-within) .actionSummary, .actionSlot:has([aria-expanded='true']) .actionSummary { visibility: hidden; }
 
 .sidebar [role='button']:focus-visible,
 .sidebar button:focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -1px; }
@@ -257,9 +261,9 @@
 .terminalPopover button:focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -1px; }
 
 @media (hover: none) {
-  .menuButton, .worktreeTools { opacity: 1; pointer-events: auto; }
-  .worktreeTail { display: flex; gap: 2px; }
-  .worktreeRow:is(:hover, :focus-within, :has(.worktreeTools [aria-expanded='true'])) .worktreeTail:has(.worktreeTools) .terminalCount { visibility: visible; }
+  .actionSlot { display: inline-flex; gap: 2px; }
+  .actionTrigger { opacity: 1; }
+  [data-sidebar-action-row]:is(:hover, :focus-within) .actionSummary, .actionSlot:has([aria-expanded='true']) .actionSummary { visibility: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
   .groupSection, .folderClosed, .folderOpen, .workspaceChildList, .workspaceChildren, .rearFolder, .folderFlap { transition: none; }

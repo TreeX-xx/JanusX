@@ -10,7 +10,7 @@ import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
 import { RECENT_SESSION_COUNT, type AgentSessionSummary, type RecentSessionQuery, type RecentSessionResult } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { ThemedTooltip } from './ui/ThemedTooltip'
-import { ToolbarMenu } from './viewers/ToolbarMenu'
+import { SidebarActionMenu } from './SidebarActionMenu'
 import styles from './SidebarRecentSessions.module.css'
 
 const EMPTY: RecentSessionResult = { sessions: [], bindings: {} }
@@ -159,7 +159,7 @@ export function SidebarRecentSessions({
           ].filter(Boolean).join(' · ')
           const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
           return (
-            <li key={key} className={styles.row} data-recent-session={key} data-current={current || undefined}>
+            <li key={key} className={styles.row} data-sidebar-action-row="" data-recent-session={key} data-current={current || undefined}>
               <ThemedTooltip placement="left" variant="panel" disabled={!visible} label={
                 <div className={styles.preview}>
                   <strong>{name}</strong>
@@ -180,14 +180,14 @@ export function SidebarRecentSessions({
                 </button>
               </ThemedTooltip>
               <div className={styles.menu}>
-                <ToolbarMenu label={t('common:recentSessions.actions', { name })} placement="right-start">
+                <SidebarActionMenu label={t('common:recentSessions.actions', { name })}>
                   {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}
                   <button type="button" disabled={!isPinned && pinned.length >= RECENT_SESSION_COUNT}
                     onClick={() => useRecentSessions.getState().togglePin(key)}>
                     {t(isPinned ? 'common:recentSessions.unpin' : 'common:recentSessions.pin')}
                   </button>
                   <button type="button" onClick={() => useRecentSessions.getState().hide(key)}>{t('common:recentSessions.remove')}</button>
-                </ToolbarMenu>
+                </SidebarActionMenu>
               </div>
             </li>
           )
