@@ -211,7 +211,21 @@
 }
 .turnFilesAction { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; padding-left: 10px; border-left: 1px solid var(--shell-border); }
 .turnFiles:hover .turnFilesAction, .turnFiles:focus-visible .turnFilesAction, .turnFiles[aria-expanded=true] .turnFilesAction { color: var(--shell-text); }
-.turnFilesPreview { display: grid; gap: 4px; overflow-wrap: anywhere; font-family: var(--font-mono); }
+:global([role='tooltip']):has(> .turnFilesPreview) {
+  width: 314px; border-radius: 9px; border-color: var(--shell-border);
+  background: var(--popover-background); box-shadow: var(--popover-shadow);
+}
+.turnFilesPreview ul { margin: 0; padding: 0; list-style: none; }
+.turnFilesPreview li { display: flex; align-items: center; gap: 10px; padding-block: 7px; }
+.turnFilesPreview li + li, .turnFilesPreview p { border-top: 1px solid var(--shell-border); }
+.turnFilesPreview [data-file-kind] {
+  flex: 0 0 26px; height: 26px; border-radius: 6px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.turnFilesPreview :is(.turnFileName, .turnFileDirectory) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.turnFilesPreview .turnFileName { font-weight: 600; }
+.turnFilesPreview .turnFileDirectory { direction: rtl; margin-top: 2px; font-size: 11px; }
+.turnFilesPreview p { margin: 0; padding: 6px 0 1px 36px; color: var(--shell-muted); }
 .readingArea:has(> .turnFilesPanel) { container: turn-files / inline-size; }
 .turnFilesPanel {
   z-index: 3; display: flex; flex-direction: column; flex: 0 0 clamp(300px, 36%, 540px);
@@ -240,8 +254,7 @@
 .turnFile > summary:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: -2px; }
 .turnFile > summary > svg { flex-shrink: 0; color: var(--shell-muted); }
 .turnFile[open] > summary .chevron { transform: rotate(90deg); }
-.turnFile > summary .turnFilePath { flex: 1; }
-.turnFilePath { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.turnFilePath { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .turnFileName { display: block; font-size: 12px; color: var(--shell-text); }
 .turnFileDirectory { display: block; margin-top: 3px; color: var(--shell-muted); font: 10px var(--font-mono); }
 .turnFile { margin: 0; background: transparent; border-radius: 0; }
@@ -252,7 +265,7 @@
 .turnFile .diff > span[data-change=delete] { background: color-mix(in srgb, var(--shell-diff-del) 8%, transparent); }
 .turnFilesBody .turnFilesGit { padding: 6px 8px; margin-top: 8px; color: var(--shell-muted); font-size: 11px; }
 .turnFilesGit:hover { background: var(--shell-hover); }
-:is(.turnFiles, .turnFilesBody) :global(.diff-counts) { display: inline-flex; gap: 6px; flex-shrink: 0; }
+:is(.turnFiles, .turnFilesPreview, .turnFilesBody) :global(.diff-counts) { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .modelControls .speedControl { flex-shrink: 0; justify-content: center; gap: 2px; padding: 4px; border-radius: 5px; }
 .modelControls .speedControl:is(:hover, [aria-expanded=true]) { background: transparent; }
 .speedControl:disabled { opacity: .45; cursor: default; }

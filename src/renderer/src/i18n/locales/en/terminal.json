@@ -456,6 +456,7 @@
     "agySubagentCost": "Includes {{amount}} for subagents",
     "agyQuota": "{{bucket}} remaining {{remaining}}",
     "changedFiles": "Files changed this turn ({{count}})",
+    "moreChangedFiles": "{{count}} more",
     "viewChanges": "View changes",
     "changeScope": "Completed file edits recorded in this turn. Counts sum the recorded patches, not the net working-tree diff.",
     "diffUnavailable": "Diff unavailable",

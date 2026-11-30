@@ -4402,6 +4402,7 @@ export type TypedI18nKey =
   | 'terminal:conversation.modelProvider'
   | 'terminal:conversation.modelsFailed'
   | 'terminal:conversation.modelsLoading'
+  | 'terminal:conversation.moreChangedFiles'
   | 'terminal:conversation.newPending'
   | 'terminal:conversation.nextContent'
   | 'terminal:conversation.nextTurnSettings'

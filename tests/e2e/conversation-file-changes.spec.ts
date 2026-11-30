@@ -11,7 +11,12 @@ for (const theme of ['dark', 'light']) test(`turn files preview on hover and ope
   const path = 'src/main/terminal/opencode-conversation.ts'
   await expect(work).toHaveAttribute('aria-expanded', 'false')
   await trigger.hover()
-  await expect(page.getByRole('tooltip')).toContainText(path)
+  const preview = page.getByRole('tooltip')
+  const entry = preview.getByRole('listitem')
+  await expect(entry).toHaveCount(1)
+  await expect(entry.getByText('opencode-conversation.ts', { exact: true })).toBeVisible()
+  await expect(entry.getByText('src/main/terminal/', { exact: true })).toBeVisible()
+  await expect(preview.locator('p')).toHaveCount(0)
   await expect(panel).toHaveCount(0)
   await trigger.press('Enter')
   await expect(panel).not.toHaveCSS('animation-name', 'none')
@@ -69,13 +74,24 @@ test('a reply opens a collapsed file list in receipt order and reveals only the 
       { id: 'req', turnId: 'settings', type: 'userMessage', status: 'completed', text: '让对话和终端共用模型设置。' },
       { id: 'edit', turnId: 'settings', type: 'fileChange', status: 'completed', text: '', files: [
         { path: 'assets/settings.png', diff: '' },
-        { path: 'src/session/settings.ts', diff: '@@ -12,3 +12,4 @@\n function updateSettings(session) {\n-  setModel(session.model)\n+  setModel(session.settings.model)\n+  setEffort(session.settings.effort)\n }' },
+        { path: 'src\\session\\settings.ts', diff: '@@ -12,3 +12,4 @@\n function updateSettings(session) {\n-  setModel(session.model)\n+  setModel(session.settings.model)\n+  setEffort(session.settings.effort)\n }' },
         { path: 'src/terminal/model.ts', diff: '@@ -8 +8 @@\n-return model\n+return settings.model' },
       ] },
       { id: 'result', turnId: 'settings', type: 'agentMessage', status: 'completed', text: '对话和终端现在共用一份模型设置。切换模型或推理强度后，两边会同步更新。' },
     ] })
   })
   const trigger = page.locator('[data-history-key="settings"] [data-turn-files="settings"]')
+  await trigger.focus()
+  const preview = page.getByRole('tooltip')
+  const entries = preview.getByRole('listitem')
+  await expect(entries).toHaveCount(2)
+  await expect(entries.first()).toContainText('settings.png')
+  await expect(entries.first().locator('.diff-counts')).toHaveCount(0)
+  await expect(entries.last().getByText('settings.ts', { exact: true })).toBeVisible()
+  await expect(entries.last().getByText('src\\session\\', { exact: true })).toBeVisible()
+  await expect(entries.last().locator('.diff-counts')).toHaveText('+2−1')
+  await expect(trigger).toHaveAccessibleDescription(/还有 1 个文件/)
+  await expect(preview.getByText('model.ts', { exact: true })).toHaveCount(0)
   await trigger.click()
   const panel = page.locator('[data-turn-files-panel="settings"]')
   await expect(panel.locator('summary')).toHaveCount(3)

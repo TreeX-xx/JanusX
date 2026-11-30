@@ -4,6 +4,9 @@ import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink, FileCode2, FileDiff, Info, MessageSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationChangedFile } from '../../../shared/conversation-file-changes'
+import { classifyFile, getFileName } from '../lib/file-classification'
+import { resolveFilePresentation } from '../lib/file-presentation'
+import { FileTypeIcon } from './FileTypeIcon'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { DiffCounts } from './shared/DiffCounts'
 import styles from './AgentSessionPane.module.css'
@@ -37,8 +40,32 @@ export function useTurnFilesPanel() {
 
 type FilesPanel = ReturnType<typeof useTurnFilesPanel>
 
+function TurnFilesPreview({ id, files }: { id: string; files: ConversationChangedFile[] }) {
+  const { t } = useTranslation('terminal')
+  const visible = files.slice(0, 2)
+  const remaining = files.length - visible.length
+
+  return <div id={id} className={styles.turnFilesPreview}>
+    <ul>
+      {visible.map(file => {
+        const directory = file.path.slice(0, Math.max(file.path.lastIndexOf('/'), file.path.lastIndexOf('\\')) + 1)
+        return <li key={file.path}>
+          <FileTypeIcon presentation={resolveFilePresentation(classifyFile(file.path))} />
+          <span className={styles.turnFilePath}>
+            <span className={styles.turnFileName}>{getFileName(file.path)}</span>
+            {directory && <span className={styles.turnFileDirectory}><bdi dir="ltr">{directory}</bdi></span>}
+          </span>
+          {file.countsKnown && <DiffCounts additions={file.additions} deletions={file.deletions} />}
+        </li>
+      })}
+    </ul>
+    {remaining > 0 && <p>{t('conversation.moreChangedFiles', { count: remaining })}</p>}
+  </div>
+}
+
 export function ConversationFileChanges({ turnId, files, incomplete, panel }: TurnFiles & { panel: FilesPanel }) {
   const { t } = useTranslation('terminal')
+  const previewId = useId()
   const rowDisclosures = useContext(DisclosureState)
   const open = panel.selection?.turnId === turnId
   const countsKnown = !incomplete && files.every(file => file.countsKnown)
@@ -46,12 +73,9 @@ export function ConversationFileChanges({ turnId, files, incomplete, panel }: Tu
     if (!files.length) return
     panel.select({ turnId, transcript: button.closest('[role="region"]'), disclosures: rowDisclosures ?? new Map() })
   }
-  return <ThemedTooltip variant="panel" disabled={open} label={<div className={styles.turnFilesPreview}>
-    {files.slice(0, 3).map(file => <span key={file.path}>{file.path}</span>)}
-    {files.length > 3 && <span>+{files.length - 3}</span>}
-  </div>}>
+  return <ThemedTooltip variant="panel" disabled={open} label={<TurnFilesPreview id={previewId} files={files} />}>
     <button type="button" data-turn-files={turnId} className={styles.turnFiles}
-      aria-expanded={open} aria-controls={open ? panel.id : undefined}
+      aria-expanded={open} aria-controls={open ? panel.id : undefined} aria-describedby={open ? undefined : previewId}
       onClick={event => open ? panel.close() : openReview(event.currentTarget)}>
       <FileDiff size={14} aria-hidden="true" /><span>{t('conversation.changedFiles', { count: files.length })}</span>
       {countsKnown && <DiffCounts additions={files.reduce((sum, file) => sum + file.additions, 0)} deletions={files.reduce((sum, file) => sum + file.deletions, 0)} />}
