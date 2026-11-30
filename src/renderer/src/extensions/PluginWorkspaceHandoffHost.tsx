@@ -52,7 +52,7 @@ export function PluginWorkspaceHandoffHost() {
     && plugins.plugins.some(record => record.manifest.id === draft.pluginId && record.enabled && !['disabled', 'blocked'].includes(record.state)))
   if (!draft) return null
   const close = () => { if (!starting.current) { pending.current = false; setDraft(undefined) } }
-  return <ModalFrame label={t('plugins:handoffTitle')} onClose={close} dismissable={!busy} focusPanelOnReveal zIndex={2200} panelClassName={styles.panel}>
+  return <ModalFrame scrollable label={t('plugins:handoffTitle')} onClose={close} dismissable={!busy} focusPanelOnReveal zIndex={2200} panelClassName={styles.panel}>
     <h2>{t('plugins:handoffTitle')}</h2><p>{draft.name} · {draft.root}</p><p>{t('plugins:handoffHint')}</p>
     <label>{t('plugins:handoffClient')}<select disabled={busy} value={preset} onChange={event => setPreset(event.target.value as typeof preset)}>
       <option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option>

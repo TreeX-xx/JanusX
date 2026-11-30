@@ -14,12 +14,13 @@
     "you": "你"
   },
   "navigation": {
+    "inSplit": "正在分屏显示",
+    "containsSplitTerminal": "包含正在分屏显示的终端",
     "recent": "最近会话",
     "sessionCount": "会话数",
     "newSession": "新建会话",
     "history": "会话历史",
     "toolbox": "工具箱",
-    "search": "搜索会话",
     "back": "返回工作区",
     "dock": "右侧工具面板",
     "mode": "启动视图",
@@ -206,7 +207,11 @@
     "closeConfirmExit": "退出"
   },
   "rightDock": {
+    "pin": "固定在右侧",
+    "unpin": "取消固定",
     "dockAria": "右侧工具 Dock",
+    "moveFloat": "移动浮动面板（拖动或使用方向键）",
+    "resizeFloat": "调整浮动面板大小（拖动或使用方向键）",
     "resizeAria": "调整右侧工具面板宽度",
     "collapseAria": "折叠右侧工具面板",
     "collapseTitle": "折叠面板",
@@ -289,7 +294,7 @@
     "badgeTitle": "{{count}} 项待处理需求"
   },
   "toolGroup": {
-    "auxiliaryPanels": "工具箱与文件预览",
+    "auxiliaryPanels": "文件预览",
     "resizeRegions": "调整项目与工具区宽度",
     "collapseTools": "收起工具区",
     "toolsNeedSpace": "空间不足，请加宽窗口或收起右侧工作区。",
@@ -315,8 +320,10 @@
     "maximize": "最大化"
   },
   "mobileRemote": {
-    "lanTestHint": "局域网测试版：手机与电脑需在同一局域网。此版本不提供公网信令和 STUN；手机界面与长期稳定性仍待完善。",
-    "pairingHint": "用手机扫描二维码，在此批准连接。",
+    "lanTestHint": "局域网测试版要求手机和电脑在同一网络内互访。连接失败时，请检查选定网卡和电脑防火墙。",
+    "pairingHint": "用手机上的 JanusX 扫码，然后在此批准连接。",
+    "openPanel": "打开配对面板",
+    "pairAnother": "配对其他手机",
     "connectionSettings": "连接设置",
     "starting": "正在开启…",
     "devicesTitle": "已授权设备",
@@ -333,11 +340,11 @@
     "workspaceRequired": "请先选择一个工作区",
     "generateQr": "开启并生成二维码",
     "qrAlt": "手机配对二维码",
-    "qrCountdown": "二维码剩余有效时间 {{time}}",
+    "qrCountdown": "{{time}} 后自动换码",
     "qrRefreshing": "二维码已到期，正在自动刷新…",
     "qrRefreshHint": "到期自动换码，不影响已授权连接和正在运行的终端。",
     "qrRefreshFailed": "刷新暂未成功，将自动重试",
-    "request": "设备申请：{{name}}",
+    "request": "{{name}} 请求访问工作区「{{workspace}}」",
     "approve": "批准",
     "reject": "拒绝",
     "authorized": "已授权：{{name}}",

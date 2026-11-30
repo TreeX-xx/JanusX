@@ -1,6 +1,8 @@
 // Note: .agents/notes/workbench/settings-layout.md — one UI implementation for host and plugins.
 import { forwardRef, type ButtonHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import './styles.css'
+import { ScrollArea } from './ScrollArea.js'
+export { ScrollArea, MonacoScrollArea, type ScrollAreaProps } from './ScrollArea.js'
 export { Select, type SelectProps, type SelectOption } from './Select.js'
 export { settingsStyles } from './settings-styles.js'
 
@@ -20,7 +22,8 @@ export const SettingsCheckbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttri
   return <input {...props} ref={ref} type="checkbox" data-jx-control="checkbox" />
 })
 
-export function SettingsSurface({ as: Tag = 'div', ...props }: HTMLAttributes<HTMLElement> & { as?: 'div' | 'main' | 'section' }) {
+export function SettingsSurface({ as: Tag = 'div', scrollable, ...props }: HTMLAttributes<HTMLElement> & { as?: 'div' | 'main' | 'section', scrollable?: boolean }) {
+  if (scrollable) return <ScrollArea as={Tag} {...props} data-jx-surface="settings" data-jx-settings-scroll="" />
   return <Tag {...props} data-jx-surface="settings" />
 }
 export function SettingsSection(props: HTMLAttributes<HTMLElement>) {

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Crosshair, Layers3 } from 'lucide-react'
 import { JanusIdentityCore } from './JanusIdentityCore'
@@ -239,7 +240,7 @@ export function RoundtableStage({
       <div className="janus-roundtable-focus-readout" aria-live="polite">
         {selectedParticipant?.name ?? (workingRole ? '正在发言' : ended ? '会议已结束' : '四席会议单元')}
       </div>
-      <div
+      <ScrollArea axis="layout"
         className="janus-roundtable-camera-controls"
         role="toolbar"
         aria-label="圆桌视角"
@@ -252,7 +253,7 @@ export function RoundtableStage({
             {CAMERA_LABELS[mode] ?? mode.toUpperCase()}
           </button>
         ))}
-      </div>
+      </ScrollArea>
     </section>
   )
 }

@@ -1,4 +1,5 @@
 // Note: .agents/notes/desktop/browser-surface.md — shared native layout with optional browser chrome.
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import {
   ArrowLeft,
@@ -187,7 +188,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
     <div className={styles.shell} data-carrier={carrier} data-browser-surface={surfaceId}>
       {showChrome && <div className={styles.header}>
         <div className={styles.tabRow}>
-          <div className={styles.tabs} role="tablist" aria-label={t('common:browser.tabsAria')}>
+          <ScrollArea axis="x" scrollbar="hidden" className={styles.tabs} role="tablist" aria-label={t('common:browser.tabsAria')}>
             {surface?.tabs.map((tab) => {
               const isActive = tab.tabId === surface.activeTabId
               const title = isBrowserStartPageUrl(tab.url) ? t('common:browser.newTab') : tab.title || tab.url
@@ -206,7 +207,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
                 </div>
               )
             })}
-          </div>
+          </ScrollArea>
           {!serviceUrl && <BrowserAction label={t('common:browser.openNewTab')}
             onClick={() => void openBrowserTab(surfaceId)}><Plus size={15} aria-hidden="true" /></BrowserAction>}
         </div>
@@ -258,22 +259,22 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
         {!effectiveVisible && frozenFrame && !showStartPage && !isEmpty && !activeTab?.loadError && (
           <img className={styles.frozen} src={frozenFrame} alt="" data-browser-frozen="true" />
         )}
-        {showStartPage && <div className={styles.empty} data-browser-start-page="true">
+        {showStartPage && <ScrollArea className={styles.empty} data-browser-start-page="true">
           <Globe size={32} strokeWidth={1.2} className={styles.emptyIcon} aria-hidden="true" />
           <h2>{t('common:browser.startTitle')}</h2>
           <p>{t('common:browser.startHint')}</p>
           <button type="button" className={styles.primaryAction} onClick={() => { addressRef.current?.focus(); addressRef.current?.select() }}>
             {t('common:browser.enterAddress')}<ArrowUpRight size={14} aria-hidden="true" />
           </button>
-        </div>}
-        {isEmpty && !showStartPage && <div className={styles.empty}>
+        </ScrollArea>}
+        {isEmpty && !showStartPage && <ScrollArea className={styles.empty}>
           <Globe size={28} strokeWidth={1.2} className={styles.emptyIcon} aria-hidden="true" />
           <p>{t('common:browser.noTabs')}</p>
           <button type="button" className={styles.primaryAction} onClick={() => void openBrowserTab(surfaceId, serviceUrl)}>
             {t('common:browser.openNewTab')}
           </button>
-        </div>}
-        {!isEmpty && activeTab?.loadError && <div className={styles.loadError} role="alert">
+        </ScrollArea>}
+        {!isEmpty && activeTab?.loadError && <ScrollArea className={styles.loadError} role="alert">
           <CircleAlert size={28} strokeWidth={1.3} className={styles.emptyIcon} aria-hidden="true" />
           <h2>{t('common:browser.loadFailed')}</h2>
           <span className={styles.loadErrorUrl}>{activeTab.url}</span>
@@ -281,7 +282,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
           <button type="button" className={styles.primaryAction} onClick={() => void reloadBrowserTab(surfaceId, activeTab.tabId)}>
             <RotateCw size={13} aria-hidden="true" />{t('common:browser.retry')}
           </button>
-        </div>}
+        </ScrollArea>}
       </div>
     </div>
   )

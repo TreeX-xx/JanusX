@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-18T07:14:32Z",
+  "updated": "2026-11-27T09:49:36Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
@@ -60,4 +60,6 @@ Validation: 22 targeted tests passed across runtime, defaults/normalization, SDK
 
 The regression tests cover platform routing, click-only activation, unsupported and rejected native delivery, and single delivery when custom window creation fails. The notifier, toast controller, and hook coordinator passed 49 unit tests. Three toast browser tests passed.
 
-An isolated, ad hoc-signed Electron 45.3.3 host on macOS 27.0 exercised the real permission-denied path. One in-app IPC event was sent. The main window stayed hidden, no toast window was created, and the frontmost application was unchanged across 13 samples. Authorized banner delivery and click routing across ordinary and full-screen Spaces still require installed-app testing.
+An isolated, ad hoc-signed Electron 45.3.3 host on macOS 27.0 exercised the real permission-denied path. One in-app IPC event was sent. The main window stayed hidden, no toast window was created, and the frontmost application was unchanged across 13 samples. Click routing across ordinary and full-screen Spaces still requires installed-app testing.
+
+Mac packaging requires a code signature and verifies the nested bundle, its sealed resources and the signed application identifier before producing installers. Local builds can use `npm run package:mac:local`. A linker-signed executable carrying the Electron identity previously caused `UNErrorDomain error 1` and renderer fallback. On the installed arm64 0.9.10 build, Notification Center returned the test notification ID and received the Agy authentication reminder. The delivery check is repeatable with `node tests/packaging/macos-notification-smoke.mjs`.

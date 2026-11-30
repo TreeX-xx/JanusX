@@ -10,6 +10,8 @@ import { createSuperAgentChatTurn } from '../../src/main/janus/superagent/deskto
 import { SuperAgentWorkers } from '../../src/main/janus/superagent/workers'
 import { WorkerSettingsStore } from '../../src/main/janus/superagent/worker-settings'
 import { environmentFixture } from '../helpers/superagent-environment-fixture'
+import type { ProjectWorkflowSelection } from '../../src/shared/project-workflow'
+import { ProjectWorkflowLibrary } from '../../src/main/janus/superagent/project-workflow-library'
 import { ManagedEngineFixture } from '../helpers/superagent-managed-fixture'
 
 const cleanups: Array<() => Promise<void>> = []
@@ -27,9 +29,9 @@ async function setup() {
   service.activation = { signal: lifetime.signal, active: true, call: (method, value, signal) => coordinator.call(method, value, signal ?? lifetime.signal) }
   service.workerPolicy = policy; cleanups.push(() => service.close())
   await service.configureCapacity(3)
-  const turn = async (backend?: 'codex' | 'claude', text = 'Implement a small change') => {
+  const turn = async (backend?: 'codex' | 'claude', text = 'Implement a small change', projectWorkflow?: ProjectWorkflowSelection, conversationId = 'chat') => {
     const signal = new AbortController().signal, eventId = randomUUID()
-    const host = await createSuperAgentChatTurn({ service, workspaceId: scope, conversationId: 'chat', eventId, text, signal, workerBackend: backend })
+    const host = await createSuperAgentChatTurn({ service, workspaceId: scope, conversationId, eventId, text, signal, workerBackend: backend, projectWorkflow })
     const ports = { localTools: [] } as unknown as ChatTurnPorts, context = await host.attach(ports)
     const messages: JanusAgentMessage[] = [{ role: 'system', content: context }, ...await host.prepareMessages([{ role: 'user', content: text }])]
     host.observeModelMessages(messages)
@@ -45,7 +47,7 @@ async function setup() {
       host.observeModelMessages(messages)
       return JSON.parse(result.content)
     }
-    return { host, inputId, call, observe: (message: JanusAgentMessage) => { messages.push(message); host.observeModelMessages(messages) },
+    return { host, eventId, inputId, call, observe: (message: JanusAgentMessage) => { messages.push(message); host.observeModelMessages(messages) },
       create: (key: string, workerBackend?: string) => call('work_route', { inputId, action: 'new', key, title: key, goal: text, ...(workerBackend ? { workerBackend } : {}) }) }
   }
   return { ...f, scope, service, policy, engines, turn }
@@ -141,3 +143,101 @@ it('creates an idempotent workflow with # backend constraints and rejects a disa
   await ordinary.call('work_route', { inputId: ordinary.inputId, action: 'stop-all', scope: 'workspace' })
   await vi.waitFor(async () => expect((await f.service.workflowSnapshot(f.scope)).workflows[0].state).toBe('stopped'), { timeout: 10000 })
 }, 45000)
+
+const reusableSteps = [
+  { key: 'dev', role: 'develop' as const, label: 'Developer', title: 'Develop feature', goal: 'Implement the current assignment.', dependencies: [], workerBackend: 'claude' as const },
+  { key: 'verify', role: 'test' as const, label: 'Reviewer', title: 'Independent review', goal: 'Run independently reproducible checks.', dependencies: ['dev'], workerBackend: 'codex' as const },
+]
+
+it('saves a one-off plan and reuses its immutable version across chats with real Worker admission', async () => {
+  const f = await setup(), workspaceId = f.scope
+  const original = await f.turn(undefined, 'Implement the first fixture and verify it')
+  const run = await original.call('work_plan', { inputId: original.inputId, key: 'once', title: 'Fixture work', goal: 'Fix first.ts', nodes: reusableSteps.map(node => ({ ...node, goal: node.goal + ' See first.ts.' })), maxRepairRounds: 0 })
+  const save = await f.turn(undefined, 'Save this division as Build and check', { workspaceId, id: run.id, name: run.title, action: 'save' })
+  const authoring = { inputId: save.inputId, sourceWorkflowId: run.id, name: 'Build and check', nodes: reusableSteps }
+  await expect(save.create('unexpected-work')).rejects.toThrow('selected')
+  await expect(save.call('project_workflow_save', { ...authoring, nodes: [reusableSteps[0], { ...reusableSteps[1], dependencies: [] }] })).rejects.toThrow('Preserve')
+  const v1 = await save.call('project_workflow_save', authoring)
+  expect((await save.call('project_workflow_save', authoring)).id).toBe(v1.id)
+  expect((await f.service.snapshot(workspaceId)).works).toHaveLength(2)
+  const task = await f.turn(undefined, 'Use Build and check to implement second.ts', undefined, 'other-chat')
+  expect(await task.call('project_workflow_read', { name: 'build and check' })).toMatchObject({ workflows: [{ id: v1.id, version: 1 }] })
+  const saved = await task.call('project_workflow_read', { id: v1.id })
+  expect(saved).toMatchObject({ nodes: reusableSteps, maxRepairRounds: 0 })
+  expect(JSON.stringify(saved)).not.toMatch(/first\.ts|workId|reportId|checkout/)
+  const invocation = { inputId: task.inputId, id: v1.id, version: 1, goal: 'Implement second.ts', overrides: [{ key: 'verify', instruction: 'This time also verify keyboard access.' }] }
+  const [next, retry] = await Promise.all([task.call('project_workflow_run', invocation), task.call('project_workflow_run', invocation)])
+  expect(next.id).toBe(retry.id)
+  expect(next.conversationId).toBe('other-chat')
+  expect(next.nodes[0].workId).not.toBe(run.nodes[0].workId)
+  expect(next.nodes[1]).toMatchObject({ workerBackend: 'codex', dependencies: ['dev'], goal: expect.stringContaining('keyboard access') })
+  expect(JSON.stringify(next)).not.toContain('first.ts')
+  const revised = await f.turn(undefined, 'Always include performance checks', { workspaceId, action: 'edit', id: v1.id, version: 1, name: v1.name })
+  const nodes = [reusableSteps[0], { ...reusableSteps[1], goal: 'Always check performance.' }]
+  const edit = { inputId: revised.inputId, id: v1.id, expectedVersion: 1, name: v1.name, nodes, maxRepairRounds: 0 }
+  await expect(revised.call('project_workflow_run', { ...invocation, inputId: revised.inputId })).rejects.toThrow('selected')
+  expect((await revised.call('project_workflow_save', edit)).version).toBe(2)
+  expect((await task.call('project_workflow_run', invocation)).id).toBe(next.id)
+  const oldRun = (await f.service.workflowSnapshot(workspaceId)).workflows.find(row => row.id === next.id)!
+  expect(oldRun.nodes[1].goal).toBe(next.nodes[1].goal)
+  await expect(task.call('project_workflow_run', { ...invocation, version: 2 })).rejects.toThrow('version changed')
+  const stale = await f.turn(undefined, 'Run v1', { workspaceId, action: 'run', id: v1.id, version: 1, name: v1.name })
+  await expect(stale.call('project_workflow_run', { ...invocation, inputId: stale.inputId })).rejects.toThrow('version changed')
+  const mixed = await f.turn(undefined, '[[engine:codex]] develop, then [[engine:claude]] verify', { workspaceId, action: 'run', id: v1.id, version: 2, name: v1.name })
+  await expect(mixed.call('project_workflow_run', { inputId: mixed.inputId, id: v1.id, version: 2, goal: 'Third task' })).rejects.toThrow('each inline engine label')
+  const latest = await mixed.call('project_workflow_run', { inputId: mixed.inputId, id: v1.id, version: 2, goal: 'Third task',
+    overrides: [{ key: 'dev', workerBackend: 'codex' }, { key: 'verify', workerBackend: 'claude' }] })
+  expect(latest.nodes.map((node: typeof reusableSteps[number]) => node.workerBackend)).toEqual(['codex', 'claude'])
+  expect(latest.nodes[1].goal).toBe('Always check performance.')
+  expect(await task.call('project_workflow_read', { id: v1.id, version: 1 })).toEqual(saved)
+  const reopened = new ProjectWorkflowLibrary(f.store.directory)
+  expect((await reopened.read(workspaceId, v1.id)).nodes).toEqual(nodes)
+  expect(await reopened.list('another-project')).toEqual([])
+  await expect(reopened.read('another-project', v1.id)).rejects.toThrow('not found')
+}, 60000)
+
+it('keeps project edits scoped, detects concurrent conflicts and rejects withdrawn or invalid inputs', async () => {
+  const f = await setup(), workspaceId = f.scope
+  const create = await f.turn(undefined, 'Create Develop and verify')
+  const args = { name: 'Develop and verify', nodes: reusableSteps, inputId: create.inputId }
+  await expect(create.call('project_workflow_save', { ...args, inputId: randomUUID() })).rejects.toThrow('INPUT_NOT_ADMITTED')
+  await expect(create.call('project_workflow_save', { ...args, nodes: [{ ...reusableSteps[0], dependencies: ['verify'] }, reusableSteps[1]] })).rejects.toThrow('cycle')
+  const saved = await create.call('project_workflow_save', args)
+  const selection = { workspaceId, id: saved.id, version: 1, name: saved.name, action: 'edit' as const }
+  await expect(f.turn(undefined, 'Edit', { ...selection, workspaceId: 'another-project' })).rejects.toThrow('another workspace')
+  const left = await f.turn(undefined, 'Change rules', selection), right = await f.turn(undefined, 'Change other rules', selection, 'other')
+  await expect(left.call('project_workflow_save', { ...args, id: randomUUID(), inputId: left.inputId, expectedVersion: 1 })).rejects.toThrow('selected')
+  const results = await Promise.allSettled([left, right].map((turn, i) => turn.call('project_workflow_save', { ...args, id: saved.id, inputId: turn.inputId, name: 'Revision ' + i, expectedVersion: 1 })))
+  expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1)
+  expect(String(results.find(row => row.status === 'rejected')?.reason)).toContain('changed')
+  const run = await f.turn(undefined, 'Use this workflow', { ...selection, version: 2, action: 'run' })
+  await expect(run.call('work_plan', { inputId: run.inputId, key: 'bypass', title: 'New', goal: 'Goal', nodes: reusableSteps })).rejects.toThrow('selected')
+  await expect(run.call('project_workflow_run', { inputId: run.inputId, id: saved.id, version: 2, goal: 'Goal', overrides: [{ key: 'another-step', instruction: 'override' }] })).rejects.toThrow('distinct steps')
+  await f.policy.updatePolicy({ defaultBackend: 'codex', enabled: ['codex'] })
+  await expect(run.call('project_workflow_run', { inputId: run.inputId, id: saved.id, version: 2, goal: 'Goal' })).rejects.toThrow('disabled')
+  expect((await f.service.snapshot(workspaceId)).works).toHaveLength(0)
+  create.host.revoke(create.eventId)
+  await expect(create.call('project_workflow_save', args)).rejects.toThrow('INPUT_NOT_ADMITTED')
+  await left.host.close()
+  await expect(left.call('project_workflow_read', {})).rejects.toThrow()
+}, 30000)
+
+it('requires the received input to reach the model before a project rule edit, including steering', async () => {
+  const f = await setup(), turn = await f.turn(undefined, 'Make a reusable workflow')
+  const source = await turn.call('project_workflow_save', { inputId: turn.inputId, name: 'Backend checks', nodes: reusableSteps, maxRepairRounds: 0 })
+  const eventId = randomUUID()
+  const instruction = await turn.host.steering(eventId, 'Always verify keyboard navigation', undefined,
+    { action: 'edit', workspaceId: f.scope, id: source.id, name: source.name, version: 1 })
+  const inputId = (await f.service.snapshot(f.scope)).inputs.find(row => row.eventId === eventId)!.id
+  const args = { inputId, id: source.id, name: source.name, expectedVersion: 1, nodes: [reusableSteps[0], { ...reusableSteps[1], goal: 'Verify keyboard navigation.' }] }
+  expect(await turn.call('project_workflow_save', args)).toMatchObject({ blocked: true, reasonCode: 'context-missing' })
+  expect((await f.service.projectWorkflows.read(f.scope, source.id)).version).toBe(1)
+  turn.observe({ role: 'user', content: instruction })
+  expect((await turn.call('project_workflow_save', args)).version).toBe(2)
+  expect((await f.service.projectWorkflows.read(f.scope, source.id)).maxRepairRounds).toBe(0)
+  turn.host.revoke(eventId)
+  await expect(turn.call('project_workflow_save', args)).rejects.toThrow('INPUT_NOT_ADMITTED')
+  const other = await f.turn(undefined, 'Create another flow')
+  await expect(other.call('project_workflow_save', { inputId: other.inputId, name: 'ＢＡＣＫＥＮＤ checks', nodes: reusableSteps })).rejects.toThrow('already has this name')
+  expect(await other.call('project_workflow_read', { name: 'ＢＡＣＫＥＮＤ' })).toMatchObject({ workflows: [{ id: source.id, version: 2 }] })
+}, 30000)

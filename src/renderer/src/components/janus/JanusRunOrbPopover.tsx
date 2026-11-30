@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, GitBranch, LoaderCircle, Play, RotateCcw, Square, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -255,7 +256,7 @@ export function JanusRunOrbPopover({ info, stopping, stoppedSnapshot = null, foc
 
       {actionError && <div className="janus-run-orb-popover-error" role="alert">{actionError}</div>}
 
-      <div className="janus-run-orb-popover-body">
+      <ScrollArea className="janus-run-orb-popover-body">
       {info.scopes.map((scope) => {
         const isFocus = focusScopePath != null && scopeKey(scope.scopePath) === scopeKey(focusScopePath)
         const scopeStopping = stoppingByScope[scopeKey(scope.scopePath)] != null
@@ -371,7 +372,7 @@ export function JanusRunOrbPopover({ info, stopping, stoppedSnapshot = null, foc
           </ul>
         </section>
       )}
-      </div>
+      </ScrollArea>
 
       <div className="janus-run-orb-popover-footer">
         <button type="button" className="janus-run-orb-btn janus-run-orb-btn--ghost" onClick={handleSwitch}>

@@ -16,7 +16,7 @@ for (const theme of ['dark', 'light']) test(`${theme}: OpenCode groups native pr
   await expect(picker.getByRole('option', { name: 'Shared model · OpenCode Go', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(picker.getByRole('option', { name: 'Shared model · OpenCode Zen', exact: true })).toHaveAttribute('title', 'opencode/shared')
   await expect(picker.locator('[role=option] small')).toHaveCount(0)
-  const switchBounds = await page.getByRole('button', { name: 'Conversation', exact: true }).boundingBox()
+  const switchBounds = await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).boundingBox()
   const pickerBounds = await picker.boundingBox()
   expect(pickerBounds!.y).toBeGreaterThan(switchBounds!.y + switchBounds!.height)
   await page.getByRole('button', { name: 'Refresh models', exact: true }).click()

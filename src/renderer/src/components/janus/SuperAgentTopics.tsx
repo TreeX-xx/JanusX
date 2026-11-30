@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -75,7 +76,7 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
         {(chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))) && <button type="button" className={styles.iconButton}
           aria-label={t('topics.stop')} title={t('topics.stop')} onClick={() => registry.topics.stop(c.id)}><Square size={12} /></button>}
       </header>}
-      <div className={styles.body} data-topic-body="" tabIndex={topic.fork?0:undefined}>
+      <ScrollArea axis="layout" className={styles.body} data-topic-body="" tabIndex={topic.fork?0:undefined}>
       {chat.messages.length + Number(chat.isStreaming) > 0 && <TopicTranscript chat={chat} latestReplyId={displayedReply} retry={() => void registry.topics.resume(c.id)} />}
       {waiting.map(i => <div key={i.message.id} className={styles.input} data-input-id={i.message.id} data-user-message={i.message.id} data-navigation-text={i.message.context?.text ?? i.message.content}><p><ConversationPrompt text={i.message.content} /></p><MessageContextChips context={i.message.context} hideReferences />
         {topic.state === 'ready' && <small>{topic.afterGroup ? t('topics.waitParallel') : i.state === 'queued' ? t('topics.queuePosition', { position: topic.inputs.filter(input => input.state === 'queued').findIndex(input => input.message.id === i.message.id) + 1 })
@@ -92,7 +93,7 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
           onClick={() => void registry.topics.resolve(c.id, { kind: 'continue', targetId: other.id })}>{t('topics.join', { title: other.title })}</button>)}
       </div>}
       {topic.state === 'ready' && paused && <div className={styles.resume}><span>{t('topics.resumeHint')}</span><button onClick={() => void registry.topics.resume(c.id)}>{t('topics.resume')}</button></div>}
-      </div>
+      </ScrollArea>
       {topic.fork&&onSupplement&&<footer className={styles.footer}><button type="button" data-branch-supplement={c.id} onClick={()=>onSupplement(c.id)}><MessageSquare size={13}/>{t('topics.supplement')}</button></footer>}
     </article>
   }
@@ -105,8 +106,8 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
       const fork = c.topic!.fork
       if (!fork) {
         const pending=c.topic!.state!=='ready'||c.topic!.inputs.length>0||!!c.topic!.diagnostic
-        return <div key={c.id} className={view==='panes'&&pending?styles.pending:undefined}
-          hidden={!!latestGroup&&!!hiddenEntry(index)&&!(view==='panes'&&pending)}>{renderTopic(c)}</div>
+        return <ScrollArea axis="layout" key={c.id} className={view==='panes'&&pending?styles.pending:undefined}
+          hidden={!!latestGroup&&!!hiddenEntry(index)&&!(view==='panes'&&pending)}>{renderTopic(c)}</ScrollArea>
       }
       if (renderedGroups.has(fork.id)) return null
       renderedGroups.add(fork.id)

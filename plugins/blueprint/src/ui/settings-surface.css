@@ -1,5 +1,5 @@
 /* Original settings cards and spacing, inside the standalone plugin surface. */
-.settings-surface { overflow: auto; flex: 1; min-height: 0; padding: 22px; }
+.settings-surface { flex: 1; min-height: 0; padding: 22px; }
 .blueprint-plugin.settings-only { min-width: 0; }
 :root {
   --control-border: var(--shell-border);

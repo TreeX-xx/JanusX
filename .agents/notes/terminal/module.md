@@ -31,7 +31,7 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e29da5b4-dc65-40a9-883d-9026e3b280b1"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a976752-d637-40c7-9fa3-bce52ac5dc15"}
   ],
-  "updated": "2026-11-26T17:49:55Z",
+  "updated": "2026-11-29T14:37:50Z",
   "moduleState": "partial"
 }
 ---
@@ -54,9 +54,9 @@ Hook 服务于状态和通知，统计从原生会话记录读取。[用量与 H
 
 Antigravity CLI 已接入本地工作台。终端和对话以原生会话 ID 空闲交接，侧栏接收运行及待处理状态，用量来自原生完成步骤。会话恢复、费用口径与平台验收见 [Antigravity 接入与验收](ideas/agy-cli-integration.md)。
 
-### 终端自选背景图（待实施）
+### 终端背景
 
-用户明确希望将终端区域背景换成自己选择的图片，需求包含图片背景，不能以现有终端纯色主题代替。当前 CLITerminal 使用 xterm，已设置 allowTransparency:true，但尚无自选图片、背景图层或偏好持久化；插件调色板目前只提供颜色，不支持图片资源。本轮仅记录，未实施。
+经典黑主题的终端使用纯黑底色。普通 Shell 和双视图会话的终端共用「设置 → 外观 → 终端与对话背景」中的图片及透明度。调整立即作用于已打开的窗格，ANSI 单元格仍按程序指定的颜色绘制。详见[终端背景图](requirements/terminal-background-image.md)。
 
 ## Acceptance criteria
 

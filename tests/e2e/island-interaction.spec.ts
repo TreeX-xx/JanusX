@@ -534,6 +534,13 @@ test('Island Chat switches conversations while the current thread is streaming',
   await expect(chat.locator('.janus-chat-messages')).not.toContainText('Provider pending stream')
   await sidebar.getByRole('button', { name: /^Streaming thread.*messages$/ }).click()
   await expect(chat.locator('.janus-chat-messages')).toContainText('Provider pending stream')
+  const current = sidebar.getByRole('button', { name: /^Streaming thread.*messages$/ })
+  await expect(current).toHaveAttribute('aria-current', 'true')
+  await current.focus()
+  await page.keyboard.press('Tab')
+  await expect(sidebar.getByRole('button', { name: /Rename.*Streaming thread/i })).toBeFocused()
+  await expect(sidebar.locator('[data-active="true"] .janus-chat-sidebar-actions')).toHaveCSS('opacity', '1')
+  await expect(chat.locator('.janus-chat-message.assistant .conversation-markdown').last()).toHaveCSS('font-size', '15px')
   await expect(harness(page)).toHaveAttribute('data-provider-streaming', 'true')
   await expect(harness(page)).toHaveAttribute('data-provider-abort-count', '0')
 })
@@ -753,13 +760,11 @@ test('Chat session rail collapses and expands', async ({ page }) => {
   await expect(chat).toHaveClass(/janus-chat--with-sidebar/)
   await expect.poll(async () => chat.evaluate((element) => getComputedStyle(element).transitionProperty))
     .toContain('grid-template-columns')
+  const rail = chat.locator('.janus-chat-sidebar')
+  const openWidth = (await rail.boundingBox())!.width
   await chat.getByRole('button', { name: 'Collapse conversation list' }).click()
-  // The rail visibly slides shut instead of jumping: mid-flight width sits
-  // strictly between the open (208px) and shut (34px) tracks.
-  await expect.poll(async () => chat.locator('.janus-chat-sidebar').boundingBox().then((box) => box!.width))
-    .toBeLessThan(200)
-  const midWidth = await chat.locator('.janus-chat-sidebar').boundingBox().then((box) => box!.width)
-  expect(midWidth).toBeGreaterThan(30)
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThan(openWidth)
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBe(34)
   await expect(chat).toHaveClass(/janus-chat--sidebar-collapsed/)
   await expect(chat.locator('.janus-chat-sidebar--collapsed')).toBeVisible()
   await chat.getByRole('button', { name: 'Expand conversation list' }).click()
@@ -893,7 +898,7 @@ test.describe('run-orb budding', () => {
       ;(window as any).__runOrbFixture.noConfig = true
     })
     await page.locator('[data-id="run-project"]').click()
-    await expect(page.getByRole('dialog', { name: 'Workspace launch configuration' })).toBeVisible()
+    await expect(page.locator('[data-run-config-target]')).toHaveText('C:\\worktrees\\unconfigured')
     expect(await page.evaluate(() => (window as any).__runOrbFixture.startCalls)).toEqual([])
   })
 
@@ -926,6 +931,7 @@ test.describe('run-orb budding', () => {
     await page.setViewportSize({ width: 720, height: 720 })
     await page.goto('/?runOrbs=1&titlebar=1')
     const run = page.locator('[data-id="run-project"]')
+    const remote = page.locator('[data-mobile-remote]')
     await run.click()
     await expect(page.getByRole('status')).toContainText('already running')
     await page.locator('.janus-island').dblclick()
@@ -933,7 +939,7 @@ test.describe('run-orb budding', () => {
     await expect(shell).toHaveAttribute('data-stage', 'expanded')
     for (const theme of ['dark', 'planche']) {
       await page.evaluate(theme => (window as any).__applyRunTheme(theme), theme)
-      for (const target of [run, page.getByRole('status').filter({ hasText: 'already running' })]) {
+      for (const target of [run, page.getByRole('status').filter({ hasText: 'already running' }), remote]) {
         await expect.poll(() => target.evaluate(element => {
           const rect = element.getBoundingClientRect()
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
@@ -953,6 +959,8 @@ test.describe('run-orb budding', () => {
     await dock.click()
     await expect.poll(dockState).not.toBe(before)
     await dock.click()
+    await remote.click()
+    await expect(page.getByRole('dialog', { name: /mobile remote/i })).toBeVisible()
   })
 
   test('actual titlebar keeps the run button and indicators apart in both themes', async ({ page }) => {

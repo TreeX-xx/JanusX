@@ -6,7 +6,7 @@ import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { WorkflowXStatus } from './janus/WorkflowXMonitor'
 import { useThemeStore } from '@/stores/theme'
-import { useAppStore } from '@/stores/app'
+import { WorkspaceBackgroundSettings } from './WorkspaceBackgroundSettings'
 import { ThemePreviewPicker } from './ThemePreviewPicker'
 import { AnswerEmphasisSettings } from './AnswerEmphasisSettings'
 import { DEFAULT_APP_THEME } from '../../../shared/ipc/theme'
@@ -15,30 +15,7 @@ import styles from './AppSettingsModal.module.css'
 import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
-
-function TransparencySetting({ surface }: { surface: 'sidebar' | 'conversation' }) {
-  const { t } = useI18n('settings')
-  const key = surface === 'sidebar' ? 'sidebarTransparency' : 'conversationTransparency'
-  const percent = useAppStore(state => state[key])
-  const setTransparency = useAppStore(state => surface === 'sidebar' ? state.setSidebarTransparency : state.setConversationTransparency)
-  const id = surface + '-transparency'
-
-  return <SettingsRow className={styles.generalRow}>
-    <div className={styles.generalLabelCol}>
-      <label className={styles.generalLabel} htmlFor={id}>{t(`settings:general.${key}.label`)}</label>
-      <div className={styles.generalHelp} id={id + '-help'}>
-        {t(`settings:general.${key}.help`)}
-        <span className={styles.transparencyOverride}>{t(`settings:general.${key}.systemOverride`)}</span>
-      </div>
-    </div>
-    <div className={styles.transparencyControl}>
-      <input id={id} type="range" min={0} max={100} value={percent}
-        aria-valuetext={`${percent}%`} aria-describedby={id + '-help'}
-        onChange={event => setTransparency(event.currentTarget.valueAsNumber)} />
-      <span aria-hidden="true">{percent}%</span>
-    </div>
-  </SettingsRow>
-}
+import { MobileRemoteControl } from './MobileRemoteControl'
 
 // Note: .agents/notes/desktop/workspace-state-storage.md
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
@@ -51,7 +28,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   const [themeSaving, setThemeSaving] = useState(false)
   const initialView = useConversationPreferences(s => s.initialView)
   const setInitialView = useConversationPreferences(s => s.setInitialView)
-  // Note: .agents/notes/remote/android-pairing-handshake.md — opt-in exposes the rail control; pairing starts separately.
+  // Opt-in exposes both entry points; pairing starts from the panel.
   const remoteEnabled = useExperimentalStore(s => s.remoteControl)
   const featuresLoaded = useExperimentalStore(s => s.loaded)
   const loadFeatures = useExperimentalStore(s => s.load)
@@ -110,10 +87,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
             />
           </div>
         </div>
-        {window.electron?.platform === 'darwin' && <>
-          <TransparencySetting surface="sidebar" />
-          {document.documentElement.dataset.sidebarMaterial === 'native' && <TransparencySetting surface="conversation" />}
-        </>}
+        <WorkspaceBackgroundSettings />
         <AnswerEmphasisSettings disabled={!themeLoaded || themeSaving} /></>}
         {view === 'general' && <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
@@ -156,8 +130,11 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
             <div id="remote-control-help" className={styles.generalHelp}>{t('settings:general.remote.help')}</div>
             {remoteError && <div className={styles.generalHelp} role="alert">{t('settings:general.remote.saveError')}</div>}
           </div>
-          <SettingsCheckbox role="switch" aria-label={t('settings:general.remote.enable')} aria-describedby="remote-control-help"
-            checked={remoteEnabled} disabled={!featuresLoaded || remoteSaving} onChange={() => void setRemoteEnabled()} />
+          <div className={styles.remoteActions}>
+            {featuresLoaded && remoteEnabled && <MobileRemoteControl fromSettings />}
+            <SettingsCheckbox role="switch" aria-label={t('settings:general.remote.enable')} aria-describedby="remote-control-help"
+              checked={remoteEnabled} disabled={!featuresLoaded || remoteSaving} onChange={() => void setRemoteEnabled()} />
+          </div>
         </SettingsRow>
       </SettingsSection>
 

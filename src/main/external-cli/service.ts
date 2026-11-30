@@ -25,7 +25,7 @@ import { getExternalCliTool, OPENCODE_PACKAGES } from './tool-registry'
 import type { ExternalCliToolDescriptor } from './tool-registry'
 import { CliDetector } from './cli-detector'
 import { CliInstaller } from './installer'
-import { agyRelease, installAgy } from './agy-install'
+import { agyRelease, installAgy, type AgyInstallControl } from './agy-install'
 import { fetchLatestVersion } from './latest'
 import { compareCliVersions, isExternalCliInstallOptions, openCodeChannel } from '../../shared/ipc/external-cli'
 import { fetchOpenCodeVersions } from './opencode-releases'
@@ -38,7 +38,7 @@ import { ExternalCliSyncStateStore, externalCliSyncStateStore } from './sync-sta
 export interface ExternalCliService {
   detect(toolId: ExternalCliToolId): Promise<ExternalCliDetectResult>
   latest(toolId: ExternalCliToolId): Promise<ExternalCliLatestResult>
-  install(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions): Promise<ExternalCliInstallResult>
+  install(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions, agy?: AgyInstallControl): Promise<ExternalCliInstallResult>
   applyProvider(toolId: ExternalCliToolId, providerId: string | null): Promise<ExternalCliApplyResult>
   syncState(): Promise<ExternalCliSyncState>
   rollbackProfile(): Promise<ExternalCliRollbackResult>
@@ -124,7 +124,7 @@ export class DefaultExternalCliService implements ExternalCliService {
     return { toolId, latestVersion: await fetchLatestVersion(tool.npmPackage) }
   }
 
-  async install(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions): Promise<ExternalCliInstallResult> {
+  async install(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions, agy?: AgyInstallControl): Promise<ExternalCliInstallResult> {
     let tool = getExternalCliTool(toolId)
     if (!tool) return { toolId, success: false, error: 'Unsupported tool.' }
     const capability = runtimeCapability('install', toolId, localRuntimeContext().identity)
@@ -158,9 +158,10 @@ export class DefaultExternalCliService implements ExternalCliService {
         // npm packages share the same opencode shim; inspect/remove the v1 package on v2 installs.
         if (channel === 'v2' && current.installed && currentChannel !== 'v2') replace = { ...tool, npmPackage: OPENCODE_PACKAGES.v1 }
       }
-      const outcome = toolId === 'agy' ? await installAgy((await this.detectorFor(toolId).findCandidate())?.path)
+      const outcome = toolId === 'agy' ? await installAgy((await this.detectorFor(toolId).findCandidate())?.path, agy)
         : version ? await this.installer.install(tool, version, replace) : await this.installer.install(tool)
       if (!outcome.success) return { toolId, success: false, command: outcome.command, error: outcome.error }
+      if (toolId === 'agy') agy?.report({ phase: 'detecting' })
       // 安装后重探：展示=实际运行，绝不凭 exit 0 断言成功。
       clearCache()
       const probe = await this.detectorFor(toolId).detect(outcome.target ? { path: outcome.target.path, source: 'path' } : undefined)

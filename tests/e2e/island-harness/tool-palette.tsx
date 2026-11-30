@@ -1,3 +1,4 @@
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SessionPanel } from '../../../src/renderer/src/components/SessionPanel'
@@ -71,7 +72,7 @@ useWorkspaceStore.setState({
   fileTreeLoadState: 'idle',
 })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { panelWidths: { repository: previewWidth, git: previewWidth } } : {}) })
+useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
 useAppStore.setState({ panelCollapsed: false })
 const toolActivations: Array<string | null> = []
 useRightToolStore.subscribe((state, previous) => {
@@ -96,25 +97,25 @@ Object.assign(window, { builtinExtensionFixture: {
   }),
   state: () => ({ listeners: sessionListeners.size, sessionFilters, sessionScans, continuedSessions, terminalKills, stagedPaths,
     active: useRightToolStore.getState().activeToolId, toolActivations,
-    open: useRightToolStore.getState().openToolIds, widths: useRightToolStore.getState().panelWidths }),
+    open: useRightToolStore.getState().openToolIds, inspectorWidth: useRightToolStore.getState().inspectorWidth }),
 } })
 await initI18n()
 await changeLanguage('zh-CN')
 function ToolPalette() {
   const history = useWorkbenchNavigation(s => s.page === 'history')
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const panelCollapsed = useAppStore((state) => state.panelCollapsed)
   const [resizing, setResizing] = useState(false)
   const layout = getRightDockLayout({
     availableWidth: window.innerWidth - 220,
-    panelWidth, panelWidths, activeToolId, panelCollapsed,
+    pinned, inspectorWidth, panelCollapsed,
     hasActiveTool: activeToolId !== null,
   })
   return (
   <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: '100vh', background: 'var(--shell-canvas)' }}>
     <Sidebar />
     <section hidden={history} style={{ padding: 32, color: 'var(--shell-text)', position: 'relative' }}>
-      <h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
+      <RightDockToggle /><h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
       <button id="preview-underlay" style={{ position: 'absolute', right: 0, top: 80, bottom: 0, width: 288 }} onClick={(event) => { event.currentTarget.textContent = 'Underlay clicked' }}>Preview underlay</button>
       <div style={{ position: 'fixed', left: 0, bottom: 0 }}>
         <ThemedTooltip label={'Long edge tooltip '.repeat(30)} placement="bottom"><button id="edge-tooltip">Edge tooltip</button></ThemedTooltip>

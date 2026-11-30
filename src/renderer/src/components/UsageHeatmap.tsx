@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { UsageLedgerPage, UsageEngine } from '../../../shared/usage'
 import { useI18n } from '@/i18n/useI18n'
@@ -60,7 +61,7 @@ export function UsageHeatmap({ engine }: { engine?: UsageEngine }) {
         <span className={styles.heatmapTotal} data-testid="usage-heatmap-total">{snapshot && !unavailable ? total.toLocaleString(currentLanguage) : '–'} <small>tokens</small></span>
       </div>
       <div className={loading ? styles.dimmed : undefined}>
-        <div className={styles.heatmapScroll} ref={scrollRef}>
+        <ScrollArea className={styles.heatmapScroll} ref={scrollRef}>
           <div className={styles.heatmapCalendar}>
             <div className={styles.heatmapMonths} aria-hidden="true">
               {Array.from({ length: 53 }, (_, week) => {
@@ -89,7 +90,7 @@ export function UsageHeatmap({ engine }: { engine?: UsageEngine }) {
               </div>
             </div>
           </div>
-        </div>
+        </ScrollArea>
         <div className={styles.heatmapFooter}>
           <span aria-live="polite" data-testid="usage-heatmap-detail">{describe(selected)}</span>
           <span className={styles.heatmapScale}>{t('settings:usageStats.heatmapLess')}{[0, 1, 2, 3, 4].map(level => <i key={level} className={styles.heatmapDay} data-level={level} aria-hidden="true" />)}{t('settings:usageStats.heatmapMore')}</span>

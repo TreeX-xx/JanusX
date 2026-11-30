@@ -27,7 +27,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/github.ts", "symbol": "detectProvider", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/gitlab.ts", "symbol": "GitlabProvider", "role": "implementation"}
   ],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-11-29T17:09:09Z",
   "moduleState": "partial"
 }
 ---
@@ -41,6 +41,10 @@
 ## Design
 
 桌面启用手机远控后选择工作区并生成限时邀请。Android 扫码，宿主批准设备，双方通过信令交换 SDP 与 ICE，在有序 WebRTC DataChannel 上传送终端操作和输出。断开连接保留电脑上的进程，重连按身份与序号恢复，重试创建用请求身份去重。LAN 限定构建拒绝公网信令和 STUN 配置，开发构建可用于跨网验证。[Android 配对握手](android-pairing-handshake.md)记录版本、设备和网络验收范围，[移动终端需求](requirements/android-remote-terminal.md)保留完整 AC。
+
+公网信令的部署账户承担连接协商用量。按配对建立房间、休眠计费及业务回退的成本见[Open Vetta 的连接架构与中继成本](open-vetta-relay.md)。
+
+通用设置与工作区标题栏可打开同一个配对面板。扫码、审批和连接管理各有对应的首屏操作。[桌面手机远程面板](ideas/mobile-remote-panel.md)
 
 [会话网关](remote-control.md)为飞书入口核验调用者、终端绑定和动作令牌。账号式 LAN 控制与早期浏览器试验的限制分别见[历史 LAN 方案](tob-lan-remote.md)和[连接试验](connection-lab.md)。[团队身份](tob-identity.md)、[团队同步](tob-transport.md)和[无账号协作](ideas/account-free-team-collaboration.md)涉及独立的成员与共享数据设计。
 

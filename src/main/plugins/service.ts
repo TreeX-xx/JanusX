@@ -28,7 +28,7 @@ import { NativeServiceError, nativeValueSchema, PLUGIN_ERROR_CODES, type PluginE
 import type { NativeModelCredentials } from './native-models'
 import { permissionFingerprint } from './permission-fingerprint'
 import { allowLegacyImport, markPluginDataReset } from './data-reset'
-import { collectPluginPackages, pluginDataInUse, PLUGIN_PACKAGE_STORAGE_LIMIT, withPluginPackageLock } from './package-leases'
+import { collectPluginPackages, ownedPluginPackage, pluginDataInUse, PLUGIN_PACKAGE_STORAGE_LIMIT, withPluginPackageLock } from './package-leases'
 
 interface RecordData extends InstalledPlugin {
   packageDirectory: string; grant: string; release?: SignedPluginPayload
@@ -135,7 +135,7 @@ export class PluginService {
           record.manifest = pkg.manifest
           record.digest = pkg.digest
           this.packages.set(manifest.id, pkg)
-          if (record.enabled && this.sourceAllowed(record) && record.grant === permissionFingerprint(pkg.manifest)) record.state = 'ready'
+          if (record.enabled && this.sourceAllowed(record) && record.grant === permissionFingerprint(pkg.manifest)) { record.state = 'ready'; delete record.error }
           else if (record.enabled) { record.state = 'blocked'; record.error = this.sourceAllowed(record) ? 'PERMISSION_RECONFIRM_REQUIRED' : 'DEVELOPMENT_MODE_REQUIRED' }
           this.watchSource(record)
         } catch { record.state = 'error'; record.error = 'SOURCE_UNAVAILABLE' }
@@ -202,14 +202,17 @@ export class PluginService {
   }
   private sourceAllowed(record: InstalledPlugin): boolean { return record.source.kind === 'official' || this.developmentMode }
   private async readPackage(record: RecordData): Promise<PluginPackage> {
-    const pkg = await readPluginPackage(record.packageDirectory, record.source.kind === 'linked' ? record.source.directory : undefined)
+    const directory = record.source.kind === 'official'
+      ? await ownedPluginPackage(this.deps.directory, record.packageDirectory)
+      : record.packageDirectory
+    const expectedRoot = record.source.kind === 'official' ? directory : record.source.kind === 'linked' ? record.source.directory : undefined
+    const pkg = await readPluginPackage(directory, expectedRoot)
     if (record.source.kind === 'official') {
       const official = this.deps.official
       if (!official || !record.release) error('SOURCE_UNAVAILABLE', 'Official release verification is unavailable.')
       const release = verifyPluginRelease(record.release, official!.keys)
       assertPluginCompatibility(release, official!.hostVersion, PLUGIN_API_VERSION, official!.platform)
-      const owned = relative(resolve(this.deps.directory, 'packages'), resolve(record.packageDirectory))
-      if (!/^[a-f0-9-]{36}$/.test(owned) || release.id !== pkg.manifest.id || release.version !== pkg.manifest.version
+      if (release.id !== pkg.manifest.id || release.version !== pkg.manifest.version
         || release.pluginApi !== pkg.manifest.engines.pluginApi || release.contentDigest !== pkg.digest) error('RESOURCE_CHANGED', 'Official package no longer matches its signed release.')
       record.source.publisher = release.publisher
     }
@@ -269,10 +272,10 @@ export class PluginService {
           source: { kind: 'official', directory: packageDirectory, publisher: release.publisher }, release: structuredClone(envelope),
           enabled: false, projectScope: 'all', projects: old?.projects ?? [], grant: old?.grant ?? '', state: 'disabled', failures: 0,
           ...(old ? { previous } : {}) }
-        await this.readPackage(record)
+        const verified = await this.readPackage(record)
         this.records.set(release.id, record)
         try { await this.persist() } catch (cause) { if (old) this.records.set(release.id, old); else this.records.delete(release.id); throw cause }
-        this.packages.set(release.id, { ...pkg, digest: release.contentDigest, directory: packageDirectory })
+        this.packages.set(release.id, verified)
       } catch (cause) { await rm(packageDirectory, { recursive: true, force: true }).catch(() => {}); throw cause }
       await this.collectPackages()
       this.log('INSTALLED_OFFICIAL', { pluginId: release.id }); this.publish()
@@ -315,7 +318,7 @@ export class PluginService {
       await this.credentials.importLegacy(id, source.slot, source.origin, source.path, () => this.allowed(record))
     }
     const projects = await this.registeredProjects(record)
-    const native = this.deps.createNativeService!(structuredClone(record), record.packageDirectory, code => {
+    const native = this.deps.createNativeService!(structuredClone(record), this.packages.get(id)!.directory, code => {
       if (this.nativeServices.get(id) !== native) return
       this.disableRecord(record, code)
       record.state = 'error'

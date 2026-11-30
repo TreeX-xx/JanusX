@@ -198,7 +198,8 @@ try { await runRecord(async ctx => {
   const markdownTab = tools.locator('[data-tab-id^="markdown:"]');
   const browserTab = tools.locator('[data-tab-id^="browser:"]');
   await browserTab.click();
-  await page.getByRole('button', { name: '收起工具区', exact: true }).click();
+  await page.locator('[data-id="tool-menu"]').click();
+  await page.getByRole('menuitem', { name: '收起工具区', exact: true }).click();
   console.log('Browser and Markdown prepared; starting recorded actions');
   await expect(page.locator('html')).toHaveAttribute('data-theme', style.theme);
   const frames = [], checkpoints = [];
@@ -238,7 +239,8 @@ try { await runRecord(async ctx => {
     console.log(`${stage}: verified frame ${frames.length - 1}`);
     return snapshot;
   }
-  await motion.clickSnap(page.getByRole('button', { name: '展开工具区', exact: true }), 'tools');
+  await motion.clickSnap(page.locator('[data-id="tool-menu"]'), 'tools');
+  await motion.clickSnap(page.getByRole('menuitem', { name: '展开工具区', exact: true }), 'tools');
   await motion.rest('tools', 120);
   const source = motion.center(await motion.box(markdownTab));
   const target = await motion.box(tools.locator('section[data-pane-id]'));

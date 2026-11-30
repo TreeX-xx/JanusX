@@ -171,7 +171,7 @@ function RunConfigFixture() {
   const [candidate, setCandidate] = useState<typeof saved | null>(null)
   return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
     <button onClick={() => setCandidate({ ...saved, projectName: 'Proposed config' })}>Review proposal</button>
-    <ProjectSettings projectPath={workspace.path} candidateConfig={candidate} onSave={() => {}} />
+    <ProjectSettings projectPath={workspace.path} candidateConfig={candidate} />
   </div>
 }
 async function boot() {

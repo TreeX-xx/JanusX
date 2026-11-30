@@ -82,6 +82,31 @@ test('chat file and web links open through IPC without navigating or losing the 
   await expect(input).toHaveText('Keep my draft')
 })
 
+test('chat reveals a linked macOS application bundle and directory, and previews files inside the bundle', async ({ page }) => {
+  const bundle = '/tmp/JanusX Builds/JanusX.app'
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex' })
+  await input.fill('Show the build')
+  await input.press('Enter')
+  await page.evaluate(bundle => {
+    const fixture = (window as any).codexFixture
+    const href = encodeURI(bundle)
+    fixture.delta(`再打开这个本地构建即可体验：[JanusX 新版（Apple 芯片）](${href})。\n\n[构建目录](/tmp/JanusX%20Builds/) · [清单](${href}/Contents/Info.plist)`)
+    fixture.finish()
+    window.electron.file.stat = async path => ({ isFile: path.endsWith('Info.plist') })
+    window.electron.file.reveal = async path => {
+      fixture.calls.opens.push(`reveal:${path}`)
+      return { success: true }
+    }
+  }, bundle)
+  await page.getByRole('link', { name: 'JanusX 新版（Apple 芯片）', exact: true }).click()
+  await page.getByRole('link', { name: '构建目录' }).click({ button: 'middle' })
+  await page.getByRole('link', { name: '清单' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.opens)).toEqual([
+    `reveal:${bundle}`, 'reveal:/tmp/JanusX Builds/', `${bundle}/Contents/Info.plist`,
+  ])
+})
+
 test('consecutive messages survive remount and dispatch after receipt without waiting for idle', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 700 })
   await page.goto('/codex-conversation.html?initialView=conversation')
@@ -120,7 +145,7 @@ test('consecutive messages survive remount and dispatch after receipt without wa
 for (const [engine, label] of [['opencode', 'OpenCode'], ['pi', 'Pi'], ['dsh', 'DSH']]) {
   test(`${label} shares the conversation display and exposes only supported controls`, async ({ page }) => {
     await page.goto(`/codex-conversation.html?engine=${engine}`)
-    await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
     const input = page.getByRole('combobox', { name: `Message ${engine === 'dsh' ? 'DeepSeek' : label}`, exact: true })
     await expect(input).toBeFocused()
     await expect(page.getByRole('button', { name: 'Choose model', exact: true })).toHaveCount(engine === 'opencode' ? 1 : 0)
@@ -129,9 +154,9 @@ for (const [engine, label] of [['opencode', 'OpenCode'], ['pi', 'Pi'], ['dsh', '
     await page.evaluate(() => { (window as any).codexFixture.delta('Native reply'); (window as any).codexFixture.finish() })
     await expect(page.getByText('Native reply', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Copy message' }).last()).toBeVisible()
-    await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
     await expect(page.locator('.xterm')).toBeVisible()
-    await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
     await expect(page.getByText('Native reply', { exact: true })).toBeVisible()
     await page.evaluate(() => (window as any).codexFixture.fail())
     await input.fill('blocked')
@@ -159,7 +184,7 @@ test('OpenCode selects native models and custom variants while preserving the dr
 test('message actions copy, edit in place, show receipt time and thinking inline', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/codex-conversation.html')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   await expect(input).toBeFocused()
   await input.fill('Original question')
@@ -202,7 +227,7 @@ test('switches one pane while streaming, keeps drafts and native terminal mounte
   const terminal = page.locator('.xterm')
   await expect(terminal).toBeVisible()
   await terminal.evaluate(el => el.setAttribute('data-original', 'yes'))
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   await expect(terminal).toBeHidden()
   await page.screenshot({ path: 'artifacts/codex-dual-mode/conversation-empty-dark.png' })
   await page.getByRole('combobox', { name: 'Message Codex' }).fill('Build a release report')
@@ -210,11 +235,11 @@ test('switches one pane while streaming, keeps drafts and native terminal mounte
   await page.evaluate(() => (window as any).codexFixture.delta('I am checking the **release changes**.'))
   await expect(page.getByText('release changes', { exact: true })).toBeVisible()
   await page.locator('[data-conversation-input]').fill('Keep this draft')
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
   await expect(terminal).toBeVisible()
   await expect(terminal).toHaveAttribute('data-original', 'yes')
   await page.evaluate(() => (window as any).codexFixture.delta('\n\nThe report is ready.\n\n### Release overview\n\nThe report brings the release notes, test results, and remaining work together in one place.\n\n- **Changes** — grouped by feature and fix\n- **Validation** — build and regression results\n- **Next steps** — follow-up work for the next release'))
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   await expect(page.locator('[data-conversation-input]')).toHaveText('Keep this draft')
   await expect(page.getByText('The report is ready.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Other workspace' }).click()
@@ -230,7 +255,7 @@ test('switches one pane while streaming, keeps drafts and native terminal mounte
 test('keeps history readable during streaming, returns to latest, and grows the composer in a narrow pane', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 700 })
   await page.goto('/codex-conversation.html')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   const initialHeight = await input.evaluate(el => el.clientHeight)
   await input.fill('Review the release\nCheck the build\nCheck the tests\nSummarize the changes\nList the follow-up work')
@@ -258,7 +283,7 @@ test('keeps history readable during streaming, returns to latest, and grows the 
 test('shows file changes and approval, opens the existing viewer, rejects sending on disconnect and during IME', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 600 })
   await page.goto('/codex-conversation.html?theme=light')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   await input.fill('输入中的草稿')
   await input.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true })
@@ -278,11 +303,11 @@ test('shows file changes and approval, opens the existing viewer, rejects sendin
   await page.getByText('View details', { exact: true }).click()
   await expect(page.getByText('Fixture connection lost', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
   await expect(page.locator('.xterm')).toBeVisible()
   await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
-  await expect(page.getByRole('button', { name: '对话', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '终端', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '切换到对话视图', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '切换到终端视图', exact: true })).toHaveCount(0)
 })
 
 for (const theme of ['dark', 'light']) test('completed work disclosure and shared typography: ' + theme, async ({ page }) => {

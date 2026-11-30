@@ -14,12 +14,6 @@
 /* 预览器分栏条：悬浮点睛（拖拽中保持由 JS 的 isDragging 语义退化为纯 CSS，接受拖拽中也高亮） */
 .viewer-divider:hover { background: var(--primary); }
 [data-theme='planche'] .viewer-divider:hover { background: var(--shell-accent); }
-.filetab-strip {
-  scrollbar-width: none;
-}
-.filetab-strip::-webkit-scrollbar {
-  display: none;
-}
 /* Keep the terminal tab width unless file status and actions need more room. */
 .editor-titlebar .filetab {
   min-width: min-content;

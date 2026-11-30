@@ -4,6 +4,19 @@
 .layers > [data-active=true] { opacity: 1; visibility: visible; }
 .welcome h2 { margin: 0 0 5px; font: inherit; font-size: clamp(23px, 2.5cqw, 28px); line-height: 1.3; font-weight: 570; letter-spacing: -.04em; }
 .welcome p { margin: 0; color: var(--shell-muted); font-size: 13px; line-height: 1.65; }
+.welcome:not([data-brand=janusx]) { text-align: center; }
+.welcome .terminalHeading {
+  --wordmark-height: clamp(32px, 6cqw, 44px);
+  display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 12px;
+}
+.terminalIcon { flex: none; position: relative; width: 25px; height: 25px; }
+.terminalIcon > :first-child { width: 100%; height: 100%; }
+.wordmark {
+  width: calc(var(--wordmark-ratio) * var(--wordmark-height)); max-width: calc(100% - 37px);
+  aspect-ratio: var(--wordmark-ratio); background: var(--shell-text);
+  mask: var(--wordmark-image) center / contain no-repeat;
+}
+.welcome:not([data-brand=janusx]) .context { justify-content: center; }
 .context { display: flex; align-items: center; gap: 6px; margin-top: 11px; }
 .identity, .workspace { display: inline-flex; align-items: center; gap: 6px; height: 26px; min-width: 0; border-radius: 6px; padding: 0 8px; background: var(--workbench-composer, var(--shell-card)); color: var(--shell-muted); font-size: 11.5px; }
 .workspace > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

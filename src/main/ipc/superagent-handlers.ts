@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { access } from 'node:fs/promises'
 import type { WorkerBackend } from '../../shared/superagent'
 import { SUPERAGENT_CHANNELS } from '../../shared/ipc/superagent'
+import { identity } from '../janus/superagent/schema'
 import { SuperAgentPersistence } from '../janus/superagent/persistence'
 import { SuperAgentService } from '../janus/superagent/service'
 import { SuperAgentHistory } from '../janus/superagent/history'
@@ -98,6 +99,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       current.removal = removal
       activation.ownCleanup(retire)
     }
+    if (current instanceof DesktopSuperAgentService) current.projectWorkflows.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId }))
     current.store.subscribe(change => publish(SUPERAGENT_CHANNELS.changed, change))
     current.environments?.store.subscribe(change => publish(SUPERAGENT_CHANNELS.environmentsChanged, change))
     current.workers?.subscribe(snapshot => publish(SUPERAGENT_CHANNELS.workerChanged, snapshot))
@@ -172,6 +174,14 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWorker, async (event, control) => { authorize(event); return getService(control).controlWorker(control) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerLog, async (event, workspaceId, executionId) => { authorize(event); return getService(workspaceId).workerLog(workspaceId, executionId) })
   ipcMain.handle(SUPERAGENT_CHANNELS.schedule, async (event, workspaceId) => { authorize(event); return getService(workspaceId).scheduleSnapshot(workspaceId) })
+  const projectLibrary = async (event: IpcMainInvokeEvent, workspaceId: string) => {
+    authorize(event)
+    const current = getService(identity.parse(workspaceId))
+    if (!(current instanceof DesktopSuperAgentService) || !await options.resolveWorkspaceRoot(workspaceId)) throw new Error('Project workflows are unavailable for this workspace')
+    return current.projectWorkflows
+  }
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflows, async (event, workspaceId) => (await projectLibrary(event, workspaceId)).list(workspaceId))
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflow, async (event, workspaceId, id, version) => (await projectLibrary(event, workspaceId)).read(workspaceId, id, version))
   ipcMain.handle(SUPERAGENT_CHANNELS.workflows, async (event, workspaceId) => { authorize(event); return getService(workspaceId).workflowSnapshot(workspaceId) })
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWorkflow, async (event, control) => { authorize(event); return admit(control).controlWorkflow(control) })
   ipcMain.handle(SUPERAGENT_CHANNELS.configureCapacity, async (event, value) => { authorize(event); return admit().configureCapacity(value) })

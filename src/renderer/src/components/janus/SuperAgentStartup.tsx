@@ -1,4 +1,5 @@
 // Note: .agents/notes/agent/superagent-interface.md — presentation only, never starts execution.
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import wordmark from '../../assets/superagent-wordmark.svg'
@@ -117,7 +118,7 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
     return () => { cancelAnimationFrame(frame); observer.disconnect(); paletteObserver.disconnect() }
   }, [running, reduced, settled])
 
-  return <div className={styles.startup} data-superagent-startup="" data-settled={settled} data-active={running} aria-busy={!ready}>
+  return <ScrollArea className={styles.startup} data-superagent-startup="" data-settled={settled} data-active={running} aria-busy={!ready}>
     <canvas ref={canvas} className={styles.field} aria-hidden="true" />
     <div className={styles.identity}>
       <div className={styles.overline}>{t('startup.eyebrow')}</div>
@@ -132,5 +133,5 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
       <p className={styles.status} role="status">{t(ready ? 'startup.ready' : 'startup.preparing')}</p>
       <div className={styles.track} aria-hidden="true"><span /></div>
     </div>
-  </div>
+  </ScrollArea>
 }

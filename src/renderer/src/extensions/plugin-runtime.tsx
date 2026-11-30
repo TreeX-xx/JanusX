@@ -258,10 +258,14 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
     }
     if (!visible) void hide()
     const observer = new ResizeObserver(update); observer.observe(element)
+    // Moving a floating panel changes the native view's origin without resizing it.
+    const floatingHost = visible ? element.closest('#right-tool-panel') : null
+    const positionObserver = floatingHost ? new MutationObserver(update) : null
+    if (floatingHost) positionObserver?.observe(floatingHost, { attributes: true, attributeFilter: ['style'] })
     window.addEventListener('resize', update); window.addEventListener('scroll', update, true); document.addEventListener('transitionend', update); document.addEventListener('animationend', update)
     update()
     return () => {
-      observer.disconnect(); cancelAnimationFrame(animation)
+      positionObserver?.disconnect(); observer.disconnect(); cancelAnimationFrame(animation)
       window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); document.removeEventListener('transitionend', update); document.removeEventListener('animationend', update)
       void hide()
     }

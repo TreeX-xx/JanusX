@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 
+// Exercise Chromium's real scrollbar in the Markdown pane.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/editor-preview.html')
   await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
@@ -167,6 +170,10 @@ test('narrow diff has one gutter, numbered deletions and persistent layout contr
   await split.click()
   await expect(split).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => page.evaluate(() => (window as any).previewHarness.diffEditors()[0].getOriginalEditor().getLayoutInfo().width)).toBeGreaterThan(100)
+  for (const pane of ['original', 'modified']) {
+    const slider = diff.locator(`.editor.${pane} .editor-scrollable > .scrollbar.vertical > .slider`)
+    await expect(slider).toHaveCSS('border-left-width', '4px')
+  }
   await page.setViewportSize({ width: 1100, height: 720 })
   await expect(split).toHaveAttribute('aria-pressed', 'true')
   await expect(diff.locator('.editor.original .diff-code-del').first()).toHaveCSS('color', 'rgb(224, 108, 117)')
@@ -279,6 +286,7 @@ test('Markdown follows source blocks, resizes, reaches the end and can disable s
   await page.setViewportSize({ width: 960, height: 640 })
   await page.evaluate(() => {
     const editor = (window as any).previewHarness.editors()[0]
+    editor.layout()
     editor.setScrollTop(editor.getScrollHeight())
   })
   await expect.poll(() => viewport.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(3)
@@ -288,6 +296,52 @@ test('Markdown follows source blocks, resizes, reaches the end and can disable s
   await page.evaluate(() => (window as any).previewHarness.editors()[0].setScrollTop(0))
   await expect(page.locator('.monaco-editor .view-lines')).toContainText('Section 0')
   expect(await viewport.evaluate(el => el.scrollTop)).toBeCloseTo(before, 0)
+})
+
+test('file preview and editor share the workbench scrollbar and both thumbs drag', async ({ page }) => {
+  const preview = page.locator('.preview-scroll-viewport')
+  await expect(preview).toHaveCSS('overflow', 'auto')
+  await expect(page.locator('.filetab-strip')).toHaveCSS('scrollbar-width', 'none')
+  const editor = page.locator('[data-jx-scrollbar="monaco"]')
+  const track = editor.locator('.editor-scrollable > .scrollbar.vertical')
+  const thumb = track.locator('> .slider')
+  await page.getByRole('button', { name: '同步滚动' }).click()
+  await page.mouse.move(0, 0)
+  for (const theme of ['dark', 'planche', 'white']) {
+    await page.evaluate(theme => (window as any).previewHarness.setTheme(theme), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const native = await preview.evaluate(node => ({
+      size: getComputedStyle(node, '::-webkit-scrollbar').width,
+      color: getComputedStyle(node, '::-webkit-scrollbar-thumb').backgroundColor,
+      inset: getComputedStyle(node, '::-webkit-scrollbar-thumb').borderLeftWidth,
+    }))
+    expect(native).toMatchObject({ size: '12px', inset: '4px' })
+    await expect(track).toHaveCSS('width', native.size)
+    await expect(thumb).toHaveCSS('border-left-width', native.inset)
+    await expect(thumb).toHaveCSS('background-color', native.color)
+  }
+
+  const rect = (await preview.boundingBox())!
+  const x = rect.x + rect.width - 6
+  await page.mouse.move(x, rect.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(x, rect.y + 140, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+
+  await thumb.hover()
+  await expect(thumb).toHaveCSS('border-left-width', '3px')
+  await page.mouse.down()
+  await expect(thumb).toHaveCSS('border-left-width', '2px')
+  const start = (await thumb.boundingBox())!
+  await page.mouse.move(start.x + start.width / 2, start.y + 140, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => page.evaluate(() => (window as any).previewHarness.editors()[0].getScrollTop())).toBeGreaterThan(0)
+
+  await editor.evaluate(node => node.style.setProperty('--jx-scrollbar-size', '16px'))
+  await expect(track).toHaveCSS('width', '16px')
+  await expect(editor.locator('.editor-scrollable > .scrollbar.horizontal')).toHaveCSS('height', '16px')
+  expect(await preview.evaluate(node => getComputedStyle(node, '::-webkit-scrollbar').width)).toBe('12px')
 })
 
 for (const theme of ['planche', 'dark']) {

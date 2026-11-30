@@ -165,7 +165,6 @@
   max-height: 208px;
   flex-direction: column;
   gap: 1px;
-  overflow-y: auto;
 }
 
 .popItem {

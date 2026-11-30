@@ -1,8 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 async function selectEngine(page: Page, name: string) {
-  await page.locator('[data-usage-engine]').getByRole('combobox').click()
-  await page.getByRole('option', { name, exact: true }).click()
+  await page.locator('[data-usage-engine]').getByRole('button', { name, exact: true }).click()
 }
 
 test('model details distinguish engines, switched models, missing cache and precise counters', async ({ page }) => {
@@ -114,7 +113,7 @@ test('usage filters update the metric strip, time buckets and model groups', asy
   await expect(page.getByTestId('usage-cache-rate')).toHaveText('72.7%')
   await expect(page.getByText('claude-sonnet-4-6')).toHaveCount(0)
   await expect(page.getByText('gpt-5.4')).toBeVisible()
-  await page.locator('[data-bucket="h0"]').focus()
+  await page.locator('[data-bucket]').first().focus()
   await expect(page.locator('div[aria-live="polite"]')).toContainText('00:00')
   await page.getByRole('button', { name: '本月', exact: true }).click()
   await expect(page.getByRole('button', { name: '本月', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -156,9 +155,9 @@ test('usage layout fits a narrow settings pane', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   const narrowSummary = await page.getByTestId('usage-summary').boundingBox()
   expect(narrowSummary!.height).toBeLessThan(240)
-  const input = await page.getByTestId('usage-input').boundingBox()
+  const read = await page.getByTestId('usage-cacheRead').boundingBox()
   const output = await page.getByTestId('usage-output').boundingBox()
-  expect(Math.abs(input!.y - output!.y)).toBeLessThan(1)
+  expect(Math.abs(read!.y - output!.y)).toBeLessThan(1)
   await page.screenshot({ path: 'artifacts/usage-stats-narrow.png', fullPage: true })
   await page.setViewportSize({ width: 1000, height: 850 })
   expect((await page.getByTestId('usage-summary').boundingBox())!.height).toBeLessThan(150)
@@ -205,4 +204,22 @@ test('interactive usage preview shows hourly composition, missing fields and res
   await expect(page.getByTestId('usage-cacheWrite')).toHaveText('–')
   await expect(page.getByTestId('usage-composition')).toContainText('缓存写入–')
   await expect(page.getByTestId('usage-bucket-composition').locator('i')).toHaveCount(0)
+})
+
+test('today shows distinct overnight readings and the current five-minute interval', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 0, 44))
+  await page.setViewportSize({ width: 960, height: 870 })
+  await page.goto('/usage.html?early')
+  const trend = page.getByTestId('usage-trend')
+  await expect(page.getByTestId('usage-total')).toHaveText('6.0ktokens')
+  const first = trend.getByRole('button', { name: '00:00–00:05 · 1,000 tokens' })
+  const second = trend.getByRole('button', { name: '00:10–00:15 · 2,000 tokens' })
+  const current = trend.getByRole('button', { name: '00:40–00:45 · 3,000 tokens' })
+  await expect(first).toBeVisible()
+  await expect(second).toBeEnabled()
+  await expect(current).toHaveAttribute('data-current', 'true')
+  await expect(trend.locator('[data-bucket="m45"]')).toBeDisabled()
+  await second.hover()
+  await expect(trend.locator('[aria-live]')).toContainText('00:10–00:15')
+  await page.screenshot({ path: 'artifacts/usage-preview/early.png' })
 })

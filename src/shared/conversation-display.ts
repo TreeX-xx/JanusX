@@ -12,7 +12,17 @@ export interface CodexUpdatePrompt {
 }
 export type CodexUpdateCommand = { type: 'codexUpdate'; promptId: string; choice: CodexUpdateChoice; controlEpoch: number }
 export type AgyModeCommand = { type: 'agyMode'; value: string; controlEpoch: number }
-export type DesktopConversationCommand = ConversationCommand | CodexUpdateCommand | AgyModeCommand
+export const AGY_OAUTH_METHODS = ['oauth-personal', 'oauth-business'] as const
+export type AgyOAuthMethod = typeof AGY_OAUTH_METHODS[number]
+export type AgyAuthCommand = { type: 'agyAuth'; controlEpoch: number } & (
+  { action: 'signIn'; method: AgyOAuthMethod } | { action: 'retry' | 'cancel' }
+)
+export interface AgyAuthState {
+  status: 'required' | 'signing-in'
+  methods: AgyOAuthMethod[]
+  failed?: boolean
+}
+export type DesktopConversationCommand = ConversationCommand | CodexUpdateCommand | AgyModeCommand | AgyAuthCommand
 export interface AgyNativeUsage {
   observedAt: number
   plan?: string
@@ -22,6 +32,7 @@ export interface AgyNativeUsage {
 export type ConversationSnapshot = EngineSnapshot & {
   codexUpdatePrompt?: CodexUpdatePrompt
   agyMode?: { value: string; options: Array<{ id: string; name: string }> }
+  agyAuth?: AgyAuthState
   agyStopping?: boolean
   agyUsage?: AgyNativeUsage
 }

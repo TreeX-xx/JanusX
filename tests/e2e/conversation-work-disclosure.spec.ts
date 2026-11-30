@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('terminal conversation can return to the top of a long expanded process', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 780 })
   await page.goto('/codex-conversation.html?initialView=conversation')
-  await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
   await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
     turnId: null,
     items: Array.from({ length: 40 }, (_, index) => ({
@@ -38,7 +38,7 @@ test('terminal conversation can return to the top of a long expanded process', a
 for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) {
   test(`${engine}: history limits, output limits and unknown states stay distinct`, async ({ page }) => {
     await page.goto(`/codex-conversation.html?initialView=conversation&engine=${engine}`)
-    await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
     const show = (kind: string) => page.evaluate(kind => (window as any).codexFixture.workTruncated(kind), kind)
     const toggle = page.locator('.conversation-work-toggle')
     await show('history')
@@ -53,7 +53,7 @@ for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) {
   test(`${engine}: live duration survives work updates and settles into one turn total`, async ({ page }) => {
     await page.clock.install()
     await page.goto(`/codex-conversation.html?initialView=conversation&engine=${engine}`)
-    await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000))
     const preview = (stage: string) => page.evaluate(stage => (window as any).codexFixture.workPreview(stage), stage)
     await preview('start')
@@ -85,7 +85,7 @@ for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) {
 
   test(`${engine}: live work stays compact, preserves choices and exposes failures`, async ({ page }) => {
     await page.goto(`/codex-conversation.html?initialView=conversation&engine=${engine}`)
-    await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
     const preview = (stage: string) => page.evaluate(stage => (window as any).codexFixture.workPreview(stage), stage)
     await preview('start')
     const toggle = page.locator('.conversation-work-toggle')

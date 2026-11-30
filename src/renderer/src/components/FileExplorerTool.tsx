@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -569,12 +570,12 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
           active={active}
           name={workspaces.find(workspace => workspace.id === activeWorkspaceId)?.name}
         >
-        <div
+        <ScrollArea
           ref={fileTreeViewportRef}
           data-testid="file-explorer-content"
           aria-busy={fileTreeLoadState === 'loading'}
           aria-label={t('editor:fileTree.ariaContent')}
-          className={`min-h-0 flex-1 overflow-y-auto p-1.5 text-xs ${styles.treeViewport}`}
+          className={`min-h-0 flex-1 p-1.5 text-xs ${styles.treeViewport}`}
           onContextMenu={(event) => {
             event.preventDefault()
             // 空白区菜单:item 已 stopPropagation;这里再 stop 防冒泡到外层容器
@@ -625,7 +626,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
               </div>
             )}
           </div>
-        </div>
+        </ScrollArea>
         </WorkspaceTransition>
       </div>
 

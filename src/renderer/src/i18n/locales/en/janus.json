@@ -206,7 +206,9 @@
     "history": "Saved work",
     "historyInput": "Original instruction",
     "historyReport": "Worker report",
-    "emptyHistory": "No saved work in this workspace.",
+    "emptyHistory": "No saved work yet",
+    "historyUnavailable": "Saved work is unavailable.",
+    "historyHint": "Once work is saved, you can revisit your instructions and Worker reports here.",
     "report": "Worker report",
     "review": {
       "pending": "Delivered; awaiting review",
@@ -634,7 +636,7 @@
     },
     "expanded": {
       "tools": "Island tools",
-      "brand": "JANUS",
+      "brand": "Janus",
       "viewSwitchAria": "Janus expanded view",
       "view": {
         "monitor": "Monitor",
@@ -1158,6 +1160,37 @@
       "hoursAgo": "{{count}} h ago",
       "daysAgo": "{{count}} d ago"
     }
+  },
+  "projectWorkflow": {
+    "parallel": "Can run in parallel",
+    "search": "Find a project workflow",
+    "noMatches": "No matching workflows.",
+    "unavailable": "Project workflows are unavailable.",
+    "library": "Project workflows",
+    "loading": "Loading workflows…",
+    "empty": "Describe a workflow in chat and ask SuperAgent to save it for this project.",
+    "version": "v{{version}}",
+    "action": {
+      "save": "Save workflow",
+      "edit": "Edit workflow",
+      "run": "Use workflow"
+    },
+    "clear": "Remove workflow selection",
+    "placeholder": {
+      "save": "Name this workflow and describe any reusable rules…",
+      "edit": "What should change for future runs?",
+      "run": "What should this workflow do this time?"
+    },
+    "rules": "View rules",
+    "editVersion": "Edit current rules · v{{version}}",
+    "repairLimit": "Maximum repair rounds: {{count}}",
+    "saveRun": "Save as project workflow",
+    "directConflict": "Choose either the project workflow or the direct Worker before sending.",
+    "waitingFor": "Waiting for {{names}}",
+    "integration": "Waiting for checkout integration",
+    "needsAttention": "Needs your attention",
+    "upstream": "Upstream handoff",
+    "reportRound": "{{step}} · Round {{round}}"
   },
   "workflow": {
     "workers": "Workflow · {{count}} Workers",

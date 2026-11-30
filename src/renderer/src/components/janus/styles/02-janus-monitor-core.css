@@ -502,23 +502,6 @@
     0 0 20px color-mix(in srgb, var(--surface-tint) 3.5%, transparent);
 }
 
-.janus-island-shell.mode-running .janus-island {
-  border-color: color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 4%, transparent),
-    0 18px 44px color-mix(in srgb, var(--shadow-color) 62%, transparent),
-    0 0 20px color-mix(in srgb, var(--status-success) 9%, transparent);
-}
-
-.janus-island-shell.mode-analytics .janus-island,
-.janus-island-shell.mode-order .janus-island {
-  border-color: color-mix(in srgb, var(--surface-tint) 7%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 4%, transparent),
-    0 18px 44px color-mix(in srgb, var(--shadow-color) 62%, transparent),
-    0 0 18px color-mix(in srgb, var(--primary) 5%, transparent);
-}
-
 .janus-island-shell .janus-island.expanded-anchor,
 .janus-island-shell .janus-island[data-stage="peek"],
 .janus-island-shell .janus-island[data-stage="expanded"] {
@@ -808,12 +791,6 @@
   .janus-face-lg {
     transition-duration: 0.01ms;
     animation-duration: 0.01ms;
-  }
-
-  .janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:hover:not(.is-dragging):not(.switching),
-  .janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:focus-visible:not(.is-dragging):not(.switching) {
-    animation: none;
-    transform: scale(1.015);
   }
 
   .janus-island[data-mode="order"][data-stage="collapsed"] .janus-collapsed-core {

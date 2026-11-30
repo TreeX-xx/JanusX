@@ -2,13 +2,14 @@ import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 // Note: .agents/notes/workbench/service-integrations.md — declared CPA launcher in the global tools menu.
 import { createPortal } from 'react-dom'
-import { ChevronDown, Globe, LayoutGrid, Puzzle } from 'lucide-react'
+import { ChevronDown, Globe, LayoutGrid, PanelRightClose, PanelRightOpen, Puzzle } from 'lucide-react'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { MarkdownIcon } from './ui/MarkdownIcon'
 import { JanusIcon } from './ui/JanusIcon'
 import { ToolboxIcon } from './ui/ToolboxIcon'
 import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useExperimentalStore } from '@/stores/experimental'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -23,6 +24,7 @@ import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { openGlobalTool, resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
 import { useI18n } from '@/i18n/useI18n'
 import { useAppStore } from '@/stores/app'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import styles from './TitlebarToolGroup.module.css'
 
 // Sidebar flyout placement: .agents/notes/workbench/global-tool-layout.md
@@ -50,11 +52,16 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
   const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
   const openMarkdownInWorkspace = useWorkspaceStore((s) => s.openMarkdownInWorkspace)
   const paneTree = useGlobalToolsStore((s) => s.paneTree)
+  const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
+  const toolsCompact = useAuxiliaryPanelsStore(s => s.toolsCompact)
   const projectTree = useWorkspaceStore((s) => s.paneTree)
   const browserSurfaceId = useGlobalToolsStore((s) => s.browserSurfaceId)
   const workspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
   const openRightTools = useRightToolStore((s) => s.openToolIds)
   const activeWorkbench = useAppStore(s => s.activeWorkbench)
+  const workspaceVisible = useWorkbenchNavigation(s => s.page === 'workspace' && !s.settings && !s.runConfig)
+  const toolsVisible = workspaceVisible && !activeWorkbench && !toolsCollapsed && !toolsCompact
+  const PanelIcon = toolsVisible ? PanelRightClose : PanelRightOpen
   useExtensionCommands()
   useEffect(() => installExtensionShortcuts(window), [])
   const [menuOpen, setMenuOpen] = useState(false)
@@ -191,6 +198,15 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
                 {tool.opened && <span className={styles.menuBadge}>{t('common:toolGroup.openedBadge')}</span>}
               </button>
             ))}
+            {sidebar && paneTree && <button type="button" role="menuitem" className={styles.menuItem}
+              onClick={() => {
+                setMenuOpen(false)
+                if (toolsVisible) useGlobalToolsStore.getState().setCollapsed(true)
+                else openGlobalTool(() => useGlobalToolsStore.getState().setCollapsed(false))
+              }}>
+              <PanelIcon className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className={styles.menuLabel}>{t(toolsVisible ? 'common:toolGroup.collapseTools' : 'common:toolGroup.expandTools')}</span>
+            </button>}
           </div>
 
   return (

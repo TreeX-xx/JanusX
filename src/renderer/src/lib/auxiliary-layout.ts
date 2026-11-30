@@ -1,6 +1,6 @@
 // Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
 import type { WorkspacePaneNode } from './workspace-pane'
-import { getRightDockLayout, CENTER_WORKSPACE_MIN_WIDTH, RIGHT_TOOL_RAIL_WIDTH } from '@/components/right-tools/layout'
+import { getRightDockLayout, CENTER_WORKSPACE_MIN_WIDTH } from '@/components/right-tools/layout'
 
 export const TOOLS_MIN_WIDTH = 320
 export const TOOLS_DIVIDER_WIDTH = 9
@@ -35,7 +35,7 @@ export function getAuxiliaryWorkspaceLayout(input: Parameters<typeof getRightDoc
     ? Math.max(projectReserve, auxiliaryToolsReserve(input.hasProject, input.projectTree) + PANEL_RESTORE_MARGIN)
     : projectReserve
   const centerReserve = input.priority === 'tools' ? toolsReserve : projectReserve
-  const editorCanFit = input.availableWidth >= centerReserve + EDITOR_MIN_WIDTH + RIGHT_TOOL_RAIL_WIDTH
+  const editorCanFit = input.availableWidth >= centerReserve + EDITOR_MIN_WIDTH
   const dockCenterReserve = input.reserveToolsForDock ? toolsReserve : projectReserve
   const rightDockLayout = getRightDockLayout({ ...input,
     availableWidth: input.availableWidth - (input.editorRequested && editorCanFit ? EDITOR_MIN_WIDTH : 0)

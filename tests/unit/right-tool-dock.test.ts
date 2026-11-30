@@ -7,7 +7,6 @@ vi.mock('../../src/renderer/src/components/knowledge/useAssistantPendingCount', 
 import {
   CENTER_WORKSPACE_MIN_WIDTH,
   getRightDockLayout,
-  RIGHT_TOOL_RAIL_WIDTH,
 } from '../../src/renderer/src/components/right-tools/layout'
 import { RightToolRail } from '../../src/renderer/src/components/right-tools/RightToolRail'
 import {
@@ -16,28 +15,19 @@ import {
 } from '../../src/renderer/src/components/right-tools/RightToolHost'
 
 describe('right dock layout', () => {
-  it('reserves docked panel space and keeps collapsed or empty rails compact', () => {
-    expect(RIGHT_TOOL_RAIL_WIDTH).toBe(48)
-    expect(CENTER_WORKSPACE_MIN_WIDTH).toBe(320)
-    for (const panelCollapsed of [true, false]) {
-      for (const hasActiveTool of [true, false]) {
-        expect(getRightDockLayout({ availableWidth: 1000, panelCollapsed, panelWidth: 280, hasActiveTool }))
-          .toMatchObject({ dockWidth: !panelCollapsed && hasActiveTool ? 328 : 48, effectiveCollapsed: panelCollapsed, responsiveAutoCollapsed: false })
-      }
-    }
+  it('only reserves the shared inspector width after pinning', () => {
+    const input = { availableWidth: 1000, panelCollapsed: false, inspectorWidth: 412, hasActiveTool: true }
+    expect(getRightDockLayout(input).dockWidth).toBe(0)
+    expect(getRightDockLayout({ ...input, pinned: true }).dockWidth).toBe(412)
+    expect(getRightDockLayout({ ...input, pinned: true, panelCollapsed: true }).dockWidth).toBe(0)
   })
-  it('restores per-tool widths and protects the center on narrow viewports', () => {
-    const input = { panelCollapsed: false, panelWidth: 280, panelWidths: { git: 480, files: 310 }, hasActiveTool: true }
-    expect(getRightDockLayout({ ...input, availableWidth: 1200, activeToolId: 'git' })).toMatchObject({ panelWidth: 480, dockWidth: 528 })
-    expect(getRightDockLayout({ ...input, availableWidth: 1200, activeToolId: 'files' })).toMatchObject({ panelWidth: 310, dockWidth: 358 })
-    expect(getRightDockLayout({ ...input, availableWidth: 400, activeToolId: 'git' })).toMatchObject({ panelWidth: 340, effectiveCollapsed: true, dockWidth: 48 })
-    expect(input.panelWidths.git).toBe(480)
-  })
-  it('shrinks the file tree before collapsing it on a narrow viewport', () => {
-    const input = { panelCollapsed: false, panelWidth: 280, activeToolId: 'files', hasActiveTool: true }
-    expect(getRightDockLayout({ ...input, availableWidth: 800 })).toMatchObject({ panelWidth: 320, dockWidth: 368 })
-    expect(getRightDockLayout({ ...input, availableWidth: 660 })).toMatchObject({ panelWidth: 292, dockWidth: 340, effectiveCollapsed: false })
-    expect(getRightDockLayout({ ...input, availableWidth: 600 })).toMatchObject({ effectiveCollapsed: true, dockWidth: 48 })
+  it('constrains pinned geometry, then floats when the center cannot fit', () => {
+    const input = { availableWidth: 760, panelCollapsed: false, inspectorWidth: 510, pinned: true, hasActiveTool: true }
+    const layout = getRightDockLayout(input)
+    expect(layout.dockWidth).toBe(760 - CENTER_WORKSPACE_MIN_WIDTH)
+    expect(layout.panelWidth).toBe(440)
+    expect(getRightDockLayout({ ...input, availableWidth: 679 })).toMatchObject({ responsiveAutoCollapsed: true, dockWidth: 0 })
+    expect(getRightDockLayout({ ...input, availableWidth: 1200 }).panelWidth).toBe(510)
   })
 })
 
@@ -89,13 +79,13 @@ describe('right tool rail', () => {
     expect(markup).not.toContain('office')
   })
 
-  it('associates each collapsed icon with its own panel', () => {
+  it('associates each header button with its own panel', () => {
     const markup = renderToStaticMarkup(
       createElement(RightToolRail, {
         openToolIds: ['files'],
         activeToolId: 'files',
         onToggleTool: vi.fn(),
-        collapsed: true,
+        visible: false,
       }),
     )
 
@@ -110,7 +100,7 @@ describe('right tool rail', () => {
         openToolIds: [],
         activeToolId: null,
         onToggleTool: vi.fn(),
-        collapsed: true,
+        visible: false,
       }),
     )
 

@@ -1607,3 +1607,41 @@ it('selects Claude and Codex defaults independently without changing live Worker
     await mkdir(settingsArtifacts, { recursive: true }); await panel.screenshot({ path: settingsArtifacts + '/claude-defaults.png' })
   } finally { await page.close() }
 })
+
+it('opens the exact report from each workflow round and the current upstream handoff', async () => {
+  const page = await browser.newPage({ viewport: { width: 800, height: 900 } })
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('article[data-work-id="work-1"]').waitFor()
+    await page.evaluate(() => {
+      const w = window as any, api = w.electron.superAgent, original = api.workDetail
+      const history = [{ workId: 'work-1', reportId: 'first', round: 0, kind: 'failure', summary: 'First attempt failed.' },
+        { workId: 'work-1', reportId: 'second', round: 1, kind: 'ready', summary: 'Repaired implementation.' }]
+      api.workDetail = async (scope: string, id: string) => {
+        const detail = await original(scope, id)
+        return id !== 'work-1' ? detail : { ...detail, reports: history.map(row => ({ ...row, id: row.reportId, resourceId: row.reportId + '-body' })) }
+      }
+      api.workflows = async () => ({ workflows: [{ id: 'rounds', key: 'once', workspaceId: 'workspace', conversationId: 'chat-a', title: 'Delivery',
+        goal: 'Verify changes', state: 'running', repairRound: 1, maxRepairRounds: 1, history, nodes: [
+          { key: 'dev', role: 'develop', label: 'Developer', workId: 'work-1', dependencies: [], state: 'done', round: 1, reportId: 'second' },
+          { key: 'qa', role: 'test', label: 'Reviewer', workId: 'work-2', dependencies: ['dev'], state: 'blocked', diagnostic: 'Error: Dependencies use different checkouts. Integrate them explicitly before testing.' },
+        ] }] })
+      api.readResource = async (_: string, id: string) => ({ text: 'Full report for ' + id })
+      w.listeners.record({ workspaceId: 'workspace' })
+    })
+    const flow = page.locator('[data-workflow-id="rounds"]'), plan = page.locator('[data-workflow-plan="rounds"]')
+    await plan.getByText('Waiting for checkout integration').waitFor()
+    await flow.getByRole('button', { name: 'Flow details' }).click()
+    const original = flow.getByText('Developer · Round 1').locator('..')
+    await original.getByRole('button', { name: 'View report' }).click()
+    const report = page.locator('[data-worker-report-body]')
+    await report.getByText('Full report for first-body').waitFor()
+    await page.locator('[data-worker-report-drawer]').press('Escape')
+    await page.locator('[data-worker-report-drawer]').waitFor({ state: 'hidden' })
+    const tester = flow.locator('[data-work-id="work-2"]')
+    await tester.locator('button[aria-expanded]').first().click()
+    await tester.getByText('Upstream handoff').locator('..').getByRole('button', { name: 'View report' }).click()
+    await report.getByText('Full report for second-body').waitFor()
+  } finally { await page.close() }
+}, 30000)

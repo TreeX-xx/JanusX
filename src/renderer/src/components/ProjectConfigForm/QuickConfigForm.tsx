@@ -6,7 +6,8 @@
  * 支持：text, number, select, array, object
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { Button, Input } from '@janusx/ui'
+import { useCallback, useId, useMemo, useState } from 'react'
 import type { LaunchConfig, ProjectTypeSchema, SchemaField } from '@/types/project'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './QuickConfigForm.module.css'
@@ -51,7 +52,7 @@ export function QuickConfigForm({ config, schema, onChange }: QuickConfigFormPro
         configurations: updatedConfigs,
       })
     },
-    [config, selectedConfigIndex, onChange]
+    [config, currentConfiguration, selectedConfigIndex, onChange]
   )
 
   if (!config || !schema || !currentConfiguration) {
@@ -63,13 +64,13 @@ export function QuickConfigForm({ config, schema, onChange }: QuickConfigFormPro
       {/* 配置选择卡片 */}
       <div className={styles.configSelector}>
         {config.configurations.map((cfg, idx) => (
-          <button
+          <Button
             key={idx}
-            className={`${styles.configTab} ${idx === selectedConfigIndex ? styles.active : ''}`}
+            variant="tab" aria-pressed={idx === selectedConfigIndex}
             onClick={() => setSelectedConfigIndex(idx)}
           >
             {cfg.name}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -106,18 +107,20 @@ interface FormFieldProps {
 }
 
 function FormField({ field, value, onChange }: FormFieldProps) {
+  const fieldId = useId()
   const currentValue = value !== undefined ? value : field.defaultValue ?? ''
 
   return (
     <div className={styles.field}>
-      <label className={styles.label}>
+      <label className={styles.label} htmlFor={fieldId}>
         {field.label}
         {field.required && <span className={styles.required}>*</span>}
       </label>
 
       {field.type === 'text' && (
-        <input
+        <Input
           type="text"
+          id={fieldId}
           value={currentValue}
           onChange={e => onChange(e.target.value)}
           placeholder={field.placeholder}
@@ -126,8 +129,9 @@ function FormField({ field, value, onChange }: FormFieldProps) {
       )}
 
       {field.type === 'number' && (
-        <input
+        <Input
           type="number"
+          id={fieldId}
           value={currentValue}
           onChange={e => onChange(parseInt(e.target.value))}
           className={styles.input}
@@ -136,9 +140,9 @@ function FormField({ field, value, onChange }: FormFieldProps) {
 
       {field.type === 'select' && (
         <Select
+          ariaLabel={field.label}
           value={currentValue}
           onChange={onChange}
-          className={styles.select}
           options={(field.options ?? []).map((opt) => ({
             value: opt.value,
             label: opt.label
@@ -191,25 +195,25 @@ function ArrayEditor({ value, onChange }: ArrayEditorProps) {
     <div className={styles.arrayEditor}>
       {value.map((item, idx) => (
         <div key={idx} className={styles.arrayItem}>
-          <input
+          <Input
             type="text"
             value={item}
             onChange={e => handleUpdateItem(idx, e.target.value)}
             className={styles.input}
             placeholder={t('editor:config.itemPlaceholder', { index: idx + 1 })}
           />
-          <button
+          <Button
             onClick={() => handleRemoveItem(idx)}
-            className={styles.removeBtn}
+            size="icon"
             title={t('editor:config.deleteItemTitle')}
           >
             −
-          </button>
+          </Button>
         </div>
       ))}
-      <button onClick={handleAddItem} className={styles.addBtn}>
+      <Button onClick={handleAddItem} className={styles.addBtn}>
         {t('editor:config.addItem')}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -250,7 +254,7 @@ function ObjectEditor({ value, onChange }: ObjectEditorProps) {
   }
 
   const handleRemoveEntry = (key: string) => {
-    const { [key]: removed, ...rest } = value
+    const { [key]: _removed, ...rest } = value
     onChange(rest)
   }
 
@@ -258,33 +262,33 @@ function ObjectEditor({ value, onChange }: ObjectEditorProps) {
     <div className={styles.objectEditor}>
       {entries.map(([key, val]) => (
         <div key={key} className={styles.objectEntry}>
-          <input
+          <Input
             type="text"
             value={key}
             onChange={e => handleUpdateKey(key, e.target.value)}
             placeholder={t('editor:config.variableNamePlaceholder')}
             className={styles.input}
           />
-          <span className={styles.equals}>=</span>
-          <input
+          <span aria-hidden="true">=</span>
+          <Input
             type="text"
             value={val}
             onChange={e => handleUpdateValue(key, e.target.value)}
             placeholder={t('editor:config.valuePlaceholder')}
             className={styles.input}
           />
-          <button
+          <Button
             onClick={() => handleRemoveEntry(key)}
-            className={styles.removeBtn}
+            size="icon"
             title={t('editor:config.deleteItemTitle')}
           >
             −
-          </button>
+          </Button>
         </div>
       ))}
-      <button onClick={handleAddEntry} className={styles.addBtn}>
+      <Button onClick={handleAddEntry} className={styles.addBtn}>
         {t('editor:config.addVariable')}
-      </button>
+      </Button>
     </div>
   )
 }

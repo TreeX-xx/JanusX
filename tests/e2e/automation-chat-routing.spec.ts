@@ -62,6 +62,7 @@ test('manual automation browsing leaves Island collapsed until the eye is clicke
   await expect.poll(async () => (await state(page)).loaded).toBe(true)
   await page.evaluate(() => (window as FixtureWindow).automationChatFixture.makeSuperAgentAvailable())
   const rail = page.locator('#right-tool-rail-automations')
+  await page.locator('.workbench-dock-trigger').click()
   await rail.click()
   const panel = page.locator('.automation-panel')
   const eye = panel.getByRole('button', { name: 'Open Island', exact: true })

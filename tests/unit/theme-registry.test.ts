@@ -78,9 +78,10 @@ describe('theme registry (M1 unified structure)', () => {
   })
 
   it('exposes tokens per theme for JS-driven surfaces', () => {
-    expect(getThemeTokens('dark')['shell-canvas']).toBe('#151517')
+    const darkCanvas = getThemeTokens('dark')['shell-canvas']
+    expect(darkCanvas).toBe('#0f0f0f')
     expect(getThemeTokens('planche')['shell-canvas']).toBe('#EFE4C5')
-    expect(getThemeTokens('unknown')['shell-canvas']).toBe('#151517')
+    expect(getThemeTokens('unknown')['shell-canvas']).toBe(darkCanvas)
   })
 
   it('generates the checked-in CSS byte-identically (run npm run theme:css after editing definitions)', () => {

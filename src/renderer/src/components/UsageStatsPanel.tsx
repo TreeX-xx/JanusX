@@ -1,5 +1,5 @@
 import { HistorySourcesButton } from './HistorySourcesButton'
-import { Button as SettingsButton, Input as SettingsInput, Select } from '@janusx/ui'
+import { Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
 // Note: persistent native-session usage — see .agents/notes/terminal/requirements/usage-telemetry-single-source.md
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
@@ -23,6 +23,7 @@ import { UsageBars } from './UsageBars'
 import { EXTERNAL_CLI_TOOL_META, EXTERNAL_CLI_TOOL_ORDER, type ExternalCliToolId } from '../../../shared/ipc/external-cli'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { getThemeDefinition } from '../../../shared/theme/registry'
+import llmStyles from './LlmConfigModal.module.css'
 import styles from './UsageStatsPanel.module.css'
 import { UsageHeatmap } from './UsageHeatmap'
 import { UsageCostPanel } from './UsageCostPanel'
@@ -51,6 +52,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
   const definition = getThemeDefinition(theme)
   const [range, setRange] = useState<UsageRange>('today')
   const [activeType, setActiveType] = useState<TypeFilter>('all')
+  const [iconFailed, setIconFailed] = useState<Partial<Record<ExternalCliToolId, boolean>>>({})
   const [startInput, setStartInput] = useState(() => toDateInputValue(Date.now() - 6 * DAY_MS))
   const [endInput, setEndInput] = useState(() => toDateInputValue(Date.now()))
   const normalized = useMemo(
@@ -130,17 +132,16 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
           {!embedded && <h3 className={styles.title}>{t('settings:usageStats.title')}</h3>}
           <p className={styles.subtitle}>{t('settings:usageStats.subtitle')}</p>
         </div>
-        <div className={styles.filters} data-usage-engine>
-          <HistorySourcesButton compact onChanged={() => setNow(Date.now())} />
-          <Select appearance="chip" role="combobox" dropdownClassName="workbench-option-list" className={styles.engineSelect} ariaLabel={t('settings:usageStats.terminalType')} value={activeType}
-            onChange={id => setActiveType(id as TypeFilter)} options={[
-              { value: 'all', label: t('settings:usageStats.typeAll') },
-              ...EXTERNAL_CLI_TOOL_ORDER.map(id => ({ value: id, label: EXTERNAL_CLI_TOOL_META[id].displayName, icon: <TerminalPresetIcon preset={id} /> })),
-            ]} />
-        </div>
+        <HistorySourcesButton onChanged={() => setNow(Date.now())} />
       </div>
-      <div className={styles.rangeRow} role="group" aria-label={t('settings:usageStats.timeRange')}>
-        {RANGES.map((candidate) => <SettingsButton variant="tab" key={candidate} type="button" className={`${styles.tab} ${candidate === range ? styles.tabActive : ''}`} aria-pressed={candidate === range} onClick={() => setRange(candidate)}>{t(`settings:usageStats.${RANGE_KEYS[candidate]}`)}</SettingsButton>)}
+      <div className={styles.rangeToolbar}>
+        <div className={styles.rangeRow} role="group" aria-label={t('settings:usageStats.timeRange')}>
+          {RANGES.map((candidate) => <SettingsButton variant="tab" key={candidate} type="button" className={`${styles.tab} ${candidate === range ? styles.tabActive : ''}`} aria-pressed={candidate === range} onClick={() => setRange(candidate)}>{t(`settings:usageStats.${RANGE_KEYS[candidate]}`)}</SettingsButton>)}
+        </div>
+        <div className={styles.rangeTotals}>
+          <span>{t('settings:usageStats.input')} <b data-testid="usage-input">{unavailableEngine ? '–' : formatCount(view.inputTokens + view.cacheReadTokens + view.cacheWriteTokens)}</b>{count > 0 && (!view.cacheKnown || writeReports < count) && <small> · {t('settings:usageStats.partial')}</small>}</span>
+          <span>{t('common:navigation.sessionCount')} <b>{unavailableEngine ? '–' : view.terminals.toLocaleString(currentLanguage)}</b></span>
+        </div>
       </div>
       {range === 'custom' && (
         <div className={styles.customBar}>
@@ -158,6 +159,17 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
             : <p className={styles.customMeta}>{formatRangeLabel(normalized.start, normalized.end)}{trendBucketHint ? ` · ${trendBucketHint}` : ''}</p>}
         </div>
       )}
+      <div className={styles.tabRow} data-usage-engine role="group" aria-label={t('settings:usageStats.terminalType')}>
+        <SettingsButton variant="tab" type="button" className={`${styles.tab} ${activeType === 'all' ? styles.tabActive : ''}`} aria-pressed={activeType === 'all'} onClick={() => setActiveType('all')}>{t('settings:usageStats.typeAll')}</SettingsButton>
+        {EXTERNAL_CLI_TOOL_ORDER.map((toolId) => {
+          const meta = EXTERNAL_CLI_TOOL_META[toolId]
+          return <SettingsButton variant="tab" key={toolId} type="button" className={`${styles.tab} ${toolId === activeType ? styles.tabActive : ''}`} aria-pressed={toolId === activeType} onClick={() => setActiveType(toolId)}>
+            {iconFailed[toolId] ? <span className={llmStyles.terminalTabMonogram}>{meta.monogram}</span>
+              : <TerminalPresetIcon className={llmStyles.terminalTabIcon} preset={toolId} onError={() => setIconFailed((prev) => ({ ...prev, [toolId]: true }))} />}
+            {meta.displayName}
+          </SettingsButton>
+        })}
+      </div>
       <div className={`${styles.summary} ${isEmpty ? styles.summaryEmpty : ''} ${refreshing ? styles.dimmed : ''}`} data-testid="usage-summary" data-refreshing={refreshing ? 'true' : undefined}>
         {refreshing && <span className={styles.refreshBar} data-refresh-bar="" aria-hidden="true" />}
         <div className={styles.metric}>
@@ -167,6 +179,22 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
           </ThemedTooltip>
           <UsageCostPanel records={settled?.records ?? ledger.records} start={view.rangeStart} end={view.rangeEnd} engine={view.rows.length === 1 ? view.rows[0].preset : undefined} />
         </div>
+        {([
+          ['cacheRead', view.cacheReadTokens, view.cacheReported, !view.cacheKnown],
+          ['cacheWrite', view.cacheWriteTokens, writeReports > 0, writeReports < count],
+          ['output', view.outputTokens, !unavailableEngine, false],
+        ] as const).map(([key, value, reported, partial]) => <div className={styles.metric} key={key}>
+          <span>{t(`settings:usageStats.${key}`)}</span>
+          <strong data-testid={`usage-${key}`}>{reported ? formatCount(value) : '–'}</strong>
+          {reported && partial && <small>{t('settings:usageStats.partial')}</small>}
+        </div>)}
+        <div className={styles.metric}>
+          <span>{t('settings:usageStats.hitRate')}</span>
+          <ThemedTooltip label={t('settings:usageStats.cacheFormula')}>
+            <strong data-testid="usage-cache-rate" tabIndex={0}>{formatUsageRate(cache.rate)}</strong>
+          </ThemedTooltip>
+          {!cache.hasData && view.cacheReported && <small>{t('settings:usageStats.incompleteCacheData')}</small>}
+        </div>
         {view.totalTokens > 0 && remainder >= 0 && <div className={styles.composition} data-testid="usage-composition">
           <div className={styles.compositionTrack} aria-hidden="true">
             {composition.filter(part => part.value > 0).map(part => <i key={part.key} data-part={part.key}
@@ -175,28 +203,13 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
           </div>
           <div className={styles.parts}>{composition.map(part => <span key={part.key}>
             <i data-part={part.key} aria-hidden="true" />{t('settings:usageStats.' + part.label)}
-            <strong data-testid={part.key === 'hits' ? 'usage-cacheRead' : part.key === 'write' ? 'usage-cacheWrite' : undefined}>{part.reported ? formatCount(part.value) : '–'}</strong>
-            {part.reported && <small>{(part.value / view.totalTokens).toLocaleString(currentLanguage, { style: 'percent', maximumFractionDigits: 1 })}</small>}
+            <strong>{part.reported ? (part.value / view.totalTokens).toLocaleString(currentLanguage, { style: 'percent', maximumFractionDigits: 1 }) : '–'}</strong>
             {part.reported && part.partial && <small>{t('settings:usageStats.partial')}</small>}
           </span>)}</div>
         </div>}
       </div>
-      <div className={styles.statTiles}>
-        <div className={styles.statTile}><span>{t('settings:usageStats.input')}</span>
-          <strong data-testid="usage-input">{unavailableEngine ? '–' : formatCount(view.inputTokens + view.cacheReadTokens + view.cacheWriteTokens)}</strong>
-          {count > 0 && (!view.cacheKnown || writeReports < count) && <small>{t('settings:usageStats.partial')}</small>}
-          <ThemedTooltip label={t('settings:usageStats.cacheFormula')}><small tabIndex={0}>{t('settings:usageStats.hitRate')} <b data-testid="usage-cache-rate">{formatUsageRate(cache.rate)}</b></small></ThemedTooltip>
-          {!cache.hasData && view.cacheReported && <small>{t('settings:usageStats.incompleteCacheData')}</small>}
-        </div>
-        <div className={styles.statTile}><span>{t('settings:usageStats.output')}</span>
-          <strong data-testid="usage-output">{unavailableEngine ? '–' : formatCount(view.outputTokens)}</strong>
-        </div>
-        <div className={styles.statTile}><span>{t('common:navigation.sessionCount')}</span>
-          <strong>{unavailableEngine ? '–' : view.terminals.toLocaleString(currentLanguage)}</strong>
-        </div>
-      </div>
       <div className={`${styles.trendSection}${refreshing ? ' ' + styles.dimmed : ''}`}>
-        <UsageBars key={settled?.key} series={view.series} range={view.range} now={view.rangeEnd} />
+        <UsageBars key={(settled?.key ?? '') + (view.series[0]?.interval?.end ?? '')} series={view.series} range={view.range} now={view.rangeEnd} />
         {activeType === 'janus' ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
           : missingAgy ? <p className={styles.hint}>{t('settings:usageStats.noAgyHistory')}</p>
           : missingDsh ? <p className={styles.hint}>{t('settings:usageStats.noDshHistory')}</p>

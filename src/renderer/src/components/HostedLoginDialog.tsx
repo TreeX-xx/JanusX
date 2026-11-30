@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
-import { Button } from '@janusx/ui'
+import { ScrollArea, Button } from '@janusx/ui'
 import { ModalFrame } from './shared/ModalFrame'
 import { HostedConnectionNotice } from './HostedConnectionNotice'
 import { useHostedStore } from '@/stores/hosted'
@@ -89,7 +89,7 @@ function LoginSession({ path, onClose }: { path: string; onClose: () => void }) 
     <div className={styles.loginHeader}><strong>{t('common:repository.signIn')}</strong><Button variant="ghost" onClick={onClose}>{t('common:action.close')}</Button></div>
     <p>{t('common:repository.loginHelp')}</p>
     {connection?.status === 'cli-missing' && <HostedConnectionNotice connection={connection} onRetry={() => setAttempt(value => value + 1)} />}
-    <div ref={host} className={styles.loginTerminal} style={{ display: connection?.status === 'cli-missing' ? 'none' : undefined }} />
+    <ScrollArea ref={host} className={styles.loginTerminal} style={{ display: connection?.status === 'cli-missing' ? 'none' : undefined }} />
     {error && <div role="alert" className={styles.error}>{error}</div>}
     {finished && <p role="status">{t('common:repository.loginEnded')}</p>}
     <div className={styles.actions}>
@@ -104,7 +104,7 @@ export function HostedLoginDialog() {
   const path = useHostedStore(state => state.loginPath)
   const { t } = useI18n('common')
   if (!path) return null
-  return <ModalFrame label={t('common:repository.signIn')} onClose={() => useHostedStore.getState().signIn(null)} panelClassName={styles.loginPanel}>
+  return <ModalFrame scrollable label={t('common:repository.signIn')} onClose={() => useHostedStore.getState().signIn(null)} panelClassName={styles.loginPanel}>
     {({ requestClose }) => <LoginSession key={path} path={path} onClose={requestClose} />}
   </ModalFrame>
 }

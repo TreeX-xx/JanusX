@@ -1,4 +1,5 @@
 // Note: process cards reference current business records; rendering never replays writes — see .agents/notes/agent/requirements/chat-work-timeline.md
+import { ScrollArea } from '@janusx/ui'
 import type { ChatToolBlock } from '../../../../shared/chat-timeline'
 import { useEffect, useState } from 'react'
 import { useNoteChatStore } from '@/stores/note-chat'
@@ -22,11 +23,11 @@ function SourceNotes({ event }: { event: NoteFocusEvent }) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
-  return <div className="bp-note-groups"><section className="bp-note-group"><ul>{event.notes.map(note => <li key={note.uri}>
+  return <ScrollArea className="bp-note-groups"><section className="bp-note-group"><ul>{event.notes.map(note => <li key={note.uri}>
     <span className={`bp-note-role-${note.role}`}>{t(`blueprint:noteFocus.${note.role}`)}</span>
     <button className="bp-note-title" type="button" onClick={() => void open(note.uri)}>{note.title}</button>
     {note.reason && <p>{note.reason}</p>}
-  </li>)}</ul></section>{error && <p role="alert">{error}</p>}</div>
+  </li>)}</ul></section>{error && <p role="alert">{error}</p>}</ScrollArea>
 }
 
 export function NoteTimelineDetails({ block }: { block: ChatToolBlock }) {

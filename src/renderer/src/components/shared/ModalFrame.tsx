@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useReducedMotion, useWorkbenchPhase } from './CardFrame'
@@ -63,6 +64,7 @@ export interface ModalFrameProps {
    */
   onClose: () => void
   /** Panel class from the surface's own stylesheet (geometry, color, layout). */
+  scrollable?: boolean
   panelClassName?: string
   /**
    * Inline overrides for the panel, merged after `panelClassName`.
@@ -92,6 +94,7 @@ export function ModalFrame({
   focusPanelOnReveal = false,
   label,
   onClose,
+  scrollable = false,
   panelClassName,
   panelStyle,
   zIndex = 1000,
@@ -147,6 +150,7 @@ export function ModalFrame({
 
   if (phase === 'hidden') return null
 
+  const Panel = scrollable ? ScrollArea : 'div'
   return createPortal(
     <div
       className={backdropClassName ? `modal-frame-backdrop ${backdropClassName}` : 'modal-frame-backdrop'}
@@ -168,7 +172,7 @@ export function ModalFrame({
         } as CSSProperties
       }
     >
-      <div
+      <Panel
         className={panelClassName ? `modal-frame-panel ${panelClassName}` : 'modal-frame-panel'}
         role="dialog"
         aria-modal="true"
@@ -179,7 +183,7 @@ export function ModalFrame({
         onAnimationEnd={event => { if (event.target === event.currentTarget && event.animationName === 'modal-frame-card-rise') setEntranceFinished(true) }}
       >
         {typeof children === 'function' ? children({ requestClose, contentVisible: revealReady && (reducedMotion || entranceFinished) && !isClosing }) : children}
-      </div>
+      </Panel>
     </div>,
     document.body,
   )

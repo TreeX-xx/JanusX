@@ -1,9 +1,13 @@
 import './tool-palette'
+import { useRightToolStore } from '@/stores/right-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useGitStore } from '@/stores/git'
 import { useSessionStore } from '@/stores/session'
 import { activateWorkspaceScope, getActiveScopePath, loadWorkspaceFileTree, switchActiveWorktree } from '@/features/workspace/actions'
+
+// Observe tool data across clicks on other workspaces.
+useRightToolStore.getState().setPinned(true)
 
 type Kind = 'files' | 'status' | 'log' | 'sessions'
 const gates = new Map<string, Array<(fail: boolean) => void>>()

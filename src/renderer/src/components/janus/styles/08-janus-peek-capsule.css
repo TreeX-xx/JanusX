@@ -2,7 +2,6 @@
    08 · Janus Notification Capsule
    一级展开（peek）通知胶囊 + 二级展开（expanded）通知面
    （顶栏徽标 / 下拉托盘 / 钉条 banner）
-   调色：黑（岛皮肤渐变）· 橙（accent）· 灰（文字），与二级展开一致
    Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
    ════════════════════════════════════════════════════════════ */
 
@@ -82,9 +81,7 @@
 }
 .janus-island-shell[data-stage="peek"][data-capsule-tier="double"] { height: 76px; }
 
-/* 容器几何换用弹性回弹曲线（§7.1 overshoot），壳先到、内容跟至。
- * 胶囊本体重塑为高保真毛玻璃（hifi S2）：20px 级高斯模糊 +
- * rgba(22,22,27,.82) 半透底，白字在渐变工作区上方保持可读性。 */
+/* The frame opens first, followed by the notification text. */
 .janus-island-shell[data-stage="peek"] {
   transition:
     width 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.08s,
@@ -94,14 +91,9 @@
 
 .janus-island-shell[data-stage="peek"] .janus-island {
   border-radius: 24px;
-  background: color-mix(in srgb, var(--shell-pane) 82%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-color: color-mix(in srgb, var(--surface-tint) 11%, transparent);
-  box-shadow:
-    inset 0 1.5px 0 color-mix(in srgb, var(--surface-tint) 8%, transparent),
-    0 12px 36px color-mix(in srgb, var(--shadow-color) 50%, transparent),
-    0 2px 8px color-mix(in srgb, var(--shadow-color) 30%, transparent);
+  background: var(--island-panel-background);
+  border-color: var(--island-panel-border);
+  box-shadow: var(--island-panel-shadow);
 }
 
 /* ── 胶囊内容结构 ──────────────────────────────────────────── */
@@ -148,20 +140,17 @@
   flex: 1 1 auto;
 }
 
-/* kicker：橙（accent-strong），黑橙灰调色中的"橙"层 */
 .janus-capsule-kicker {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: var(--shell-accent-strong);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--shell-muted);
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .janus-capsule-title {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--shell-text);
   line-height: 1.25;
   white-space: nowrap;
@@ -171,8 +160,7 @@
 
 /* subtitle / meta：灰层（§2.1.1 --shell-muted / --shell-dim） */
 .janus-capsule-subtitle {
-  font-family: 'SF Mono', 'Cascadia Mono', Consolas, monospace;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--shell-muted);
   line-height: 1.2;
   white-space: nowrap;
@@ -273,7 +261,6 @@
   right: 0;
   width: 350px;
   max-height: 360px;
-  overflow-y: auto;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--surface-tint) 9%, transparent);
   background:

@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 
 const state = (page: Page) => page.evaluate(() => (window as any).toolsFixture.state())
 const region = (page: Page, name: string) => page.locator(`[data-pane-region="${name}"]`)
+async function restoreTools(page: Page) {
+  await page.locator('[data-id="tool-menu"]').click()
+  await page.getByRole('menuitem', { name: /^(Show tools|展开工具区)$/ }).click()
+}
 async function drag(page: Page, id: string, target: string, x: number, y: number) {
   const source = await page.locator(`[data-tab-id="${id}"]`).boundingBox()
   const destination = await page.locator(target).boundingBox()
@@ -194,9 +198,8 @@ for (const theme of ['planche', 'dark']) {
     })
     await expect(region(page, 'tools')).toBeHidden()
     await page.getByRole('button', { name: 'Toggle right workspace' }).click()
-    await expect(page.getByRole('button', { name: 'Show tools', exact: true })).toBeEnabled()
     await expect(region(page, 'tools')).toBeHidden()
-    await page.getByRole('button', { name: 'Show tools', exact: true }).click()
+    await restoreTools(page)
     await expect(region(page, 'tools')).toBeVisible()
     await page.screenshot({ path: test.info().outputPath(`combined-${theme}.png`) })
   })
@@ -208,7 +211,7 @@ test('right dock resize constrains the split without overwriting its preferred r
   await page.getByRole('button', { name: 'Toggle right workspace' }).click()
   await expect(region(page, 'tools')).toBeVisible()
   const handle = page.locator('#right-tool-panel [role="separator"]')
-  await expect.poll(async () => (await handle.boundingBox())!.x).toBeCloseTo(872, -1)
+  await expect.poll(async () => (await handle.boundingBox())!.x).toBeCloseTo(920, -1)
   const box = (await handle.boundingBox())!
   await page.mouse.move(box.x + 3, box.y + 100)
   await page.mouse.down()
@@ -220,7 +223,7 @@ test('right dock resize constrains the split without overwriting its preferred r
   expect((await state(page)).ratio).toBe(before.ratio)
   await expect.poll(async () => (await state(page)).bounds.at(-1)?.width ?? 0).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Toggle right workspace' }).click()
-  await expect.poll(async () => (await region(page, 'project').boundingBox())!.width / 1223).toBeCloseTo(before.ratio, 2)
+  await expect.poll(async () => (await region(page, 'project').boundingBox())!.width / 1271).toBeCloseTo(before.ratio, 2)
 })
 
 for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
@@ -232,7 +235,8 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     const editor = page.locator('[data-editor-host="embedded"]')
     const toolsButton = region(page, 'tools').locator('[data-auxiliary-collapse]')
     const editorButton = editor.locator('[data-auxiliary-collapse]')
-    const toolsToggle = page.locator('[data-tools-toggle]')
+    const toolbox = page.locator('[data-id="tool-menu"]')
+    await expect(page.locator('[data-tools-toggle]')).toHaveCount(0)
     const editorToggle = page.locator('[data-editor-toggle]')
     await expect(editorButton).toBeVisible()
     const appearance = (button: typeof toolsButton) => button.evaluate(el => {
@@ -243,26 +247,27 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     })
     expect(await appearance(toolsButton)).toEqual(await appearance(editorButton))
     expect(await appearance(toolsButton)).toMatchObject({ width: '28px', height: '28px', background: 'rgba(0, 0, 0, 0)', icon: '16' })
-    for (const [button, toggle, content] of [
-      [toolsButton, toolsToggle, region(page, 'tools')],
-      [editorButton, editorToggle, editor],
-    ]) {
+    for (const [button, content] of [[toolsButton, region(page, 'tools')], [editorButton, editor]]) {
       await button.hover()
       await expect(page.getByRole('tooltip')).toHaveText((await button.getAttribute('aria-label'))!)
       await button.focus()
       await button.press('Enter')
       await expect(content).toBeHidden()
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      await toggle.press('Enter')
+      if (button === toolsButton) {
+        await toolbox.press('Enter')
+        await page.getByRole('menuitem', { name: /^(Show tools|展开工具区)$/ }).press('Enter')
+      } else {
+        await expect(editorToggle).toHaveAttribute('aria-expanded', 'false')
+        await editorToggle.press('Enter')
+        await expect(editorToggle).toHaveAttribute('aria-expanded', 'true')
+      }
       await expect(content).toBeVisible()
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     }
     await page.mouse.move(0, 0)
     await editorButton.blur()
     const selectedMode = editor.getByRole('radio', { checked: true })
     const defaultAccent = await selectedMode.evaluate(el => getComputedStyle(el).color)
     await expect(editorToggle).toHaveCSS('color', defaultAccent)
-    const toolsColor = await toolsToggle.evaluate(el => getComputedStyle(el).color)
     const settings = await page.context().newPage()
     await settings.goto(`/theme-settings.html?theme=${theme}`)
     const hex = settings.getByRole('textbox', { name: 'Content accent color hex value' })
@@ -270,7 +275,6 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     await hex.press('Enter')
     await expect(editorToggle).toHaveCSS('color', 'rgb(100, 133, 171)')
     await expect(selectedMode).toHaveCSS('color', 'rgb(100, 133, 171)')
-    await expect(toolsToggle).toHaveCSS('color', toolsColor)
     await editorToggle.press('Enter')
     await expect(editorToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(editorToggle).not.toHaveCSS('color', 'rgb(100, 133, 171)')
@@ -315,11 +319,12 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     const usage = page.getByRole('button', { name: /^(Toggle usage panel|切换用量面板)$/ })
     await expect(usage.getByText('Codex', { exact: true })).toBeHidden()
     await expect(usage.getByText('a-very-long-model-name-with-a-large-context-window', { exact: true })).toBeHidden()
-    await expect(usage.getByText(/^2(?:\.0)?%$/)).toBeVisible()
+    const context = region(page, 'project').locator('[data-context-indicator]')
+    await expect(context).toHaveText(/^2(?:\.0)?%$/)
     expect(await usage.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
-    const percent = (await usage.getByText(/^2(?:\.0)?%$/).boundingBox())!
-    const usageBox = (await usage.boundingBox())!
-    expect(percent.x + percent.width).toBeLessThanOrEqual(usageBox.x + usageBox.width)
+    const percent = (await context.boundingBox())!
+    const project = (await region(page, 'project').boundingBox())!
+    expect(percent.x + percent.width).toBeLessThanOrEqual(project.x + project.width)
     await usage.press('Enter')
     await expect(usage).toHaveAttribute('aria-expanded', 'true')
     await page.screenshot({ path: testInfo.outputPath(`${theme}-both-panels.png`) })
@@ -335,7 +340,7 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     // Narrowing preserves both manual preferences; restoring tools temporarily makes room by hiding files.
     await page.setViewportSize({ width: 800, height: 900 })
     await expect(region(page, 'tools')).toBeHidden()
-    await page.locator('[data-tools-toggle]').click()
+    await restoreTools(page)
     await expect(region(page, 'tools')).toBeVisible()
     await expect(editor).toBeHidden()
     await editorToggle.click()
@@ -348,11 +353,11 @@ for (const [theme, language] of [['planche', 'zh-CN'], ['dark', 'en']]) {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.setViewportSize({ width: 1800, height: 900 })
     await expect(editor).toBeHidden()
-    // No project still has the fixed recovery entry and the same global surface.
+    // The sidebar can restore the same global surface with no project.
     await page.getByRole('button', { name: 'No project', exact: true }).click()
-    await page.locator('[data-tools-toggle]').click()
+    await region(page, 'tools').locator('[data-auxiliary-collapse]').click()
     await expect(region(page, 'tools')).toBeHidden()
-    await page.locator('[data-tools-toggle]').click()
+    await restoreTools(page)
     await expect(region(page, 'tools')).toBeVisible()
   })
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, Pin } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
@@ -9,7 +9,7 @@ import type { Terminal, Workspace } from '@/types'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
 import { RECENT_SESSION_COUNT, type AgentSessionSummary, type RecentSessionQuery, type RecentSessionResult } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
-import { TerminalStatusLight } from './ui/TerminalStatusLight'
+import { ThemedTooltip } from './ui/ThemedTooltip'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
 import styles from './SidebarRecentSessions.module.css'
 
@@ -67,7 +67,6 @@ interface SidebarRecentSessionsProps {
   visible: boolean
   terminals: Terminal[]
   workspaces: Workspace[]
-  activeWorkspaceId: string | null
   visibleTerminalId: string | null
   branchOf: (terminal: Terminal) => string | undefined
   onSelectTerminal: (terminal: Terminal) => void
@@ -76,7 +75,7 @@ interface SidebarRecentSessionsProps {
 
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 export function SidebarRecentSessions({
-  visible, terminals, workspaces, activeWorkspaceId, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
+  visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {
   const { t } = useI18n()
   const visited = useRecentSessions(s => s.visited)
@@ -147,38 +146,39 @@ export function SidebarRecentSessions({
           const { key, session, terminal } = row
           const isPinned = pinned.includes(key)
           const preset = terminal?.preset ?? sessionEnginePreset(session!.engine)
-          const name = session?.title || terminal?.name || (preset === 'shell' && session ? session.engine : getTerminalPresetMeta(preset).label)
+          const engine = preset === 'shell' && session ? session.engine : getTerminalPresetMeta(preset).label
+          const name = session?.title || terminal?.name || engine
           const status = terminal ? t(getTerminalStatusVisual(terminal.status).labelKey) : t('common:recentSessions.closed')
           const workspaceId = terminal?.workspaceId ?? session?.workspaceId
           const project = workspaceNames.get(workspaceId ?? '')
           const branch = session?.branch ?? (terminal ? branchOf(terminal) : undefined)
           const excerpt = session?.conversationPreview || session?.firstPrompt
-          const subtitle = excerpt
-            ? [workspaceId !== activeWorkspaceId ? project : undefined, excerpt].filter(Boolean).join(' · ')
-            : [project, branch].filter(Boolean).join(' · ') || terminal?.cwd || session?.cwd
+          const details = [
+            engine !== name && engine, status, project || terminal?.cwd || session?.cwd, branch,
+            isPinned && t('common:recentSessions.pinned'),
+          ].filter(Boolean).join(' · ')
           const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
           return (
             <li key={key} className={styles.row} data-recent-session={key} data-current={current || undefined}>
-              <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
-                aria-label={[name, status, project].filter(Boolean).join(' · ')}
-                title={[name, subtitle, status].filter(Boolean).join('\n')}
-                onClick={() => {
-                  if (terminal) {
-                    useRecentSessions.getState().visit(key, true)
-                    onSelectTerminal(terminal)
-                  } else openReader(row, false)
-                }}>
-                <TerminalPresetIcon preset={preset} />
-                <span className={styles.text}>
-                  <span className={styles.title}>
-                    <span className={styles.name}>{name}</span>
-                    {isPinned && <Pin className={styles.pin} aria-label={t('common:recentSessions.pinned')} />}
-                    {terminal && terminal.status !== 'wait' && <TerminalStatusLight status={terminal.status} compact />}
-                    {(!terminal || terminal.status !== 'wait') && <span className={styles.status}>{status}</span>}
-                  </span>
-                  {subtitle && <span className={styles.subtitle}>{subtitle}</span>}
-                </span>
-              </button>
+              <ThemedTooltip placement="left" variant="panel" disabled={!visible} label={
+                <div className={styles.preview}>
+                  <strong>{name}</strong>
+                  {excerpt && <span className={styles.excerpt}>{excerpt}</span>}
+                  <span className={styles.metadata}>{details}</span>
+                </div>
+              }>
+                <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
+                  aria-description={[excerpt, details].filter(Boolean).join('\n')}
+                  onClick={() => {
+                    if (terminal) {
+                      useRecentSessions.getState().visit(key, true)
+                      onSelectTerminal(terminal)
+                    } else openReader(row, false)
+                  }}>
+                  <span className={styles.typeIcon}><TerminalPresetIcon preset={preset} /></span>
+                  <span className={styles.name}>{name}</span>
+                </button>
+              </ThemedTooltip>
               <div className={styles.menu}>
                 <ToolbarMenu label={t('common:recentSessions.actions', { name })} placement="right-start">
                   {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}

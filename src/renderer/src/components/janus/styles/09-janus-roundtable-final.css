@@ -154,7 +154,7 @@
 /* Chat management is a side rail in the expanded Island, never a top stack. */
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar {
   display: grid !important;
-  grid-template-columns: 208px minmax(0, 1fr) !important;
+  grid-template-columns: 184px minmax(0, 1fr) !important;
   grid-template-rows: minmax(0, 1fr) !important;
   flex-direction: row !important;
   align-items: stretch;
@@ -217,7 +217,6 @@
     repeating-linear-gradient(color-mix(in srgb, var(--surface-tint) 1.8%, transparent) 0 1px, transparent 1px 16px);
   box-shadow: inset 0 0 35px color-mix(in srgb, var(--shadow-color) 92%, transparent), 0 8px 28px color-mix(in srgb, var(--shadow-color) 62%, transparent);
   color: var(--shell-muted);
-  scrollbar-color: color-mix(in srgb, var(--surface-tint) 16%, transparent) transparent;
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="roundtable"] .janus-roundtable-state::before {

@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { useState } from 'react'
 import { call } from './client'
 import { t } from './i18n'
@@ -30,7 +30,7 @@ export function LegacyImport({ changed }: { changed(): void }) {
         <ul>{preview.notes.map(note => <li key={note.uri}>{note.kind} · {note.title}</li>)}</ul>
         {preview.documents.map(document => <details key={document.relativePath}>
           <summary>{document.relativePath}</summary>
-          <pre>{document.markdown}</pre>
+          <ScrollArea as="pre">{document.markdown}</ScrollArea>
         </details>)}
         {preview.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
         <SettingsButton type="button" className="blueprint-btn" disabled={busy} onClick={() => {

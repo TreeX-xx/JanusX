@@ -35,7 +35,7 @@
   box-shadow: var(--popover-shadow);
 }
 .overviewBody { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
-.overviewContent { min-height: 0; overflow: auto; padding: 26px 26px 0; }
+.overviewContent { min-height: 0; padding: 26px 26px 0; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .eyebrow { color: var(--shell-muted); font-size: 11px; letter-spacing: .04em; }
 .iconButton { width: 28px; height: 28px; flex: none; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent; }
@@ -70,7 +70,6 @@
   bottom: 44px;
   width: min(328px, calc(100vw - 32px));
   max-height: calc(100dvh - 142px);
-  overflow: auto;
   z-index: 1900;
   padding: 17px;
   border: 1px solid var(--shell-border);

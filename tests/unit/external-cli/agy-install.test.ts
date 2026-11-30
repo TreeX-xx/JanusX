@@ -45,3 +45,21 @@ it('checks the payload before installation, preserves competing installations, a
   expect((await installAgy(path)).success).toBe(true)
   expect(fixture.run).toHaveBeenCalledWith(path, ['update'], expect.anything())
 })
+
+it('cancels a download without leaving an executable or a staged archive', async () => {
+  fixture.home = await mkdtemp(join(tmpdir(), 'janusx-agy-cancel-'))
+  vi.stubEnv('LOCALAPPDATA', fixture.home)
+  const controller = new AbortController()
+  const report = vi.fn()
+  fixture.download.mockResolvedValueOnce(Buffer.from(JSON.stringify(release)))
+    .mockImplementationOnce(async (_url, _limit, signal, _percent, options) => {
+      expect(signal).toBe(controller.signal)
+      options.onBytes({ receivedBytes: 8 })
+      controller.abort()
+      signal.throwIfAborted()
+    })
+  expect(await installAgy(undefined, {signal: controller.signal, report}))
+    .toEqual({ success: false, error: 'AGY_INSTALL_CANCELLED' })
+  expect(report.mock.calls.map(([value]) => value.phase)).toEqual(['checking', 'connecting', 'downloading'])
+  expect(await readdir(join(fixture.home, 'agy', 'bin'))).toEqual([])
+})

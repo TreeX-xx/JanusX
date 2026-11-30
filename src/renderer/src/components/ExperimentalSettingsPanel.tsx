@@ -1,4 +1,4 @@
-import { SettingsSurface, SettingsSection, Button as SettingsButton, SettingsRow } from '@janusx/ui'
+import { ScrollArea, SettingsSurface, SettingsSection, Button as SettingsButton, SettingsRow } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -117,7 +117,7 @@ function FeatureConfirmation({ title, description, hint, note, confirmText, canc
     return () => dialog.close()
   }, [])
   return createPortal(
-    <dialog ref={ref} className={confirmationStyles.dialog} aria-labelledby="experimental-confirm-title"
+    <ScrollArea as="dialog" ref={ref} className={confirmationStyles.dialog} aria-labelledby="experimental-confirm-title"
       aria-describedby="experimental-confirm-description" aria-busy={busy}
       onKeyDown={(event) => event.stopPropagation()}
       onCancel={(event) => { event.preventDefault(); onCancel() }}>
@@ -129,7 +129,7 @@ function FeatureConfirmation({ title, description, hint, note, confirmText, canc
         <SettingsButton type="button" autoFocus disabled={busy} onClick={onCancel}>{cancelText}</SettingsButton>
         <SettingsButton variant="primary" type="button" disabled={busy} className={confirmationStyles.confirm} onClick={onConfirm}>{confirmText}</SettingsButton>
       </div>
-    </dialog>, document.body,
+    </ScrollArea>, document.body,
   )
 }
 

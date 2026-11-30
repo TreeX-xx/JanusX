@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { Download, LoaderCircle, TerminalSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -21,7 +22,7 @@ export function RemoteAgentSetup({ terminalId }: { terminalId: string }) {
     close()
     void launchTerminalPreset({ preset: 'shell', workspaceId: terminal.workspaceId, workspacePath: terminal.cwd, cwd: terminal.cwd })
   }
-  return <section className={styles.overlay} aria-label={text('安装 Agent', 'Install Agent')}>
+  return <ScrollArea as="section" className={styles.overlay} aria-label={text('安装 Agent', 'Install Agent')}>
     <div className={styles.panel}>
       <TerminalSquare size={24} strokeWidth={1.5} className={styles.icon} />
       <h2>{text(`安装 ${name}`, `Install ${name}`)}</h2>
@@ -29,7 +30,7 @@ export function RemoteAgentSetup({ terminalId }: { terminalId: string }) {
       <div className={styles.environment}>{setup.environment}</div>
       {setup.error && <p className={styles.error} role="alert">{setup.error}</p>}
       {setup.busy && <p role="status">{text('正在准备并安装…', 'Preparing and installing…')}</p>}
-      {setup.log && <details><summary>{text('安装详情', 'Installation details')}</summary><pre>{setup.log}</pre></details>}
+      {setup.log && <details><summary>{text('安装详情', 'Installation details')}</summary><ScrollArea as="pre">{setup.log}</ScrollArea></details>}
       <div className={styles.actions}>
         <button className={styles.primary} disabled={setup.busy} onClick={() => void installAndOpenRemoteAgent(terminalId)}>
           {setup.busy ? <LoaderCircle size={14} className={styles.spinner} /> : <Download size={14} />}
@@ -40,5 +41,5 @@ export function RemoteAgentSetup({ terminalId }: { terminalId: string }) {
       <button className={styles.shell} onClick={shell}>{text('打开普通终端', 'Open Linux terminal')}</button>
       {setup.busy && <small>{text('关闭面板不会中断远端安装。', 'Closing this panel leaves the remote installation running.')}</small>}
     </div>
-  </section>
+  </ScrollArea>
 }

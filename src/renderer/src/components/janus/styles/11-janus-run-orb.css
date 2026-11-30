@@ -122,7 +122,6 @@
 
 .janus-run-orb-popover-body {
   min-height: 0;
-  overflow: auto;
   overscroll-behavior: contain;
   padding: 0 16px 16px;
 }
@@ -426,7 +425,6 @@
   margin: 0;
   padding: 6px;
   list-style: none;
-  overflow: auto;
 }
 
 .janus-run-orb-overflow-row {

@@ -8,17 +8,6 @@ const COLOR_QUERY_SEQUENCES = [
   '\x1b]11;?\x1b\\',
 ] as const
 
-export const TERMINAL_DEFAULT_COLORS = {
-  foreground: '#d4d4d4',
-  background: '#151517',
-} as const
-
-/** planche 纸面前景/背景：正文 ink，底 paper，对齐 design tokens。 */
-export const PLANCHE_TERMINAL_COLORS = {
-  foreground: '#1C343B',
-  background: '#EFE4C5',
-} as const
-
 export function getTerminalDefaultColors(theme: AppTheme | unknown): {
   foreground: string
   background: string
@@ -26,6 +15,9 @@ export function getTerminalDefaultColors(theme: AppTheme | unknown): {
   const palette = getThemeDefinition(theme).xterm
   return { foreground: palette.foreground, background: palette.background }
 }
+
+export const TERMINAL_DEFAULT_COLORS = getTerminalDefaultColors('dark')
+export const PLANCHE_TERMINAL_COLORS = getTerminalDefaultColors('planche')
 
 /** 全量 palette 唯一来源：theme definition（M1 统一结构）。此处保留同名导出兼容旧引用。 */
 export const PLANCHE_XTERM_PALETTE: Record<string, string> = getThemeDefinition('planche').xterm

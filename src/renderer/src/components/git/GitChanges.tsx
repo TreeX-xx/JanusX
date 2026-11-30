@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Check, ChevronDown, ChevronRight, Folder, FolderTree, List, Minus, Plus, Search, X } from 'lucide-react'
 import type { GitFileChange } from '../../../../shared/ipc/git'
@@ -111,7 +112,7 @@ export function GitChanges({ cwd, files, loading, visible, active, state, update
         <button type="button" aria-label={t('changes.list')} title={t('changes.list')} aria-pressed={state.fileMode === 'list'} onClick={() => update({ fileMode: 'list' })}><List size={14} /></button>
       </div>
     </div>
-    <div ref={scroll} className={styles.scroll} data-testid="git-scroll-region" onScroll={e => saveScroll('changesScroll', e.currentTarget.scrollTop)}>
+    <ScrollArea ref={scroll} className={styles.scroll} data-testid="git-scroll-region" onScroll={e => saveScroll('changesScroll', e.currentTarget.scrollTop)}>
       {files.length > 0 && groups.map(({ staged, group, rows, items, total, collapsed }) => <div key={group}>
         <div className={styles.sectionHeader}>
           <button type="button" aria-expanded={!collapsed} onClick={() => update({ collapsed: { ...state.collapsed, [group]: !collapsed } })}>
@@ -135,7 +136,7 @@ export function GitChanges({ cwd, files, loading, visible, active, state, update
       </div>)}
       {query && filtered.length === 0 && <p className={styles.message}>{t('changes.noMatch')}</p>}
       {files.length === 0 && <p className={styles.clean}><Check size={15} />{t('clean')}</p>}
-    </div>
+    </ScrollArea>
     {readerMotion.rendered && active && visible && selected && <GitChangeReader anchor={scroll} cwd={cwd} file={selected}
       open={reading} visible={reading && readerMotion.visible} onClose={closeReader} onOpen={() => {
         setReading(false)

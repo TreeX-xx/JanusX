@@ -23,31 +23,30 @@ export function UsageBars({ series, range, now }: { series: TimeBucket[]; range:
   const maximum = series[peak]?.totalTokens ?? 0
   const magnitude = 10 ** Math.floor(Math.log10(maximum || 1))
   const ceiling = Math.ceil((maximum || 1) / magnitude * 2) * magnitude / 2
-  const hour = new Date(now).getHours()
+  const currentIndex = series.findIndex(({ interval }) => interval && now >= interval.start && now < interval.end)
   const active = hover ?? selected
   const detail = series[active ?? peak]
-  const label = (bucket: TimeBucket) => range === 'today' ? bucket.label.padStart(2, '0') + ':00' : bucket.label
-  const interval = (bucket: TimeBucket) => range === 'today' ? label(bucket) + '–' + String(Number(bucket.label) + 1).padStart(2, '0') + ':00' : bucket.label
+  const intervalLabel = (bucket: TimeBucket) => bucket.interval?.label ?? bucket.label
   const tickStep = range === 'today' ? 6 : Math.max(1, Math.ceil(series.length / 4))
   return <div className={styles.trend} data-testid="usage-trend">
     <div className={styles.toolbar}>
       <h4 className={styles.title}>{t('settings:usageStats.trend')} <small>tokens</small></h4>
       <div className={styles.trendReading} aria-live="polite">{detail && (maximum > 0 || active !== undefined) && <>
         {active === undefined && <span>{t('settings:usageStats.peak')}</span>}
-        {interval(detail)} <b>{formatUsageCount(detail.totalTokens)}</b>
-        {range === 'today' && Number(detail.label) === hour && <span>{t('settings:usageStats.ongoing')}</span>}
+        {intervalLabel(detail)} <b>{formatUsageCount(detail.totalTokens)}</b>
+        {detail === series[currentIndex] && <span>{t('settings:usageStats.ongoing')}</span>}
       </>}</div>
     </div>
     <div className={styles.plot}>
       <div className={styles.scale} aria-hidden="true"><span>{maximum > 0 && formatUsageCount(ceiling)}</span><span>{maximum > 0 && formatUsageCount(ceiling / 2)}</span><span>0</span></div>
       <div className={styles.columns} role="group" aria-label={t('settings:usageStats.trend')} onMouseLeave={() => setHover(undefined)}>
         {series.map((bucket, index) => {
-          const future = range === 'today' && index > hour
-          const current = range === 'today' && index === hour
+          const future = bucket.interval !== undefined && bucket.interval.start > now
+          const current = index === currentIndex
           return <button key={bucket.key} type="button" ref={node => { columns.current[index] = node }}
             data-bucket={bucket.key} data-active={active === index || undefined} data-current={current || undefined}
             className={styles.column} disabled={future}
-            aria-label={interval(bucket) + ' · ' + bucket.totalTokens.toLocaleString(currentLanguage) + ' tokens'}
+            aria-label={intervalLabel(bucket) + ' · ' + bucket.totalTokens.toLocaleString(currentLanguage) + ' tokens'}
             tabIndex={index === (selected ?? (maximum > 0 ? peak : 0)) ? 0 : -1}
             onClick={() => setSelected(index)} onFocus={() => setSelected(index)}
             onMouseEnter={() => { if (!future) setHover(index) }} onBlur={() => setSelected(undefined)}
@@ -59,7 +58,7 @@ export function UsageBars({ series, range, now }: { series: TimeBucket[]; range:
               {active === index && compositionSegments(bucket)}
             </span>
             {current && <span className={styles.currentTag}>{t('settings:usageStats.ongoing')}</span>}
-            {index % tickStep === 0 && <span className={styles.tick}>{range === 'today' ? bucket.label.padStart(2, '0') : bucket.label}</span>}
+            {index % tickStep === 0 && <span className={styles.tick}>{bucket.label}</span>}
           </button>
         })}
         {!maximum && <span className={styles.plotEmpty}>{t('settings:usageStats.empty')}</span>}

@@ -60,7 +60,7 @@
 .unavailable { margin: 8px; padding: 12px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-pane); font-size: 12px; }
 .unavailable button { padding: 5px 8px; border-radius: 5px; border: 1px solid var(--shell-border); background: transparent; color: inherit; }
 .notice { position: fixed; bottom: 28px; right: 20px; width: min(460px, calc(100vw - 40px)); max-height: 70vh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; padding: 18px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-canvas); color: var(--shell-text); box-shadow: 0 8px 32px var(--dialog-shadow); z-index: 9000; }
-.noticeBody { overflow: auto; min-height: 0; }
+.noticeBody { min-height: 0; }
 .notice > .actions { flex-shrink: 0; padding-top: 12px; }
 @media (max-width: 600px) {
   .location code { flex-basis: 100%; order: 1; }

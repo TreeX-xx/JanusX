@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { Check, LogIn, Settings2, UserRound } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -96,7 +97,7 @@ export function TeamFooter() {
           <div className={styles.popLabel}>
             {t('team:footer.switchOrgLabel', { count: tenants.length })}
           </div>
-          <div className={styles.popList}>
+          <ScrollArea className={styles.popList}>
             {tenants.map((item) => {
               const isActive = item.id === activeTenantId
               return (
@@ -127,7 +128,7 @@ export function TeamFooter() {
                 </ThemedTooltip>
               )
             })}
-          </div>
+          </ScrollArea>
           <div className={styles.popDivider} aria-hidden="true" />
           <button
             type="button"

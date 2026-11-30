@@ -73,9 +73,12 @@ export default defineConfig(async ({ command }) => {
           const { code } = await transformWithEsbuild(readFileSync(path, 'utf8'), path, { format: 'cjs', target: 'es2022' })
           this.emitFile({ type: 'asset', fileName: 'remote.cjs', source: code })
           const pluginPath = resolve(__dirname, 'src/preload/plugin.ts')
-          this.addWatchFile(pluginPath)
-          const plugin = await transformWithEsbuild(readFileSync(pluginPath, 'utf8'), pluginPath, { format: 'cjs', target: 'es2022' })
-          this.emitFile({ type: 'asset', fileName: 'plugin.cjs', source: plugin.code })
+          const plugin = await bundleBackend({
+            entryPoints: [pluginPath], bundle: true, external: ['electron'], loader: { '.css': 'text' },
+            platform: 'node', format: 'cjs', target: 'es2022', write: false, metafile: true,
+          })
+          for (const input of Object.keys(plugin.metafile.inputs)) this.addWatchFile(resolve(__dirname, input.split('?')[0]))
+          this.emitFile({ type: 'asset', fileName: 'plugin.cjs', source: plugin.outputFiles[0].text })
         }
       }],
       build: {

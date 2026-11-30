@@ -39,6 +39,7 @@ export interface ChatWorkspaceResource {
 }
 export interface ChatRequest {
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
   inputEventId?: string
   memoBinding?: MemoBinding
@@ -152,6 +153,7 @@ export type ChatAgentEvent =
 /** R6-full：流式中 steering 投递（主侧排队 + 抢占）与撤销。 */
 export interface ChatSteerInput {
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   /** Reject a late input instead of delivering it to a replacement turn. */
   expectedRequestId?: string
   workspaceId?: string

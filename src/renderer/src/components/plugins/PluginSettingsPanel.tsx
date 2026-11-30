@@ -1,4 +1,4 @@
-import { InputGroup } from '@janusx/ui'
+import { ScrollArea, InputGroup } from '@janusx/ui'
 import { SettingsRow, Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
 import { SettingsCheckbox } from '../ui/SettingsCheckbox'
 // Note: .agents/notes/workbench/plugin-contract-v1.md - all-workspace access and entry preferences.
@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { pluginRequest, refreshPlugins, usePluginSnapshot } from '@/extensions/plugin-runtime'
 import { useExtensionCommands } from '@/extensions/react'
 import { extensionCommands } from '@/extensions/commands'
+import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { acquireBrowserOcclusion } from '@/stores/browser-occlusion'
 import type { InstalledPlugin, PluginManageRequest } from '../../../../shared/ipc/plugins'
@@ -47,7 +48,7 @@ function PluginContexts({ manifest, review = false }: { manifest: InstalledPlugi
   return <details open={review || undefined} data-plugin-contexts><summary>{t('plugins:contextProviders')}</summary>
     <p className={styles.hint}>{t('plugins:contextHint')}</p>
     {manifest.contributes.contextProviders.map(provider => <div className={styles.card} key={provider.id}>
-      <strong>{provider.title} · v{provider.version}</strong><p>{provider.description}</p><pre className={styles.path}>{provider.path}</pre>
+      <strong>{provider.title} · v{provider.version}</strong><p>{provider.description}</p><ScrollArea as="pre" className={styles.path}>{provider.path}</ScrollArea>
     </div>)}
   </details>
 }
@@ -62,7 +63,7 @@ function PluginWorkflows({ manifest, review = false }: { manifest: InstalledPlug
       const task = manifest.contributes.tasks?.find(task => task.id === service?.task)
       return <div className={styles.card} key={workflow.id}><strong>{workflow.title} · v{workflow.version}</strong>
         <ol>{task?.steps.map((step, index) => step.type === 'service' && <li key={index}>{step.plugin}/{step.service}@{step.version}
-          <pre className={styles.path}>{JSON.stringify({ input: step.input, inputFromTask: step.inputFromTask ?? {} }, null, 2)}</pre>
+          <ScrollArea as="pre" className={styles.path}>{JSON.stringify({ input: step.input, inputFromTask: step.inputFromTask ?? {} }, null, 2)}</ScrollArea>
         </li>)}</ol>
       </div>
     })}
@@ -76,7 +77,7 @@ function PluginSkills({ manifest, review = false }: { manifest: InstalledPlugin[
     <p className={styles.hint}>{t('plugins:skillHint')}</p>
     {manifest.contributes.skills.map(skill => <div className={styles.card} key={skill.id}>
       <strong>{skill.title} · v{skill.version}</strong>
-      <p>{skill.description}</p><pre className={styles.path}>{skill.instructions}</pre>
+      <p>{skill.description}</p><ScrollArea as="pre" className={styles.path}>{skill.instructions}</ScrollArea>
       <span>{skill.services.map(service => `${service.service}@${service.version}`).join(', ')}</span>
     </div>)}
   </details>
@@ -161,7 +162,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
   const actions = (authorize || confirmation) && <>
     {authorize && <section ref={actionSection} tabIndex={-1} className={`${styles.card} ${styles.review}`} role="region" aria-label={t('plugins:authorize')}>
       <span className={styles.label}>{authorize.manifest.name} — {t('plugins:permissions')}</span>
-      <pre className={styles.path}>{JSON.stringify(authorize.manifest.permissions, null, 2)}</pre>
+      <ScrollArea as="pre" className={styles.path}>{JSON.stringify(authorize.manifest.permissions, null, 2)}</ScrollArea>
       {authorize.manifest.native && <p role="note">{t('plugins:nativePermissionHint')}</p>}
       <PluginSkills manifest={authorize.manifest} review />
       <PluginContexts manifest={authorize.manifest} review />
@@ -211,7 +212,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       <SettingsButton disabled={busy} aria-pressed={logsOpen} onClick={() => { setLogsOpen(value => !value); void refreshPlugins() }}>{t('plugins:logs')}</SettingsButton>
     </div>
     {logsOpen && <section className={styles.card}><div className={styles.toolbar}><span className={styles.label}>{t('plugins:logs')}</span><SettingsButton onClick={() => { void refreshPlugins() }}>{t('plugins:refresh')}</SettingsButton></div>
-      <pre className={styles.logs}>{snapshot.logs.map(log => `${log.time} ${log.pluginId ?? ''} ${log.instanceId ?? ''} ${log.method ?? ''} ${log.code} ${log.duration === undefined ? '' : `${log.duration}ms`}`).join('\n')}</pre></section>}
+      <ScrollArea as="pre" className={styles.logs}>{snapshot.logs.map(log => `${log.time} ${log.pluginId ?? ''} ${log.instanceId ?? ''} ${log.method ?? ''} ${log.code} ${log.duration === undefined ? '' : `${log.duration}ms`}`).join('\n')}</ScrollArea></section>}
     </div>}
     {tab === 'installed' && <div className={styles.root} role="tabpanel" id="plugin-panel-installed" aria-labelledby="plugin-tab-installed">
     <div className={styles.marketToolbar}>
@@ -225,6 +226,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     </div>}
     <div className={styles.marketGrid}>
     {visiblePlugins.map(record => {
+      const ownMenus = extensionRegistry.getDefinitions().find(definition => definition.id === record.manifest.id)?.menus ?? []
       const ownCommands = commands.commands.filter(command => command.id.startsWith(`command:${record.manifest.id}/`))
       const source = record.source.kind === 'official' ? t('plugins:official') : record.source.kind === 'linked' ? t('plugins:linked') : t('plugins:copied')
       return <section key={record.manifest.id} className={`${styles.card} ${styles.marketCard}`} data-plugin-id={record.manifest.id}>
@@ -249,7 +251,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
         </div>
         <details className={styles.management} data-plugin-management><summary>{t('plugins:manageDetails')}</summary>
         <div className={styles.sections}>
-        <details><summary>{t('plugins:permissions')}</summary><pre className={styles.path}>{JSON.stringify(record.manifest.permissions, null, 2)}</pre></details>
+        <details><summary>{t('plugins:permissions')}</summary><ScrollArea as="pre" className={styles.path}>{JSON.stringify(record.manifest.permissions, null, 2)}</ScrollArea></details>
         <PluginSkills manifest={record.manifest} />
         <PluginContexts manifest={record.manifest} />
         <PluginWorkflows manifest={record.manifest} />
@@ -272,7 +274,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
               <SettingsButton onClick={() => preference(() => { if (shortcuts[command.id] !== undefined) extensionCommands.setKeybinding(command.id, shortcuts[command.id] || null) })}>{t('plugins:applyShortcut')}</SettingsButton>
               <SettingsButton onClick={() => preference(() => { extensionCommands.setKeybinding(command.id, undefined); setShortcuts(values => { const next = { ...values }; delete next[command.id]; return next }) })}>{t('plugins:resetShortcut')}</SettingsButton>
             </div>
-            {(record.manifest.contributes.menus ?? []).filter(menu => command.id === 'command:' + record.manifest.id + '/' + menu.command).map(menu => {
+            {ownMenus.filter(menu => command.id === 'command:' + record.manifest.id + '/' + menu.command).map(menu => {
               const id = 'menu:' + record.manifest.id + '/' + menu.location + '/' + menu.command
               const location = menu.location === 'toolbox' ? t('plugins:showInToolbox') : t('plugins:showInWorkspaceAdd')
               return <label key={id} className={styles.entryPreference}>
@@ -284,7 +286,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
           </div>)}
         </details>}
         <details><summary>{t('plugins:advanced')}</summary>
-          <div className={styles.path}>{record.source.directory}</div>
+          <ScrollArea className={styles.path}>{record.source.directory}</ScrollArea>
           <p className={styles.hint} data-plugin-runtime>{t('plugins:runtime', { pages: record.runtime?.pages ?? 0, connected: record.runtime?.connected ?? 0, ready: record.runtime?.ready ?? 0 })}</p>
           <div className={styles.actions}>
             <SettingsButton disabled={busy} onClick={() => { void run({ type: 'reload', id: record.manifest.id }) }}>{t('plugins:reload')}</SettingsButton>

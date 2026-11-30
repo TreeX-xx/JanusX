@@ -39,8 +39,8 @@ await runRecord(async ctx=>{
   await motion.snap({x:AW-80,y:AH-45},false,170,'main');
   await ws.hover();await motion.clickSnap(ws.getByRole('button',{name:'更多操作',exact:true}),'main');
   await motion.clickSnap(page.getByRole('button',{name:'运行配置…',exact:true}),'main');
-  await expect(page.getByRole('dialog')).toContainText('1 个进程运行中');await point('main',220);
-  await motion.clickSnap(page.getByRole('dialog').getByRole('button',{name:/关闭|Close/}).first(),'create');
+  await expect(page.locator('[data-run-config-page]')).toContainText('1 个进程运行中');await point('main',220);
+  await motion.clickSnap(page.getByRole('button',{name:'返回工作区',exact:true}),'create');
   await ws.hover();await motion.clickSnap(ws.getByRole('button',{name:'更多操作',exact:true}),'create');
   await motion.clickSnap(page.getByRole('button',{name:'新建任务盘…',exact:true}),'create');
   const dialog=page.getByRole('dialog',{name:'新建任务盘',exact:true});

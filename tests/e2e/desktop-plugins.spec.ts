@@ -28,7 +28,7 @@ async function boot(root: string) {
     guest.on('requestfailed', request => console.log('[guest request]', request.url(), request.failure()?.errorText))
   })
   page.on('console', message => { if (message.type() === 'error') console.log('[renderer]', message.text()) })
-  await page.waitForLoadState('domcontentloaded')
+  await page.locator('.workbench-dock-trigger').waitFor({ state: 'attached' })
   await page.evaluate(() => (window as any).electron.system.setLanguage('en'))
   await seedIntroducedLearning(page)
   await app.context().addInitScript(() => {
@@ -1271,6 +1271,7 @@ test('P3 surfaces preserve panes, chat-only Island notifications, focus and proj
       .filter(child => (child as any).webContents?.getURL().startsWith('janusx-plugin:')).map(child => ({ url: (child as any).webContents.getURL(), bounds: child.getBounds() })))
     await expect.poll(async () => (await attached()).some(child => child.url === details.url())).toBe(true)
     await details.getByRole('button', { name: 'Summary', exact: true }).click()
+    await page.getByRole('button', { name: 'Pin to the right' }).click()
     const summary = await guest(app, '/dist/summary.html')
     await details.getByRole('button', { name: 'Remember this project', exact: true }).click()
     await expect(summary.locator('#content')).toHaveText('project-a')
@@ -1465,6 +1466,47 @@ test('a disconnected plugin bridge revokes its page and a normal host disable do
   } finally { await close(app); await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) }
 })
 
+test('a floating plugin view follows the panel when moved and resized', async () => {
+  const f = await fixture()
+  let app: ElectronApplication | undefined
+  try {
+    const booted = await boot(f.root)
+    app = booted.app
+    const { page } = booted
+    const project = await page.evaluate(path => window.electron.workspace.create({ name: 'Floating inspector', path }), f.project)
+    await page.reload()
+    await page.locator('.ws').filter({ hasText: 'Floating inspector' }).click()
+    await enableFixture(app, page, f.source, project.id)
+    await page.locator('.workbench-dock-trigger').click()
+    await page.locator(`[id="right-tool-rail-extension:${pluginId}/summary"]`).click()
+    const shell = page.locator('#right-tool-panel')
+    const content = shell.locator('[data-plugin-native]')
+    await expect(content).toBeVisible()
+    const nativeBounds = () => booted.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]
+      .contentView.children.find(child => (child as Electron.WebContentsView).webContents?.getURL().endsWith('/dist/summary.html'))?.getBounds())
+    const bounds = async () => content.evaluate(element => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+    })
+    await expect.poll(nativeBounds).toEqual(await bounds())
+    const initial = await bounds()
+    const move = shell.getByRole('button', { name: /Move floating panel/ })
+    await move.press('ArrowLeft')
+    await move.press('ArrowDown')
+    await expect.poll(nativeBounds).toEqual({ ...initial, x: initial.x - 16, y: initial.y + 16 })
+    const grip = (await shell.getByRole('button', { name: /Resize floating panel/ }).boundingBox())!
+    await page.mouse.move(grip.x + 10, grip.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(grip.x - 30, grip.y + 34, { steps: 4 })
+    await page.mouse.up()
+    expect((await bounds()).width).toBe(initial.width + 40)
+    await expect.poll(nativeBounds).toEqual(await bounds())
+  } finally {
+    await close(app)
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+})
+
 test('external packed SDK plugin completes import, grant, both views, scoped storage, network denial and disable/uninstall', async () => {
   const f = await fixture(); let app: ElectronApplication | undefined
   let hits = 0
@@ -1501,7 +1543,9 @@ test('external packed SDK plugin completes import, grant, both views, scoped sto
     const details = await guest(app, '/dist/index.html')
     await expect(details.locator('#content')).toHaveText('P2 readable project file')
     await expect(page.locator(`[data-plugin-view="${pluginId}/details"] [data-plugin-native]`)).toBeVisible()
+    await page.locator('.workbench-dock-trigger').click()
     await page.locator(`[id="right-tool-rail-extension:${pluginId}/summary"]`).click()
+    await page.getByRole('button', { name: 'Pin to the right' }).click()
     const summary = await guest(app, '/dist/summary.html')
     await expect(summary.locator('#status')).toHaveText('project-a')
     await details.getByRole('button', { name: 'Remember this project' }).click()

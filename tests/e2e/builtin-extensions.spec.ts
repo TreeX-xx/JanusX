@@ -29,7 +29,7 @@ test('built-ins use extension lifecycle while preserving file search, Git action
     await expect(page.locator(`#right-tool-panel-${id}`)).toBeVisible()
     expect((await state(page)).open.filter((item: string) => item === id)).toHaveLength(1)
   }
-  expect((await state(page)).widths).toEqual({ git: 480, repository: 480 })
+  expect((await state(page)).inspectorWidth).toBe(480)
   expect(errors).toEqual([])
 })
 

@@ -18,7 +18,7 @@ describe('side panel collapse UI', () => {
     expect(sidebar).toContain('id="workspace-sidebar-content"')
     expect(sidebar).toContain('data-compact={compact || undefined}')
     expect(globals).toContain('transition: --sidebar-fold var(--sidebar-fold-motion)')
-    expect(rightDock).toContain('data-visible={motion.visible}')
+    expect(rightDock).toContain('data-visible={panelVisible}')
     expect(rightDock).not.toMatch(/\s+hidden=\{!contentVisible\}/)
     expect(rightDockStyles).toContain(".panel[data-visible='false']")
     expect(rightDockStyles).not.toContain('.panel[hidden]')

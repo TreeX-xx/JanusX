@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { createRoot } from 'react-dom/client'
 import { connectPlugin } from '@janusx/plugin-sdk'
 import { WorkerSettings, type SettingsCall } from './WorkerSettings'
@@ -7,11 +8,11 @@ import './settings.css'
 async function start() {
   const api = await connectPlugin()
   const info = await api.app.getInfo()
-  const root = createRoot(document.querySelector('main')!)
+  const root = createRoot(document.getElementById('root')!)
   const call: SettingsCall = (method, input = {}) => api.native.call({ method, input })
   const setLocale = (locale: string) => {
     document.documentElement.lang = locale
-    root.render(<WorkerSettings call={call} zh={locale.startsWith('zh')} />)
+    root.render(<ScrollArea as="main" className="worker-settings-host" data-jx-settings-scroll=""><WorkerSettings call={call} zh={locale.startsWith('zh')} /></ScrollArea>)
   }
   const setTheme = (theme: typeof info.theme) => {
     document.documentElement.dataset.theme = theme.id
@@ -26,4 +27,4 @@ async function start() {
     if (event.locale) setLocale(event.locale)
   })
 }
-void start().catch(error => { document.querySelector('main')!.textContent = String(error) })
+void start().catch(error => { document.getElementById('root')!.textContent = String(error) })

@@ -14,7 +14,12 @@ interface SidebarPreferences {
   collapsedGroupIds: string[]
 }
 
-const DEFAULT_SIDEBAR_TRANSPARENCY = 80
+// Keep the saved slider scale linear while giving the first few steps a gentler reveal.
+export function surfaceTransparency(sliderPercent: number): number {
+  return 100 * (sliderPercent / 100) ** 1.5
+}
+
+const DEFAULT_SIDEBAR_TRANSPARENCY = 0
 function normalizeTransparency(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(100, Math.round(value)))

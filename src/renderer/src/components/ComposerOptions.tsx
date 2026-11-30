@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { Fragment, forwardRef, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, Check, ChevronDown, Search, type LucideIcon } from 'lucide-react'
 import { effortToneClass, effortVisualLevel } from './ReasoningEffort'
@@ -67,7 +68,7 @@ export function ComposerOptions({ id, kind, title, options, active, onActiveChan
     {providers && <label className={styles.modelProviderFilter}><span>{providers.label}</span><span className={styles.providerSelect}><select aria-label={providers.label} value={providers.value} onChange={event => { providers.onChange(event.target.value); input.current?.focus() }}>
       <option value="">{providers.allLabel}</option>{providers.options.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
     </select><ChevronDown size={12} aria-hidden="true" /></span></label>}
-    <div className={horizontal ? styles.effortScale : styles.commandList} role="listbox" id={id} aria-label={title} ref={listRef} tabIndex={focusList ? 0 : undefined} data-selection-menu={selectionMenu}
+    <ScrollArea className={horizontal ? styles.effortScale : styles.commandList} role="listbox" id={id} aria-label={title} ref={listRef} tabIndex={focusList ? 0 : undefined} data-selection-menu={selectionMenu}
       aria-orientation={horizontal ? 'horizontal' : 'vertical'} aria-activedescendant={focusList ? activeId : undefined}>
       <div className={horizontal ? styles.effortTrack : undefined} style={horizontal ? { '--effort-count': Math.max(1, options.length), '--effort-active': index } as CSSProperties : undefined}>
         {horizontal && options.length > 0 && <span className={styles.effortIndicator} aria-hidden="true" />}
@@ -87,7 +88,7 @@ export function ComposerOptions({ id, kind, title, options, active, onActiveChan
           </button>
         </Fragment>)}
       </div>
-    </div>
+    </ScrollArea>
     {!options.length && emptyMessage && <p className={shared.emptyMessage} role="status">{emptyMessage}</p>}
     {children}
     {footer && <div className={styles.pickerFootnote}>{footer}</div>}

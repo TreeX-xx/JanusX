@@ -186,15 +186,18 @@ export function rangeEndFor(range: UsageRange, now: number, custom?: CustomDateR
   return now
 }
 
-/** 时间分桶：today 按小时，week/month 按日，custom 按跨度自适应（≤48h 按小时，否则按日，>62 天按周）。 */
-export interface TimeBucket {
+interface BucketDescriptor {
+  key: string
+  label: string
+  interval?: { start: number; end: number; label: string }
+}
+
+export interface TimeBucket extends BucketDescriptor {
   input: number
   write: number
   records: number
   readReports: number
   writeReports: number
-  key: string
-  label: string
   totalTokens: number
   hits: number
   misses: number
@@ -216,12 +219,28 @@ function dayLabel(at: number): string {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function bucketKeyFor(range: UsageRange, at: number, custom?: CustomDateRange, now: number = Date.now()): { key: string; label: string } {
+function clockLabel(at: number): string {
+  const time = new Date(at)
+  return String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')
+}
+
+function todayBuckets(start: number, now: number): BucketDescriptor[] {
+  const hour = new Date(now).getHours()
+  const minutes = hour < 2 ? 5 : hour < 6 ? 15 : 60
+  const step = minutes * 60_000
+  const limit = new Date(start)
+  limit.setHours(hour < 2 ? 2 : hour < 6 ? 6 : 24)
+  return Array.from({ length: Math.ceil((limit.getTime() - start) / step) }, (_, index) => {
+    const from = start + index * step
+    const to = Math.min(from + step, limit.getTime())
+    const label = clockLabel(from)
+    const endLabel = to === limit.getTime() && minutes === 60 ? '24:00' : clockLabel(to)
+    return { key: minutes === 60 ? 'h' + index : 'm' + index * minutes, label, interval: { start: from, end: to, label: label + '–' + endLabel } }
+  })
+}
+
+function bucketKeyFor(range: Exclude<UsageRange, 'today'>, at: number, custom?: CustomDateRange, now: number = Date.now()): BucketDescriptor {
   const date = new Date(at)
-  if (range === 'today') {
-    const hour = date.getHours()
-    return { key: `h${hour}`, label: String(hour) }
-  }
   if (range === 'custom' && custom) {
     const start = startOfDay(custom.start)
     const mode = customBucketModeFor(start, Math.min(endOfDay(custom.end), now))
@@ -241,10 +260,7 @@ function bucketKeyFor(range: UsageRange, at: number, custom?: CustomDateRange, n
   return { key: `d${month}-${day}`, label: `${month}/${day}` }
 }
 
-function bucketKeysFor(range: UsageRange, now: number, custom?: CustomDateRange): Array<{ key: string; label: string }> {
-  if (range === 'today') {
-    return Array.from({ length: 24 }, (_, hour) => ({ key: `h${hour}`, label: String(hour) }))
-  }
+function bucketKeysFor(range: Exclude<UsageRange, 'today'>, now: number, custom?: CustomDateRange): BucketDescriptor[] {
   if (range === 'custom' && custom) {
     const start = startOfDay(custom.start)
     const end = Math.min(endOfDay(custom.end), now)
@@ -310,9 +326,13 @@ export function aggregateUsageStats(
   const modelSessions = new Map<string, Set<string>>()
   const sessions = new Map<TerminalPreset, Set<string>>()
   const seen = new Set<string>()
-  const seriesMap = new Map<string, TimeBucket>(
-    bucketKeysFor(range, now, custom).map(({ key, label }) => [key, { key, label, totalTokens: 0, hits: 0, misses: 0, unknown: 0, output: 0, input: 0, write: 0, records: 0, readReports: 0, writeReports: 0 }]),
-  )
+  const descriptors = range === 'today' ? todayBuckets(rangeStart, now) : bucketKeysFor(range, now, custom)
+  const series: TimeBucket[] = descriptors.map(bucket => ({
+    ...bucket, totalTokens: 0, hits: 0, misses: 0, unknown: 0, output: 0, input: 0, write: 0, records: 0, readReports: 0, writeReports: 0,
+  }))
+  const byKey = new Map(series.map(bucket => [bucket.key, bucket]))
+  const firstInterval = series[0]?.interval
+  const step = firstInterval ? firstInterval.end - firstInterval.start : 0
   for (const record of records) {
     if (record.totalTokens === 0 || seen.has(record.id) || (preset !== undefined && record.engine !== preset) || record.at < rangeStart || record.at > rangeEnd) continue
     seen.add(record.id)
@@ -351,7 +371,9 @@ export function aggregateUsageStats(
     modelRow.cacheKnown &&= cacheKnown
     modelRow.cacheReported ||= cacheKnown
     modelRow.cacheWriteKnown &&= record.cacheWriteTokens !== undefined
-    const bucket = seriesMap.get(bucketKeyFor(range, record.at, custom, now).key)
+    const bucket = range === 'today'
+      ? series[Math.floor((record.at - rangeStart) / step)]
+      : byKey.get(bucketKeyFor(range, record.at, custom, now).key)
     if (bucket) {
       bucket.input += record.inputTokens
       bucket.write += record.cacheWriteTokens ?? 0
@@ -368,7 +390,7 @@ export function aggregateUsageStats(
   const modelRows = [...byModel.values()].sort((a, b) => b.totalTokens - a.totalTokens || a.key.localeCompare(b.key))
   for (const row of rows) row.models.sort()
   return {
-    range, rangeStart, rangeEnd, rows, modelRows, series: [...seriesMap.values()],
+    range, rangeStart, rangeEnd, rows, modelRows, series,
     totalTokens: rows.reduce((sum, row) => sum + row.totalTokens, 0),
     inputTokens: rows.reduce((sum, row) => sum + row.inputTokens, 0),
     outputTokens: rows.reduce((sum, row) => sum + row.outputTokens, 0),

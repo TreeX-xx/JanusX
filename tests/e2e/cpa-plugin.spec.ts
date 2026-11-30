@@ -94,7 +94,7 @@ function render(){document.querySelector('main').innerHTML=localStorage.getItem(
     const settings = app.context().pages().find(item => item.url().endsWith('/settings.html'))!
     const scrollBody = settings.locator('[data-jx-settings-scroll]')
     await expect(scrollBody).toHaveCSS('overflow-y', 'auto')
-    expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('6px')
+    expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
     await expect(settings.getByRole('combobox', { name: 'Connection mode' })).toHaveValue('external')
     await settings.getByRole('textbox', { name: 'Management page address' }).fill(`${origin}/alternate.html`)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()

@@ -16,39 +16,19 @@ function subscribeToWidth(update: () => void) {
 export function useWorkspaceSidebar() {
   const narrow = useSyncExternalStore(subscribeToWidth, isNarrow)
   const collapsed = useAppStore(s => s.sidebarCollapsed)
-  const [overlay, setOverlay] = useState<'hover' | 'opened' | null>(null)
-  const closeTimer = useRef<number>()
+  const [overlay, setOverlay] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const insidePress = useRef<Event | null>(null)
-  const floating = narrow && overlay !== null
+  const floating = narrow && overlay
   const docked = !narrow && !collapsed
   const visible = docked || floating
 
-  const cancelClose = useCallback(() => window.clearTimeout(closeTimer.current), [])
-  const closeOverlay = useCallback(() => {
-    cancelClose()
-    setOverlay(null)
-  }, [cancelClose])
+  const closeOverlay = useCallback(() => setOverlay(false), [])
 
   useEffect(() => {
     if (!narrow) closeOverlay()
-    else if (window.matchMedia('(any-hover: hover)').matches && triggerRef.current?.matches(':hover')) {
-      setOverlay(current => current ?? 'hover')
-    }
-    return cancelClose
-  }, [narrow, closeOverlay, cancelClose])
-
-  const onPointerLeave = (event: PointerEvent) => {
-    if (!isNarrow() || event.pointerType !== 'mouse') return
-    cancelClose()
-    closeTimer.current = window.setTimeout(() => {
-      const panel = panelRef.current
-      if (panel?.querySelector(':focus-visible, [aria-haspopup][aria-expanded="true"]') ||
-          document.activeElement?.closest(popupSelector) || document.querySelector('[data-workspace-context-menu]')) return
-      setOverlay(null)
-    }, 120)
-  }
+  }, [narrow, closeOverlay])
 
   useEffect(() => {
     if (!floating) return
@@ -78,12 +58,11 @@ export function useWorkspaceSidebar() {
       useAppStore.getState().toggleSidebar()
       return
     }
-    cancelClose()
-    if (overlay === 'opened') {
+    if (overlay) {
       closeOverlay()
       return
     }
-    setOverlay('opened')
+    setOverlay(true)
     if (event.detail === 0) requestAnimationFrame(() => {
       panelRef.current?.querySelector<HTMLButtonElement>('nav button')?.focus({ preventScroll: true })
     })
@@ -91,21 +70,12 @@ export function useWorkspaceSidebar() {
 
   return {
     docked, narrow, visible, floating, collapsed, compact: !narrow && collapsed, closeOverlay,
-    triggerCloses: narrow ? overlay === 'opened' : docked,
     triggerProps: {
       ref: triggerRef,
       onClick: toggle,
-      onPointerEnter: (event: PointerEvent) => {
-        if (!isNarrow() || event.pointerType !== 'mouse') return
-        cancelClose()
-        setOverlay(current => current ?? 'hover')
-      },
-      onPointerLeave,
     },
     panelProps: {
       ref: panelRef,
-      onPointerEnter: cancelClose,
-      onPointerLeave,
       onPointerDownCapture: (event: PointerEvent) => { insidePress.current = event.nativeEvent },
       onKeyDownCapture: (event: ReactKeyboardEvent) => {
         if (!narrow || event.key !== 'Tab') return

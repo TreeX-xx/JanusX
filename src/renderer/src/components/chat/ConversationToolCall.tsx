@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { FileCode2 } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,12 +16,12 @@ export function ConversationToolCall({ item, openFile, expandedText }: {
     target={item.activity || (item.files?.length ? item.files.map(file => file.path).join(', ') : item.text.split('\n')[0])}
     startedAt={item.receivedAt} durationMs={item.durationMs}>
     {() => <>
-      {expandedText ?? (item.text && <pre>{item.text}</pre>)}
+      {expandedText ?? (item.text && <ScrollArea as="pre">{item.text}</ScrollArea>)}
       {item.files?.map(file => <div className={styles.file} key={file.path}>
         <button type="button" onClick={() => openFile(file.path)} aria-label={file.path} title={`${t('conversation.openFile')} · ${file.path}`}>
           <FileCode2 size={15} aria-hidden="true" /><span>{file.path.split(/[\\/]/).pop()}</span><span className={styles.filePath}>{file.path}</span>
         </button>
-        <pre className={styles.diff}>{file.diff.split('\n').map((line, index) => <span key={index} data-change={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'delete' : undefined}>{line}{'\n'}</span>)}</pre>
+        <ScrollArea as="pre" className={styles.diff}>{file.diff.split('\n').map((line, index) => <span key={index} data-change={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'delete' : undefined}>{line}{'\n'}</span>)}</ScrollArea>
       </div>)}
       {item.truncated && !expandedText && <p>{t('conversation.truncated')}</p>}
     </>}

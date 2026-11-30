@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useI18n } from '@/i18n/useI18n'
 import type { ParchmentDocument } from '../../../../shared/roundtable/events'
 
@@ -26,7 +27,7 @@ export function JanusRoundtableParchment({ detailed = false, document }: JanusRo
       { title: t('janus:roundtable.parchment.placeholder.actionsTitle'), content: t('janus:roundtable.parchment.placeholder.actionsBody') },
     ]
     return (
-      <div className="janus-agent-result-detail janus-roundtable-parchment" data-detailed={detailed}>
+      <ScrollArea className="janus-agent-result-detail janus-roundtable-parchment" data-detailed={detailed}>
         <div className="janus-agent-result-detail__eyebrow">{t('janus:roundtable.parchment.eyebrow')} // {human ? (human.draft ? t('janus:roundtable.parchment.state.draft') : t('janus:roundtable.parchment.state.final')) : t('janus:roundtable.parchment.state.waiting')}</div>
         <h2>{document?.title ?? t('janus:roundtable.parchment.titleFallback')}</h2>
         <p className="janus-agent-result-detail__summary">{human?.conclusion ?? t('janus:roundtable.parchment.summaryFallback')}</p>
@@ -40,11 +41,11 @@ export function JanusRoundtableParchment({ detailed = false, document }: JanusRo
           <strong>{t('janus:roundtable.parchment.sourceIndex')}</strong>
           <span>{human?.draft ? `${t('janus:roundtable.parchment.state.draft')} · ` : ''}{human?.sourceEventIds.join(', ') || t('janus:roundtable.parchment.noSources')}</span>
         </div>
-      </div>
+      </ScrollArea>
     )
   }
   return (
-    <div className="janus-roundtable-parchment" data-detailed={detailed}>
+    <ScrollArea axis="layout" className="janus-roundtable-parchment" data-detailed={detailed}>
       <div className="janus-roundtable-parchment-meta">
         <span>{t('janus:roundtable.parchment.eyebrow')}</span>
         <small>{human ? (human.draft ? t('janus:roundtable.parchment.state.draft') : t('janus:roundtable.parchment.state.final')) : t('janus:roundtable.parchment.state.awaitingTopic')}</small>
@@ -57,6 +58,6 @@ export function JanusRoundtableParchment({ detailed = false, document }: JanusRo
       <p className="janus-roundtable-parchment-lead">
         {t('janus:roundtable.parchment.summaryFallback')}
       </p>
-    </div>
+    </ScrollArea>
   )
 }

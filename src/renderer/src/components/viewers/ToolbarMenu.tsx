@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Ellipsis, type LucideIcon } from 'lucide-react'
@@ -63,7 +64,7 @@ export function ToolbarMenu({ label, children, icon: Icon = Ellipsis, placement 
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={() => setOpen(value => !value)}><Icon size={15} aria-hidden="true" /></button>
     </ThemedTooltip>
-    {open && createPortal(<div ref={panel} id={id} role="dialog" aria-label={label} className="viewer-menu"
+    {open && createPortal(<ScrollArea ref={panel} id={id} role="dialog" aria-label={label} className="viewer-menu"
       style={position} onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node) && event.relatedTarget !== trigger.current) setOpen(false)
       }} onClick={event => {
@@ -71,6 +72,6 @@ export function ToolbarMenu({ label, children, icon: Icon = Ellipsis, placement 
           setOpen(false)
           trigger.current?.focus()
         }
-      }}>{children}</div>, document.body)}
+      }}>{children}</ScrollArea>, document.body)}
   </>
 }

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 test('Claude preserves confirmed tasks when native task synchronization fails and recovers on a fresh snapshot', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 700 })
   await page.goto('/codex-conversation.html?engine=claude&theme=light')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Claude' })
   await expect(input).toBeFocused()
   await input.fill('Track this work'); await input.press('Enter')
@@ -14,8 +14,8 @@ test('Claude preserves confirmed tasks when native task synchronization fails an
   await expect(current).toContainText('Task sync unavailable · showing last confirmed progress')
   await expect(current).toContainText('1 / 3 completed')
   await expect(current.locator('[class*="planSpinner"]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   await expect(current).toContainText('Task sync unavailable')
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -30,7 +30,7 @@ test('Claude preserves confirmed tasks when native task synchronization fails an
 
 test('completed plans collapse and interrupted plans retain their original steps', async ({ page }) => {
   await page.goto('/codex-conversation.html')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   await expect(input).toBeFocused()
   await input.fill('Plan this'); await input.press('Enter')
@@ -52,7 +52,7 @@ test('completed plans collapse and interrupted plans retain their original steps
 test('native plan panel preserves collapse and unfinished progress without duplicating progress snapshots', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 700 })
   await page.goto('/codex-conversation.html?theme=light')
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   await expect(input).toBeFocused()
   await expect(page.getByRole('region', { name: 'Execution plan', exact: true })).toHaveCount(0)
@@ -65,8 +65,8 @@ test('native plan panel preserves collapse and unfinished progress without dupli
   await toggle.click()
   await page.evaluate(() => (window as any).codexFixture.plan())
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
   await page.screenshot({ path: 'artifacts/codex-dual-mode/plan-narrow.png' })

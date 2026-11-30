@@ -68,7 +68,7 @@ export function nativeUpdateCommand(tool: string, command: string, physicalPath:
 
 export function createSystemCliInstaller(): CliInstaller {
   let plan: { prefix: string; modules: string; command: string; forwarder?: string } | undefined
-  const run = async (file: string, args: readonly string[], options: { timeout: number; pathDirs: string[]; cwd?: string }) => {
+  const run = async (file: string, args: readonly string[], options: { timeout?: number; pathDirs: string[]; cwd?: string }) => {
     const env = environmentWithPath(managedCliEnv(), localSystem().platform, [], options.pathDirs)
     const result = await runProcess(file, args, { env, cwd: options.cwd ?? localSystem().home, timeoutMs: options.timeout })
     return { exitCode: result.status === 'exited' ? result.exitCode ?? 1 : 1, stdout: result.stdout,

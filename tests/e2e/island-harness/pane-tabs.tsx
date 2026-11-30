@@ -11,6 +11,7 @@ import { createBrowserPaneContent, createTerminalPaneContent, getLeafPanes, type
 import { setTerminalDragData, clearTerminalDragData } from '../../../src/renderer/src/lib/terminal-file-reference'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
+import { useTurnChangesStore, type TerminalTurnChangesEvent } from '../../../src/renderer/src/stores/turn-changes'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import { DEFAULT_APP_THEME } from '../../../src/shared/ipc/theme'
@@ -58,6 +59,17 @@ const renderWork: number[] = []
 const outputListeners = new Set<(event: TerminalDataEvent) => void>()
 const sequences = new Map<string, number>()
 const navigationInputs: Array<{ id: string; data: string }> = []
+if (params.has('turnHistory')) {
+  const historyByTerminal: Record<string, TerminalTurnChangesEvent[]> = {}
+  for (const id of ['a', 'c']) {
+    historyByTerminal[id] = [{
+      id, turnId: 'previous', kind: 'done', checkpointId: null, endedAt: '2026-10-07T08:00:00Z',
+      fileCount: 1, additions: 1, deletions: 0,
+      files: [{ path: 'README.md', status: 'modified', additions: 1, deletions: 0, size: 128 }],
+    }]
+  }
+  useTurnChangesStore.setState({ historyByTerminal })
+}
 if (navigationFixture) {
   Object.assign(window.electron.terminal, {
     input: (id: string, data: string) => navigationInputs.push({ id, data }),

@@ -3,7 +3,7 @@ import { getAuxiliaryWorkspaceLayout, projectMinimumWidth } from '../../src/rend
 import type { WorkspacePaneNode } from '../../src/renderer/src/lib/workspace-pane'
 
 const input = {
-  availableWidth: 1400, panelCollapsed: true, panelWidth: 360, hasActiveTool: true,
+  availableWidth: 1400, panelCollapsed: true, pinned: true, inspectorWidth: 360, hasActiveTool: true,
   hasProject: true, projectTree: null, toolsRequested: true,
   editorRequested: true, editorWidth: 560, editorWasCompact: false, priority: 'editor' as const,
 }
@@ -29,11 +29,11 @@ describe('auxiliary workspace geometry', () => {
   })
 
   it('uses a restore margin to prevent toggling around the editor minimum', () => {
-    const narrow = { ...input, availableWidth: 727 }
+    const narrow = { ...input, availableWidth: 679 }
     expect(getAuxiliaryWorkspaceLayout(narrow).editorVisible).toBe(false)
-    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 740, editorWasCompact: true }).editorVisible).toBe(false)
-    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 752, editorWasCompact: true }).editorVisible).toBe(true)
-    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 740 }).editorVisible).toBe(true)
+    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 692, editorWasCompact: true }).editorVisible).toBe(false)
+    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 704, editorWasCompact: true }).editorVisible).toBe(true)
+    expect(getAuxiliaryWorkspaceLayout({ ...narrow, availableWidth: 692 }).editorVisible).toBe(true)
   })
 
   it('never reopens a manually hidden editor when space returns', () => {

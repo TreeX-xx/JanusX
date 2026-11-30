@@ -60,7 +60,7 @@ test('Codex applies the same browser completion presentation to paged history', 
 
 test('native output uses row highlights and keeps a single plan per turn', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
-  await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
   await page.evaluate(() => (window as any).codexFixture.workPreview('start'))
   const work = page.locator('.conversation-work-toggle')
   await expect(work).toHaveAttribute('aria-expanded', 'false')

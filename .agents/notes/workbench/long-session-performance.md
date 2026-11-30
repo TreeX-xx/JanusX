@@ -31,6 +31,8 @@
 
 `WorkDisclosure`、工具明细、文件列表和逐行 diff 在展开时才构建子树；按显示单元保存展开选择，滚出再滚回恢复。会话切换或记录删除时释放相应状态。`createConversationTurns` 在终端 IPC 边界比较快照值并复用未变轮次的分组和文件统计，避免流式每次重新解析旧补丁；这仍需扫描快照内容，不是增量传输。JanusChat 的历史合并排序改为随消息/卡片变化计算。
 
+最新一行转入历史时，可见行沿用同一 DOM 节点，代码块保留原有滚动位置。短对话也测量已完成的历史行，跨过 20 项时据此确定首批可见行。用户在代码块、宽表格或工具输出内滚动会暂停对话的底部跟随，即使外层滚动条当时仍在底部。后续回复可以继续生成，读者可用“回到最新”恢复跟随。长对话继续回收远离视口的行。
+
 自动验证使用真实组件与模拟 IPC：`conversation-virtual-history.spec.ts` 覆盖 100 轮/400 条终端记录和 205 条 Chat 消息，检查终端挂载轮次少于 15、Chat 历史单元少于 20、关闭 diff 无逐行节点、离屏后恢复展开、上滑时新增输出、窗口变窄、加载更早页面和底部跟随。`conversation-typing-isolation.spec.ts` 检查同一 400 条记录下逐字输入的历史正文读取增量为 0，保留草稿重建与发送。`conversation-turns.test.ts` 检查克隆快照复用、补丁更改失效、重写删除和会话隔离；原有时间线、文件变更与上下文回归继续覆盖业务内容。浏览器命令使用 `JANUS_E2E_PORT=41866`，避免占用已有开发服务。
 
 验证结果：27 项单测、65 项不重复浏览器用例通过；新增历史编辑测试确认滚出视口时草稿和焦点保留，返回后可取消。Vitest 文件为 `conversation-turns`、`conversation-output`、`conversation-file-changes`、`chat-timeline`、`janus-reasoning`、`tool-call-group`，命令 `npx vitest run tests/unit/<name>.test.ts`。Playwright 文件为 `conversation-virtual-history`、`conversation-typing-isolation`、`conversation-file-changes`、`chat-work-timeline`、`janus-context`、`codex-conversation`、`conversation-context`，分批执行 `npx playwright test tests/e2e/<name>.spec.ts --project=island --workers=2 --timeout=60000`。类型检查通过；定向 ESLint 为 0 errors，保留 JanusChat 既有 4 条中文文案警告；Note 检查为 321 篇、0 errors、17 条既有外部链接诊断。窄窗与长 Chat 截图分别位于 `artifacts/conversation-virtual-history.png`、`artifacts/chat-virtual-history.png`。未重打安装包或测试用户实际运行实例。

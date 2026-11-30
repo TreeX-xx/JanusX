@@ -1,3 +1,4 @@
+import { AuxiliaryPanelButtons } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { getAuxiliaryWorkspaceLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '../../../src/renderer/src/stores/auxiliary-panels'
@@ -86,13 +87,14 @@ Object.assign(window, { toolsFixture: {
   },
 } })
 const withDock = new URLSearchParams(location.search).has('dock')
-useRightToolStore.setState({ openToolIds: ['files'], activeToolId: 'files', panelWidth: 360, panelWidths: { files: 360 } })
+// This harness exercises the reserved column alongside other resizable panes.
+useRightToolStore.setState({ openToolIds: ['files'], activeToolId: 'files', inspectorWidth: 360, pinned: withDock })
 useAppStore.setState({ panelCollapsed: true })
 function WorkspaceWithDock() {
   const [width, setWidth] = useState(window.innerWidth)
   const [resizing, setResizing] = useState(false)
   const panelCollapsed = useAppStore(s => s.panelCollapsed)
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const projectId = useWorkspaceStore(s => s.activeWorkspaceId)
   const { paneTree: toolsTree, collapsed } = useGlobalToolsStore()
@@ -104,7 +106,7 @@ function WorkspaceWithDock() {
     return () => window.removeEventListener('resize', resize)
   }, [])
   const { rightDockLayout: layout, editorWidth, editorVisible } = getAuxiliaryWorkspaceLayout({
-    availableWidth: width, panelCollapsed, panelWidth, panelWidths, activeToolId, hasActiveTool: !!activeToolId,
+    availableWidth: width, panelCollapsed, pinned, inspectorWidth, hasActiveTool: !!activeToolId,
     hasProject: projectId !== null || projectTree !== null, projectTree,
     toolsRequested: toolsTree !== null && !collapsed, editorRequested: isEmbedded && isVisible,
     editorWidth: embeddedWidth, editorWasCompact: editorCompact, priority,
@@ -131,7 +133,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <nav style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24, padding: 12 }}>
         {['A', 'B', 'Empty'].map((id) => <button key={id} onClick={() => workspace.setActiveWorkspace(id)}>Project {id}</button>)}
         <button onClick={() => workspace.setActiveWorkspace(null)}>No project</button>
-        <TitlebarToolGroup />
+        <TitlebarToolGroup sidebar={withDock} />
+        {withDock && <AuxiliaryPanelButtons />}
         {withDock && <button onClick={() => useAppStore.getState().togglePanel()}>Toggle right workspace</button>}
       </nav>
       {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}

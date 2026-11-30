@@ -57,10 +57,11 @@ if (claude) {
   ]
 }
 const listeners = new Set<(s: ConversationSnapshot) => void>()
-if (extraEngine === 'opencode' || extraEngine === 'pi' || extraEngine === 'dsh') {
+if (extraEngine === 'opencode' || extraEngine === 'pi' || extraEngine === 'dsh' || extraEngine === 'agy') {
   state.engine = extraEngine
   state.capabilities = { submit: true, cancel: true, settings: extraEngine === 'opencode', edit: extraEngine === 'opencode', approvals: false, liveText: true, liveInput: extraEngine === 'opencode', steer: extraEngine === 'opencode' }
   state.models = []
+  if (extraEngine === 'agy') state.agyMode = { value: 'fast', options: [{ id: 'fast', name: 'Fast' }, { id: 'planning', name: 'Planning' }] }
   if (extraEngine === 'opencode') {
     state.model = 'fixture/fast'; state.effort = 'default'
     state.models = [
@@ -132,6 +133,9 @@ Object.assign(window.electron.terminal, {
       if (command.mode === 'terminal' && state.submitting && rejectNew) rejectNew()
       if (modeGate) await modeGate
       state.mode = command.mode; state.controlEpoch++
+    }
+    else if (command.type === 'agyMode' && state.agyMode) {
+      state.agyMode.value = command.value
     }
     else if (command.type === 'codexUpdate' && state.codexUpdatePrompt) {
       state.codexUpdatePrompt.choice = command.choice

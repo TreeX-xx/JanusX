@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useWorktreeStore } from '@/stores/worktree'
@@ -538,7 +539,7 @@ export function WorktreeShipDialog({
           </div>
           <ModalCloseButton onClose={() => { if (!busy) onClose() }} />
         </div>
-        <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 460, overflowY: 'auto' }}>
+        <ScrollArea style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 460 }}>
           <div className="flex items-center" style={{ gap: 8 }}>
             <span style={{ fontFamily: "'SF Mono', monospace", fontSize: 11, color: 'var(--shell-muted)' }}>
               {branch} →
@@ -649,7 +650,7 @@ export function WorktreeShipDialog({
             branch={branch}
             base={base}
           />
-        </div>
+        </ScrollArea>
         <div
           className="flex justify-end"
           style={{ padding: '12px 16px', borderTop: '1px solid var(--control-border)', gap: 8 }}
@@ -1071,9 +1072,9 @@ function HostedReviewSection({
               <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-muted)', marginBottom: 4 }}>
                 {entry.name}{entry.truncated ? ' · truncated' : ''}
               </div>
-              <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-dim)', maxHeight: 140, overflowY: 'auto' }}>
+              <ScrollArea as="pre" style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-dim)', maxHeight: 140 }}>
                 {entry.log}
-              </pre>
+              </ScrollArea>
             </div>
           ))}
           <div className="flex" style={{ gap: 6 }}>

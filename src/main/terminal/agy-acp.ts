@@ -8,6 +8,10 @@ export function object(value: unknown): AgyObject {
   return !!value && typeof value === 'object' && !Array.isArray(value) ? value as AgyObject : {}
 }
 export const objects = (value: unknown): AgyObject[] => Array.isArray(value) ? value.map(object) : []
+export class AgyAcpError extends Error {
+  constructor(readonly code: unknown, message: string) { super(message) }
+}
+
 export class AgyAcp {
   private child: ChildProcess
   private seq = 0
@@ -39,7 +43,10 @@ export class AgyAcp {
             const pending = this.pending.get(frame.id)
             if (!pending) continue
             this.pending.delete(frame.id); clearTimeout(pending.timer)
-            if (frame.error) pending.reject(new Error(String(object(frame.error).message ?? 'Antigravity request failed')))
+            if (frame.error) {
+              const error = object(frame.error)
+              pending.reject(new AgyAcpError(error.code, String(error.message ?? 'Antigravity request failed')))
+            }
             else pending.resolve(object(frame.result))
           }
         }
@@ -56,7 +63,7 @@ export class AgyAcp {
     return new Promise((resolve, reject) => {
       const timer = method === 'session/prompt' ? undefined : setTimeout(() => {
         this.pending.delete(id); reject(new Error('Antigravity timed out: ' + method))
-      }, 20_000)
+      }, method === 'authenticate' ? 5 * 60_000 : 20_000)
       this.pending.set(id, { resolve, reject, timer })
       try { this.write({ id, method, params }) } catch (error) {
         this.pending.delete(id); clearTimeout(timer); reject(error)

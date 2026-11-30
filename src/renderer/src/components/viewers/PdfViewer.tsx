@@ -1,5 +1,6 @@
 // Note: .agents/notes/workbench/file-editor-experience.md — read-only PDF preview.
 import { useEffect, useRef, useState } from 'react'
+import { ScrollArea } from '@janusx/ui'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 // Keep the core, viewer, and worker on the same compatibility build.
@@ -110,7 +111,7 @@ export default function PdfViewer({ file }: { file: OpenFile }) {
       </div>
     </ViewerToolbar>
     <div className="pdf-stage">
-      <div ref={container} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}><div ref={pages} className="pdfViewer" /></div>
+      <ScrollArea ref={container} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}><div ref={pages} className="pdfViewer" /></ScrollArea>
       {error ? <div className="pdf-message" role="alert">{t('pdf.error')}</div> : passwordState ? <form className="pdf-message" onSubmit={event => {
         event.preventDefault(); unlock.current?.(password); setPassword(''); setPasswordState(null)
       }}>

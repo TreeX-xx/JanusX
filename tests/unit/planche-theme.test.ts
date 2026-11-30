@@ -77,7 +77,7 @@ describe('planche theme contract', () => {
     expect(getTerminalDefaultColors('planche')).toEqual({ ...PLANCHE_TERMINAL_COLORS })
     expect(getTerminalDefaultColors('dark')).toEqual({ ...TERMINAL_DEFAULT_COLORS })
     expect(getXtermPalette('planche').background).toBe('#EFE4C5')
-    expect(getXtermPalette('dark').background).toBe('#151517')
+    expect(getXtermPalette('dark').background).toBe('#000000')
     expect(getXtermPalette('planche').cursor).toBe('#D43D2A')
   })
 
@@ -85,32 +85,24 @@ describe('planche theme contract', () => {
     const dark = createTerminalColorQueryResponder(() => 'dark')
     const planche = createTerminalColorQueryResponder(() => 'planche')
     const probe = '\x1b]11;?\x1b\\'
-    // rgb:EFxx/E4xx/C5xx for paper vs 15/15/17 for dark
+    // rgb:EFxx/E4xx/C5xx for paper vs 00/00/00 for dark
     expect(planche.push(probe)).toContain('rgb:EFEF/E4E4/C5C5')
-    expect(dark.push(probe)).toContain('rgb:1515/1515/1717')
+    expect(dark.push(probe)).toContain('rgb:0000/0000/0000')
   })
 
   it('pins planche overrides to additive selectors (dark stays untouched)', () => {
     const root = resolve(__dirname, '../../src/renderer/src')
     const read = (p: string) => readFileSync(resolve(root, p), 'utf8').replace(/\r\n/g, '\n').replace(/\r\n/g, '\n')
     const island = read('components/janus/styles/13-janus-planche.css')
-    // 全态覆盖：折叠纸胶囊墨眼 / 一级 capsule / 二级 tray-banner / 展开大眼 / 运行球
+    // Planche-specific details for auxiliary surfaces and large identities.
     for (const selector of [
-      "[data-theme='planche'] .janus-island",
-      "[data-theme='planche'] .janus-island[data-mode='order'] .janus-eye-mini",
-      "[data-theme='planche'] .janus-capsule-title",
       "[data-theme='planche'] .janus-notify-tray",
       "[data-theme='planche'] .janus-notify-banner",
-      "[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-island",
       '[data-theme=\'planche\'] .mode-running .janus-eye-lg',
       '[data-theme=\'planche\'] .janus-run-orb-popover',
-      '[data-theme=\'planche\'] .janus-island[data-mode=\'running\'][data-stage=\'collapsed\']::before',
-      '[data-theme=\'planche\'] .janus-island-shell[data-stage=\'collapsed\'] .janus-island',
     ]) {
       expect(island, selector).toContain(selector)
     }
-    // 折叠态纸面无黑块：纸底 + 墨眼 + 零阴影
-    expect(island).toContain('[data-theme=\'planche\'] .janus-island {\n  background: var(--shell-canvas);')
     // 无大模糊/渐变残留（扫描条纹用的 repeating 硬阶梯除外，非渐变洗色）
     expect(island).not.toMatch(/backdrop-filter:\s*blur/)
     expect(island.replaceAll('repeating-linear-gradient', '')).not.toMatch(/linear-gradient/)
@@ -207,7 +199,7 @@ describe('planche theme contract', () => {
     // 黄框防回潮：Unicode 可疑字符高亮（全角标点金色边框盒）整项关闭
     expect(read('components/viewers/MonacoViewer.tsx')).toContain(
       'unicodeHighlight: { nonBasicASCII: false, invisibleCharacters: false, ambiguousCharacters: false }')
-    expect(hovers).toContain('.filetab-strip')
+    expect(shellEditor).toContain('scrollbar="hidden"')
     // 标签条滚轮横向滚 + 选中 tab 自动入视口：文件窗口与工作台 pane 条同规
     expect(shellEditor).toContain('attachWheelScrollX')
     expect(shellEditor).toContain('revealStripItem')
@@ -276,7 +268,6 @@ describe('planche theme contract', () => {
     for (const mod of [
       'components/LlmConfigModal.module.css',
       'components/ModelCatalogPanel.module.css',
-      'components/ProjectSettings.module.css',
       'components/AppSettingsModal.module.css',
     ]) {
       const source = read(mod)
@@ -291,24 +282,10 @@ describe('planche theme contract', () => {
     const notif = readFileSync(resolve(__dirname, '../../packages/ui/src/styles.css'), 'utf8')
     expect(notif).toContain('.jx-settings-label-text { color: var(--shell-text)')
     const project = read('components/ProjectSettings.module.css')
-    expect(project).toContain(":global([data-theme='planche']) .promptBox textarea")
-    // 运行配置分体浮岛：错峰入场 + reduced-motion 兜底，卡片层吃 --card-index
-    expect(project).toContain('projectIslandRise')
-    expect(project).toContain('var(--card-index')
-    expect(project).toContain('prefers-reduced-motion')
-    expect(read('components/ProjectSettings.tsx')).toContain('cardIndexStyle')
-    // 彻底分体：弹窗壳透明不做窗面（无底/无框/无影），顶栏是一张独立浮岛卡，
-    // 内层容器不垫整块地色——缝隙直接露出共享遮罩。
-    const globalsAll = read('styles/globals.css')
-    expect(globalsAll).toMatch(/\.ws-config-modal\s*\{[^}]*background:\s*transparent/)
-    expect(globalsAll).toMatch(/\.ws-config-modal\s*\{[^}]*box-shadow:\s*none/)
-    expect(globalsAll).toContain('.ws-config-head')
-    expect(globalsAll).toContain('ws-config-card-rise')
-    expect(globalsAll).toContain("[data-theme='planche'] .ws-config-head")
-    const launcherCss = stripCssComments(read('components/ProjectLauncher.module.css'))
-    expect(launcherCss).toContain('background: transparent')
-    expect(launcherCss).not.toMatch(/background:\s*var\(--shell-canvas\)/)
-    expect(stripCssComments(project)).not.toMatch(/background:\s*var\(--shell-canvas\)/)
+    expect(project).toContain('background: var(--shell-canvas)')
+    expect(project).toContain('@container run-config')
+    expect(read('components/ProjectSettings.tsx')).toContain('<SettingsSurface')
+    expect(read('components/ProjectLaunchAssistant.tsx')).toContain('className={chat.composer}')
     // 设置底栏不再写死 dark 的 canvas 色值。#151517 只在 dark 成立，留在声明里
     // 会让默认的 planche 纸面主题在内容底部压一条近黑横条，并永久盖住尾部内容。
     for (const mod of [
@@ -341,19 +318,9 @@ describe('planche theme contract', () => {
       expect(source, mod).not.toMatch(/background:\s*rgba\(\s*0\s*,\s*0\s*,\s*0/)
       expect(source, mod).not.toMatch(/background:\s*#/)
     }
-    // 左栏类型 tab 选中态与设置导航同构：主题底色 + 左 2px 强调条，无整块染色
-    const typeSel = read('components/ProjectTypeSelector.module.css')
-    expect(typeSel).toContain('.typeItem.selected::before')
-    expect(typeSel).toContain('var(--shell-active)')
-    expect(typeSel).toContain('var(--shell-accent)')
-    // configTab 选中态：文字提亮 + 2px 强调条，不吃白色填充块
-    const quick = stripCssComments(read('components/ProjectConfigForm/QuickConfigForm.module.css'))
-    expect(quick).toContain('.configTab.active::after')
-    expect(quick).not.toMatch(/\.configTab\.active\s*\{[^}]*background/)
-    // 中部组卡与设置内卡同料：柔和发丝线 + 12% 抬升底色，两主题共用一条规则
-    const innerCard = 'color-mix(in srgb, var(--shell-chrome-raised) 12%, var(--shell-canvas))'
-    expect(quick).toContain(innerCard)
-    expect(stripCssComments(project)).toContain(innerCard)
+    expect(read('components/ProjectTypeSelector.tsx')).toContain('settings.tabButtonActive')
+    expect(read('components/ProjectConfigForm/QuickConfigForm.tsx')).toContain('<Input')
+
   })
 
   it('covers expanded deep surfaces (brand/tabs/chat/monitor/roundtable/auxiliary)', () => {

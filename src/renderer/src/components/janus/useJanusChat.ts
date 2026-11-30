@@ -869,6 +869,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           ...(model ? { providerId: model.providerId, modelId: model.modelId } : {}),
           sourceTag: 'janus-chat',
           inputEventId: compact ? undefined : userMessage.id,
+          projectWorkflow: conversation.topic ? userMessage.context?.projectWorkflow : undefined,
           workerBackend: conversation.topic && userMessage.context?.worker?.kind === 'backend' ? userMessage.context.worker.backend : undefined,
           agentMode,
           ...(islandChat ? { islandChat: true } : {}),
@@ -1537,6 +1538,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       setRuntime(id, c => ({ ...c, pendingSteerIds: [...new Set([...c.pendingSteerIds, message.id])] }))
       const result = await steerChat({ conversationId: id, expectedRequestId: requestId, entryId: message.id,
         text: message.content, workspaceId: message.workspaceId ?? undefined,
+        projectWorkflow: message.context?.projectWorkflow,
         workerBackend: message.context?.worker?.kind === 'backend' ? message.context.worker.backend : undefined }).catch(error => {
           setRuntime(id, c => ({ ...c, pendingSteerIds: c.pendingSteerIds.filter(key => key !== message.id) }))
           throw error

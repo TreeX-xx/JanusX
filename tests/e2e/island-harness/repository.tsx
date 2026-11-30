@@ -102,8 +102,12 @@ useWorkspaceStore.setState({ workspaces, activeWorkspaceId: workspaces[0].id, te
 if (!params.has('overview')) useHostedStore.setState({ views: Object.fromEntries(workspaces.map(workspace => [workspace.path, { ...DEFAULT_REPOSITORY_VIEW, tab: 'issue' }])) })
 Object.assign(window, { repositoryFixture: fixture })
 await initI18n(); await changeLanguage(language)
-if (!params.has('login')) useRightToolStore.getState().openTool('repository')
-if (params.has('minimum')) useRightToolStore.getState().setPanelWidth(340, 'repository')
+if (!params.has('login')) {
+  const inspector = useRightToolStore.getState()
+  inspector.openTool('repository')
+  inspector.setPinned(true)
+  if (params.has('minimum')) inspector.setInspectorWidth(360)
+}
 function Preview() {
   const collapsed = useAppStore(state => state.panelCollapsed)
   return <main style={{ display: 'flex', height: '100vh', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>

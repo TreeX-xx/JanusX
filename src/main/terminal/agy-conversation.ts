@@ -3,7 +3,7 @@ import { createTwoFilesPatch } from 'diff'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import type { AgyNativeUsage, AgyModeCommand, ConversationCommand, ConversationSnapshot } from '../../shared/conversation-display'
+import { AGY_OAUTH_METHODS, type AgyAuthCommand, type AgyOAuthMethod, type AgyNativeUsage, type AgyModeCommand, type ConversationCommand, type ConversationSnapshot } from '../../shared/conversation-display'
 import { questionAnswerValues, type ConversationQuestion } from '../../shared/conversation-questions'
 import type { RuntimeTelemetrySnapshot } from '../../shared/ipc/system'
 import { agyTranscript, isAgyId, agyIdleStatus } from '../sessions/agy-sessions'
@@ -13,7 +13,7 @@ import { localPlatform } from '../platform/local-platform'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { NativeConversation, type NativeLaunch, type NativeCommand } from './native-conversation'
 import type { NativeCatalogEntry } from './conversation-catalog'
-import { AgyAcp, object, objects, type AgyObject } from './agy-acp'
+import { AgyAcp, AgyAcpError, object, objects, type AgyObject } from './agy-acp'
 import { AgyTerminalBridge } from './agy-terminal-bridge'
 import { agyOffice } from './agy-office'
 import { readAgyHistory } from './agy-history'
@@ -92,6 +92,7 @@ export class AgyConversation extends NativeConversation {
   private connectionError(message: string): void {
     if (this.disposed) return
     this.state.connection = 'disconnected'; this.state.error = message
+    this.state.agyAuth = undefined
     const login = /authenticat|sign in|log in/i.test(message)
     this.state.needsTerminal = login
     if (login) this.event('input', message)
@@ -116,15 +117,26 @@ export class AgyConversation extends NativeConversation {
     this.stoppingTurn = false; this.state.agyStopping = false; this.agentItem = undefined
     this.receive({ type: 'end', outcome, error: detail })
   }
-  private async activate(): Promise<void> {
+  private async activate(signIn?: AgyOAuthMethod): Promise<void> {
     if (this.disposed || !this.options) return
-    this.state.error = undefined; this.state.needsTerminal = false; this.state.connection = 'starting'; this.changed()
+    const generation = this.activation
+    const previousAuth = this.state.agyAuth
+    this.state.agyAuth = signIn && previousAuth ? { status: 'signing-in', methods: previousAuth.methods } : undefined
+    this.state.error = undefined
+    this.state.needsTerminal = Boolean(signIn)
+    this.state.connection = signIn ? 'disconnected' : 'starting'
+    this.changed(true)
+    const previous = this.acp
+    this.acp = undefined
+    if (previous) await previous.close()
+    if (this.disposed || generation !== this.activation) return
     if (this.state.mode === 'terminal') {
       this.nativeIdle = false; this.nativeActive = true; this.nativeQuestion = false; this.lastQuestion = 0; this.lastNativeStart = 0; this.lastStatus = 0; this.lastStop = 0
       await this.bridge.start(this.intended)
       return
     }
     const initialUpdates = new Map<string, AgyObject>()
+    let connected = false
     const acp: AgyAcp = new AgyAcp(this.options, (method, params, id) => {
       if (this.acp !== acp || this.disposed) return
       const kind = str(object(params.update).sessionUpdate)
@@ -132,14 +144,24 @@ export class AgyConversation extends NativeConversation {
         initialUpdates.set(kind, params)
       } else this.acpFrame(acp, method, params, id)
     }, message => {
-      if (this.acp === acp && !this.disposed) { this.end('failed', message); this.connectionError(message) }
+      if (connected && this.acp === acp && !this.disposed) { this.end('failed', message); this.connectionError(message) }
     })
     this.acp = acp
     const valid = () => { if (this.disposed || this.acp !== acp) throw new Error('Antigravity session closed') }
+    let methods = previousAuth?.methods ?? []
+    let authenticating = Boolean(signIn)
     try {
       const init = await acp.request('initialize', { protocolVersion: 1, clientInfo: { name: 'JanusX', version: '1' }, clientCapabilities: {} })
       valid()
       if (init.protocolVersion !== 1) throw new Error('Unsupported Antigravity ACP version')
+      const advertised = objects(init.authMethods)
+      methods = AGY_OAUTH_METHODS.filter(method => advertised.some(option => option.id === method))
+      if (signIn) {
+        if (!methods.includes(signIn)) throw new Error('This version of Antigravity does not offer this sign-in method')
+        await acp.request('authenticate', { methodId: signIn })
+        valid()
+        authenticating = false
+      }
       const resume = this.intended
       if (resume) { this.state.items = []; this.replay = { id: resume, turn: 'history:0', sequence: 0 } }
       const response = await acp.request(resume ? 'session/load' : 'session/new', {
@@ -150,14 +172,42 @@ export class AgyConversation extends NativeConversation {
       this.settings(response.configOptions)
       for (const params of initialUpdates.values()) this.acpFrame(acp, 'session/update', params)
       initialUpdates.clear()
+      connected = true
+      this.state.agyAuth = undefined
+      this.state.needsTerminal = false
       this.state.connection = 'ready'
+      if (this.activity === 'input') this.event('idle')
       if (this.activity === 'failed') this.activity = 'idle'
       this.changed(true)
     } catch (error) {
       if (this.acp === acp) this.acp = undefined
       await acp.close()
+      if (this.disposed || generation !== this.activation) return
+      if (authenticating || error instanceof AgyAcpError && error.code === -32000) {
+        this.state.agyAuth = { status: 'required', methods, failed: Boolean(signIn) }
+        this.state.connection = 'disconnected'
+        this.state.needsTerminal = true
+        this.event('input', 'Antigravity sign-in required')
+        this.changed(true)
+        return
+      }
       throw error
-    } finally { this.replay = undefined }
+    } finally { if (generation === this.activation) this.replay = undefined }
+  }
+
+  manageAuth(command: AgyAuthCommand): ConversationSnapshot {
+    const auth = this.state.agyAuth
+    if (!auth || this.disposed || this.switching || this.state.mode !== 'conversation' || command.controlEpoch !== this.state.controlEpoch)
+      throw new Error('Antigravity sign-in is unavailable for this session')
+    const signingIn = auth.status === 'signing-in'
+    if (command.action === 'signIn' ? signingIn || !auth.methods.includes(command.method)
+      : command.action === 'cancel' ? !signingIn : command.action !== 'retry' || signingIn)
+      throw new Error('Antigravity sign-in action is unavailable')
+    const generation = ++this.activation
+    void this.activate(command.action === 'signIn' ? command.method : undefined).catch(error => {
+      if (generation === this.activation) this.connectionError(String(error))
+    })
+    return this.snapshot()
   }
   private finishBackground(): void {
     clearInterval(this.backgroundCheck); this.backgroundCheck = undefined

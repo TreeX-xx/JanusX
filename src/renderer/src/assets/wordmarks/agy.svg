@@ -1,1 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 418 80"><text x="1" y="61" textLength="415" lengthAdjust="spacingAndGlyphs" font-family="Arial, sans-serif" font-weight="600" font-size="72">Antigravity</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 742 80" fill="none" role="img" aria-label="Antigravity">
+  <title>Antigravity</title>
+  <g fill="#eae7e2" fill-rule="evenodd">
+    <g id="letter-a-0" transform="translate(0 0)">
+      <path d="M2 72V24L18 8H44L60 24V72H48V48H14V72Z M14 36H48V28L40 20H22L14 28Z"/>
+    </g>
+    <g id="letter-n-1" transform="translate(70 0)">
+      <path d="M2 72V8H14L48 50V8H60V72H48L14 30V72Z"/>
+    </g>
+    <g id="letter-t-2" transform="translate(140 0)">
+      <path d="M2 8H62V20H38V72H26V20H2Z"/>
+    </g>
+    <g id="letter-i-3" transform="translate(212 0)">
+      <path d="M2 8H38V20H26V60H38V72H2V60H14V20H2Z"/>
+    </g>
+    <g id="letter-g-4" transform="translate(260 0)">
+      <path d="M18 8H60L48 20H22L14 28V52L22 60H48V46H34V34H60V72H18L2 56V24Z"/>
+    </g>
+    <g id="letter-r-5" transform="translate(330 0)">
+      <path d="M2 72V8H44L60 24V38L46 52L64 72H48L30 52H14V72Z M14 20V40H40L48 32V28L40 20Z"/>
+    </g>
+    <g id="letter-a-6" transform="translate(404 0)">
+      <path d="M2 72V24L18 8H44L60 24V72H48V48H14V72Z M14 36H48V28L40 20H22L14 28Z"/>
+    </g>
+    <g id="letter-v-7" transform="translate(474 0)">
+      <path d="M2 8H15L33 55L51 8H64L39 72H27Z"/>
+    </g>
+    <g id="letter-i-8" transform="translate(548 0)">
+      <path d="M2 8H38V20H26V60H38V72H2V60H14V20H2Z"/>
+    </g>
+    <g id="letter-t-9" transform="translate(596 0)">
+      <path d="M2 8H62V20H38V72H26V20H2Z"/>
+    </g>
+    <g id="letter-y-10" transform="translate(668 0)">
+      <path d="M2 8H16L33 33L50 8H64L39 46V72H27V46Z"/>
+    </g>
+  </g>
+</svg>

@@ -37,9 +37,7 @@
 .dialog h2 { font-size: 14px; margin: 3px 0 0; overflow-wrap: anywhere; }
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 16px; border-bottom: 1px solid var(--shell-border); color: var(--shell-muted); font-size: 11px; }
 .dialog > header, .drawer > header, .toolbar { flex-shrink:0; background:var(--shell-chrome); }
-.body { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--shell-muted) transparent; padding: 12px 16px 16px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-.body::-webkit-scrollbar { width:8px; height:8px; }
-.body::-webkit-scrollbar-thumb { background:var(--shell-muted); border:2px solid var(--shell-chrome); border-radius:6px; }
+.body { flex:1; min-height:0; overscroll-behavior:contain; padding: 12px 16px 16px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .body :global(.conversation-markdown) { font-size: inherit; line-height: inherit; }
 .body :global(.conversation-markdown p) { margin: 0 0 6px; }
 .original { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.85 Consolas, monospace; }

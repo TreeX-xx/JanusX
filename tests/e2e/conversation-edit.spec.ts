@@ -44,7 +44,7 @@ for (const engine of ['codex', 'opencode']) test(`${engine} edits a historical m
   const editor = page.getByRole('textbox', { name: 'Edit message text', exact: true })
   await expect(editor).toBeFocused()
   await expect(editor).toHaveValue('Original question')
-  await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeDisabled()
   await expect(draft).toHaveText('My next question')
   await editor.fill('Revised question')
   await editor.press('Shift+Enter')

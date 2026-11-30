@@ -6,6 +6,7 @@ import type { ChatStreamEvent, ChatStreamRequest } from '../../../src/shared/ipc
 import { DEFAULT_APP_THEME } from '../../../src/shared/ipc/theme'
 import { JanusIsland } from '../../../src/renderer/src/components/janus'
 import { JanusRunOrbs } from '../../../src/renderer/src/components/janus/JanusRunOrbs'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { TitlebarRunButton } from '../../../src/renderer/src/components/TitlebarRunButton'
 import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
@@ -221,9 +222,11 @@ function runOrbRunningSnapshot() {
 
 /** 运行球挂载位：快速轮询（200ms）+ 球簇，仅 ?runOrbs=1 渲染 */
 function RunOrbHarnessMount() {
+  const runConfig = useWorkbenchNavigation(s => s.runConfig)
   useGlobalRunning(200)
   return <>
     <div style={{ position: 'fixed', top: 6, right: 160 }}><TitlebarRunButton /></div>
+    {runConfig && <output data-run-config-target>{runConfig.projectPath}</output>}
     <JanusRunOrbs />
   </>
 }

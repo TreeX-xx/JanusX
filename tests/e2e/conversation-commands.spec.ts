@@ -40,7 +40,7 @@ test('catalog loading leaves ordinary input and terminal inspection available', 
   await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.commands.some((c: any) => c.type === 'commands'))).toBe(true)
   await input.fill('Continue while the catalog loads')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
-  await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
   await input.press('Enter')
   await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual(['Continue while the catalog loads'])
   await page.evaluate(() => (window as any).codexFixture.releaseCatalog())
@@ -54,7 +54,7 @@ test('new conversation can hand off before timeout without locking the interface
   await expect(page.getByText('Waiting for Codex to open a new conversation.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Switch to terminal', exact: true }).click()
   await expect(input).not.toBeVisible()
-  await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Switch to conversation view', exact: true })).toBeEnabled()
 })
 
 test('new timeout reveals native interaction and permits returning to the existing conversation', async ({ page }) => {
@@ -69,7 +69,7 @@ test('new timeout reveals native interaction and permits returning to the existi
   await notice.getByText('View details', { exact: true }).click()
   await expect(notice.getByText('Error: Codex new conversation could not be confirmed. Check the terminal before retrying.', { exact: true })).toBeVisible()
   await page.screenshot({ path: 'artifacts/command-recovery/new-handoff.png' })
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   await input.fill('Continue')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
 })

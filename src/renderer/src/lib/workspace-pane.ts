@@ -147,6 +147,21 @@ export function getLeafPanes(node: WorkspacePaneNode | null): WorkspacePaneLeaf[
   return [...getLeafPanes(node.first), ...getLeafPanes(node.second)]
 }
 
+export function activePaneTab(leaf: WorkspacePaneLeaf) {
+  return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
+}
+
+export function getVisibleSplitTerminalIds(tree: WorkspacePaneNode | null): ReadonlySet<string> {
+  const ids = new Set<string>()
+  if (tree?.type === 'split') {
+    for (const leaf of getLeafPanes(tree)) {
+      const tab = activePaneTab(leaf)
+      if (tab?.type === 'terminal') ids.add(tab.terminalId)
+    }
+  }
+  return ids
+}
+
 export function findLeafPane(
   node: WorkspacePaneNode | null,
   paneId: string | null

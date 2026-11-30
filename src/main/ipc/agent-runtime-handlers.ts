@@ -1,3 +1,4 @@
+import { parseRunWorktreeId } from '../../shared/run-config-target'
 import type { BrowserWindow, IpcMain } from 'electron'
 import { AGENT_RUNTIME_CHANNELS, type ApprovalResult, type CreateAgentSessionInput, type ExecuteToolInput, type AgentApprovalMode } from '../../shared/ipc/agent-runtime'
 import { configService } from '../config/service'
@@ -21,7 +22,15 @@ export function registerAgentRuntimeHandlers(windowGetter: () => BrowserWindow |
   getMainWindow = windowGetter
   // Office guard resolves `undefined` for unknown workspaces; the core port
   // uses `null` for the same case (fail-closed on both sides).
-  if (resolveWorkspaceRoot) workspaceAgentRuntime.setWorkspaceResolver((id) => resolveWorkspaceRoot(id).then((root) => root ?? null))
+  if (resolveWorkspaceRoot) workspaceAgentRuntime.setWorkspaceResolver(async id => {
+    const target = parseRunWorktreeId(id)
+    if (!target) return (await resolveWorkspaceRoot(id)) ?? null
+    const root = await resolveWorkspaceRoot(target.workspaceId)
+    if (!root) return null
+    const { listWorktrees } = await import('../git/worktrees')
+    const trees = await listWorktrees(target.workspaceId, root)
+    return trees.find(tree => !tree.isMain && !tree.prunable && tree.path === target.path)?.path ?? null
+  })
   if (registered) return
   registerWorkspaceTools(workspaceAgentRuntime.registry)
   registerNoteTools(workspaceAgentRuntime.registry, harnessNoteService)

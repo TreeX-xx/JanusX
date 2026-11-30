@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { RefreshCw } from 'lucide-react'
@@ -62,7 +62,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
         </div>
       )}
 
-      <div className={styles.configBody}>
+      <ScrollArea className={styles.configBody}>
         {runtimeStatus && (
           <div className={styles.runtimeStatus} data-state={runtimeStatus.connection.state}>
             <span className={styles.runtimeIndicator} />
@@ -96,7 +96,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
         )}
 
         <CliSyncSection />
-      </div>
+      </ScrollArea>
     </div>
   )
 

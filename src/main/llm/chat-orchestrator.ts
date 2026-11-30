@@ -67,6 +67,7 @@ export interface ChatStreamRequest {
   sideChat?: true
   islandChat?: true
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../../shared/project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
   inputEventId?: string
   memoBinding?: import('../../shared/memo').MemoBinding
@@ -275,7 +276,7 @@ export async function submitChatSteer(input: ChatSteerInput): Promise<{ accepted
   if (input.workspaceId !== target.workspaceId) return { accepted: false, error: 'Workspace changed; this message cannot steer the previous workspace turn' }
   try {
     const scope = await target.superAgent
-    const context = await scope.steering(input.entryId, input.text, input.workerBackend)
+    const context = await scope.steering(input.entryId, input.text, input.workerBackend, input.projectWorkflow)
     if (activeSteerTargets.get(input.conversationId ?? '') !== target) return { accepted: false, error: 'No active stream for this conversation' }
     return steerChatStream({ ...input, text: context })
   } catch (error) { return { accepted: false, error: String(error) } }
@@ -565,7 +566,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     if (explicitSuperAgent && sourceTag === 'janus-chat' && !toolAllowlist && conversationId && workspaceId && request.inputEventId) {
       const service = admittedService = superAgentService(event.sender?.id, workspaceId)
       const admission = createSuperAgentChatTurn({ service, workspaceId, conversationId,
-        eventId: request.inputEventId, text: userText, signal: controller.signal, workerBackend: request.workerBackend,
+        eventId: request.inputEventId, text: userText, signal: controller.signal, workerBackend: request.workerBackend, projectWorkflow: request.projectWorkflow,
         onDiagnostic: data => sendAgentEvent({ type: 'context_diagnostic', requestId, data }) })
       activeSteerTargets.get(steerKey)!.superAgent = admission
       superAgentTurn = await admission

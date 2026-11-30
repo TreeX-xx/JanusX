@@ -91,6 +91,7 @@
     "stage:win": "node scripts/publish-win.mjs --stage",
     "publish:win": "node scripts/publish-win.mjs",
     "package:mac": "npm run package:prepare && electron-builder --mac --publish never",
+    "package:mac:local": "npm run package:mac -- --config.mac.identity=-",
     "package:linux": "npm run prepackage && npm run build && npm run check:package-boundary && electron-builder --linux",
     "prepackage": "node scripts/prepare-package.mjs",
     "release:tag": "node scripts/release-tag.mjs",

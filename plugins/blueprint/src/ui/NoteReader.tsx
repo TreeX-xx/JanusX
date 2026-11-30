@@ -1,10 +1,12 @@
 // Original compact Wiki structure; source reads and actions remain plugin-owned.
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Components } from 'react-markdown'
 import type { Blueprint, BlueprintNode } from '../shared/janus/types'
 import type { BlueprintReviewView } from '../shared/ipc/blueprint-review'
 import type { NoteRepairInput } from '../shared/note-repair'
 import type { NoteVersion } from '../shared/blueprint-attention'
+import { NOTE_STATUS_LABELS } from '../shared/blueprint-note-status'
 import { blueprintText as t } from './blueprint-text'
 import { noteBody, type NoteSource } from './note-body'
 import { nodeNoteSnapshot, resolveCompositionNote } from './graph/composition-view'
@@ -87,11 +89,14 @@ export function NoteReader({ blueprint, node, source, review, busy, visible, vis
   const fields = metadata && <dl className="bp-note-wiki__metadata"><dt>{t('detailPanel.kind')}</dt><dd>{metadata.kind}</dd><dt>{t('detailPanel.status')}</dt><dd>{metadata.lifecycle}</dd>{metadata.moduleState && <><dt>{t('detailPanel.moduleState')}</dt><dd>{metadata.moduleState}</dd></>}{metadata.updated && <><dt>{t('detailPanel.updatedAt')}</dt><dd>{metadata.updated}</dd></>}</dl>
   return <aside className="bp-node-detail" data-visible={visible ? 'true' : 'false'} aria-hidden={!visible || undefined}>
     <div className="bp-node-detail__header"><div className="bp-node-detail__heading">
-      <div className="bp-node-detail__eyebrow">{node.kind} · {node.lifecycle}</div>
       <h2 className="bp-node-detail__title">{node.title}</h2>
-      <div className="bp-node-detail__summary"><span>{t('noteKind.' + node.kind)}</span><span>{node.lifecycle}</span>{node.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>
+      <div className="bp-node-detail__summary">
+        {node.kind && <span>{t('noteKind.' + node.kind)}</span>}
+        {node.lifecycle && <span>{NOTE_STATUS_LABELS[node.lifecycle] ? t('noteStatus.' + node.lifecycle) : node.lifecycle}</span>}
+        {node.tags.map(tag => <span key={tag}>#{tag}</span>)}
+      </div>
     </div><button type="button" className="bp-panel-close" onClick={close} aria-label={t('ariaLabel.closeNodeDetail')}><X size={16} /></button></div>
-    <div className="bp-node-detail__scroll">
+    <ScrollArea className="bp-node-detail__scroll">
       {projection.roles[node.id] && <details className="bp-browser-related"><summary>{t('browse.related')}</summary><div className="bp-composition"><strong>{t('architecture.related')}</strong>{!projection.related[node.id]?.length && <p>{t('architecture.noRelated')}</p>}{projection.related[node.id]?.map(row => <div className="bp-note-relation" key={row.nodeId ?? row.uri}><button disabled={!row.nodeId} onClick={() => row.nodeId && select(row.nodeId)}>{row.nodeId ? blueprint.nodes[row.nodeId]?.title : row.uri}</button><small>{row.via}</small></div>)}</div></details>}
       <section className="bp-note-wiki bp-note-wiki--compact" aria-label={t('reader.engineeringWiki')}>
         {snapshot?.coverage.status !== 'complete' && <div className="bp-note-wiki__scope">{t('attention.syncing')}</div>}
@@ -129,13 +134,13 @@ export function NoteReader({ blueprint, node, source, review, busy, visible, vis
               revealNoteElement(element as HTMLElement)
             })
           }} />
-          {raw ? <pre className="bp-note-source">{current.raw}</pre> : document && <NoteMarkdown source={document} link={renderLink(current)} />}
+          {raw ? <ScrollArea as="pre" className="bp-note-source">{current.raw}</ScrollArea> : document && <NoteMarkdown source={document} link={renderLink(current)} />}
           <details className="bp-note-wiki__provenance"><summary>{t('reader.provenance')}</summary><div className="bp-note-wiki__identity"><code>{node.sourceUri}</code><span>{current.relPath}</span><span>sha256 {current.sha256.slice(0, 12)}</span></div>{fields}</details>
           {!!metadata?.codeRefs?.length && <div className="bp-note-wiki__group"><h4>{t('reader.codeRefs')}</h4>{metadata.codeRefs.map((ref, index) => <div key={index}><button disabled={ref.repoId !== snapshot?.repoId || !snapshot?.entries.some(entry => entry.relPath === ref.path && entry.sourceHash)} onClick={() => void openFile(ref.path).catch(error => setNotice(String(error)))}>{ref.path}</button><small>{ref.role}</small></div>)}</div>}
         </div>}
         {tab === 'links' && snapshot && node.sourceUri && <NoteRelations snapshot={snapshot} uri={node.sourceUri} rootPath={review?.context.workspacePath ?? ''} canNavigate={uri => Boolean(resolveCompositionNote(blueprint, node.id, uri))} onOpen={open} renderLink={renderLink} />}
         {children}
       </section>
-    </div>
+    </ScrollArea>
   </aside>
 }

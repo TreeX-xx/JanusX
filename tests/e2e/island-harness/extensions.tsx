@@ -1,3 +1,4 @@
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -71,13 +72,12 @@ await changeLanguage('en')
 
 function Workbench() {
   const panelCollapsed = useAppStore((state) => state.panelCollapsed)
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const [resizing, setResizing] = useState(false)
-  const layout = getRightDockLayout({ availableWidth: window.innerWidth, panelWidth, panelWidths,
-    activeToolId, panelCollapsed, hasActiveTool: activeToolId !== null })
+  const layout = getRightDockLayout({ availableWidth: window.innerWidth, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
     <nav style={{ display: 'flex', gap: 12, padding: 8, color: 'var(--shell-text)' }}>
-      <TitlebarToolGroup />
+      <TitlebarToolGroup /><RightDockToggle />
       <button onClick={() => openExtensionView('extension:example.tools/overview')}>Open overview</button>
       <button onClick={() => useWorkspaceStore.getState().setActiveWorkspace('one')}>Project one</button>
       <button onClick={() => useWorkspaceStore.getState().setActiveWorkspace('two')}>Project two</button>

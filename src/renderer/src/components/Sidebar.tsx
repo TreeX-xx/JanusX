@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 // Workspace row icons: .agents/notes/sessions/worktrees/worktree-path-avatar.md
@@ -9,7 +10,6 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_PENDING_LIST, EMPTY_STRING_LIST, EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
 import { useI18n } from '@/i18n/useI18n'
-import { ProjectLauncher } from './ProjectLauncher'
 import { openLocalIntegrations } from './local-integrations-navigation'
 import { WorkspaceUnavailableNotice, relocateWorkspaceData } from './WorkspaceDataPanel'
 import { WorktreeComposer, WorktreeDeleteDialog, WorktreeShipDialog } from './WorktreeDialogs'
@@ -20,7 +20,6 @@ import { WorkbenchIcon } from './ui/WorkbenchIcon'
 import { WorkspaceHostedMenuItem } from './WorkspaceHostedMenuItem'
 import { HostedLoginDialog } from './HostedLoginDialog'
 import { ModalCloseButton } from './ModalCloseButton'
-import { ModalFrame } from './shared/ModalFrame'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { SidebarWorkspaceGroup } from './SidebarWorkspaceGroup'
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
@@ -31,6 +30,7 @@ import { TeamFooter } from './team/TeamFooter'
 import type { Workspace, WorkspaceSidebarGroup, Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
 import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
+import { getVisibleSplitTerminalIds } from '@/lib/workspace-pane'
 import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree, switchActiveWorktree } from '@/features/workspace/actions'
 import { invalidateEditorFileCache } from '@/stores/editor'
 import { TERMINAL_ATTENTION_ORDER, getTerminalStatusVisual, summarizeTerminalActivity } from '@/lib/terminal-sidebar-visual'
@@ -302,26 +302,31 @@ function sortTerminalsByAttention(terminals: Terminal[]): Terminal[] {
 function TerminalRow({
   terminal,
   focused,
+  inSplit,
   onDragStart,
   onSelect,
 }: {
   terminal: Terminal
   focused: boolean
+  inSplit: boolean
   onDragStart: (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => void
   onSelect: (terminal: Terminal) => void
 }) {
   const { t } = useI18n()
   const presetLabel = terminalPresetLabel(terminal.preset, t)
   const displayName = terminal.name || presetLabel
+  const splitDescription = inSplit ? t('common:navigation.inSplit') : undefined
   return (
-    <ThemedTooltip label={`${displayName} · ${presetLabel} · ${terminal.cwd}`}>
+    <ThemedTooltip label={[displayName, presetLabel, terminal.cwd, splitDescription].filter(Boolean).join(' · ')}>
     <div
       draggable
       role="button"
       tabIndex={0}
       aria-current={focused ? 'true' : undefined}
       aria-label={displayName}
+      aria-description={splitDescription}
       data-sidebar-terminal={terminal.id}
+      data-in-split={inSplit || undefined}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.preventDefault()
@@ -396,6 +401,7 @@ function WorktreeSubList({
   lastKeptBranch,
   terminals,
   activeTerminalId,
+  splitTerminalIds,
   isActiveWorkspace,
   onDeleteRequest,
   onShipRequest,
@@ -407,6 +413,7 @@ function WorktreeSubList({
   lastKeptBranch: string | null
   terminals: Terminal[]
   activeTerminalId: string | null
+  splitTerminalIds: ReadonlySet<string>
   isActiveWorkspace: boolean
   onDeleteRequest: (worktree: WorktreeInfo) => void
   onShipRequest: (worktree: WorktreeInfo) => void
@@ -451,7 +458,8 @@ function WorktreeSubList({
           <TerminalRow
             key={terminal.id}
             terminal={terminal}
-            focused={isActiveWorkspace && terminal.id === activeTerminalId}
+            focused={terminal.id === activeTerminalId}
+            inSplit={splitTerminalIds.has(terminal.id)}
             onDragStart={onTerminalDragStart}
             onSelect={onTerminalSelect}
           />
@@ -549,6 +557,7 @@ function WorktreeSubList({
         if (!worktree) return null
         const focused = activePath === worktree.path
         const expanded = folded[worktree.path] === undefined ? focused : !folded[worktree.path]
+        const hasHiddenSplit = !expanded && groupTerminals.some(terminal => splitTerminalIds.has(terminal.id))
         const terminalsId = `branch-terminals-${workspaceId}-${encodeURIComponent(worktree.path)}`
         const selectBranch = () => {
           setFolded(state => ({ ...state, [worktree.path]: focused && expanded }))
@@ -580,6 +589,8 @@ function WorktreeSubList({
               <span className={styles.branchIcon}>
                 {groupTerminals.length > 0 ? <button type="button" className={styles.disclosure} data-branch-disclosure={worktree.path}
                   aria-label={t('common:navigation.branchTerminals', { name: worktreeDisplayName(worktree.path, worktree.branch) })} aria-expanded={expanded}
+                  data-split-descendant={hasHiddenSplit || undefined}
+                  aria-description={hasHiddenSplit ? t('common:navigation.containsSplitTerminal') : undefined}
                   aria-controls={expanded ? terminalsId : undefined}
                   onClick={event => { event.stopPropagation(); setFolded(state => ({ ...state, [worktree.path]: expanded })) }}
                   onKeyDown={event => event.stopPropagation()}>
@@ -615,7 +626,8 @@ function WorktreeSubList({
                   <TerminalRow
                     key={terminal.id}
                     terminal={terminal}
-                    focused={isActiveWorkspace && terminal.id === activeTerminalId}
+                    focused={terminal.id === activeTerminalId}
+                    inSplit={splitTerminalIds.has(terminal.id)}
                     onDragStart={onTerminalDragStart}
                     onSelect={onTerminalSelect}
                   />
@@ -709,7 +721,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         removeWorkspace: s.removeWorkspace,
       }))
     )
-  const recentTerminals = useMemo(() => workspaces.flatMap(ws =>
+  const sidebarTerminals = useMemo(() => workspaces.flatMap(ws =>
     ws.id === activeWorkspaceId ? terminals : terminalSnapshots[ws.id]?.terminals ?? []
   ), [workspaces, activeWorkspaceId, terminals, terminalSnapshots])
   const orderedWorkspaces = useMemo(() => sortWorkspaceSidebar(workspaces), [workspaces])
@@ -729,10 +741,15 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { navigate, openSettings, closeSettings } = useWorkbenchNavigation.getState()
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
+  const splitTerminalIds = useWorkspaceStore(useShallow(s => getVisibleSplitTerminalIds(s.paneTree)))
+  const splitWorkspaceIds = useMemo(() => new Set(
+    sidebarTerminals.filter(terminal => splitTerminalIds.has(terminal.id)).map(terminal => terminal.workspaceId)
+  ), [sidebarTerminals, splitTerminalIds])
+  const runConfigOpen = useWorkbenchNavigation(s => s.runConfig !== null)
+  const readerOpen = useWorkbenchNavigation(s => s.sessionReader !== null)
   const blueprintAvailable = useExtensionViews().some(view => view.id === WORKSPACE_BLUEPRINT && view.location === 'workbench')
   const blueprintActive = useAppStore(state => state.activeWorkbench === WORKSPACE_BLUEPRINT)
-  const readerOpen = useWorkbenchNavigation(s => s.sessionReader !== null)
-  const detailOpen = settingsOpen || readerOpen
+  const detailOpen = settingsOpen || runConfigOpen || readerOpen
   const visibleTerminalId = !blueprintActive && page === 'workspace' && !detailOpen ? activeTerminalId : null
   useEffect(() => {
     if (visibleTerminalId) useRecentSessions.getState().visit(terminalRecentKey(visibleTerminalId))
@@ -747,7 +764,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const setExpandedWorkspaceIds = useAppStore(s => s.setExpandedWorkspaceIds)
   const setCollapsedGroupIds = useAppStore(s => s.setCollapsedGroupIds)
   const [deleteTarget, setDeleteTarget] = useState<Workspace | null>(null)
-  const [configTarget, setConfigTarget] = useState<Workspace | null>(null)
   const [composerTarget, setComposerTarget] = useState<Workspace | null>(null)
   const [shipTarget, setShipTarget] = useState<{
     workspace: Workspace
@@ -758,7 +774,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     worktree: WorktreeInfo
   } | null>(null)
   const [lastKeptBranchByWorkspace, setLastKeptBranchByWorkspace] = useState<Record<string, string>>({})
-  const [projectCandidate, setProjectCandidate] = useState<JanusProjectCandidate | null>(null)
   const [contextMenu, setContextMenu] = useState<WorkspaceContextMenuState | null>(null)
   const [draggedWorkspaceId, setDraggedWorkspaceId] = useState<string | null>(null)
   const [dropIntent, setDropIntent] = useState<WorkspaceDropIntent | null>(null)
@@ -789,8 +804,10 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       const detail = (event as CustomEvent<JanusProjectCandidate>).detail
       const workspace = workspaces.find((item) => item.id === detail?.workspaceId)
       if (!workspace || !detail) return
-      setProjectCandidate(detail)
-      setConfigTarget(workspace)
+      useWorkbenchNavigation.getState().openRunConfig({
+        workspaceId: workspace.id, workspaceRoot: workspace.path, projectPath: detail.projectPath,
+        projectRelativePath: detail.relativePath, candidateConfig: detail.config,
+      })
     }
     window.addEventListener(JANUS_PROJECT_CANDIDATE_EVENT, openCandidate)
     return () => window.removeEventListener(JANUS_PROJECT_CANDIDATE_EVENT, openCandidate)
@@ -1201,9 +1218,11 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
 
   const handleRunConfiguration = useCallback((workspace: Workspace) => {
     setContextMenu(null)
-    setProjectCandidate(null)
-    setConfigTarget(workspace)
-  }, [])
+    useWorkbenchNavigation.getState().openRunConfig({
+      workspaceId: workspace.id, workspaceRoot: workspace.path, projectPath: workspace.path,
+    })
+    closeOverlay?.()
+  }, [closeOverlay])
 
   const handleCreateWorktree = useCallback((workspace: Workspace) => {
     setContextMenu(null)
@@ -1237,6 +1256,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       (terminal) => terminal.workspaceId === ws.id
     )
     const isExpanded = expandedWorkspaceIds.includes(ws.id)
+    const hasHiddenSplit = !isExpanded && splitWorkspaceIds.has(ws.id)
     const terminalCount = workspaceTerminals.length
     const isMenuOpen = contextMenu?.target.kind === 'workspace' && contextMenu.target.workspace.id === ws.id
     const isDragged = draggedWorkspaceId === ws.id
@@ -1290,6 +1310,8 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                 draggable={false}
                 aria-label={isExpanded ? t('common:workspace.terminalListCollapse', { name: ws.name, count: terminalCount }) : t('common:workspace.terminalListExpand', { name: ws.name, count: terminalCount })}
                 aria-expanded={isExpanded}
+                data-split-descendant={hasHiddenSplit || undefined}
+                aria-description={hasHiddenSplit ? t('common:navigation.containsSplitTerminal') : undefined}
                 aria-controls={`workspace-terminals-${ws.id}`}
                 onPointerDown={(event) => event.stopPropagation()}
                 onDragStart={(event) => {
@@ -1350,6 +1372,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
             terminals={workspaceTerminals}
             activeTerminalId={visibleTerminalId}
+            splitTerminalIds={splitTerminalIds}
             isActiveWorkspace={isActive}
             onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
             onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
@@ -1410,7 +1433,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
               </ThemedTooltip>
             </div>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-1" onDragOverCapture={handleWorkspaceListDragOver}>
+          <ScrollArea className="flex-1 min-h-0 px-2 pb-1" onDragOverCapture={handleWorkspaceListDragOver}>
             {orderedWorkspaces.length === 0 ? (
               <div className={styles.emptyState}>
                 <p>{t('common:workspace.empty')}</p>
@@ -1431,8 +1454,10 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                   if (!group?.id) return renderWorkspace(ws)
                   const members = groupMembersById.get(group.id)!
                   if (ws !== members[0]) return null
+                  const expanded = !collapsedGroupIds.includes(group.id)
                   return <SidebarWorkspaceGroup key={`group:${group.id}`} group={group} count={members.length}
-                    expanded={!collapsedGroupIds.includes(group.id)} active={activeWorkspace?.sidebarGroup?.id === group.id}
+                    expanded={expanded} active={activeWorkspace?.sidebarGroup?.id === group.id}
+                    hasHiddenSplit={!expanded && members.some(member => splitWorkspaceIds.has(member.id))}
                     dropTarget={dropIntent?.mode === 'group' && dropTargetGroupId === group.id}
                     onContextMenu={event => handleGroupContextMenu(group, event)}
                     onDragOver={event => handleGroupDragOver(ws.id, event)}
@@ -1448,7 +1473,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                         onKeyDown={handleGroupNameKeyDown}
                         onBlur={() => commitGroupRename(group.id)}
                         onClick={(event) => event.stopPropagation()}
-                        className="min-w-0 flex-1 rounded-sm border border-[color-mix(in_srgb,_var(--interaction-accent)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--surface-shade)_28%,_transparent)] px-1.5 py-0.5 text-[11px] text-[var(--shell-text)] outline-none"
+                        className="neutral-text-selection min-w-0 flex-1 rounded-sm border border-[color-mix(in_srgb,_var(--interaction-accent)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--surface-shade)_28%,_transparent)] px-1.5 py-0.5 text-[11px] text-[var(--shell-text)] outline-none"
                         aria-label={t('common:workspace.groupNameAria')}
                       />
                     )}>
@@ -1466,10 +1491,10 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                 </div>
               </>
             )}
-            <SidebarRecentSessions visible={visible} workspaces={workspaces} terminals={recentTerminals}
-              activeWorkspaceId={activeWorkspaceId} visibleTerminalId={visibleTerminalId}
+            <SidebarRecentSessions visible={visible} workspaces={workspaces} terminals={sidebarTerminals}
+              visibleTerminalId={visibleTerminalId}
               branchOf={branchOf} onSelectTerminal={handleTerminalSelect} onCloseSidebar={closeOverlay} />
-          </div>
+          </ScrollArea>
           <TeamFooter />
         </>}
       </div>
@@ -1480,7 +1505,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             aria-label={t('common:titlebar.settings')} aria-keyshortcuts="Meta+, Control+,"
             aria-controls={settingsOpen ? 'workbench-settings' : undefined} aria-current={settingsOpen ? 'page' : undefined}
             onClick={() => { if (settingsOpen) closeSettings(); else openSettings(); closeOverlay?.() }}>
-            <span className={styles.janusMark} aria-hidden="true"><i /><i /></span>
+            <span className={styles.janusMark} role="img" aria-label="JanusX">
+              <span className={styles.markStrokes} aria-hidden="true" />
+            </span>
             <span data-sidebar-label>{t('common:titlebar.settings')}</span>
           </button>
         </ThemedTooltip>
@@ -1640,42 +1667,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           </div>
         </div>,
         document.body,
-      )}
-      {/* 工作区启动配置弹窗 */}
-      {configTarget && (
-        <ModalFrame
-          label={t('common:workspace.launcherTitle')}
-          onClose={() => { setConfigTarget(null); setProjectCandidate(null) }}
-          panelClassName="ws-config-modal"
-        >
-          {({ requestClose }) => (
-            <>
-              {/* Header：分体顶栏卡；关闭按钮通过共享样式排列在右侧 */}
-              <div className="ws-config-head">
-                <ModalCloseButton onClose={requestClose} />
-                <div
-                  className="font-semibold flex items-center"
-                  style={{ fontSize: 13, color: 'var(--shell-text)', gap: 8 }}
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" strokeWidth="2" style={{ stroke: 'var(--shell-text)' }}>
-                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-                  </svg>
-                  <span>{t('common:workspace.launcherTitle')}</span>
-                </div>
-              </div>
-              {/* Body：min-height:0 让 flex:1 能收缩到模态内高，避免内容把 body 撑出弹窗 */}
-              <div style={{ padding: '0', overflow: 'visible', flex: 1, minHeight: 0 }}>
-                <ProjectLauncher
-                  projectPath={projectCandidate?.projectPath ?? configTarget.path}
-                  workspaceId={configTarget.id}
-                  workspaceRoot={configTarget.path}
-                  projectRelativePath={projectCandidate?.relativePath ?? ''}
-                  candidateConfig={projectCandidate?.config ?? null}
-                />
-              </div>
-            </>
-          )}
-        </ModalFrame>
       )}
       {visible && <WorkspaceUnavailableNotice />}
     </aside>

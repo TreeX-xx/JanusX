@@ -15,8 +15,8 @@ for (const theme of ['planche', 'dark']) {
     expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().active)).toBe('files')
     await expect(git).toHaveAttribute('data-pending', 'true')
     const marker = page.getByTestId('right-tool-rail-indicator')
-    const startY = (await rail.locator('[data-rail-tool="files"]').boundingBox())!.y
-    await expect.poll(async () => (await marker.boundingBox())!.y).toBeGreaterThan(startY)
+    const startX = (await rail.locator('[data-rail-tool="files"]').boundingBox())!.x
+    await expect.poll(async () => (await marker.boundingBox())!.x).toBeGreaterThan(startX)
     for (const button of [repository, git, repository]) {
       await button.dispatchEvent('click')
       await page.clock.runFor(32)
@@ -25,7 +25,7 @@ for (const theme of ['planche', 'dark']) {
     await expect(repository).toHaveAttribute('aria-pressed', 'true')
     await expect(rail).toHaveAttribute('aria-busy', 'false')
     expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().toolActivations)).toEqual(['repository'])
-    await expect.poll(async () => Math.abs((await marker.boundingBox())!.y - (await repository.boundingBox())!.y)).toBeLessThan(0.5)
+    await expect.poll(async () => Math.abs((await marker.boundingBox())!.x - (await repository.boundingBox())!.x)).toBeLessThan(0.5)
     await page.screenshot({ path: test.info().outputPath(`rail-feedback-${theme}.png`) })
   })
 }
@@ -48,7 +48,7 @@ test('rail reversals cancel work while a fresh active-tool click still collapses
   await files.dispatchEvent('click')
   await page.clock.runFor(400)
   await expect(page.locator('[id^="right-tool-panel-"]:visible')).toHaveCount(0)
-  await files.dispatchEvent('click')
+  await page.locator('.workbench-dock-trigger').dispatchEvent('click')
   await page.clock.runFor(400)
   await expect(page.locator('#right-tool-panel-files')).toBeVisible()
   // Closing a pending target must not reopen it after the deadline.
@@ -84,6 +84,7 @@ test('rail pending work cancels on collapse and external activation; repeated ta
   expect(await page.evaluate(() => (window as any).builtinExtensionFixture.state().active)).toBe('files')
   await page.evaluate(() => (window as any).builtinExtensionFixture.collapse())
   await page.clock.runFor(400)
+  await page.locator('.workbench-dock-trigger').dispatchEvent('click')
   await git.dispatchEvent('click')
   await page.clock.runFor(32)
   await page.evaluate(() => (window as any).builtinExtensionFixture.open('repository'))

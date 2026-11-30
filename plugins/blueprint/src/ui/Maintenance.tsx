@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { t } from './i18n'
 import { blueprintText as bt } from './blueprint-text'
 import { useEffect, useRef, useState } from 'react'
@@ -218,7 +219,7 @@ export function Maintenance({
     : (scopeNode?.title ?? t('来源已不可用')) + (currentScope.type === 'subtree' ? t('及其下级') : '')
   const destructive = task?.changeSet?.operations.filter((op) => selected.includes(op.operationId) && op.type === 'delete-node') ?? []
   return (
-    <section className="discussion bp-maintenance-panel" hidden={!visible}>
+    <ScrollArea as="section" className="discussion bp-maintenance-panel" hidden={!visible}>
       <header className="bp-maintenance-panel__header">
         <div className="bp-maintenance-janus-head"><MessageSquare size={16} /><strong>{bt('workbench.copilotName')}</strong></div>
         <ToolbarMore label={bt('maintenance.chatActions')}>
@@ -253,8 +254,8 @@ export function Maintenance({
         </ToolbarMore>
         <button type="button" className="bp-panel-close" onClick={close} aria-label={bt('maintenance.closeConsole')}><X size={16} /></button>
       </header>
-      <div className="bp-maintenance-scroll">
-      <div className="messages">
+      <ScrollArea className="bp-maintenance-scroll">
+      <ScrollArea className="messages">
         {history && !history.messages.length && !pendingQuestion && <p className="bp-maintenance-greeting">{bt('maintenance.greeting')}</p>}
         {history?.messages.map((message, index) => (
           <article key={index} className={message.role}>
@@ -275,15 +276,15 @@ export function Maintenance({
             </article>
           </>
         )}
-      </div>
-      {brief && <section className="proposal"><h3>{t('实施简报')}</h3><pre>{brief.text}</pre>
+      </ScrollArea>
+      {brief && <ScrollArea as="section" axis="layout" className="proposal"><h3>{t('实施简报')}</h3><ScrollArea as="pre">{brief.text}</ScrollArea>
         <button disabled={Boolean(busy)} onClick={() => void action(t('提交终端草稿'), async signal => {
           await plugin().workspace.proposeTerminal({ text: brief.text }, { signal })
-        })}>{t('在宿主中审阅并派发')}</button></section>}
+        })}>{t('在宿主中审阅并派发')}</button></ScrollArea>}
       <p role="status">{busy}</p>
       <p role="alert">{error}</p>
       {task?.changeSet && (
-        <section className="proposal">
+        <ScrollArea as="section" axis="layout" className="proposal">
           <h3>{t('审核文件修改')}</h3>
           <p>{task.changeSet.reason}</p>
           {task.changeSet.operations.map((op) => (
@@ -321,9 +322,9 @@ export function Maintenance({
                 {file.archivedInsteadOfDeleted ? t(' · 归档并保留文件') : ''}
               </summary>
               <h4>{t('修改前')}</h4>
-              <pre>{file.before}</pre>
+              <ScrollArea as="pre">{file.before}</ScrollArea>
               <h4>{t('修改后')}</h4>
-              <pre>{file.after}</pre>
+              <ScrollArea as="pre">{file.after}</ScrollArea>
             </details>
           ))}
           <div className="actions">
@@ -356,7 +357,7 @@ export function Maintenance({
               {t('驳回并继续讨论')}
             </button>
           </div>
-        </section>
+        </ScrollArea>
       )}
       {task && !task.changeSet && !['completed', 'cancelled'].includes(task.status) && (
         <button
@@ -366,9 +367,9 @@ export function Maintenance({
           {t('结束本轮维护')}
         </button>
       )}
-      </div>
+      </ScrollArea>
       <footer className="bp-maintenance-composer">
-        {draftFailed && <section className="proposal" aria-label={t('恢复讨论草稿')}>
+        {draftFailed && <ScrollArea as="section" axis="layout" className="proposal" aria-label={t('恢复讨论草稿')}>
           <p>{t('自动保存已暂停，当前输入仍在此页面。请比较已保存的草稿后选择。')}</p>
           <button disabled={Boolean(busy)} onClick={() => void action(t('读取已保存草稿'), async () => {
             const stored = await draft.current!.read()
@@ -386,7 +387,7 @@ export function Maintenance({
               draftBlocked.current = false; setDraftFailed(false); setOtherDraft(undefined)
             })}>{t('使用已保存草稿')}</button>
           </>}
-        </section>}
+        </ScrollArea>}
         {Boolean(history?.messages.length) && <div className="actions">
           <button disabled={Boolean(busy) || !model.modelId} onClick={organize}>
             {t('整理修改')}
@@ -451,6 +452,6 @@ export function Maintenance({
           </div>
         </div>
       </footer>
-    </section>
+    </ScrollArea>
   )
 }

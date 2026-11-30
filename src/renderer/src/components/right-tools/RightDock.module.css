@@ -7,7 +7,6 @@
 }
 
 .dock {
-  composes: scope from '../../styles/native-scrollbars.module.css';
   /* Note: .agents/notes/workbench/right-dock.md — neutral tool surfaces. */
   --shell-canvas: var(--tool-canvas);
   --shell-chrome: var(--tool-canvas);
@@ -22,15 +21,14 @@
   height: 100%;
   overflow: visible;
   background: var(--shell-chrome);
-  border-left: 1px solid var(--shell-border);
 }
 
 .panel {
   --git-reader-motion: 220ms cubic-bezier(.2, .8, .2, 1);
   position: absolute;
   top: 0;
-  right: 48px;
-  width: min(var(--right-tool-content-width), calc(100vw - 48px));
+  right: 0;
+  width: var(--right-tool-content-width);
   bottom: 0;
   display: flex;
   min-width: 0;
@@ -43,19 +41,34 @@
   border-radius: 0;
   background: var(--shell-canvas);
   box-shadow: none;
-  transition: opacity 240ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    top 240ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    right 240ms cubic-bezier(0.2, 0.8, 0.2, 1), width 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 240ms ease, border-radius 240ms ease, box-shadow 240ms ease, --git-reader-progress var(--git-reader-motion);
+  transition: opacity 160ms ease, transform 180ms ease-out, --git-reader-progress var(--git-reader-motion);
+  border-inline-start-color: var(--shell-border-soft);
 }
 
-/* The grid owns geometry; lay content out once at the destination width.
-   Right alignment keeps controls anchored while the shell reveals the left edge. */
-.host {
-  width: calc(min(var(--right-tool-content-width), calc(100vw - 48px)) - 2px);
-  align-self: flex-end;
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 8px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--shell-border-soft);
 }
-
+.headerTools { flex: 1; min-width: 0; scrollbar-width: thin; }
+.headerTools .railTools { width: max-content; flex-direction: row; gap: 2px; }
+.headerTools .railButton, .headerActions button {
+  width: auto; min-width: 28px; height: 28px; padding: 0 6px;
+  display: inline-flex; gap: 5px; align-items: center; justify-content: center;
+}
+.headerActions { margin-inline-start: auto; display: flex; gap: 2px; }
+.headerActions button { border-radius: 6px; color: var(--shell-muted); }
+.headerActions button:hover:not(:disabled), .headerActions button[aria-pressed=true] { background: var(--shell-active); color: var(--shell-text); }
+.headerActions button:disabled { opacity: .35; }
+.headerActions svg { width: 15px; height: 15px; stroke-width: 1.6; }
+.toolLabel { font-size: 12px; font-weight: 550; max-width: 90px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.header[hidden] { display: none; }
+.host { width: 100%; }
 .panel[data-resizing='true'] {
   transition: none;
 }
@@ -63,7 +76,7 @@
 .panel[data-visible='false'] {
   opacity: 0;
   pointer-events: none;
-  transform: translateX(12px);
+  transform: translateX(8px);
 }
 
 .host,
@@ -139,21 +152,6 @@
   transition-delay: 0ms;
 }
 
-.rail {
-  position: relative;
-  z-index: 2;
-  margin-left: auto;
-  display: flex;
-  width: 48px;
-  flex: 0 0 48px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 6px 0;
-  border-left: 1px solid var(--shell-border);
-  background: var(--shell-chrome-raised);
-}
-
 .railIndicator {
   position: absolute;
   top: 0;
@@ -171,9 +169,8 @@
   .toolPanel:not([hidden]) { animation: none; }
 }
 
-.dock[data-collapsed='true'] .rail { border-left-color: transparent; }
-.railTools { position: relative; display: flex; flex-direction: column; gap: 4px; }
-.auxiliaryTools { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--shell-border-soft); }
+.railTools { position: relative; display: flex; }
+.auxiliaryTools { display: flex; align-items: center; gap: 2px; max-width: min(24vw, 220px); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 
 
 .railButton {
@@ -196,6 +193,7 @@
 }
 .railButton[data-editor-toggle][data-visual-active='true'] { color: var(--conversation-emphasis); }
 
+.auxiliaryTools .railButton { width: 28px; height: 28px; flex-shrink: 0; }
 .railIcon { display: block; }
 
 /* 画像候选数：去色块的极简数字。无填充、与图标同色（currentColor 随 dim/hover/active 自动一致），
@@ -217,30 +215,52 @@
 
 .railBadge::after { content: attr(data-count); }
 
-/* Transient preview shares the docked host; it never consumes grid width. */
+/* A floating inspector shares the host and header with its pinned presentation. */
 .dock[data-preview='true'] { z-index: 40; }
 .panel[data-preview='true'] {
-  top: 8px;
-  bottom: 8px;
-  right: 54px;
-  width: min(var(--right-tool-content-width), calc(100vw - 70px));
-  height: auto;
+  --float-available-width: calc(100vw - 2 * var(--window-edge-width, 0px));
+  --float-default-height: clamp(560px, 80%, 880px);
+  --float-used-height: min(var(--float-height, var(--float-default-height)), calc(100% - 16px));
+  inset-block: 8px auto;
+  right: 8px;
+  width: min(var(--right-tool-content-width), calc(var(--float-available-width) - 16px));
+  height: var(--float-used-height);
   border: 1px solid var(--shell-border);
-  border-radius: 10px;
-  background: var(--shell-canvas);
+  border-radius: 12px;
   box-shadow: var(--popover-shadow);
 }
-.panel[data-preview='true'] .host {
-  width: calc(min(var(--right-tool-content-width), calc(100vw - 70px)) - 2px);
+.panel[data-adjustable] {
+  --float-used-width: min(var(--float-width, var(--right-tool-content-width)), calc(var(--float-available-width) - 16px));
+  right: clamp(8px, var(--float-right, 8px), calc(var(--float-available-width) - var(--float-used-width) - 8px));
+  top: clamp(8px, var(--float-top, 8px), calc(100% - var(--float-used-height) - 8px));
+  width: var(--float-used-width);
 }
+.panel[data-adjustable] .header { cursor: grab; }
+.moveGrip, .floatCorner, .floatLeft, .floatBottom { touch-action: none; }
+.moveGrip, .floatCorner { color: var(--shell-dim); }
+.moveGrip:hover, .floatCorner:hover, .moveGrip:focus-visible, .floatCorner:focus-visible { color: var(--shell-text); }
+.moveGrip { display: grid; flex: none; width: 20px; height: 28px; place-items: center; border-radius: 4px; cursor: grab; }
+/* Native plugin content sits above the renderer. Keep the resize targets in the host. */
+.panel[data-adjustable] [data-plugin-native] { margin-left: 6px; margin-bottom: 20px; }
+.floatLeft, .floatBottom, .floatCorner { position: absolute; z-index: 20; }
+.floatLeft { left: 0; inset-block: 8px 18px; width: 6px; cursor: ew-resize; }
+.floatBottom { bottom: 0; inset-inline: 18px 8px; height: 6px; cursor: ns-resize; }
+.floatCorner { left: 0; bottom: 0; width: 20px; height: 20px; cursor: nesw-resize; }
+.floatCorner::after {
+  content: ''; position: absolute; left: 5px; bottom: 5px; width: 9px; height: 9px;
+  background: linear-gradient(45deg, transparent 22%, currentColor 22% 32%, transparent 32% 48%, currentColor 48% 58%, transparent 58%);
+}
+.panel[data-float-gesture] { user-select: none; }
+.panel[data-float-gesture=move], .panel[data-float-gesture=move] .header { cursor: grabbing; }
+.panel[data-float-gesture=width] { cursor: ew-resize; }
+.panel[data-float-gesture=height] { cursor: ns-resize; }
+.panel[data-float-gesture=corner] { cursor: nesw-resize; }
 .panel[data-transient='true'] .resizeHandle { display: none; }
-
-/* Keep every tool reachable in short windows or with additional plugin tools. */
-.rail { min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.railTools, .auxiliaryTools { flex-shrink: 0; }
 
 .panel[data-island-companion='automations'] {
   top: var(--island-companion-offset, 0px);
+  bottom: 8px;
+  height: auto;
   transition: none;
 }
 

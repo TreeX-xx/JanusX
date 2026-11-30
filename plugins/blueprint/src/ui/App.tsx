@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { t } from './i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { PluginApi, PluginContext } from '@janusx/plugin-sdk'
@@ -24,7 +25,6 @@ import { cardIndexStyle, useReducedMotion, useWorkbenchPhase } from './CardFrame
 import { WorkbenchLoading } from './WorkbenchLoading'
 import './note-wiki.css'
 import './workbench-surface.css'
-import { JanusIdentityCore } from './JanusIdentityCore'
 import { ToolbarMore } from './ToolbarMore'
 import { LegacyImport } from './LegacyImport'
 import { WorkbenchPopover } from './WorkbenchPopover'
@@ -360,7 +360,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
   const diagnosticsControl = status?.diagnostics.length ? <WorkbenchPopover label={`${t('来源诊断 ·')} ${status.diagnostics.length}`} triggerContent={`${bt('detailPanel.source')} ${status.diagnostics.length}`}>
     {status.diagnostics.map((issue, index) => <p key={index} className="bp-note-diagnostic">{issue.path} · {issue.message}</p>)}
   </WorkbenchPopover> : null
-  if (!context.project) return <main className="blueprint-plugin settings-only"><div className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></div></main>
+  if (!context.project) return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></ScrollArea></main>
   return (
     <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-reveal-ready={revealReady ? 'true' : undefined}
       data-closing={isClosing ? 'true' : undefined} data-card-count={cardCount}
@@ -438,7 +438,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
         <div className="workspace-page" key={scopeKey} data-worktree-scope={scopeKey}>
           {!blueprint && (!status || status.state === 'ok' || transitioning) && !error && <WorkbenchLoading detailOpen={detailOpen} diagnostics={diagnosticsControl} />}
           {!transitioning && status && status.state !== 'ok' && (
-            <section className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
+            <ScrollArea as="section" className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
               <h1>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '未检测到蓝图 Note' : '暂时无法读取蓝图 Note')}</h1>
               {diagnosticsControl}
               <p>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '当前工作区或工作树中未检测到蓝图 Note。可以切换到其他工作区或工作树。' : '请查看来源诊断，修复文档或访问问题后重试。')}</p>
@@ -456,15 +456,15 @@ export function App({ context, transitioning = false }: { context: PluginContext
                 {t('预览初始化')}
               </button>
               </>}
-            </section>
+            </ScrollArea>
           )}
           {init && (
-            <section className="init-preview">
+            <ScrollArea as="section" className="init-preview">
               <h2>{initDone ? t('初始化已完成') : t('确认初始化文件')}</h2>
               {init.files.map((file) => (
                 <details key={file.path}>
                   <summary>{file.path}</summary>
-                  <pre>{file.content}</pre>
+                  <ScrollArea as="pre">{file.content}</ScrollArea>
                 </details>
               ))}
               {init.foreign && !initDone && (
@@ -491,7 +491,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
                 {initDone ? t('撤销本次初始化') : t('确认创建')}
               </button>
               <button onClick={() => setInit(undefined)}>{t('收起')}</button>
-            </section>
+            </ScrollArea>
           )}
           {blueprint && (
             <>
@@ -536,9 +536,9 @@ export function App({ context, transitioning = false }: { context: PluginContext
                         <details open>
                           <summary>{repair.diff.path}</summary>
                           <h4>{t('修改前')}</h4>
-                          <pre>{repair.diff.before}</pre>
+                          <ScrollArea as="pre">{repair.diff.before}</ScrollArea>
                           <h4>{t('修改后')}</h4>
-                          <pre>{repair.diff.after}</pre>
+                          <ScrollArea as="pre">{repair.diff.after}</ScrollArea>
                           <button
                             disabled={Boolean(busy) || repair.diff.reverted}
                             onClick={() =>

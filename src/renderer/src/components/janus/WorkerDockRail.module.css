@@ -1,10 +1,11 @@
+.badge { position: absolute; top: -2px; right: -2px; padding: 0 3px; border-radius: 5px; background: var(--shell-text); color: var(--shell-canvas); font: 600 9px/13px sans-serif; }
 .running, .report i {
   position: absolute; right: 5px; bottom: 5px; width: 5px; height: 5px;
   border-radius: 50%; background: var(--shell-text); pointer-events: none;
 }
 .peek {
-  position: fixed; inset: auto; margin: 0; width: min(296px, calc(100vw - 60px));
-  max-height: min(420px, calc(100vh - 16px)); overflow: auto; overscroll-behavior: contain;
+  position: fixed; inset: auto; margin: 0; width: min(296px, calc(100vw - 16px));
+  max-height: min(420px, calc(100vh - 16px)); overscroll-behavior: contain;
   box-sizing: border-box; padding: 6px; border: 1px solid var(--shell-border); border-radius: 8px;
   background: var(--popover-background); color: var(--shell-text); box-shadow: var(--popover-shadow);
   font-size: 12px;

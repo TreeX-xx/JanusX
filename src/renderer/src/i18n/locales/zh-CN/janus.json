@@ -106,7 +106,9 @@
   "superagent": {
     "historyInput": "原始指令",
     "historyReport": "Worker 报告",
-    "emptyHistory": "此工作区还没有保存的工作。",
+    "emptyHistory": "暂无工作记录",
+    "historyUnavailable": "当前无法读取工作记录。",
+    "historyHint": "任务保存后，可以在这里回看原始指令和 Worker 报告。",
     "hostUnavailable": "草稿已保留。请在「设置 → 插件」中确认已安装并启用 SuperAgent。",
     "open": "Super Agent",
     "launchHint": "与 Janus 对话安排开发，执行期间也能持续沟通。",
@@ -634,7 +636,7 @@
     },
     "expanded": {
       "tools": "Island 工具",
-      "brand": "JANUS",
+      "brand": "Janus",
       "viewSwitchAria": "Janus 展开视图",
       "view": {
         "monitor": "监控",
@@ -1158,6 +1160,37 @@
       "hoursAgo": "{{count}} 小时前",
       "daysAgo": "{{count}} 天前"
     }
+  },
+  "projectWorkflow": {
+    "parallel": "可并行执行",
+    "search": "查找项目流程",
+    "noMatches": "没有匹配的流程。",
+    "unavailable": "项目流程暂时不可用。",
+    "library": "项目流程",
+    "loading": "正在读取流程…",
+    "empty": "在对话中描述分工，让 SuperAgent 将它保存为项目流程。",
+    "version": "第 {{version}} 版",
+    "action": {
+      "save": "保存流程",
+      "edit": "修改流程",
+      "run": "使用流程"
+    },
+    "clear": "移除流程选择",
+    "placeholder": {
+      "save": "为这套流程命名，或补充长期规则…",
+      "edit": "以后每次运行，需要改哪些规则？",
+      "run": "这次希望流程完成什么任务？"
+    },
+    "rules": "查看规则",
+    "editVersion": "修改当前规则 · 第 {{version}} 版",
+    "repairLimit": "最多返修 {{count}} 轮",
+    "saveRun": "存为项目流程",
+    "directConflict": "发送前，请在项目流程与定向 Worker 中保留一个。",
+    "waitingFor": "等待{{names}}",
+    "integration": "等待工作树集成",
+    "needsAttention": "需要你处理",
+    "upstream": "上游交接",
+    "reportRound": "{{step}} · 第 {{round}} 轮"
   },
   "workflow": {
     "workers": "编排 · {{count}} Workers",

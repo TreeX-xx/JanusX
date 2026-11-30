@@ -1,10 +1,15 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, X } from './WorkbenchIcons'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Element, Root } from 'hast'
 import type { NoteBodySource } from './note-body'
-const MARKDOWN_COMPONENTS: Components = { img: ({ alt }) => <span>[{alt ?? 'Image'}]</span> }
+const MARKDOWN_COMPONENTS: Components = {
+  img: ({ alt }) => <span>[{alt ?? 'Image'}]</span>,
+  pre: ({ children }) => <ScrollArea as="pre">{children}</ScrollArea>,
+  table: ({ children }) => <ScrollArea axis="x"><table>{children}</table></ScrollArea>,
+}
 import { blueprintText as t } from './blueprint-text'
 
 // Note: keep one Markdown tree so references and fenced code survive folding — see .agents/notes/blueprint/documents/module.md
@@ -90,13 +95,13 @@ export function NoteMarkdown({ source, link }: { source: NoteBodySource; link?: 
       <button ref={trigger} type="button" className="bp-note-toc-trigger" aria-label={t('reader.contents')} aria-expanded={contentsOpen} aria-controls={contentsId} aria-haspopup="dialog" onClick={showContents}><ChevronRight className="bp-disclosure-chevron" size={14} aria-hidden="true" />{t('reader.contents')}</button>
       <div ref={contents} id={contentsId} className="bp-note-toc" role="dialog" aria-label={t('reader.contents')} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); contents.current?.hidePopover(); trigger.current?.focus() }
-      }}><header><strong>{t('reader.contents')}</strong><span>{source.view.headings.length}</span><button type="button" className="bp-reader-card__icon" aria-label={t('attention.close')} onClick={() => { contents.current?.hidePopover(); trigger.current?.focus() }}><X size={14} aria-hidden="true" /></button></header><nav aria-label={t('reader.contents')}>
+      }}><header><strong>{t('reader.contents')}</strong><span>{source.view.headings.length}</span><button type="button" className="bp-reader-card__icon" aria-label={t('attention.close')} onClick={() => { contents.current?.hidePopover(); trigger.current?.focus() }}><X size={14} aria-hidden="true" /></button></header><ScrollArea as="nav" axis="y" aria-label={t('reader.contents')}>
         {source.view.headings.map(heading => <button type="button" key={heading.anchor} aria-current={activeAnchor === heading.anchor ? 'location' : undefined} style={{ paddingInlineStart: 10 + (heading.depth - 1) * 12 }} onClick={() => {
           const target = [...(ref.current?.querySelectorAll<HTMLElement>('[data-note-anchor]') ?? [])].find(node => node.dataset.noteAnchor === heading.anchor)
           setActiveAnchor(heading.anchor); contents.current?.hidePopover(); trigger.current?.focus({ preventScroll: true })
           if (target) revealNoteElement(target)
         }}>{heading.text}</button>)}
-      </nav></div>
+      </ScrollArea></div>
       <div className="bp-note-reader__fold-actions">
         <button type="button" className="bp-reader-card__icon" title={t('reader.expandAll')} aria-label={t('reader.expandAll')} onClick={() => fold(true)}><ChevronsUpDown size={16} aria-hidden="true" /></button>
         <button type="button" className="bp-reader-card__icon" title={t('reader.collapseAll')} aria-label={t('reader.collapseAll')} onClick={() => fold(false)}><ChevronsDownUp size={16} aria-hidden="true" /></button>

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, Check, Copy, GitCommitHorizontal, Search, X } from 'lucide-react'
@@ -108,8 +109,8 @@ export function GitHistory({ cwd, commits, loading, moreLoading, hasMore, error,
         <button type="button" className={styles.iconButton} aria-label={t('history.previousMatch')} disabled={!matches.length} onClick={() => moveMatch(-1)}><ArrowUp size={13} /></button>
         <button type="button" className={styles.iconButton} aria-label={t('history.nextMatch')} disabled={!matches.length} onClick={() => moveMatch(matchIndex < 0 ? 0 : 1)}><ArrowDown size={13} /></button></div>}
     </div>
-    {error && <div className={styles.error} role="alert">{error}<button type="button" onClick={onRefresh}>{t('refresh')}</button></div>}
-    <div ref={scroll} className={styles.scroll} data-testid="git-history-scroll" aria-busy={loading || moreLoading} onScroll={e => saveScroll('historyScroll', e.currentTarget.scrollTop)}>
+    {error && <ScrollArea className={styles.error} role="alert">{error}<button type="button" onClick={onRefresh}>{t('refresh')}</button></ScrollArea>}
+    <ScrollArea ref={scroll} className={styles.scroll} data-testid="git-history-scroll" aria-busy={loading || moreLoading} onScroll={e => saveScroll('historyScroll', e.currentTarget.scrollTop)}>
       <div className={styles.historyCanvas} style={{ minWidth: Math.max(280, graphWidth + 220) }}>
         {commits.map((commit, index) => <button type="button" key={commit.hash} className={styles.commitRow} style={{ height: ROW_HEIGHT }} data-commit-hash={commit.hash}
           data-match={query ? matchingHashes.has(commit.hash) : undefined} aria-pressed={selected?.hash === commit.hash}
@@ -124,7 +125,7 @@ export function GitHistory({ cwd, commits, loading, moreLoading, hasMore, error,
       {!commits.length && <p className={styles.message}>{loading ? t('history.loading') : t('history.empty')}</p>}
       {hasMore && <button type="button" className={styles.loadMore} disabled={loading || moreLoading} onClick={onMore}>{moreLoading ? t('history.loading') : t('history.loadMore')}</button>}
       {!hasMore && commits.length > 0 && <p className={styles.historyEnd}>{t('history.end')}</p>}
-    </div>
+    </ScrollArea>
     {selected && <CommitDetail key={selected.hash} cwd={cwd} active={visible && active} commit={selected} loadFiles={loadFiles} onClose={() => update({ selectedCommit: null })} />}
     {preview && visible && active && createPortal(<div role="tooltip" className={styles.commitPreview} style={{ top: preview.top, left: preview.left }}>
       <strong>{preview.commit.message}</strong><p>{preview.commit.shortHash} · {preview.commit.author}</p>
@@ -163,16 +164,16 @@ function CommitDetail({ cwd, active, commit, loadFiles, onClose }: { cwd: string
     <div className={styles.detailHeader}><GitCommitHorizontal size={14} /><strong>{commit.shortHash}</strong>
       <button type="button" className={styles.iconButton} aria-label={t('history.copyHash')} onClick={() => { void navigator.clipboard.writeText(commit.hash).then(() => setCopied(true), () => setError(t('history.copyFailed'))) }}>{copied ? <Check size={13} /> : <Copy size={13} />}</button>
       <button type="button" className={styles.iconButton} aria-label={t('closeDetail')} onClick={onClose}><X size={14} /></button></div>
-    <div className={styles.detailScroll}>
+    <ScrollArea className={styles.detailScroll}>
       <h3 className={styles.detailSubject}>{commit.message}</h3><p className={styles.detailMeta}>{commit.author} · {new Date(commit.date).toLocaleString(currentLanguage)}</p>
       {commit.body && <p className={styles.detailBody}>{commit.body}</p>}
       {commit.parents.length > 1 && <p className={styles.detailMeta}>{t('history.mergeHint')}</p>}
-      {error && <div className={styles.error} role="alert">{error}<button type="button" onClick={() => setRetry(value => value + 1)}>{t('retry')}</button></div>}
+      {error && <ScrollArea className={styles.error} role="alert">{error}<button type="button" onClick={() => setRetry(value => value + 1)}>{t('retry')}</button></ScrollArea>}
       {!files && !error && <p className={styles.message}>{t('history.loadingChanges')}</p>}
       {files && <><div className={styles.detailTotals}><span>{t('history.filesCount', { count: files.length })}</span><span className={styles.add}>+{files.reduce((sum, file) => sum + (file.additions ?? 0), 0)}</span><span className={styles.del}>−{files.reduce((sum, file) => sum + (file.deletions ?? 0), 0)}</span></div>
         {files.map(file => <GitFilePreview key={file.path} cwd={cwd} file={file} commit={commit.hash} enabled={active}>
           <div className={styles.commitFile} tabIndex={0} aria-label={file.path}><span className={styles.fileStatus} data-status={file.status}>{file.status}</span><span>{file.path}</span><GitFileStats file={file} /></div>
         </GitFilePreview>)}</>}
-    </div>
+    </ScrollArea>
   </section>
 }

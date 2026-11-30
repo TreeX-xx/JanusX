@@ -4,8 +4,7 @@ import type { ExperimentalFeatures } from '../../../shared/ipc/experimental'
 import { extensionRegistry } from '@/extensions/registry'
 import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId } from '@/extensions/builtins'
 import type { TypedI18nKey } from '@/i18n/types'
-import { hasOpenSuperAgent } from '@/lib/superagent-plugin'
-import { Network, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 
 // Built-ins register before preference hydration; components load only on mount.
 for (const { definition } of BUILTIN_RIGHT_EXTENSIONS) extensionRegistry.register(definition)
@@ -18,14 +17,9 @@ const ASSISTANT_TOOL = {
   iconComponent: Sparkles, order: 3, instancePolicy: 'single', mountPolicy: 'while-open', feature: 'persona',
 } as const satisfies RightToolDefinition
 
-const WORKERS_TOOL = {
-  id: 'workers', titleKey: 'janus:superagent.workers', iconComponent: Network, order: 4,
-  instancePolicy: 'single', mountPolicy: 'while-open', panelWidth: { min: 280, default: 340, max: 440 },
-} as const satisfies RightToolDefinition
-
 // Compatibility catalog also retains widths while a built-in is disabled.
 export const RIGHT_TOOL_REGISTRY: readonly RightToolDefinition[] = [
-  ASSISTANT_TOOL, WORKERS_TOOL, ...BUILTIN_RIGHT_EXTENSIONS.map(({ tool }) => tool),
+  ASSISTANT_TOOL, ...BUILTIN_RIGHT_EXTENSIONS.map(({ tool }) => tool),
 ].sort((a, b) => a.order - b.order)
 export const RIGHT_TOOL_IDS: readonly RightToolId[] = RIGHT_TOOL_REGISTRY.map(({ id }) => id)
 
@@ -39,8 +33,7 @@ export function getRightToolView(toolId: RightToolId) {
   return extensionRegistry.getView(builtin ? builtinRightViewId(builtin) : toolId)
 }
 
-export function isRightToolEnabled(toolId: RightToolId, features: Pick<ExperimentalFeatures, 'knowledge' | 'persona'> & { workers?: boolean }): boolean {
-  if (toolId === 'workers') return features.workers ?? hasOpenSuperAgent()
+export function isRightToolEnabled(toolId: RightToolId, features: Pick<ExperimentalFeatures, 'knowledge' | 'persona'>): boolean {
   const id = canonicalRightToolId(toolId)
   const tool = getRightToolDefinitions().find((item) => item.id === id)
   return Boolean(tool && (!tool.feature || features[tool.feature]))
@@ -51,7 +44,7 @@ export function isRightToolId(value: unknown): value is RightToolId {
 }
 
 export function getRightToolDefinitions(): readonly RightToolDefinition[] {
-  return [ASSISTANT_TOOL, WORKERS_TOOL, ...extensionRegistry.getSnapshot()
+  return [ASSISTANT_TOOL, ...extensionRegistry.getSnapshot()
     .filter((view) => view.location === 'right')
     .map((view): RightToolDefinition => {
       const builtin = BUILTIN_RIGHT_EXTENSIONS.find((extension) => builtinRightViewId(extension) === view.id)
@@ -67,6 +60,6 @@ export function rightToolLabel(
   translate: (key: TypedI18nKey) => string,
   kind: 'title' | 'shortTitle' | 'ariaLabel' = 'title',
 ): string {
-  const key = kind === 'shortTitle' ? tool.shortTitleKey : kind === 'ariaLabel' ? tool.ariaLabelKey : tool.titleKey
+  const key = kind === 'shortTitle' ? tool.shortTitleKey ?? tool.titleKey : kind === 'ariaLabel' ? tool.ariaLabelKey : tool.titleKey
   return key ? translate(key) : tool.title ?? tool.id
 }

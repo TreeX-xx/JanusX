@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { ComputerControlActivity } from '../ComputerControlActivity'
 /**
  * @file JanusChat �?虚幻模糊风格的对话组�?
@@ -14,7 +15,7 @@ import type { AgentApprovalMode } from '../../../../shared/ipc/agent-runtime'
 import type { AgentResultCard } from '../../../../shared/roundtable/events'
 import { AgentResultCard as AgentResultCardView } from './AgentResultCard'
 import { useOptionalJanusChatController } from './JanusChatProvider'
-import { MarkdownContent, StreamingText } from '../chat/ChatContent'
+import { MarkdownContent, pauseFollowOnOutputScroll, StreamingText } from '../chat/ChatContent'
 import { ConversationImagePreviewScope } from '../ConversationImagePreview'
 import { ChatErrorCard } from '../chat/ChatErrorCard'
 import { useI18n } from '@/i18n/useI18n'
@@ -29,7 +30,7 @@ import { useWorkerShortcuts } from './useWorkerShortcuts'
 import { SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
 import { QuestionAnswerInput } from '../QuestionAnswerInput'
-import { JanusContextComposer } from './JanusContextComposer'
+import { JanusContextComposer, type JanusComposerContext } from './JanusContextComposer'
 import { useConversationContext } from '../../stores/conversation-context'
 import { activeConversationReferences, boundedConversationPrompt, referenceToken, type ConversationReference, type MessageContext } from '../../../../shared/conversation-context'
 import { MessageContextChips } from './MessageContextChips'
@@ -46,7 +47,6 @@ import { MemoPanel } from '../memo/MemoPanel'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useMemoStore } from '@/stores/memo'
 import { useIslandStore } from '@/stores/island'
-import nativeScrollbars from '../../styles/native-scrollbars.module.css'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice } from '../ComposerOptions'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 
@@ -99,7 +99,7 @@ interface JanusChatProps {
   workerShortcuts?: { workspaceId: string | null }
   superAgentTranscript?: boolean
   latestReplyId?: string
-  contextComposer?: { id: string; workspacePath?: string }
+  contextComposer?: JanusComposerContext
   transcriptOnly?: boolean
   transcriptContent?: React.ReactNode
   /** 是否显示 */
@@ -342,7 +342,7 @@ function QuestionGate({ gate, onAnswer }: { gate: JanusPendingQuestion; onAnswer
   }
 
   return (
-    <div className="janus-question-gate" role="region" aria-label={t('janus:chat.question.regionAria')}>
+    <ScrollArea axis="layout" className="janus-question-gate" role="region" aria-label={t('janus:chat.question.regionAria')}>
       <div className="janus-question-gate-heading">
         <strong>{t('janus:chat.question.heading')}</strong>
         <button type="button" onClick={() => setDeferred(!deferred)}>{t(deferred ? 'janus:topics.answerNow' : 'janus:topics.defer')}</button>
@@ -391,7 +391,7 @@ function QuestionGate({ gate, onAnswer }: { gate: JanusPendingQuestion; onAnswer
       </div>
       </div>
       {answerError && <p role="alert">{answerError}</p>}
-    </div>
+    </ScrollArea>
   )
 }
 
@@ -1036,6 +1036,7 @@ export function JanusChat({
   }, [cancelMessageEdit, editingMessageId, messages])
 
   const handleChatKeyDownCapture = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab' && (event.target as Element).closest('.janus-island .janus-chat-sidebar')) return
     if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input]')) return
     if ((event.target as Element).closest('[data-composer-options]') || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.target === richInputRef.current?.element && shortcuts.keyDown(event)) return
@@ -1148,6 +1149,7 @@ export function JanusChat({
       if (!chatRoot) return
 
       const activeElement = document.activeElement
+      if (event.key === 'Tab' && activeElement?.closest('.janus-island .janus-chat-sidebar')) return
       if (activeElement?.closest('[data-island-companion], [data-question-answer-input]')) return
       if (activeElement?.closest('[data-composer-options]') || event.isComposing || event.keyCode === 229) return
       const activeChat = activeElement instanceof Element
@@ -1264,7 +1266,7 @@ export function JanusChat({
         data-conversation-style={conversationStyle || undefined}
         data-transcript-only={transcriptOnly || undefined}
       tabIndex={-1}
-      className={visible ? `janus-chat${conversationStyle ? ` ${nativeScrollbars.scope}` : ''}${docked ? ' janus-chat--docked' : ''}${discussionOnly ? ' janus-chat--discussion-only' : ''}${showConversationSidebar ? ' janus-chat--with-sidebar' : ''}${showConversationSidebar && sidebarCollapsed ? ' janus-chat--sidebar-collapsed' : ''}${hasConversation ? ' janus-chat--active' : ' janus-chat--empty'}${isRestoringScroll ? ' janus-chat--restoring-scroll' : ''}` : undefined}
+      className={visible ? `janus-chat${docked ? ' janus-chat--docked' : ''}${discussionOnly ? ' janus-chat--discussion-only' : ''}${showConversationSidebar ? ' janus-chat--with-sidebar' : ''}${showConversationSidebar && sidebarCollapsed ? ' janus-chat--sidebar-collapsed' : ''}${hasConversation ? ' janus-chat--active' : ' janus-chat--empty'}${isRestoringScroll ? ' janus-chat--restoring-scroll' : ''}` : undefined}
       onKeyDownCapture={handleChatKeyDownCapture}
       onPointerDownCapture={handleChatPointerDownCapture}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -1324,7 +1326,7 @@ export function JanusChat({
               </button>
             </div>
           </div>
-          <div className="janus-chat-sidebar-list">
+          <ScrollArea className="janus-chat-sidebar-list">
             {conversations.conversations.map((conversation) => (
               <div key={conversation.id} className="janus-chat-sidebar-row" data-active={conversation.id === conversations.conversationId}>
                 {renamingConversationId === conversation.id ? (
@@ -1349,6 +1351,8 @@ export function JanusChat({
                   <button
                     type="button"
                     className="janus-chat-sidebar-main"
+                    aria-current={conversation.id === conversations.conversationId ? 'true' : undefined}
+                    title={conversation.title}
                     onClick={() => conversations.selectConversation(conversation.id)}
                   >
                     <strong>
@@ -1384,10 +1388,10 @@ export function JanusChat({
                 </div>
               </div>
             ))}
-          </div>
+          </ScrollArea>
         </aside>
       ))}
-      <div className="janus-chat-main" style={transcriptOnly ? { display: 'block', flex: 'none', height: 'auto', minHeight: 0, padding: 0, overflow: 'visible' } : undefined}>
+      <ScrollArea axis="layout" className="janus-chat-main" style={transcriptOnly ? { display: 'block', flex: 'none', height: 'auto', minHeight: 0, padding: 0, overflow: 'visible' } : undefined}>
       {showConversationNavigation && !discussionOnly && !minimalComposer && <div className="janus-chat-toolbar">
         <div ref={threadSelectorRef} className="janus-chat-thread-selector">
           <button
@@ -1420,7 +1424,7 @@ export function JanusChat({
                   <Plus size={13} aria-hidden="true" />
                 </button>
               </div>
-              <div className="janus-chat-thread-list">
+              <ScrollArea className="janus-chat-thread-list">
                 {conversations.conversations.map((conversation) => (
                   <div
                     key={conversation.id}
@@ -1489,7 +1493,7 @@ export function JanusChat({
                     </button>
                   </div>
                 ))}
-              </div>
+              </ScrollArea>
             </div>
           )}
         </div>
@@ -1497,7 +1501,7 @@ export function JanusChat({
 
       {showWorkspaceScope && resourceController && (resourceController.resources.length > 0 || attachableWorkspaces.length > 0) && !discussionOnly && !minimalComposer && (
         <div className="janus-resource-scope" aria-label={t('janus:chat.resource.scopeAria')}>
-          <div className="janus-resource-list">
+          <ScrollArea axis="x" scrollbar="hidden" className="janus-resource-list">
             {resourceController.resources.map((resource) => (
                 <div
                   key={resource.workspaceId}
@@ -1517,16 +1521,16 @@ export function JanusChat({
                   </button>
                 </div>
             ))}
-          </div>
+          </ScrollArea>
           {attachableWorkspaces.length > 0 && (
             <div className="janus-resource-attach" title={t('janus:chat.resource.attachTitle')}>
               <Select
+                appearance="inline"
                 ariaLabel={t('janus:chat.resource.attachAria')}
                 value=""
                 placeholder={t('janus:chat.resource.attachPlaceholder')}
                 prefix={<Plus size={12} strokeWidth={1.8} aria-hidden="true" />}
                 options={attachableWorkspaceOptions}
-                className="janus-resource-attach-select"
                 dropdownClassName="janus-resource-attach-dropdown"
                 onChange={(workspaceId) => {
                   if (workspaceId) resourceController.attachWorkspace(workspaceId)
@@ -1556,11 +1560,11 @@ export function JanusChat({
                 </span>
               </div>
               {approval.preview && (
-                <div className="janus-runtime-approval-preview">
+                <ScrollArea className="janus-runtime-approval-preview">
                   <strong>{approval.preview.summary}</strong>
                   {approval.preview.paths.length > 0 && <span>{approval.preview.paths.join(', ')}</span>}
-                  {approval.preview.detail && <pre>{approval.preview.detail}</pre>}
-                </div>
+                  {approval.preview.detail && <ScrollArea as="pre">{approval.preview.detail}</ScrollArea>}
+                </ScrollArea>
               )}
               <div className="janus-runtime-approval-actions">
                 <button
@@ -1608,11 +1612,18 @@ export function JanusChat({
 
       {/* 消息区域 */}
       <div className={hasTranscriptContent ? 'janus-chat-transcript-viewport' : undefined} style={!hasTranscriptContent ? { display: 'contents' } : messagesHidden ? { display: 'none' } : undefined}>
-      <div
+      <ScrollArea
+        scrollbar={discussionOnly ? 'hidden' : 'default'}
         ref={messagesContainerRef}
         className="janus-chat-messages"
         data-following={showLatest?'false':'true'}
         style={messagesHidden ? { display: 'none' } : transcriptOnly ? { overflow: 'visible', height: 'auto', flex: 'none', padding: '12px 16px', maxHeight: 'none' } : undefined}
+        onScrollCapture={event => {
+          if (pauseFollowOnOutputScroll(event, isAtBottomRef)) {
+            if (hasTranscriptContent) transcriptReadingTop.current = event.currentTarget.scrollTop
+            setShowLatest(true)
+          }
+        }}
         onScroll={handleScroll}
       >
         {hasTranscriptContent ? <div ref={transcriptContentRef} className="janus-chat-transcript-content">{transcriptContent}</div> : <>
@@ -1834,7 +1845,7 @@ export function JanusChat({
           </button>
         )}
         </>}
-      </div>
+      </ScrollArea>
 
       {hasTranscriptContent && visible && !messagesHidden && <TranscriptNavigation scrollRef={messagesContainerRef} following={isAtBottomRef} onNavigate={() => { setShowLatest(true); setShowNewMessageBadge(false) }} />}
       </div>
@@ -1958,7 +1969,7 @@ export function JanusChat({
       </div>
       }</JanusContextComposer>
       {modelNotice && !minimalComposer && <div className="janus-chat-model-notice">{modelNotice}</div>}
-      </div>
+      </ScrollArea>
       {/* The portaled confirmation belongs to the island, including its backdrop.
           Gated like every other createPortal site so SSR-style unit renders never
           evaluate document.body with the dialog closed. */}

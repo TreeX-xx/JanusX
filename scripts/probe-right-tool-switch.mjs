@@ -25,7 +25,7 @@ try {
   await page.waitForLoadState('domcontentloaded')
   await page.addInitScript(() => localStorage.setItem('janusx:learning:v1', JSON.stringify({ version: 1, introduced: true })))
   await page.reload()
-  await page.locator('#right-tool-rail-files').waitFor({ timeout: 60000 })
+  await page.locator('.workbench-dock-trigger').click({ timeout: 60000 })
   await application.evaluate(({ BrowserWindow, ipcMain }) => {
     const metrics = { ipc: [], events: [], lag: [], started: Date.now() }
     globalThis.__switchMetrics = metrics
@@ -64,7 +64,8 @@ try {
   })
   // Open actual panels and give real provider import a chance to finish.
   for (const id of ['files', 'git', 'repository']) {
-    await page.locator(`#right-tool-rail-${id}`).click()
+    const entry = page.locator(`#right-tool-rail-${id}`)
+    if (await entry.getAttribute('aria-pressed') !== 'true') await entry.click()
     await page.locator(`#right-tool-panel-${id}:not([hidden])`).waitFor()
     await page.waitForTimeout(1500)
   }

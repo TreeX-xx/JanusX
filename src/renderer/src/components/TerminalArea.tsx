@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -53,6 +54,7 @@ import {
   readTerminalDragData,
 } from '@/lib/terminal-file-reference'
 import {
+  activePaneTab,
   getLeafPanes,
   type PaneDropEdge,
   type PaneContent,
@@ -125,10 +127,7 @@ function buildTerminalMenuItems(settings: ShellProfilesSettings): TerminalPreset
     shellProfileId: entry.id,
     isDefaultShell: entry.isDefault,
   }))
-  const cliPresets = listVisibleCliPresets(
-    settings,
-    ['claude', 'codex', 'opencode', 'pi', 'dsh', 'agy'],
-  ).map(createPreset)
+  const cliPresets = listVisibleCliPresets(settings).map(createPreset)
   return [...shellEntries, ...cliPresets]
 }
 
@@ -848,10 +847,6 @@ function PaneActionsMenu({
   )
 }
 
-function activePaneTab(leaf: WorkspacePaneLeaf) {
-  return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
-}
-
 function LeafPane({
   menuScope,
   paneHeading = false,
@@ -1134,7 +1129,7 @@ function LeafPane({
         {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} className={styles.headingAccessory} />}
       </div> : actionsHost ? createPortal(terminalMenu, actionsHost) : <div className={styles.header}>
         {/*-- 仅标签滚动，动作区保持为不可收缩的兄弟节点，窄 pane 与多 tab 不会把按钮滚出视口。 --*/}
-        <div
+        <ScrollArea axis="x" scrollbar="hidden"
           data-tab-strip={leaf.id}
           ref={tabStripRef}
           onDragOver={handleTabStripDragOver}
@@ -1168,7 +1163,7 @@ function LeafPane({
                       animation: 'pane-drop-hint-in 110ms ease-out',
                     }}
                   >
-                    <span className="block h-[3px] w-10 rounded-full" style={{ background: 'var(--shell-accent)' }} />
+                    <span className="block h-[3px] w-10 rounded-full" style={{ background: 'var(--shell-muted)' }} />
                   </div>
                 )
               }
@@ -1180,7 +1175,7 @@ function LeafPane({
           })()}
           <div data-tab-drag-spacer="" aria-hidden="true" style={{ width: 0, flexShrink: 0 }} />
           <div data-tab-drag-slot="" aria-hidden="true" className={styles.slot} />
-        </div>
+        </ScrollArea>
         <div className={styles.controls}>
           {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} />}
           {toolsRegion && <AuxiliaryPanelCollapseButton label={t('common:toolGroup.collapseTools')}
@@ -1363,9 +1358,12 @@ function LeafPane({
 export function TerminalArea({ auxiliaryControls = false, visible = true, workbench }: {
   auxiliaryControls?: boolean
   visible?: boolean
-  workbench?: { sessionActionsHost: HTMLDivElement | null }
+  workbench?: {
+    sessionActionsHost: HTMLDivElement | null
+    onInstallStatusHostChange?: (host: HTMLDivElement | null) => void
+  }
 }) {
-  const sessionActionsHost = workbench?.sessionActionsHost
+  const { sessionActionsHost, onInstallStatusHostChange } = workbench ?? {}
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const { t } = useI18n('terminal')
   // Geometry and collapse are owned by GlobalToolsLayout. Subscribing to them
@@ -1925,75 +1923,80 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
         })}
       </div>
 
-      <div ref={drawerRef} data-runtime-drawer="" data-open={drawerOpen} className={styles.drawer}>
-        <div className={styles.drawerBar} onClick={(event) => {
-          if (!(event.target as Element).closest('button')) setDrawerOpen(value => !value)
-        }}>
-          <div className={styles.drawerPrimary}>
-            <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
-              aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
-              aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
-              <ChevronRight size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
-              <span>{t('terminal:tab.runtimeAria')}</span>
-            </button>
-            {activeTerminal ? <>
-              <span className={styles.drawerDetails}>
-                {footerTerminals.map(terminal => {
-                  const workspace = workspaces.find(w => w.id === terminal.workspaceId)
-                  const model = modelLabel(terminal, t)
-                  const provider = providerLabel(terminal.preset, t)
-                  return <span key={terminal.id} className={styles.drawerIdentity} aria-hidden={terminal.id !== activeTerminal.id}>
-                    <ThemedTooltip disabled={terminal.id !== activeTerminal.id} label={provider + ' · ' + terminal.cwd}>
-                      <span className={styles.drawerProvider}><TerminalPresetIcon preset={terminal.preset} className="h-3.5 w-3.5 shrink-0" /><span>{provider}</span></span>
-                    </ThemedTooltip>
-                    {workspace && <span className={styles.drawerWorkspace} title={workspace.path}>{workspace.name}</span>}
-                    <span className={styles.drawerModel} title={model}>{model}</span>
-                  </span>
-                })}
-              </span>
-              <TerminalContextIndicator terminal={activeTerminal} />
-              {visible && projectVisible && activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
-                <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
-            </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
+      <div ref={drawerRef} className={styles.projectFooter}>
+        {visible && projectVisible && onInstallStatusHostChange && <div ref={onInstallStatusHostChange}
+          className={drawerMounted ? styles.installAbovePanel : undefined}
+          style={drawerMounted ? { bottom: drawerMeasuredHeight } : undefined} />}
+        <div data-runtime-drawer="" data-open={drawerOpen} className={styles.drawer}>
+          <div className={styles.drawerBar} onClick={(event) => {
+            if (!(event.target as Element).closest('button')) setDrawerOpen(value => !value)
+          }}>
+            <div className={styles.drawerPrimary}>
+              <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
+                aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
+                aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
+                <ChevronRight size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
+                <span>{t('terminal:tab.runtimeAria')}</span>
+              </button>
+              {activeTerminal ? <>
+                <span className={styles.drawerDetails}>
+                  {footerTerminals.map(terminal => {
+                    const workspace = workspaces.find(w => w.id === terminal.workspaceId)
+                    const model = modelLabel(terminal, t)
+                    const provider = providerLabel(terminal.preset, t)
+                    return <span key={terminal.id} className={styles.drawerIdentity} aria-hidden={terminal.id !== activeTerminal.id}>
+                      <ThemedTooltip disabled={terminal.id !== activeTerminal.id} label={provider + ' · ' + terminal.cwd}>
+                        <span className={styles.drawerProvider}><TerminalPresetIcon preset={terminal.preset} className="h-3.5 w-3.5 shrink-0" /><span>{provider}</span></span>
+                      </ThemedTooltip>
+                      {workspace && <span className={styles.drawerWorkspace} title={workspace.path}>{workspace.name}</span>}
+                      <span className={styles.drawerModel} title={model}>{model}</span>
+                    </span>
+                  })}
+                </span>
+                <TerminalContextIndicator terminal={activeTerminal} />
+                {visible && projectVisible && activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
+                  <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
+              </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
+            </div>
+            <span className={styles.drawerCount}>{terminals.length} {t('terminal:sessions.countSuffix')}</span>
           </div>
-          <span className={styles.drawerCount}>{terminals.length} {t('terminal:sessions.countSuffix')}</span>
+          <section ref={drawerPanelRef} id={getDrawerPanelId()} hidden={!drawerMounted} aria-hidden={!drawerOpen}
+            aria-label={t('terminal:tab.runtimeAria')} className={styles.drawerPanel} data-open={drawerOpen}
+            style={{ height: drawerHeight ?? 'auto', maxHeight: drawerHeight === undefined ? 'min(360px, 50dvh, calc(100dvh - 200px))' : 'min(60dvh, calc(100dvh - 200px))', transition: drawerResizing ? 'none' : undefined }}>
+            {drawerOpen && (
+            <div
+              className="term-drawer-resize"
+              data-resizing={drawerResizing}
+              role="separator"
+              aria-label={t('terminal:tab.drawerResizeAria')}
+              aria-orientation="horizontal"
+              aria-valuemin={DRAWER_MIN_HEIGHT}
+              aria-valuemax={Math.round(getDrawerMaxHeight())}
+              aria-valuenow={drawerMeasuredHeight || Math.round(Math.min(drawerHeight ?? 360, getDrawerMaxHeight()))}
+              tabIndex={0}
+              onPointerDown={handleDrawerResizeStart}
+              onPointerMove={handleDrawerResizeMove}
+              onPointerUp={handleDrawerResizeEnd}
+              onPointerCancel={handleDrawerResizeEnd}
+              onLostPointerCapture={handleDrawerResizeEnd}
+              onKeyDown={handleDrawerResizeKeyDown}
+              onBlur={handleDrawerResizeBlur}
+            />
+            )}
+            <header className={styles.drawerHeading}>
+              <div><strong>{t('terminal:tab.terminalRuntime')}</strong><span>{terminals.length} {t('terminal:sessions.countSuffix')}</span></div>
+              <button type="button" className={styles.drawerClose} aria-label={t('terminal:tab.closeRuntimePanel')} onClick={() => closeDrawer(true)}><X size={15} aria-hidden="true" /></button>
+            </header>
+            <ScrollArea ref={drawerScrollRef} className={styles.drawerScroll}>
+              {terminals.length === 0 ? <div className={styles.drawerEmpty}>{t('terminal:tab.noTelemetryData')}</div> :
+                <div className={styles.runtimeGrid}>
+                  {terminals.map(terminal => <TerminalUsageCard key={terminal.id} terminal={terminal} visible={drawerOpen}
+                    active={terminal.id === activeTerminalId} workspaceName={workspaces.find(workspace => workspace.id === terminal.workspaceId)?.name}
+                    onSelect={() => setActiveTerminal(terminal.id)} />)}
+                </div>}
+            </ScrollArea>
+          </section>
         </div>
-        <section ref={drawerPanelRef} id={getDrawerPanelId()} hidden={!drawerMounted} aria-hidden={!drawerOpen}
-          aria-label={t('terminal:tab.runtimeAria')} className={styles.drawerPanel} data-open={drawerOpen}
-          style={{ height: drawerHeight ?? 'auto', maxHeight: drawerHeight === undefined ? 'min(360px, 50dvh, calc(100dvh - 200px))' : 'min(60dvh, calc(100dvh - 200px))', transition: drawerResizing ? 'none' : undefined }}>
-          {drawerOpen && (
-          <div
-            className="term-drawer-resize"
-            data-resizing={drawerResizing}
-            role="separator"
-            aria-label={t('terminal:tab.drawerResizeAria')}
-            aria-orientation="horizontal"
-            aria-valuemin={DRAWER_MIN_HEIGHT}
-            aria-valuemax={Math.round(getDrawerMaxHeight())}
-            aria-valuenow={drawerMeasuredHeight || Math.round(Math.min(drawerHeight ?? 360, getDrawerMaxHeight()))}
-            tabIndex={0}
-            onPointerDown={handleDrawerResizeStart}
-            onPointerMove={handleDrawerResizeMove}
-            onPointerUp={handleDrawerResizeEnd}
-            onPointerCancel={handleDrawerResizeEnd}
-            onLostPointerCapture={handleDrawerResizeEnd}
-            onKeyDown={handleDrawerResizeKeyDown}
-            onBlur={handleDrawerResizeBlur}
-          />
-          )}
-          <header className={styles.drawerHeading}>
-            <div><strong>{t('terminal:tab.terminalRuntime')}</strong><span>{terminals.length} {t('terminal:sessions.countSuffix')}</span></div>
-            <button type="button" className={styles.drawerClose} aria-label={t('terminal:tab.closeRuntimePanel')} onClick={() => closeDrawer(true)}><X size={15} aria-hidden="true" /></button>
-          </header>
-          <div ref={drawerScrollRef} className={styles.drawerScroll}>
-            {terminals.length === 0 ? <div className={styles.drawerEmpty}>{t('terminal:tab.noTelemetryData')}</div> :
-              <div className={styles.runtimeGrid}>
-                {terminals.map(terminal => <TerminalUsageCard key={terminal.id} terminal={terminal} visible={drawerOpen}
-                  active={terminal.id === activeTerminalId} workspaceName={workspaces.find(workspace => workspace.id === terminal.workspaceId)?.name}
-                  onSelect={() => setActiveTerminal(terminal.id)} />)}
-              </div>}
-          </div>
-        </section>
       </div>
 
         </>}

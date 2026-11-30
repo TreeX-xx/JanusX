@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 test('settings pages show only their title in the header', async ({ page }) => {
   await page.goto('/settings.html')
@@ -26,6 +27,90 @@ test('daily preferences, appearance and data management have distinct destinatio
   await page.locator('[data-tab="general"]').click()
   await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-storage-settings')))
   await expect(page.locator('[data-tab="storage"]')).toHaveAttribute('aria-current', 'page')
+})
+
+test('background image and preview fit together without native transparency', async ({ page }) => {
+  await page.goto('/settings.html?tab=appearance&theme=white')
+  const group = page.getByRole('group', { name: '终端与对话背景', exact: true })
+  await expect(group.getByRole('slider')).toHaveCount(0)
+  await expect(group.getByRole('spinbutton')).toHaveCount(0)
+  await expect(group.getByRole('button', { name: '导入图片' })).toBeEnabled()
+  const name = 'Workspace landscape with a long original filename for readability.png'
+  await group.locator('input[type=file]').setInputFiles({ name, mimeType: 'image/png', buffer: await readFile('resources/icon.png') })
+  await expect(group.getByText(name, { exact: true })).toBeVisible()
+  const preview = group.locator('[data-transparency-preview="conversation"]')
+  expect(await preview.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('blob:')
+  for (const width of [1280, 420]) {
+    await page.setViewportSize({ width, height: 800 })
+    const choose = (await group.getByRole('button', { name: '更换图片' }).boundingBox())!
+    const box = (await preview.boundingBox())!
+    if (width === 1280) expect(box.x).toBeGreaterThan(choose.x + choose.width)
+    else expect(box.y).toBeGreaterThan(choose.y + choose.height)
+    expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
+test('transparency previews follow theme changes at the selected transparency', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&appearance-preview&theme=dark')
+  const sidebar = page.locator('[data-transparency-preview="sidebar"]')
+  const conversation = page.locator('[data-transparency-preview="conversation"]')
+  const sidebarInput = page.getByRole('spinbutton', { name: '侧栏透明度' })
+  const conversationInput = page.getByRole('spinbutton', { name: '背景透明度' })
+  await sidebarInput.fill('80')
+  await conversationInput.fill('100')
+  const photos = new Set<string>()
+  for (const theme of ['dark', 'planche', 'white']) {
+    await page.locator(`input[value="${theme}"]`).locator('..').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const background = await conversation.evaluate(el => getComputedStyle(el).backgroundImage)
+    const photo = background.match(/^url\("([^"]+)"\)/)?.[1] ?? ''
+    expect(photo).not.toBe('')
+    await page.evaluate(async src => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+    }, photo)
+    await expect(sidebar).toHaveCSS('background-image', background)
+    expect(await conversation.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0')
+    await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
+    await expect(conversationInput).toHaveValue('100')
+    photos.add(photo)
+  }
+  expect(photos.size).toBe(3)
+  await page.locator('#conversation-transparency').fill('0')
+  await expect(conversationInput).toHaveValue('0')
+  expect(await conversation.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(sidebar).toHaveCSS('background-image', 'none')
+  await expect(conversation).toHaveCSS('background-image', 'none')
+})
+
+test('transparency accepts keyboard input and keeps each slider in sync', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&appearance-preview&theme=dark')
+  const input = page.getByRole('spinbutton', { name: '侧栏透明度' })
+  const slider = page.getByRole('slider', { name: '侧栏透明度' })
+  const conversation = page.getByRole('spinbutton', { name: '背景透明度' })
+  await input.fill('')
+  await expect(slider).toHaveValue('75')
+  await input.pressSequentially('34')
+  await expect(slider).toHaveValue('34')
+  await input.press('ArrowUp')
+  await expect(slider).toHaveValue('35')
+  await slider.fill('68')
+  await expect(input).toHaveValue('68')
+  await input.fill('')
+  await input.press('Tab')
+  await expect(input).toHaveValue('68')
+  await input.fill('150')
+  await expect(slider).toHaveValue('68')
+  await input.press('Enter')
+  await expect(input).toHaveValue('100')
+  await expect(slider).toHaveValue('100')
+  await input.fill('-1')
+  await input.press('Tab')
+  await expect(input).toHaveValue('0')
+  await expect(slider).toHaveValue('0')
+  await expect(conversation).toHaveValue('75')
 })
 
 test('notification disclosure keeps draft values through collapse, discard and save', async ({ page }) => {
@@ -79,19 +164,53 @@ test('failed notification save preserves edits and permits retry or discard', as
 test('agent settings enable saving only for changes and discard restores saved values', async ({ page }) => {
   await page.goto('/settings.html?tab=agent')
   const save = page.getByRole('button', { name: '保存', exact: true })
-  const steps = page.getByRole('spinbutton')
+  const autoAllow = page.getByRole('checkbox', { name: '安全编译自动放行' })
   await expect(save).toBeDisabled()
-  await steps.fill('55')
+  await autoAllow.uncheck()
   await expect(page.getByRole('status')).toHaveText('有未保存的修改')
   await page.getByRole('button', { name: '撤销修改' }).click()
-  await expect(steps).toHaveValue('40')
-  await steps.fill('55')
+  await expect(autoAllow).toBeChecked()
+  await autoAllow.uncheck()
   await save.click()
   await expect(page.getByRole('status')).toHaveText('已保存')
   await expect(save).toBeDisabled()
 })
 
 for (const theme of ['planche', 'dark', 'white']) {
+  test(`settings and portalled lists use the workbench scrollbar in ${theme}`, async ({ page }) => {
+    await page.goto(`/settings.html?theme=${theme}`)
+    const main = page.locator('main[data-jx-settings-scroll]')
+    const nav = page.locator('aside nav')
+    await main.locator('[data-jx-control="select"]').first().click()
+    const menu = page.getByRole('listbox')
+    await expect(menu).toBeVisible()
+    await page.mouse.move(0, 0)
+    for (const container of [main, nav, menu]) {
+      await expect(container).toHaveCSS('overflow-y', 'auto')
+      const style = await container.evaluate(node => {
+        const probe = document.createElement('span')
+        const opacity = node.matches(':focus-within, :hover') ? 62 : 42
+        probe.style.color = `color-mix(in srgb, var(--interaction-accent) ${opacity}%, transparent)`
+        node.append(probe)
+        const thumb = getComputedStyle(node, '::-webkit-scrollbar-thumb')
+        const result = {
+          size: getComputedStyle(node, '::-webkit-scrollbar').width,
+          inset: thumb.borderLeftWidth,
+          color: thumb.backgroundColor,
+          neutral: getComputedStyle(probe).color,
+        }
+        probe.remove()
+        return result
+      })
+      expect(style).toMatchObject({ size: '12px', inset: '4px', color: style.neutral })
+    }
+    await nav.evaluate(node => node.style.setProperty('--jx-scrollbar-size', '16px'))
+    expect(await nav.evaluate(node => getComputedStyle(node, '::-webkit-scrollbar').width)).toBe('16px')
+    expect(await main.evaluate(node => getComputedStyle(node, '::-webkit-scrollbar').width)).toBe('12px')
+    await nav.evaluate(node => node.parentElement!.setAttribute('data-jx-scrollbar', 'custom'))
+    expect(await nav.evaluate(node => getComputedStyle(node, '::-webkit-scrollbar').width)).not.toBe('16px')
+  })
+
   for (const width of [1440, 900, 640]) {
     test(`settings fit ${theme} at ${width}px with reachable navigation and footer`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { DisclosureState, LazyDetails } from './chat/VirtualHistory'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink, FileCode2, FileDiff, Info, MessageSquare, X } from 'lucide-react'
@@ -78,7 +79,7 @@ export function ConversationFileChangesPanel({ turnId, files, incomplete, panel,
       </ThemedTooltip>
       <button type="button" ref={closeButton} onClick={panel.close} aria-label={t('common:action.close')}><X size={16} /></button>
     </header>
-    <div className={styles.turnFilesBody}>
+    <ScrollArea className={styles.turnFilesBody}>
       {incomplete && <p className={styles.notice} role="status">{t('conversation.truncated')}</p>}
       <DisclosureState.Provider value={panel.selection?.disclosures ?? null}>
         {files.map(file => <LazyDetails stateKey={file.path} className={`${styles.file} ${styles.turnFile}`} key={file.path} summary={
@@ -90,12 +91,12 @@ export function ConversationFileChangesPanel({ turnId, files, incomplete, panel,
             </span>
             {file.countsKnown && <DiffCounts additions={file.additions} deletions={file.deletions} />}
           </summary>}>{() => <>
-          {file.patches.map((patch, index) => patch ? <pre className={styles.diff} data-side-source="diff" data-side-path={file.path} data-side-turn={turnId} key={index} onMouseUp={event => {
+          {file.patches.map((patch, index) => patch ? <ScrollArea as="pre" className={styles.diff} data-side-source="diff" data-side-path={file.path} data-side-turn={turnId} key={index} onMouseUp={event => {
             const selected = window.getSelection()
             if (selected?.rangeCount && event.currentTarget.contains(selected.getRangeAt(0).commonAncestorContainer)) {
               const text = selected.toString(); setSelection(text ? { path: file.path, text } : null)
             }
-          }}>{patch.split('\n').map((line, lineIndex) => <span key={lineIndex} data-change={line.startsWith('+') && !line.startsWith('+++') ? 'add' : line.startsWith('-') && !line.startsWith('---') ? 'delete' : undefined}>{onFeedback && <button type="button" className={styles.diffFeedback} aria-label={t('conversation.feedback.line', { line: lineIndex + 1 })} title={t('conversation.feedback.line', { line: lineIndex + 1 })} onClick={() => onFeedback(file.path, `Patch ${index + 1}, row ${lineIndex + 1}:\n${line}`)}>+</button>}{line}{'\n'}</span>)}</pre> : <p className={styles.notice} key={index}>{t('conversation.diffUnavailable')}</p>)}
+          }}>{patch.split('\n').map((line, lineIndex) => <span key={lineIndex} data-change={line.startsWith('+') && !line.startsWith('+++') ? 'add' : line.startsWith('-') && !line.startsWith('---') ? 'delete' : undefined}>{onFeedback && <button type="button" className={styles.diffFeedback} aria-label={t('conversation.feedback.line', { line: lineIndex + 1 })} title={t('conversation.feedback.line', { line: lineIndex + 1 })} onClick={() => onFeedback(file.path, `Patch ${index + 1}, row ${lineIndex + 1}:\n${line}`)}>+</button>}{line}{'\n'}</span>)}</ScrollArea> : <p className={styles.notice} key={index}>{t('conversation.diffUnavailable')}</p>)}
           <div className={styles.feedbackActions}>
             <button type="button" onClick={() => void openFile(file.path)} aria-label={file.path} title={`${t('conversation.openFile')} · ${file.path}`}><ExternalLink size={12} />{t('conversation.openFile')}</button>
             {onFeedback && <button type="button" onClick={() => onFeedback(file.path, '')}><MessageSquare size={12} />{t('conversation.feedback.file')}</button>}
@@ -104,6 +105,6 @@ export function ConversationFileChangesPanel({ turnId, files, incomplete, panel,
         </>}</LazyDetails>)}
       </DisclosureState.Provider>
       {onReview && <button type="button" className={styles.turnFilesGit} onClick={onReview}>{t('conversation.feedback.review')}</button>}
-    </div>
+    </ScrollArea>
   </aside>
 }

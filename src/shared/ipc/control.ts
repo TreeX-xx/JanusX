@@ -28,7 +28,7 @@ export const CONTROL_CHANNELS = {
   checkComputer: 'control:computer:check', stopComputer: 'control:computer:stop', openComputerPermission: 'control:computer:permission', computerActivity: 'control:computer:activity',
   clients: 'control:browser:clients', changeClient: 'control:browser:client:change', probeClient: 'control:browser:client:probe',
 } as const
-export const BROWSER_CLIENTS = ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh', 'agy'] as const
+export const BROWSER_CLIENTS = ['claude', 'codex', 'agy', 'opencode', 'janus', 'pi', 'dsh'] as const
 export type BrowserClient = typeof BROWSER_CLIENTS[number]
 export interface BrowserClientStatus {
   id: BrowserClient; label: string; path: string; revision: string

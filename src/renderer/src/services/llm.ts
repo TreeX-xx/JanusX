@@ -140,6 +140,7 @@ export function chatStream(
     islandChat?: true
     inputEventId?: string
     workerBackend?: 'codex' | 'claude'
+    projectWorkflow?: import('../../../shared/project-workflow').ProjectWorkflowSelection
     agentMode?: 'ordinary' | 'superagent'
     memoBinding?: import('../../../shared/memo').MemoBinding
     memoMessageId?: string
@@ -287,6 +288,7 @@ export function chatStream(
         ...(options?.islandChat ? { islandChat: true as const } : {}),
         inputEventId: options?.inputEventId,
         workerBackend: options?.workerBackend,
+        projectWorkflow: options?.projectWorkflow,
         agentMode: options?.agentMode,
         messages,
         providerId: def.providerId,

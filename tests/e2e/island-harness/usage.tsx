@@ -42,6 +42,15 @@ if (new URLSearchParams(location.search).get('detail') === 'yes') records.push(
 if (new URLSearchParams(location.search).get('cache') === 'partial') records.push(
   { id: 'partial', engine: 'codex', sessionId: 'codex', at: now.getTime(), timeBasis: 'event', model: 'gpt-5.4', totalTokens: 100, inputTokens: 100, outputTokens: 0 },
 )
+if (new URLSearchParams(location.search).has('early')) {
+  records.length = 0
+  for (const [index, minute] of [3, 11, 41].entries()) {
+    const total = (index + 1) * 1000
+    records.push({ id: 'early-' + minute, engine: 'codex', sessionId: 'overnight', model: 'gpt-5.4',
+      at: new Date(now).setHours(0, minute, 0, 0), timeBasis: 'event', totalTokens: total,
+      inputTokens: total * 0.2, cacheReadTokens: total * 0.6, cacheWriteTokens: 0, outputTokens: total * 0.2 })
+  }
+}
 // A reproducible sample week for visual review of the real statistics panel.
 if (new URLSearchParams(location.search).has('preview')) {
   records.length = 0

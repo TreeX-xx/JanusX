@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { PersonalMemoryBoard } from './PersonalMemoryBoard'
 import { CardSkeleton } from '../shared/CardFrame'
 import surface from './MemorySurface.module.css'
@@ -59,7 +60,7 @@ export function UserPersonaTool({ active = true, onOpenReview, expanded = false 
   }, [openTool])
 
   return (
-    <section key={editingProfile ? 'edit' : correcting ? 'correct' : forgetting ? 'forget' : 'overview'} className={`${styles.root} ${surface.enter}`} data-persona="true" data-expanded={expanded || undefined} aria-busy={loadState === 'loading'} aria-label={t('knowledge:persona.toolAria')}>
+    <ScrollArea as="section" axis="layout" key={editingProfile ? 'edit' : correcting ? 'correct' : forgetting ? 'forget' : 'overview'} className={`${styles.root} ${surface.enter}`} data-persona="true" data-expanded={expanded || undefined} aria-busy={loadState === 'loading'} aria-label={t('knowledge:persona.toolAria')}>
       {loadState === 'loading' && !correcting && !forgetting && !editingProfile && (
         <CardSkeleton lines={4} label={t('knowledge:state.loading.title')} />
       )}
@@ -81,6 +82,6 @@ export function UserPersonaTool({ active = true, onOpenReview, expanded = false 
       {correcting && <PersonalMemoryCorrectionForm memory={correcting}
         onClose={() => { setCorrecting(null); void refresh() }}
         onSubmitted={status => { setCorrecting(null); void refresh(); if (status === 'proposed') (onOpenReview ?? openInbox)() }} />}
-    </section>
+    </ScrollArea>
   )
 }

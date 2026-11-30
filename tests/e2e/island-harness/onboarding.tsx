@@ -6,9 +6,12 @@ import { installElectronApiFallback } from '../../../src/renderer/src/lib/electr
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { createShellProfileSeed } from '../../../src/shared/shellProfiles'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useBrowserOcclusionStore } from '../../../src/renderer/src/stores/browser-occlusion'
 import { useOnboardingStore } from '../../../src/renderer/src/stores/onboarding'
+import { useAppStore } from '../../../src/renderer/src/stores/app'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import type { AgentSessionSummary, RecentSessionQuery, SessionContinueInput } from '../../../src/shared/ipc/session'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
@@ -17,6 +20,11 @@ import '../../../src/renderer/src/components/janus/janus-island.css'
 // Real App, terminal layout, file tree, editor and learning components. Only IPC is replaced.
 installElectronApiFallback()
 const params = new URLSearchParams(location.search)
+if (params.has('appearance-preview')) {
+  document.documentElement.dataset.sidebarMaterial = 'native'
+  useAppStore.setState({ sidebarTransparency: 75, conversationTransparency: 75 })
+  useWorkbenchNavigation.getState().openSettings({ tab: 'appearance' })
+}
 const workspace = { id: 'intro-project', name: 'Intro project', path: 'C:/intro-project', clis: [], layout: { mode: 'tabs' as const, positions: [] }, createdAt: new Date().toISOString() }
 let hasWorkspace = params.has('existing') || localStorage.getItem('fixture:intro-project') === 'true'
 const state = { creates: 0, cancel: params.has('cancel'), failTerminal: params.has('failTerminal'), failRead: params.has('failRead') }
@@ -31,6 +39,17 @@ Object.assign(window.electron.workspace, {
 })
 Object.assign(window.electron.dialog, { openDirectory: async () => ({ canceled: state.cancel, filePaths: state.cancel ? [] : [workspace.path] }) })
 Object.assign(window.electron.shellProfiles, { list: async () => ({ entries: [createShellProfileSeed('win32')], hiddenCliPresets: [] }) })
+if (params.has('installCli')) {
+  let installed = false
+  Object.assign(window.electron.externalCli, {
+    detect: async (toolId: string) => ({ toolId, installed, runnable: installed }),
+    install: async (toolId: string) => {
+      await new Promise<void>(resolve => window.addEventListener('fixture:cli-installed', () => resolve(), { once: true }))
+      installed = true
+      return { toolId, success: true }
+    },
+  })
+}
 if (params.has('recentSessions')) {
   const base: AgentSessionSummary = {
     id: 'recent-closed', workspaceId: workspace.id, engine: 'claude', cwd: workspace.path, branch: 'main',
@@ -121,6 +140,13 @@ Object.assign(window, {
     occlusion: () => useBrowserOcclusionStore.getState().count,
   },
 })
+if (params.get('inspector') === 'files') {
+  const unsubscribe = useWorkspaceStore.subscribe(state => {
+    if (!state.activeWorkspaceId) return
+    unsubscribe()
+    useRightToolStore.getState().openTool('files')
+  })
+}
 if (params.has('remote')) await import('./remote-control')
 await initI18n()
 await changeLanguage(params.has('en') ? 'en' : 'zh-CN')

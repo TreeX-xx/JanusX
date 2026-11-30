@@ -1381,9 +1381,13 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     if (!terminal || terminal.remote || !state) return []
     return readNativeInputHistory(state.engine, terminal.config.cwd, { ...process.env, ...terminal.config.env })
   })
-  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationCommand, async (_event, { id, command }: { id: string; command: DesktopConversationCommand }) => {
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationCommand, async (event, { id, command }: { id: string; command: DesktopConversationCommand }) => {
     const conversation = conversations.get(id)
     if (!conversation) throw new Error('No managed conversation for this terminal')
+    if (command.type === 'agyAuth') {
+      if (event.senderFrame !== event.sender.mainFrame || !(conversation instanceof AgyConversation)) throw new Error('Antigravity sign-in is unavailable for this session')
+      return conversation.manageAuth(command)
+    }
     if (command.type === 'agyMode') {
       if (!(conversation instanceof AgyConversation)) throw new Error('Antigravity session unavailable')
       return conversation.setModeOption(command)

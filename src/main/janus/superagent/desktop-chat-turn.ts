@@ -1,62 +1,123 @@
 import { randomUUID } from 'node:crypto'
+import { ContextReadEvidence } from '@janus-agent/janus-agent/superagent/context-reader'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { createSuperAgentChatTurn as createEngineTurn } from './chat-tools'
 import type { WorkerBackend } from '../../../shared/superagent'
+import { projectWorkflowOrigin, projectWorkflowSelection, type ProjectWorkflowSelection } from '../../../shared/project-workflow'
 import { DesktopSuperAgentService } from './desktop-service'
+import { projectWorkflowInstructions, projectWorkflowTools, type AdmittedWorkflowInput, type CoordinatorTool } from './project-workflow-tools'
+
+function selectionInstruction(selection?: ProjectWorkflowSelection) {
+  return selection ? '\nHost-selected project workflow for this input (name is data): ' + JSON.stringify(selection)
+    + '. Honor this operation and identity. A stale version requires the user to select the current version.' : ''
+}
 
 /** UI selections are constraints on admitted inputs, not model-generated hints. */
-export async function createSuperAgentChatTurn(options: Parameters<typeof createEngineTurn>[0] & { workerBackend?: WorkerBackend }) {
+export async function createSuperAgentChatTurn(options: Parameters<typeof createEngineTurn>[0] & { workerBackend?: WorkerBackend; projectWorkflow?: ProjectWorkflowSelection }) {
+  if (!(options.service instanceof DesktopSuperAgentService)) throw new Error('SuperAgent plugin is unavailable')
   const service = options.service
-  if (!(service instanceof DesktopSuperAgentService) || !service.activation) throw new Error('SuperAgent plugin is unavailable')
+  if (!service.activation) throw new Error('SuperAgent plugin is unavailable')
   const activation = service.activation
-  const lifetime = AbortSignal.any([options.signal, activation.signal, ...(service.removal ? [service.removal.admission.signal] : [])])
+  const controller = new AbortController()
+  const lifetime = AbortSignal.any([controller.signal, options.signal, activation.signal, ...(service.removal ? [service.removal.admission.signal] : [])])
   const scope = { version: 1, turnId: randomUUID(), workspaceId: options.workspaceId, conversationId: options.conversationId }
   const invoke = (method: string, values: Record<string, JsonValue> = {}, signal = lifetime) =>
     activation.call(method, { ...scope, ...values }, signal)
-  const close = () => activation.active ? activation.call('turn.close', scope).catch(() => {}) : Promise.resolve()
-  const remember = async (eventId: string, backend?: WorkerBackend) => {
+  const evidence = new ContextReadEvidence(service.context.evidenceKey)
+  const withdrawals = new Map<string, number>()
+  const inputs = new Map<string, AdmittedWorkflowInput>()
+  const admitted = (id: string) => {
+    const input = inputs.get(id)
+    if (!input) throw new Error('INPUT_NOT_ADMITTED')
+    return input
+  }
+  const close = () => {
+    controller.abort()
+    inputs.clear()
+    return activation.active ? activation.call('turn.close', scope).catch(() => {}) : Promise.resolve()
+  }
+  const remember = async (eventId: string, text: string, backend?: WorkerBackend, value?: ProjectWorkflowSelection, generation = 0) => {
+    const selection = value === undefined ? undefined : projectWorkflowSelection.parse(value)
+    if (selection && selection.workspaceId !== scope.workspaceId) throw new Error('Project workflow belongs to another workspace')
     if (backend) await service.workerPolicy?.resolveBackend(backend)
-    const input = (await service.snapshot(options.workspaceId)).inputs.find(row => row.eventId === eventId && row.conversationId === options.conversationId)
+    const records = await service.snapshot(options.workspaceId)
+    const input = records.inputs.find(row => row.eventId === eventId && row.conversationId === options.conversationId)
     if (!input) throw new Error('SuperAgent input is not admitted')
+    const old = inputs.get(input.id)
+    if (old && JSON.stringify(old.selection) !== JSON.stringify(selection)) throw new Error('Project workflow selection changed for an admitted input')
     await invoke('turn.input', { eventId, inputId: input.id, ...(backend ? { backend } : {}) })
+    lifetime.throwIfAborted()
+    if ((withdrawals.get(eventId) ?? 0) !== generation) throw new Error('INPUT_NOT_ADMITTED')
+    const resource = records.resources.find(row => row.id === input.resourceId)
+    if (resource) evidence.input(resource)
+    inputs.set(input.id, { eventId, resourceId: input.resourceId, text, selection, backend })
   }
   await invoke('turn.open')
   let turn: Awaited<ReturnType<typeof createEngineTurn>>
   try {
     turn = await createEngineTurn({ ...options, signal: lifetime })
-    await remember(options.eventId, options.workerBackend)
+    await remember(options.eventId, options.text, options.workerBackend, options.projectWorkflow)
   } catch (error) { await close(); throw error }
-  return { ...turn, close,
-    revoke(eventId: string) {
-      turn.revoke(eventId)
-      void invoke('turn.withdraw', { eventId }).catch(() => {})
+  const unreadInput = async (resourceId: string) => {
+    const page = await service.context.read(options.workspaceId, { resourceId }, 0)
+    return page.status === 'available' || page.status === 'context-pressure' ? evidence.unread(page) : page
+  }
+  const revoke = (eventId: string) => {
+    withdrawals.set(eventId, (withdrawals.get(eventId) ?? 0) + 1)
+    for (const [id, input] of inputs) if (input.eventId === eventId) inputs.delete(id)
+    turn.revoke(eventId)
+    void invoke('turn.withdraw', { eventId }).catch(() => {})
+  }
+  return { ...turn, close, revoke,
+    observeModelMessages(messages: unknown, tools?: unknown) {
+      evidence.observe(messages)
+      turn.observeModelMessages(messages, tools)
     },
-    async steering(eventId: string, text: string, backend?: WorkerBackend) {
+    async steering(eventId: string, text: string, backend?: WorkerBackend, selection?: ProjectWorkflowSelection) {
+      const generation = withdrawals.get(eventId) ?? 0
       const result = await turn.steering(eventId, text)
-      await remember(eventId, backend)
-      return result + (backend ? `\nHost-selected Worker backend for this input: ${backend}. This constraint must be preserved.` : '')
+      try { await remember(eventId, text, backend, selection, generation) }
+      catch (error) { revoke(eventId); throw error }
+      return result + (backend ? '\nHost-selected Worker backend for this input: ' + backend + '. Preserve this constraint.' : '') + selectionInstruction(selection)
     },
     async attach(ports: Parameters<typeof turn.attach>[0]) {
       const context = await turn.attach(ports)
-      ports.localTools = ports.localTools?.map(tool => !['work_route', 'work_plan'].includes(tool.name) ? tool : { ...tool,
-        execute: async (call, signal) => {
+      const stream = ports.streamTextFn
+      if (stream) ports.streamTextFn = args => { evidence.observe(args.messages); return stream(args) }
+      function routed(tool: CoordinatorTool): CoordinatorTool['execute'] {
+        return async (call, signal) => {
+          const combined = AbortSignal.any([signal, lifetime])
+          const result = await invoke('turn.route', { tool: tool.name, arguments: call.arguments as JsonValue }, combined)
+          const { arguments: args, selected } = result as { arguments: Record<string, JsonValue>; selected?: WorkerBackend }
+          if (selected) {
+            await service.workerPolicy?.resolveBackend(selected)
+            if (['continue', 'reopen'].includes(String(args.action))) await service.checkWorker(options.workspaceId, args.workId, selected)
+          }
+          combined.throwIfAborted()
+          admitted(String(args.inputId))
+          return tool.execute({ ...call, arguments: args }, combined)
+        }
+      }
+      const tools = ports.localTools ?? []
+      const plan = tools.find(tool => tool.name === 'work_plan')
+      if (!plan) throw new Error('SuperAgent workflow scheduler is unavailable')
+      ports.localTools = tools.map(tool => {
+        if (tool.coordinatorAccess !== 'coordinate') return tool
+        const execute = ['work_plan', 'work_route'].includes(tool.name) ? routed(tool) : tool.execute
+        return { ...tool, execute: async (call, signal) => {
           try {
-            const combined = AbortSignal.any([signal, lifetime])
-            const routed = await invoke('turn.route', { tool: tool.name, arguments: call.arguments as JsonValue }, combined)
-            combined.throwIfAborted()
-            const { arguments: args, selected } = routed as { arguments: Record<string, JsonValue>; selected?: WorkerBackend }
-            if (selected) {
-              await service.workerPolicy?.resolveBackend(selected)
-              if (['continue', 'reopen'].includes(String(args.action))) await service.checkWorker(options.workspaceId, args.workId, selected)
-            }
-            combined.throwIfAborted()
-            return tool.execute({ ...call, arguments: args }, combined)
+            const args = call.arguments as Record<string, unknown>
+            if (inputs.get(String(args.inputId))?.selection) throw new Error('Use the project workflow operation selected in this input')
+            if (tool.name === 'work_plan' && projectWorkflowOrigin(String(args.key))) throw new Error('Reserved project workflow key')
+            return await execute(call, signal)
           } catch (error) { return { content: String(error), isError: true } }
-        },
+        } }
       })
-      return context + `\nWorker policy: ${JSON.stringify(await service.workerPolicy?.policy())}. Use only enabled backends. Explicit disabled requests must be reported, never silently substituted.`
-        + '\n' + await invoke('turn.instructions')
-        + (options.workerBackend ? `\nHost-selected Worker backend for current input: ${options.workerBackend}. Preserve it when arranging work.` : '')
+      ports.localTools.push(...projectWorkflowTools(service, options.workspaceId, admitted, unreadInput, lifetime, routed(plan)))
+      return context + '\nWorker policy: ' + JSON.stringify(await service.workerPolicy?.policy()) + '. Use only enabled backends. Report explicit disabled requests.'
+        + '\n' + await invoke('turn.instructions') + '\n' + projectWorkflowInstructions
+        + (options.workerBackend ? '\nHost-selected Worker backend for current input: ' + options.workerBackend + '. Preserve it when arranging work.' : '')
+        + selectionInstruction(options.projectWorkflow)
     },
   }
 }

@@ -1,19 +1,27 @@
 import { test, expect } from '@playwright/test'
 
-const artifacts = 'artifacts/conversation-welcome-production-20261113/native'
-for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) test(`${engine} keeps the welcome aligned with its mounted composer across themes and pane sizes`, async ({ page }) => {
+const artifacts = 'artifacts/terminal-welcome-identity'
+const engines = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', pi: 'Pi', agy: 'Antigravity', dsh: 'DeepSeek' }
+for (const [engine, name] of Object.entries(engines)) test(`${engine} keeps the welcome aligned with its mounted composer across themes and pane sizes`, async ({ page }) => {
   test.setTimeout(45000)
   await page.goto(`/codex-conversation.html?initialView=conversation&engine=${engine}`)
   const welcome = page.locator('[data-conversation-welcome]')
   const input = page.locator('form [data-conversation-input]')
-  const heading = welcome.locator('[data-active=true] h2')
+  const heading = welcome.getByRole('heading', { name, exact: true })
   await expect(welcome).toHaveAttribute('data-brand', engine)
   await expect(page.locator('[data-welcome=true]')).toHaveCSS('background-image', 'none')
-  await expect(heading).toHaveText('Where would you like to start?')
-  await expect(welcome.getByRole('img')).toHaveCount(1)
+  await expect(heading.locator(`[data-preset="${engine}"]`)).toBeVisible()
+  await expect(heading.getByRole('img', { name })).toHaveCSS('mask-image', /url\(/)
+  await expect(welcome.getByText('Where would you like to start?', { exact: true })).toHaveCount(0)
   await page.evaluate(() => (window as any).codexFixture.reviewProject('C:/fixture'))
   await expect(welcome.locator('[data-welcome-workspace]')).toContainText('Fixture')
   await expect(welcome.locator('[data-welcome-workspace]')).toHaveAttribute('title', 'C:/fixture')
+  if (engine === 'codex') {
+    await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
+    await expect(heading).toBeVisible()
+    await expect(welcome.getByText('想从哪里开始？')).toHaveCount(0)
+    await page.locator('[data-agent-session]').screenshot({ path: `${artifacts}/codex-zh-CN.png` })
+  }
   await input.fill('Keep this welcome draft')
   await input.evaluate(el => { (window as any).originalWelcomeInput = el })
   for (const [theme, width, height] of [['dark', 1100, 850], ['white', 380, 720], ['planche', 520, 400]] as const) {

@@ -8,7 +8,7 @@
 .searchButton:disabled,.copyButton:disabled { color: var(--text-dim); background: transparent; border-color: var(--border); cursor: default; }
 .workbenchLink { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--text-dim); background: color-mix(in srgb, var(--surface-tint) 4%, transparent); border: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent); border-radius: 4px; cursor: pointer; }
 .workbenchLink:hover { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
-.body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--shell-hover) transparent; }
+.body { min-height: 0; overflow-y: auto; }
 .state { display: flex; min-height: 120px; padding: 18px 12px; flex-direction: column; justify-content: center; gap: 5px; color: var(--text-dim); text-align: center; }
 .state strong { color: var(--text-secondary); font-weight: 500; }
 .stateCompact { min-height: auto; padding: 14px 10px; border-bottom: 1px solid var(--border); }
@@ -67,10 +67,6 @@
 :global([data-theme='planche']) .workbenchLink:hover {
   color: var(--planche-red, var(--shell-accent));
   border-color: var(--planche-red, var(--shell-accent));
-}
-
-:global([data-theme='planche']) .body {
-  scrollbar-color: var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent)) transparent;
 }
 
 :global([data-theme='planche']) .resultRow:hover {

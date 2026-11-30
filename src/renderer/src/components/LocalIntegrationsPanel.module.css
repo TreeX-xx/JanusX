@@ -40,7 +40,7 @@
 .facts dd { margin: 0; color: var(--shell-text); text-align: right; }
 .path { color: var(--shell-muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; font-family: var(--font-mono, monospace); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 14px 0; }
-.content { margin: 14px 0 0; padding: 12px; background: var(--shell-hover); border-radius: 7px; font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; overflow: auto; color: var(--shell-text); }
+.content { margin: 14px 0 0; padding: 12px; background: var(--shell-hover); border-radius: 7px; font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; color: var(--shell-text); }
 .editor { display: flex; flex-direction: column; gap: 12px; }
 .editor input { color: var(--shell-text); }
 .editor textarea { width: 100%; min-height: 250px; resize: vertical; padding: 12px; font-size: 12px; line-height: 1.6; font-family: var(--font-mono, monospace); color: var(--shell-text); background: var(--shell-canvas, var(--bg-deep)); border: 1px solid var(--control-border, var(--shell-border)); border-radius: 7px; }

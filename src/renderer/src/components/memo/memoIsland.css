@@ -4,7 +4,7 @@
 .memo-trigger[data-compact] { position: relative; display: inline-flex; flex: 0 0 26px; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent; }
 .memo-trigger[data-compact] .memo-trigger-label { display: none; }
 .memo-trigger[data-compact] .memo-update-dot { position: absolute; top: 3px; right: 3px; }
-.memo-trigger[data-compact]:hover, .memo-trigger[data-compact][aria-expanded="true"] { color: var(--shell-accent); background: var(--shell-hover); }
+.memo-trigger[data-compact]:hover, .memo-trigger[data-compact][aria-expanded="true"] { color: var(--shell-text); background: var(--shell-hover); }
 .janus-chat--with-sidebar .janus-chat-toolbar,
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar .janus-chat-toolbar { display: none; }
 .janus-island-cluster[data-memo-layout] {
@@ -84,7 +84,7 @@
 .memo-title .memo-field input:hover { border-color: var(--memo-border); }
 .memo-title .memo-field button { width: auto; height: auto; border-radius: 5px; }
 .memo-document-meta { display: flex; flex: 0 0 auto; gap: 12px; margin: 6px 12px 0; padding-bottom: 11px; border-bottom: 1px solid var(--memo-border); color: var(--memo-muted); font-size: 10px; }
-.memo-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 12px 16px; scrollbar-width: thin; }
+.memo-scroll { flex: 1; min-height: 0; overflow-x: hidden; padding: 0 12px 16px; }
 .memo-field input, .memo-field textarea, .memo-content select { min-width: 0; padding: 7px 8px; border-color: var(--memo-border); border-radius: 5px; background: var(--memo-card); }
 .memo-field textarea { min-height: 76px; line-height: 1.7; }
 .memo-content button { justify-content: center; border-radius: 5px; font-size: 11px; }
@@ -110,13 +110,13 @@
 .memo-point textarea:focus { background: var(--memo-card); }
 .memo-point small { margin-top: 6px; color: var(--memo-muted); font-size: 9px; display: none; }
 .memo-point:hover small, .memo-point:focus-within small { display: block; }
-.memo-error { flex: 0 0 auto; max-height: 72px; margin: 0; overflow: auto; font-size: 11px; }
+.memo-error { flex: 0 0 auto; max-height: 72px; margin: 0; font-size: 11px; }
 .memo-error button { margin-left: 8px; padding: 3px 6px; border: 1px solid var(--memo-border); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .memo-empty { color: var(--memo-muted); padding: 16px 12px; }
 .memo-view-switch { box-sizing: border-box; position: fixed; z-index: 10052; display: flex; align-items: stretch; justify-content: center; gap: 4px; padding: 3px; border: 1px solid var(--memo-border); border-radius: 10px; }
 .memo-view-switch button { min-width: 96px; padding: 0 16px; border: 0; border-radius: 6px; background: transparent; color: var(--memo-muted); font-size: 12px; cursor: pointer; }
 .memo-view-switch button[aria-pressed="true"] { color: var(--memo-text); background: var(--memo-card); box-shadow: inset 0 0 0 1px var(--memo-border); }
-.memo-panel button:focus-visible, .memo-view-switch button:focus-visible { outline: 1px solid var(--shell-accent); outline-offset: 2px; }
+.memo-panel button:focus-visible, .memo-view-switch button:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: 2px; }
 :root[data-theme="planche"] .memo-panel, :root[data-theme="planche"] .memo-view-switch {
   --janus-panel-bg: var(--shell-pane);
   --memo-canvas: color-mix(in srgb, var(--shell-pane) 75%, var(--shell-pane-chrome));
@@ -172,8 +172,9 @@
 .memo-star { position: absolute; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--memo-muted); cursor: pointer; }
 .memo-star-glyph { width: 16px; height: 16px; overflow: visible; fill: currentColor; filter: drop-shadow(0 0 3px currentColor); }
 .memo-star-glyph path { opacity: .6; }
-.memo-star[aria-selected="true"] { color: var(--shell-accent); }
-.memo-star[aria-selected="true"] .memo-star-glyph { filter: drop-shadow(0 0 6px currentColor); }
+.memo-star[aria-selected="true"] { color: var(--memo-text); }
+.memo-star[aria-selected="true"] .memo-star-glyph { filter: none; }
+.memo-star[aria-selected="true"] .memo-star-glyph path { opacity: 1; }
 .memo-star:hover { color: var(--memo-text); }
 .memo-star-caption { position: absolute; width: var(--memo-caption-width); text-align: left; color: var(--memo-muted); }
 .memo-star-title, .memo-star-label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -197,21 +198,10 @@
 .memo-record-title .memo-field:first-child input { padding: 3px 2px; font-size: 16px; line-height: 1.4; font-weight: 550; }
 .memo-record-title .memo-field:nth-child(2) input { padding: 3px 2px; font-size: 10px; }
 .memo-field input::placeholder, .memo-field textarea::placeholder { color: var(--memo-muted); opacity: .65; }
-.memo-field input:focus, .memo-field textarea:focus { outline: none; border-color: var(--memo-border); background: var(--memo-card); box-shadow: 0 1px 0 var(--shell-accent); }
+.memo-field input:focus, .memo-field textarea:focus { outline: none; border-color: var(--memo-border); background: var(--memo-card); box-shadow: 0 1px 0 var(--shell-muted); }
 .memo-record-heading > .memo-add-point { flex: 0 0 27px; height: 28px; margin-top: 1px; color: var(--shell-accent); }
 .memo-scroll { padding: 0 12px 18px; }
-/* A slim thumb inside a comfortable native drag target. */
-.memo-scroll, .memo-files-list, .memo-select-options { scrollbar-width: auto; scrollbar-color: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
-.memo-scroll::-webkit-scrollbar, .memo-files-list::-webkit-scrollbar, .memo-select-options::-webkit-scrollbar { width: 10px; height: 10px; }
-.memo-scroll::-webkit-scrollbar-track, .memo-files-list::-webkit-scrollbar-track, .memo-select-options::-webkit-scrollbar-track { background: transparent; margin-block: 4px; }
-.memo-scroll::-webkit-scrollbar-thumb, .memo-files-list::-webkit-scrollbar-thumb, .memo-select-options::-webkit-scrollbar-thumb {
-  min-height: 32px; border: 3px solid transparent; border-radius: 8px;
-  background: color-mix(in srgb, var(--shell-muted) 32%, transparent); background-clip: padding-box;
-}
-.memo-scroll:hover::-webkit-scrollbar-thumb, .memo-scroll:focus-within::-webkit-scrollbar-thumb,
-.memo-files-list:hover::-webkit-scrollbar-thumb, .memo-select-options:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--shell-muted) 52%, transparent); }
-.memo-scroll::-webkit-scrollbar-thumb:hover, .memo-files-list::-webkit-scrollbar-thumb:hover, .memo-select-options::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: color-mix(in srgb, var(--shell-muted) 72%, transparent); }
-.memo-scroll::-webkit-scrollbar-thumb:active, .memo-files-list::-webkit-scrollbar-thumb:active, .memo-select-options::-webkit-scrollbar-thumb:active { background-color: var(--shell-muted); }
+.memo-scroll, .memo-files-list, .memo-select-options { scrollbar-gutter: stable; overscroll-behavior: contain; }
 .memo-scroll:focus-visible { outline: 1px solid var(--memo-border); outline-offset: -1px; }
 .memo-node { padding: 0; }
 .memo-point { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; align-items: start; gap: 5px; padding: 12px 0; }
@@ -232,7 +222,7 @@
   border: 1px solid var(--memo-border); border-radius: 6px; color: var(--memo-text); background: var(--memo-card); box-shadow: none; font-size: 11px;
 }
 .memo-point-menu .memo-node-select:hover, .memo-point-menu .memo-node-select[aria-expanded="true"] { border-color: var(--shell-muted); background: var(--memo-card); }
-.memo-point-menu .memo-node-select:focus-visible { outline: 1px solid var(--shell-accent); outline-offset: 2px; }
+.memo-point-menu .memo-node-select:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: 2px; }
 /* The shared Select portals to body, so its palette comes from shell tokens. */
 .memo-select-options[data-select-dropdown] {
   padding: 4px; margin-top: 4px; max-width: calc(100vw - 24px); border: 1px solid var(--shell-border);
@@ -241,7 +231,7 @@
 }
 .memo-select-options [role="option"] { min-height: 28px; padding: 5px 22px 5px 9px; color: var(--shell-text); font-size: 11px; line-height: 18px; font-weight: 400; }
 .memo-select-options [role="option"]:hover, .memo-select-options [role="option"][data-active="true"] { background: var(--shell-hover); }
-.memo-select-options [role="option"][aria-selected="true"] { background: var(--shell-hover); color: var(--shell-accent); font-weight: 500; }
+.memo-select-options [role="option"][aria-selected="true"] { background: var(--shell-hover); color: var(--shell-text); font-weight: 600; }
 .memo-select-options [role="option"][aria-selected="true"]::before { display: none; }
 .memo-select-options [role="option"][aria-selected="true"]::after { content: ''; position: absolute; top: 9px; right: 10px; width: 4px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 :root[data-theme="planche"] .memo-select-options[data-select-dropdown] { background: var(--shell-pane); border-color: var(--shell-border-soft); box-shadow: 0 6px 20px color-mix(in srgb, var(--surface-tint) 12%, transparent); }
@@ -250,7 +240,7 @@
 .memo-node-menu > button:disabled, .memo-point-actions > button:disabled { opacity: .35; cursor: default; }
 .memo-node-menu > button.danger { margin-top: 4px; border-top: 1px solid var(--memo-border); border-radius: 0 0 4px 4px; }
 @media (prefers-reduced-motion: reduce) { .memo-select-options[data-select-dropdown] { animation: none; } }
-.memo-node-actions > summary:focus-visible, .memo-point-menu > summary:focus-visible { outline: 1px solid var(--shell-accent); }
+.memo-node-actions > summary:focus-visible, .memo-point-menu > summary:focus-visible { outline: 1px solid var(--shell-muted); }
 .memo-field-state { display: flex; justify-content: space-between; align-items: center; gap: 4px; min-height: 20px; padding: 1px 4px; font-size: 9px; color: var(--memo-muted); }
 .memo-field-state > span, .memo-field-state > div { display: inline-flex; align-items: center; gap: 4px; }
 .memo-field .memo-field-state button { display: grid; place-items: center; width: 21px; height: 20px; margin: 0; padding: 2px; border: 0; background: transparent; color: var(--memo-muted); }
@@ -266,7 +256,7 @@
 .memo-composer-actions > button[type="submit"] { color: var(--shell-accent); background: var(--memo-card); }
 .memo-composer-actions > button:disabled { opacity: .4; cursor: wait; }
 .memo-star-composer { position: absolute; z-index: 8; width: min(230px, calc(100% - 16px)); padding: 10px 12px; border: 1px solid var(--memo-border); border-radius: 8px; background: var(--janus-panel-bg, var(--shell-canvas)); box-shadow: 0 6px 28px color-mix(in srgb, var(--shadow-color) 24%, transparent); cursor: default; }
-.memo-star-composer input { display: block; box-sizing: border-box; width: 100%; min-width: 0; margin-top: 7px; padding: 5px 0; color: var(--memo-text); background: transparent; border: 0; border-bottom: 1px solid var(--shell-accent); border-radius: 0; outline: none; font-size: 13px; }
+.memo-star-composer input { display: block; box-sizing: border-box; width: 100%; min-width: 0; margin-top: 7px; padding: 5px 0; color: var(--memo-text); background: transparent; border: 0; border-bottom: 1px solid var(--shell-muted); border-radius: 0; outline: none; font-size: 13px; }
 .memo-star-target { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--memo-muted); }
 .memo-star-preview-line { fill: none; stroke: var(--shell-accent); stroke-width: 1; stroke-dasharray: 3 4; opacity: .5; pointer-events: none; }
 .memo-star-connection[data-previewed="true"] { opacity: .15; }
@@ -295,7 +285,7 @@
 /* Island actions stay outside the chat frame, between companion islands. */
 .janus-island-actions { pointer-events: auto; position: absolute; left: calc(100% + 8px); top: 10px; z-index: 3; display: flex; flex-direction: column; gap: 6px; padding: 4px; border: 1px solid var(--shell-border); border-radius: 13px; background: var(--island-panel-background, var(--shell-canvas)); box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent); }
 .janus-island-actions .memo-trigger[data-compact] { width: 30px; height: 32px; flex-basis: 32px; border-radius: 8px; }
-.janus-island-actions .memo-trigger:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 2px; }
+.janus-island-actions .memo-trigger:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
 .janus-island-shell:not([data-stage="expanded"]) > .janus-island-actions,
 .janus-island-shell:not([data-view="chat"]) > .janus-island-actions { display: none; }
 .janus-island-shell[data-stage="expanded"][data-view="chat"]:not([data-memo-layout]) { width: min(860px, calc(100vw - 128px)); }

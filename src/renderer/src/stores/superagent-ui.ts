@@ -34,6 +34,9 @@ export interface SuperAgentNotice {
 }
 interface SuperAgentUI extends Preferences {
   historyOpen: boolean
+  workersOpen: boolean
+  compactWorkersOpen: boolean
+  setWorkersWidth(width: number): void
   terminalLauncher: boolean
   workFocus: { workspaceId: string; workId: string; target?: 'decisions'; handled?: boolean } | null
   notices: SuperAgentNotice[]
@@ -44,9 +47,14 @@ interface SuperAgentUI extends Preferences {
 }
 
 export const useSuperAgentUIStore = create<SuperAgentUI>((set, get) => ({
-  ...readPreferences(), historyOpen: false, terminalLauncher: false, workFocus: null, notices: [],
+  ...readPreferences(), historyOpen: false, workersOpen: false, compactWorkersOpen: false, terminalLauncher: false, workFocus: null, notices: [],
+  setWorkersWidth: width => {
+    if (!Number.isFinite(width)) return
+    set({ workersWidth: Math.max(280, Math.min(440, Math.round(width))) })
+    savePreferences(get())
+  },
   start: () => { set({ started: true, restoreTab: true }); savePreferences(get()) },
-  rememberTabClosed: () => { set({ restoreTab: false }); savePreferences(get()) },
+  rememberTabClosed: () => { set({ restoreTab: false, workersOpen: false, compactWorkersOpen: false }); savePreferences(get()) },
   markWorkerReportRead: (workspaceId, workId, resourceId) => {
     const key = JSON.stringify([workspaceId, workId])
     set(state => ({ readWorkerReports: Object.fromEntries([...Object.entries(state.readWorkerReports).filter(([id]) => id !== key), [key, resourceId]].slice(-200)) }))

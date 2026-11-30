@@ -13,8 +13,7 @@
       "agent.superagent.v1",
       "views.settings",
       "views.workspace",
-      "commands.openView",
-      "menus.toolbox"
+      "commands.openView"
     ],
     "optional": []
   },
@@ -75,13 +74,6 @@
           "type": "openView",
           "view": "workers"
         }
-      }
-    ],
-    "menus": [
-      {
-        "location": "toolbox",
-        "command": "open-workers",
-        "when": "projectOpen"
       }
     ]
   }

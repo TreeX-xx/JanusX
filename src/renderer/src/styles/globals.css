@@ -1,3 +1,5 @@
+@import '@janusx/ui/scrollbars.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -52,7 +54,7 @@ body {
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
   }
   html[data-sidebar-material='native'] .workspace-sidebar button { text-shadow: inherit; }
-  html[data-sidebar-material='native'] :is(.workspace-sidebar, .workbench-titlebar-side) svg {
+  html[data-sidebar-material='native'] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
     filter: drop-shadow(0 0 1px var(--sidebar-text-shadow));
   }
 }
@@ -65,6 +67,11 @@ body.desktop-toast-body {
 }
 
 /* 文本选中颜色走主题 definition（::selection，见 themes.generated.css） */
+.neutral-text-selection::selection,
+.neutral-text-selection ::selection {
+  background: color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep));
+  color: var(--shell-text);
+}
 
 :root {
   --conversation-emphasis: color-mix(in srgb, var(--status-info) 70%, var(--shell-text));
@@ -170,111 +177,6 @@ textarea::placeholder {
   pointer-events: none !important;
 }
 
-/* 滚动条 */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  border-radius: 2px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-}
-
-/* Preview panes use a wider hit area like the PowerShell terminal scrollbar:
-   the thumb stays visually slim until the pointer is near it. 黑灰谱系：
-   track 深灰近黑，thumb 亮灰，hover/active 提亮，与预览区深底同调。 */
-.preview-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--shell-muted) 40%, transparent) color-mix(in srgb, var(--surface-tint) 4%, transparent);
-}
-
-.preview-scroll::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-
-.preview-scroll::-webkit-scrollbar-track {
-  background: color-mix(in srgb, var(--surface-tint) 4%, transparent);
-}
-
-.preview-scroll::-webkit-scrollbar-thumb {
-  min-height: 32px;
-  border: 4px solid transparent;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--shell-muted) 40%, transparent);
-  background-clip: padding-box;
-  transition: background 120ms ease, border-width 140ms ease;
-}
-
-.preview-scroll.preview-scroll-active::-webkit-scrollbar-thumb,
-.preview-scroll::-webkit-scrollbar-thumb:hover,
-.preview-scroll::-webkit-scrollbar-thumb:active {
-  border-width: 1px;
-  background: color-mix(in srgb, var(--shell-muted) 66%, transparent);
-}
-
-.preview-scroll-area {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-}
-.preview-scroll-viewport {
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.preview-scroll-viewport::-webkit-scrollbar { display: none; }
-.preview-scrollbar-track {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 14px;
-  cursor: pointer;
-  touch-action: none;
-}
-.preview-scrollbar-thumb {
-  position: absolute;
-  right: 5px;
-  width: 4px;
-  min-height: 28px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--shell-text) 35%, transparent);
-  transition: right 140ms ease, width 140ms ease, background 140ms ease;
-  cursor: grab;
-}
-.preview-scroll-area.is-expanded .preview-scrollbar-thumb,
-.preview-scrollbar-track:hover .preview-scrollbar-thumb {
-  right: 2px;
-  width: 10px;
-  background: color-mix(in srgb, var(--shell-text) 55%, transparent);
-}
-.preview-scrollbar-track:active .preview-scrollbar-thumb { cursor: grabbing; }
-
-.no-scrollbar::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  display: none;
-}
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
 /* xterm.js 覆盖 — 不要强制 .xterm-screen 宽高 100%，否则会与 FitAddon 像素网格脱节，右侧留黑 */
 .xterm {
   width: 100%;
@@ -284,6 +186,12 @@ textarea::placeholder {
 
 .xterm .xterm-viewport {
   background: transparent !important;
+}
+
+/* xterm 6 paints its default background inline on the scroll container.
+   Reveal the shared backdrop while keeping the palette for ANSI cells and color queries. */
+@container style(--workspace-layer: transparent) {
+  .cli-terminal .xterm-scrollable-element { background-color: transparent !important; }
 }
 
 .xterm .xterm-scrollable-element > .scrollbar.vertical {
@@ -404,165 +312,6 @@ textarea::placeholder {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-}
-
-/* ════════════════════════════════════════════════════════════
-   工作区配置 / 项目启动弹窗 shell
-   进出场动效与遮罩由 shared/ModalFrame.css 统一提供（ModalFrame），
-   这里只留几何与分体排布：壳透明无窗面（无底/无框/无影），顶栏与
-   三栏各是一张浮岛卡，缝隙直接露出共享遮罩。
-   见 .agents/notes/workbench/run-config-island-cards.md
-   ════════════════════════════════════════════════════════════ */
-.ws-config-modal {
-  width: min(1180px, calc(100vw - 56px));
-  height: min(760px, calc(100vh - 56px));
-  max-height: none;
-  /* 彻底分体：壳不做窗面，只承担几何与卡间节奏 */
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  overflow: visible;
-  perspective: 1200px;
-}
-
-/* 顶栏卡：标题 + 关闭灯，与三栏浮岛同一卡语言（框线 + 卡面 + 卡影） */
-.ws-config-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 8px 12px;
-  background: var(--shell-card);
-  border: 1px solid var(--shell-border);
-  border-radius: 6px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 40%, transparent);
-  animation: ws-config-card-rise 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--card-index, 0) * 180ms);
-  transform-origin: center;
-  will-change: transform, opacity;
-}
-
-@keyframes ws-config-card-rise {
-  from {
-    opacity: 0;
-    transform: translateZ(-56px) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateZ(0) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ws-config-head {
-    animation: none;
-  }
-}
-
-[data-theme='planche'] .ws-config-head {
-  border-color: var(--line, var(--shell-text));
-  box-shadow: none;
-}
-
-.ws-config-modal .ws-config-body {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.ws-config-modal .ws-config-ws-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--surface-tint) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  border-radius: 6px;
-}
-
-.ws-config-modal .ws-config-ws-icon {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
-  border-radius: 6px;
-  color: var(--primary);
-}
-
-.ws-config-modal .ws-config-ws-name { font-size: 13px; font-weight: 600; color: var(--shell-text); }
-.ws-config-modal .ws-config-ws-path { font-size: 11px; color: var(--shell-dim); font-family: 'SF Mono', monospace; margin-top: 2px; }
-.ws-config-modal .ws-config-section { display: flex; flex-direction: column; gap: 8px; }
-.ws-config-modal .ws-config-label { font-size: 11px; font-weight: 600; letter-spacing: 0.3px; color: var(--shell-muted); }
-.ws-config-modal .ws-config-row { display: flex; gap: 10px; }
-.ws-config-modal .ws-config-field { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.ws-config-modal .ws-config-field-label { font-size: 10px; color: var(--shell-dim); text-transform: uppercase; letter-spacing: 0.3px; }
-.ws-config-modal .ws-config-select {
-  padding: 7px 10px;
-  background: color-mix(in srgb, var(--surface-tint) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  border-radius: 5px;
-  color: var(--shell-text);
-  font-size: 12px;
-  outline: none;
-}
-.ws-config-modal .ws-config-select:focus { border-color: color-mix(in srgb, var(--surface-tint) 25%, transparent); background: color-mix(in srgb, var(--surface-tint) 5%, transparent); }
-.ws-config-modal .ws-config-detected { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--shell-dim); padding: 2px 0; }
-.ws-config-modal .ws-config-detected-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--status-success); }
-.ws-config-modal .ws-config-cmds { display: flex; flex-direction: column; gap: 8px; }
-.ws-config-modal .ws-config-cmd {
-  padding: 8px 10px;
-  background: color-mix(in srgb, var(--surface-tint) 2%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  border-radius: 5px;
-}
-.ws-config-modal .ws-config-cmd:hover { border-color: color-mix(in srgb, var(--surface-tint) 15%, transparent); }
-.ws-config-modal .ws-config-cmd-head { display: flex; align-items: center; gap: 6px; }
-.ws-config-modal .ws-config-cmd-icon { font-size: 11px; font-family: 'SF Mono', monospace; color: var(--shell-muted); font-weight: bold; width: 14px; text-align: center; }
-.ws-config-modal .ws-config-cmd-name {
-  flex: 1;
-  background: none; border: none; color: var(--shell-text); font-size: 12px; font-weight: 500; outline: none;
-}
-.ws-config-modal .ws-config-cmd-default {
-  font-size: 9px; color: var(--status-success); background: color-mix(in srgb, var(--status-success) 12%, transparent); padding: 1px 5px; border-radius: 3px;
-}
-.ws-config-modal .ws-config-cmd-del {
-  background: none; border: none; color: var(--shell-dim); cursor: pointer; font-size: 14px; padding: 0 4px;
-}
-.ws-config-modal .ws-config-cmd-del:hover { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 8%, transparent); }
-.ws-config-modal .ws-config-cmd-row { display: flex; gap: 6px; }
-.ws-config-modal .ws-config-cmd-input {
-  padding: 6px 8px;
-  background: color-mix(in srgb, var(--surface-tint) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  border-radius: 4px;
-  color: var(--shell-muted); font-size: 11px; font-family: 'SF Mono', monospace; flex: 1; outline: none;
-}
-.ws-config-modal .ws-config-cmd-input:focus { border-color: color-mix(in srgb, var(--surface-tint) 25%, transparent); color: var(--shell-text); }
-.ws-config-modal .ws-config-add-cmd, .ws-config-modal .ws-config-add-env {
-  padding: 6px 0;
-  background: none; border: none; color: var(--shell-dim); font-size: 11px; cursor: pointer; text-align: left;
-}
-.ws-config-modal .ws-config-add-cmd:hover, .ws-config-modal .ws-config-add-env:hover { color: var(--shell-text); }
-.ws-config-modal .ws-config-env-row { display: flex; gap: 6px; align-items: center; }
-.ws-config-modal .ws-config-env-input {
-  padding: 6px 8px;
-  background: color-mix(in srgb, var(--surface-tint) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  border-radius: 4px;
-  color: var(--shell-muted); font-size: 11px; font-family: 'SF Mono', monospace; flex: 1; outline: none;
 }
 
 /* pulse-dot 动画（JsonEditor loading 用） */
@@ -1003,6 +752,26 @@ textarea::placeholder {
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr);
 }
+/* The frameless window owns one pixel outside the grid, including native content slots. */
+.workbench-shell {
+  --window-edge-width: 1px;
+  --window-edge-radius: 0px;
+  padding: var(--window-edge-width);
+}
+html[data-sidebar-material='native'] .workbench-shell { --window-edge-radius: 12px; }
+.workbench-shell:has(> .workbench-titlebar .window-controls[data-maximized='true']) { --window-edge-width: 0px; }
+@media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
+.workbench-shell > .workbench-titlebar::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border: var(--window-edge-width) solid color-mix(in srgb, var(--shell-text) 42%, var(--shell-canvas));
+  border-radius: var(--window-edge-radius);
+}
+@media (forced-colors: active) {
+  .workbench-shell > .workbench-titlebar::after { border-color: CanvasText; }
+}
 .workbench-shell::before,
 .workbench-shell::after {
   content: '';
@@ -1023,9 +792,9 @@ textarea::placeholder {
 .workbench-shell[data-sidebar-narrow]::after { --rail-overlap: 0px; }
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  /* Paint the conversation tint once, behind the active pane and its titlebar.
+  /* Paint the session tint once, behind the active pane and its titlebar.
      See .agents/notes/workbench/standalone-editor-initial-theme.md. */
-  html[data-sidebar-material='native'] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-conversation-canvas]) {
+  html[data-sidebar-material='native'] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
   }
@@ -1033,15 +802,36 @@ textarea::placeholder {
     opacity: calc(100% - var(--sidebar-transparency));
   }
 }
+/* Session panes and the settings preview share one theme-tinted image. Fade the
+   flattened background once, keeping the collapsed rail's overlap opaque. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  [data-conversation-wallpaper] {
+    --wallpaper-base: var(--workbench-page, var(--shell-canvas));
+    --wallpaper-tint: color-mix(in srgb, var(--wallpaper-base) 76%, transparent);
+    --conversation-background: linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)),
+      var(--conversation-image) center / cover no-repeat var(--wallpaper-base);
+  }
+  .workbench-shell[data-conversation-wallpaper]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
+    --workspace-layer: transparent;
+  }
+  .workbench-shell[data-conversation-wallpaper]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas])::after {
+    background: var(--conversation-background);
+    background-clip: padding-box;
+  }
+  html[data-sidebar-material='native'] .workbench-shell[data-conversation-wallpaper][data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas])::after {
+    mask-image: linear-gradient(to right, black var(--rail-overlap),
+      rgb(0 0 0 / calc(100% - var(--conversation-transparency))) var(--rail-overlap));
+  }
+}
 .workbench-shell[data-sidebar-folded] { --sidebar-fold-target: 1; }
-.workbench-shell::after, .workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location {
+.workbench-shell::after, .workbench-sidebar-slot, .workbench-location {
   --sidebar-fold: var(--sidebar-fold-target, 0);
   transition: --sidebar-fold var(--sidebar-fold-motion);
 }
-.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location {
+.workbench-sidebar-slot, .workbench-location {
   --sidebar-live-width: calc(var(--workbench-expanded-width, 220px) * (1 - var(--sidebar-fold)) + var(--workbench-compact-width, 48px) * var(--sidebar-fold));
 }
-.workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location) {
+.workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-location) {
   --sidebar-live-width: 0px;
   transition: none;
 }
@@ -1104,47 +894,48 @@ textarea::placeholder {
 .workbench-titlebar:has(.window-controls[data-platform='mac'])::before {
   inset-inline: 78px 0;
 }
-.workbench-titlebar-side {
-  position: absolute; top: 0; bottom: 0; left: 0; width: max(48px, var(--sidebar-live-width));
-  padding: 0 10px; display: flex; align-items: center; justify-content: flex-end; gap: 2px; pointer-events: none;
-}
-.workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-titlebar-side { width: max(122px, var(--sidebar-live-width)); }
-.workbench-titlebar-side button { flex: none; pointer-events: auto; }
-.workbench-titlebar-side .workbench-sidebar-search {
-  position: absolute;
-  right: 39px;
-  transition: opacity 135ms ease, transform 170ms ease;
-}
-.workbench-titlebar-side .workbench-sidebar-search:disabled { opacity: 0; transform: translateX(4px); pointer-events: none; }
 .workbench-title-action {
   -webkit-app-region: no-drag; display: inline-grid; place-items: center;
-  width: 27px; height: 27px; border-radius: 6px; color: var(--shell-muted); cursor: pointer;
+  width: 27px; height: 27px; border-radius: 6px; background: transparent; color: var(--shell-muted); cursor: pointer;
 }
 .workbench-title-action:hover { color: var(--shell-text); background: var(--shell-hover); }
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
+.workbench-panel-toggle {
+  flex: none; width: 30px; height: 30px;
+  transition: color 120ms ease;
+}
+.workbench-panel-toggle:hover { background: transparent; }
+.workbench-panel-toggle:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 2px; }
+.workbench-panel-toggle svg { width: 18px; height: 15px; stroke-width: 1.6; pointer-events: none; }
+.workbench-panel-toggle-fill {
+  fill: currentColor;
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: left center;
+  transition: transform 180ms ease-out;
+}
+.workbench-dock-trigger .workbench-panel-toggle-fill { transform-origin: right center; }
+.workbench-panel-toggle[aria-expanded='false'] .workbench-panel-toggle-fill { transform: scaleX(0); }
 .workbench-location { position: absolute; left: max(46px, calc(var(--sidebar-live-width) + 18px)); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
 .workbench-location [data-session-name] { display: inline-flex; align-items: center; min-width: 0; gap: 7px; }
 .workbench-location [data-preset] { flex: none; width: 14px; height: 14px; }
 .workbench-shell:has([data-pane-heading]) .workbench-location [data-session-name] { display: none; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }
-.workbench-titlebar[data-floating] .workbench-sidebar-search { right: auto; left: calc(100% - 6px); }
-.workbench-titlebar[data-floating] .workbench-location { left: 75px; }
-.workbench-titlebar[data-floating]:has(.window-controls[data-platform=mac]) .workbench-location { left: 153px; }
-.workbench-titlebar-side button[aria-controls='workspace-sidebar-content'] svg path { transition: transform var(--sidebar-fold-motion); }
-.workbench-titlebar-side button[aria-controls='workspace-sidebar-content'][aria-expanded=false] svg path { transform: translateX(-2px); }
 @media (prefers-reduced-motion: reduce) {
+  .workbench-panel-toggle-fill { transition: none; }
   .workbench-shell::after,
-  .workbench-shell :is(.workbench-sidebar-slot, .workbench-titlebar-side, .workbench-location, .workspace-sidebar, .workspace-sidebar__expanded, [data-sidebar-label], .workbench-sidebar-search),
-  .workbench-titlebar-side button[aria-controls='workspace-sidebar-content'] svg path { transition: none !important; }
+  .workbench-shell :is(.workbench-sidebar-slot, .workbench-location, .workspace-sidebar, .workspace-sidebar__expanded, [data-sidebar-label], .workbench-panel-toggle) { transition: none !important; }
 }
-.workbench-titlebar-tools { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.workbench-titlebar-end { margin-left: auto; }
+.workbench-titlebar-end, .workbench-titlebar-tools { display: flex; align-items: center; gap: 7px; }
 .workbench-titlebar-tools[hidden], .workbench-page[hidden] { display: none; }
-.workbench-titlebar-tools [data-id=run-project], .workbench-dock-trigger { width: 30px; height: 30px; border-radius: 50%; background: var(--shell-card); }
-.workbench-dock-slot { min-width: 0; min-height: 0; display: grid; }
+.workbench-titlebar-tools [data-id=run-project] { width: 30px; height: 30px; border-radius: 50%; background: var(--shell-card); }
+.workbench-dock-slot { position: relative; z-index: 35; min-width: 0; min-height: 0; display: grid; }
 .workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
+.workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 4; }
 .workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
 .workbench-history > div { max-width: 920px; margin-inline: auto; }
 

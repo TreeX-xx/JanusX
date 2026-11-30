@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, BookOpen, Brain, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, List, type LucideIcon } from 'lucide-react'
+import { useWorkbenchPageFocus } from '@/hooks/useWorkbenchPageFocus'
 import type { SettingsDestination } from '@/stores/workbench-navigation'
 import { GeneralSettingsPanel } from './GeneralSettingsPanel'
 import { OPEN_STORAGE_SETTINGS, WorkspaceStoragePanel } from './WorkspaceStoragePanel'
@@ -24,7 +25,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
-import { Select, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Select, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
 import { LocalIntegrationsPanel } from './LocalIntegrationsPanel'
 import { ControlSettingsPanel } from './ControlSettingsPanel'
 
@@ -44,11 +45,10 @@ interface AppSettingsModalProps {
 // Note: grouped navigation preserves independent feature gates — see .agents/notes/knowledge/assistant-persona-layout.md
 const TAB_GROUPS: { id: string; tabs: SettingsTab[] }[] = [
   // Experimental opt-in retired: .agents/notes/workbench/experimental-preview-features.md
-  { id: 'usage', tabs: ['usage'] },
+  { id: 'models', tabs: ['usage', 'llm', 'models'] },
   { id: 'application', tabs: ['general', 'appearance', 'terminal', 'integrations', 'plugins', 'notifications', 'storage'] },
   { id: 'control', tabs: ['browser-control', 'computer-control'] },
   { id: 'memory', tabs: ['personal'] },
-  { id: 'models', tabs: ['llm', 'models'] },
   { id: 'collaboration', tabs: ['agent', 'team'] },
   { id: 'about', tabs: ['about'] },
 ]
@@ -132,42 +132,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
     return () => window.removeEventListener(OPEN_STORAGE_SETTINGS, open)
   }, [isOpen])
 
-  const panelRef = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    if (!isOpen) return
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const panel = panelRef.current
-    panel?.focus({ preventScroll: true })
-    return () => {
-      if (!panel?.contains(document.activeElement) && document.activeElement !== document.body) return
-      requestAnimationFrame(() => {
-        if (document.activeElement !== document.body) return
-        const trigger = document.querySelector<HTMLElement>('[data-settings-trigger]')
-        const target = previous?.isConnected && !previous.closest('[inert]') ? previous : trigger
-        target?.focus({ preventScroll: true })
-      })
-    }
-  }, [isOpen])
-
-  useEffect(() => {
-    if (!isOpen) return
-    // A nested picker or dialog receives the first Escape, including portalled controls.
-    let nested = false
-    const capture = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') nested = Array.from(document.querySelectorAll<HTMLElement>(
-        'dialog[open], [role="dialog"], [role="listbox"], [role="menu"], [aria-haspopup][aria-expanded="true"]',
-      )).some(el => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert]'))
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !nested) {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', capture, true)
-    window.addEventListener('keydown', escape)
-    return () => { window.removeEventListener('keydown', capture, true); window.removeEventListener('keydown', escape) }
-  }, [isOpen, onClose])
+  const panelRef = useWorkbenchPageFocus(isOpen, onClose, '[data-settings-trigger]')
   if (!isOpen) return null
 
   // team 页文案走 team 命名空间（settings.json 存在历史编码损坏，不再追加 key）。
@@ -195,7 +160,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   const title = pluginPage?.title ?? getTabTitle(activeTab)
 
   const groupLabel = (id: string) => {
-    if (id === 'usage' || id === 'about') return tabNav(id)
+    if (id === 'about') return tabNav(id)
     if (id === 'control') return tControl('group')
     if (id === 'extensions') return tPlugins('plugins:settingsPages')
     return t(`settings:groups.${id}`)
@@ -213,10 +178,10 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             value={activeTab} options={tabOrder.map(tab => ({ value: tab, label: tabNav(tab) }))}
             onChange={tab => setActiveTab(tab as SettingsTab)} />
         </div>
-        <nav className={styles.navigation} aria-label={t('settings:brand')}>
+        <ScrollArea as="nav" className={styles.navigation} aria-label={t('settings:brand')}>
           {groups.map((group) => (
             <section key={group.id} className={`${styles.navGroup} ${group.id === 'about' ? styles.aboutGroup : ''}`} aria-label={groupLabel(group.id)}>
-              {group.id !== 'about' && group.id !== 'usage' && <h3 className={styles.groupTitle}>{groupLabel(group.id)}</h3>}
+              {group.id !== 'about' && <h3 className={styles.groupTitle}>{groupLabel(group.id)}</h3>}
               <div className={styles.groupItems}>
                 {group.tabs.map((tab) => {
                   const Icon = TAB_ICONS[tab as BuiltinSettingsTab] ?? Puzzle
@@ -237,7 +202,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
               </div>
             </section>
           ))}
-        </nav>
+        </ScrollArea>
         {/* Note: .agents/notes/workbench/first-run-learning.md — keep learning outside scrolling navigation. */}
         <div className={styles.sidebarFooter}>
           <LearningButton variant="settings" onOpen={onClose} />
@@ -249,7 +214,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
           <h2 className={styles.title}>{title}</h2>
         </header>
 
-        <SettingsSurface as="main" className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
+        <SettingsSurface as="main" scrollable className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
           {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
           {activeTab === 'general' && <GeneralSettingsPanel />}
           {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}

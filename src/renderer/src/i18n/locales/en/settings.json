@@ -140,7 +140,7 @@
     "remote": {
       "label": "Mobile remote",
       "enable": "Enable mobile remote",
-      "help": "Show the phone button at the bottom of the right sidebar. Open it to generate a QR code and approve a connection. Turning this off disconnects the phone and stops remote access; desktop terminals keep running.",
+      "help": "Pair here or manage connections from the phone icon at the top right of the workspace. Turning this off disconnects the phone and stops remote access. Desktop terminals keep running.",
       "saveError": "Could not save mobile remote settings. Please try again."
     },
     "session": {
@@ -161,10 +161,23 @@
       "help": "Takes effect immediately, persists across restarts",
       "followSystem": "Follow system"
     },
+    "wallpaper": {
+      "label": "Terminal and conversation background",
+      "help": "Choose a PNG, JPEG or WebP image. It stays on this device.",
+      "import": "Import image",
+      "replace": "Replace image",
+      "remove": "Remove image",
+      "error": "Could not save this change. Try again or choose another image.",
+      "themeColor": "Theme color",
+      "imported": "Imported image",
+      "sampleMessage": "Preview this background",
+      "sampleReply": "This is how a reply will look."
+    },
+    "transparencyPreview": "Live preview",
     "conversationTransparency": {
-      "label": "Conversation background transparency",
-      "help": "At 0%, conversations use the theme color. Increase transparency to see behind the window.",
-      "systemOverride": "Your macOS accessibility settings currently keep conversations solid."
+      "label": "Background transparency",
+      "help": "Increase to fade the image and theme color together and see behind the window.",
+      "systemOverride": "Your accessibility settings currently keep the background solid."
     },
     "sidebarTransparency": {
       "label": "Sidebar transparency",
@@ -526,6 +539,35 @@
     }
   },
   "cliTools": {
+    "backgroundInstall": {
+      "installing": "Installing…",
+      "ready": "Ready",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "status": "{{tool}}: {{status}}",
+      "details": "{{tool}} installation details",
+      "complete": "Installation complete.",
+      "open": "Open terminal",
+      "retry": "Retry",
+      "dismiss": "Dismiss"
+    },
+    "agyInstall": {
+      "checking": "Checking the Antigravity version…",
+      "connecting": "Connecting to the download server…",
+      "downloading": "Downloading Antigravity CLI…",
+      "verifying": "Verifying the download…",
+      "extracting": "Preparing the executable…",
+      "detecting": "Checking the installed version…",
+      "stalled": "Waiting for the download to resume…",
+      "receivedOfTotal": "{{received}} / {{total}}",
+      "speed": "{{size}}/s",
+      "eta": "About {{duration}} remaining",
+      "cancel": "Cancel download",
+      "cancelling": "Cancelling…",
+      "cancelled": "Download cancelled.",
+      "manifestTimeout": "The Antigravity version service did not respond in time.",
+      "downloadTimeout": "The Antigravity download server did not respond in time."
+    },
     "title": "External Terminals",
     "subtitle": "Detect versions of external AI CLI tools; install and upgrade in one click",
     "loading": "Loading...",
@@ -572,7 +614,8 @@
       "refreshing": "Detecting...",
       "working": "Working..."
     },
-    "notice": {      "existingTerminal": "Restart open terminals for the new version and PATH to take effect.",
+    "notice": {
+      "existingTerminal": "Restart open terminals for the new version and PATH to take effect.",
       "installed": "Install finished. Restart terminals to take effect."
     },
     "visibility": {

@@ -1,8 +1,7 @@
-// Note: 助手卡顶栏与输入框吃蓝图右栏的对话卡语言（光点 Janus 头 + opencode 方框 composer） — see .agents/notes/workbench/right-chat-column-card-language.md
 // Note: config edits flow through launch-config.* + config_change; action-dispatch props retired (run/test/stop live on the window toolbar) — see .agents/notes/agent/run-config-assistant-edit-tools.md
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
-import { ArrowUp, LoaderCircle, Square } from 'lucide-react'
+import { ArrowUp, LoaderCircle, MessageSquareText, Square } from 'lucide-react'
 import type { LaunchConfig } from '@/types/project'
 import type { ChatToolTraceEntry, ChatWorkspaceResource } from '../../../shared/ipc/llm'
 import type { LaunchConfigChange } from '../../../shared/launch-config-chat'
@@ -12,7 +11,7 @@ import {
   type WorkspaceLaunchAnalysis,
 } from '@/services/workspace-launch-assistant'
 import { useStreamingPrinter } from '@/hooks/useStreamingPrinter'
-import { MarkdownContent } from './chat/ChatContent'
+import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
 import { ChatTimeline } from './janus/ChatTimeline'
 import { WorkDisclosureScope } from './chat/WorkDisclosure'
@@ -21,6 +20,7 @@ import { normalizeLaunchAssistantHistory, serializeLaunchAssistantHistory, type 
 import { formatThinkingDuration } from './janus/janusReasoning'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './ProjectSettings.module.css'
+import chat from './ConversationSideChat.module.css'
 
 interface ProjectLaunchAssistantProps {
   analysis: WorkspaceLaunchAnalysis | null
@@ -29,8 +29,6 @@ interface ProjectLaunchAssistantProps {
   workspaceResources: ChatWorkspaceResource[]
   busy: boolean
   runningProjects: RunningProjectSummary[]
-  /** 浮岛卡索引等装饰变量（见 ProjectSettings 三栏错峰入场）。 */
-  style?: CSSProperties
   onAnalyze: () => Promise<WorkspaceLaunchAnalysis | null>
   onConfig: (config: LaunchConfig, applied?: boolean) => void
 }
@@ -41,7 +39,7 @@ export function ProjectLaunchAssistant(props: ProjectLaunchAssistantProps) {
 }
 
 function ProjectLaunchAssistantSession({
-  analysis, config, projectPath, workspaceResources, busy, runningProjects, style, onAnalyze, onConfig,
+  analysis, config, projectPath, workspaceResources, busy, runningProjects, onAnalyze, onConfig,
   historyKey,
 }: ProjectLaunchAssistantProps & { historyKey: string }) {
   const { t } = useI18n('editor')
@@ -70,7 +68,6 @@ function ProjectLaunchAssistantSession({
   const [now, setNow] = useState(() => Date.now())
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const atBottomRef = useRef(true)
-  const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const { output: pendingContent, append, complete, flush, reset } = useStreamingPrinter()
 
   useEffect(() => {
@@ -88,14 +85,6 @@ function ProjectLaunchAssistantSession({
   useEffect(() => {
     if (atBottomRef.current) messagesEndRef.current?.scrollIntoView({ block: 'end' })
   }, [messages, pendingContent, timeline])
-
-  // 与蓝图 minimalComposer 同呼吸：从 46px 起按内容长到 150px 封顶。
-  useEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 150)}px`
-  }, [input])
 
   useEffect(() => () => {
     streamIdRef.current += 1
@@ -122,9 +111,15 @@ function ProjectLaunchAssistantSession({
     setSending(false)
   }
 
+  const updateFollowing = () => {
+    const viewport = messagesEndRef.current?.parentElement
+    if (viewport) atBottomRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80
+  }
+
   const send = async () => {
     const request = input.trim()
     if (!request || sending || busy || !config) return
+    updateFollowing()
     setInput('')
     setMessages((current) => [...current, { role: 'user', content: request }])
     setSending(true)
@@ -217,45 +212,41 @@ function ProjectLaunchAssistantSession({
   return (
     <WorkDisclosureScope scopeKey={historyKey}>
     <ConversationImagePreviewScope scopeKey={historyKey}>
-    <aside className={styles.assistant} style={style} aria-label="Janus workspace launch assistant">
-      <div className={styles.assistantHeader}>
-        <div className={styles.assistantIdentity}>
-          <span className={styles.assistantDot} aria-hidden="true" />
-          <strong>Janus</strong>
+    <aside className={styles.assistant} aria-label={t('editor:launcher.assistant')}>
+      <header className={chat.heading}>
+        <div>
+          <MessageSquareText size={16} aria-hidden="true" />
+          <h2>{t('editor:launcher.assistant')}</h2>
         </div>
         <span className={styles.assistantStatus}>{analysis ? t('editor:launcher.workspaceRead') : t('editor:launcher.waitingAnalysis')}</span>
-      </div>
-      <div className={styles.messages} onScroll={event => {
-        const element = event.currentTarget
-        atBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
-      }}>
+      </header>
+      <ScrollArea className={`${chat.history} ${styles.messages}`} onScrollCapture={event => pauseFollowOnOutputScroll(event, atBottomRef)} onScroll={updateFollowing}>
         {messages.map((message, index) => (
-          <div key={index} className={message.role === 'user' ? styles.userMessage : styles.assistantMessage}>
+          <div key={index} className={message.role === 'user' ? chat.question : styles.assistantMessage}>
             {message.role === 'assistant' ? message.timeline?.blocks.length
               ? <ChatTimeline snapshot={message.timeline} workspaceNames={workspaceNames} workspacePath={workspacePath} />
-              : <MarkdownContent content={message.content} workspacePath={workspacePath} /> : message.content}
+              : <MarkdownContent variant="conversation" content={message.content} workspacePath={workspacePath} /> : <p>{message.content}</p>}
           </div>
         ))}
         {(streaming || pendingContent) && (
-          <div className={`${styles.assistantMessage} ${styles.streamingMessage}`}>
+          <div className={styles.assistantMessage}>
             <div className={styles.turnStatus}>
               {!pendingContent && <LoaderCircle size={11} className={styles.spinIcon} />}
-              {elapsed && <span className={styles.turnElapsed} data-turn-elapsed>{elapsed}</span>}
+              {elapsed && <span data-turn-elapsed>{elapsed}</span>}
             </div>
             <ChatTimeline snapshot={timeline} streaming={streaming} workspaceNames={workspaceNames} workspacePath={workspacePath} />
           </div>
         )}
         <div ref={messagesEndRef} />
-      </div>
-      <div className={styles.promptBox}>
-        <div className={styles.promptRow}>
-          <span className={styles.promptPrefix} aria-hidden="true">›</span>
+      </ScrollArea>
+      <footer className={chat.footer}>
+        <div className={chat.composer}>
           <textarea
-            ref={inputRef}
+            aria-label={t('editor:launcher.inputPlaceholder')}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault()
                 void send()
               }
@@ -264,8 +255,8 @@ function ProjectLaunchAssistantSession({
             rows={1}
             disabled={sending || busy}
           />
-          <button
-            className={styles.sendButton}
+          <div className={styles.sendRow}><button
+            className={chat.send}
             data-mode={streaming ? 'stop' : 'send'}
             onClick={() => streaming ? stop() : void send()}
             disabled={!streaming && (!input.trim() || sending || busy)}
@@ -276,9 +267,9 @@ function ProjectLaunchAssistantSession({
               : sending
                 ? <LoaderCircle size={14} className={styles.spinIcon} />
                 : <ArrowUp size={14} />}
-          </button>
+          </button></div>
         </div>
-      </div>
+      </footer>
     </aside>
     </ConversationImagePreviewScope>
     </WorkDisclosureScope>

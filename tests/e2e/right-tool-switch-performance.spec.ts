@@ -23,13 +23,13 @@ test('large Git worktrees keep offscreen file actions reachable after switching'
   expect((await page.evaluate(() => (window as any).builtinExtensionFixture.state())).stagedPaths).toEqual([['src/large/file-499.tsx']])
 })
 
-test('different-width switches lay out content once while the shell animates', async ({ page }) => {
+test('pinned tools switch at one shared width', async ({ page }) => {
   await page.goto('/tool-palette.html?panel=520')
   await expect(page.locator('#right-tool-panel-files')).toBeVisible()
   const samples = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>('[data-testid="right-tool-panel-shell"]')!
     const result: { shell: number; content: number; target: number }[] = []
-    for (const [id, target] of [['repository', 518], ['files', 318], ['git', 518], ['files', 318]] as const) {
+    for (const [id, target] of [['repository', 518], ['files', 518], ['git', 518], ['files', 518]] as const) {
       document.querySelector<HTMLButtonElement>(`[data-rail-tool="${id}"]`)!.click()
       const start = performance.now()
       while (performance.now() - start < 450) {
@@ -41,7 +41,7 @@ test('different-width switches lay out content once while the shell animates', a
     return result
   })
   expect(samples.length).toBeGreaterThan(10)
-  expect(samples.some(({ shell }) => shell > 340 && shell < 500)).toBe(true)
+  expect(samples.every(({ shell }) => Math.abs(shell - 520) < 1)).toBe(true)
   expect(Math.max(...samples.map(({ content, target }) => Math.abs(content - target)))).toBeLessThan(1)
   await test.info().attach('switch-layout-samples.json', { body: JSON.stringify(samples), contentType: 'application/json' })
 })
@@ -55,6 +55,7 @@ test('switching dock tools leaves history reads and subscriptions idle', async (
   await panel.getByRole('textbox').fill('终端管理')
   await expect(panel.locator('[data-session-id="session-review"]')).toBeVisible()
   await page.getByRole('button', { name: '新建会话', exact: true }).click()
+  await page.locator('.workbench-dock-trigger').click()
   const read = () => page.evaluate(() => (window as any).builtinExtensionFixture.state())
   const before = await read()
   for (let cycle = 0; cycle < 8; cycle++) {

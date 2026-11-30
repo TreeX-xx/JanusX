@@ -15,6 +15,6 @@
 .janus-island-shell[data-plugin-active="true"] .janus-roundtable-view { display: none; }
 .plugin-island-tool { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; padding: 8px; }
 .plugin-island-tool > header { padding-bottom: 8px; color: var(--shell-muted); font-size: 11px; }
-.janus-expanded-view-switch { overflow-x: auto; min-width: 0; }
+.janus-expanded-view-switch { min-width: 0; }
 .plugin-workbench { background: var(--shell-canvas); color: var(--shell-text); }
 .plugin-workbench > header { border-color: var(--shell-border); }

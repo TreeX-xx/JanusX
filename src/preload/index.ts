@@ -452,6 +452,12 @@ const externalCliAPI: ExternalCliAPI = {
   detect: (toolId) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.detect, toolId),
   latest: (toolId) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.latest, toolId),
   install: (toolId, options) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.install, options ? { toolId, ...options } : toolId),
+  onAgyInstallProgress: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
+    ipcRenderer.on(EXTERNAL_CLI_CHANNELS.agyInstallProgress, receive)
+    return () => ipcRenderer.removeListener(EXTERNAL_CLI_CHANNELS.agyInstallProgress, receive)
+  },
+  cancelAgyInstall: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.cancelAgyInstall),
   applyProvider: (request) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.applyProvider, request),
   syncState: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.syncState),
   rollbackProfile: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.rollbackProfile),
@@ -561,6 +567,9 @@ const superAgentAPI: SuperAgentAPI = {
   controlWork: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWork, control),
   controlQueue: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlQueue, control),
   onScheduleChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.scheduleChanged, callback),
+  projectWorkflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflows, workspaceId),
+  projectWorkflow: (workspaceId, id, version) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflow, workspaceId, id, version),
+  onProjectWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.projectWorkflowsChanged, callback),
   workflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workflows, workspaceId),
   controlWorkflow: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWorkflow, control),
   onWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workflowsChanged, callback),

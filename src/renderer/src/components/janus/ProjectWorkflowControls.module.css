@@ -1,0 +1,13 @@
+.library { padding: 0 8px 4px; max-height: min(36vh, 320px); }
+.definition { padding: 7px 0; border-top: 1px solid var(--shell-border); }
+.pick { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; text-align: left; }
+.pick strong, .rules li { overflow-wrap: anywhere; }
+.pick small, .rules small { color: var(--shell-muted); }
+.library p, .rules p { margin: 4px 0; font-size: 12px; }
+.rules { min-width: 0; font-size: 12px; }
+.rules ol { padding-inline-start: 20px; }
+.rules li + li { margin-top: 6px; }
+.rules button, .pick { background: transparent; color: inherit; font: inherit; cursor: pointer; border: 0; padding: 4px 2px; }
+.rules button { color: var(--interaction-accent); }
+.rules button:focus-visible, .pick:focus-visible { outline: 1px solid var(--conversation-focus-ring); }
+.search { width: 100%; box-sizing: border-box; margin: 3px 0 6px; padding: 5px 7px; border: 1px solid var(--shell-border); border-radius: 5px; background: var(--shell-chrome); color: var(--shell-text); font: inherit; }

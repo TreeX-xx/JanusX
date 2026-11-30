@@ -1,3 +1,4 @@
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parsePluginManifest } from '@janusx/plugin-sdk'
@@ -151,13 +152,13 @@ function Harness() {
   topicCount = registry.topicConversations.length
   loaded = registry.persistenceReady
   const stage = useIslandStore(state => state.stage)
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const panelCollapsed = useAppStore(state => state.panelCollapsed)
   const [width, setWidth] = useState(innerWidth)
   useEffect(() => { const resize = () => setWidth(innerWidth); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
-  const layout = getRightDockLayout({ availableWidth: width, panelWidth, panelWidths, activeToolId, panelCollapsed, hasActiveTool: activeToolId !== null })
+  const layout = getRightDockLayout({ availableWidth: width, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <>
-    <div className="titlebar-drag" style={{ height: 38 }} />
+    <div className="titlebar-drag" style={{ height: 38 }}><RightDockToggle /></div>
     <main style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 38px)' }}>
       <div><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button></div>
       <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={() => {}} />

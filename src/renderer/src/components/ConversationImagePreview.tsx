@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -52,7 +53,7 @@ function ConversationImagePreview({ src, alt, restoreFocus, onClose }: ImagePrev
         {t(original ? 'conversation.images.fitWindow' : 'conversation.images.actualSize')}
       </button>
       <button type="button" autoFocus aria-label={t('conversation.images.close')} onClick={() => dialog.current?.close()}><X size={18} /></button>
-      <div className={original ? styles.original : undefined} tabIndex={original ? 0 : undefined}><img src={src} alt={alt} /></div>
+      <ScrollArea axis="layout" className={original ? styles.original : undefined} tabIndex={original ? 0 : undefined}><img src={src} alt={alt} /></ScrollArea>
     </dialog>, document.body,
   )
 }

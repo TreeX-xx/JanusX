@@ -64,6 +64,17 @@ useWorkspaceStore.setState({
   terminalSnapshots: { 'ws-1': { terminals: [background], activeTerminalId: 'background', paneTree: null, focusedPaneId: null, focusedTabId: null } },
 })
 useWorkspaceStore.getState().setWorkspaces(workspaces)
+const PreviewTerminalArea = params.has('split-preview')
+  ? (await import('../../../src/renderer/src/components/TerminalArea')).TerminalArea : null
+if (PreviewTerminalArea) {
+  const sessions = [...terminals, background]
+  window.electron.terminal.replay = async id => {
+    const terminal = sessions.find(item => item.id === id)
+    return { data: terminal ? `${terminal.cwd}> ` : '', seq: 1 }
+  }
+  useWorkspaceStore.getState().splitPaneWithTerminal(background.id, 'right', 'top')
+  useAppStore.getState().setExpandedWorkspaceIds(() => ['ws-0', 'ws-1'])
+}
 Object.assign(window, { sidebarFixture: { state: () => {
   const state = useWorkspaceStore.getState()
   return { workspace: state.activeWorkspaceId, terminal: state.activeTerminalId, pane: state.focusedPaneId, tab: state.focusedTabId, terminals: state.terminals.length, scope: useWorktreeStore.getState().activePaths[state.activeWorkspaceId ?? ''], droppedTerminal, sidebarCollapsed: useAppStore.getState().sidebarCollapsed }
@@ -80,11 +91,12 @@ function Preview() {
     color: 'var(--shell-text)',
   } as React.CSSProperties}>
     <header className="workbench-titlebar" data-collapsed={!sidebar.docked}>
-      <div className="workbench-titlebar-side"><WorkspaceSidebarToggle layout={sidebar} /></div>
+      <WorkspaceSidebarToggle layout={sidebar} />
     </header>
     <div className="workbench-grid relative grid min-h-0 overflow-clip">
       <div className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
-      <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>
+      {PreviewTerminalArea ? <PreviewTerminalArea workbench={{ sessionActionsHost: null }} /> :
+        <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>}
     </div>
   </div>
 }

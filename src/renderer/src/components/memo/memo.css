@@ -23,20 +23,20 @@
 .memo-files-kicker { display: block; margin-bottom: 3px; color: var(--shell-dim); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
 .memo-files-header strong { color: color-mix(in srgb, var(--shell-text) 88%, transparent); font-size: 12px; }
 .memo-files-actions { display: flex; gap: 2px; }
-.memo-files-list { min-height: 0; overflow-y: auto; padding: 7px 6px; }
+.memo-files-list { min-height: 0; padding: 7px 6px; }
 .memo-file-row { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-bottom: 3px; padding: 3px; border: 1px solid transparent; border-radius: 5px; }
-.memo-file-row[data-active="true"] { box-shadow: inset 2px 0 0 var(--janus-current, var(--primary)); }
+
 .memo-file-main { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .memo-file-main strong, .memo-file-main span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .memo-file-main strong { display: flex; align-items: center; gap: 5px; color: color-mix(in srgb, var(--shell-text) 86%, transparent); font-size: 11px; font-weight: 500; }
 .memo-file-main span { color: var(--shell-dim); font-size: 9px; }
-.memo-file-rename { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--primary) 42%, transparent); border-radius: 4px; outline: none; background: color-mix(in srgb, var(--surface-shade) 40%, transparent); color: var(--shell-text); font: inherit; }
+.memo-file-rename { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--shell-muted); border-radius: 4px; outline: none; background: color-mix(in srgb, var(--surface-shade) 40%, transparent); color: var(--shell-text); font: inherit; }
 .memo-file-actions { display: flex; flex: 0 0 auto; opacity: 0; transition: opacity 0.16s ease; }
 .memo-file-row:hover .memo-file-actions, .memo-file-row[data-active="true"] .memo-file-actions { opacity: 1; }
 .memo-file-actions .danger:hover { color: var(--danger, var(--status-danger)); }
 
 /* Right editing area. */
-.memo-content { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow: auto; padding: 12px 14px 16px; }
+.memo-content { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; padding: 12px 14px 16px; }
 .memo-content > div { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .memo-title { display: flex; align-items: center; gap: 6px; }
 .memo-title .memo-field { flex: 1; }
@@ -46,7 +46,7 @@
 .memo-field { flex: 1; min-width: 0; }
 .memo-field input, .memo-field textarea, .memo-content select { box-sizing: border-box; width: 100%; border: 1px solid color-mix(in srgb, var(--surface-tint) 18%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--surface-tint) 5%, transparent); color: inherit; padding: 6px 8px; font: inherit; }
 .memo-field textarea { min-height: 58px; resize: vertical; line-height: 1.65; }
-.memo-field input:focus, .memo-field textarea:focus { outline: 1px solid var(--shell-accent); }
+.memo-field input:focus, .memo-field textarea:focus { outline: 1px solid var(--shell-muted); }
 .memo-field button { padding: 4px 8px; border: 1px solid var(--shell-accent); border-radius: 6px; background: transparent; color: var(--shell-accent); font-size: 11px; cursor: pointer; }
 .memo-content button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
 .memo-content button:hover { background: color-mix(in srgb, var(--surface-tint) 6%, transparent); border-color: color-mix(in srgb, var(--surface-tint) 12%, transparent); }

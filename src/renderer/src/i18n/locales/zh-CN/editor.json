@@ -152,6 +152,7 @@
     "addVariable": "+ 添加变量"
   },
   "launcher": {
+    "assistant": "配置助手",
     "greeting": "告诉我这个工作区实际怎样启动。我可以按你的说明覆盖自动识别结果、生成配置，并管理 JanusX 启动的进程。",
     "actionFailed": "运行助手动作执行失败",
     "requestFailed": "运行助手请求失败",

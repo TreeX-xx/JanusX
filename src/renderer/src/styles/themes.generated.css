@@ -8,6 +8,12 @@
   --interaction-accent: #a1a1aa;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --island-panel-background: var(--shell-canvas);
+  --island-chat-gradient: radial-gradient(ellipse 56% 46% at left top, rgb(68 66 70 / 22%), rgb(40 38 43 / 58%) 45%, #18181a), var(--workbench-sidebar-skin);
+  --island-chat-input-surface: var(--workbench-composer);
+  --island-panel-border: var(--shell-border);
+  --island-panel-radius: 18px;
+  --island-panel-shadow: var(--popover-shadow);
   --startup-background: var(--shell-pane);
   --startup-text: var(--shell-text);
   --startup-overline: var(--shell-muted);
@@ -95,6 +101,7 @@
   --preview-shadow: rgba(0,0,0,.15);
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
+  --transparency-preview-backdrop: var(--preview-night-ridges, none), radial-gradient(ellipse 115% 105% at 12% 146%, #293c55 59%, transparent 65%), radial-gradient(ellipse 58% 110% at 86% 10%, #706587, transparent 90%), linear-gradient(125deg, #293449, #505473 68%, #39425c);
   --workbench-sidebar-skin: radial-gradient(ellipse 165% 91% at 112% -7%, #29162e 0%, #2d152e 54%, transparent 72%), radial-gradient(ellipse 150% 92% at -6% 2%, #2e132c 0%, #251520 50%, transparent 70%), radial-gradient(ellipse 110% 72% at -14% 101%, #391e15 3%, #251a1b 63%, transparent 86%), linear-gradient(137deg, #24151f 5%, #191822 77%, #181822);
   --workbench-composer: #1d1d1d;
   --workbench-neutral: #cecece;
@@ -130,10 +137,6 @@
   --shell-chrome-raised: #252527;
   --shell-card: #1c1c1f;
   --shell-drawer: #0c0c0e;
-  --island-panel-background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.045), transparent 30%), #030303;
-  --island-panel-border: rgba(255,255,255,0.075);
-  --island-panel-radius: 26px;
-  --island-panel-shadow: inset 0 1px 0 rgba(255,255,255,0.045), 0 24px 64px rgba(0,0,0,0.6), 0 0 16px rgba(255,120,48,0.06);
   --tool-canvas: #1e1e20;
   --tool-card: #1c1c1f;
   --tool-chrome: #1e1e1f;
@@ -177,10 +180,10 @@
   --accent-soft: rgba(255, 120, 48, 0.1);
   --accent-mid: rgba(255, 120, 48, 0.18);
   --accent-glow: rgba(255, 120, 48, 0.3);
-  --terminal-background: #151517;
+  --terminal-background: #000000;
   --terminal-foreground: #d4d4d4;
   --terminal-cursor: #ff7830;
-  --terminal-cursorAccent: #151517;
+  --terminal-cursorAccent: #000000;
   --terminal-selectionBackground: rgba(255, 120, 48, 0.18);
   --terminal-black: #1f1f23;
   --terminal-red: #e06c75;
@@ -211,6 +214,12 @@
   --interaction-accent: #69665f;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --island-panel-background: var(--shell-canvas);
+  --island-chat-gradient: none;
+  --island-chat-input-surface: var(--workbench-input-surface);
+  --island-panel-border: var(--shell-border);
+  --island-panel-radius: 18px;
+  --island-panel-shadow: var(--popover-shadow);
   --startup-background: var(--shell-pane);
   --startup-text: var(--shell-text);
   --startup-overline: var(--shell-muted);
@@ -298,6 +307,7 @@
   --preview-shadow: rgba(0,0,0,.15);
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
+  --transparency-preview-backdrop: var(--preview-warm-dunes, none), linear-gradient(153deg, transparent 60%, #c0ab85 62%, #dbc69e 68%, #ead9b4), linear-gradient(25deg, #ccb58d 19%, #e3cfaa 24%, #f3e7cc 86%);
   --workbench-sidebar-skin: radial-gradient(ellipse 140% 77% at 5% 0%, #f0e5c9, transparent 88%), linear-gradient(154deg, #e8dbb7, #e3d5ac 62%, #ebddbd);
   --workbench-composer: #f7eed5;
   --workbench-neutral: #434a49;
@@ -345,10 +355,6 @@
   --shell-chrome-raised: #DCCFA8;
   --shell-card: #EFE4C5;
   --shell-drawer: #E7D9B4;
-  --island-panel-background: var(--shell-canvas);
-  --island-panel-border: var(--shell-text);
-  --island-panel-radius: 26px;
-  --island-panel-shadow: 3px 3px 0 var(--shell-text);
   --tool-canvas: #EFE4C5;
   --tool-card: #F2E9D2;
   --tool-chrome: #EAE0C6;
@@ -422,6 +428,12 @@
   --interaction-accent: #71717a;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --island-panel-background: var(--shell-canvas);
+  --island-chat-gradient: none;
+  --island-chat-input-surface: var(--workbench-input-surface);
+  --island-panel-border: var(--shell-border);
+  --island-panel-radius: 18px;
+  --island-panel-shadow: var(--popover-shadow);
   --startup-background: var(--shell-pane);
   --startup-text: var(--shell-text);
   --startup-overline: var(--shell-muted);
@@ -509,6 +521,7 @@
   --preview-shadow: rgba(0,0,0,.15);
   --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
   --focus-progress: 0;
+  --transparency-preview-backdrop: var(--preview-morning-lake, none), radial-gradient(ellipse 108% 95% at 90% 134%, #b4cad9 56%, transparent 82%), radial-gradient(ellipse 70% 115% at 0% 5%, #f4f0e8 8%, transparent 82%), linear-gradient(118deg, #c3d9d7, #e1ebf0 56%, #afc7d9);
   --workbench-sidebar-skin: radial-gradient(ellipse 155% 86% at 105% -8%, #e8d8ed, transparent 79%), radial-gradient(ellipse 120% 65% at -12% 103%, #f2e4dd, transparent 83%), linear-gradient(148deg, #eee7ee, #eef0f3 59%, #e3e6ef);
   --workbench-composer: #f3f4f6;
   --workbench-neutral: #464b50;
@@ -544,10 +557,6 @@
   --shell-chrome-raised: #ffffff;
   --shell-card: #ffffff;
   --shell-drawer: #f7f8fa;
-  --island-panel-background: var(--shell-canvas);
-  --island-panel-border: var(--shell-border);
-  --island-panel-radius: 26px;
-  --island-panel-shadow: 0 16px 48px rgba(16,24,40,0.12), 0 2px 6px rgba(16,24,40,0.06);
   --tool-canvas: #f4f5f7;
   --tool-card: #ffffff;
   --tool-chrome: #f7f8fa;

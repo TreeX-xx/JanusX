@@ -1,4 +1,3 @@
-import { useExperimentalStore } from '@/stores/experimental'
 import { useWorktreeStore } from '@/stores/worktree'
 import {
   useEffect,
@@ -9,7 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { useAppStore } from '@/stores/app'
+import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
+import { surfaceTransparency, useAppStore } from '@/stores/app'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -19,6 +19,7 @@ import { Titlebar } from '@/components/Titlebar'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
+import ProjectLauncher from '@/components/ProjectLauncher'
 import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { SessionPanel } from '@/components/SessionPanel'
 import { RecentSessionReader } from '@/components/RecentSessionReader'
@@ -26,8 +27,13 @@ import { Sidebar } from '@/components/Sidebar'
 import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { TerminalArea } from '@/components/TerminalArea'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
+import { BackgroundCliInstall } from '@/components/BackgroundCliInstall'
+import appStyles from './App.module.css'
+import type { ExternalCliToolId } from '../../shared/ipc/external-cli'
+import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
+import launcherStyles from '@/components/TerminalSelector.module.css'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
 import { getAuxiliaryWorkspaceLayout, EDITOR_MIN_WIDTH } from '@/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
@@ -37,7 +43,7 @@ import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
 import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
-import { warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
+import { launchTerminalPreset, warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
 import { preloadBuiltinRightTools } from '@/extensions/builtins'
 import dockStyles from '@/components/right-tools/RightDock.module.css'
 import { useWorkspaceBootstrap } from '@/features/workspace/useWorkspaceBootstrap'
@@ -86,9 +92,12 @@ export default function App() {
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
   const sidebar = useWorkspaceSidebar()
   const [sessionActionsHost, setSessionActionsHost] = useState<HTMLDivElement | null>(null)
+  const [installStatusHost, setInstallStatusHost] = useState<HTMLDivElement | null>(null)
+  const wallpaper = useConversationWallpaper(s => s.url)
+  useEffect(() => { void useConversationWallpaper.getState().load() }, [])
   const sidebarSlotRef = useRef<HTMLDivElement>(null)
-  const transparency = useAppStore(s => s.sidebarTransparency)
-  const conversationTransparency = useAppStore(s => s.conversationTransparency)
+  const transparency = useAppStore(s => surfaceTransparency(s.sidebarTransparency))
+  const conversationTransparency = useAppStore(s => surfaceTransparency(s.conversationTransparency))
   useLayoutEffect(() => {
     const slot = sidebarSlotRef.current
     if (!slot || document.documentElement.dataset.sidebarMaterial !== 'native') return
@@ -102,12 +111,14 @@ export default function App() {
   const workbenchRef = useSessionEntryMotion()
   const page = useWorkbenchNavigation(s => s.page)
   const settings = useWorkbenchNavigation(s => s.settings)
+  const runConfig = useWorkbenchNavigation(s => s.runConfig)
   const sessionReader = useWorkbenchNavigation(s => s.sessionReader)
   const historyAll = useWorkbenchNavigation(s => s.historyAll)
-  const detailOpen = settings !== null || sessionReader !== null
+  const detailOpen = !!(settings || runConfig || sessionReader)
   const panelCollapsed = useAppStore((s) => s.panelCollapsed)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const activeWorkspacePath = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId)?.path)
+  const activeWorkspace = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId))
+  const activeWorkspacePath = activeWorkspace?.path
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
   const hasWorkspacePane = useWorkspaceStore((s) => s.paneTree !== null)
   const hasRetainedWorkspacePane = useWorkspaceStore((s) =>
@@ -116,19 +127,17 @@ export default function App() {
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
   const composing = page === 'compose'
-  const overlayCovered = detailOpen || page === 'history' || composing
   const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
-  const covered = overlayCovered || blueprintOpen
-  useBrowserOcclusion(overlayCovered || sidebar.floating)
-  useBrowserOcclusion(blueprintOpen, 'workspace')
+  const covered = detailOpen || page === 'history' || composing || blueprintOpen
+  const workspaceHidden = !showWorkspacePane || covered
+  useBrowserOcclusion(detailOpen || sidebar.floating)
+  useBrowserOcclusion(!detailOpen && (composing || page === 'history' || blueprintOpen), 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
   const hasSuperAgent = useHasOpenSuperAgent()
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
-  const rightToolPanelWidth = useRightToolStore((s) => s.panelWidth)
-  const rightToolPanelWidths = useRightToolStore((s) => s.panelWidths)
+  const pinned = useRightToolStore(s => s.pinned)
+  const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
-  const remoteControlEnabled = useExperimentalStore(s => s.loaded && s.remoteControl)
-  const hideIdleRail = !remoteControlEnabled && !showWorkspacePane && panelCollapsed && rightToolActiveId === null
   const isEditorEmbedded = useEditorStore((s) => s.isEmbedded && s.isVisible)
   const hasEmbeddedFiles = useEditorStore((s) => s.isEmbedded && s.openFiles.length > 0)
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
@@ -148,8 +157,8 @@ export default function App() {
   const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,
-    panelCollapsed, panelWidth: rightToolPanelWidth, panelWidths: rightToolPanelWidths,
-    activeToolId: rightToolActiveId, hasActiveTool: rightToolActiveId !== null,
+    panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
+    hasActiveTool: rightToolActiveId !== null,
     hasProject: activeWorkspaceId !== null || projectTree !== null, projectTree,
     toolsRequested: hasGlobalToolsPane && !toolsCollapsed,
     editorRequested: isEditorEmbedded, editorWidth: embeddedEditorWidth,
@@ -279,19 +288,35 @@ export default function App() {
     return () => window.clearTimeout(id)
   }, [])
 
+  const openInstalledCli = async (preset: ExternalCliToolId) => {
+    if (!activeWorkspace || isExternalWorkspaceRuntime(activeWorkspace.runtime)) return false
+    const navigation = useWorkbenchNavigation.getState()
+    const result = await launchTerminalPreset({
+      preset, workspaceId: activeWorkspace.id, workspacePath: activeWorkspace.path, cwd: worktreePath,
+    })
+    if (result?.ok && useWorkbenchNavigation.getState() === navigation
+      && useWorkspaceStore.getState().activeWorkspaceId === activeWorkspace.id) {
+      if (useAppStore.getState().activeWorkbench === WORKSPACE_BLUEPRINT) useAppStore.getState().setActiveWorkbench(null)
+      navigation.navigate('workspace', result.terminalId)
+    }
+    return result?.ok ?? false
+  }
+
   return (
     <JanusChatProvider>
     <div
       ref={workbenchRef}
-      className={`workbench-shell h-screen ${dockStyles.workbenchGrid}`}
+      className={`workbench-shell h-screen ${dockStyles.workbenchGrid} ${appStyles.shell}`}
       data-resizing={rightDockResizing || editorResizing}
+      data-conversation-wallpaper={wallpaper ? true : undefined}
       data-conversation-glass={conversationTransparency > 0 || undefined}
       data-sidebar-folded={sidebar.collapsed || undefined}
       data-sidebar-narrow={sidebar.narrow || undefined}
       style={{
-        gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${hideIdleRail ? 0 : rightDockLayout.dockWidth}px`,
+        gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${rightDockLayout.dockWidth}px`,
         '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
         '--workbench-expanded-width': expandedWidth + 'px',
+        '--conversation-image': wallpaper ? `url("${wallpaper}")` : undefined,
         '--sidebar-transparency': transparency + '%',
         '--conversation-transparency': conversationTransparency + '%',
         background: 'var(--window-canvas, var(--bg-app))',
@@ -302,12 +327,12 @@ export default function App() {
       <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
-        className="workbench-grid relative min-w-0 min-h-0 grid grid-rows-1 overflow-clip"
+        className={`workbench-grid relative min-w-0 min-h-0 grid overflow-clip ${appStyles.workbench}`}
       >
         <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main ref={centerWorkspaceRef} data-workbench-covered={covered} aria-hidden={covered || undefined} {...(covered ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
+        <main ref={centerWorkspaceRef} data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
           <div className="flex-1 min-h-0 relative">
             {mountWorkspacePane && (
               <div
@@ -320,11 +345,13 @@ export default function App() {
               >
                 <WorkbenchErrorBoundary>
                   <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
-                    workbench={{ sessionActionsHost: sidebar.docked ? sessionActionsHost : null }} />
+                    workbench={{
+                      sessionActionsHost: sidebar.docked ? sessionActionsHost : null,
+                      onInstallStatusHostChange: setInstallStatusHost,
+                    }} />
                 </WorkbenchErrorBoundary>
               </div>
             )}
-            {!showWorkspacePane && !composing && <TerminalSelector />}
           </div>
         </main>
 
@@ -368,13 +395,10 @@ export default function App() {
           forcedCollapsed={rightDockLayout.responsiveAutoCollapsed}
           onResizingChange={setRightDockResizing}
         >
-          <div className="workbench-dock-slot" data-workbench-covered={covered || hideIdleRail} aria-hidden={covered || hideIdleRail || undefined} {...(covered || hideIdleRail ? { inert: '' } : {})}>
-            <Panel visible={!covered && !hideIdleRail} />
+          <div className="workbench-dock-slot" data-workbench-covered={detailOpen || blueprintOpen} aria-hidden={detailOpen || blueprintOpen || undefined} {...(detailOpen || blueprintOpen ? { inert: '' } : {})}>
+            <Panel visible={!detailOpen && !blueprintOpen} />
           </div>
         </RightDockLayoutProvider>
-        {composing && <div className="workbench-page" hidden={detailOpen}>
-          <TerminalSelector />
-        </div>}
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
           <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
             active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
@@ -382,12 +406,21 @@ export default function App() {
         {sessionReader && <div className="workbench-page">
           <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
         </div>}
+        {runConfig && <div className="workbench-page workbench-run-config">
+          <ProjectLauncher key={JSON.stringify([runConfig.workspaceId, runConfig.projectPath])} {...runConfig} />
+        </div>}
         {settings && <div className="workbench-page workbench-settings">
           <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
             initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
             pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
         </div>}
+        <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>
+      {(composing || (!showWorkspacePane && !blueprintOpen)) && (
+        <main className={`${launcherStyles.stage} ${appStyles.launcher}`} data-compose={composing || undefined} hidden={detailOpen || page === 'history'}>
+          <TerminalSelector />
+        </main>
+      )}
       </SuperAgentWorkbenchProvider>
       <AgentNotificationHost />
       <LocalCliSetup />

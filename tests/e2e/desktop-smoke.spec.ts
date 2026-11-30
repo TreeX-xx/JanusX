@@ -108,7 +108,8 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '36px')
     await settleMark()
     await page.screenshot({ path: info.outputPath('settings.png') })
-    await settings.getByRole('combobox').filter({ visible: true }).last().click()
+    await settings.locator('[data-tab=general]').click()
+    await settings.getByRole('button', { name: '界面语言', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(settings).toBeVisible()
     await page.keyboard.press('Escape')
@@ -148,6 +149,8 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(terminal).toHaveAttribute('data-sidebar-terminal', terminalId!)
     await expect(terminal).toHaveAttribute('aria-current', 'true')
     const projectPane = page.locator('[data-pane-region="project"] [data-pane-id]:visible')
+    await expect(projectPane).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+    await expect(projectPane.locator('.xterm-scrollable-element')).toHaveCSS('background-color', 'rgb(0, 0, 0)')
     const strips = projectPane.locator('[data-tab-strip]')
     const actions = page.locator('.workbench-location').getByRole('button', { name: '会话操作' })
     const sidebarToggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
@@ -256,7 +259,8 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(headings).toHaveCount(1)
     await expect(strips).toHaveCount(0)
     await expect(actions).toHaveCount(0)
-    await page.getByRole('button', { name: '收起工具区', exact: true }).first().click()
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.getByRole('menuitem', { name: '收起工具区', exact: true }).click()
     await expect(strips).toHaveCount(0)
     await expect(actions).toBeVisible()
     const activeBranch = sidebar.getByRole('button', { name: checkout, exact: true })
@@ -293,17 +297,25 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(sidebar).toHaveAttribute('data-floating', 'true')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const before = await settings.boundingBox()
-    await toggle.hover()
+    await toggle.click()
     await trigger.hover()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(await settings.boundingBox()).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(settings).toBeVisible()
-    await toggle.hover()
-    await page.locator('.workbench-sidebar-search').click()
-    await expect(page.locator('.workbench-history input').first()).toBeFocused()
+    await toggle.click()
+    await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
+    await expect(page.getByRole('region', { name: '会话历史' }).getByRole('textbox')).toBeVisible()
     await expect(sidebar).toHaveAttribute('inert', '')
+    const dockToggle = page.locator('.workbench-dock-trigger')
+    const dock = page.getByTestId('right-tool-panel-shell')
+    await dockToggle.click()
+    await expect(dockToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(dock).toHaveAttribute('aria-hidden', 'false')
+    await dockToggle.click()
+    await expect(dockToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(dock).toHaveAttribute('inert', '')
   } finally {
     await closeApplication(app)
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
@@ -365,6 +377,7 @@ for (const [theme, background, rgb] of [
       })
       const page = await application.firstWindow()
       const mac = process.platform === 'darwin'
+      if (mac) expect(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(theme === 'dark' ? 'dark' : 'light')
       // Electron exposes only the RGB part of a BrowserWindow background.
       expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toBe(mac ? '#000000' : background)
       await page.waitForLoadState('domcontentloaded')
@@ -394,7 +407,7 @@ for (const [theme, background, rgb] of [
       const sidebar = page.locator('.workspace-sidebar')
       await expect(sidebar).toBeVisible()
       const alpha = () => page.locator('.workbench-shell').evaluate(element => Math.round(Number(getComputedStyle(element, '::before').opacity) * 255))
-      expect(await alpha()).toBe(glass ? 51 : 255)
+      expect(await alpha()).toBe(255)
       await expect(page.locator('main').first()).toHaveCSS('background-color', rgb)
       if (mac) {
         const session = await page.context().newCDPSession(page)
@@ -404,6 +417,12 @@ for (const [theme, background, rgb] of [
         await session.send('Emulation.setEmulatedMedia', { features: [] })
         await session.detach()
       }
+      const titlebar = page.locator('.workbench-titlebar')
+      const frame = await titlebar.evaluate(el => {
+        const style = getComputedStyle(el, '::after')
+        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.pointerEvents]
+      })
+      expect(frame).toEqual(['1px', '1px', '1px', '1px', 'none'])
       await page.screenshot({ path: test.info().outputPath(`startup-${theme}.png`) })
       const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
       await toggle.click()
@@ -413,8 +432,9 @@ for (const [theme, background, rgb] of [
       await expect(sidebar).toHaveCSS('width', '48px')
       expect(await sidebar.evaluate(panel => {
         const shell = panel.closest('.workbench-shell')!
-        return { edge: panel.getBoundingClientRect().right, material: getComputedStyle(shell, '::before').width,
-          workspace: shell.querySelector('main')!.getBoundingClientRect().left }
+        const left = panel.getBoundingClientRect().left
+        return { edge: panel.getBoundingClientRect().right - left, material: getComputedStyle(shell, '::before').width,
+          workspace: shell.querySelector('main')!.getBoundingClientRect().left - left }
       })).toEqual({ edge: 48, material: '48px', workspace: 48 })
       // This blank patch straddles both the titlebar boundary and the compact rail's right edge.
       const bounds = (await sidebar.boundingBox())!
@@ -430,7 +450,7 @@ for (const [theme, background, rgb] of [
       } finally { await window.dispose() }
       await toggle.click()
       await expect(sidebar).not.toHaveAttribute('inert', '')
-      expect(await alpha()).toBe(glass ? 51 : 255)
+      expect(await alpha()).toBe(255)
     } finally {
       await closeApplication(application)
       await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -438,7 +458,7 @@ for (const [theme, background, rgb] of [
   })
 }
 
-test('macOS conversation canvas has independently adjustable alpha and a preset icon', async () => {
+test('macOS terminal and conversation canvases share the wallpaper and independently adjustable alpha', async () => {
   test.skip(process.platform !== 'darwin')
   const root = await mkdtemp(join(tmpdir(), 'janusx-conversation-canvas-'))
   let app: ElectronApplication | undefined
@@ -457,6 +477,8 @@ test('macOS conversation canvas has independently adjustable alpha and a preset 
       ipcMain.handle('external-cli:detect', () => ({ installed: true, runnable: true }))
       ipcMain.removeHandler('terminal:create')
       ipcMain.handle('terminal:create', () => ({ pid: 123 }))
+      ipcMain.removeHandler('terminal:replay')
+      ipcMain.handle('terminal:replay', () => ({ data: '\x1b[44mReady\x1b[0m> ', seq: 1 }))
     })
     await page.evaluate(async projectPath => {
       await window.electron.system.setLanguage('en')
@@ -472,41 +494,125 @@ test('macOS conversation canvas has independently adjustable alpha and a preset 
     await initialView.click()
     await page.getByRole('option', { name: /Conversation/i }).click()
     await launcher.locator('button[type="submit"]').click()
-    const canvas = page.locator('main [data-conversation-canvas]')
+    const canvas = page.locator('main [data-session-canvas="conversation"]')
     await expect(canvas).toBeVisible()
     await expect(page.locator('.workbench-location [data-preset="codex"]')).toBeVisible()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const sidebar = page.locator('.workspace-sidebar')
     await sidebar.getByRole('button', { name: /^new session$/i }).click()
-    expect(await clickAndSampleSessionEntry(sidebar.locator('[data-sidebar-terminal]'), '[data-conversation-canvas] [data-refresh-content]:has([role=region])')).toContain('blur(7px)')
+    expect(await clickAndSampleSessionEntry(sidebar.locator('[data-sidebar-terminal]'), '[data-session-canvas="conversation"] [data-refresh-content]:has([role=region])')).toContain('blur(7px)')
     const win = await app.browserWindow(page)
     const cdp = await page.context().newCDPSession(page)
     const systemMaterial = (value: string) => cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-transparency', value }, { name: 'forced-colors', value: 'none' }],
     })
-    const alpha = async () => {
-      const box = (await canvas.boundingBox())!
-      return win.evaluate(async (window, rect) => (await window.webContents.capturePage(rect)).toBitmap()[3], {
+    const pane = page.locator('main [data-pane-id]:visible')
+    const pixel = async () => {
+      const box = (await pane.boundingBox())!
+      return win.evaluate(async (window, rect) => [...(await window.webContents.capturePage(rect)).toBitmap().subarray(0, 4)], {
         x: Math.floor(box.x + 18), y: Math.floor(box.y + box.height * 0.32), width: 1, height: 1,
       })
     }
+    const alpha = async () => (await pixel())[3]
     await systemMaterial('no-preference')
     await expect.poll(alpha).toBe(255)
-    for (const value of [35, 100]) {
+    const chatId = await page.locator('main [data-session-terminal]').getAttribute('data-session-terminal')
+    const chatRow = sidebar.locator(`[data-sidebar-terminal="${chatId}"]`)
+    await sidebar.getByRole('button', { name: /^new session$/i }).click()
+    await preset.click()
+    await page.getByRole('option', { name: /Codex/i }).first().click()
+    await initialView.click()
+    await page.getByRole('option', { name: 'Terminal', exact: true }).click()
+    await launcher.locator('button[type="submit"]').click()
+    const terminal = page.locator('main [data-session-canvas="terminal"]')
+    const coloredCell = terminal.locator('.xterm-bg-4').first()
+    await expect(coloredCell).toContainText('Ready')
+    await expect(terminal).toHaveCSS('opacity', '1')
+    const cellBackground = await coloredCell.evaluate(el => getComputedStyle(el).backgroundColor)
+    await expect.poll(pixel).toEqual([0, 0, 0, 255])
+    const terminalId = await page.locator('main [data-session-terminal]').getAttribute('data-session-terminal')
+    const terminalRow = sidebar.locator(`[data-sidebar-terminal="${terminalId}"]`)
+    const checkTerminalBackground = async () => {
+      const expected = await pixel()
+      await terminalRow.click()
+      await expect(terminal).toBeVisible()
+      await expect.poll(pixel).toEqual(expected)
+      await expect(coloredCell).toHaveCSS('background-color', cellBackground)
+      await chatRow.click()
+    }
+    await chatRow.click()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await page.locator('#conversation-transparency').fill('35')
+    await page.locator('.workbench-location button').click()
+    await expect.poll(alpha).toBe(202)
+    await checkTerminalBackground()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await page.locator('#conversation-transparency').fill('0')
+    const background = page.getByRole('group', { name: 'Terminal and conversation background', exact: true })
+    const upload = background.locator('#conversation-wallpaper-file')
+    const importColor = async (color: string) => {
+      const data = await page.evaluate(color => {
+        const sample = document.createElement('canvas')
+        sample.width = sample.height = 4
+        const ctx = sample.getContext('2d')!
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 4, 4)
+        return sample.toDataURL('image/png').split(',')[1]
+      }, color)
+      await upload.setInputFiles({ name: 'background.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+      await expect(page.getByRole('button', { name: 'Replace image' })).toBeEnabled()
+    }
+    await importColor('blue')
+    await importColor('red')
+    await upload.setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not save' })).toBeVisible()
+    await page.locator('.workbench-location button').click()
+    await expect.poll(async () => {
+      const [blue, , red] = await pixel()
+      return red - blue
+    }).toBeGreaterThan(40)
+    await expect.poll(alpha).toBe(255)
+    await checkTerminalBackground()
+    for (const [value, previous, expectedAlpha] of [[5, 0, 252], [35, 5, 202], [100, 35, 0]]) {
       await page.locator('[data-settings-trigger]').click()
       await page.locator('[data-tab=appearance]').click()
-      const slider = page.locator('#conversation-transparency')
-      await expect(slider).toHaveValue(value === 35 ? '0' : '35')
+      const slider = background.getByRole('slider', { name: 'Background transparency', exact: true })
+      if (value === 5) await page.locator('#sidebar-transparency').fill('80')
+      await expect(slider).toHaveValue(String(previous))
       await slider.fill(String(value))
+      const preview = background.locator('[data-transparency-preview="conversation"]')
+      await expect(preview).toBeVisible()
+      expect(await preview.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('blob:')
+      await expect.poll(() => preview.evaluate(el => Math.round(Number(getComputedStyle(el, '::before').opacity) * 255))).toBe(expectedAlpha)
       await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
       await page.locator('.workbench-location button').click()
-      await expect.poll(alpha).toBe(Math.round(255 * (100 - value) / 100))
+      await expect.poll(alpha).toBe(expectedAlpha)
+      await checkTerminalBackground()
     }
     if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
       await verifyCompositedGlass(app, page, root, 'conversation')
     }
     await systemMaterial('reduce')
     await expect.poll(alpha).toBe(255)
+    await terminalRow.click()
+    await expect.poll(pixel).toEqual([0, 0, 0, 255])
+    await page.evaluate(() => window.electron.theme.update('white'))
+    await expect.poll(pixel).toEqual([255, 255, 255, 255])
+    await expect(coloredCell).toContainText('Ready')
+    await page.reload()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await expect(background.getByText('background.png', { exact: true })).toBeVisible()
+    const remove = background.getByRole('button', { name: 'Remove image' })
+    await expect(remove).toBeEnabled()
+    await remove.click()
+    await expect(background.getByRole('button', { name: 'Import image' })).toBeFocused()
+    await expect(background.getByText('Theme color', { exact: true })).toBeVisible()
+    await expect(page.locator('#conversation-transparency')).toHaveValue('100')
+    await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
+    await expect(page.locator('.workbench-shell')).not.toHaveAttribute('data-conversation-wallpaper')
     await win.dispose()
     await cdp.detach()
   } finally {
@@ -556,13 +662,19 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     }
     const slider = page.locator('#sidebar-transparency')
     await openAppearance()
-    await expect(slider).toHaveValue('80')
+    await expect(slider).toHaveValue('0')
+    const preview = page.locator('[data-transparency-preview="sidebar"]')
+    await expect(preview).toBeVisible()
+    const previewAlpha = () => preview.evaluate(el => Math.round(Number(getComputedStyle(el, '::before').opacity) * 255))
+    await slider.fill('5')
+    await expect(slider).toHaveAttribute('aria-valuetext', '5%')
+    await expect.poll(previewAlpha).toBe(252)
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(252)
     await slider.fill('37')
-    await expect(slider).toHaveAttribute('aria-valuetext', '37%')
-    await expect(page.locator('.workspace-sidebar')).toHaveCSS('--sidebar-transparency', '37%')
+    await expect.poll(previewAlpha).toBe(198)
     await closeSettings()
     // Read a blank pixel from the renderer. Two translucent fills would compound the alpha.
-    await expect.poll(() => paintedAlpha(application!, page)).toBeCloseTo(255 * .63, 0)
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(198)
     await openAppearance()
     await slider.focus()
     await slider.press('Home')
@@ -587,6 +699,8 @@ test('macOS sidebar transparency changes the painted pixels and survives restart
     }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    await openAppearance()
+    await expect.poll(previewAlpha).toBe(255)
     await session.detach()
     await closeApplication(application)
     application = await launch()
@@ -649,10 +763,10 @@ async function verifyCompositedGlass(app: ElectronApplication, page: Page, root:
       const size = await app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), image)
       expect(size).toEqual({ width: backing.width, height: backing.height })
     }).toPass({ intervals: [80, 160], timeout: 8_000 })
-    const target = surface === 'sidebar' ? page.locator('.workspace-sidebar') : page.locator('main [data-conversation-canvas]')
+    const target = surface === 'sidebar' ? page.locator('.workspace-sidebar') : page.locator('main [data-session-canvas="conversation"]')
     const rect = (await target.boundingBox())!
-    const xs = surface === 'sidebar' ? [0, 1, 3, Math.floor(rect.width) - 4] : [Math.ceil(rect.x) + 12, Math.ceil(rect.x) + 42]
-    const edges = surface === 'sidebar' ? [0, 1, 2, 6, bounds.height - 2, bounds.height - 1] : []
+    const xs = surface === 'sidebar' ? [2, 3, Math.floor(rect.width) - 4] : [Math.ceil(rect.x) + 12, Math.ceil(rect.x) + 42]
+    const edges = surface === 'sidebar' ? [12, bounds.height - 13] : []
     const pixels = await app.evaluate(({ nativeImage }, { image, xs, edges, bounds, backing }) => {
       const left = bounds.x - backing.x
       const top = bounds.y - backing.y
@@ -675,7 +789,10 @@ async function verifyCompositedGlass(app: ElectronApplication, page: Page, root:
         }
       }
       const stripe = Math.ceil(height * .45) + 9
-      return { worst, light: rgb(3, height * .23), dark: rgb(3, height * .41),
+      const midX = left + Math.floor(bounds.width / 2)
+      const midY = top + Math.floor(bounds.height / 2)
+      const outline = [rgb(left, midY), rgb(left + bounds.width - 1, midY), rgb(midX, top), rgb(midX, top + bounds.height - 1)]
+      return { outline, worst, light: rgb(3, height * .23), dark: rgb(3, height * .41),
         stripes: Array.from({ length: 10 }, (_, i) => rgb(3, stripe + i)[0]) }
     }, { image, xs, edges, bounds, backing })
     expect(Math.min(...pixels.light)).toBeGreaterThan(220)
@@ -685,7 +802,11 @@ async function verifyCompositedGlass(app: ElectronApplication, page: Page, root:
       expect(pixels.worst, 'the conversation must reveal the desktop while the sidebar is frosted').toBeLessThanOrEqual(3)
       return
     }
-    expect(pixels.worst, '100% must match the backdrop at its edges and over sharp detail').toBeLessThanOrEqual(3)
+    for (const color of pixels.outline) {
+      expect(Math.max(...color.map((channel, i) => Math.abs(channel - pixels.outline[0][i])))).toBeLessThanOrEqual(3)
+    }
+    expect(Math.min(...pixels.outline[0])).toBeGreaterThan(65)
+    expect(pixels.worst, 'the transparent interior must preserve the backdrop up to the outline').toBeLessThanOrEqual(3)
 
     const close = page.locator('.workbench-titlebar [data-window-action="close"]')
     const dialog = page.getByRole('dialog', { name: 'Confirm close', exact: true })
@@ -932,23 +1053,23 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await page.mouse.down()
     await page.waitForTimeout(650)
     await page.mouse.up()
-    const launchModal = page.locator('.ws-config-modal')
-    await expect(launchModal).toHaveCount(0)
+    const launchPage = page.locator('[data-run-config-page]')
+    await expect(launchPage).toHaveCount(0)
     await workspaceRow.hover()
     await workspaceRow.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
-    await expect(launchModal).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: /分析/ })).toHaveCount(1)
-    await expect(launchModal.getByRole('button', { name: '分析', exact: true })).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: '测试', exact: true })).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: '启动', exact: true })).toBeVisible()
-    await expect(launchModal.locator('textarea[placeholder*="生成"]')).toBeVisible()
-    const modalBox = await launchModal.boundingBox()
+    await expect(launchPage).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: /分析/ })).toHaveCount(1)
+    await expect(launchPage.getByRole('button', { name: '分析', exact: true })).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: '测试', exact: true })).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: '启动', exact: true })).toBeVisible()
+    await expect(launchPage.locator('textarea[placeholder*="生成"]')).toBeVisible()
+    const modalBox = await launchPage.boundingBox()
     expect(modalBox?.width).toBeGreaterThan(900)
-    expect(modalBox?.height).toBeLessThanOrEqual(760)
+    expect(modalBox!.x).toBeGreaterThan(0)
     await page.screenshot({ path: test.info().outputPath('workspace-launch-window.png') })
-    await launchModal.getByRole('button', { name: '关闭', exact: true }).click()
-    await expect(launchModal).toHaveCount(0)
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click()
+    await expect(launchPage).toHaveCount(0)
 
     const dock = page.locator('[aria-label="右侧工具 Dock"]')
     const rail = page.getByRole('toolbar', { name: '右侧工具' })

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldCheck, LogIn } from 'lucide-react'
@@ -36,7 +37,7 @@ export function ConversationStartupPanel({ startup, epoch, busy, action, engine 
       <h2 id={titleId}>{title}</h2>
       <p>{t(hooks ? 'conversation.startupHooksHint' : trust ? 'conversation.startupTrustHint' : waiting ? 'conversation.startupWaitingHint' : 'conversation.startupLoginHint', { engine })}</p>
       {startup.directory && <code className={styles.directory}>{startup.directory}</code>}
-      {hooks && <div className={styles.hooks}>{startup.hooks?.map(hook => <details key={hook.key}><summary>{hook.event}</summary><p>{hook.source}</p><pre>{hook.command}</pre></details>)}</div>}
+      {hooks && <ScrollArea className={styles.hooks}>{startup.hooks?.map(hook => <details key={hook.key}><summary>{hook.event}</summary><p>{hook.source}</p><pre>{hook.command}</pre></details>)}</ScrollArea>}
       {!trust && !waiting && <details className={styles.keyDetails}><summary>{t('conversation.startupApiKey')}</summary><form onSubmit={event => { event.preventDefault(); if (!disabled && apiKey.trim()) void send('apiKey') }}>
         <div className={styles.keyRow}><input aria-label={t('conversation.startupApiKey')} type="password" autoComplete="off" spellCheck={false} value={apiKey} disabled={disabled} onChange={event => setApiKey(event.target.value)} />
           <button type="submit" disabled={disabled || !apiKey.trim()}>{t('conversation.startupUseKey')}</button></div>

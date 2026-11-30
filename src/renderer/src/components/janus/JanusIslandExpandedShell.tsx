@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Inbox } from 'lucide-react'
 import type { SubAgentRun } from '../../../../shared/subAgentRun'
@@ -208,7 +209,7 @@ export function JanusIslandExpandedShell({
                     {t('janus:island.expanded.brand')}
                   </div>
                 </div>
-                {!ISLAND_CHAT_ONLY && <div className="janus-expanded-view-switch" aria-label={t('janus:island.expanded.viewSwitchAria')}>
+                {!ISLAND_CHAT_ONLY && <ScrollArea className="janus-expanded-view-switch" aria-label={t('janus:island.expanded.viewSwitchAria')}>
                   {visibleViews.map((item) => (
                     <button
                       key={item}
@@ -231,7 +232,7 @@ export function JanusIslandExpandedShell({
                   {pluginViews.map(item => <button key={item.id} type="button" role="tab" className="janus-expanded-view-button"
                     data-view={item.id} data-active={view === item.id} aria-selected={view === item.id}
                     title={`${item.extensionId} · ${item.title}`} onClick={() => setView(item.id)}>{item.title}</button>)}
-                </div>}
+                </ScrollArea>}
                 <SuperAgentLaunch compact />
                 <div className="janus-notify-anchor">
                   <button type="button" className="janus-notify-badge" data-active={trayOpen}
@@ -241,7 +242,7 @@ export function JanusIslandExpandedShell({
                     <span>{t('janus:island.notif.title')}</span>
                     {notificationCenter.unreadCount > 0 && <span className="janus-notify-count" aria-hidden="true">{notificationCenter.unreadCount}</span>}
                   </button>
-                  {trayOpen && <div className="janus-notify-tray"><IslandNotificationCenter {...notificationCenter} /></div>}
+                  {trayOpen && <ScrollArea className="janus-notify-tray"><IslandNotificationCenter {...notificationCenter} /></ScrollArea>}
                 </div>
                 <div className="janus-expanded-meta">
                   <span className="janus-expanded-meta-text">{t('janus:island.expanded.dismissHint')}</span>
@@ -256,7 +257,7 @@ export function JanusIslandExpandedShell({
                     workspaceId={projectId} workspacePath={workspace?.path ?? null} /></div>
                 </section>}
                 {!ISLAND_CHAT_ONLY && <div className="janus-feedback-panel">
-                  <div className="janus-monitor-grid">
+                  <ScrollArea axis="layout" className="janus-monitor-grid">
                     <div className="janus-monitor-left">
                       <div className="janus-monitor-panel janus-monitor-core-panel">
                         <div className="janus-monitor-section-title">
@@ -387,7 +388,7 @@ export function JanusIslandExpandedShell({
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </ScrollArea>
                 </div>}
                 {!ISLAND_CHAT_ONLY && <div className={view === 'roundtable' ? 'janus-roundtable-view' : 'janus-roundtable-view janus-roundtable-view--hidden'}>
                   <JanusRoundtablePane

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Files, History, ChevronRight } from 'lucide-react'
 import { TerminalScrollControls } from './TerminalScrollControls'
@@ -103,6 +104,7 @@ export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, foc
     <div className="terminal-island-tools" data-terminal-tools={terminalId} data-has-scrollback={hasScrollback}>
     <TerminalScrollControls terminalId={terminalId} focused={focused} />
     <div ref={rootRef} data-turn-island="" data-terminal-id={terminalId}
+      hidden={!change && history.length === 0 && lastEvent?.available !== false}
       data-stage={expanded ? 'expanded' : 'collapsed'} data-view={expanded ? view : undefined}
       data-narrow={narrow}
       data-has-changes={Boolean(change)} className="turn-change-island"
@@ -146,7 +148,7 @@ export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, foc
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
-          <div className="turn-change-body" role="region" key={view}
+          <ScrollArea className="turn-change-body" role="region" key={view}
             aria-label={view === 'latest' ? t('terminal:turnChanges.latest') : t('terminal:turnChanges.historyLabel')}>
             {view === 'latest' ? change ? (
               <>
@@ -182,7 +184,7 @@ export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, foc
                 </div>}
               </article>
             )) : <div className="turn-change-empty"><History size={22} strokeWidth={1.25} aria-hidden="true" /><span>{t('terminal:turnChanges.historyEmpty')}</span></div>}
-          </div>
+          </ScrollArea>
         </div>
       )}
     </div>

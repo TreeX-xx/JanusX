@@ -1,4 +1,5 @@
 // Note: explicit profile overrides stay private and bind the displayed snapshot — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { PersonalProfileEditContext, PersonalProfileOverrides } from '../../../../shared/ipc/knowledge'
 import { useI18n } from '@/i18n/useI18n'
@@ -80,7 +81,7 @@ export function PersonalProfileEditor({ onClose, onSaved }: { onClose: () => voi
     onClick={() => setForgetting({ id, content, contentHash: context.hash, kind: 'override' })}>{t('knowledge:persona.forgetMemory')}</button>
   return <form className={`${styles.root} ${surface.enter}`} onSubmit={event => void submit(event)} aria-label={t('knowledge:persona.overrides.edit')} aria-busy={busy}>
     <header className={styles.header}><h3>{t('knowledge:persona.overrides.edit')}</h3><p>{t('knowledge:persona.overrides.detail')}</p></header>
-    <div className={styles.body}>
+    <ScrollArea className={styles.body}>
     {!context && busy && <CardSkeleton lines={4} label={t('knowledge:state.loading.title')} />}
     {context && <>
       <section className={styles.field}><label>{t('knowledge:persona.overrides.identity')}<textarea rows={3} className={styles.editor} maxLength={500} disabled={busy}
@@ -99,7 +100,7 @@ export function PersonalProfileEditor({ onClose, onSaved }: { onClose: () => voi
       </fieldset>)}
     </>}
     {error && <p role="alert">{error}</p>}
-    </div>
+    </ScrollArea>
     <footer className={styles.footer}>
       <button type="submit" disabled={!context || !valid || busy || stale}>{t('knowledge:persona.overrides.save')}</button>
       {(!context || stale) && <button type="button" disabled={busy} onClick={() => void load()}>{t('knowledge:persona.overrides.reload')}</button>}

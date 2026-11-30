@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { CircleAlert, LoaderCircle, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import styles from './ConversationNotice.module.css'
@@ -17,7 +18,7 @@ export function ConversationNotice({ kind, message }: { kind: 'retry' | 'failure
     {!retry && <p className={styles.hint}>{t(`conversation.notice.${kind}Hint`)}</p>}
     <details className={styles.details}>
       <summary>{t('conversation.notice.details')}</summary>
-      <pre>{message}</pre>
+      <ScrollArea as="pre">{message}</ScrollArea>
     </details>
   </div>
 }

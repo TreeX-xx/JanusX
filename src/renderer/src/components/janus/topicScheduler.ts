@@ -82,6 +82,7 @@ export class TopicScheduler {
     const root = this.find(rootId), content = text.trim()
     if (!root || !content) return
     if (content.length > 100_000) throw new Error('Conversation storage limit reached')
+    if (context?.projectWorkflow && (!workspaceId || context.projectWorkflow.workspaceId !== workspaceId || context.worker?.kind === 'worker')) throw new Error('Project workflow target conflicts with this input')
     const id = crypto.randomUUID(), now = Date.now()
     const settings = this.ports.settings?.(root) ?? root
     const message: JanusChatMessage = { id: crypto.randomUUID(), role: 'user', content, timestamp: now, workspaceId, ...(context ? { context } : {}) }

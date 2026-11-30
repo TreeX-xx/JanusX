@@ -6,6 +6,7 @@
  */
 
 import { useCallback } from 'react'
+import { MonacoScrollArea } from '@janusx/ui'
 import Editor from '@monaco-editor/react'
 import { configureMonacoRuntime } from '@/lib/monaco-runtime'
 import { defineJanusxThemes, getMonacoThemeName } from '@/lib/monaco-theme'
@@ -54,7 +55,7 @@ export function JsonEditor({ value, onChange, readOnly = false }: JsonEditorProp
 
   return (
     <div className={styles.container}>
-      <div className={styles.editor}>
+      <MonacoScrollArea className={styles.editor}>{scrollbar => (
         <Editor
           height="100%"
           language="json"
@@ -63,6 +64,7 @@ export function JsonEditor({ value, onChange, readOnly = false }: JsonEditorProp
           theme={getMonacoThemeName(appTheme)}
           loading={<LoadingIndicator />}
           options={{
+            scrollbar,
             fontSize: 13,
             fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Fira Code', monospace",
             minimap: { enabled: false },
@@ -81,7 +83,7 @@ export function JsonEditor({ value, onChange, readOnly = false }: JsonEditorProp
           }}
           beforeMount={handleBeforeMount}
         />
-      </div>
+      )}</MonacoScrollArea>
       <div className={styles.hint}>
         {t('editor:config.jsonHint')}
       </div>

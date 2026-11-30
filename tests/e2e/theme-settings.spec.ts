@@ -31,7 +31,7 @@ for (const width of [1100, 480, 320]) {
     await expect(page.locator('[data-theme-preview="white"]')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     await expect(picker.locator('input[value="dark"]')).toBeChecked()
     await expect(page.locator('[data-theme-preview="planche"]')).toHaveCSS('background-color', 'rgb(239, 228, 197)')
-    await expect(page.locator('[data-theme-preview="dark"]')).toHaveCSS('background-color', 'rgb(21, 21, 23)')
+    await expect(page.locator('[data-theme-preview="dark"]')).toHaveCSS('background-color', 'rgb(15, 15, 15)')
     const box = await picker.boundingBox()
     expect(box!.x + box!.width).toBeLessThanOrEqual(width)
     expect(await picker.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)

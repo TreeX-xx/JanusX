@@ -19,17 +19,6 @@
   text-decoration: underline;
 }
 
-.markdown-preview .md-table-wrap::-webkit-scrollbar,
-.janus-chat-message-content .md-table-wrap::-webkit-scrollbar {
-  height: 8px;
-}
-
-.markdown-preview .md-table-wrap::-webkit-scrollbar-thumb,
-.janus-chat-message-content .md-table-wrap::-webkit-scrollbar-thumb {
-  background: var(--shell-border);
-  border-radius: 4px;
-}
-
 .markdown-preview input[type='checkbox'],
 .janus-chat-message-content input[type='checkbox'] {
   cursor: default;

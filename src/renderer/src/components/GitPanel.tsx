@@ -1,4 +1,5 @@
 // Note: .agents/notes/workbench/git-workbench.md
+import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, GitBranch, RefreshCw } from 'lucide-react'
 import { normalizeGitCwd, useGitStore } from '@/stores/git'
@@ -129,7 +130,7 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
           }
         }}>{t(`tabs.${tab}`)}{tab === 'changes' && <span className={styles.count}>{uniqueChanges}</span>}</button>)}
     </div>
-    {git.error && <div className={styles.error} role="alert">{git.error}<button type="button" onClick={refresh}>{t('retry')}</button></div>}
+    {git.error && <ScrollArea className={styles.error} role="alert">{git.error}<button type="button" onClick={refresh}>{t('retry')}</button></ScrollArea>}
     <ViewerActive.Provider value={hostActive && state.tab === 'changes'}>
       <GitChanges active={readerActive} cwd={cwd} files={changes} loading={git.loading} visible={state.tab === 'changes'} state={state} update={update} saveScroll={saveScroll} onStage={onStage} onBulk={bulkStage} onDiscard={onDiscard} onOpen={onOpen} onCommit={onCommit} />
     </ViewerActive.Provider>

@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ScrollArea } from '@janusx/ui'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, Check, ShieldCheck, TerminalSquare, MessageSquare } from 'lucide-react'
+import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -16,11 +17,12 @@ import { conversationImageText } from '../../../shared/conversation-images'
 import { createConversationTurns } from '../lib/conversation-turns'
 import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
 import { ConversationNavigation } from './ConversationNavigation'
-import { MarkdownContent } from './chat/ChatContent'
+import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { CodexUpdatePanel } from './CodexUpdatePanel'
 import { ConversationStartupPanel } from './ConversationStartupPanel'
 import { CLITerminal } from './CLITerminal'
 import { ConversationWelcome } from './ConversationWelcome'
+import { ThemedTooltip } from './ui/ThemedTooltip'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TurnChangeIsland } from './TurnChangeIsland'
 import { ConversationSideChat } from './ConversationSideChat'
@@ -61,6 +63,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const [switching, setSwitching] = useState(false)
   const [readingSnapshot, setReadingSnapshot] = useState(true)
   const [showLatest, setShowLatest] = useState(false)
+  const [readingContext, setReadingContext] = useState(false)
+  const interactionId = useId()
   const [historyView, setHistoryView] = useState<(ConversationHistoryBookmark & { threadId: string; pid?: number | null }) | null>(null)
   const busyRef = useRef(false)
   const latest = useRef<ConversationSnapshot | null>(null)
@@ -77,7 +81,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const readingTop = useRef<number | undefined>(undefined)
   const switchRequest = useRef(0)
   const switchLocked = useRef(false)
-  const [requestedMode, setRequestedMode] = useState<'terminal' | 'conversation' | null>(null)
   // Draft changes belong to AgentComposer; do not subscribe the history tree to them.
   // Contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
   const terminal = useWorkspaceStore(useShallow(s => {
@@ -94,10 +97,15 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const setDraft = (text: string) => useWorkspaceStore.getState().updateTerminal(terminalId, { conversationDraft: text })
   const conversation = (snapshot?.mode ?? terminal?.conversationInitialView) === 'conversation'
   const readingPending = switching || (readingSnapshot && !snapshot)
+  const targetView = conversation ? 'terminal' : 'conversation'
+  const switchLabel = t(conversation ? 'conversation.switchToTerminal' : 'conversation.switchToConversation')
+  const ViewIcon = conversation ? TerminalSquare : MessageSquare
+  const agyMode = conversation ? snapshot?.agyMode : undefined
   const startup = snapshot?.startup
   const startupActive = Boolean(startup && startup.status !== 'cancelled')
   const starting = !startup && (!snapshot || snapshot.connection === 'starting') && !error && !snapshot?.error
   const updatePrompt = conversation ? snapshot?.codexUpdatePrompt : undefined
+  const agyAuth = conversation ? snapshot?.agyAuth : undefined
   const plans = useMemo(() => new Map(snapshot?.plans?.map(plan => [plan.turnId, plan])), [snapshot?.plans])
   const activePlanTurn = snapshot?.turnId && plans.has(snapshot.turnId) ? snapshot.turnId : undefined
   // Drop cached turn identities when the native session changes.
@@ -112,7 +120,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const runningActivity = activeTurn?.groups.slice().reverse().find(group => group.activity?.running)?.activity?.text
   const working = Boolean(pendingSend || delivering || snapshot?.turnId || snapshot?.submitting || snapshot?.backgroundTasks)
   const empty = !outgoing.length && !editing && !working && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
-  const showWelcome = empty && !startupActive && !updatePrompt && !error && !snapshot?.error
+  const noticeError = editing ? '' : error || snapshot?.error || ''
+  const showInteraction = Boolean(startup || updatePrompt || agyAuth || snapshot?.needsTerminal ||
+    activeAction === 'new' || empty && snapshot?.connection === 'disconnected' && snapshot.error)
+  const canReviewContext = showInteraction && Boolean(snapshot?.items.length) && !updatePrompt && !startupActive
+  const interactionHidden = canReviewContext && readingContext
+  const showWelcome = empty && !showInteraction && !noticeError
+  useEffect(() => { setReadingContext(false) }, [terminalId, snapshot?.threadId, canReviewContext, conversation])
   const canReadHistory = (snapshot?.engine === 'codex' || snapshot?.engine === 'agy') && Boolean(window.electron.terminal.conversationHistory)
   const openHistory = (item?: ConversationItem) => {
     if (!canReadHistory || !snapshot?.threadId) return
@@ -178,7 +192,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     const request = switchRequest
     switchLocked.current = false
     setSwitching(false)
-    setRequestedMode(null)
     return () => { request.current++ }
   }, [terminalId])
 
@@ -246,7 +259,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     switchLocked.current = true
     if (scrollRef.current && conversation) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: scrollRef.current.scrollTop })
     setSwitching(true)
-    setRequestedMode(mode)
     setError('')
     try {
       const next = await window.electron.terminal.conversationCommand(terminalId, { type: 'mode', mode })
@@ -260,7 +272,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
       if (request === switchRequest.current) {
         switchLocked.current = false
         setSwitching(false)
-        setRequestedMode(null)
       }
     }
   }
@@ -332,33 +343,41 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }, [conversation, visible, switching])
 
   return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
-  <section className={styles.root} data-agent-session={terminalId} data-conversation-canvas={visible && conversation ? '' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
+  <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
     <header className={styles.header}>
-      {conversation && snapshot?.agyMode && <select aria-label={t('conversation.agyMode')} title={t('conversation.agyMode')} value={snapshot.agyMode.value}
-        disabled={busy || switching || !!snapshot.turnId || snapshot.settingsUpdating || snapshot.connection !== 'ready'}
-        onChange={e => void action({ type: 'agyMode', value: e.target.value, controlEpoch: snapshot.controlEpoch })}>
-        {snapshot.agyMode.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-      </select>}
-      <div ref={setSideChatHeader} />
-      <div className={styles.toggle} data-mode={requestedMode ?? (conversation ? 'conversation' : 'terminal')} data-switching={switching || undefined} role="group" aria-label={t('conversation.display')}>
-        <span className={styles.toggleIndicator} aria-hidden="true" />
-        <button type="button" aria-pressed={!conversation} disabled={switching || (busy && activeAction !== 'new') || !!editing || sending || !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')} onClick={() => void changeMode('terminal')}><TerminalSquare size={14} aria-hidden="true" />{t('conversation.terminal')}</button>
-        <button type="button" aria-pressed={conversation} disabled={switching || busy || !!editing || sending || !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')} onClick={() => void changeMode('conversation')}><MessageSquare size={14} aria-hidden="true" />{t('conversation.dialog')}</button>
-      </div>
+      {snapshot && agyMode && <ThemedTooltip placement="bottom"
+        label={t('conversation.agyMode') + ' · ' + (agyMode.options.find(option => option.id === agyMode.value)?.name ?? agyMode.value)}>
+        <label className={styles.executionMode}>
+          <SlidersHorizontal aria-hidden="true" />
+          <select aria-label={t('conversation.agyMode')} value={agyMode.value}
+            disabled={busy || switching || !!snapshot.turnId || snapshot.settingsUpdating || snapshot.connection !== 'ready'}
+            onChange={e => void action({ type: 'agyMode', value: e.target.value, controlEpoch: snapshot.controlEpoch })}>
+            {agyMode.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+      </ThemedTooltip>}
+      <div className={styles.sideChatHost} ref={setSideChatHeader} />
+      <ThemedTooltip label={switchLabel} placement="bottom" disabled={switching}>
+        <button type="button" aria-label={switchLabel}
+          disabled={switching || (busy && !(conversation && activeAction === 'new')) || !!editing || sending || !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')}
+          onClick={() => void changeMode(targetView)}>
+          <ViewIcon aria-hidden="true" />
+        </button>
+      </ThemedTooltip>
     </header>
     {!conversation && (error || snapshot?.error) && <ConversationNotice kind="error" message={error || snapshot?.error || ''} />}
-    {conversation && activeAction === 'new' && <p className={styles.notice} role="status">{t('conversation.newPending')} <button type="button" disabled={switching} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></p>}
     <div className={styles.body}>
       <div ref={terminalHost} className={styles.terminal}
         data-refresh-content={!visible || conversation ? 'inactive' : switching ? 'pending' : 'ready'} style={{ visibility: !conversation ? 'visible' : 'hidden', pointerEvents: conversation || switching ? 'none' : 'auto' }} aria-hidden={conversation}>
         <CLITerminal terminalId={terminalId} visible={visible && !conversation} focused={focused && !conversation && !switching} workspaceVisible={workspaceVisible} />
         <TurnChangeIsland terminalId={terminalId} focused={visible && focused && !conversation && !switching} />
       </div>
-      <div ref={conversationHost} className={styles.conversation} hidden={!conversation} data-empty={empty} data-welcome={showWelcome}>
+      <ScrollArea axis="layout" ref={conversationHost} className={styles.conversation} hidden={!conversation} data-empty={empty} data-welcome={showWelcome} data-interaction={showInteraction || undefined}>
         <div className={styles.readingArea}
           aria-busy={visible && conversation && readingPending || undefined}
           data-refresh-content={!visible || !conversation ? 'inactive' : readingPending ? 'pending' : 'ready'}>
-        <div className={styles.scroll} {...(historyView ? { inert: '' } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0} onScroll={event => {
+        <ScrollArea className={styles.scroll} {...(historyView ? { inert: '' } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0}
+          onScrollCapture={event => { if (pauseFollowOnOutputScroll(event, follow)) setShowLatest(true) }} onScroll={event => {
           const el = event.currentTarget
           readingTop.current = el.scrollTop
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
@@ -367,9 +386,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           if (scrollRef.current) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: scrollRef.current.scrollTop })
         }}>
           <div className={styles.content}>
-            {updatePrompt && snapshot && <CodexUpdatePanel prompt={updatePrompt} busy={busy} focused={visible && focused}
-              choose={choice => void action({ type: 'codexUpdate', choice, promptId: updatePrompt.id, controlEpoch: snapshot.controlEpoch })} />}
-            {startupActive && startup && <ConversationStartupPanel key={startup.id} startup={startup} epoch={snapshot!.controlEpoch} busy={busy} action={action} engine={snapshot?.engine === 'claude' ? 'Claude' : 'Codex'} />}
             {showWelcome && <ConversationWelcome brand={identityPreset}
               workspacePath={terminal?.cwd || welcomeWorkspace?.path} workspaceName={welcomeWorkspace?.name}
               loading={starting} active={visible && conversation} />}
@@ -458,18 +474,48 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/terminal-dialog-dual-mode.md. */}
             {snapshot?.approvals.map(approval => <div className={styles.approval} key={approval.id} role="group" aria-label={t('conversation.approval')}>
               <strong><ShieldCheck size={17} aria-hidden="true" />{t(approval.kind === 'file' ? 'conversation.approveFile' : 'conversation.approveCommand')}</strong>
-              {approval.description && <pre>{approval.description}</pre>}
+              {approval.description && <ScrollArea as="pre">{approval.description}</ScrollArea>}
               <div>{(approval.choices ?? [{ id: 'decline', label: t('conversation.decline') }, { id: 'accept', label: t('conversation.accept') }]).map(choice => <button key={choice.id} type="button" title={choice.description} className={choice.id === 'accept' ? styles.primary : undefined} disabled={busy || switching || snapshot.connection !== 'ready'} onClick={() => void action({ type: 'approve', requestId: approval.id, decision: choice.id, controlEpoch: snapshot.controlEpoch })}>{t(`conversation.approvalChoices.${approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id}`, { defaultValue: choice.label })}</button>)}</div>
             </div>)}
             {snapshot?.questions?.map(request => <ConversationQuestions key={`${snapshot.threadId}:${typeof request.id}:${request.id}:${request.version}`} request={request} disabled={busy || switching || snapshot.connection !== 'ready' || !visible || !conversation}
               answer={answer => void action({ type: 'answer', requestId: request.id, version: request.version, answer, controlEpoch: snapshot.controlEpoch })} />)}
-            {startup?.status === 'cancelled' && <p className={styles.notice}>{t('conversation.startupPaused')} <button type="button" disabled={busy} onClick={() => void action({ type: 'startup', startupId: startup.id, action: 'resume', controlEpoch: snapshot!.controlEpoch })}>{t('conversation.startupResume')}</button></p>}
             {snapshot?.agyStopping && <p className={styles.notice} role="status">{t('conversation.agyStopping')}</p>}
             {snapshot?.agyUsage && <AgyUsageNotice usage={snapshot.agyUsage} />}
-            {snapshot?.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
-            {!editing && (error || snapshot?.error) && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={error || snapshot?.error || ''} />}
+            {!showInteraction && noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}
           </div>
-        </div>
+        </ScrollArea>
+        {showInteraction && snapshot && <div className={styles.interactionLayer} id={interactionId} hidden={interactionHidden}>
+          <ScrollArea className={styles.interactionCards} data-conversation-interactions>
+            {updatePrompt && <CodexUpdatePanel prompt={updatePrompt} busy={busy} focused={visible && focused}
+              choose={choice => void action({ type: 'codexUpdate', choice, promptId: updatePrompt.id, controlEpoch: snapshot.controlEpoch })} />}
+            {startupActive && startup && <ConversationStartupPanel key={startup.id} startup={startup} epoch={snapshot.controlEpoch} busy={busy} action={action} engine={snapshot.engine === 'claude' ? 'Claude' : 'Codex'} />}
+            {agyAuth && <section className={`${styles.approval} ${styles.signIn}`} aria-label={t('conversation.agyAuth.title')}>
+              <header className={styles.signInHeading}>
+                <span className={styles.signInIcon} aria-hidden="true"><ShieldCheck size={18} /></span>
+                <h2>{t('conversation.agyAuth.title')}</h2>
+              </header>
+              <p className={styles.signInHint} role="status">{t(agyAuth.status === 'signing-in' ? 'conversation.agyAuth.waiting'
+                : agyAuth.methods.length ? 'conversation.agyAuth.browser' : 'conversation.agyAuth.native')}</p>
+              {agyAuth.failed && <p className={styles.error} role="alert">{t('conversation.agyAuth.failed')}</p>}
+              {agyAuth.status === 'signing-in'
+                ? <div><button type="button" disabled={busy || switching} onClick={() => void action({ type: 'agyAuth', action: 'cancel', controlEpoch: snapshot.controlEpoch })}>{t('conversation.agyAuth.cancel')}</button></div>
+                : <>
+                  {agyAuth.methods.length > 0 && <div className={styles.signInMethods}>{agyAuth.methods.map(method => <button key={method} type="button" className={method === 'oauth-personal' ? styles.primary : undefined} disabled={busy || switching}
+                    onClick={() => void action({ type: 'agyAuth', action: 'signIn', method, controlEpoch: snapshot.controlEpoch })}>
+                    {t(method === 'oauth-personal' ? 'conversation.agyAuth.google' : 'conversation.agyAuth.enterprise')}
+                  </button>)}</div>}
+                  <div className={styles.signInAlternatives}>
+                    <button type="button" disabled={busy || switching} onClick={() => void changeMode('terminal')}>{t('conversation.agyAuth.terminal')}</button>
+                    <button type="button" disabled={busy || switching} onClick={() => void action({ type: 'agyAuth', action: 'retry', controlEpoch: snapshot.controlEpoch })}>{t('conversation.agyAuth.retry')}</button>
+                  </div>
+                </>}
+            </section>}
+            {!agyAuth && snapshot.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
+            {startup?.status === 'cancelled' && <p className={styles.notice}>{t('conversation.startupPaused')} <button type="button" disabled={busy} onClick={() => void action({ type: 'startup', startupId: startup.id, action: 'resume', controlEpoch: snapshot.controlEpoch })}>{t('conversation.startupResume')}</button></p>}
+            {activeAction === 'new' && <p className={styles.notice} role="status">{t('conversation.newPending')} <button type="button" disabled={switching} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></p>}
+            {noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}
+          </ScrollArea>
+        </div>}
         {snapshot && visible && conversation && !switching && !historyView && <ConversationNavigation key={terminalId + ':' + snapshot.threadId} items={snapshot.items} scrollRef={scrollRef} navigationRef={navigationRef} following={follow} onNavigate={() => { follow.current = false; setShowLatest(true) }} />}
         {!historyView && selectedFilesTurn?.changes && <ConversationFileChangesPanel key={selectedFilesTurn.key}
           panel={filePanel} turnId={selectedFilesTurn.key} files={selectedFilesTurn.changes.files}
@@ -483,9 +529,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           closeHistory()
           if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
         }}><ArrowDown size={16} aria-hidden="true" /></button>}</div>
+        {canReviewContext && <button type="button" className={styles.reviewContext} aria-controls={interactionId} aria-expanded={!interactionHidden}
+          onClick={() => setReadingContext(value => !value)}>{t(interactionHidden ? 'conversation.returnToInteraction' : 'conversation.reviewContext')}</button>}
         {updatePrompt ? null : (!snapshot || snapshot.capabilities.submit) ? <AgentComposer terminalId={terminalId} historyScope={historyScope} workspacePath={terminal?.cwd} references={references} snapshot={snapshot} visible={visible && conversation} setDraft={setDraft} inputRef={inputRef} canSend={Boolean(canEnqueue && !editing)} hasOutgoing={!!outgoing.length} busy={busy || !!editing} switching={switching} send={send} action={action} changeMode={changeMode} />
           : <div className={styles.readOnly}><span>{t('conversation.readOnly')}</span><button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></div>}
-      </div>
+      </ScrollArea>
       {snapshot && snapshot.engine !== 'agy' && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
         owner={{ terminalId, workspaceId: terminal.workspaceId, pid: terminal.pid, threadId: snapshot.threadId }}
         snapshot={snapshot} workspacePath={terminal.cwd} visible={visible && conversation && !switching} focused={focused}

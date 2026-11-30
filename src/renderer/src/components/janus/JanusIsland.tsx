@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
@@ -36,7 +37,7 @@ import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { useIslandStore } from '@/stores/island'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { openSuperAgent } from '@/lib/superagent-navigation'
+import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
 import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
 import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/stores/automations'
@@ -461,8 +462,7 @@ export function JanusIsland({
       useWorkspaceStore.getState().setActiveWorkspace(workspace.id)
       conversationController?.selectConversation(target.conversationId)
       useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
-      openSuperAgent()
-      useRightToolStore.getState().openTool('workers')
+      revealSuperAgentWorkers()
       const scopePath = getScopePathForWorkspace(workspace.id, workspace.path)
       void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})
     } else if (actionId === 'open-automation') {
@@ -978,7 +978,7 @@ export function JanusIsland({
             </>
           ) : undefined}
         >
-          {displayedAuxiliary === 'roundtable-parchment' ? <JanusRoundtableParchment detailed document={roundtableState ? projectParchment(roundtableState) : undefined} /> : displayedAuxiliary === 'roundtable-questions' ? <JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /> : <div key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
+          {displayedAuxiliary === 'roundtable-parchment' ? <JanusRoundtableParchment detailed document={roundtableState ? projectParchment(roundtableState) : undefined} /> : displayedAuxiliary === 'roundtable-questions' ? <JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /> : <ScrollArea key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
             <div className="janus-agent-result-detail__eyebrow">{t('janus:roundtable.cardDetail.eyebrow')} // {activeAgentCard?.status ? t(ROUNDTABLE_CARD_STATUS_KEYS[activeAgentCard.status]) : t('janus:roundtable.cardDetail.waiting')}</div>
             <h2>{activeAgentCard?.title ?? t('janus:roundtable.cardDetail.titleFallback')}</h2>
             <p className="janus-agent-result-detail__summary">{activeAgentCard?.summary ?? t('janus:roundtable.cardDetail.summaryFallback')}</p>
@@ -991,7 +991,7 @@ export function JanusIsland({
             })()}
             {activeAgentCard && <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.sourceIndex')}</strong><span>{activeAgentCard.sourceEventIds.join(', ') || t('janus:roundtable.cardDetail.noSources')}</span></div>}
             {activeAgentCard && <small>{t('janus:roundtable.cardDetail.updated', { time: new Date(activeAgentCard.updatedAt || activeAgentCard.createdAt).toLocaleString() })}</small>}
-          </div>}
+          </ScrollArea>}
         </JanusAuxiliaryIsland>
       ) : null}
     </div>

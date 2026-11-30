@@ -14,13 +14,13 @@
 .categories button { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
 .main { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
 .search { width: 100%; box-sizing: border-box; padding: 12px; }
-.grid { overflow: auto; padding: 2px; }
+.grid { padding: 2px; }
 .card { }
 .root .card { display: flex; flex-direction: column; gap: 10px; height: 216px; padding: 16px; text-align: left; background: var(--shell-card); }
 .card p { margin: 0; line-height: 1.7; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .kind { color: var(--shell-accent, var(--primary)); font-size: 12px; }
 .meta { color: var(--shell-muted, var(--text-dim)); font-size: 12px; margin-top: auto; }
-.detail { min-width: 0; overflow: auto; border: 1px solid var(--shell-border, var(--border)); border-radius: 10px; padding: 18px; }
+.detail { min-width: 0; border: 1px solid var(--shell-border, var(--border)); border-radius: 10px; padding: 18px; }
 .detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .detail h3 { font-size: 14px; margin: 0; }
 .fullText { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }

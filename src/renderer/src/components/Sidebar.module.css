@@ -1,8 +1,7 @@
-/* Navigation uses neutral surfaces; color is reserved for actionable status. */
 /* Scrollbar tokens: .agents/notes/workbench/theme-system.md */
 .sidebar {
-  composes: scope from '../styles/native-scrollbars.module.css';
   --workspace-fold: 200ms cubic-bezier(.2, .75, .2, 1);
+  --sidebar-split-ink: color-mix(in srgb, var(--workbench-neutral) 68%, var(--shell-accent));
   background: var(--workspace-sidebar-fill, var(--shell-chrome));
   min-width: 0;
   min-height: 0;
@@ -249,8 +248,8 @@
 .popoverHeader { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding-left: 8px; font-size: 13px; }
 .popoverHeader strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .popoverPath, .popoverSummary { flex-shrink: 0; margin: 0; padding: 0 8px 8px; color: var(--shell-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.popoverPath { max-height: 50px; overflow-y: auto; }
-.popoverList { min-height: 0; overflow-y: auto; }
+.popoverPath { max-height: 50px; }
+.popoverList { min-height: 0; }
 .quickTerminal { width: 100%; border: 0; background: transparent; text-align: left; }
 .quickTerminalText { min-width: 0; }
 .quickTerminalPath { display: block; color: var(--shell-dim); font-size: 10px; overflow-wrap: anywhere; }
@@ -280,17 +279,51 @@
   font-weight: 550;
 }
 .navRow[aria-current='page']:active, .terminalRow[aria-current='true']:active { background: color-mix(in srgb, var(--shell-text) 13%, transparent); }
+.terminalRow[data-in-split] {
+  color: color-mix(in srgb, var(--shell-muted) 60%, var(--shell-text));
+  background-color: color-mix(in srgb, var(--sidebar-split-ink) 10%, transparent);
+}
+.terminalRow[data-in-split]:is(:hover, :focus-within) {
+  color: var(--shell-text);
+  background-color: color-mix(in srgb, var(--sidebar-split-ink) 15%, transparent);
+}
+.terminalRow[data-in-split][aria-current='true'] {
+  color: var(--shell-text);
+  background-color: color-mix(in srgb, var(--sidebar-split-ink) 20%, transparent);
+}
+.sidebar [data-split-descendant], .groupHeader[data-contains-split] .groupFolders { color: var(--sidebar-split-ink); }
 .branchIcon { display: flex; align-items: center; justify-content: center; width: 18px; height: 24px; }
 .disclosure { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; color: inherit; background: transparent; cursor: pointer; }
 .settingsFooter { flex: none; padding: 7px 8px 9px; }
 .settingsEntry { width: fit-content; max-width: 100%; padding: 0 8.5px; min-height: 32px; overflow: clip; font-size: 12px; }
 .settingsEntry:is(:hover, :focus-visible, [aria-current]) { color: var(--shell-text); }
-.janusMark { display: grid; place-items: center; width: 15px; height: 15px; flex: none; }
-.janusMark i { grid-area: 1/1; height: 1.5px; width: 14px; border-radius: 2px; background: currentColor; transform: rotate(45deg); transition: transform 400ms cubic-bezier(.2,.8,.2,1); }
-.janusMark i + i { transform: rotate(-45deg); }
-.settingsEntry:is(:hover, :focus-visible, [aria-current]) i { transform: translateY(-3px); }
-.settingsEntry:is(:hover, :focus-visible, [aria-current]) i + i { transform: translateY(3px); }
-@media (prefers-reduced-motion: reduce) { .janusMark i { transition: none; } }
+.janusMark {
+  --wordmark-width: 84px;
+  position: relative; flex: none; width: var(--wordmark-width); height: 16px;
+  color: var(--shell-text);
+  transition: width var(--sidebar-fold-motion);
+}
+.janusMark::before, .janusMark::after {
+  content: ''; position: absolute; inset: 0;
+  mask-position: right center; mask-size: var(--wordmark-width) 100%; mask-repeat: no-repeat;
+}
+.janusMark::before { background: currentColor; mask-image: url('../assets/superagent-wordmark.svg'); }
+.janusMark::after { background: var(--shell-accent); mask-image: url('../assets/wordmarks/janusx-accent.svg'); }
+.sidebar[data-compact] .janusMark { width: 15px; }
+.markStrokes { position: absolute; inset: 0 0 0 auto; width: 14px; }
+.markStrokes::before, .markStrokes::after {
+  content: ''; position: absolute; top: 7px; left: 1px; width: 12px; height: 2px;
+  background: currentColor; transform: rotate(53deg); opacity: 0;
+  transition: transform 180ms ease, opacity 120ms ease;
+}
+.markStrokes::after { background: var(--shell-accent); transform: rotate(-53deg); }
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::before { clip-path: inset(0 14px 0 0); }
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::after { opacity: 0; }
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::before { opacity: 1; transform: translateY(2.5px); }
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::after { opacity: 1; transform: translateY(-2.5px); }
+@media (prefers-reduced-motion: reduce) {
+  .janusMark, .markStrokes::before, .markStrokes::after { transition: none; }
+}
 
 
 .blueprintButton {

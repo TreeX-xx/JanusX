@@ -1,12 +1,14 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ThemedTooltip } from './ui/ThemedTooltip'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, PanelRightClose, PanelRightOpen, Quote, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, Quote, Square, X } from 'lucide-react'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
 import { askSideChat, editSideChat, openSideChat, sameSideChatOwner, stopSideChat, useSideChats, type SideChatOwner, type SideChatSource } from '../stores/conversation-side-chat'
 import type { ConversationInputHandle } from './ConversationInput'
 import { useAnimatedOpen } from './shared/CardFrame'
-import { MarkdownContent } from './chat/ChatContent'
+import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { recentSideChatSource, selectedSideChatSource } from './side-chat-selection'
 import styles from './ConversationSideChat.module.css'
 
@@ -14,7 +16,7 @@ function Source({ source }: { source: SideChatSource }) {
   const { t } = useTranslation('terminal')
   return <div className={styles.quote}><details className={styles.source}>
     <summary><Quote size={13} aria-hidden="true" /><span>{source.path || t(`sideChat.sources.${source.kind}`)}</span><ChevronDown size={11} aria-hidden="true" /></summary>
-    <pre>{source.text}</pre>
+    <ScrollArea as="pre">{source.text}</ScrollArea>
   </details><p className={styles.excerpt}>{source.text}</p></div>
 }
 
@@ -31,7 +33,6 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
   })
   const open = !!chat?.open && visible
   const panelMotion = useAnimatedOpen(open, 180)
-  const LauncherIcon = open ? PanelRightClose : PanelRightOpen
   const [candidate, setCandidate] = useState<ReturnType<typeof selectedSideChatSource>>()
   const [returnError, setReturnError] = useState(false)
   const editor = useRef<HTMLTextAreaElement>(null)
@@ -109,10 +110,12 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
   }
   if (!visible) return null
   return <>
-    {createPortal(<button type="button" className={styles.launcher} ref={launcher} aria-label={t('sideChat.title')} aria-expanded={open} aria-controls={open ? id : undefined}
-      title={t(open ? 'sideChat.close' : 'sideChat.title')} onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source)}>
-      <LauncherIcon size={15} aria-hidden="true" /><span>{t('sideChat.title')}</span>
-    </button>, header)}
+    {createPortal(<ThemedTooltip label={t(open ? 'sideChat.close' : 'sideChat.open')} placement="bottom">
+      <button type="button" ref={launcher} aria-label={t('sideChat.title')} aria-expanded={open} aria-controls={open ? id : undefined}
+        onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source)}>
+        <MessagesSquare aria-hidden="true" />
+      </button>
+    </ThemedTooltip>, header)}
     {candidate && <button type="button" className={styles.askSelection} style={{ left: candidate.left, top: candidate.top }}
       onMouseDown={e => e.preventDefault()} onClick={() => show(candidate.source)}><MessageSquareText size={14} />{t('sideChat.askSelection')}</button>}
     {panelMotion.rendered && chat && <aside id={id} className={styles.panel} data-side-chat-open={open ? '' : undefined}
@@ -121,7 +124,8 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
       <header className={styles.heading}><div><MessageSquareText size={16} aria-hidden="true" /><h2>{t('sideChat.title')}</h2></div>
         <button type="button" className={styles.icon} title={t('sideChat.close')} aria-label={t('sideChat.close')} onClick={() => close()}><PanelRightClose size={16} /></button>
       </header>
-      <div ref={history} className={styles.history} onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 54 }}>
+      <ScrollArea ref={history} className={styles.history} onScrollCapture={event => pauseFollowOnOutputScroll(event, follow)}
+        onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 54 }}>
         {!chat.turns.length && <div className={styles.empty}><MessageSquareText size={23} strokeWidth={1.5} aria-hidden="true" />
           <h3>{t('sideChat.empty')}</h3><p>{t('sideChat.hint')}</p></div>}
         {chat.turns.map(turn => <article key={turn.id} className={styles.turn}>
@@ -135,7 +139,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
           {turn.answer && turn.status !== 'streaming' && <button type="button" className={styles.returnBtn} disabled={!canReturn}
             onMouseDown={e => e.preventDefault()} onClick={e => bringBack(e.currentTarget, turn.answer)}><CornerDownLeft size={13} />{t('sideChat.return')}</button>}
         </article>)}
-      </div>
+      </ScrollArea>
       <footer className={styles.footer}>
         {returnError && <p className={styles.error} role="alert">{t('sideChat.returnError')}</p>}
         {!canAsk && <div className={styles.setup} role="status">{t('sideChat.unavailable')}</div>}

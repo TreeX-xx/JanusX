@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useId } from 'react'
+import { ScrollArea } from './ScrollArea.js'
 import './styles.css'
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -223,7 +224,8 @@ export function Select({
         pos &&
         portalContainer &&
         createPortal(
-          <div
+          <ScrollArea
+            axis="y"
             ref={listRef}
             className={dropdownClassName}
             style={{
@@ -264,7 +266,7 @@ export function Select({
                 </div>
               )
             })}
-          </div>,
+          </ScrollArea>,
           portalContainer
         )}
     </>

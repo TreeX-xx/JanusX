@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, Unlink, ChevronDown, ChevronUp, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
@@ -153,7 +154,7 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
       <button type="button" aria-pressed={pane === 'chat'} onClick={() => setPane('chat')}>{t('janus:island.expanded.view.chat')}</button>
       <button type="button" aria-pressed={pane === 'memo'} onClick={() => setPane('memo')}>{t('janus:memo.title')}</button>
     </div>, document.body)}
-    {present && placement && createPortal(<aside ref={element => { if (element) element.inert = !open }} className="memo-panel island-surface" data-island-companion data-side="right" data-layout={placement.mode} data-phase={phase} hidden={panelHidden} onPointerDown={event => event.stopPropagation()} aria-label={t('janus:memo.panel')} style={{ ...islandMotionStyle, left: placement.memo.left, top: placement.memo.top, height: placement.memo.height, width: placement.memo.width }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { if (filesDrawer) setFilesDrawer(false); else setOpen(false) } }}>
+    {present && placement && createPortal(<aside ref={element => { if (element) element.inert = !open }} className="memo-panel island-surface neutral-text-selection" data-island-companion data-side="right" data-layout={placement.mode} data-phase={phase} hidden={panelHidden} onPointerDown={event => event.stopPropagation()} aria-label={t('janus:memo.panel')} style={{ ...islandMotionStyle, left: placement.memo.left, top: placement.memo.top, height: placement.memo.height, width: placement.memo.width }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { if (filesDrawer) setFilesDrawer(false); else setOpen(false) } }}>
       <header className="memo-shell-header">
         <span><BookOpen size={14} />{t('janus:memo.title')}</span>
         {selected && <button type="button" aria-label={t('janus:memo.close')} title={t('janus:memo.close')} onClick={() => onBindMemo(null)}><Unlink size={14} /></button>}
@@ -175,11 +176,11 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
               <button type="button" aria-label={t('janus:memo.new')} title={t('janus:memo.new')} onClick={() => setDialog('create')}><Plus size={14} /></button>
             </div>
           </div>
-          <div className="memo-files-list">{state.memos.map(fileRow)}</div>
+          <ScrollArea className="memo-files-list">{state.memos.map(fileRow)}</ScrollArea>
         </nav>}
       </div>
       {constrainedFiles && filesPresence.present && <button ref={element => { if (element) element.inert = !filesDrawer }} type="button" className="memo-drawer-backdrop" data-phase={filesPresence.phase} aria-label={t('janus:memo.collapseFiles')} onClick={() => setFilesDrawer(false)} />}
-      <div className="memo-content">{selected ? <div className="memo-document" key={selected.id}>
+      <ScrollArea className="memo-content">{selected ? <div className="memo-document" key={selected.id}>
         {!selectedNode && <div className="memo-title">
           <EditField drafts={drafts} fieldId={`${selected.id}/title`} value={selected.title} revision={selected.revision} label={t('janus:memo.fileTitle')} onSave={(title, revision) => edit({ ...selected, revision }, [{ op: 'rename', title }])} />
         </div>}
@@ -198,23 +199,23 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
             <button type="button" className="danger" aria-label={t('janus:memo.removeNode')} title={t('janus:memo.removeNodeHint')} onClick={deleteNode}><Trash2 size={13} />{t('janus:memo.removeNode')}</button>
           </div></details>
         </header>}
-        <div className="memo-scroll" id={`memo-body-${selected.id}`} role={selectedNode ? 'tabpanel' : undefined} aria-labelledby={selectedNode ? `memo-tab-${selectedNode.id}` : undefined} tabIndex={0}>
+        <ScrollArea className="memo-scroll" id={`memo-body-${selected.id}`} role={selectedNode ? 'tabpanel' : undefined} aria-labelledby={selectedNode ? `memo-tab-${selectedNode.id}` : undefined} tabIndex={0}>
         {selectedNode ? <section key={selectedNode.id} className="memo-node">
           {(composingPoint === selected.id + '/' + selectedNode.id || drafts.has(selected.id + '/' + selectedNode.id + '/new-point')) && <PointComposer key={selectedNode.id} drafts={drafts} fieldId={selected.id + '/' + selectedNode.id + '/new-point'} revision={selected.revision} onSave={(text, revision) => edit({ ...selected, revision }, [{ op: 'addPoint', nodeId: selectedNode.id, text }])} onClose={() => setComposingPoint(current => current === selected.id + '/' + selectedNode.id ? null : current)} />}
           {!selectedNode.points.length && composingPoint !== selected.id + '/' + selectedNode.id && <p className="memo-record-empty">{t('janus:memo.emptyRecords')}</p>}
           <div className="memo-record-list" role="list">{selectedNode.points.map((point, pointIndex) => pointView(point, selectedNode.id, pointIndex, selectedNode.points))}</div>
         </section> : <p className="memo-empty">{t('janus:memo.noStars')}</p>}
-        </div>
-      </div> : <p className="memo-empty" role={loading ? 'status' : undefined}>{t(loading ? 'janus:memo.loading' : 'janus:memo.empty')}</p>}</div>
+        </ScrollArea>
+      </div> : <p className="memo-empty" role={loading ? 'status' : undefined}>{t(loading ? 'janus:memo.loading' : 'janus:memo.empty')}</p>}</ScrollArea>
       </div>
       {selected && <MemoConstellation ref={constellation} key={selected.id} memo={selected} selectedId={selectedNodeId} reveal={open && !panelHidden} layouts={layouts} onSelect={selectNode} onCreate={async (title, afterId, revision) => {
         try { const result = await state.edit(selected.id, { expectedRevision: revision, operations: [{ op: 'addNode', title, afterId }] }); setError(null); return result }
         catch (reason) { await state.refresh().catch(() => undefined); throw reason }
       }} />}
       </div>
-      {error && <div className="memo-error" role="alert">{error}<button type="button" onClick={() => { void run(() => state.refresh()).catch(() => undefined) }}>{t('janus:memo.retry')}</button></div>}
+      {error && <ScrollArea className="memo-error" role="alert">{error}<button type="button" onClick={() => { void run(() => state.refresh()).catch(() => undefined) }}>{t('janus:memo.retry')}</button></ScrollArea>}
     </aside>, document.body)}
-    {createPortal(<div data-island-companion hidden={!open || !active} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}><PromptDialog open={dialog !== null && open && active} title={dialog === 'deleteNode' ? t('janus:memo.removeNode') : dialog === 'delete' ? t('janus:memo.delete') : t('janus:memo.new')} confirmOnly={dialog === 'delete' || dialog === 'deleteNode'} description={dialog === 'deleteNode' ? t('janus:memo.deleteStarConfirm', { title: deletingNode?.title ?? '', count: deletingNode?.points.length ?? 0 }) : dialog === 'delete' ? t('janus:memo.deleteConfirm') : undefined} tone={dialog === 'delete' || dialog === 'deleteNode' ? 'danger' : 'primary'} onCancel={clearDialog} onConfirm={value => {
+    {createPortal(<div className="neutral-text-selection" data-island-companion hidden={!open || !active} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}><PromptDialog open={dialog !== null && open && active} title={dialog === 'deleteNode' ? t('janus:memo.removeNode') : dialog === 'delete' ? t('janus:memo.delete') : t('janus:memo.new')} confirmOnly={dialog === 'delete' || dialog === 'deleteNode'} description={dialog === 'deleteNode' ? t('janus:memo.deleteStarConfirm', { title: deletingNode?.title ?? '', count: deletingNode?.points.length ?? 0 }) : dialog === 'delete' ? t('janus:memo.deleteConfirm') : undefined} tone={dialog === 'delete' || dialog === 'deleteNode' ? 'danger' : 'primary'} onCancel={clearDialog} onConfirm={value => {
       if (dialogBusy.current) return
       const target = deleteTarget ?? dialogMemo ?? selected
       if (dialog !== 'create' && !target) return

@@ -157,8 +157,22 @@ describe('usage stats aggregation', () => {
       NOW,
     )
     expect(summary.series).toHaveLength(24)
-    expect(summary.series[9]).toMatchObject({ label: '9', totalTokens: 1_000, hits: 300, misses: 700, unknown: 0, output: 200 })
-    expect(summary.series[10]).toMatchObject({ label: '10', totalTokens: 500, hits: 0, misses: 0, unknown: 500, output: 0 })
+    expect(summary.series[9]).toMatchObject({ label: '09:00', totalTokens: 1_000, hits: 300, misses: 700, unknown: 0, output: 200 })
+    expect(summary.series[10]).toMatchObject({ label: '10:00', totalTokens: 500, hits: 0, misses: 0, unknown: 500, output: 0 })
+  })
+
+  it('groups early readings into five minutes, then quarters and hours without changing the total', () => {
+    const at = (hour: number, minute: number) => new Date(2026, 9, 2, hour, minute).getTime()
+    const records = [3, 11, 41].map(minute => terminal({ id: String(minute), at: at(0, minute), totalTokens: 100 }))
+    const viewAt = (hour: number, minute: number) => aggregateUsageStats(records, 'today', at(hour, minute))
+    const populated = (hour: number, minute: number) => viewAt(hour, minute).series
+      .filter(bucket => bucket.records).map(bucket => [bucket.interval?.label, bucket.totalTokens])
+    expect(viewAt(0, 10).totalTokens).toBe(100)
+    expect(populated(1, 59)).toEqual([['00:00–00:05', 100], ['00:10–00:15', 100], ['00:40–00:45', 100]])
+    expect(populated(2, 0)).toEqual([['00:00–00:15', 200], ['00:30–00:45', 100]])
+    expect(populated(5, 59)).toEqual(populated(2, 0))
+    expect(populated(6, 0)).toEqual([['00:00–01:00', 300]])
+    expect(viewAt(6, 0).totalTokens).toBe(viewAt(1, 59).totalTokens)
   })
 
   it('exposes input and output sums alongside the total', () => {

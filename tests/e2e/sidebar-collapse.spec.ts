@@ -28,6 +28,12 @@ test('collapsed project children leave the tab order and the sidebar toggle reta
 test('wide folding moves the material edge and retains working controls and the loaded tree', async ({ page }) => {
   await page.goto('/sidebar.html?grouped')
   const panel = page.locator('aside')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const triggerPosition = await trigger.boundingBox()
+  const panelIcon = trigger.locator('.lucide-panel-left')
+  const paneFill = panelIcon.locator('.workbench-panel-toggle-fill')
+  await expect(paneFill).toBeVisible()
+  await expect(trigger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   const sample = await panel.evaluate(async panel => {
     const slot = panel.closest('.workbench-sidebar-slot')!
     const shell = panel.closest('.workbench-shell')!
@@ -53,6 +59,11 @@ test('wide folding moves the material edge and retains working controls and the 
   expect(Math.abs(sample.middle.main - sample.middle.material)).toBeLessThan(.1)
   expect(sample.final).toEqual({ width: 48, main: 48, material: 48 })
   expect(sample.retained).toBe(true)
+  expect(await trigger.boundingBox()).toEqual(triggerPosition)
+  await expect(panelIcon).toBeVisible()
+  await expect(paneFill).toBeHidden()
+  await trigger.hover()
+  await expect(trigger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(panel).not.toHaveAttribute('inert', '')
   await expect(panel.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
   await expect(panel.getByRole('button', { name: 'Development', exact: true })).toHaveCount(0)
@@ -100,6 +111,7 @@ test('reversing a moving fold continues from the current width and reduced motio
   await page.getByRole('button', { name: '收起工作区侧栏' }).click()
   await expect(slot).toHaveCSS('width', '48px')
   await expect(page.locator('.workspace-sidebar__expanded')).toHaveCSS('transition-property', 'none')
+  await expect(page.locator('.workbench-panel-toggle-fill')).toHaveCSS('transition-property', 'none')
 })
 
 test('a saved compact sidebar first loads the tree on demand and keeps an in-flight listing across toggles', async ({ page }) => {
@@ -143,10 +155,10 @@ test('overflowing workspace lists use neutral scrollbar thumbs in docked and flo
     await page.goto(`/sidebar.html?many&theme=${theme}`)
     await page.mouse.move(600, 240)
     await expect(page.locator('.workspace-sidebar__expanded .ws')).toHaveCount(24)
-    const list = page.locator('.workspace-sidebar__expanded > .overflow-y-auto')
+    const list = page.locator('.workspace-sidebar__expanded > [data-jx-scroll-area]')
     for (const width of [1100, 1000]) {
       await page.setViewportSize({ width, height: 480 })
-      if (width < 1100) await page.locator('[aria-controls="workspace-sidebar-content"]').hover()
+      if (width < 1100) await page.locator('[aria-controls="workspace-sidebar-content"]').click()
       const colors = await list.evaluate(node => {
         const probe = document.createElement('span')
         probe.style.backgroundColor = 'color-mix(in srgb, var(--interaction-accent) 42%, transparent)'
@@ -195,8 +207,11 @@ test('the folder stack reverses with its members and releases them when closed',
   await group.focus()
   await page.keyboard.press('ArrowLeft')
   await expect(members).toHaveAttribute('inert', '')
+  await expect(group).toHaveAccessibleDescription('包含正在分屏显示的终端')
+  const collapsedFolderColor = await group.locator('svg').evaluate(node => getComputedStyle(node).color)
   await page.keyboard.press('ArrowRight')
   await expect(group).toBeFocused()
+  await expect(group.locator('svg')).not.toHaveCSS('color', collapsedFolderColor)
   await expect(members).toHaveCSS('opacity', '1')
   await expect(members.locator('.ws')).toHaveCount(20)
   await group.locator('svg').click()
@@ -258,7 +273,24 @@ test('a closed folder stack accepts a dropped workspace and keeps its rename men
   await expect(members.locator('.ws[aria-current=true]')).toContainText('JanusX')
 })
 
-test('narrow hover opens the full tree above an unchanged workspace and survives crossing the gap', async ({ page }) => {
+for (const theme of ['dark', 'planche', 'white']) {
+  test(`group rename matches the conversation text selection in ${theme}`, async ({ page }) => {
+    await page.goto(`/codex-conversation.html?initialView=conversation&theme=${theme}`)
+    const composer = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+    const selectionBackground = (el: Element) => getComputedStyle(el, '::selection').backgroundColor
+    const expected = await composer.evaluate(selectionBackground)
+
+    await page.goto(`/sidebar.html?grouped&en&theme=${theme}`)
+    await page.getByRole('button', { name: 'Development', exact: true }).click({ button: 'right' })
+    await page.getByRole('button', { name: 'Rename group…' }).click()
+    const name = page.getByRole('textbox', { name: 'Group name' })
+    await expect(name).toBeFocused()
+    expect(await name.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart!, el.selectionEnd!))).toBe('Development')
+    expect(await name.evaluate(selectionBackground)).toBe(expected)
+  })
+}
+
+test('each narrow click toggles the full tree above an unchanged workspace', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 480 })
   await page.goto('/sidebar.html?many')
   const panel = page.locator('aside')
@@ -267,6 +299,11 @@ test('narrow hover opens the full tree above an unchanged workspace and survives
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   const before = await main.boundingBox()
   await trigger.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('展开工作区侧栏')
+  await expect(panel).toHaveAttribute('inert', '')
+  await trigger.click()
+  await expect(trigger).toHaveAccessibleName('收起工作区侧栏')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).not.toHaveAttribute('inert', '')
   await panel.locator('.ws').first().hover()
   const add = page.getByRole('button', { name: '添加工作区', exact: true })
@@ -277,6 +314,7 @@ test('narrow hover opens the full tree above an unchanged workspace and survives
   expect(await add.boundingBox()).toEqual(position)
   expect(await main.boundingBox()).toEqual(before)
   await page.mouse.move(800, 350)
+  await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(panel).toHaveAttribute('inert', '')
   await page.setViewportSize({ width: 1280, height: 480 })

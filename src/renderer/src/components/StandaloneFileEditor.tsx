@@ -1,4 +1,5 @@
 import { WindowControls } from './WindowControls'
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useEditorCloseDialog } from './EditorCloseDialog'
 import { FileViewerContent } from '@/components/FileViewerContent'
@@ -263,10 +264,12 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
         />}
         {!embedded && <WindowControls onClose={handleWindowClose} />}
         {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/preview-editor-display-style.md */}
-        <div
+        <ScrollArea
+          axis="x"
+          scrollbar="hidden"
           data-editor-drag-region
           ref={tabStripRef}
-          className="filetab-strip relative flex h-8 min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          className="filetab-strip relative flex h-8 min-w-0 flex-1 items-center gap-1"
           style={titlebarDrag}
         >
           <SlidingSelection containerRef={tabStripRef} activeId={activeFileId} itemAttribute="data-tab-id"
@@ -321,7 +324,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
               </div>
             )
           })}
-        </div>
+        </ScrollArea>
         <div className="relative z-10 flex shrink-0 items-center gap-1" style={noDrag}>
           <ToolbarMenu label={t('editor:fileEditor.moreActions')}>
             <button type="button" disabled={!activeFile} onClick={() => void handlePathAction('copy')}>

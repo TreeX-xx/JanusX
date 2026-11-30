@@ -31,6 +31,25 @@ describe('commands independent of view positions and menu entries', () => {
     registry.dispose()
   })
 
+  it('omits the Workers toolbox entry in both current and previously installed SuperAgent manifests', () => {
+    const current = parsePluginManifest(readFileSync('plugins/superagent/manifest.json', 'utf8'))
+    const oldEntry = { location: 'toolbox', command: 'open-workers', when: 'projectOpen' } as const
+    expect(current.contributes.menus ?? []).not.toContainEqual(oldEntry)
+    const legacy = structuredClone(current)
+    legacy.capabilities.required.push('menus.toolbox')
+    legacy.contributes.menus = [oldEntry]
+    for (const manifest of [current, legacy]) {
+      const source = new ExtensionRegistry()
+      const registry = new ExtensionCommandRegistry(source)
+      source.register(manifestContribution(manifest, () => () => null))
+      expect(registry.getMenus('toolbox', true)).toEqual([])
+      expect(registry.getMenus('workspace-add', true)).toEqual([])
+      expect(registry.canExecute('command:official.superagent/open-workers', true)).toBe(true)
+      registry.dispose()
+    }
+    expect(legacy.contributes.menus).toEqual([oldEntry])
+  })
+
   it('keeps two commands targeting one view as distinct entries', () => {
     const source = new ExtensionRegistry()
     const registry = new ExtensionCommandRegistry(source)

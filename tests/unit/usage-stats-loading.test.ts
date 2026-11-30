@@ -75,8 +75,7 @@ async function mount(page: Page, prepare?: () => Promise<void>) {
 }
 
 async function selectEngine(page: Page, name: string) {
-  await page.locator('[data-usage-engine]').getByRole('combobox').click()
-  await page.getByRole('option', { name, exact: true }).click()
+  await page.locator('[data-usage-engine]').getByRole('button', { name, exact: true }).click()
 }
 
 async function totalText(page: Page) {

@@ -5,6 +5,7 @@
  * 显示所有运行中的项目，实时日志推送
  */
 
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import type { LaunchConfig, RunningProjectSummary } from '@/types/project'
 import {
@@ -207,7 +208,7 @@ onError: (err) => {
       {/* 项目列表和日志展示 */}
       <div className={styles.content}>
         {/* 左侧：项目列表 */}
-        <div className={styles.projectList}>
+        <ScrollArea className={styles.projectList}>
           <div className={styles.listHeader}>
             <span>{t('editor:project.runningProjects', { count: projects.length })}</span>
           </div>
@@ -275,7 +276,7 @@ onError: (err) => {
               </div>
             ))
           )}
-        </div>
+        </ScrollArea>
 
         {/* 右侧：日志展示 */}
         {selectedProject && (
@@ -287,7 +288,7 @@ onError: (err) => {
               </span>
             </div>
 
-            <div className={styles.logContent}>
+            <ScrollArea className={styles.logContent}>
               {selectedOutput.length === 0 ? (
                 <p className={styles.logEmpty}>{t('editor:project.waitingOutput')}</p>
               ) : (
@@ -297,7 +298,7 @@ onError: (err) => {
                   </div>
                 ))
               )}
-            </div>
+            </ScrollArea>
 
             <div className={styles.logFooter}>
               <p>{t('editor:project.portHint')}</p>

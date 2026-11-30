@@ -1087,6 +1087,7 @@
 .bp-panel-close {
   width: 28px;
   height: 28px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1104,10 +1105,7 @@
   color: var(--shell-text);
 }
 
-/* 详情卡（左侧卡片）的关闭键钉在卡片右上角。header 左侧信息块是 eyebrow + 标题 +
-   标签三行，align-items: center 会把 28px 的关闭键顶到标题行正中，看起来像标题的
-   附属物而不是"关掉整张卡"；绝对定位后它与右侧 Janus 面板的关闭键落在同一基线。
-   .bp-node-detail__heading 的右内边距为这个角留位，长标题不会压到按钮下面。 */
+/* Keep the close control aligned with the card edge when the title wraps. */
 .bp-node-detail__header .bp-panel-close {
   position: absolute;
   top: 10px;
@@ -1125,7 +1123,6 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
@@ -2433,7 +2430,6 @@
   flex: 0 0 auto;
   min-height: 0;
   max-height: 38%;
-  overflow-y: auto;
   padding: 10px 14px;
   border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
   font-size: 11px;

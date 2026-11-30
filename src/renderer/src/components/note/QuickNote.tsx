@@ -1,4 +1,5 @@
 // Note: the note pane routes toolbar edits through execCommand so the browser keeps undo history — see .agents/notes/workbench/note-drawer-markdown-toolbar.md
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -216,11 +217,11 @@ export function QuickNote({
   }
 
   const preview = (
-    <div className={`${styles.preview} markdown-preview`} aria-label={t('terminal:note.previewAria')}>
+    <ScrollArea className={`${styles.preview} markdown-preview`} aria-label={t('terminal:note.previewAria')}>
       {active && active.content.trim().length > 0
         ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={previewComponents}>{active.content}</ReactMarkdown>
         : <div className={styles.previewEmpty}>{t('terminal:note.previewEmpty')}</div>}
-    </div>
+    </ScrollArea>
   )
 
   return (
@@ -250,7 +251,7 @@ export function QuickNote({
             </ThemedTooltip>
           </div>
         </div>
-        <div className={styles.list} id={listId}>
+        <ScrollArea className={styles.list} id={listId}>
           {drafts.length === 0 && <div className={styles.listEmpty}>{t('terminal:note.listEmpty')}</div>}
           {drafts.map((draft) => {
             const title = draft.title || t('terminal:note.untitled')
@@ -269,7 +270,7 @@ export function QuickNote({
               </div>
             )
           })}
-        </div>
+        </ScrollArea>
         {/* 折叠态导轨：窄 pane 里列表让位给编辑器，但新建与展开仍在一击之内 */}
         <div className={styles.rail}>
           <ThemedTooltip label={t('terminal:note.expandList')}>

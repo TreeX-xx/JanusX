@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { closeLocalCliSetup, ensureLocalCli, prepareLocalCli, probeCli, useCliReadiness, useLocalCliSetup } from '../../src/renderer/src/stores/cli-readiness'
+import { closeLocalCliSetup, ensureLocalCli, installLocalCli, prepareLocalCli, probeCli, useCliReadiness, useLocalCliInstall, useLocalCliSetup } from '../../src/renderer/src/stores/cli-readiness'
 
-beforeEach(() => { closeLocalCliSetup(); useCliReadiness.setState({ probes: {} }) })
+beforeEach(() => { closeLocalCliSetup(); useCliReadiness.setState({ probes: {} }); useLocalCliInstall.setState({ activeTool: null, errors: {}, completed: null }) })
 afterEach(() => { closeLocalCliSetup(); vi.unstubAllGlobals() })
 
 it('forced post-install detection waits for an older probe and then actually checks again', async () => {
@@ -17,20 +17,23 @@ it('forced post-install detection waits for an older probe and then actually che
   expect(detect).toHaveBeenCalledTimes(2)
 })
 
-it('closing setup abandons the launch even when installation completes later', async () => {
+it('starting installation closes setup and releases the launch before installation completes', async () => {
   let installed = false
   let release!: () => void
-  const install = vi.fn(async () => { await new Promise<void>(resolve => { release = resolve }); installed = true; return { success: true } })
+  const install = vi.fn(async () => { await new Promise<void>(resolve => { release = resolve }); installed = true; return { toolId: 'codex', success: true } })
   vi.stubGlobal('window', { electron: { externalCli: {
     detect: async () => ({ toolId: 'codex', installed, runnable: installed }), install,
   } } })
   const launch = ensureLocalCli('codex')
   await vi.waitFor(() => expect(useLocalCliSetup.getState().request?.checking).toBe(false))
   const preparing = prepareLocalCli(true)
-  closeLocalCliSetup()
   await expect(launch).resolves.toBe(false)
+  expect(useLocalCliSetup.getState().request).toBeNull()
+  await expect(installLocalCli('codex')).resolves.toMatchObject({ success: false })
+  expect(install).toHaveBeenCalledTimes(1)
   release()
   await preparing
   expect(useLocalCliSetup.getState().request).toBeNull()
+  expect(useLocalCliInstall.getState().completed?.result).toMatchObject({ toolId: 'codex', success: true })
   expect(useCliReadiness.getState().probes['local:codex'].runnable).toBe(true)
 })

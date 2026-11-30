@@ -1,4 +1,4 @@
-import { Button as SettingsButton, Input as SettingsInput, Textarea as SettingsTextarea } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton, Input as SettingsInput, Textarea as SettingsTextarea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import type { InstalledPlugin } from '../../../../shared/ipc/plugins'
 import type { PluginMessage, PluginTaskRun } from '@janusx/plugin-sdk'
@@ -76,9 +76,9 @@ export function PluginBackgroundPanel({ record, runs }: { record: InstalledPlugi
       {run.workflow && <ol data-plugin-workflow-steps>{run.workflow.steps.map((step, index) => <li key={index}>
         {step.plugin}/{step.service}@{step.version} · {step.state === 'pending' ? t('plugins:workflowPending') : step.state === 'skipped' ? t('plugins:workflowSkipped') : t(`plugins:taskState.${step.state}`)}{step.error ? ` · ${step.error}` : ''}
       </li>)}</ol>}
-      <pre>{run.logs.map(log => `${log.time} ${log.code}${log.message ? `: ${log.message}` : ''}`).join('\n')}</pre>
+      <ScrollArea as="pre">{run.logs.map(log => `${log.time} ${log.code}${log.message ? `: ${log.message}` : ''}`).join('\n')}</ScrollArea>
       {run.modelResults?.map((result, index) => <div key={index} data-plugin-model-result>
-        <pre>{result.text}</pre>
+        <ScrollArea as="pre">{result.text}</ScrollArea>
         <span>{t('plugins:modelUsage', { input: result.usage.inputTokens ?? '—', output: result.usage.outputTokens ?? '—' })}</span>
       </div>)}
     </div>)}

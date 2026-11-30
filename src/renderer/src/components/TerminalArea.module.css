@@ -34,7 +34,8 @@
   background: var(--pane-surface, var(--shell-canvas));
 }
 
-.pane:has([data-conversation-canvas]) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }
+.pane:has([data-session-canvas='conversation']) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }
+.pane:has([data-session-canvas='terminal']) { --pane-surface: var(--workspace-layer, var(--terminal-background)); }
 
 .header {
   position: relative;
@@ -94,7 +95,13 @@
 .headingCount { flex: none; color: var(--shell-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .headingMore { flex: none; opacity: .55; }
 .headingButton:hover .headingMore, .headingButton:focus-visible .headingMore { opacity: 1; }
-.headingAccessory { flex: 0 1 auto; min-width: 0; }
+.headingAccessory { flex: none; }
+
+.controls [data-superagent-toolbar] {
+  padding-inline-end: 8px;
+  margin-inline-end: 4px;
+  border-inline-end: 1px solid var(--shell-border);
+}
 
 .contentChoices { display: grid; gap: 2px; }
 .paneMenuItem {
@@ -131,11 +138,8 @@
   min-width: 0;
   height: 32px;
   column-gap: var(--pane-tab-gap);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.strip::-webkit-scrollbar { display: none; }
 
 .tabIndicator {
   position: absolute;
@@ -185,12 +189,12 @@
   font-weight: 600;
 }
 
-/* Inactive splits keep a neutral selection; focus lives in the selected control. */
-.pane[data-focused='true'][data-split='true'] .tabIndicator {
-  background: color-mix(in srgb, var(--shell-accent) 11%, var(--shell-canvas));
+/* Split focus and dragging keep the same neutral tab presentation. */
+.tab:focus-visible {
+  outline: 1px solid var(--shell-muted);
+  outline-offset: -1px;
 }
 
-.tab:focus-visible,
 .action:focus-visible {
   outline: 1px solid var(--shell-accent-border);
   outline-offset: -1px;
@@ -324,10 +328,12 @@
 .divider[data-direction='vertical'] .resize::after { inset: 4px 0; }
 .resize:hover::after,
 .resize:focus-visible::after,
-.resize[data-resizing='true']::after { background: var(--shell-accent); }
+.resize[data-resizing='true']::after { background: var(--shell-muted); }
 
-.drawer { position: relative; flex: 0 0 28px; height: 28px; min-width: 0; z-index: 20; background: var(--shell-canvas); }
-.paneHost:has([data-conversation-canvas]) + .drawer { background: var(--workspace-layer, var(--shell-canvas)); }
+.projectFooter { position: relative; flex: none; min-width: 0; z-index: 20; background: var(--shell-canvas); }
+.paneHost:has([data-session-canvas]) + .projectFooter { background: var(--workspace-layer, var(--shell-canvas)); }
+.installAbovePanel { position: relative; background: var(--shell-canvas); }
+.drawer { position: relative; height: 28px; }
 .drawerBar { display: flex; align-items: center; gap: 12px; width: 100%; height: 28px; padding: 0 12px; color: var(--shell-muted); font-size: 10px; cursor: pointer; user-select: none; white-space: nowrap; }
 .drawerBar:hover { background: color-mix(in srgb, var(--shell-text) 3%, transparent); }
 .drawerPrimary { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
@@ -357,7 +363,7 @@
 .drawerHeading span { color: var(--shell-muted); font-size: 10px; }
 .drawerClose { display: grid; place-items: center; width: 25px; height: 25px; flex-shrink: 0; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--shell-muted); cursor: pointer; }
 .drawerClose:hover { color: var(--shell-text); background: var(--shell-hover); }
-.drawerScroll { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0 18px 14px; }
+.drawerScroll { min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0 18px 14px; }
 .runtimeGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 1320px; align-items: start; }
 .drawerEmpty { padding: 10px 0; color: var(--shell-muted); }
 @container terminal-project (max-width: 1000px) { .runtimeGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

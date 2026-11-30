@@ -86,7 +86,9 @@ static napi_value setTransparency(napi_env env, napi_callback_info info) {
         }
         // A visible AppKit material can still blur the desktop with a near-zero alpha.
         host.material.hidden = percent == 0 || percent == 100;
-        host.material.alphaValue = host.maximumOpacity * (1 - percent / 100);
+        CGFloat reveal = percent / 100;
+        // Ease the frost in as the theme tint starts to reveal the desktop.
+        host.material.alphaValue = host.maximumOpacity * MIN(1, 4 * reveal) * (1 - reveal);
     }
     napi_get_boolean(env, root != nil, &result);
     return result;

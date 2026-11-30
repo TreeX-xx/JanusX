@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
@@ -79,14 +80,14 @@ export function useWorkerShortcuts(config: { workspaceId: string | null } | unde
         <span className={styles.tag} title={workerShortcutLabel(selected)}><WorkerShortcutIcon target={selected} /><span>{workerShortcutLabel(selected)}</span></span><small>{t(selected.kind === 'worker' ? 'shortcuts.directHint' : 'shortcuts.backendHint')}</small>
         <button type="button" aria-label={t('shortcuts.remove')} onClick={() => { select(undefined); requestAnimationFrame(() => input.current?.focus()) }}><X size={12} /></button>
       </div>}
-      {open && <div className={styles.menu} role="listbox" aria-label={t('shortcuts.choose')} data-worker-shortcuts>
+      {open && <ScrollArea className={styles.menu} role="listbox" aria-label={t('shortcuts.choose')} data-worker-shortcuts>
         {loading ? <div role="status">{t('shortcuts.loading')}</div> : error ? <div role="alert">{error}</div> : !visible.length ? <div>{t('shortcuts.empty')}</div> : visible.map((choice, i) => <button type="button" role="option"
           key={workerShortcutLabel(choice.target) + (choice.target.kind === 'worker' ? choice.target.workId : '')} aria-selected={i === index} disabled={choice.disabled}
           onPointerDown={event => event.preventDefault()} onMouseEnter={() => setIndex(i)} onClick={() => choose(choice)}>
           <span className={styles.icon} aria-hidden="true"><WorkerShortcutIcon target={choice.target} size={18} /></span>
           <span className={styles.copy}><span className={styles.label}>{choice.label}</span><small>{choice.detail}</small></span>
         </button>)}
-      </div>}
+      </ScrollArea>}
     </> : null,
   }
 }

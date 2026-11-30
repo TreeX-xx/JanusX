@@ -1,4 +1,5 @@
 import { normalizeWorkerShortcut, type WorkerShortcut } from './worker-shortcuts'
+import { projectWorkflowSelection, type ProjectWorkflowSelection } from './project-workflow'
 import { PRODUCT_IMAGE_EXTENSIONS } from './product'
 
 export interface ConversationReference {
@@ -32,7 +33,7 @@ export function supportsNativeConversationImage(path: string): boolean {
 }
 
 /** Display text/references and explicit input routing. The host validates routing; no file bytes. */
-export interface MessageContext { text: string; references: ConversationReference[]; worker?: WorkerShortcut; delivery?: 'pending' | 'sent' | 'failed' }
+export interface MessageContext { text: string; references: ConversationReference[]; worker?: WorkerShortcut; projectWorkflow?: ProjectWorkflowSelection; delivery?: 'pending' | 'sent' | 'failed' }
 export function normalizeMessageContext(value: unknown): MessageContext | undefined {
   if (!value || typeof value !== 'object') return undefined
   const source = value as Partial<MessageContext>
@@ -45,7 +46,9 @@ export function normalizeMessageContext(value: unknown): MessageContext | undefi
       ...(typeof ref.size === 'number' && Number.isSafeInteger(ref.size) && ref.size >= 0 ? { size: ref.size } : {}) })
   }
   const worker = normalizeWorkerShortcut(source.worker)
-  return references.length || worker ? { text:source.text, references, ...(worker ? { worker } : {}),
+  const selection = projectWorkflowSelection.safeParse(source.projectWorkflow)
+  return references.length || worker || selection.success ? { text:source.text, references, ...(worker ? { worker } : {}),
+    ...(selection.success ? { projectWorkflow: selection.data } : {}),
     ...(['pending', 'sent', 'failed'].includes(source.delivery ?? '') ? { delivery: source.delivery } : {}) } : undefined
 }
 

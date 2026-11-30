@@ -35,8 +35,8 @@ test('native history is recalled without sending and does not leak across engine
   await page.evaluate(() => {
     ;(window as any).electron.terminal.inputHistory = async () => [{ text: 'native terminal input', time: Date.now() }]
   })
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
   await expect(input).toBeEnabled()
   await input.press('ArrowUp')

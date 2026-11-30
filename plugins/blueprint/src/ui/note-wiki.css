@@ -46,7 +46,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bp-note-wiki .markdown-preview .bp-note-link { transition: none; }
 }
-.bp-note-source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--shell-pane); padding: 10px; border: 1px solid var(--shell-border); border-radius: 5px; font-size: 11px; max-height: 520px; overflow: auto; }
+.bp-note-source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--shell-pane); padding: 10px; border: 1px solid var(--shell-border); border-radius: 5px; font-size: 11px; max-height: 520px; }
 .bp-note-wiki__group { border-top: 1px solid var(--shell-border); padding-top: 10px; margin-top: 12px; }
 .bp-note-wiki__group h4 { margin: 6px 0 10px; font-size: 12px; color: var(--shell-text); }
 .bp-note-relation { display: flex; flex-direction: column; padding: 7px 0; gap: 3px; border-bottom: 1px solid var(--shell-border); }

@@ -1,4 +1,5 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
+import { MonacoScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import type { Monaco } from '@monaco-editor/react'
@@ -61,7 +62,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 800))
+    const observer = new ResizeObserver(() => setWide(container.clientWidth >= 800))
     observer.observe(container)
     return () => observer.disconnect()
   }, [])
@@ -297,36 +298,36 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
           <span>{t('editor:fileEditor.diffModified')}</span>
         </div>
       )}
-      <div className="min-h-0 flex-1">
-      {originalContent !== undefined ? (
-        <DiffEditor
-          height="100%"
-          language={language}
-          original={originalContent}
-          modified={content}
-          originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
-          modifiedModelPath={modelPath ? monacoFileUri(modelPath) : undefined}
-          theme={monacoThemeName}
-          loading={<LoadingIndicator />}
-          options={{ ...diffOptions, readOnly, originalEditable: false, domReadOnly: readOnly }}
-          beforeMount={handleBeforeMount}
-          onMount={handleDiffMount}
-        />
-      ) : (
-        <Editor
-          height="100%"
-          language={language}
-          value={content}
-          path={modelPath ? monacoFileUri(modelPath) : undefined}
-          onChange={handleChange}
-          theme={monacoThemeName}
-          loading={<LoadingIndicator />}
-          options={{ ...commonOptions, readOnly, domReadOnly: readOnly }}
-          beforeMount={handleBeforeMount}
-          onMount={handleMount}
-        />
-      )}
-      </div>
+      <MonacoScrollArea className="min-h-0 flex-1">
+        {scrollbar => originalContent !== undefined ? (
+          <DiffEditor
+            height="100%"
+            language={language}
+            original={originalContent}
+            modified={content}
+            originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
+            modifiedModelPath={modelPath ? monacoFileUri(modelPath) : undefined}
+            theme={monacoThemeName}
+            loading={<LoadingIndicator />}
+            options={{ ...diffOptions, scrollbar, readOnly, originalEditable: false, domReadOnly: readOnly }}
+            beforeMount={handleBeforeMount}
+            onMount={handleDiffMount}
+          />
+        ) : (
+          <Editor
+            height="100%"
+            language={language}
+            value={content}
+            path={modelPath ? monacoFileUri(modelPath) : undefined}
+            onChange={handleChange}
+            theme={monacoThemeName}
+            loading={<LoadingIndicator />}
+            options={{ ...commonOptions, scrollbar, readOnly, domReadOnly: readOnly }}
+            beforeMount={handleBeforeMount}
+            onMount={handleMount}
+          />
+        )}
+      </MonacoScrollArea>
     </div>
   )
 }

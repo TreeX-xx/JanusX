@@ -1,4 +1,5 @@
 // Note: chat edits are displayed after the committed write — see .agents/notes/blueprint/maintenance/requirements/blueprint-conversation-development.md
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { useNoteChatStore } from '@/stores/note-chat'
 import { useI18n } from '@/i18n/useI18n'
@@ -32,9 +33,9 @@ export function ChangeCard({ change }: { change: NoteChatChange }) {
       {change.files.map(file => {
         const diff = reviewDiff(file.before, file.after)
         return <section key={file.uri}><strong>{file.title}</strong>
-          <div className={styles.diff}><pre aria-label={t('blueprint:maintenance.auditBefore')}>{diff.before || '∅'}</pre>
-            <pre aria-label={t('blueprint:maintenance.auditAfter')}>{diff.after || '∅'}</pre></div>
-          <details><summary>{t('blueprint:noteChat.fullText')}</summary><pre>{file.after}</pre></details>
+          <div className={styles.diff}><ScrollArea as="pre" aria-label={t('blueprint:maintenance.auditBefore')}>{diff.before || '∅'}</ScrollArea>
+            <ScrollArea as="pre" aria-label={t('blueprint:maintenance.auditAfter')}>{diff.after || '∅'}</ScrollArea></div>
+          <details><summary>{t('blueprint:noteChat.fullText')}</summary><ScrollArea as="pre">{file.after}</ScrollArea></details>
         </section>
       })}
     </details>
@@ -71,7 +72,7 @@ export function NoteChatActivity({ conversationId, workspacePath, excludedIds = 
     {error && <div className={styles.notice}>
       <p role="status">{t('blueprint:noteChat.historyLoadFailed')}</p>
       <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('blueprint:noteChat.reloadHistory')}</button>
-      <details><summary>{t('blueprint:workspace.diagnostics')}</summary><pre>{error}</pre></details>
+      <details><summary>{t('blueprint:workspace.diagnostics')}</summary><ScrollArea as="pre">{error}</ScrollArea></details>
     </div>}
   </div>
 }

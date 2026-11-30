@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import type { ReactNode } from 'react'
 import { useHistoryDisclosure } from './chat/VirtualHistory'
 import { MarkdownContent } from './chat/ChatContent'
@@ -27,7 +28,7 @@ export function ConversationPlanPanel({ turnId, plan, document, connection, hist
       {plan && <span>{t('conversation.planCount', { done, total: plan.steps.length })}</span>}
     </button>
     {status && <p className={styles.planStatus}>{t(`conversation.${status}`)}</p>}
-    {open && <div className={styles.planBody}>
+    {open && <ScrollArea className={styles.planBody}>
       {plan?.explanation && <p className={styles.planExplanation}>{plan.explanation}</p>}
       {plan && !plan.steps.length && <p>{t('conversation.planCleared')}</p>}
       {!!plan?.steps.length && <ol>{plan.steps.map((step, index) => <li key={index} data-state={step.status} data-current={running && step.status === 'inProgress'}>
@@ -37,6 +38,6 @@ export function ConversationPlanPanel({ turnId, plan, document, connection, hist
       </li>)}</ol>}
       {document && <MarkdownContent content={document} workspacePath={workspacePath} variant="conversation" />}
       {readMore}
-    </div>}
+    </ScrollArea>}
   </section>
 }

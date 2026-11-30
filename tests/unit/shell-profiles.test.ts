@@ -191,6 +191,11 @@ describe('entry-point visibility', () => {
     expect(getDefaultShellEntry(settings)?.id).toBe('a')
   })
 
+  it('offers Agy after Claude and Codex, preserving the order of visible tools', () => {
+    expect(listVisibleCliPresets({ ...settings, hiddenCliPresets: [] }).slice(0, 3)).toEqual(['claude', 'codex', 'agy'])
+    expect(listVisibleCliPresets(settings).slice(0, 2)).toEqual(['claude', 'agy'])
+  })
+
   it('hides CLI presets only at the new-terminal entries', () => {
     expect(isCliPresetHidden(settings, 'codex')).toBe(true)
     expect(isCliPresetHidden(settings, 'claude')).toBe(false)

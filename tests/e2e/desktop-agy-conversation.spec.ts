@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -7,8 +7,40 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 const cli = process.env.JANUSX_TEST_AGY_CLI
-test.skip(!cli, 'Requires an explicitly selected native Antigravity binary')
+
+async function openConversation(page: Page, cwd: string) {
+  await page.waitForLoadState('domcontentloaded'); await seedIntroducedLearning(page)
+  await page.evaluate(async cwd => {
+    const api = (window as any).electron
+    await api.system.setLanguage('en')
+    const workspace = await api.workspace.create({ name: 'Antigravity fixture', path: cwd })
+    await api.workspace.load(workspace.id)
+  }, cwd)
+  await page.reload()
+  await page.locator('.ws').filter({ hasText: 'Antigravity fixture' }).first().click()
+  await page.getByTitle('Settings', { exact: true }).click()
+  await page.getByRole('button', { name: 'Default view for new sessions', exact: true }).click()
+  await page.getByRole('option', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Antigravity', exact: true }).click()
+  const host = page.locator('[data-agent-session]')
+  await expect(host).toBeVisible()
+  return host
+}
+
+async function closeDesktop(application: ElectronApplication | undefined) {
+  if (application && process.platform === 'darwin') {
+    const child = application.process()
+    const exited = once(child, 'exit')
+    await application.evaluate(({ app }) => { setImmediate(() => app.quit()) })
+    await exited
+    // Electron's macOS crash reporter can retain the test stderr after app exit.
+    child.stdout?.destroy(); child.stderr?.destroy()
+  } else await application?.close()
+}
+
 test('opens Antigravity from the desktop and displays a streamed turn and its exact session', async () => {
+  test.skip(!cli, 'Requires an explicitly selected native Antigravity binary')
   const root = await mkdtemp(join(tmpdir(), 'JanusX agy 桌面-'))
   const cwd = join(root, 'project'), config = join(root, '.gemini', 'antigravity-cli')
   await mkdir(cwd); await mkdir(config, { recursive: true })
@@ -42,22 +74,7 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
     Object.assign(env, { GEMINI_API_KEY: 'local-fixture-only', GOOGLE_GEMINI_BASE_URL: 'http://127.0.0.1:' + addr.port })
     application = await electron.launch({ args: [resolve(process.env.JANUSX_TEST_APP_ENTRY || 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')], env })
     const page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded'); await seedIntroducedLearning(page)
-    await page.evaluate(async cwd => {
-      const api = (window as any).electron
-      await api.system.setLanguage('en')
-      const workspace = await api.workspace.create({ name: 'Antigravity fixture', path: cwd })
-      await api.workspace.load(workspace.id)
-    }, cwd)
-    await page.reload()
-    await page.locator('.ws').filter({ hasText: 'Antigravity fixture' }).first().click()
-    await page.getByTitle('Settings', { exact: true }).click()
-    await page.getByRole('button', { name: 'Default view for new sessions', exact: true }).click()
-    await page.getByRole('option', { name: 'Conversation', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-    await page.getByRole('button', { name: 'Antigravity', exact: true }).click()
-    const host = page.locator('[data-agent-session]')
-    await expect(host).toBeVisible()
+    const host = await openConversation(page, cwd)
     const id = await host.getAttribute('data-agent-session')
     const state = () => page.evaluate(id => (window as any).electron.terminal.conversation(id), id)
     await expect.poll(async () => (await state())?.connection, { timeout: 20000 }).toBe('ready')
@@ -83,14 +100,7 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
     await expect.poll(state).toBeNull()
   } finally {
     release()
-    if (application && process.platform === 'darwin') {
-      const child = application.process()
-      const exited = once(child, 'exit')
-      await application.evaluate(({ app }) => { setImmediate(() => app.quit()) })
-      await exited
-      // Electron's macOS crash reporter can retain the test stderr after app exit.
-      child.stdout?.destroy(); child.stderr?.destroy()
-    } else await application?.close()
+    await closeDesktop(application)
     server.closeAllConnections(); server.close()
     try {
       if (application) {
@@ -99,5 +109,76 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
         expect(shutdown, diagnostics.split('\n').filter(line => line.includes('cleanup failed')).join('\n')).toMatch(/"event":"exit","code":0/)
       }
     } finally { await rm(root, { recursive: true, force: true }) }
+  }
+})
+
+test('Antigravity sign-in stays in the conversation through cancellation and reconnect', async () => {
+  test.skip(process.platform === 'win32', 'The simulated CLI uses a Unix executable script')
+  const root = await mkdtemp(join(tmpdir(), 'JanusX agy sign-in-'))
+  const cwd = join(root, 'project'), bin = join(root, 'bin'), approved = join(root, 'approved')
+  let application: ElectronApplication | undefined
+  try {
+    await mkdir(cwd); await mkdir(bin)
+    await writeFile(join(bin, 'agy'), `#!/usr/bin/env node
+const { existsSync } = require('node:fs');
+const { createInterface } = require('node:readline');
+if (process.argv.includes('--version')) { console.log('1.5.18'); process.exit(0); }
+if (process.argv[2] !== 'acp') process.exit(1);
+const approved = ${JSON.stringify(approved)};
+const input = createInterface({ input: process.stdin });
+input.on('line', line => {
+  const { id, method, params } = JSON.parse(line);
+  const reply = body => console.log(JSON.stringify({ jsonrpc: '2.0', id, ...body }));
+  if (method === 'initialize') reply({ result: { protocolVersion: 1, authMethods: ['oauth-personal', 'oauth-business', 'gemini-api-key'].map(id => ({ id })) } });
+  if (method === 'session/new') {
+    if (existsSync(approved)) reply({ result: { sessionId: '4c70a9c7-cb91-40f7-9dd8-4c260a4eb797', configOptions: [] } });
+    else reply({ error: { code: -32000, message: 'Authentication required' } });
+  }
+  if (method === 'authenticate') {
+    if (params.methodId !== 'oauth-personal') { reply({ error: { code: -32603, message: 'Fixture login failed' } }); return; }
+    const wait = setInterval(() => { if (existsSync(approved)) { clearInterval(wait); reply({ result: {} }); } }, 25);
+    input.once('close', () => clearInterval(wait));
+  }
+});
+`, { mode: 0o755 })
+    const env = createDesktopTestEnv(root)
+    env.PATH = [bin, dirname(process.execPath), env.PATH].filter(Boolean).join(delimiter)
+    application = await electron.launch({ args: [resolve(process.env.JANUSX_TEST_APP_ENTRY || 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')], env })
+    const page = await application.firstWindow()
+    const host = await openConversation(page, cwd)
+    const card = host.getByRole('region', { name: 'Sign in to Antigravity' })
+    const google = card.getByRole('button', { name: 'Sign in with Google' })
+    const enterprise = card.getByRole('button', { name: 'Gemini Enterprise' })
+    const terminalLogin = card.getByRole('button', { name: 'Sign in from terminal' })
+    const cancel = card.getByRole('button', { name: 'Cancel sign-in' })
+    await expect(card).toBeVisible()
+    const content = (await host.getByRole('region', { name: 'Conversation history' }).boundingBox())!
+    const panel = (await card.boundingBox())!
+    expect(Math.abs(panel.x + panel.width / 2 - content.x - content.width / 2)).toBeLessThan(2)
+    expect(Math.abs(panel.y + panel.height / 2 - content.y - content.height / 2)).toBeLessThan(2)
+    const googleBounds = (await google.boundingBox())!
+    const enterpriseBounds = (await enterprise.boundingBox())!
+    expect(Math.abs(googleBounds.y - enterpriseBounds.y)).toBeLessThan(2)
+    expect(Math.abs(googleBounds.width - enterpriseBounds.width)).toBeLessThan(2)
+    await expect(host.getByText('Authentication required', { exact: false })).toHaveCount(0)
+    await expect(terminalLogin).toBeVisible()
+    expect((await terminalLogin.boundingBox())!.y).toBeGreaterThan(googleBounds.y + googleBounds.height)
+    await enterprise.click()
+    await expect(card.getByRole('alert')).toContainText('Sign-in did not complete')
+    await google.click()
+    await expect(card.getByRole('status')).toContainText('Complete sign-in in your browser')
+    await cancel.click()
+    await expect(google).toBeEnabled()
+    await google.click()
+    await expect(cancel).toBeEnabled()
+    await writeFile(approved, '')
+    await expect(card).toHaveCount(0)
+    await expect(host.getByRole('combobox', { name: /message/i })).toBeEnabled()
+    const id = await host.getAttribute('data-agent-session')
+    const state = await page.evaluate(id => (window as any).electron.terminal.conversation(id), id)
+    expect(state).toMatchObject({ mode: 'conversation', connection: 'ready', threadId: '4c70a9c7-cb91-40f7-9dd8-4c260a4eb797' })
+  } finally {
+    try { await closeDesktop(application) }
+    finally { await rm(root, { recursive: true, force: true }) }
   }
 })

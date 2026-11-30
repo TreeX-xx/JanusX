@@ -1,6 +1,6 @@
 .pdf-preview { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
 .pdf-stage { position: relative; flex: 1; min-height: 0; background: var(--shell-void); }
-.pdf-scroll { position: absolute; inset: 0; overflow: auto; }
+.pdf-scroll { position: absolute; inset: 0; }
 .pdf-preview .pdfViewer { padding: 12px 0; }
 .pdf-preview .pdfViewer .page { margin-bottom: 12px; }
 .pdf-page-number { width: 48px; text-align: center; background: transparent; color: inherit; border: 1px solid var(--shell-border); border-radius: 4px; }

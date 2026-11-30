@@ -1,8 +1,8 @@
-.dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; margin: auto; padding: 28px; border: 1px solid var(--shell-border-soft); border-radius: 14px; background: var(--shell-canvas); color: var(--shell-text); box-shadow: 0 16px 64px color-mix(in srgb, var(--shadow-color) 20%, transparent); }
+.dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 28px; border: 1px solid var(--shell-border-soft); border-radius: 14px; background: var(--shell-canvas); color: var(--shell-text); box-shadow: 0 16px 64px color-mix(in srgb, var(--shadow-color) 20%, transparent); }
 .dialog::backdrop { background: color-mix(in srgb, var(--surface-shade) 40%, transparent); }
 .dialog h2 { margin: 16px 0 10px; font-size: 19px; font-weight: 600; }
 .dialog p { font-size: 13px; line-height: 1.7; color: var(--shell-muted); margin: 10px 0; }
-.actions { display: flex; gap: 8px; margin-top: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .dialog button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 14px; border: 1px solid var(--shell-border-soft); border-radius: 7px; color: var(--shell-text); background: transparent; cursor: pointer; font-size: 13px; }
 .dialog button:disabled { opacity: .5; cursor: default; }
 .dialog button:focus-visible, .dialog a:focus-visible, .dialog summary:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }

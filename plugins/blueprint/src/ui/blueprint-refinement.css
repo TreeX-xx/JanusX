@@ -14,7 +14,14 @@
   overflow: visible;
 }
 
-.blueprint-workbench-toolbar .blueprint-toolbar__search-wrap { max-width: 320px; }
+.blueprint-workbench-shell :is(.blueprint-canvas-main, .bp-node-detail, .blueprint-workbench-card--janus) {
+  border-color: var(--shell-border);
+  border-radius: 10px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.blueprint-workbench-toolbar .blueprint-toolbar__search-wrap { display: flex; align-items: center; max-width: 320px; }
+.blueprint-toolbar__search-wrap > svg { position: absolute; left: 9px; pointer-events: none; color: var(--shell-muted); }
 .blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-btn,
 .blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-select,
 .blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-toolbar__search {
@@ -26,7 +33,7 @@
   font-family: inherit;
   font-size: 12px;
 }
-.blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-toolbar__search { color: var(--shell-text); background: var(--shell-card); }
+.blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-toolbar__search { padding-inline-start: 31px; color: var(--shell-text); background: var(--shell-card); }
 .blueprint-workbench-toolbar .blueprint-btn[aria-pressed='true'] { background: var(--shell-hover); color: var(--shell-text); }
 .blueprint-workbench-shell .blueprint-workbench-toolbar .blueprint-btn:hover:not(:disabled) { background: var(--shell-hover); color: var(--shell-text); }
 .blueprint-workbench-toolbar .blueprint-toolbar__more { width: 30px; display: inline-grid; place-items: center; padding: 0; border-color: transparent; }
@@ -62,11 +69,6 @@
 }
 .blueprint-workbench-shell .blueprint-janus-capsule:is(:hover, :focus-visible, [aria-expanded='true']) { background: var(--shell-hover); box-shadow: none; border-color: var(--shell-muted); }
 .blueprint-workbench-shell .blueprint-janus-capsule__name { color: var(--shell-text); letter-spacing: normal; }
-.blueprint-workbench-shell .blueprint-janus-capsule .blueprint-janus-capsule__identity { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
-.blueprint-workbench-shell .blueprint-janus-capsule__status { background: transparent; color: var(--shell-muted); font-family: inherit; letter-spacing: normal; }
-.blueprint-workbench-shell .blueprint-janus-capsule__chevron { color: var(--shell-muted); }
-.blueprint-workbench-shell .blueprint-janus-capsule[data-state='error'] .blueprint-janus-capsule__status { color: var(--shell-diff-del); }
-.blueprint-workbench-shell .blueprint-janus-capsule[data-state='working'] .blueprint-janus-capsule__status { color: var(--shell-accent); }
 
 @media (max-width: 760px) {
   .blueprint-workbench-shell .blueprint-workbench-toolbar { height: auto; min-height: 44px; flex-wrap: wrap; }

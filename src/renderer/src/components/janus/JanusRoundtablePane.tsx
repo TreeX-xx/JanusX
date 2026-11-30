@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { UsersRound } from 'lucide-react'
 import type { JanusResourceController, Message } from './useJanusChat'
@@ -374,7 +375,7 @@ export function JanusRoundtablePane({
           </div>
         </header>
 
-        <div className="janus-roundtable-body" data-parchment-open={parchmentOpen}>
+        <ScrollArea axis="layout" className="janus-roundtable-body" data-parchment-open={parchmentOpen}>
           <aside className="janus-roundtable-participants" aria-label="参与者">
             <RoundtableStage
               participants={stageParticipants}
@@ -429,7 +430,7 @@ export function JanusRoundtablePane({
             ) : null}
             {center?.(handleCenterSend, roundtableMessages, workingRole, deckCards, questionBlocks, questionsPlaceholder)}
           </main>
-          <aside className="janus-roundtable-state">
+          <ScrollArea as="aside" axis="layout" className="janus-roundtable-state">
             <div className="janus-roundtable-agent-deck" aria-label="Agent 工作卡片">
               <div className="janus-roundtable-deck-heading"><span>AGENT WORK DECK</span><small>{deckCards.length} ITEMS</small></div>
               {deckCards.length === 0 ? <p className="janus-roundtable-deck-empty">等待 Agent 返回可追溯结果</p> : deckCards.map((card) => (
@@ -464,8 +465,8 @@ export function JanusRoundtablePane({
             >
               <span className="janus-greek-expand-mark" aria-hidden="true">⟫</span>
             </button>
-          </aside>
-        </div>
+          </ScrollArea>
+        </ScrollArea>
       </div>
     </div>
   )

@@ -19,6 +19,7 @@ interface Props {
   count: number
   expanded: boolean
   active: boolean
+  hasHiddenSplit: boolean
   dropTarget: boolean
   renameInput?: ReactNode
   onToggle: () => void
@@ -28,7 +29,7 @@ interface Props {
   children: () => ReactNode
 }
 
-export function SidebarWorkspaceGroup({ group, count, expanded, active, dropTarget, renameInput,
+export function SidebarWorkspaceGroup({ group, count, expanded, active, hasHiddenSplit, dropTarget, renameInput,
   onToggle, onContextMenu, onDragOver, onDrop, children }: Props) {
   const { t } = useI18n('common')
   const panel = useRef<HTMLDivElement>(null)
@@ -55,10 +56,12 @@ export function SidebarWorkspaceGroup({ group, count, expanded, active, dropTarg
 
   return <div className={styles.groupSection}>
     <div className={styles.groupHeader} data-expanded={expanded} data-active={active} data-drop-target={dropTarget}
+      data-contains-split={hasHiddenSplit || undefined}
       onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop}>
       {renameInput ? <><GroupFolders />{renameInput}</> :
         <ThemedTooltip label={t('workspace.groupCountTitle', { name: group.name, count })}>
           <button type="button" className={styles.groupToggle} aria-expanded={expanded} aria-controls={panelId}
+            aria-description={hasHiddenSplit ? t('navigation.containsSplitTerminal') : undefined}
             onClick={onToggle} onKeyDown={event => {
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
               event.preventDefault()

@@ -107,7 +107,7 @@ try {
     const row = page.locator('.ws').filter({ hasText: 'Performance fixture' }).first()
     await row.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
-    const modal = page.locator('.ws-config-modal')
+    const modal = page.locator('[data-run-config-page]')
     await modal.getByRole('button', { name: '高级编辑', exact: true }).click()
     await expect(modal.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
     const config = await page.evaluate(async path => {
@@ -133,10 +133,8 @@ try {
     const approve = modal.getByRole('button', { name: '批准', exact: true })
     await approve.waitFor({ timeout: 5000 }).catch(() => undefined)
     if (await approve.isVisible()) await approve.click()
-    await expect.poll(async () => {
-      try { return JSON.parse(await readFile(join(workspacePath, '.janusX', 'janusX.launch.json'), 'utf8')).projectName }
-      catch { return null }
-    }).toBe('Lazy editor verified')
+    await expect.poll(() => page.evaluate(async path => (await window.electron.project.readConfig(path)).data?.projectName, workspacePath))
+      .toBe('Lazy editor verified')
     const editorUrl = new URL(page.url())
     editorUrl.searchParams.set('editorWindow', '1')
     editorUrl.searchParams.set('editorFile', filePath)

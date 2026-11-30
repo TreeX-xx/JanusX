@@ -44,13 +44,8 @@
 }
 
 .navigation {
-  overflow-y: auto;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  /* Keep Chromium's explicit 4px geometry instead of its native thin preset. */
-  scrollbar-width: auto;
-  scrollbar-color: auto;
 }
 
 .sidebarFooter {
@@ -58,30 +53,6 @@
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--shell-border);
-}
-
-.navigation::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-
-.navigation::-webkit-scrollbar-track,
-.navigation::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-.navigation::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--shell-muted) 24%, transparent);
-  border-radius: 4px;
-}
-
-.navigation:hover::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--shell-muted) 38%, transparent);
-}
-
-.navigation::-webkit-scrollbar-thumb:hover,
-.navigation::-webkit-scrollbar-thumb:active {
-  background: color-mix(in srgb, var(--shell-muted) 55%, transparent);
 }
 
 .navGroup + .navGroup {
@@ -225,7 +196,6 @@
 }
 
 .body {
-  overflow-y: auto;
   min-height: 0;
   width: min(100%, 1100px);
   margin-inline: auto;
@@ -276,23 +246,6 @@
 .generalRowWide:last-child { border-bottom: 0; padding-bottom: 0; }
 .generalRowWide:first-of-type { padding-top: 0; }
 .themeRow .generalControlCol { max-width: 520px; }
-.transparencyControl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 4ch;
-  align-items: center;
-  gap: 12px;
-  min-height: var(--so-control-h);
-  color: var(--shell-text);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-.transparencyControl input { width: 100%; accent-color: var(--shell-text); }
-.transparencyOverride { display: none; }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .transparencyOverride { display: block; }
-}
-
 .themeRow { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 0; }
 @container general-settings (max-width: 540px) {
   .themeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -742,3 +695,4 @@
 }
 
 .generalRow.generalToggleRow[data-jx-row] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.remoteActions { display: flex; align-items: center; gap: 10px; }

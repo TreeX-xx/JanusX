@@ -7,6 +7,7 @@
  *  markdown-preview.css 里的斑马纹 / hover / 滚动条增强。
  */
 
+import { ScrollArea } from '@janusx/ui'
 import { isValidElement, useState, type CSSProperties, type ReactNode, type ImgHTMLAttributes } from 'react'
 import type { Components } from 'react-markdown'
 import { useLocalAssetAbsolutePath, useLocalAssetUrl, useLocalAssetSrcSet } from './local-asset'
@@ -95,17 +96,15 @@ function CodeBlockFrame({ children }: { children: ReactNode }) {
         </span>
         <CopyButton text={text} />
       </div>
-      <pre
+      <ScrollArea as="pre"
         style={{
           margin: 0,
           padding: 12,
-          overflowX: 'auto',
-          overflowY: 'auto',
           maxHeight: 480,
         }}
       >
         {children}
-      </pre>
+      </ScrollArea>
     </div>
   )
 }
@@ -311,10 +310,9 @@ export const MARKDOWN_COMPONENTS: Components = {
     />
   ),
   table: ({ children }) => (
-    <div
+    <ScrollArea
       className="md-table-wrap"
       style={{
-        overflowX: 'auto',
         marginBottom: 14,
         border: '1px solid var(--control-border)',
         borderRadius: 8,
@@ -332,7 +330,7 @@ export const MARKDOWN_COMPONENTS: Components = {
       >
         {children}
       </table>
-    </div>
+    </ScrollArea>
   ),
   thead: ({ children }) => (
     <thead style={{ background: 'transparent' }}>{children}</thead>

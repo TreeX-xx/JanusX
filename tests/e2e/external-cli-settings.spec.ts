@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 
-test('session actions and pane controls offer the configured launcher presets', async ({ page }) => {
+test('both new-terminal entry points put Agy third among the AI tools', async ({ page }) => {
   await page.goto('/theme-surfaces.html?project')
   await page.getByRole('combobox', { name: 'Choose terminal' }).click()
   const choices = page.getByRole('listbox')
@@ -8,6 +8,7 @@ test('session actions and pane controls offer the configured launcher presets', 
     .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-preset')))
   const launcherPresets = await readPresets(choices)
   expect(launcherPresets).toContain('codex')
+  expect(launcherPresets.slice(0, 3)).toEqual(['claude', 'codex', 'agy'])
   for (const docked of [false, true]) {
     await page.goto('/pane-tabs.html?single' + (docked ? '&docked' : ''))
     await page.getByRole('button', { name: docked ? 'Session actions' : 'New Terminal', exact: true }).click()
@@ -29,7 +30,8 @@ test('a restored mixed project pane exposes local tabs with the sidebar docked',
 test('CLI rows retain install, upgrade, detection and visibility actions', async ({ page }) => {
   await page.goto('/shell-settings.html?cliStates')
   const cli = page.getByRole('region', { name: '外部 CLI', exact: true })
-  await expect(cli.locator('[data-cli-tool]')).toHaveCount(5)
+  await expect(cli.locator('[data-cli-tool]')).toHaveCount(6)
+  await expect(cli.locator('[data-cli-tool]').nth(2)).toHaveAttribute('data-cli-tool', 'agy')
   const claude = cli.getByRole('group', { name: 'Claude Code', exact: true })
   const codex = cli.getByRole('group', { name: 'Codex', exact: true })
   await expect(claude.getByText('有新版', { exact: true })).toBeVisible()

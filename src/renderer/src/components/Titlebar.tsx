@@ -8,13 +8,15 @@ import { WorkspaceMigrationNotice, focusWorkspaceStorageSettings } from './Works
 import type { IslandControllerAction } from '@/components/janus/islandController'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useRightToolStore } from '@/stores/right-tools'
+import { RightDockToggle } from './right-tools/RightDockToggle'
+import { AuxiliaryPanelButtons } from './right-tools/AuxiliaryPanelButtons'
+import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { useAppStore } from '@/stores/app'
 import { JanusIsland } from '@/components/janus'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
-import { ArrowLeft, PanelRight, Search } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { PersonalMemoryWorkbench } from '@/components/knowledge'
 import { UpdaterBadge } from '@/components/UpdaterBadge'
 import { PromptDialog } from '@/components/common/PromptDialog'
@@ -56,10 +58,8 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   // the effect/callback dependency arrays honest.
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
-  const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.sessionReader))
-  const { openSettings, closeSettings, closeSessionReader, navigate } = useWorkbenchNavigation.getState()
-  const dockCollapsed = useAppStore(s => s.panelCollapsed)
-  const activeTool = useRightToolStore(s => s.activeToolId)
+  const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
+  const { openSettings, closeSettings, closeRunConfig, closeSessionReader, navigate } = useWorkbenchNavigation.getState()
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
     return [terminal?.preset, terminal?.name] as const
@@ -212,23 +212,16 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
     <div
       className="workbench-titlebar select-none"
       data-collapsed={!sidebar.docked}
-      data-floating={sidebar.floating || undefined}
     >
       <WindowControls onClose={handleCloseClick} />
-      <div className="workbench-titlebar-side">
-        <button type="button" className="workbench-title-action workbench-sidebar-search"
-          aria-hidden={!sidebar.visible} disabled={!sidebar.visible}
-          onPointerEnter={sidebar.panelProps.onPointerEnter} onPointerLeave={sidebar.panelProps.onPointerLeave}
-          onPointerDownCapture={sidebar.panelProps.onPointerDownCapture}
-          aria-label={t('common:navigation.search')} title={t('common:navigation.search')} onClick={() => {
-          navigate('history')
-          sidebar.closeOverlay()
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.workbench-history input')?.focus())
-        }}><Search /></button>
-        <WorkspaceSidebarToggle layout={sidebar} />
-      </div>
+      <WorkspaceSidebarToggle layout={sidebar} />
       <div className="workbench-location">
-        {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => useWorkbenchNavigation.getState().sessionReader ? closeSessionReader() : closeSettings()}><ArrowLeft /></button>
+        {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {
+          const state = useWorkbenchNavigation.getState()
+          if (state.sessionReader) closeSessionReader()
+          else if (state.runConfig) closeRunConfig()
+          else closeSettings()
+        }}><ArrowLeft /></button>
           : page === 'workspace' && activeWorkbench !== WORKSPACE_BLUEPRINT && terminalPreset && <>
             <span data-session-name="" title={terminalName}>
               <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
@@ -237,9 +230,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
             {sidebar.docked && <div ref={onSessionActionsHostChange} className="titlebar-no-drag shrink-0" />}
           </>}
       </div>
-      <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
-      <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
-
       {createPortal(
         <PromptDialog
           open={closeConfirmOpen}
@@ -258,16 +248,17 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
            学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
-      <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
-        <TitlebarRunButton />
-        <button type="button" className="workbench-title-action workbench-dock-trigger" aria-label={t('common:navigation.dock')} title={t('common:navigation.dock')}
-          aria-pressed={!dockCollapsed && activeTool !== null} onClick={() => {
-            navigate('workspace')
-            if (activeTool || !activeWorkspaceId) useAppStore.getState().togglePanel()
-            else useRightToolStore.getState().openTool('files')
-          }}><PanelRight /></button>
-        <TitlebarToolSeparator />
-        <WorkbenchSwitcher />
+      <div className="workbench-titlebar-end">
+        <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
+        <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
+        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
+          <TitlebarRunButton />
+          {page === 'workspace' && <AuxiliaryPanelButtons />}
+          {!detailOpen && <MobileRemoteControl />}
+          <RightDockToggle />
+          <TitlebarToolSeparator />
+          <WorkbenchSwitcher />
+        </div>
       </div>
 
       <PersonalMemoryWorkbench

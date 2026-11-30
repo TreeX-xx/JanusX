@@ -20,11 +20,18 @@
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-turn-status { padding: 4px 0; font-family: inherit; font-size: 12px; letter-spacing: 0; background: transparent; border: 0; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] :is(.janus-chat-thinking, .janus-chat-thinking-toggle, .janus-chat-timeline) { font-family: inherit; font-size: 12px; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-toolbar { flex-shrink: 0; margin: 0; padding: 8px 24px 0; border: 0; }
-:is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-toolbar:has(.janus-chat-thread-selector[hidden]), :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style].janus-chat--with-sidebar .janus-chat-toolbar { display: none; }
+:is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-toolbar:has(.janus-chat-thread-selector[hidden]), :where(.janus-island-shell, [data-superagent-workspace]) .janus-chat[data-conversation-style].janus-chat--with-sidebar .janus-chat-toolbar { display: none; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-resource-scope { flex-shrink: 0; margin: 0; padding: 10px 24px 0; border: 0; background: transparent; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-resource-chip { border: 1px solid var(--shell-border); border-radius: 7px; background: var(--shell-chrome-raised); }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] :is(.janus-context-indicator, .janus-todo-strip, .janus-question-gate) { width: calc(100% - 48px); max-width: 800px; margin: 8px auto 0; flex-shrink: 0; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-input-wrapper { position: relative; display: flex; flex-direction: column; flex-shrink: 0; gap: 0; width: calc(100% - 48px); max-width: 800px; margin: 12px auto 24px; padding: 18px 18px 10px; border: 1px solid var(--shell-border); border-radius: 18px; background: color-mix(in srgb, var(--shell-chrome-raised) 85%, var(--bg-deep)); box-shadow: 0 8px 24px color-mix(in srgb, var(--shell-border) 28%, transparent); transition: border-color 160ms, box-shadow 160ms; }
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style] .janus-chat-input-wrapper {
+  border-radius: 15px;
+  padding-block-start: 14px;
+  margin-block-end: 16px;
+  background: var(--island-chat-input-surface);
+  box-shadow: none;
+}
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-input-wrapper::before { display: none; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-input-wrapper:focus-within { border-color: var(--conversation-focus-border); box-shadow: 0 0 0 1px var(--conversation-focus-shadow); }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-composer-row { order: 0; display: flex; flex: 0 0 auto; min-width: 0; min-height: 52px; gap: 0; padding: 0; }
@@ -41,6 +48,18 @@
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] :is(.janus-chat-send, .janus-chat-stop):hover:not(:disabled) { color: var(--bg-deep); background: var(--shell-text); box-shadow: none; opacity: .85; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-chat-send:disabled { color: var(--shell-dim); background: var(--shell-hover); opacity: 1; cursor: default; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] button:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style] :is(.janus-chat-composer-row, .janus-chat-input) {
+  min-height: 40px;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style] .janus-chat-status-bar {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-message.assistant .markdown-preview.conversation-markdown {
+  font-size: 15px;
+  line-height: 1.7;
+}
 /* Asking the user to choose is ordinary conversation, not a warning state. */
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-question-gate { padding: 16px; border: 1px solid var(--shell-border); border-radius: 12px; color: var(--shell-text); background: var(--shell-chrome); font: inherit; font-size: 12px; }
 :is(.janus-island-shell[data-stage][data-view], [data-superagent-workspace]) .janus-chat[data-conversation-style] .janus-question-gate-heading { margin-bottom: 12px; color: var(--shell-text); font-size: 13px; letter-spacing: 0; }

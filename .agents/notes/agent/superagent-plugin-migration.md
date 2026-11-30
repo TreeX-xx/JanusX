@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-11-17",
-  "updated": "2026-11-25T02:12:54Z",
+  "updated": "2026-11-27T09:25:04Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
     {
@@ -73,6 +73,8 @@
 5. **迁移完整体验并切换分发。** 将并发队列、工作流、Claude 适配、Worker 视图与专属设置逐项迁入，连接原 Janus 输入框。宿主保留历史入口和审批交互，首派显示负责人、工作内容与停止入口。先在测试配置比较内置和插件实现的可观察结果，每个工作区同时只有一个执行方。Windows 回归原有 Codex 和 Claude 驱动，Apple Silicon 与 Intel 按下表分别验收两种引擎。各平台同时回归普通终端、Git、聊天和其他插件。通过后更新宿主兼容范围、打包清单与发布白名单，移除旧执行装配。Worker MCP 的落点以进程归属和打包后实测为准，需覆盖路径含空格、插件升级及旧进程存活场景。
 
 ## macOS 适配与交付
+
+macOS 上，从插件管理页导入与从 Finder 重启可能以不同大小写访问同一用户目录。宿主按文件系统解析包存储的父目录，再在宿主的 UUID 目录内验证签名和内容。已启用的 SuperAgent 可直接恢复，Workers 列表沿用原项目授权。
 
 本节承接[桌面兼容性记录中的 MAC-13](../desktop/macos-compatibility.md)，复用宿主的 CLI 检测、登录环境恢复和进程管理。实施顺序建议先在现有 Apple Silicon 开发机打通 Codex，再接入 Claude，并在 Intel Mac 上复验同一套流程。Windows 回归和 Mac 适配沿用同一插件协议。
 

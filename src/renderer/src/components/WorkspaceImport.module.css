@@ -3,7 +3,6 @@
   width: 480px;
   max-width: 100%;
   max-height: calc(100dvh - 48px);
-  overflow: auto;
   border: 1px solid var(--shell-border);
   border-radius: 16px;
   background: var(--shell-chrome);
@@ -52,7 +51,7 @@
 .location:focus-within { border-color: var(--shell-muted); }
 .location input { height: 28px; flex: 1; padding: 0 4px; border: 0; border-radius: 0; font-family: var(--font-mono); font-size: 12px; }
 .location input:focus { box-shadow: none; }
-.directories { height: 216px; overflow: auto; margin-top: 10px; }
+.directories { height: 216px; margin-top: 10px; }
 .directories > button { width: 100%; min-height: 36px; justify-content: flex-start; gap: 10px; padding: 8px; border-radius: 6px; text-align: left; }
 .directories > button:hover:not(:disabled) { background: var(--shell-hover); }
 .directories > button > svg { flex-shrink: 0; color: var(--shell-muted); }

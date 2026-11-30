@@ -34,7 +34,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
       automatic: { enabled: true, commits: 5 }, jev: { enabled: false, endpoint: 'https://api.typesafe.ai/v1/systemone', model: 'jev-1.13.0' } }))
     await build({ entryPoints: ['tests/e2e/fixtures/blueprint-plugin-main.ts'], bundle: true, platform: 'node', target: 'node22', format: 'cjs',
       outfile: join(directory, 'main/plugins/fixture.cjs'), external: ['electron', 'original-fs'], mainFields: ['module', 'main'], logLevel: 'silent' })
-    await build({ entryPoints: ['src/preload/plugin.ts'], platform: 'node', target: 'node22', format: 'cjs', outfile: join(directory, 'preload/plugin.cjs') })
+    await build({ entryPoints: ['src/preload/plugin.ts'], bundle: true, external: ['electron'], loader: { '.css': 'text' }, platform: 'node', target: 'node22', format: 'cjs', outfile: join(directory, 'preload/plugin.cjs') })
     const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env
     app = await electron.launch({ args: [join(directory, 'main/plugins/fixture.cjs')], env: { ...env, BLUEPRINT_FIXTURE_ROOT: directory } })
     app.process().stderr?.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-32_000) })
@@ -353,7 +353,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     page = await guest(settingsUrl)
     const scrollBody = page.locator('[data-jx-settings-scroll]')
     await expect(scrollBody).toHaveCSS('overflow-y', 'auto')
-    expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('6px')
+    expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
     await expect(page.getByRole('heading', { name: '蓝图设置', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '工作台', exact: true })).toHaveCount(0)
     await expect(page.getByLabel('每轮检查的提交数')).toHaveValue('11')

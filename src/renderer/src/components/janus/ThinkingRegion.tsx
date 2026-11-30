@@ -4,6 +4,7 @@
  *              推理永不计入回答正文，仅 UI 展示。
  */
 
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useHistoryDisclosure } from '../chat/VirtualHistory'
 import { DisclosureReturn } from '../chat/DisclosureReturn'
@@ -86,9 +87,9 @@ export function ThinkingRegion({ snapshot, streaming, startedAt = null, preview,
         </div>
       )}
       {expanded && (
-        <div className="janus-chat-thinking-body" role="note" aria-label={t('janus:chat.thinking.label')}>
+        <ScrollArea className="janus-chat-thinking-body" role="note" aria-label={t('janus:chat.thinking.label')}>
           <pre>{snapshot.text}{snapshot.truncated ? t('janus:chat.thinking.truncated') : ''}{streaming && <span className="janus-chat-streaming-cursor" aria-hidden="true" />}</pre>
-        </div>
+        </ScrollArea>
       )}
     </div>
   )

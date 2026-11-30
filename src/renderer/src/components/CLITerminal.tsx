@@ -200,11 +200,7 @@ export const CLITerminal = memo(function CLITerminal({
     const reflowCursorLine = windowsPty?.backend === 'conpty'
 
     const term = new Terminal({
-      theme: {
-        /*-- 与 --shell-canvas 对齐：终端画布与中部工作台同色，避免 pane 内出现色阶断层 --*/
-        /*-- planche 下由 getXtermPalette 提供纸面 palette，切换时经下方 effect 热更新，无需重启 PTY --*/
-        ...getXtermPalette(useThemeStore.getState().theme),
-      },
+      theme: getXtermPalette(useThemeStore.getState().theme),
       fontFamily: '"SF Mono", "Cascadia Code", Consolas, monospace',
       fontSize: 14,
       fontWeight: '400',
@@ -633,6 +629,7 @@ export const CLITerminal = memo(function CLITerminal({
     <>
       <div
         ref={containerRef}
+        data-session-canvas={visible ? 'terminal' : undefined}
         className="cli-terminal w-full h-full transition-[box-shadow,background]"
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

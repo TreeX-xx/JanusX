@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useI18n } from '@/i18n/useI18n'
 
 export interface RoundtableQuestionItem {
@@ -20,7 +21,7 @@ interface JanusRoundtableQuestionsProps {
 export function JanusRoundtableQuestions({ roundNumber, open, answered }: JanusRoundtableQuestionsProps) {
   const { t } = useI18n('janus')
   return (
-    <div className="janus-agent-result-detail janus-roundtable-questions" data-detailed="true">
+    <ScrollArea className="janus-agent-result-detail janus-roundtable-questions" data-detailed="true">
       <div className="janus-agent-result-detail__eyebrow">
         {t('janus:roundtable.questions.eyebrow')} // {t('janus:roundtable.questions.open')} {open.length} · R{roundNumber}
       </div>
@@ -39,6 +40,6 @@ export function JanusRoundtableQuestions({ roundNumber, open, answered }: JanusR
           ? <p>{t('janus:roundtable.questions.answeredEmpty')}</p>
           : answered.map((item) => <p key={item.id}>{item.text}</p>)}
       </section>
-    </div>
+    </ScrollArea>
   )
 }

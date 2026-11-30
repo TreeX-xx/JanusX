@@ -93,7 +93,7 @@ test('Chat is the only expanded surface and old pin state cannot prevent dismiss
   await expect(shell).toHaveAttribute('data-stage', 'collapsed')
 })
 
-for (const theme of ['dark', 'planche']) {
+for (const theme of ['dark', 'planche', 'white']) {
   for (const width of [1280, 600]) {
     test(`${theme} Chat and eyes fit a ${width}px viewport`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
@@ -117,7 +117,49 @@ for (const theme of ['dark', 'planche']) {
       expect(eye.y + eye.height).toBeLessThan(frame.y + 60)
       expect(composer.x + composer.width).toBeLessThanOrEqual(frame.x + frame.width)
       expect(composer.y + composer.height).toBeLessThanOrEqual(frame.y + frame.height)
+      const transparent = 'rgba(0, 0, 0, 0)'
+      await expect(panel).not.toHaveCSS('background-color', transparent)
+      if (theme === 'dark') {
+        const workspaceSkin = await panel.evaluate(el => {
+          const probe = document.createElement('div')
+          probe.hidden = true
+          probe.style.backgroundImage = 'var(--workbench-sidebar-skin)'
+          el.appendChild(probe)
+          const image = getComputedStyle(probe).backgroundImage
+          probe.remove()
+          return image
+        })
+        const image = await panel.evaluate(el => getComputedStyle(el).backgroundImage)
+        expect(image).toMatch(/^radial-gradient\((?:ellipse )?56% 46% at (?:left top|0% 0%)/)
+        expect(image.endsWith(workspaceSkin)).toBe(true)
+      } else {
+        await expect(panel).toHaveCSS('background-image', 'none')
+      }
+      await expect(panel.locator('.janus-chat[data-conversation-style]')).toHaveCSS('background-color', transparent)
+      await expect(panel.locator('.janus-chat-main')).toHaveCSS('background-color', transparent)
+      await expect(panel.locator('.janus-expanded-topbar')).toHaveCSS('border-bottom-width', '0px')
+      await expect(panel.locator('.janus-chat-sidebar-kicker')).toBeHidden()
+      const sidebar = panel.locator('.janus-chat-sidebar')
+      if (width === 600) {
+        await expect(sidebar).toBeHidden()
+        const picker = shell.getByRole('button', { name: 'Select conversation' })
+        await picker.click()
+        await expect(shell.getByRole('menu')).toBeVisible()
+        await picker.click()
+      } else {
+        await expect(sidebar).toBeVisible()
+        await expect(sidebar).toHaveCSS('background-image', 'none')
+        await expect(sidebar).toHaveCSS('background-color', transparent)
+      }
       await page.screenshot({ path: test.info().outputPath(`chat-${theme}-${width}.png`) })
+
+      await page.keyboard.press('Escape')
+      await expect(shell).toHaveAttribute('data-stage', 'collapsed')
+      const capsule = shell.locator('.janus-island')
+      await expect(capsule).toHaveCSS('background-color', transparent)
+      await expect(capsule).toHaveCSS('background-image', 'none')
+      await expect(capsule).toHaveCSS('box-shadow', 'none')
+      await capsule.screenshot({ path: test.info().outputPath(`capsule-${theme}-${width}.png`) })
     })
   }
 }

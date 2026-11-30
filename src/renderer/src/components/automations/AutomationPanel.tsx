@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { revealSuperAgent } from '@/lib/superagent-navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -111,7 +112,7 @@ export function AutomationPanel() {
         </button>
         <button className="automation-text-button" disabled={busy || !api} onClick={() => { setError(''); setCardPrompt({}) }}><Plus size={14} />{t('automations.new')}</button></div>
     </header>
-    <div className="automation-scroll">
+    <ScrollArea className="automation-scroll">
       {error && !deleteTarget && !cardPrompt && <p role="alert" className="automation-error">{error}</p>}
       {!api && <p role="status" className="automation-muted">{t('automations.unavailable')}</p>}
       {draft && !cards.some(card => card.id === draftCardId) && <article className="automation-card automation-draft-card">{editor}</article>}
@@ -143,7 +144,7 @@ export function AutomationPanel() {
         </article>
       })}</div>
       <p className="automation-local"><Clock3 size={13} />{t('automations.localOnly')}</p>
-    </div>
+    </ScrollArea>
     {createPortal(<div data-island-companion><PromptDialog open={Boolean(cardPrompt)} busy={busy} title={t(cardPrompt?.card ? 'automations.renameCard' : 'automations.new')} label={t('automations.cardName')} defaultValue={cardPrompt?.card?.name ?? ''} validate={name => name.length > 120 ? t('automations.nameTooLong') : null} description={error ? <p role="alert">{error}</p> : undefined} confirmText={t('automations.save')} onCancel={() => { if (!busy) { setCardPrompt(null); setError('') } }} onConfirm={name => void action(async () => {
       const card = await api!.saveCard(name, cardPrompt?.card?.id, cardPrompt?.card?.revision)
       setClosedCards(value => value.filter(id => id !== card.id)); setCardPrompt(null); await refresh()

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowLeft, LoaderCircle } from 'lucide-react'
@@ -171,7 +172,7 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
       <button type="button" onClick={close}><ArrowDown size={14} />{t('conversation.historyLatest')}</button></header>
     {error && <div className={styles.error} role="alert">{error}<button type="button" disabled={loading} onClick={() => retry.current()}>{t('conversation.historyRetry')}</button></div>}
     <div className={turnStyles.readingArea}>
-      <div className={styles.scroll} ref={scroll} role="region" aria-label={t('conversation.fullHistory')} tabIndex={0} onScroll={() => {
+      <ScrollArea className={styles.scroll} ref={scroll} role="region" aria-label={t('conversation.fullHistory')} tabIndex={0} onScroll={() => {
         remember()
         const host = scroll.current
         if (!host || loading || error || selected || anchor.current) return
@@ -183,7 +184,7 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
           <VirtualHistory items={items} itemKey={item => item.id} renderItem={render} scrollRef={scroll} following={following} pinnedKey={pinned} gap={8} />
           <div className={styles.boundary}>{newer && <button type="button" disabled={loading} onClick={() => void load('newer')}>{t('conversation.loadNewer')}</button>}</div>
         </>}
-      </div></div>
+      </div></ScrollArea>
       {!selected && selectedTurn && selectedChanges && <ConversationFileChangesPanel key={selectedTurn} panel={filePanel} turnId={selectedTurn}
         files={selectedChanges.files} incomplete={selectedChanges.incomplete || partialTurn(selectedTurn)}
         openFile={openFile} />}

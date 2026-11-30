@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronRight, FileText, Folder, Paperclip, Plus, Search } from 'lucide-react'
@@ -9,7 +10,8 @@ import styles from './AgentSessionPane.module.css'
 import type { ConversationInputHandle } from './ConversationInput'
 import { ChatErrorCard } from './chat/ChatErrorCard'
 
-export function ConversationContext({ inputRef, terminalId, workspacePath, references, draft, setDraft, disabled, onImporting, open, onOpenChange, pickerActive, dropHighlight = false, children }: {
+export function ConversationContext({ inputRef, terminalId, workspacePath, references, draft, setDraft, disabled, onImporting, open, onOpenChange, pickerActive, dropHighlight = false, extraMenu, children }: {
+  extraMenu?: (close: () => void) => ReactNode
   inputRef: RefObject<ConversationInputHandle>
   open: boolean; onOpenChange(value: boolean): void; pickerActive: boolean; dropHighlight?: boolean
   terminalId: string; workspacePath?: string; references: ConversationReference[]; draft: string; setDraft(text: string): void; disabled: boolean; onImporting(value: boolean): void; children(addControl: ReactNode): ReactNode
@@ -125,7 +127,7 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
       <span>{directory || t('conversation.context.reference')}</span>
     </div>
     {open && <label className={styles.pickerSearch}><Search size={15} /><input ref={searchRef} aria-label={t('conversation.context.search')} placeholder={t('conversation.context.search')} value={fileQuery} onChange={event => setFileQuery(event.target.value)} /></label>}
-    <div className={styles.commandList}>
+    <ScrollArea className={styles.commandList}>
       {loading ? <p className={styles.pickerMessage} role="status">{t('conversation.context.loading')}</p> : <>
         {matches.map((node, index) => <div key={node.path} className={styles.contextFileRow}>
           <button type="button" className={styles.commandOption} data-file-active={active === index} data-active={active === index} onMouseEnter={() => setActive(index)} onClick={() => choose(node)}>
@@ -135,7 +137,7 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
         </div>)}
         {!matches.length && !error && <p className={styles.pickerMessage}>{t('conversation.context.empty')}</p>}
       </>}
-    </div>
+    </ScrollArea>
     {error && <ChatErrorCard message={error} onDismiss={() => { setError(''); focusInput() }} />}
   </>
   const attachmentControl = <div ref={addControl} className={styles.contextAdd} onBlur={event => {
@@ -160,10 +162,11 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
     {open && <div id={menuId} className={styles.commandPanel + (!filesOpen ? ' ' + styles.contextMenu : '')} role="dialog" aria-label={t('conversation.context.add')}>
       {filesOpen ? fileList : <>
         <div className={styles.commandHeader}><span>{t('conversation.context.add')}</span></div>
-        <div className={styles.commandList}>
+        <ScrollArea className={styles.commandList}>
           <button className={styles.commandOption} aria-label={t('conversation.context.attach')} type="button" disabled={disabled || importing} onClick={() => { picker.current?.click(); setOpen(false); focusInput() }}><Paperclip size={16} /><span><strong>{t('conversation.context.attach')}</strong><small>{t('conversation.context.attachHint')}</small></span></button>
           {workspacePath && <button className={styles.commandOption} aria-label={t('conversation.context.reference')} type="button" disabled={disabled || importing} onClick={() => { setFileQuery(''); setFilesOpen(true) }}><Folder size={16} /><span><strong>{t('conversation.context.reference')}</strong><small>{t('conversation.context.referenceHint')}</small></span><ChevronRight size={14} /></button>}
-        </div>
+          {extraMenu?.(() => { setOpen(false); focusInput() })}
+        </ScrollArea>
       </>}
     </div>}
   </div>

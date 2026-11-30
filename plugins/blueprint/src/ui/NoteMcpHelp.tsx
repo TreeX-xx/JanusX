@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from './SettingsIcons'
@@ -65,7 +65,7 @@ export function NoteMcpHelp() {
       <CircleHelp size={14} aria-hidden="true" />
     </SettingsButton>
     {open && createPortal(
-      <div ref={tip} id={id} role="tooltip" className={styles.helpTip} style={position}
+      <ScrollArea ref={tip} id={id} role="tooltip" className={styles.helpTip} style={position}
         onMouseEnter={clearTimer} onMouseLeave={leave}>
         <strong className={styles.helpTitle}>{t('blueprint:review.mcpHelp.title')}</strong>
         <p>{t('blueprint:review.mcpHelp.intro')}</p>
@@ -76,7 +76,7 @@ export function NoteMcpHelp() {
           </div>)}
         </dl>
         <p className={styles.helpBoundary}>{t('blueprint:review.mcpHelp.boundary')}</p>
-      </div>, document.body,
+      </ScrollArea>, document.body,
     )}
   </>
 }

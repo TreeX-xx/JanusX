@@ -1,4 +1,5 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Settings2, Braces } from 'lucide-react'
 import { ViewerToolbar } from './ViewerToolbar'
@@ -80,10 +81,10 @@ export function HtmlPreviewFrame({ content, workspacePath, documentPath, scripts
       </ToolbarMenu>
     </ViewerToolbar>
     {error && <div role="status" className="px-2 py-1 text-xs" style={{ color: 'var(--shell-muted)' }}>{t('editor:htmlViewer.resourcesUnavailable')}</div>}
-    <div ref={viewportRef} data-html-viewport className="min-h-0 min-w-0 flex-1" style={{ overflow: responsive ? 'hidden' : 'auto', background: 'var(--shell-void)' }}>
+    <ScrollArea ref={viewportRef} data-html-viewport className="min-h-0 min-w-0 flex-1" style={{ overflow: responsive ? 'hidden' : undefined, background: 'var(--shell-void)' }}>
       {pending ? <div role="status" className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--shell-muted)' }}>{t('editor:product.startingPreview')}</div> : responsive ? frame : <div style={{ width: Math.max(size.width, Math.ceil(width * scale) + 24), height: Math.max(size.height, Math.ceil(height * scale) + 24), display: 'grid', placeItems: 'center' }}>
         <div style={{ width: Math.ceil(width * scale), height: Math.ceil(height * scale), position: 'relative', overflow: 'hidden', boxShadow: '0 1px 8px var(--preview-shadow)' }}>{frame}</div>
       </div>}
-    </div>
+    </ScrollArea>
   </div>
 }

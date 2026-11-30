@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 /** Native top-layer panels keep source/review lists out of the card grid. */
@@ -26,10 +26,10 @@ export function WorkbenchPopover({ label, children, triggerContent, className = 
         body.style.top = `${rect.bottom + 6}px`
         body.style.left = `${Math.max(8, Math.min(rect.right - Math.min(560, innerWidth - 32), innerWidth - 576))}px`
       }}>{triggerContent ?? label}</SettingsButton>
-    <div ref={panel} id={id} className="blueprint-workbench-popover" data-placement={placement} role="region" aria-label={label}
+    <ScrollArea ref={panel} id={id} className="blueprint-workbench-popover" data-placement={placement} role="region" aria-label={label}
       onKeyDown={event => {
         event.stopPropagation()
         if (event.key === 'Escape') { event.preventDefault(); panel.current?.hidePopover(); trigger.current?.focus() }
-      }}>{children}</div>
+      }}>{children}</ScrollArea>
   </>
 }

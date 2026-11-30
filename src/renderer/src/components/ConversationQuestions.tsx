@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircleQuestion } from 'lucide-react'
@@ -27,7 +28,7 @@ export function ConversationQuestions({ request, disabled, answer }: {
       const label = question.header || question.text
       return <fieldset key={question.id} disabled={locked} className={styles.question}>
         <legend>{question.header && <span className={styles.header}>{question.header}</span>}<span>{question.text}</span></legend>
-        {question.detail && <pre className={styles.detail}>{question.detail}</pre>}
+        {question.detail && <ScrollArea as="pre" className={styles.detail}>{question.detail}</ScrollArea>}
         {question.options.length > 0 && <div className={styles.options} role={question.multiple ? 'group' : 'radiogroup'} aria-label={label}>
           {question.options.map(option => <label className={styles.option} key={option.id} data-selected={value.selected.includes(option.id)}>
             <input type={question.multiple ? 'checkbox' : 'radio'} name={`${typeof request.id}:${request.id}:${question.id}`} checked={value.selected.includes(option.id)}

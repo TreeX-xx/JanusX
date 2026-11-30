@@ -161,7 +161,7 @@
   height: 100%;
   overflow: auto;
 }
-.janus-agent-result-detail { position: relative; z-index: 1; box-sizing: border-box; height: 100%; overflow: auto; padding: 34px 28px; color: var(--shell-muted); background: var(--surface-shade); scrollbar-color: color-mix(in srgb, var(--surface-tint) 22%, transparent) transparent; }
+.janus-agent-result-detail { position: relative; z-index: 1; box-sizing: border-box; height: 100%; padding: 34px 28px; color: var(--shell-muted); background: var(--surface-shade); }
 .janus-agent-result-detail__eyebrow { margin-bottom: 12px; color: var(--status-warning); font: 700 10px "Cascadia Mono", "SF Mono", Consolas, monospace; letter-spacing: .14em; }
 .janus-agent-result-detail h2 { margin: 0 0 18px; color: var(--shell-text); font: 700 20px Georgia, "Times New Roman", serif; letter-spacing: .02em; }
 .janus-agent-result-detail__summary { padding-bottom: 16px; border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 16%, transparent); color: color-mix(in srgb, var(--shell-muted) 78%, transparent); font: 12px/1.65 Georgia, "Times New Roman", serif; }
@@ -201,7 +201,6 @@
   position: relative;
   z-index: 1;
   color: var(--shell-muted);
-  scrollbar-color: color-mix(in srgb, var(--surface-tint) 22%, transparent) transparent;
 }
 
 .janus-roundtable-parchment-meta {

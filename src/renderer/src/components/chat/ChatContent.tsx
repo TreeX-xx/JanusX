@@ -1,5 +1,5 @@
 import './conversation-output.css'
-import { memo, useContext, useRef, useState } from 'react'
+import { memo, useContext, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -11,6 +11,15 @@ import { ConversationImageCopy } from '../ConversationImageCopy'
 import imageStyles from '../ConversationImages.module.css'
 import { conversationLink } from '@/lib/conversation-link'
 import { conversationCitationMarkdown, isConversationPreviewFile, type ConversationReferenceKind } from '@/lib/conversation-citations'
+
+/** A reader can scroll output while the surrounding transcript is still at the bottom. */
+export function pauseFollowOnOutputScroll(event: UIEvent<HTMLElement>, following: MutableRefObject<boolean>) {
+  const target = event.target
+  if (!following.current || target === event.currentTarget || !(target instanceof HTMLElement)
+    || !target.closest('.chat-markdown, .conversation-tool-body')) return false
+  following.current = false
+  return true
+}
 
 function containsImage(node: Nodes): boolean {
   return node.type === 'image' || node.type === 'imageReference' || ('children' in node && node.children.some(containsImage))
@@ -80,7 +89,12 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
         if (!target) return
         if ('url' in target) await window.electron.file.openPreviewLink(target.url)
         else {
-          const result = await window.electron.window.openEditor({ filePath: target.filePath, workspacePath })
+          const { filePath } = target
+          // Only host paths can be revealed in the system file manager.
+          const info = workspacePath?.startsWith('janusx-workspace://') ? undefined : await window.electron.file.stat(filePath)
+          const result = info?.isFile === false
+            ? await window.electron.file.reveal(filePath)
+            : await window.electron.window.openEditor({ filePath, workspacePath })
           if (result?.error) throw new Error(result.error)
         }
         setError('')

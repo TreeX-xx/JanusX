@@ -57,9 +57,9 @@ test('native retry, turn failure and connection errors have no duplicate termina
     await page.evaluate(stage => (window as any).codexFixture.retryStatus(stage), stage)
     await expect(page.locator('.xterm')).toBeVisible()
     await expect(page.locator('[data-conversation-notice]:visible')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
     await expect(page.locator('[data-conversation-notice]:visible')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
   }
   await page.evaluate(() => (window as any).codexFixture.fail())
   await expect(page.locator('[data-conversation-notice]:visible')).toHaveCount(0)

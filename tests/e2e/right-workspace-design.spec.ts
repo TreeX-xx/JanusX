@@ -6,7 +6,6 @@ for (const theme of ['planche', 'dark']) {
     await page.goto(`/tool-palette.html?theme=${theme}&panel=${width}`)
     const rail = page.getByRole('toolbar')
     const filesButton = rail.getByRole('button', { name: /文件/ })
-    const initialY = (await filesButton.boundingBox())!.y
     await page.getByRole('button', { name: '会话历史', exact: true }).click()
     const panel = page.getByRole('region', { name: '会话历史', exact: true })
     await expect(panel.locator('[data-workspace-transition]')).toHaveAttribute('aria-busy', 'false')
@@ -47,13 +46,13 @@ for (const theme of ['planche', 'dark']) {
     await page.mouse.move(400, 20)
     await page.waitForTimeout(350)
     await page.screenshot({ path: test.info().outputPath(`right-git-${theme}-${width}.png`) })
-    // The active icon collapses the panel without moving the rail.
+    // Closing releases the pin. Reopening places tools back in the floating header.
     await page.locator('#right-tool-rail-git').click()
     await expect(page.getByTestId('right-tool-panel-shell')).toHaveAttribute('data-visible', 'false')
-    expect((await filesButton.boundingBox())!.y).toBe(initialY)
+    await page.locator('.workbench-dock-trigger').click()
     await filesButton.click()
     await expect(page.getByRole('region', { name: /文件/ })).toBeVisible()
-    expect((await filesButton.boundingBox())!.y).toBe(initialY)
+    await expect(page.getByTestId('right-tool-panel-shell')).toHaveAttribute('data-transient', 'true')
   })
   }
 }

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ExternalLink, MessageSquare, Plus, RefreshCw, Search } from 'lucide-react'
 import { RepositoryIcon } from './ui/RepositoryIcon'
-import { Button, Input, Select, Textarea } from '@janusx/ui'
+import { ScrollArea, Button, Input, Select, Textarea } from '@janusx/ui'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedQuery, HostedRepository, HostedTarget, HostedPage } from '../../../shared/ipc/hosted'
@@ -13,7 +13,7 @@ import { DEFAULT_REPOSITORY_VIEW, useHostedStore } from '@/stores/hosted'
 import { useI18n } from '@/i18n/useI18n'
 import { HostedConnectionNotice } from './HostedConnectionNotice'
 import { WorktreeComposer } from './WorktreeDialogs'
-import { RepositoryOverview } from './RepositoryOverview'
+import { RepositoryOverview, repositoryScrollBlocks } from './RepositoryOverview'
 import styles from './RepositoryPanel.module.css'
 import { hostedCache, hostedKey, HOSTED_TTL, invalidateHosted } from '@/lib/hosted-cache'
 import { useHostedResource } from './useHostedResource'
@@ -22,6 +22,7 @@ function errorText(error: unknown): string { return error instanceof Error ? err
 function openLink(url: string) { return window.electron.file.openPreviewLink(url) }
 function Body({ text }: { text: string }) {
   return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{
+    ...repositoryScrollBlocks,
     a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
     img: ({ alt }) => <span>{alt}</span>,
   }}>{text}</ReactMarkdown></div>
@@ -260,14 +261,14 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
       }}>
         {(['overview', 'issue', 'review'] as const).map(kind => <button type="button" key={kind} role="tab" disabled={saving} tabIndex={view.tab === kind ? 0 : -1} aria-selected={view.tab === kind} onClick={() => switchTab(kind)}>{kind === 'overview' ? t('common:repository.overview') : kind === 'issue' ? 'Issues' : repo.provider === 'github' ? 'Pull Requests' : 'Merge Requests'}</button>)}
       </div>
-      {view.tab === 'overview' ? <RepositoryOverview key={repo.key} target={currentTarget} refreshKey={reload + revision} /> : view.selected ? <div className={styles.scroll}><ItemDetail key={repo.key + ':' + view.selected.kind + ':' + view.selected.number + ':' + revision} target={currentTarget} {...view.selected} refreshKey={reload}
+      {view.tab === 'overview' ? <RepositoryOverview key={repo.key} target={currentTarget} refreshKey={reload + revision} /> : view.selected ? <ScrollArea className={styles.scroll}><ItemDetail key={repo.key + ':' + view.selected.kind + ':' + view.selected.number + ':' + revision} target={currentTarget} {...view.selected} refreshKey={reload}
         onBack={() => { updateView({ selected: null }); requestAnimationFrame(() => { if (list.current) list.current.scrollTop = view.scrollTop }) }}
         onChanged={updated => setItems(previous => {
           const matches = view.query.state === 'all' || updated.state === view.query.state || (view.query.state === 'open' && updated.state === 'draft')
           if (!matches) return previous.filter(item => item.number !== updated.number)
           return previous.some(item => item.number === updated.number) ? previous.map(item => item.number === updated.number ? updated : item) : [updated, ...previous]
-        })} onDevelop={setIssue} /></div>
-        : create ? <div className={styles.scroll}><div className={styles.content}><h3>{t(view.query.kind === 'issue' ? 'common:repository.newIssue' : repo.provider === 'github' ? 'common:repository.newPr' : 'common:repository.newMr')}</h3>
+        })} onDevelop={setIssue} /></ScrollArea>
+        : create ? <ScrollArea className={styles.scroll}><div className={styles.content}><h3>{t(view.query.kind === 'issue' ? 'common:repository.newIssue' : repo.provider === 'github' ? 'common:repository.newPr' : 'common:repository.newMr')}</h3>
           <ItemForm kind={view.query.kind} busy={saving} head={worktrees?.find(tree => tree.path === worktreePath)?.branch ?? ''} base={worktrees?.find(tree => tree.isMain)?.branch ?? ''}
             onCancel={() => setCreate(false)} onSave={async mutation => {
               setSaving(true); setError('')
@@ -279,7 +280,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
                 if (!alive.current) return
                 setCreate(false); updateView({ selected: { kind: mutation.kind, number: result.number } }); setReload(value => value + 1)
               } catch (error) { if (session === useHostedStore.getState().revision) hostedCache.handleError(error); if (alive.current) setError(errorText(error)) } finally { if (alive.current) setSaving(false) }
-            }} /></div></div>
+            }} /></div></ScrollArea>
           : <>
             <form className={styles.search} onSubmit={event => { event.preventDefault(); setQuery({ search: search.trim() }) }}><Input aria-label={t('common:repository.search')} placeholder={t('common:repository.search')} value={search} maxLength={200} onChange={event => setSearch(event.target.value)} /><Button type="submit" variant="ghost" aria-label={t('common:repository.search')}><Search size={14} /></Button><Button variant="secondary" aria-label={t('common:repository.create')} onClick={() => setCreate(true)}><Plus size={14} />{t('common:repository.create')}</Button></form>
             <div className={styles.filters}>
@@ -287,7 +288,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
               <Select className={styles.filterSelect} role="combobox" ariaLabel={t('common:repository.filterLabel')} value={view.query.filter} onChange={value => setQuery({ filter: value as HostedQuery['filter'] })} options={(['all', 'created', 'assigned'] as const).map(filter => ({ value: filter, label: t(`common:repository.filter.${filter}`) }))} />
 
             </div>
-            <div ref={list} className={styles.scroll} onScroll={event => { if (!useHostedStore.getState().views[workspace.path]?.selected) updateView({ scrollTop: event.currentTarget.scrollTop }) }}>
+            <ScrollArea ref={list} className={styles.scroll} onScroll={event => { if (!useHostedStore.getState().views[workspace.path]?.selected) updateView({ scrollTop: event.currentTarget.scrollTop }) }}>
               {items.map(item => <button key={item.number} type="button" className={styles.item} onClick={() => updateView({ selected: { kind: item.kind, number: item.number }, scrollTop: list.current?.scrollTop ?? view.scrollTop })}>
                 <span className={styles.itemTitle}>{item.title}</span><span className={styles.itemMeta}><span>#{item.number}</span><span data-state={item.state}>{t(`common:repository.state.${item.state}`)}</span><span>{item.author}</span></span>
                 {item.labels.length > 0 && <span className={styles.labels}>{item.labels.slice(0, 3).map(label => <span key={label}>{label}</span>)}</span>}
@@ -296,7 +297,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
               {!loading && !error && !listResource.error && items.length === 0 && <p className={styles.empty}>{t('common:repository.empty')}</p>}
               {nextPage && <div className={styles.content}><Button variant="secondary" disabled={loading} onClick={() => void more()}>{t('common:repository.loadMore')}</Button></div>}
               {truncated && <p className={styles.empty}>{t('common:repository.searchLimit')}</p>}
-            </div>
+            </ScrollArea>
           </>}
     </>}
     {issue && <WorktreeComposer workspace={workspace} initialIssue={{ ...issue, state: issue.state === 'closed' ? 'closed' : 'open' }} onClose={() => setIssue(null)} />}

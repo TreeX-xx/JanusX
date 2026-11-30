@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { HistorySourcesButton } from './HistorySourcesButton'
 import { ModalCloseButton } from './ModalCloseButton'
 import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
@@ -278,7 +279,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
         active={active}
         name={scope === 'all' || scope === 'archived' ? undefined : activeWorkspace?.name}
       >
-      <div
+      <ScrollArea
         ref={listRef}
         className={`flex-1 flex flex-col ${styles.sessionList}`}
         onScroll={(event) => {
@@ -322,7 +323,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
             onOpenTerminal={onOpenTerminal}
           />
         ))}
-      </div>
+      </ScrollArea>
       </WorkspaceTransition>
 
       {detailTarget && createPortal(
@@ -961,7 +962,7 @@ function SessionDetailWindow({
           </div>
         )}
         <div className="flex" style={{ flex: 1, minHeight: 0 }}>
-          <div ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)', overflowY: 'auto', padding: '10px 8px', background: SURFACE_INSET }}>
+          <ScrollArea ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)',padding: '10px 8px', background: SURFACE_INSET }}>
             <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', padding: '0 6px 6px' }}>
               {t('terminal:agentSession.turns', { count: displayTurns.length })}
             </div>
@@ -990,8 +991,8 @@ function SessionDetailWindow({
                 </ThemedTooltip>
               )
             })}
-          </div>
-          <div ref={turnsPaneRef} style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '12px 16px' }}>
+          </ScrollArea>
+          <ScrollArea ref={turnsPaneRef} style={{ flex: 1, minWidth: 0,padding: '12px 16px' }}>
             {!detail ? (
               <div style={{ fontSize: 11, color: 'var(--shell-dim)' }}>{detailLoading ? t('terminal:agentSession.loading') : t('terminal:agentSession.empty')}</div>
             ) : (
@@ -1043,7 +1044,7 @@ function SessionDetailWindow({
                 )}
               </>
             )}
-          </div>
+          </ScrollArea>
         </div>
         <div
           className="flex items-center"

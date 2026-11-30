@@ -49,7 +49,7 @@ for (const theme of ['dark', 'planche']) {
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(`/turn-changes.html?theme=${theme}&zh=1`)
     const island = page.locator('[data-turn-island][data-terminal-id="a"]')
-    await expect(island).toBeVisible()
+    await expect(island).toBeHidden()
     await page.getByRole('button', { name: 'Change two files' }).click()
     await expect(island.locator('.turn-change-count')).toHaveText('2')
     await island.locator('.turn-change-dock').click()
@@ -77,7 +77,7 @@ for (const theme of ['dark', 'planche']) {
 test('large counts fit the dock and keyboard access opens the current view', async ({ page }) => {
   await page.goto('/turn-changes.html')
   const island = page.locator('[data-turn-island][data-terminal-id="a"]')
-  await expect(island).toBeVisible()
+  await expect(island).toBeHidden()
   await page.getByRole('button', { name: 'Many files' }).click()
   await expect(island.locator('.turn-change-count')).toHaveText('99+')
   await island.locator('.turn-change-dock').focus()

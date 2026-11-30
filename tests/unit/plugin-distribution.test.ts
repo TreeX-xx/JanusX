@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, open, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import {
   assertPluginCompatibility, decodePluginArchive, encodePluginArchive, pluginContentDigest,
@@ -163,6 +163,35 @@ describe('official plugin distribution boundary', () => {
     expect(restored.snapshot().plugins[0]).toMatchObject({ enabled: true, state: 'ready' })
     expect(restored.snapshot().plugins[0]).not.toHaveProperty('release')
     expect(restored.snapshot().plugins[0]).not.toHaveProperty('previous')
+  })
+  it('restores a signed package when the same profile is opened through another filesystem spelling', async () => {
+    const f = await fixture(), host = await serviceFixture()
+    await host.service.installOfficial(f.archive, signer(f.release))
+    await host.service.enable(f.manifest.id)
+    const profile = await mkdtemp(join(tmpdir(), 'janus-profile-alias-'))
+    cleanups.push(() => rm(profile, { recursive: true, force: true }))
+    const alias = join(profile, 'JanusX')
+    await symlink(host.directory, alias, 'junction')
+    const reopened = await serviceFixture({ directory: alias })
+    expect(reopened.service.snapshot().plugins[0]).toMatchObject({ enabled: true, state: 'ready' })
+  })
+  it('rejects both a foreign package directory with the same UUID and a redirected package directory', async () => {
+    const f = await fixture(), host = await serviceFixture()
+    await host.service.installOfficial(f.archive, signer(f.release))
+    await host.service.enable(f.manifest.id)
+    const registered = host.service.snapshot().plugins[0].source.directory
+    const outside = join(host.directory, basename(registered))
+    await cp(registered, outside, { recursive: true })
+    const path = join(host.directory, 'registry.json')
+    const saved = JSON.parse(await readFile(path, 'utf8'))
+    saved.plugins[0].packageDirectory = outside
+    await writeFile(path, JSON.stringify(saved))
+    expect((await host.create()).snapshot().plugins[0].state).toBe('error')
+    saved.plugins[0].packageDirectory = registered
+    await writeFile(path, JSON.stringify(saved))
+    await rename(registered, registered + '-prior')
+    await symlink(outside, registered, 'junction')
+    expect((await host.create()).snapshot().plugins[0].state).toBe('error')
   })
   it('blocks altered installed bytes and rejects forged official registry entries', async () => {
     const f = await fixture(); const host = await serviceFixture()

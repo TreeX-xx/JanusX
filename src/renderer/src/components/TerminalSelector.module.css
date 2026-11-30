@@ -1,9 +1,23 @@
+.stage {
+  grid-area: 1 / 2 / -1 / 3;
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  background: var(--workbench-page, var(--shell-canvas));
+}
+.stage:not([hidden]) { display: grid; grid-template-rows: subgrid; }
+.stage[data-compose] { grid-column-end: 4; }
+.stage > .root { grid-row: 2; background: transparent; }
+.stage > .root::before { content: none; }
+
 .root {
   container-type: inline-size; position: relative; isolation: isolate; display: grid; align-items: safe center;
   width: 100%; height: 100%; overflow: auto; padding: 18px 24px 44px; background: var(--workbench-page, var(--shell-canvas)); color: var(--shell-text);
 }
-/* A still from the SuperAgent startup field, with a quiet area around the launcher. */
-.root::before {
+/* One field spans the titlebar and form. Split-pane launchers keep the local still. */
+.stage::before, .root::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -16,6 +30,16 @@
   mask-position: center;
   mask-repeat: no-repeat;
   mask-composite: intersect;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage::before {
+    inset: -2%;
+    animation: session-field-drift 16s ease-in-out infinite alternate;
+  }
+}
+@keyframes session-field-drift {
+  from { transform: translate(-0.9%, 0.7%); opacity: calc(.48 * var(--workbench-field-opacity)); }
+  to { transform: translate(0.9%, -0.7%); opacity: calc(.62 * var(--workbench-field-opacity)); }
 }
 .inner { width: fit-content; min-width: min(100%, 310px); max-width: min(100%, 440px); margin-inline: auto; }
 .inner h1 { margin: 0; font-size: clamp(23px, 2.4cqw, 29px); font-weight: 570; letter-spacing: -.04em; line-height: 1.3; }

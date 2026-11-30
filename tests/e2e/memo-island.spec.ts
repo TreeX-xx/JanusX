@@ -30,9 +30,11 @@ test('joint cluster fits ordinary and minimum windows with readable memo and usa
   for (const [width, height, mode] of [[1920, 900, 'parallel'], [1400, 900, 'parallel'], [1280, 720, 'parallel'], [1024, 600, 'compact'], [1000, 600, 'compact']] as const) {
     await page.setViewportSize({ width, height })
     await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', mode)
-    const { main, memo } = await checkBounds(page, width, height)
-    expect(memo.x - main.x - main.width).toBe(56)
-    expect((main.x + memo.x + memo.width) / 2).toBe(width / 2)
+    await expect(async () => {
+      const { main, memo } = await checkBounds(page, width, height)
+      expect(memo.x - main.x - main.width).toBe(56)
+      expect((main.x + memo.x + memo.width) / 2).toBe(width / 2)
+    }).toPass({ timeout: 5000 })
     const content = (await page.locator('.memo-content').boundingBox())!
     expect(content.width).toBeGreaterThanOrEqual(250)
     if (width <= 1024) {
@@ -113,6 +115,8 @@ test('dirty conflict draft and caret survive resize, view hiding and recovery', 
   expect(await title.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([3, 7])
   expect(await page.evaluate(() => (window as any).memoFixture.memos[0].title)).toBe('Model title')
   await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-memo-layout', 'parallel')
+  await expect(page.locator('.janus-island-shell')).toHaveJSProperty('inert', false)
   await page.locator('textarea.janus-chat-input').press('Escape')
   await expect(page.locator('.memo-panel')).toBeHidden()
   await expect(page.locator('.janus-island-shell')).not.toHaveAttribute('data-memo-layout', /.+/)
