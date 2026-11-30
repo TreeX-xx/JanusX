@@ -318,7 +318,7 @@ Object.assign(window, { codexFixture: {
     state.turnId = null
     state.items = [
       { id: 'image-user', turnId: 'image-turn', type: 'userMessage', text: 'Draw a sample', status: 'completed' },
-      { id: 'image-item', turnId: 'image-turn', type: 'imageGeneration', text: 'Sample image', status: 'completed', images: [{ id: 'image-file', path: missing ? 'C:/fixture/missing.png' : 'C:/fixture/generated.png', mimeType: 'image/png', status: 'ready' }] },
+      { id: 'image-item', turnId: 'image-turn', type: 'imageGeneration', text: '', status: 'completed', images: [{ id: 'image-file', path: missing ? 'C:/fixture/missing.png' : 'C:/fixture/generated.png', mimeType: 'image/png', status: 'ready' }] },
       { id: 'image-answer', turnId: 'image-turn', type: 'agentMessage', text: 'Image ready', status: 'completed' },
     ]; publish()
   },

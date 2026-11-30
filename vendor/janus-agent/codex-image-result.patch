@@ -1,0 +1,29 @@
+--- a/dist/superagent/native/codex-conversation.js
++++ b/dist/superagent/native/codex-conversation.js
+@@ -603,11 +603,12 @@
+             normalized.truncated = previous.truncated;
+         }
+         if (raw.type === 'imageGeneration') {
+-            normalized.text = String(raw.revisedPrompt ?? '').slice(0, MAX_TEXT);
++            // The revised prompt stays in the native event. See .agents/notes/workbench/terminal-dialog-dual-mode.md
++            const failure = raw.failure ? JSON.stringify(raw.failure) : '';
++            normalized.text = failure.slice(0, MAX_TEXT);
++            normalized.truncated = failure.length > MAX_TEXT;
+             normalized.status = raw.failure || raw.status === 'failed' ? 'failed' : raw.status === 'interrupted' ? 'interrupted' : done ? 'completed' : 'inProgress';
+             normalized.images = previous?.images;
+-            if (raw.failure)
+-                normalized.text = JSON.stringify(raw.failure).slice(0, MAX_TEXT);
+         }
+         if (raw.type === 'fileChange') {
+             let remaining = MAX_TEXT;
+--- a/dist/superagent/native/codex-history.js
++++ b/dist/superagent/native/codex-history.js
+@@ -35,7 +35,7 @@
+     if (raw.type === 'functionCallOutput')
+         return output(raw.output);
+     if (raw.type === 'imageGeneration')
+-        return output(raw.failure ?? raw.revisedPrompt);
++        return output(raw.failure);
+     return output(raw.text ?? raw.summary);
+ }
+ function boundary(value, offset) {

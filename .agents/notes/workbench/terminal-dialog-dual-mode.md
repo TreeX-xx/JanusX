@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-11-30T10:21:06Z",
+  "updated": "2026-11-30T17:28:17Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -1078,6 +1078,8 @@ Claude 后台探针最初因临时工作区未信任而无法启动，补入仅�
 对话模式已增加图片产物链路，复用当前 CLI 的工具/skill，不新增生图供应商、密钥配置或独立执行会话。图片输入能力不等于生图能力：实际生成仍取决于当前原生工具和账户。菜单中的真实 skill 入口继续沿用原生目录，不从名称推断生成能力，也没有添加伪造的通用 `/image` 指令。
 
 `ConversationItem.images` 保存图片身份、loading/ready/unavailable 状态、本地缓存路径、MIME 和错误；snapshot 不携带图片 Base64。主进程与 Pi 扩展共用 `conversation-images.js`，按图片内容哈希保存到会话资产目录下的 `images/`。每张最多 8 MiB，每个结果最多 8 张；读取本地文件时有界读取，按文件签名接受 PNG/JPEG/GIF/WebP，拒绝 SVG、非图片、空内容及自动网络读取。原文件被覆盖后已缓存的图片仍可用；缓存是持久文件，不随单个 worker 临时目录清理，目前没有自动总容量回收。现有会话恢复机制之外，不新增图片会话持久化保证。
+
+Codex 生图成功时，结果卡显示状态和图片。生成提示词 `revisedPrompt` 保存在原生事件里，实时结果、恢复会话和分页历史只将 `failure` 映射为生图条目的正文。助手在普通带图回复中写的说明随图片展示。[会话适配补丁](../../../vendor/janus-agent/codex-image-result.patch)
 
 | 来源 | 接入行为与验证边界 |
 | --- | --- |

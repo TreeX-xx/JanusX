@@ -85,21 +85,46 @@ describe('conversation image artifacts', () => {
     const c = new CodexConversation('test', () => {}), wire = c as any
     wire.session.configureImages(root, root)
     try {
-      wire.item({ id: 'img', type: 'imageGeneration', status: 'in_progress', result: '' }, 'turn', false)
-      expect(c.state.items[0]).toMatchObject({ status: 'inProgress', images: undefined })
-      wire.item({ id: 'img', type: 'imageGeneration', status: 'completed', result: PNG_PIXEL }, 'turn', true)
+      const generation = { id: 'img', type: 'imageGeneration', revisedPrompt: 'Use case: ui-mockup. Draw a roundtable.' }
+      wire.item({ ...generation, status: 'in_progress', result: '' }, 'turn', false)
+      expect(c.state.items[0]).toMatchObject({ status: 'inProgress', text: '', images: undefined })
+      wire.item({ ...generation, status: 'completed', result: PNG_PIXEL }, 'turn', true)
       await vi.waitFor(() => expect(c.state.items[0].images?.[0].status).toBe('ready'))
-      wire.item({ id: 'img', type: 'imageGeneration', status: 'completed', result: PNG_PIXEL }, 'turn', true)
+      wire.item({ ...generation, status: 'completed', result: PNG_PIXEL }, 'turn', true)
       expect(c.state.items).toHaveLength(1)
+      expect(c.state.items[0].text).toBe('')
       expect(c.state.items[0].images?.[0].status).toBe('ready')
-      wire.item({ id: 'failed', type: 'imageGeneration', status: 'failed', failure: { type: 'usageLimitExceeded' } }, 'turn', true)
-      expect(c.state.items[1].status).toBe('failed')
+      const failure = { type: 'usageLimitExceeded' }
+      wire.item({ ...generation, id: 'failed', status: 'failed', failure }, 'turn', true)
+      expect(c.state.items[1]).toMatchObject({ status: 'failed', text: JSON.stringify(failure) })
       expect(c.state.items[1].images).toBeUndefined()
       wire.item({ id: 'file-only', type: 'imageGeneration', status: 'completed', fileId: 'not-resolved' }, 'turn', true)
       await vi.waitFor(() => expect(c.state.items[2].images?.[0].status).toBe('unavailable'))
       expect(JSON.stringify(c.snapshot())).not.toContain(PNG_PIXEL)
       expect(conversationOutputGroups([...c.state.items, { id: 'answer', turnId: 'turn', type: 'agentMessage', text: 'Done', status: 'completed' }], null)[0].process).toBe(false)
     } finally { await c.dispose(); await rm(root, { recursive: true, force: true }) }
+  })
+  it('keeps generation prompts out of Codex history previews and full text', async () => {
+    const c = new CodexConversation('test', () => {})
+    const threadId = 'thread', turnId = 'turn'
+    c.state.threadId = threadId
+    const image = { turnId, item: { id: 'img', type: 'imageGeneration', status: 'completed', revisedPrompt: 'Draw a meeting. '.repeat(1000) } }
+    const failure = { type: 'usageLimitExceeded' }
+    const failed = { turnId, item: { ...image.item, id: 'failed', status: 'failed', failure } }
+    const reply = { turnId, item: { id: 'reply', type: 'agentMessage', text: 'Meeting preview: ![Preview](meeting.png)' } }
+    vi.spyOn(c as any, 'call')
+      .mockResolvedValueOnce({ data: [reply, failed, image] })
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [image] })
+    try {
+      expect(await c.readHistory({ type: 'page', threadId })).toMatchObject({ items: [
+        { id: 'turn:img', text: '', textLength: 0, truncated: false },
+        { id: 'turn:failed', text: JSON.stringify(failure) },
+        { id: 'turn:reply', text: reply.item.text },
+      ] })
+      expect(await c.readHistory({ type: 'text', threadId, turnId, itemId: 'turn:img', offset: 0 }))
+        .toMatchObject({ text: '', total: 0, nextOffset: null })
+    } finally { await c.dispose() }
   })
   it.each(['claude', 'opencode'] as const)('%s converts only completed explicit local image results', async engine => {
     const root = await mkdtemp(join(tmpdir(), 'janusx-image-tool-'))
