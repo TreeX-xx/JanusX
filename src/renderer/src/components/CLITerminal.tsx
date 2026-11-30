@@ -635,15 +635,16 @@ export const CLITerminal = memo(function CLITerminal({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         style={{
-          // Opacity keeps xterm parsing, sizing and rendering, so capability
-          // replies and the first-render signal still work while its cursor is hidden.
+          // Keep the PTY's measured box and parser live. xterm pauses row rendering
+          // when its screen stops intersecting. See .agents/notes/workbench/long-session-performance.md
+          contentVisibility: visible ? undefined : 'hidden',
           opacity: hasRenderedOutput ? 1 : 0,
           boxShadow: fileDragOver ? 'inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent)' : 'none',
           background: fileDragOver ? 'color-mix(in srgb, var(--primary) 3.5%, transparent)' : 'transparent',
         }}
       />
       {agentSetup && <RemoteAgentSetup terminalId={terminalId} />}
-      {!hasRenderedOutput && !exited && !agentSetup && (
+      {visible && !hasRenderedOutput && !exited && !agentSetup && (
         <div
           role="status"
           className={startupStyles.panel}

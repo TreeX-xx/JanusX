@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-11-28T01:56:22Z",
+  "updated": "2026-11-30T07:03:14Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0" }
@@ -14,6 +14,47 @@
 ---
 
 # 长时间使用后的交互卡顿与便携版进程负载
+
+## 0.9.10 安装版的现场占用（2026-11-30）
+
+Windows 安装版已运行约 33 分钟，有两组 Codex 会话和一组 Claude 会话。安装目录与本地 `release/0.9.10/win-unpacked` 的 `app.asar` SHA-256 相同，应用主窗口 JS 和主样式也与工作区 `out` 逐字节相同。北京时间 14:06:11 至 14:06:54 从 Windows 进程性能计数器取了 9 个样本。下表为末次私有工作集，CPU 取整个窗口的平均值，以 16 个逻辑处理器的整机容量计。
+
+| 进程 | 私有驻留内存 | 平均 CPU |
+| --- | ---: | ---: |
+| 主窗口 renderer（PID 25552） | 927.4 MiB | 2.00% |
+| Electron 主进程 | 188.8 MiB | 0.76% |
+| 桌面通知 renderer | 64.8 MiB | 0.01% |
+| GPU 进程 | 47.8 MiB | 2.85% |
+| 网络、Crashpad、两个 Node utility | 9.5 MiB | 约 0% |
+| 以上 8 个 JanusX 进程合计 | 1,238.3 MiB | 5.62% |
+
+九次私有工作集合计在 1,216.9 至 1,246.4 MiB 之间。末次含共享页的工作集之和为 1,666.1 MiB，私有提交量为 1,755.9 MiB。两个 Codex app-server 及两个终端客户端另占 173.2 MiB 私有工作集。Claude 的 attach 客户端、后台 PTY 宿主和会话进程合计 378.8 MiB，其中后两者按 JanusX 会话路径归属。CPU 样本包含当前诊断会话的活动。
+
+主窗口两次 Chromium memory-infra 详细快照中，`blink_gc/main/heap` 已提交 827.7 和 828.4 MiB，其中页池分别保留 422.9 和 431.9 MiB，已分配对象分别为 57.6 和 106.6 MiB。第二次快照的对象包括 15.6 MiB 行布局数据 `LogicalLineItems` 和 12.1 MiB 计算样式 `ComputedStyle`。另一次 `Runtime.getHeapUsage` 读到该页面 JS 已用堆 31.3 MiB。要将原生堆高位追溯到具体操作或判断长期泄漏，仍需同一工作负载从冷启动开始的分配曲线。
+
+现场 9.01 秒内主窗口重算样式 912 次。观察到的 705 次 DOM 属性变更中，686 次是标题栏角色 `.janus-face-mini` 的内联样式。视线动画每次更新读取胶囊边界并写入 8 个 CSS 变量。另有两盏运行状态灯持续改变锥形渐变的角度。用 Electron 45.3.3 以 60 fps 上限离屏渲染实际角色、视线 hook、两盏灯和打包样式，在相同的 26 元素页面正序和逆序各测一次，每档约 5.2 秒。两者开启时样式重算 383、387 次，仅开状态环时为 313、312 次，仅开视线时为 167、149 次，两者静止时为 4、5 次。该对照量化了两个组件的样式开销，整窗内存收益仍待测量。[视线更新](../../../src/renderer/src/components/janus/useJanusGaze.ts) · [状态环样式](../../../src/renderer/src/styles/globals.css)
+
+现场 3 个 xterm 均已挂载且不可见。对话视图保留 `CLITerminal`，隐藏实例继续接收 PTY 输出，每个终端配置 5,000 行滚动历史。通知结束后窗口调用 `hide()` 供复用，本次通知页仅有 16 个文档元素，整个进程仍占 64.8 MiB 私有工作集。[双视图挂载](../../../src/renderer/src/components/AgentSessionPane.tsx) · [终端输出](../../../src/renderer/src/components/CLITerminal.tsx) · [通知窗口](../../../src/main/notifications/desktop-toast-window.ts)
+
+按 Windows `FileStandardInfo.AllocationSize` 累加普通文件，安装目录占 627.6 MiB，安装版用户数据占 945.9 MiB。另外，更新器缓存的安装包占 166.9 MiB，独立的便携版用户数据占 66.3 MiB。开发仓库占 5,175.6 MiB，其中 `release`、`.cache`、`node_modules` 分别占 2,699.9、1,149.5、1,107.0 MiB。安装版用户数据的 CPA 插件目录有 3 份原生版本，旧组件目录有 2 份，五份文件内容共 395.2 MiB。插件首次迁移会复制旧目录，后续版本清理只处理插件自己的版本目录。[CPA 数据迁移](../../../plugins/cpa/src/main/service.ts) · [版本保留](../../../plugins/cpa/src/main/installer.ts)
+
+### 隐藏终端与通知窗口的驻留内存对照（2026-11-30）
+
+后台标签和对话视图中的 xterm 仍需解析输出、回答 PTY 查询，并按窗口大小维护屏幕。此前父元素的 `visibility: hidden` 保留了交叉观察器可见的布局框，xterm 在收到后台刷屏时仍反复构造文本行。现在 `CLITerminal` 在隐藏时对宿主设置 `content-visibility: hidden`，由 xterm 暂停持续绘制。切回标签或终端视图时直接绘制当前缓冲区，保留滚动位置和 5,000 行历史容量。[终端宿主](../../../src/renderer/src/components/CLITerminal.tsx) · [对话视图](../../../src/renderer/src/components/AgentSessionPane.tsx)
+
+在 Windows 上以 `3d95a0b8` 为基线，冻结原版与优化版的 Electron 45.3.3 终端页面。两版交替各运行三次，每次启动独立渲染进程。前台终端空闲，两个后台终端各接收 160 帧相同的彩色全屏输出，每帧 32 行、每行 32 个色块。下表为输出结束且空闲五秒后的中位数。Windows 内存计数器按渲染进程 PID 读取，随后采样 Blink 原生堆，全程由运行时自行回收内存。[可复跑脚本](../../../scripts/performance/terminal-resident-memory.mjs)
+
+| 指标 | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 私有工作集 | 138.9 MiB（134.4–161.6） | 99.3 MiB（98.7–102.0） |
+| 私有提交量 | 151.6 MiB | 112.0 MiB |
+| Blink 主堆已提交 | 67.8 MiB | 28.8 MiB |
+
+两版每一轮的两个后台终端都正确回复了光标位置查询，激活后均显示最后一帧。本场景中渲染进程的私有工作集下降了 39.6 MiB（28.5%）。现场安装版包含用户长会话和其他界面，整窗长期内存收益仍需升级后的同负载采样。
+
+另用两版的生产构建在独立 Electron 实例显示、关闭并再次显示桌面通知。短间隔内两版均复用同一窗口。最后一次关闭 32 秒后，原版通知进程的私有工作集仍为 35.1 MiB，优化版已回收窗口，原进程退出。随后发送的新通知完成了主题绘制并显示。空闲回收阈值为 30 秒。原始测量按轮保存在本机 `artifacts/resident-memory-3d95a0b8/`。[通知窗口生命周期](../desktop/desktop-toast.md)
+
+功能回归通过 48 项单元测试、44 项浏览器用例和 1 项完整桌面用例。20 个有历史输出的终端热切换 12 次，记录到 0 次历史重放和 0 次 PTY 尺寸变更。桌面测试实际创建终端并切换、分屏、合并和关闭会话，另一个独立生产实例的 Windows `cmd` PTY 完成 20 次输入回显。[终端绘制与滚动回归](../../../tests/e2e/terminal-tab-performance.spec.ts) · [桌面会话回归](../../../tests/e2e/desktop-smoke.spec.ts)
 
 ## 长对话显示与滚动（2026-11-02）
 
