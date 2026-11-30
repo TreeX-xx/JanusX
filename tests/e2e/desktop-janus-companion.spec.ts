@@ -90,30 +90,34 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     expect(Math.abs(anchor!.x + anchor!.width / 2 - await page.evaluate(() => innerWidth / 2))).toBeLessThan(1)
     const wordmark = page.locator('[data-settings-trigger] [role="img"]')
     const mark = figure.locator('.janus-companion-mark')
-    for (const theme of ['dark', 'planche', 'white'] as const) {
+    for (const theme of ['white', 'planche', 'dark'] as const) {
       await page.evaluate(value => window.electron.theme.update(value), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const brandAccent = await wordmark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)
-      expect(await mark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe(brandAccent)
+      await expect(mark.locator('.janus-companion-accent')).toHaveCSS('fill', brandAccent)
       await page.screenshot({ animations: 'disabled', path: info.outputPath(theme === 'white' ? '01-idle.png' : `idle-${theme}.png`) })
     }
-    // A horizontal stroke has two distinct Y coordinates. The accent sits above the eyes.
-    const strokeRows = () => mark.evaluate(el => ['::after', '::before'].map(pseudo => {
-      const outline = getComputedStyle(el, pseudo).clipPath
-      const ys = Array.from(outline.matchAll(/[\d.]+%\s+([\d.]+)%/g), match => Number(match[1]))
-      return [...new Set(ys)].sort((a, b) => a - b)
-    }))
-    const restingRows = await strokeRows()
-    expect(restingRows.every(rows => rows.length > 2 && rows[0] < 50 && rows.at(-1)! > 50)).toBe(true)
+    // Each stroke must cover the intersection and its opposite tips, even when the head tilts.
+    const isCrossed = () => mark.evaluate((svg: SVGSVGElement) => {
+      const [back, front] = svg.querySelectorAll('path')
+      function covers(path: SVGPathElement, points: [number, number][]) {
+        const toPath = path.getScreenCTM()!.inverse().multiply(svg.getScreenCTM()!)
+        return points.every(([x, y]) => path.isPointInFill(new DOMPoint(x, y).matrixTransform(toPath)))
+      }
+      return covers(back, [[8, 9], [18, 18], [28, 27]]) && covers(front, [[8, 27], [18, 18], [28, 8]])
+    })
+    const gazeY = () => figure.locator('.janus-companion-gaze').evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).f)
+    const eyeInk = await eye.evaluate(el => getComputedStyle(el).backgroundColor)
+    expect(await isCrossed()).toBe(true)
     await face.hover()
-    await expect.poll(async () => {
-      const [upper, lower] = await strokeRows()
-      return upper.length === 2 && lower.length === 2 && upper[1] < 50 && lower[0] > 50
-    }).toBe(true)
-    const openEyeInk = await wordmark.evaluate(el => getComputedStyle(el, '::before').backgroundColor)
-    await expect(eye).toHaveCSS('background-color', openEyeInk)
+    await expect(figure).toHaveAttribute('data-pose', 'listen')
+    await expect.poll(gazeY).toBeLessThan(-.2)
+    expect(await isCrossed()).toBe(true)
+    await expect(eye).toHaveCSS('background-color', eyeInk)
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('listening.png') })
     await page.mouse.move(95, 500)
-    await expect.poll(strokeRows).toEqual(restingRows)
+    await expect(figure).toHaveAttribute('data-pose', 'idle')
+    expect(await isCrossed()).toBe(true)
     await face.click()
     const ask = page.locator('#janus-quick-ask')
     await expect(ask.getByRole('textbox')).toBeFocused()
@@ -123,11 +127,22 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await page.keyboard.press('Escape')
     await expect(face).toBeFocused()
     await expect(reader).toBeVisible()
-    await handoff.dragTo(face)
+    await handoff.hover()
+    await page.mouse.down()
+    try {
+      await page.mouse.move(anchor!.x + anchor!.width / 2, anchor!.y + anchor!.height / 2, { steps: 8 })
+      await expect(figure).toHaveAttribute('data-pose', 'receive')
+      expect(await isCrossed()).toBe(true)
+    } finally { await page.mouse.up() }
     await expect(figure).toHaveAttribute('data-pose', 'read')
+    await expect.poll(gazeY).toBeGreaterThan(0)
+    expect(await isCrossed()).toBe(true)
     await expect(reader.getByRole('status')).toHaveText('正在阅读这处改动…')
     await page.screenshot({ animations: 'disabled', path: info.outputPath('reading.png') })
     releaseReview()
+    await expect(figure).toHaveAttribute('data-pose', 'done')
+    expect(await isCrossed()).toBe(true)
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('done.png') })
     await expect(reader.getByRole('status')).toHaveText(reply)
     expect(questions).toEqual([expect.objectContaining({ question: '解释改动', file: path, version: 'index', diff })])
     await reader.getByRole('button', { name: 'readConfig.ts:12' }).click()
@@ -149,6 +164,7 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     const card = face.locator('.janus-speak-strip')
     await expect(card).toContainText('请查看配置变更后再提交。')
     await expect(figure).toHaveAttribute('data-pose', 'attention')
+    expect(await isCrossed()).toBe(true)
     expect(await face.boundingBox()).toEqual(anchor)
     await page.screenshot({ animations: 'disabled', path: info.outputPath('04-notice.png') })
   } finally {
