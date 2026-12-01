@@ -35,6 +35,7 @@ interface RightToolStore extends RightToolPreferencesV1 {
   setPinned(pinned: boolean): void
   setInspectorWidth(width: number): void
   togglePanel(): void
+  preloadPanel(): void
   hidePanel(): void
   overlayDismissSequence: number
   dismissOverlay(): void
@@ -115,6 +116,12 @@ export const useRightToolStore = create<RightToolStore>()(
       }
       const available = (id: RightToolId) => isRightToolEnabled(id, useExperimentalStore.getState())
         && (getRightToolView(id)?.scope !== 'project' || !!useWorkspaceStore.getState().activeWorkspaceId)
+      const panelTarget = () => {
+        const { activeToolId } = get()
+        const tools = getRightToolDefinitions()
+        return activeToolId && available(activeToolId) ? tools.find(tool => tool.id === activeToolId)
+          : tools.find(tool => available(tool.id))
+      }
       const route = (toolId: RightToolId, transition: typeof openRightTool): void => {
         if (!available(toolId)) {
           if (toolId === 'persona' || toolId === 'review' || toolId === 'assist') openPluginManager()
@@ -138,10 +145,10 @@ export const useRightToolStore = create<RightToolStore>()(
         togglePanel: () => {
           const { activeToolId, hidePanel, openTool } = get()
           if (activeToolId && !useAppStore.getState().panelCollapsed) { hidePanel(); return }
-          const target = activeToolId && available(activeToolId) ? activeToolId
-            : getRightToolDefinitions().find(tool => available(tool.id))?.id
-          if (target) openTool(target)
+          const target = panelTarget()
+          if (target) openTool(target.id)
         },
+        preloadPanel: () => panelTarget()?.preload?.(),
         hidePanel: () => {
           useAppStore.getState().setPanelCollapsed(true)
           set({ pinned: false })

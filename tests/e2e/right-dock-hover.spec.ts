@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test'
 
+test('loads only the tool or settings tab selected by pointer or keyboard', async ({ page }) => {
+  const requested = new Set<string>()
+  page.on('request', request => {
+    const match = new URL(request.url()).pathname.match(/\/(FileExplorerTool|GitPanel|RepositoryPanel|AutomationPanel|LlmConfigModal|UsageStatsPanel|TerminalManagerPanel)\.tsx$/)
+    if (match) requested.add(match[1])
+  })
+  await page.goto('/onboarding.html?existing')
+  const trigger = page.locator('.workbench-dock-trigger')
+  await expect(trigger).toBeVisible()
+  await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => requestIdleCallback(() => resolve()))))
+  expect([...requested]).toEqual([])
+  await trigger.hover()
+  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool'])
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await trigger.click()
+  await expect(page.locator('#right-tool-panel-files').getByText('README.md')).toBeVisible()
+  await page.locator('#right-tool-rail-repository').focus()
+  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'RepositoryPanel'])
+  await page.keyboard.press('Control+,')
+  await page.locator('[data-tab="usage"]').click()
+  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'RepositoryPanel', 'UsageStatsPanel'])
+})
+
 for (const theme of ['dark', 'white', 'planche']) {
   test(`launcher stays centered and history remains interactive with the floating inspector in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1344, height: 800 })

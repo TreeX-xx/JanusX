@@ -79,6 +79,8 @@ export function RightToolRail({
                 aria-pressed={visible && state === 'active'}
                 aria-controls={`right-tool-panel-${tool.id}`}
                 aria-expanded={visible && state === 'active'}
+                onPointerEnter={tool.preload}
+                onFocus={tool.preload}
                 onClick={() => requestActivate(tool.id)}
               >
                 <ToolIcon tool={tool} />

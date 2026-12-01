@@ -5,7 +5,7 @@ import { extensionRegistry } from '@/extensions/registry'
 import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId } from '@/extensions/builtins'
 import type { TypedI18nKey } from '@/i18n/types'
 
-// Built-ins register before preference hydration; components load only on mount.
+// Register built-in view metadata before resolving saved tool preferences.
 for (const { definition } of BUILTIN_RIGHT_EXTENSIONS) extensionRegistry.register(definition)
 
 // Compatibility catalog also retains widths while a built-in is disabled.

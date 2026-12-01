@@ -9,7 +9,7 @@ import { loadRendererWindow } from './renderer-loader'
 import { syncNativeAppearance, workbenchZoomPreferences } from './appearance'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
-import { THEME_CHANNELS } from '../../shared/ipc/theme'
+import { DEFAULT_SURFACE_TRANSPARENCY, THEME_CHANNELS } from '../../shared/ipc/theme'
 import icoPath from '../../../resources/icon.ico?asset'
 import pngPath from '../../../resources/icon.png?asset'
 import macDockIconPath from '../../../resources/macos/dock-icon.png?asset'
@@ -41,8 +41,8 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     backgroundColor: mac || windows ? '#00000000' : theme.tokens['shell-canvas'],
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, '../../preload/index.mjs'),
-      sandbox: false,
+      preload: join(__dirname, '../../preload/index.cjs'),
+      sandbox: true,
       webSecurity: true,
       ...workbenchZoomPreferences(),
       webviewTag: false,
@@ -57,7 +57,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
         setTransparency(handle: Buffer, percent: number, width: number): boolean
       }
       const handle = window.getNativeWindowHandle()
-      if (glass.setTransparency(handle, 100, 0)) {
+      if (glass.setTransparency(handle, DEFAULT_SURFACE_TRANSPARENCY, 0)) {
         sidebarMaterial = 'native'
         window.webContents.ipc.on(THEME_CHANNELS.sidebarTransparency, (event, percent: unknown, width?: unknown) => {
           if (event.senderFrame !== window.webContents.mainFrame || typeof percent !== 'number' ||

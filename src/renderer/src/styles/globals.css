@@ -40,9 +40,9 @@ body {
 }
 
 /* Note: .agents/notes/workbench/standalone-editor-initial-theme.md
-   Keep the persisted canvas until the workbench has painted its own surfaces. */
+   Windows keeps the theme canvas until a surface needs alpha. AppKit also uses it for clear corners. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  html[data-sidebar-material]:has(#root .workspace-sidebar) {
+  html[data-sidebar-material]:has(.workbench-shell:is([data-platform='darwin'], [data-sidebar-glass], [data-conversation-glass])) {
     --window-canvas: transparent;
   }
   html[data-sidebar-material] .workbench-shell {
@@ -752,13 +752,16 @@ textarea::placeholder {
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr);
 }
-/* The frameless window owns one pixel outside the grid, including native content slots. */
+/* Reserve space for the painted outline, including around native content slots. */
 .workbench-shell {
   --window-edge-width: 1px;
   --window-edge-radius: 0px;
   padding: var(--window-edge-width);
 }
 html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform='mac']) { --window-edge-radius: 12px; }
+@media (forced-colors: none) {
+  .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
+}
 .workbench-shell:has(> .workbench-titlebar .window-controls[data-maximized='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
 .workbench-shell > .workbench-titlebar::after {

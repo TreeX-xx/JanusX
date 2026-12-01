@@ -1,5 +1,7 @@
 import { useWorktreeStore } from '@/stores/worktree'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -19,13 +21,8 @@ import { Titlebar } from '@/components/Titlebar'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
-import ProjectLauncher from '@/components/ProjectLauncher'
-import { AppSettingsModal } from '@/components/AppSettingsModal'
-import { SessionPanel } from '@/components/SessionPanel'
-import { RecentSessionReader } from '@/components/RecentSessionReader'
 import { Sidebar } from '@/components/Sidebar'
 import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
-import { TerminalArea } from '@/components/TerminalArea'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
 import { BackgroundCliInstall } from '@/components/BackgroundCliInstall'
 import appStyles from './App.module.css'
@@ -44,7 +41,6 @@ import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
 import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
 import { launchTerminalPreset, warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
-import { preloadBuiltinRightTools } from '@/extensions/builtins'
 import dockStyles from '@/components/right-tools/RightDock.module.css'
 import { useWorkspaceBootstrap } from '@/features/workspace/useWorkspaceBootstrap'
 // Terminal event subscriptions live at app level, not inside TerminalArea:
@@ -59,6 +55,12 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
+
+const ProjectLauncher = lazy(() => import('@/components/ProjectLauncher'))
+const AppSettingsModal = lazy(() => import('@/components/AppSettingsModal').then(m => ({ default: m.AppSettingsModal })))
+const SessionPanel = lazy(() => import('@/components/SessionPanel').then(m => ({ default: m.SessionPanel })))
+const RecentSessionReader = lazy(() => import('@/components/RecentSessionReader').then(m => ({ default: m.RecentSessionReader })))
+const TerminalArea = lazy(() => import('@/components/TerminalArea').then(m => ({ default: m.TerminalArea })))
 
 type IdleWindow = Window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
@@ -284,7 +286,6 @@ export default function App() {
     const runWarmup = () => {
       warmDefaultShellCache()
       warmTerminalCreatePath()
-      preloadBuiltinRightTools()
     }
 
     if (idleWindow.requestIdleCallback) {
@@ -296,6 +297,7 @@ export default function App() {
     return () => window.clearTimeout(id)
   }, [])
 
+  const loading = <div role="status">{t('common:status.loading')}</div>
   const openInstalledCli = async (preset: ExternalCliToolId) => {
     if (!activeWorkspace || isExternalWorkspaceRuntime(activeWorkspace.runtime)) return false
     const navigation = useWorkbenchNavigation.getState()
@@ -315,7 +317,9 @@ export default function App() {
     <div
       ref={workbenchRef}
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid} ${appStyles.shell}`}
+      data-platform={window.electron.platform}
       data-resizing={rightDockResizing || editorResizing}
+      data-sidebar-glass={transparency > 0 || undefined}
       data-conversation-wallpaper={wallpaper ? true : undefined}
       data-conversation-glass={conversationTransparency > 0 || undefined}
       data-sidebar-folded={sidebar.collapsed || undefined}
@@ -352,11 +356,13 @@ export default function App() {
                 aria-hidden={!showWorkspacePane}
               >
                 <WorkbenchErrorBoundary>
-                  <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
-                    workbench={{
-                      sessionActionsHost: sidebar.docked ? sessionActionsHost : null,
-                      onInstallStatusHostChange: setInstallStatusHost,
-                    }} />
+                  <Suspense fallback={loading}>
+                    <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
+                      workbench={{
+                        sessionActionsHost: sidebar.docked ? sessionActionsHost : null,
+                        onInstallStatusHostChange: setInstallStatusHost,
+                      }} />
+                  </Suspense>
                 </WorkbenchErrorBoundary>
               </div>
             )}
@@ -408,19 +414,27 @@ export default function App() {
           </div>
         </RightDockLayoutProvider>
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
-          <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
-            active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+          <Suspense fallback={loading}>
+            <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
+              active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+          </Suspense>
         </section>}
         {sessionReader && <div className="workbench-page">
-          <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
+          <Suspense fallback={loading}>
+            <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
+          </Suspense>
         </div>}
         {runConfig && <div className="workbench-page workbench-run-config">
-          <ProjectLauncher key={JSON.stringify([runConfig.workspaceId, runConfig.projectPath])} {...runConfig} />
+          <Suspense fallback={loading}>
+            <ProjectLauncher key={JSON.stringify([runConfig.workspaceId, runConfig.projectPath])} {...runConfig} />
+          </Suspense>
         </div>}
         {settings && <div className="workbench-page workbench-settings">
-          <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
-            initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
-            pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
+          <Suspense fallback={loading}>
+            <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
+              initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
+              pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
+          </Suspense>
         </div>}
         <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>

@@ -1,20 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, BookOpen, ChartNoAxesCombined, Database, Globe, Monitor, Info, ListFilter, Palette, Puzzle, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, Users, List, type LucideIcon } from 'lucide-react'
 import { useWorkbenchPageFocus } from '@/hooks/useWorkbenchPageFocus'
 import type { SettingsDestination } from '@/stores/workbench-navigation'
-import { GeneralSettingsPanel } from './GeneralSettingsPanel'
 import { OPEN_STORAGE_SETTINGS, WorkspaceStoragePanel } from './WorkspaceStoragePanel'
-import { AboutSettingsPanel } from './AboutSettingsPanel'
-import { TerminalManagerPanel } from './TerminalManagerPanel'
-import { NotificationSettingsPanel } from './NotificationSettingsPanel'
-import { LlmConfigModal } from './LlmConfigModal'
-import { ModelCatalogPanel } from './ModelCatalogPanel'
-import { AgentSettingsPanel } from './AgentSettingsPanel'
-import { UsageStatsPanel } from './UsageStatsPanel'
-import { TeamSettingsPanel } from './team/TeamSettingsPanel'
 import { SUPERAGENT_SETTINGS_EVENT, SUPERAGENT_SETTINGS_TAB } from './worker-settings-navigation'
-import { PluginSettingsPanel } from './plugins/PluginSettingsPanel'
-import { PluginSettingsView } from './plugins/PluginSettingsView'
 import { installedPluginSettings } from '@/extensions/plugin-settings'
 import { refreshPlugins, usePluginSnapshot } from '@/extensions/plugin-runtime'
 import type { ExtensionViewId } from '@/extensions/types'
@@ -25,8 +14,20 @@ import { useI18n } from '@/i18n/useI18n'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
 import { ScrollArea, Select, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
-import { LocalIntegrationsPanel } from './LocalIntegrationsPanel'
-import { ControlSettingsPanel } from './ControlSettingsPanel'
+
+const TerminalManagerPanel = lazy(() => import('./TerminalManagerPanel').then(m => ({ default: m.TerminalManagerPanel })))
+const LlmConfigModal = lazy(() => import('./LlmConfigModal').then(m => ({ default: m.LlmConfigModal })))
+const ModelCatalogPanel = lazy(() => import('./ModelCatalogPanel').then(m => ({ default: m.ModelCatalogPanel })))
+const UsageStatsPanel = lazy(() => import('./UsageStatsPanel').then(m => ({ default: m.UsageStatsPanel })))
+const PluginSettingsPanel = lazy(() => import('./plugins/PluginSettingsPanel').then(m => ({ default: m.PluginSettingsPanel })))
+const LocalIntegrationsPanel = lazy(() => import('./LocalIntegrationsPanel').then(m => ({ default: m.LocalIntegrationsPanel })))
+const PluginSettingsView = lazy(() => import('./plugins/PluginSettingsView').then(m => ({ default: m.PluginSettingsView })))
+const TeamSettingsPanel = lazy(() => import('./team/TeamSettingsPanel').then(m => ({ default: m.TeamSettingsPanel })))
+const ControlSettingsPanel = lazy(() => import('./ControlSettingsPanel').then(m => ({ default: m.ControlSettingsPanel })))
+const NotificationSettingsPanel = lazy(() => import('./NotificationSettingsPanel').then(m => ({ default: m.NotificationSettingsPanel })))
+const AgentSettingsPanel = lazy(() => import('./AgentSettingsPanel').then(m => ({ default: m.AgentSettingsPanel })))
+const AboutSettingsPanel = lazy(() => import('./AboutSettingsPanel').then(m => ({ default: m.AboutSettingsPanel })))
+const GeneralSettingsPanel = lazy(() => import('./GeneralSettingsPanel').then(m => ({ default: m.GeneralSettingsPanel })))
 
 type BuiltinSettingsTab = 'general' | 'appearance' | 'storage' | 'terminal' | 'integrations' | 'plugins' | 'notifications' | 'agent' | 'llm' | 'usage' | 'models' | 'team' | 'about' | 'browser-control' | 'computer-control'
 export type SettingsTab = BuiltinSettingsTab | ExtensionViewId | 'personal'
@@ -209,22 +210,24 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
         </header>
 
         <SettingsSurface as="main" scrollable className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
-          {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
-          {activeTab === 'general' && <GeneralSettingsPanel />}
-          {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}
-          {activeTab === 'storage' && <WorkspaceStoragePanel />}
-          {activeTab === 'browser-control' && <ControlSettingsPanel key="browser" kind="browser" onManageIntegrations={() => setActiveTab('integrations')} />}
-          {activeTab === 'computer-control' && <ControlSettingsPanel key="computer" kind="computer" />}
-          {activeTab === 'integrations' && <LocalIntegrationsPanel key={initialIntegrationWorkspaceId ?? 'user'} initialWorkspaceId={initialIntegrationWorkspaceId} onManagePlugins={() => setActiveTab('plugins')} />}
-          {activeTab === 'about' && <AboutSettingsPanel />}
-          {activeTab === 'terminal' && <TerminalManagerPanel />}
-          {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={onClose} />}
-          {activeTab === 'notifications' && <NotificationSettingsPanel />}
-          {activeTab === 'agent' && <AgentSettingsPanel />}
-          {activeTab === 'llm' && <LlmConfigModal embedded />}
-          {activeTab === 'usage' && <UsageStatsPanel embedded />}
-          {activeTab === 'models' && <ModelCatalogPanel />}
-          {activeTab === 'team' && <TeamSettingsPanel />}
+          <Suspense fallback={<div role="status">{tCommon('common:status.loading')}</div>}>
+            {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
+            {activeTab === 'general' && <GeneralSettingsPanel />}
+            {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}
+            {activeTab === 'storage' && <WorkspaceStoragePanel />}
+            {activeTab === 'browser-control' && <ControlSettingsPanel key="browser" kind="browser" onManageIntegrations={() => setActiveTab('integrations')} />}
+            {activeTab === 'computer-control' && <ControlSettingsPanel key="computer" kind="computer" />}
+            {activeTab === 'integrations' && <LocalIntegrationsPanel key={initialIntegrationWorkspaceId ?? 'user'} initialWorkspaceId={initialIntegrationWorkspaceId} onManagePlugins={() => setActiveTab('plugins')} />}
+            {activeTab === 'about' && <AboutSettingsPanel />}
+            {activeTab === 'terminal' && <TerminalManagerPanel />}
+            {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={onClose} />}
+            {activeTab === 'notifications' && <NotificationSettingsPanel />}
+            {activeTab === 'agent' && <AgentSettingsPanel />}
+            {activeTab === 'llm' && <LlmConfigModal embedded />}
+            {activeTab === 'usage' && <UsageStatsPanel embedded />}
+            {activeTab === 'models' && <ModelCatalogPanel />}
+            {activeTab === 'team' && <TeamSettingsPanel />}
+          </Suspense>
         </SettingsSurface>
       </section>
     </section>

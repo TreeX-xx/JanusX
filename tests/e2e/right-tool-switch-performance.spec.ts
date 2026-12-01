@@ -68,11 +68,13 @@ test('switching dock tools leaves history reads and subscriptions idle', async (
   const after = await read()
   expect(after.sessionFilters).toEqual(before.sessionFilters)
   expect(after.sessionScans).toBe(before.sessionScans)
-  expect(after.listeners).toBe(0)
+  // Recent sessions in the sidebar keep one subscription when the history page closes.
+  expect(before.listeners).toBe(1)
+  expect(after.listeners).toBe(before.listeners)
   expect(after.toolActivations).toEqual(Array.from({ length: 8 }, () => ['git', 'files']).flat())
   await history.click()
   await expect(panel.locator('[data-session-id="session-review"]')).toBeVisible()
-  await expect.poll(async () => (await read()).listeners).toBe(2)
+  await expect.poll(async () => (await read()).listeners).toBe(before.listeners + 2)
 })
 
 test('a cached return catches up missed changes without a new event', async ({ page }) => {

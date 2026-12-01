@@ -63,17 +63,29 @@ struct SidebarGlass {
     }
 };
 
+void hideWindowBorder(HWND window) {
+    // DWMWA_BORDER_COLOR and DWMWA_COLOR_NONE are absent from the Windows 10 SDK.
+    constexpr DWORD borderColorAttribute = 34;
+    constexpr COLORREF noBorder = 0xFFFFFFFE;
+    DwmSetWindowAttribute(window, borderColorAttribute, &noBorder, sizeof(noBorder));
+}
+
 LRESULT CALLBACK glassLifetime(HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR data) {
     auto* glass = reinterpret_cast<SidebarGlass*>(data);
     if (message == WM_NCDESTROY) {
         RemoveWindowSubclass(window, glassLifetime, id);
         delete glass;
-    } else if (message == WM_DPICHANGED && glass->widthDips > 0) {
+    } else if (message == WM_DPICHANGED && glass && glass->widthDips > 0) {
         // Moving between monitors can keep the same CSS width and skip the renderer observer.
         try { glass->resize(window, LOWORD(wparam)); }
         catch (const winrt::hresult_error&) { /* The next layout update reapplies the width. */ }
     }
-    return DefSubclassProc(window, message, wparam, lparam);
+    const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
+    // Electron reapplies the system border color on activation and accent changes.
+    if (message == WM_ACTIVATE || message == WM_DWMCOLORIZATIONCOLORCHANGED || message == WM_SETTINGCHANGE) {
+        hideWindowBorder(window);
+    }
+    return result;
 }
 
 napi_value setTransparency(napi_env env, napi_callback_info info) {
@@ -94,6 +106,11 @@ napi_value setTransparency(napi_env env, napi_callback_info info) {
         if (GetWindowThreadProcessId(window, nullptr) == GetCurrentThreadId()) {
             DWORD_PTR data = 0;
             if (!GetWindowSubclass(window, glassLifetime, 1, &data)) {
+                // Keep the native resize frame borderless even if the sidebar backdrop cannot initialize.
+                winrt::check_bool(SetWindowSubclass(window, glassLifetime, 1, 0));
+                hideWindowBorder(window);
+            }
+            if (!data) {
                 auto glass = std::make_unique<SidebarGlass>(window);
                 data = reinterpret_cast<DWORD_PTR>(glass.get());
                 winrt::check_bool(SetWindowSubclass(window, glassLifetime, 1, data));

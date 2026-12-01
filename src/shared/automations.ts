@@ -103,4 +103,4 @@ export function reminderTemplate(message = ''): AutomationInput {
 export function isReminder(input: Pick<AutomationInput, 'tasks'>): boolean {
   return input.tasks.length === 1 && input.tasks[0].kind === 'notification'
 }
-export const AUTOMATIONS_CHANNELS = { listCards: 'automations:cards:list', saveCard: 'automations:cards:save', removeCard: 'automations:cards:remove', list: 'automations:list', save: 'automations:save', preview: 'automations:preview', run: 'automations:run', cancel: 'automations:cancel', remove: 'automations:remove', history: 'automations:history', changed: 'automations:changed', removed: 'automations:removed', draft: 'automations:draft', completed: 'automations:completed', focus: 'automations:focus' } as const
+export { AUTOMATIONS_CHANNELS } from './ipc/automations'
