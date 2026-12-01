@@ -83,6 +83,7 @@ interface ElectronAPI {
   window: WindowAPI
   system: SystemAPI
   shellProfiles: ShellProfilesAPI
+  janusPet?: import('../../../shared/ipc/janus-pet').JanusPetAPI
   desktopToast: DesktopToastAPI
   janusPersona: string
 }

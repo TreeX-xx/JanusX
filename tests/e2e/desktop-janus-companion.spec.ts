@@ -283,3 +283,91 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('desktop placement, quick ask, drag and recall share the real workbench', async ({}, info) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'janus-desktop-pet-')))
+  const launch = () => electron.launch({
+    args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(directory, 'profile')],
+    env: createDesktopTestEnv(directory),
+  })
+  let app: ElectronApplication | undefined
+  try {
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    let page = await app.firstWindow()
+    await page.locator('[data-settings-trigger]').waitFor()
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
+    await page.reload()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-workbench-settings] [data-tab=appearance]').click()
+    const wardrobe = page.getByRole('region', { name: 'Janus 形象' })
+    await wardrobe.getByLabel('桌面大小').selectOption('128')
+    await wardrobe.locator('[data-janus-outfit-preview=tree]').click()
+    await page.keyboard.press('Escape')
+    const menu = async () => {
+      // Native menus are outside Playwright's DOM. Exercise the actual menu template and command.
+      await app!.evaluate(({ Menu }) => {
+        Menu.prototype.popup = function () {
+          if (this.items.length !== 1 || !['放到桌面', '收回顶栏'].includes(this.items[0].label)) throw new Error('Unexpected menu')
+          this.items[0].click()
+        }
+      })
+    }
+    await menu()
+    const surfaceReady = app.waitForEvent('window')
+    await page.locator('.janus-island[data-stage=collapsed]').click({ button: 'right' })
+    let surface = await surfaceReady
+    const face = () => surface.getByRole('button', { name: '与 Janus 互动' })
+    const input = () => surface.getByRole('textbox')
+    await expect(face()).toBeVisible()
+    await expect(face()).toHaveCSS('width', '128px')
+    await expect(face().locator('.janus-companion')).toHaveAttribute('data-outfit', 'tree')
+    await expect.poll(() => surface.evaluate(() => window.innerWidth)).toBe(128)
+    await face().click()
+    await expect(input()).toBeFocused()
+    await input().fill('保留这句话')
+    await input().press('Escape')
+    await expect(input()).toHaveCount(0)
+    await face().press('Enter')
+    await expect(input()).toHaveValue('保留这句话')
+    await input().press('Escape')
+    const bounds = () => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
+      .find(win => win.webContents.getURL().includes('janusPet=1'))!.getBounds())
+    const before = await bounds()
+    // Feed a captured pointer drag. screenX/Y are native desktop coordinates.
+    const gesture = { isPrimary: true, pointerId: 1, button: 0, clientX: 50, clientY: 50 }
+    await face().evaluate((node, { gesture, before }) => {
+      node.setPointerCapture = () => {}
+      for (const [event, delta] of [['pointerdown', 0], ['pointermove', -40], ['pointerup', -40]] as const) {
+        node.dispatchEvent(new PointerEvent(event, { ...gesture, bubbles: true, screenX: before.x + 50 + delta, screenY: before.y + 50 + delta }))
+      }
+    }, { gesture, before })
+    await expect.poll(bounds).toMatchObject({ x: before.x - 40, y: before.y - 40, width: 128, height: 128 })
+    await expect(input()).toHaveCount(0)
+    await expect(face().locator('.janus-companion')).toHaveAttribute('data-behavior', 'land')
+    await face().click()
+    await expect(input()).toHaveValue('保留这句话')
+    await input().press('Enter')
+    await expect(page.locator('.janus-island[data-stage=expanded]')).toBeVisible()
+    await expect(page.locator('.janus-island').getByText('保留这句话', { exact: true }).first()).toBeVisible()
+    const saved = await bounds()
+    await app.close()
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    await expect.poll(() => app!.windows().some(w => w.url().includes('janusPet=1'))).toBe(true)
+    surface = app.windows().find(w => w.url().includes('janusPet=1'))!
+    page = app.windows().find(w => !w.url().includes('janusPet=1'))!
+    await expect(face()).toBeVisible()
+    await expect.poll(bounds).toEqual(saved)
+    await surface.screenshot({ path: info.outputPath('desktop-pet.png') })
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes('janusPet=1'))!.minimize())
+    await menu()
+    await face().click({ button: 'right' })
+    await expect.poll(() => surface.isClosed()).toBe(true)
+    await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(false)
+    await expect(page.locator('.janus-island[data-stage=collapsed]')).toBeVisible()
+  } finally {
+    await app?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

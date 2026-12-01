@@ -1,3 +1,4 @@
+import { observePetHook, observePetRequests, clearPetRequests } from '../terminal/pet-requests'
 import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
@@ -56,7 +57,7 @@ import { profileTerminalRecorder as agentTurnRecorder } from '../personal-profil
 import { readAssistantExcerpt } from '../sessions/transcript-excerpt'
 import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
-import { isAbsolute, resolve, win32 } from 'node:path'
+import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
 import {
   TERMINAL_EVENT_CHANNELS,
@@ -317,6 +318,7 @@ export function submitCompanionTerminalLine(id: string, text: string): void {
 
 const terminalStorageReleases = new Map<string, () => void>()
 function forgetTerminalState(id: string): void {
+  clearPetRequests(id)
   terminalStates.delete(id)
   terminalStorageReleases.get(id)?.()
   terminalStorageReleases.delete(id)
@@ -428,6 +430,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const needsInput = semantic.type === 'waiting-user' && semantic.kind === 'input'
       if (payload.sessionId) agentSessionRegistry.noteProviderSession(terminal.terminalId, payload.sessionId,
         getRawString(payload.raw, ['transcript_path', 'transcriptPath']))
+      if (!conversations.has(terminal.terminalId)) observePetHook(payload, terminal, semantic)
       companionSessionState.handleLifecycle(terminal.terminalId, semantic)
       // Keep habit content out of the capture branch entirely while disabled.
       void (async () => {
@@ -852,6 +855,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
               logTerminalDiagnostic('terminal conversation ready', { id, engine, totalMs: Math.round(performance.now() - launchStartedAt) })
             }
             void nativeSideChats.reconcile(managed, snapshot.threadId).catch(error => console.error('[terminal] side chat cleanup failed:', error))
+            if (conversations.get(id) === managed) observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
             sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.conversation, snapshot)
           },
           (threadId, transcriptPath) => {
@@ -915,7 +919,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         owned.setNativeInput(text => nativePty.write(text))
         instance.disposeRuntime = () => {
           const stopped = disposeConversation(owned)
-          if (conversations.get(id) === owned) conversations.delete(id)
+          if (conversations.get(id) === owned) { conversations.delete(id); clearPetRequests(id) }
           return stopped
         }
       }
@@ -927,7 +931,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       turnChangeTracker.unregister(id)
       await baselinePromise?.catch(() => {})
       if (conversation) await disposeConversation(conversation)
-      if (conversations.get(id) === conversation) conversations.delete(id)
+      if (conversations.get(id) === conversation) { conversations.delete(id); clearPetRequests(id) }
       logTerminalDiagnostic('terminal create failed', {
         id,
         workspaceId,
@@ -1137,6 +1141,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         clearHandoffDeliveryForTerminal(id)
         companionSessionState.unregisterTerminal(id)
         hookCoordinator.unregisterTerminal(id)
+        clearPetRequests(id)
         agentTurnRecorder.unregisterTerminal(id)
         agentSessionRegistry.detachTerminal(id)
         void terminalContextCoordinator.releaseTerminal(id)
@@ -1148,6 +1153,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         try { clearHandoffDeliveryForTerminal(id) } catch {}
         try { companionSessionState.unregisterTerminal(id) } catch {}
         try { hookCoordinator.unregisterTerminal(id) } catch {}
+        clearPetRequests(id)
         try { agentTurnRecorder.unregisterTerminal(id) } catch {}
         try { agentSessionRegistry.detachTerminal(id) } catch {}
         void terminalContextCoordinator.releaseTerminal(id)
@@ -1467,6 +1473,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const conversation = conversations.get(id)
       if (conversation) await disposeConversation(conversation)
       conversations.delete(id)
+      clearPetRequests(id)
     }
     dropPendingTerminalData(id)
     clearHandoffDeliveryForTerminal(id)

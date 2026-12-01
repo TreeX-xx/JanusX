@@ -7,7 +7,8 @@ import styles from './ConversationQuestions.module.css'
 import { QuestionAnswerInput } from './QuestionAnswerInput'
 
 // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md — answer the waiting native request, never enqueue a prompt.
-export function ConversationQuestions({ request, disabled, answer }: {
+export function ConversationQuestions({ request, disabled, answer, petKey }: {
+  petKey?: string
   request: ConversationQuestionRequest
   disabled: boolean
   answer: (value: ConversationQuestionAnswer) => void
@@ -21,7 +22,7 @@ export function ConversationQuestions({ request, disabled, answer }: {
   const locked = disabled || request.status === 'submitting' || request.status === 'unknown'
   const update = (id: string, patch: Partial<ConversationQuestionAnswer['answers'][number]>) => setValues(previous => previous.map(row => row.id === id ? { ...row, ...patch } : row))
   const submit = () => { if (!locked && valid && !composing) answer(submission) }
-  return <form className={styles.request} aria-label={t('conversation.question.heading')} onSubmit={event => { event.preventDefault(); submit() }}>
+  return <form tabIndex={petKey ? -1 : undefined} data-pet-request={petKey} className={styles.request} aria-label={t('conversation.question.heading')} onSubmit={event => { event.preventDefault(); submit() }}>
     <div className={styles.heading}><MessageCircleQuestion size={17} aria-hidden="true" /><strong>{t('conversation.question.heading')}</strong></div>
     {request.questions.map(question => {
       const value = values.find(row => row.id === question.id)!

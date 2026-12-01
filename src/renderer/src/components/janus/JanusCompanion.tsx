@@ -5,6 +5,7 @@ import type { Workspace } from '@/types'
 import type { JanusOutfit } from '../../../../shared/ipc/theme'
 import { OutfitAccessories, OutfitBackplate, OutfitFace, outfitBackplates } from './JanusOutfitArtwork'
 import './JanusCompanionMark.css'
+import './JanusPetMotion.css'
 
 // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
 export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention' | 'done'
@@ -17,6 +18,7 @@ function backplateStyle(outfit: JanusOutfit, color?: string | null) {
 }
 
 interface CompanionProps {
+  behavior?: 'play' | 'land' | 'request'
   pose: CompanionPose
   direction: 1 | -1
   label?: string
@@ -25,8 +27,8 @@ interface CompanionProps {
 }
 
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
-export function JanusCompanion({ pose, direction, label, outfit = 'original', backplateColor }: CompanionProps) {
-  return <span className="janus-companion janus-eye-group" data-pose={pose} data-direction={direction} data-outfit={outfit}
+export function JanusCompanion({ pose, behavior, direction, label, outfit = 'original', backplateColor }: CompanionProps) {
+  return <span className="janus-companion janus-eye-group" data-behavior={behavior} data-pose={pose} data-direction={direction} data-outfit={outfit}
     style={backplateStyle(outfit, backplateColor)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
     <span className="janus-companion-gesture">
       <svg className="janus-companion-mark" viewBox={outfit === 'tree' ? '0 0 48 46' : '0 0 46 44'} aria-hidden="true" focusable="false">
@@ -38,6 +40,7 @@ export function JanusCompanion({ pose, direction, label, outfit = 'original', ba
       <span className="janus-companion-gaze">
         <span className="janus-companion-lids"><i /><i /></span>
       </span>
+      {outfit === 'tree' && behavior === 'play' && <span className="janus-snow"><i /><i /><i /></span>}
       {(outfit === 'kid' || outfit === 'asuka') && <OutfitAccessories outfit={outfit} />}
     </span>
   </span>

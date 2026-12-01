@@ -306,8 +306,10 @@ test('the companion opens quick ask and keeps notification history reachable', a
   await expect(shell).toHaveAttribute('data-notif', 'false')
   await tap(island)
   await expect(input).toBeFocused()
-  await tap(island)
-  await expect(input).toBeHidden()
+  await input.fill('Keep my draft')
+  await island.press('Enter')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Keep my draft')
 })
 
 test('sending a quick question opens the current chat once', async ({ page }) => {

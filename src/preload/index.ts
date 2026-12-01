@@ -1,4 +1,5 @@
 import { PICKER_CHANNELS, type ElementPickerAPI } from '../shared/element-picker'
+import { PET, type JanusPetAPI, type PetCommand } from '../shared/ipc/janus-pet'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { CONVERSATION_ATTACHMENT_CHUNK_BYTES, type ConversationAttachmentImport } from '../shared/ipc/workspace'
 import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automations'
@@ -796,6 +797,25 @@ const hostedAPI: HostedAPI = {
     ipcRenderer.invoke(HOSTED_CHANNELS.setAutoMerge, { workspacePath, number, enable }),
 }
 
+const janusPetAPI: JanusPetAPI = {
+  defer: key => ipcRenderer.send(PET.defer, key),
+  state: () => ipcRenderer.invoke(PET.state),
+  onChanged: callback => subscribeIpcEvent(PET.changed, callback),
+  menu: labels => ipcRenderer.invoke(PET.menu, labels),
+  panel: panel => ipcRenderer.send(PET.panel, panel),
+  move: (x, y, save) => ipcRenderer.send(PET.move, x, y, save),
+  hit: interactive => ipcRenderer.send(PET.hit, interactive),
+  act: action => ipcRenderer.invoke(PET.act, action),
+  onCommand: callback => {
+    const handler = (_event: Electron.IpcRendererEvent, id: number, command: PetCommand) => {
+      void Promise.resolve().then(() => callback(command)).then(ok => ipcRenderer.send(PET.ack, id, ok),
+        () => ipcRenderer.send(PET.ack, id, false))
+    }
+    ipcRenderer.on(PET.command, handler)
+    return () => { ipcRenderer.removeListener(PET.command, handler) }
+  },
+}
+
 const desktopToastAPI: DesktopToastAPI = {
   ready: () => ipcRenderer.send(SYSTEM_CHANNELS.toastReady),
   painted: (deliveryId) => ipcRenderer.send(SYSTEM_CHANNELS.toastPainted, deliveryId),
@@ -894,5 +914,6 @@ contextBridge.exposeInMainWorld('electron', {
   window: windowAPI,
   system: systemAPI,
   shellProfiles: shellProfilesAPI,
+  janusPet: janusPetAPI,
   desktopToast: desktopToastAPI,
 })

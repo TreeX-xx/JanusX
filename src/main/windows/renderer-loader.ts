@@ -55,7 +55,7 @@ export async function loadRendererWindow(
   configureUrl?: (url: URL) => void,
   fileQuery?: Record<string, string>,
 ): Promise<void> {
-  if (fileQuery?.desktopToast !== '1') registerWorkbenchZoom(window.webContents)
+  if (fileQuery?.desktopToast !== '1' && fileQuery?.janusPet !== '1') registerWorkbenchZoom(window.webContents)
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(await resolveDevRendererUrl(process.env['ELECTRON_RENDERER_URL']))
     configureUrl?.(url)

@@ -1,7 +1,7 @@
 import { Button, SettingsRow, SettingsSection } from '@janusx/ui'
 import { Check } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { JANUS_OUTFITS, type AppearancePreferences, type JanusOutfit } from '../../../shared/ipc/theme'
+import { DESKTOP_PET_SIZES, JANUS_OUTFITS, type AppearancePreferences, type JanusOutfit } from '../../../shared/ipc/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { useThemeTokens } from '@/stores/theme'
 import { JanusCompanion } from './janus/JanusCompanion'
@@ -48,7 +48,7 @@ export function JanusAppearanceSettings({ preferences, disabled, error, onChange
           <input className={cards.radio} type="radio" name={group} value={outfit} checked={outfit === janusOutfit}
             onChange={() => onChange({ janusOutfit: outfit })} />
           <span className={styles.stage} data-presence={awake ? 'active' : 'quiet'} aria-hidden="true">
-            <JanusCompanion pose={awake ? 'listen' : 'idle'} direction={1} outfit={outfit} backplateColor={janusBackplateColor} />
+            <JanusCompanion behavior={awake ? 'play' : undefined} pose={awake ? 'listen' : 'idle'} direction={1} outfit={outfit} backplateColor={janusBackplateColor} />
           </span>
           <span className={cards.caption}>{t('wardrobe.' + outfit)}<Check size={13} className={cards.check} aria-hidden="true" /></span>
         </label>
@@ -65,6 +65,19 @@ export function JanusAppearanceSettings({ preferences, disabled, error, onChange
         <span className={styles.value}>{color.toUpperCase()}</span>
         <Button variant="ghost" disabled={disabled || !janusBackplateColor} onClick={() => onChange({ janusBackplateColor: null })}>{t('wardrobe.reset')}</Button>
       </div>
+    </SettingsRow>
+    <SettingsRow className={settings.generalRow}>
+      <span className={settings.generalLabel}>{t('wardrobe.desktop')}</span>
+      <Button disabled={disabled} onClick={() => onChange({ janusDesktop: !preferences.janusDesktop })}>
+        {t(preferences.janusDesktop ? 'wardrobe.recall' : 'wardrobe.detach')}
+      </Button>
+    </SettingsRow>
+    <SettingsRow className={settings.generalRow}>
+      <label className={settings.generalLabel} htmlFor={group + '-size'}>{t('wardrobe.size')}</label>
+      <select className={styles.size} id={group + '-size'} value={preferences.janusDesktopSize} disabled={disabled}
+        onChange={event => onChange({ janusDesktopSize: DESKTOP_PET_SIZES.find(size => String(size) === event.target.value) ?? 96 })}>
+        {DESKTOP_PET_SIZES.map(size => <option key={size} value={size}>{size} px</option>)}
+      </select>
     </SettingsRow>
     {error && <p className={settings.generalHelp} role="alert">{t('settings:general.preferenceSaveError')}</p>}
   </SettingsSection>

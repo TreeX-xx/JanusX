@@ -1,5 +1,18 @@
 {
   "wardrobe": {
+    "desktop": "Desktop companion",
+    "size": "Desktop size",
+    "detach": "Move to desktop",
+    "recall": "Return to title bar",
+    "pending": "View pending requests",
+    "question": "Awaiting an answer",
+    "approval": "Awaiting approval",
+    "answer": "Answer",
+    "review": "Review",
+    "later": "Later",
+    "next": "Next request",
+    "interact": "Interact with Janus",
+    "unavailable": "Could not open the workbench. Try again.",
     "heading": "Janus appearance",
     "outfit": "Choose a Janus outfit",
     "original": "Classic",

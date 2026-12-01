@@ -217,9 +217,11 @@ async function bootstrapApp(): Promise<void> {
   // Resolve persisted theme before any startup/second-instance window can be created.
   // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
   const { configService } = await import('./config/service')
-  await configService.get()
+  const config = await configService.get()
 
   let mainWindow: BrowserWindow | null = null
+  const { registerJanusPet } = await import('./windows/janus-pet-window')
+  const pet = registerJanusPet(() => mainWindow, showMainWindow, config.janusDesktopPosition)
   let quitAck: (() => void) | null = null
   ipcMain.on('app:prepareQuitAck', () => { quitAck?.(); quitAck = null })
   const editorWindows = new EditorWindowManager(() => mainWindow)
@@ -255,6 +257,7 @@ async function bootstrapApp(): Promise<void> {
   function createWindow(): void {
     if (appShutdown.isQuitting) return
     mainWindow = createMainWindow(() => {
+      pet.destroy()
       officeArtifactIndex.disposeAll()
       void feishuInboundRuntime.stop()
       mainWindow = null
@@ -270,6 +273,7 @@ async function bootstrapApp(): Promise<void> {
       officeArtifactIndex,
       browserSurfaces,
     })
+    pet.sync()
     feishuInboundRuntime.configure(mainWindow)
     // Win P0 自动更新：读持久化开关，延迟首检 + 6h 轮询；其余形态内部降级。
     void Promise.all([import('./updater/service'), import('./config/service')]).then(

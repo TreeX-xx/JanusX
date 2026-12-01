@@ -1,3 +1,4 @@
+import { observeWorkerPetRequests, clearWorkerPetRequests } from '../terminal/pet-requests'
 import { runtimeCapability } from '../../shared/runtime/capabilities'
 import { localRuntimeContext } from '../platform/runtime-context'
 import { app, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
@@ -62,6 +63,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   const retire = () => {
     if (!service || draining) return draining ?? Promise.resolve()
     const previous = service
+    clearWorkerPetRequests()
     removal?.freeze()
     removal = undefined
     service = undefined
@@ -102,7 +104,10 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     if (current instanceof DesktopSuperAgentService) current.projectWorkflows.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId }))
     current.store.subscribe(change => publish(SUPERAGENT_CHANNELS.changed, change))
     current.environments?.store.subscribe(change => publish(SUPERAGENT_CHANNELS.environmentsChanged, change))
-    current.workers?.subscribe(snapshot => publish(SUPERAGENT_CHANNELS.workerChanged, snapshot))
+    current.workers?.subscribe(snapshot => {
+      if (service === current) observeWorkerPetRequests(snapshot)
+      publish(SUPERAGENT_CHANNELS.workerChanged, snapshot)
+    })
     current.scheduler?.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.scheduleChanged, { workspaceId }))
     current.workflows?.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.workflowsChanged, { workspaceId }))
     service = current

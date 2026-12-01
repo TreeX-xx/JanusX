@@ -31,16 +31,18 @@ const StandaloneBrowser = lazy(() =>
 installElectronApiFallback()
 
 /*-- browser 事件订阅：主窗口与独立浏览器窗口共用此入口，各窗口各自订阅一份 --*/
-initBrowserEventSubscriptions()
+if (!new URLSearchParams(window.location.search).has('janusPet')) initBrowserEventSubscriptions()
 
 /*-- i18n：异步初始化，语言探测 + 资源加载完成后 React 树挂载，避免首屏 fallback 闪烁 --*/
 const i18nReady = initI18n()
 
 const searchParams = new URLSearchParams(window.location.search)
 const isEditorWindow = searchParams.get('editorWindow') === '1'
+const isJanusPet = searchParams.get('janusPet') === '1'
+const DesktopPet = lazy(() => import('./components/janus/JanusDesktopPet'))
 const isDesktopToast = searchParams.get('desktopToast') === '1'
 const isBrowserWindow = searchParams.get('browserWindow') === '1'
-if (!isEditorWindow && !isDesktopToast && !isBrowserWindow) {
+if (!isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow) {
   void import('./hooks/useElementPickerTarget').then(({ subscribeElementDelivery }) => subscribeElementDelivery())
   void i18nReady.then(initializePluginRuntime)
   window.electron.plugins?.onOpenBrowser?.(url => { void useGlobalToolsStore.getState().openBrowser(url) })
@@ -134,7 +136,7 @@ const rootContent = isEditorWindow ? (
   </EditorWindowErrorBoundary>
 ) : (
   <Suspense fallback={null}>
-    {isDesktopToast ? <DesktopToastApp /> : isBrowserWindow ? <StandaloneBrowser /> : <><App /><MainWindowResize /></>}
+    {isJanusPet ? <DesktopPet /> : isDesktopToast ? <DesktopToastApp /> : isBrowserWindow ? <StandaloneBrowser /> : <><App /><MainWindowResize /></>}
   </Suspense>
 )
 
@@ -142,7 +144,7 @@ const renderRoot = () => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       {rootContent}
-      {!isEditorWindow && !isDesktopToast && !isBrowserWindow && <PluginNotifications />}
+      {!isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow && <PluginNotifications />}
     </React.StrictMode>,
   )
 }

@@ -13,16 +13,16 @@ async function openConversation(page: Page, cwd: string) {
   await page.evaluate(async cwd => {
     const api = (window as any).electron
     await api.system.setLanguage('en')
+    localStorage.setItem('janusx-conversation-launch', JSON.stringify({ version: 1, state: { initialView: 'conversation' } }))
     const workspace = await api.workspace.create({ name: 'Antigravity fixture', path: cwd })
     await api.workspace.load(workspace.id)
   }, cwd)
   await page.reload()
   await page.locator('.ws').filter({ hasText: 'Antigravity fixture' }).first().click()
-  await page.getByTitle('Settings', { exact: true }).click()
-  await page.getByRole('button', { name: 'Default view for new sessions', exact: true }).click()
-  await page.getByRole('option', { name: 'Conversation', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await page.getByRole('button', { name: 'Antigravity', exact: true }).click()
+  const launcher = page.locator('[data-session-launcher]:visible')
+  await launcher.getByRole('combobox', { name: 'Choose terminal' }).click()
+  await page.getByRole('option', { name: /Antigravity/i }).click()
+  await launcher.getByRole('button', { name: 'Start session' }).click()
   const host = page.locator('[data-agent-session]')
   await expect(host).toBeVisible()
   return host
@@ -46,6 +46,8 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
   await mkdir(cwd); await mkdir(config, { recursive: true })
   await writeFile(join(config, 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
   let release!: () => void, ask = false, submitted = ''
+  let releaseQuestion!: () => void
+  const questionGate = new Promise<void>(resolve => { releaseQuestion = resolve })
   const generation = new Promise<void>(resolve => { release = resolve })
   const server = createServer(async (req, res) => {
     let body = ''
@@ -56,7 +58,7 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
       if (part.functionResponse?.name === 'ask_question') submitted = part.functionResponse.response?.output ?? ''
     }
     const question = ask && Boolean(request.tools?.length)
-    if (question) ask = false
+    if (question) { ask = false; await questionGate }
     const part = question ? { functionCall: { name: 'ask_question', args: { questions: [{ question: 'Select an environment', options: ['Production', 'Fixture'] }] } } } :
       { text: 'Antigravity desktop fixture reply.' }
     const payload = { candidates: [{ index: 0, content: { role: 'model', parts: [part] }, finishReason: 'STOP' }],
@@ -87,12 +89,36 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
     const threadId = (await state()).threadId
     expect(threadId).toMatch(/^[a-f0-9-]{36}$/)
     await expect(page.getByRole('img', { name: 'Terminal status: Idle', exact: true }).first()).toBeVisible()
+    const openedPet = application.waitForEvent('window')
+    await page.evaluate(() => window.electron.theme.updatePreferences({ janusDesktop: true }))
+    const pet = await openedPet
+    const face = pet.getByRole('button', { name: 'Interact with Janus' })
+    await expect(face).toBeVisible()
+    await expect(pet.locator('.janus-pet-badge')).toHaveCount(0)
     ask = true
     await input.fill('请询问环境'); await input.press('Enter')
-    await expect(page.getByRole('img', { name: 'Terminal status: Action needed', exact: true }).first()).toBeVisible()
     const questionForm = host.getByRole('form', { name: 'Your response is needed' })
+    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes('janusPet=1'))!.minimize())
+    await face.click()
+    const quickAsk = pet.getByRole('textbox')
+    await quickAsk.fill('Draft in progress')
+    releaseQuestion()
+    await expect(pet.locator('.janus-pet-badge')).toHaveText('1')
+    await expect(quickAsk).toBeFocused()
+    await expect(quickAsk).toHaveValue('Draft in progress')
+    const notice = pet.getByRole('region', { name: 'Awaiting an answer' })
+    await expect(notice).toHaveCount(0)
+    await quickAsk.press('Escape')
+    await expect(notice).toContainText('Select an environment')
+    await notice.getByRole('button', { name: 'Later' }).click()
+    await expect(notice).toHaveCount(0)
+    await pet.locator('.janus-pet-badge').click()
+    await notice.getByRole('button', { name: 'Answer' }).click()
+    await expect(questionForm).toBeFocused()
     await questionForm.getByRole('radio', { name: 'Fixture', exact: true }).check()
     await questionForm.getByRole('button', { name: 'Submit answer' }).click()
+    await expect(pet.locator('.janus-pet-badge')).toHaveCount(0)
+    await expect(face.locator('.janus-companion')).toHaveAttribute('data-pose', 'idle')
     await expect.poll(() => submitted).toContain('A1: Fixture')
     await expect(page.getByRole('img', { name: 'Terminal status: Idle', exact: true }).first()).toBeVisible()
     expect((await state()).threadId).toBe(threadId)
@@ -100,12 +126,13 @@ test('opens Antigravity from the desktop and displays a streamed turn and its ex
     await expect.poll(state).toBeNull()
   } finally {
     release()
+    releaseQuestion()
     await closeDesktop(application)
     server.closeAllConnections(); server.close()
     try {
       if (application) {
         const shutdown = await readFile(join(root, 'profile', 'logs', 'shutdown.log'), 'utf8')
-        const diagnostics = await readFile(join(root, 'profile', 'janusx', 'logs', 'terminal.log'), 'utf8')
+        const diagnostics = await readFile(join(root, 'profile', 'janusx', 'logs', 'terminal.log'), 'utf8').catch(() => '')
         expect(shutdown, diagnostics.split('\n').filter(line => line.includes('cleanup failed')).join('\n')).toMatch(/"event":"exit","code":0/)
       }
     } finally { await rm(root, { recursive: true, force: true }) }

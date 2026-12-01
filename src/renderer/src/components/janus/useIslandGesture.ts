@@ -217,10 +217,8 @@ export function useIslandGesture({
               if (pendingSingleTapTimer.current) clearTimeout(pendingSingleTapTimer.current)
               pendingSingleTapTimer.current = window.setTimeout(() => {
                 pendingSingleTapTimer.current = null
-                lastTapTime.current = 0
-                lastTapPoint.current = null
                 singleTapCallbackRef.current?.()
-              }, DOUBLE_TAP_DELAY)
+              }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
             }
           }
         }

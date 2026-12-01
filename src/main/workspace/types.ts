@@ -54,6 +54,7 @@ export interface UpdateWorkspaceDto {
 }
 
 export interface GlobalConfig extends Partial<AppearancePreferences> {
+  janusDesktopPosition?: { x: number; y: number }
   controlSettings?: import('../../shared/ipc/control').ControlSettings
   cpaSettings?: unknown // Only read by the official CPA plugin's one-time legacy migration.
   theme: AppTheme

@@ -1,5 +1,18 @@
 {
   "wardrobe": {
+    "desktop": "桌面陪伴",
+    "size": "桌面大小",
+    "detach": "放到桌面",
+    "recall": "收回顶栏",
+    "pending": "查看待办",
+    "question": "等待回答",
+    "approval": "等待审批",
+    "answer": "去回答",
+    "review": "去审批",
+    "later": "稍后处理",
+    "next": "下一项",
+    "interact": "与 Janus 互动",
+    "unavailable": "暂时无法打开工作台，请重试。",
     "heading": "Janus 形象",
     "outfit": "选择 Janus 造型",
     "original": "常用",

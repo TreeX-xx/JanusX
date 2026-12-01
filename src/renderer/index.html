@@ -24,7 +24,7 @@
           document.documentElement.style.backgroundColor = `var(--window-canvas, var(--shell-canvas, ${params.get(`${prefix}Background`) || 'transparent'}))`
           document.documentElement.style.colorScheme = params.get(`${prefix}ColorScheme`) || ''
         }
-        if (params.get('desktopToast') === '1') {
+        if (params.get('desktopToast') === '1' || params.get('janusPet') === '1') {
           document.documentElement.classList.add('toast-prepaint')
         }
       } catch (e) {}

@@ -1,16 +1,23 @@
 import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
 import { z } from 'zod'
-import { BACKPLATE_HEX, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, normalizeAppTheme, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
+import { BACKPLATE_HEX, DESKTOP_PET_SIZES, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, normalizeAppTheme, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
 import { getThemeBase, resolveAppearanceTheme } from '../../shared/theme/registry'
 import { configService } from '../config/service'
 import { SerialQueue } from '../lib/atomic-file'
 
 const zoomTargets = new Set<WebContents>()
+const listeners = new Set<(snapshot: AppearanceSnapshot) => void>()
+export function onAppearanceChange(listener: (snapshot: AppearanceSnapshot) => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 const changes = new SerialQueue()
 const themeId = z.string().min(1)
 const appearancePatch = z.object({
   theme: themeId, followSystemTheme: z.boolean(), lightTheme: themeId, darkTheme: themeId,
   uiZoom: z.custom<AppearancePreferences['uiZoom']>(value => UI_ZOOM_LEVELS.some(level => level === value)),
+  janusDesktop: z.boolean(),
+  janusDesktopSize: z.custom<AppearancePreferences['janusDesktopSize']>(value => DESKTOP_PET_SIZES.some(size => size === value)),
   janusOutfit: z.enum(JANUS_OUTFITS), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),
 }).partial().strict()
 
@@ -25,6 +32,7 @@ export function syncNativeAppearance(): void {
 }
 
 function broadcastAppearance(snapshot: AppearanceSnapshot): void {
+  listeners.forEach(listener => listener(snapshot))
   for (const window of BrowserWindow.getAllWindows()) {
     if (window.webContents.isDestroyed()) continue
     window.webContents.send(THEME_CHANNELS.preferencesChanged, snapshot)

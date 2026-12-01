@@ -49,3 +49,10 @@
 @container general-settings (max-width: 460px) {
   .outfits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.size {
+  padding: 4px 8px;
+  color: var(--shell-text);
+  background: var(--shell-card);
+  border: 1px solid var(--shell-border);
+  border-radius: 5px;
+}

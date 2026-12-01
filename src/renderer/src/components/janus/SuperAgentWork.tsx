@@ -1,3 +1,4 @@
+import { petRequestKey } from '../../../../shared/ipc/janus-pet'
 import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -535,13 +536,13 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
         try { await api.controlWorker({ workspaceId: work.workspaceId, workId: work.id, executionId: worker.executionId, type: 'startup', command }); await refresh(); return true }
         catch (value) { setError(String(value)); return false } finally { setBusy(false) }
       }} />)}
-    {active && worker.conversation.approvals.map(approval => <div className={styles.decision} key={approval.id}>
+    {active && worker.conversation.approvals.map(approval => <div className={styles.decision} tabIndex={-1} data-pet-request={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'approval', approval.id)} key={approval.id}>
       <strong>{t('superagent.nativeApproval')}</strong><pre>{approval.description}</pre>
       {approval.choices?.map(choice => <button key={choice.id} disabled={busy} onClick={() => control({ type: 'approve', requestId: approval.id, decision: choice.id })}>{t(`terminal:conversation.approvalChoices.${approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id}`, { defaultValue: choice.label })}</button>)}
     </div>)}
-    {active && worker.conversation.questions?.map(request => <ConversationQuestions key={request.id + ':' + request.version} request={request} disabled={busy}
+    {active && worker.conversation.questions?.map(request => <ConversationQuestions petKey={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'question', request.id)} key={request.id + ':' + request.version} request={request} disabled={busy}
       answer={answer => control({ type: 'answer', requestId: request.id, version: request.version, answer })} />)}
-    {active && commit?.status === 'pending' && <div className={styles.decision}>
+    {active && commit?.status === 'pending' && <div className={styles.decision} tabIndex={-1} data-pet-request={petRequestKey('worker:' + worker.executionId, 'commit', 'approval', commit.id)}>
       <strong>{t(commit.publish ? 'superagent.publishGit' : 'superagent.commit')}</strong><pre>{commit.publish ? JSON.stringify(commit.publish, null, 2) : commit.message}{'\n'}{commit.paths.join('\n')}{'\n'}{commit.head}</pre>
       {commit.changes.map(change => <details key={change.path}><summary>{change.path} ({change.bytes} B)</summary><pre>{change.patch}</pre>
         {change.truncated && <p>{t('superagent.diffTruncated')}</p>}<small>SHA-256: {change.sha256}</small></details>)}
