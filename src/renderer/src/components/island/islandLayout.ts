@@ -6,7 +6,7 @@ export interface CompanionLayout {
   mode: CompanionMode; main: IslandBox; companion: IslandBox; compact: boolean; switcher?: IslandBox
 }
 
-/** Both left memo and right roundtable surfaces share the same viewport constraints. */
+/** Jointly size and position the main and auxiliary surfaces. */
 export function layoutCompanionIslands({ viewportWidth, viewportHeight, companionWidth = 460, compactWidth = 320, side = 'left', previousMode, topInset = 12, horizontalGap = 12, railWidth = 0 }: {
   viewportWidth: number; viewportHeight: number; companionWidth?: number; compactWidth?: number
   side?: 'left' | 'right'; previousMode?: CompanionMode; topInset?: number; horizontalGap?: number; railWidth?: number

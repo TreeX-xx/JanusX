@@ -36,9 +36,6 @@ export function useAutomationIslandLayout(shellRef: RefObject<HTMLDivElement>, e
       if (!automation.isConnected || automation.closest('[hidden], [aria-hidden="true"]')) {
         useIslandStore.getState().releaseCompanion(); return
       }
-      // Memo owns geometry until its exit restores the Island. Its attribute
-      // observer below retries; cancelling here loses the incoming draft focus.
-      if (island.hasAttribute('data-memo-layout')) return
       const bounds = panel.getBoundingClientRect()
       const dockTop = panel.closest('aside')?.getBoundingClientRect().top ?? 40
       const layout = layoutAutomationIsland({ viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, panelLeft: bounds.left, dockTop })
@@ -55,7 +52,6 @@ export function useAutomationIslandLayout(shellRef: RefObject<HTMLDivElement>, e
     resize.observe(panel)
     const mutation = new MutationObserver(schedule)
     if (region) mutation.observe(region, { attributes: true, attributeFilter: ['hidden', 'aria-hidden'] })
-    mutation.observe(island, { attributes: true, attributeFilter: ['data-memo-layout'] })
     window.addEventListener('resize', schedule)
     apply()
     return () => {

@@ -113,9 +113,9 @@ export function JanusIsland({
   const { janusRunning } = useProjectRunning(activeWorkspace)
   const eyeContainerRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
-  const companionToolId = useIslandStore(state => state.companionToolId)
+  const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (state.companionToolId === 'memo' && state.automationLocked))
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
-  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && view === 'chat' && companionToolId === 'automations')
+  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && view === 'chat' && automationLayout)
   const pluginSnapshot = usePluginSnapshot()
   const roundtableEnabled = roundtablePluginEnabled(pluginSnapshot)
   const setView = useCallback((next: JanusExpandedView) => {

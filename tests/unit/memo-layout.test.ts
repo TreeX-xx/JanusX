@@ -7,7 +7,7 @@ import {
   MEMO_PANEL_MIN_WIDTH,
 } from '../../src/renderer/src/components/memo/memoLayout'
 
-/** Standalone fallback host; joint island layout does not read this shifted box. */
+/** Centered standalone chat fixture. */
 const islandAt = (viewportWidth: number) => {
   const hostWidth = Math.min(900, viewportWidth - 72)
   return { hostWidth, hostLeft: (viewportWidth - hostWidth) / 2, hostTop: 12, hostHeight: 460 }
@@ -65,71 +65,36 @@ describe('memo panel layout', () => {
   })
 })
 
-describe('joint memo and main island layout', () => {
-  it('keeps both islands within bounds and separated across window sizes', () => {
-    for (const [viewportWidth, viewportHeight] of [[1920, 900], [1400, 900], [1280, 720], [1024, 600], [1000, 600], [960, 500], [800, 900], [600, 676]]) {
-      const layout = layoutMemoIslands({ viewportWidth, viewportHeight })
-      for (const box of [layout.main, layout.memo]) {
-        expect(box.left).toBeGreaterThanOrEqual(12)
-        expect(box.top).toBeGreaterThanOrEqual(12)
-        expect(box.left + box.width).toBeLessThanOrEqual(viewportWidth - 12)
-        expect(box.top + box.height).toBeLessThanOrEqual(viewportHeight - 12)
-      }
-      if (layout.mode === 'stacked') expect(layout.main.top + layout.main.height + 12).toBe(layout.memo.top)
-      else {
-        expect(layout.memo.left + layout.memo.width + 56).toBe(layout.main.left)
-        expect((layout.memo.left + layout.main.left + layout.main.width) / 2).toBe(viewportWidth / 2)
-        expect(layout.main.width).toBeGreaterThanOrEqual(560)
-      }
-    }
+describe('memo placement around the docked chat frame', () => {
+  const main = { left: 700, top: 52, width: 760, height: 540 }
+
+  it.each([
+    [700, 'parallel', 460], [508, 'parallel', 440], [450, 'compact', 382], [388, 'compact', 320],
+  ] as const)('fits the left slot at chat x=%i', (left, mode, width) => {
+    const layout = layoutMemoIslands({ main: { ...main, left }, viewportHeight: 900 })
+    expect(layout).toEqual({ mode, constrainedFiles: mode === 'compact',
+      memo: { left: left - 56 - width, top: main.top, width, height: main.height } })
+    expect(layout.memo.left).toBeGreaterThanOrEqual(MEMO_PANEL_MARGIN)
   })
 
-  it('keeps full memo width at 1280 and folds files at the native window minimum', () => {
-    const full = layoutMemoIslands({ viewportWidth: 1280, viewportHeight: 720 })
-    expect(full.mode).toBe('parallel')
-    expect(full.memo.width).toBe(460)
-    expect(full.main.width).toBe(740)
-    const compact = layoutMemoIslands({ viewportWidth: 1000, viewportHeight: 600 })
-    expect(compact.mode).toBe('compact')
-    expect(compact.compactFiles).toBe(true)
-    expect(compact.memo.width).toBe(320)
+  it('uses a lower pane only when it fits below the existing chat', () => {
+    const anchor = { left: 100, top: 58, width: 650, height: 510 }
+    const stacked = layoutMemoIslands({ main: anchor, viewportHeight: 872 })
+    expect(stacked).toEqual({ mode: 'stacked', constrainedFiles: false, memo: { left: 100, top: 580, width: 460, height: 280 } })
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 871 })).toMatchObject({ mode: 'focus', memo: anchor })
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 900, allowStacked: false })).toMatchObject({ mode: 'focus', memo: anchor })
   })
 
-  it('only stacks when both minimum heights fit, otherwise reserves a focus switch', () => {
-    const stacked = layoutMemoIslands({ viewportWidth: 800, viewportHeight: 676 })
-    expect(stacked.mode).toBe('stacked')
-    expect(stacked.main.left - 48).toBe(MEMO_PANEL_MARGIN)
-    const focus = layoutMemoIslands({ viewportWidth: 800, viewportHeight: 600 })
-    expect(focus.mode).toBe('focus')
-    expect(focus.main.left - 48).toBe(MEMO_PANEL_MARGIN)
-    expect(focus.main).toEqual(focus.memo)
-    expect(focus.switcher!.top + focus.switcher!.height + 12).toBe(focus.main.top)
-    expect(focus.memo.top + focus.memo.height).toBe(588)
+  it('uses the same chat bounds for a single pane and folds files in a narrow frame', () => {
+    const anchor = { left: 60, top: 52, width: 300, height: 400 }
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 500 })).toEqual({ mode: 'focus', memo: anchor, constrainedFiles: true })
   })
 
-  it('degrades before clipping and uses recovery room at mode boundaries', () => {
-    expect(layoutMemoIslands({ viewportWidth: 1055, viewportHeight: 720, previousMode: 'parallel' }).mode).toBe('compact')
-    expect(layoutMemoIslands({ viewportWidth: 1060, viewportHeight: 720, previousMode: 'compact' }).mode).toBe('compact')
-    expect(layoutMemoIslands({ viewportWidth: 1132, viewportHeight: 720, previousMode: 'compact' }).mode).toBe('parallel')
-    expect(layoutMemoIslands({ viewportWidth: 800, viewportHeight: 700, previousMode: 'focus' }).mode).toBe('focus')
-    expect(layoutMemoIslands({ viewportWidth: 800, viewportHeight: 708, previousMode: 'focus' }).mode).toBe('stacked')
-  })
-
-  it('keeps a manual file collapse even after the window grows', () => {
-    const layout = layoutMemoIslands({ viewportWidth: 1920, viewportHeight: 900, filesCollapsed: true })
-    expect(layout.compactFiles).toBe(true)
-    expect(layout.memo.width).toBe(460)
-    const expanded = layoutMemoIslands({ viewportWidth: 1920, viewportHeight: 900 })
-    expect(layout.main).toEqual(expanded.main)
-    expect(layout.memo).toEqual(expanded.memo)
-  })
-
-  it('reserves native titlebar space when deciding pane height and stacking', () => {
-    const compact = layoutMemoIslands({ viewportWidth: 1000, viewportHeight: 600, topInset: 50 })
-    expect(compact.main.top).toBe(50)
-    expect(compact.memo.height).toBe(538)
-    expect(compact.memo.top + compact.memo.height).toBe(588)
-    expect(layoutMemoIslands({ viewportWidth: 800, viewportHeight: 700, topInset: 50 }).mode).toBe('focus')
-    expect(layoutMemoIslands({ viewportWidth: 800, viewportHeight: 714, topInset: 50 }).mode).toBe('stacked')
+  it('recovers a second pane with room to spare after resizing', () => {
+    const anchor = { ...main, left: 419 }
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 720, previousMode: 'focus' }).mode).toBe('focus')
+    expect(layoutMemoIslands({ main: { ...anchor, left: 420 }, viewportHeight: 720, previousMode: 'focus' }).mode).toBe('compact')
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 927, previousMode: 'focus' }).mode).toBe('focus')
+    expect(layoutMemoIslands({ main: anchor, viewportHeight: 928, previousMode: 'focus' }).mode).toBe('stacked')
   })
 })

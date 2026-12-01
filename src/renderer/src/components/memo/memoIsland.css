@@ -1,40 +1,12 @@
 /* Note: .agents/notes/knowledge/user-todo-janus.md — shared island frame tokens. */
-/* Joint viewport geometry belongs to the memo's open lifetime. */
 .janus-chat[hidden] { display: none; }
-.memo-trigger[data-compact] { position: relative; display: inline-flex; flex: 0 0 26px; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent; }
+.memo-trigger[data-compact], .janus-island-actions > button { position: relative; display: inline-flex; flex: 0 0 26px; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent; }
 .memo-trigger[data-compact] .memo-trigger-label { display: none; }
 .memo-trigger[data-compact] .memo-update-dot { position: absolute; top: 3px; right: 3px; }
-.memo-trigger[data-compact]:hover, .memo-trigger[data-compact][aria-expanded="true"] { color: var(--shell-text); background: var(--shell-hover); }
+.memo-trigger[data-compact]:hover, .memo-trigger[data-compact][aria-expanded="true"], .janus-island-actions > button:is(:hover, [aria-pressed="true"]) { color: var(--shell-text); background: var(--shell-hover); }
 .janus-chat--with-sidebar .janus-chat-toolbar,
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar .janus-chat-toolbar { display: none; }
-.janus-island-cluster[data-memo-layout] {
-  left: var(--memo-main-left);
-  top: var(--memo-main-top);
-  transform: none;
-  gap: 0;
-}
-.janus-island-shell[data-stage="expanded"][data-memo-layout] {
-  container: memo-host / inline-size;
-  left: var(--memo-main-left);
-  top: var(--memo-main-top);
-  width: var(--memo-main-width);
-  height: var(--memo-main-height);
-  margin-left: 0;
-  transform: none;
-  transition: none;
-}
-.janus-island-cluster[data-memo-layout] .janus-island-shell[data-memo-layout] { left: auto; top: auto; }
-.janus-island-shell[data-memo-layout="focus"][data-memo-pane="memo"] { visibility: hidden; opacity: 0; pointer-events: none; }
-/* A narrow main pane uses its existing conversation picker; user rail state survives. */
-@container memo-host (max-width: 720px) {
-  .janus-island-shell[data-stage="expanded"][data-memo-layout][data-view="chat"] .janus-chat--with-sidebar .janus-chat-toolbar { display: flex; }
-  .janus-island-shell[data-stage="expanded"][data-memo-layout][data-view="chat"] .janus-chat--with-sidebar { grid-template-columns: minmax(0, 1fr) !important; }
-  .janus-island-shell[data-stage="expanded"][data-memo-layout][data-view="chat"] .janus-chat--with-sidebar > .janus-chat-sidebar { display: none; }
-  .janus-island-shell[data-stage="expanded"][data-memo-layout][data-view="chat"] .janus-chat--with-sidebar > .janus-chat-main { grid-column: 1; }
-  .janus-island-shell[data-stage="expanded"][data-memo-layout][data-view="chat"] .janus-chat--with-sidebar .janus-chat-thread-selector { display: flex; }
-}
-
-.memo-panel, .memo-view-switch {
+.memo-panel {
   --memo-text: var(--shell-text, var(--shell-muted));
   --memo-muted: var(--shell-muted);
   --memo-border: var(--shell-border, color-mix(in srgb, var(--surface-tint) 9%, transparent));
@@ -46,6 +18,7 @@
   -webkit-app-region: no-drag;
 }
 .memo-panel { flex-direction: column; gap: 12px; padding: 16px; background: var(--island-panel-background); border: 1px solid var(--island-panel-border); border-radius: var(--island-panel-radius); box-shadow: var(--island-panel-shadow); }
+.memo-panel.island-surface { --island-enter-offset: 8px; }
 .memo-panel[hidden] { display: none; }
 .memo-panel * { box-sizing: border-box; }
 .memo-shell-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; }
@@ -113,11 +86,8 @@
 .memo-error { flex: 0 0 auto; max-height: 72px; margin: 0; font-size: 11px; }
 .memo-error button { margin-left: 8px; padding: 3px 6px; border: 1px solid var(--memo-border); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .memo-empty { color: var(--memo-muted); padding: 16px 12px; }
-.memo-view-switch { box-sizing: border-box; position: fixed; z-index: 10052; display: flex; align-items: stretch; justify-content: center; gap: 4px; padding: 3px; border: 1px solid var(--memo-border); border-radius: 10px; }
-.memo-view-switch button { min-width: 96px; padding: 0 16px; border: 0; border-radius: 6px; background: transparent; color: var(--memo-muted); font-size: 12px; cursor: pointer; }
-.memo-view-switch button[aria-pressed="true"] { color: var(--memo-text); background: var(--memo-card); box-shadow: inset 0 0 0 1px var(--memo-border); }
-.memo-panel button:focus-visible, .memo-view-switch button:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: 2px; }
-:root[data-theme="planche"] .memo-panel, :root[data-theme="planche"] .memo-view-switch {
+.memo-panel button:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: 2px; }
+:root[data-theme="planche"] .memo-panel {
   --janus-panel-bg: var(--shell-pane);
   --memo-canvas: color-mix(in srgb, var(--shell-pane) 75%, var(--shell-pane-chrome));
   --memo-document: color-mix(in srgb, var(--shell-pane) 94%, var(--shell-text));
@@ -188,7 +158,7 @@
 .memo-panel[data-layout="stacked"] .memo-record-heading { padding-top: 4px; padding-bottom: 4px; }
 @keyframes memo-body-in { from { opacity: .4; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .memo-files, .memo-file-slot, .memo-drawer-backdrop { transition: none; }
+  .memo-files, .memo-file-slot[data-manual="true"], .memo-drawer-backdrop { transition: none; }
   .memo-node { animation: none; }
 }
 
@@ -277,24 +247,19 @@
 .memo-canvas { border-radius: 8px; }
 
 .memo-panel[data-layout="compact"] .memo-scroll { padding-inline: 8px; }
-.janus-island-shell[data-stage="expanded"][data-view="chat"][data-memo-layout] {
-  width: var(--memo-main-width);
-  height: var(--memo-main-height);
-}
-
 /* Island actions stay outside the chat frame, between companion islands. */
 .janus-island-actions { pointer-events: auto; position: absolute; right: calc(100% + 8px); top: 10px; z-index: 3; display: flex; flex-direction: column; gap: 6px; padding: 4px; border: 1px solid var(--shell-border); border-radius: 13px; background: var(--island-panel-background, var(--shell-canvas)); box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent); }
-.janus-island-actions .memo-trigger[data-compact] { width: 30px; height: 32px; flex-basis: 32px; border-radius: 8px; }
-.janus-island-actions .memo-trigger:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
+.janus-island-actions > button[data-compact] { width: 30px; height: 32px; flex-basis: 32px; border-radius: 8px; }
+.janus-island-actions > button:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
 .janus-island-shell:not([data-stage="expanded"]) > .janus-island-actions,
 .janus-island-shell:not([data-view="chat"]) > .janus-island-actions { display: none; }
-.janus-island-shell[data-stage="expanded"][data-view="chat"]:not([data-memo-layout], [data-tool-companion]) {
+.janus-island-shell[data-stage="expanded"][data-view="chat"]:not([data-tool-companion]) {
   --janus-chat-width-inset: 128px;
   /* Enforce the new viewport limit even while the chat width is animating. */
   max-width: calc(100vw - var(--janus-chat-width-inset));
 }
 /* Follow the dock until the left rail reaches the 12px viewport margin. */
-.janus-island-cluster:where(:not([data-memo-layout], [data-tool-companion])):has(> .janus-island-shell[data-stage="expanded"][data-view="chat"] > .janus-island-actions) {
+.janus-island-cluster:where(:not([data-tool-companion])):has(> .janus-island-shell[data-stage="expanded"][data-view="chat"] > .janus-island-actions) {
   left: calc(12px + 48px);
   justify-self: safe end;
   position-try-fallbacks: none;

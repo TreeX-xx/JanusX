@@ -5,7 +5,7 @@ for (const theme of ['dark', 'planche']) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(`/memo.html?island=1&theme=${theme}`)
     const trigger = page.getByRole('button', { name: 'Open memo on the left' })
-    for (const viewport of [{ width: 1280, height: 720 }, { width: 1000, height: 600 }]) {
+    for (const viewport of [{ width: 1000, height: 600 }, { width: 1180, height: 600 }]) {
       await page.setViewportSize(viewport)
       await expect(page.locator('.janus-island-actions').getByRole('button', { name: 'Open memo on the left' })).toBeVisible()
       await expect(page.locator('.janus-chat-toolbar')).toBeHidden()

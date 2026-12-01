@@ -1,7 +1,7 @@
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, Unlink, ChevronDown, ChevronUp, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { BookOpen, Unlink, ChevronDown, ChevronUp, MessageSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { selectedMemoNodeId, useMemoStore } from '@/stores/memo'
 import { useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
@@ -53,18 +53,20 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
   useLayoutEffect(() => {
     setActionHost(actionAnchor.current?.closest<HTMLElement>('.janus-island-shell') ?? null)
   }, [])
-  // Both companions own the same Island geometry. Switching surfaces only
-  // closes the memo view; its conversation binding and editing drafts survive.
+  // An incoming automation can reveal its editor while retaining the memo binding.
   useLayoutEffect(() => { if (automationCompanion && actionHost) setOpen(false) }, [automationCompanion, actionHost])
   const { present, phase } = useIslandPresence(open)
-  const { placement, active, pane, setPane } = useMemoIslandLayout(trigger, present, collapsed, !open)
   useLayoutEffect(() => {
-    const island = useIslandStore.getState()
-    if (!present && actionHost && island.automationLocked && island.companionToolId !== 'automations') {
-      useIslandStore.setState({ companionToolId: 'automations' })
+    if (!actionHost || !present) return
+    return () => {
+      const island = useIslandStore.getState()
+      if (island.companionToolId === 'memo') useIslandStore.setState({ companionToolId: island.automationLocked ? 'automations' : null })
     }
-  }, [present, actionHost])
-  const constrainedFiles = Boolean(placement && placement.memo.width < 460)
+  }, [actionHost, present])
+  // Docked memo placement and focus switching: .agents/notes/knowledge/user-todo-janus.md
+  const { placement, active, pane, setPane } = useMemoIslandLayout(trigger, actionHost, present, open)
+  const switchViews = open && active && placement?.mode === 'focus'
+  const constrainedFiles = placement?.constrainedFiles ?? false
   const compactFiles = constrainedFiles || collapsed
   const filesVisible = constrainedFiles ? filesDrawer : !collapsed
   const filesPresence = useIslandPresence(filesVisible)
@@ -142,24 +144,31 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
   const deleteNode = () => { setDialogMemo(selected ?? null); setTargetNodeId(selectedNodeId); setDialog('deleteNode') }
   const clearDialog = () => { setDialog(null); setDialogMemo(null); setDeleteTarget(null) }
   const deletingNode = dialogMemo?.nodes.find(node => node.id === targetNodeId)
-  const memoTrigger = <button ref={trigger} type="button" className="memo-trigger" data-compact={compactTrigger || undefined} title={t('janus:memo.open')} aria-label={t('janus:memo.open')} aria-expanded={open} onClick={() => { if (!open && actionHost) useIslandStore.getState().releaseCompanion(); setOpen(value => !value) }}><BookOpen size={18} /><span className="memo-trigger-label">{t('janus:memo.title')}</span>{state.changedIds.some(id => id !== selected?.id) && <span className="memo-update-dot" />}</button>
+  const memoLabel = t(switchViews ? 'janus:memo.title' : 'janus:memo.open')
+  const closeMemo = () => { setOpen(false); setFilesDrawer(false); trigger.current?.focus({ preventScroll: true }) }
+  const memoTrigger = <button ref={trigger} type="button" className="memo-trigger" data-compact={compactTrigger || undefined} title={memoLabel} aria-label={memoLabel}
+    aria-expanded={open && !panelHidden} aria-pressed={switchViews ? pane === 'memo' : undefined} onClick={() => {
+      if (!open || (switchViews && pane === 'chat')) {
+        if (!open && actionHost) useIslandStore.setState({ companionToolId: 'memo' })
+        setPane('memo')
+        setOpen(true)
+      } else closeMemo()
+    }}><BookOpen size={18} /><span className="memo-trigger-label">{t('janus:memo.title')}</span>{state.changedIds.some(id => id !== selected?.id) && <span className="memo-update-dot" />}</button>
   return <>
     <span ref={actionAnchor} hidden />
     {actionHost ? createPortal(
-      <div className="janus-island-actions" role="group" aria-label={t('janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()}>
+      <div className="janus-island-actions" role="group" aria-label={t(switchViews ? 'janus:memo.layoutViews' : 'janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()}>
         {memoTrigger}
+        {switchViews && <button type="button" data-compact title={t('janus:island.expanded.view.chat')} aria-label={t('janus:island.expanded.view.chat')}
+          aria-pressed={pane === 'chat'} onClick={() => setPane('chat')}><MessageSquare size={18} /></button>}
       </div>, actionHost,
     ) : memoTrigger}
-    {open && active && placement?.switcher && createPortal(<div className="memo-view-switch" data-island-companion onPointerDown={event => event.stopPropagation()} role="group" aria-label={t('janus:memo.layoutViews')} style={{ left: placement.switcher.left, top: placement.switcher.top, width: placement.switcher.width, height: placement.switcher.height }}>
-      <button type="button" aria-pressed={pane === 'chat'} onClick={() => setPane('chat')}>{t('janus:island.expanded.view.chat')}</button>
-      <button type="button" aria-pressed={pane === 'memo'} onClick={() => setPane('memo')}>{t('janus:memo.title')}</button>
-    </div>, document.body)}
-    {present && placement && createPortal(<aside ref={element => { if (element) element.inert = !open }} className="memo-panel island-surface neutral-text-selection" data-island-companion data-side="left" data-layout={placement.mode} data-phase={phase} hidden={panelHidden} onPointerDown={event => event.stopPropagation()} aria-label={t('janus:memo.panel')} style={{ ...islandMotionStyle, left: placement.memo.left, top: placement.memo.top, height: placement.memo.height, width: placement.memo.width }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { if (filesDrawer) setFilesDrawer(false); else setOpen(false) } }}>
+    {present && placement && createPortal(<aside ref={element => { if (element) element.inert = !open }} className="memo-panel island-surface neutral-text-selection" data-island-companion data-side="left" data-layout={placement.mode} data-phase={phase} hidden={panelHidden} onPointerDown={event => event.stopPropagation()} aria-label={t('janus:memo.panel')} style={{ ...islandMotionStyle, left: placement.memo.left, top: placement.memo.top, height: placement.memo.height, width: placement.memo.width }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { if (filesDrawer) setFilesDrawer(false); else closeMemo() } }}>
       <header className="memo-shell-header">
         <span><BookOpen size={14} />{t('janus:memo.title')}</span>
         {selected && <button type="button" aria-label={t('janus:memo.close')} title={t('janus:memo.close')} onClick={() => onBindMemo(null)}><Unlink size={14} /></button>}
         {/* Closing the companion preserves the current conversation binding. */}
-        <button type="button" aria-label={t('common:action.close')} title={t('common:action.close')} onClick={() => { setOpen(false); setFilesDrawer(false) }}><X size={15} /></button>
+        <button type="button" aria-label={t('common:action.close')} title={t('common:action.close')} onClick={closeMemo}><X size={15} /></button>
       </header>
       <div className="memo-canvas">
       <div className="memo-upper">

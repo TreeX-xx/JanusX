@@ -6,12 +6,12 @@
 
 /* The titlebar cluster moves vertically in time with the chat frame. */
 @media (prefers-reduced-motion: no-preference) {
-  .janus-island-cluster:where(:not([data-memo-layout], [data-tool-companion], [data-auxiliary-layout])):has(> .janus-island-shell[data-view="chat"]:not([data-stage="peek"])) {
+  .janus-island-cluster:where(:not([data-tool-companion], [data-auxiliary-layout])):has(> .janus-island-shell[data-view="chat"]:not([data-stage="peek"])) {
     transition: top var(--janus-chat-morph);
   }
 }
 
-.janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) {
+.janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) {
   transition:
     width var(--janus-chat-morph),
     height var(--janus-chat-morph),
@@ -25,7 +25,7 @@
   height: 28px;
 }
 
-.janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core {
+.janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core {
   transition:
     inset var(--janus-chat-morph),
     opacity 100ms ease,
@@ -62,8 +62,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]),
-  .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core,
+  .janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]),
+  .janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core,
   .janus-island-shell[data-view="chat"] .janus-expanded-shell,
   .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-shell,
   .janus-island-shell[data-view="chat"] .janus-expanded-topbar,

@@ -26,8 +26,7 @@ test('full-width navigation selects one body, retains node identity on reorder a
   await page.locator('.memo-node-actions').getByRole('button', { name: 'Move up' }).click()
   await expect(page.getByRole('tab', { name: 'Node 2', exact: true })).toHaveAttribute('aria-selected', 'true')
   const nav = (await page.locator('.memo-constellation').boundingBox())!
-  const canvas = (await page.locator('.memo-canvas').boundingBox())!
-  expect(nav.width).toBe(canvas.width - 2)
+  expect(nav.width).toBe(await page.locator('.memo-canvas').evaluate(element => element.clientWidth))
   await page.getByRole('button', { name: 'Delete star', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Node 1', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -62,11 +61,12 @@ test('long navigation supports keyboard selection and reduced motion without cha
   await first.press('End')
   await expect(page.getByRole('tab', { name: 'Node 20', exact: true })).toBeFocused()
   await expect(page.getByRole('textbox', { name: 'Node title' })).toHaveValue('Node 20')
-  expect(Number(await page.locator('.memo-star-track').getAttribute('data-camera-y'))).toBeLessThan(0)
+  await expect(page.getByRole('tab', { name: 'Node 20', exact: true })).toBeInViewport()
   expect(await page.evaluate(() => (window as any).memoFixture.activeId)).toBe(activeId)
 })
 
-test('rapid hide and reopen cancels exit, preserves drafts and clears geometry after the final hide', async ({ page }) => {
+test('rapid hide and reopen cancels exit, preserves drafts and keeps the chat in place', async ({ page }) => {
+  const frame = await page.locator('.janus-island-shell').boundingBox()
   const title = page.getByRole('textbox', { name: 'Memo title' })
   await title.fill('Unsaved title')
   await page.evaluate(() => {
@@ -79,7 +79,7 @@ test('rapid hide and reopen cancels exit, preserves drafts and clears geometry a
   expect(await page.evaluate(() => (window as any).memoFixture.sessions.length)).toBe(1)
   await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await expect(page.locator('.memo-panel')).toHaveCount(0)
-  await expect(page.locator('.janus-island-cluster')).not.toHaveAttribute('data-memo-layout', /.+/)
+  expect(await page.locator('.janus-island-shell').boundingBox()).toEqual(frame)
 })
 
 test('Chinese composition does not submit the field on an IME Enter key', async ({ page }) => {

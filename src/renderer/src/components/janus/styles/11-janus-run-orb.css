@@ -13,13 +13,13 @@
   -webkit-app-region: no-drag;
 }
 
-/* The memo, automation and auxiliary layouts supply their own viewport coordinates. */
-.janus-island-cluster:where(:not([data-memo-layout], [data-tool-companion], [data-auxiliary-layout])) {
+/* The automation and auxiliary layouts supply their own viewport coordinates. */
+.janus-island-cluster:where(:not([data-tool-companion], [data-auxiliary-layout])) {
   right: anchor(--janus-dock right, 12px);
   top: anchor(--janus-dock top, 8px);
   position-try-fallbacks: --janus-window-edge;
 }
-.janus-island-cluster:has(> [data-stage]:not([data-stage="collapsed"])):where(:not([data-memo-layout], [data-tool-companion], [data-auxiliary-layout])) {
+.janus-island-cluster:has(> [data-stage]:not([data-stage="collapsed"])):where(:not([data-tool-companion], [data-auxiliary-layout])) {
   top: 52px;
 }
 @position-try --janus-window-edge {

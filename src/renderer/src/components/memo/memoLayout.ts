@@ -1,5 +1,4 @@
-/** Joint island geometry uses viewport space, never its own shifted DOM box. */
-import { ISLAND_ACTION_RAIL_WIDTH, layoutCompanionIslands } from '../island/islandLayout'
+import { ISLAND_ACTION_RAIL_WIDTH } from '../island/islandLayout'
 
 export const MEMO_PANEL_GAP = 12
 export const MEMO_PANEL_MIN_WIDTH = 260
@@ -26,25 +25,40 @@ export type MemoIslandPane = 'chat' | 'memo'
 
 export interface MemoIslandLayout {
   mode: MemoIslandMode
-  main: MemoPanelBox
   memo: MemoPanelBox
-  compactFiles: boolean
-  switcher?: MemoPanelBox
+  constrainedFiles: boolean
 }
 
-export function layoutMemoIslands({ viewportWidth, viewportHeight, filesCollapsed = false, previousMode, topInset = MEMO_PANEL_MARGIN }: {
-  viewportWidth: number
+// Leave room for the 148px file list, frame padding and a 250px document.
+const INLINE_FILES_MIN_WIDTH = 430
+
+/** The dock owns the chat frame. Only place the memo around its visible bounds.
+ * Note: .agents/notes/knowledge/user-todo-janus.md */
+export function layoutMemoIslands({ main, viewportHeight, previousMode, allowStacked = true }: {
+  main: MemoPanelBox
   viewportHeight: number
-  filesCollapsed?: boolean
   previousMode?: MemoIslandMode
-  /** Reserve native titlebar controls before distributing the remaining height. */
-  topInset?: number
+  allowStacked?: boolean
 }): MemoIslandLayout {
-  const { companion, compact, ...layout } = layoutCompanionIslands({
-    viewportWidth, viewportHeight, previousMode, topInset, side: 'left',
-    horizontalGap: ISLAND_ACTION_RAIL_WIDTH + 8, railWidth: ISLAND_ACTION_RAIL_WIDTH,
-  })
-  return { ...layout, memo: companion, compactFiles: filesCollapsed || compact }
+  const right = main.left - ISLAND_ACTION_RAIL_WIDTH - 8
+  const availableWidth = right - MEMO_PANEL_MARGIN
+  const recovery = previousMode === 'stacked' || previousMode === 'focus' ? 32 : 0
+  if (availableWidth >= 320 + recovery) {
+    const width = Math.min(MEMO_PANEL_MAX_WIDTH, availableWidth)
+    const constrainedFiles = width < INLINE_FILES_MIN_WIDTH
+    return { mode: constrainedFiles ? 'compact' : 'parallel', constrainedFiles,
+      memo: { left: right - width, top: main.top, width, height: main.height } }
+  }
+
+  const top = main.top + main.height + MEMO_PANEL_GAP
+  const below = viewportHeight - MEMO_PANEL_MARGIN - top
+  if (allowStacked && below >= 280 + (previousMode === 'focus' ? 32 : 0)) {
+    const width = Math.min(MEMO_PANEL_MAX_WIDTH, main.width)
+    return { mode: 'stacked', constrainedFiles: width < INLINE_FILES_MIN_WIDTH,
+      memo: { left: main.left, top, width, height: Math.min(main.height, below) } }
+  }
+
+  return { mode: 'focus', memo: main, constrainedFiles: main.width < INLINE_FILES_MIN_WIDTH }
 }
 
 /** Standalone chat fallback: dock against its visual (possibly scaled) box. */
