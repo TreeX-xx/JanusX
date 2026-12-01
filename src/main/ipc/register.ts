@@ -48,6 +48,7 @@ import { registerAgentRuntimeHandlers } from './agent-runtime-handlers'
 import { registerExternalCliHandlers } from './external-cli-handlers'
 import { registerWorkflowXHandlers } from './workflowx-handlers'
 import { registerWorkspaceRuntimeHandlers } from './workspace-runtime-handlers'
+import { registerDesignHandlers, stopDesignPreviews } from './design-handlers'
 import { registerWorkspaceStorageHandlers, syncWorkspaceStorageRecords } from './workspace-storage-handlers'
 export interface RegisterApplicationIpcOptions {
   mainWindow: BrowserWindow
@@ -93,12 +94,18 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   })
 
   registerAgentRuntimeHandlers(getCurrentMainWindow, ipcMain, options.resolveWorkspaceRoot, () => pluginService)
+  mainWindow.webContents.on('render-process-gone', stopDesignPreviews)
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) stopDesignPreviews()
+  })
+  mainWindow.once('closed', stopDesignPreviews)
   if (applicationIpcRegistered) {
     mainWindow.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) pluginService?.closeAll() })
     mainWindow.webContents.on('render-process-gone', () => pluginService?.closeAll())
     return
   }
   applicationIpcRegistered = true
+  registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot)
   registerWorkspaceStorageHandlers(options.getAllowedWindows)
 
   registerWorkspaceHandlers(getCurrentMainWindow, {

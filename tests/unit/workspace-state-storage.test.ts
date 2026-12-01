@@ -52,6 +52,20 @@ describe('profile workspace storage and explicit legacy migration', () => {
     expect((await store.inspect(cwd, 'w', 'Renamed display')).target).toBe(first.root)
   })
 
+  it('stores design entries in the profile while a checkout still uses legacy launch data', async () => {
+    const old = await legacy()
+    const store = new WorkspaceStateStore(profile)
+    const directory = await store.withDesignDirectory(cwd, false, async dir => dir)
+    await noFile(directory)
+    await store.withDesignDirectory(cwd, true, dir => writeFile(join(dir, 'design.json'), 'overview'))
+    expect((await store.resolve(cwd)).root).toBe(old)
+    await noFile(join(old, 'designs'))
+    const reopened = new WorkspaceStateStore(profile)
+    await reopened.migrate(cwd)
+    expect(directory).toBe(join((await reopened.resolve(cwd)).root, 'designs'))
+    expect(await reopened.withDesignDirectory(cwd, false, dir => readFile(join(dir, 'design.json'), 'utf8'))).toBe('overview')
+  })
+
   it('keeps old storage until explicit migration, verifies copy, switches and removes empty legacy folders', async () => {
     const old = await legacy(), store = new WorkspaceStateStore(profile)
     expect((await store.resolve(cwd)).root).toBe(old)

@@ -52,6 +52,7 @@ import { useTerminalLifecycle } from '@/features/terminal/useTerminalLifecycle'
 import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
+import { DesignSlot, useDesignLauncher } from '@/design/launcher'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -82,6 +83,7 @@ interface EditorResizeSession {
 }
 
 export default function App() {
+  const designOpen = useDesignLauncher()
   const { t } = useI18n()
   const workspaceReady = useWorkspaceBootstrap()
   useTerminalLifecycle()
@@ -138,7 +140,7 @@ export default function App() {
   const composing = page === 'compose'
   const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
   const covered = detailOpen || page === 'history' || composing || blueprintOpen
-  const workspaceHidden = !showWorkspacePane || covered
+  const workspaceHidden = (!showWorkspacePane && !designOpen) || covered
   useBrowserOcclusion(detailOpen || sidebar.floating)
   useBrowserOcclusion(!detailOpen && (composing || page === 'history' || blueprintOpen), 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
@@ -344,8 +346,8 @@ export default function App() {
         <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main ref={centerWorkspaceRef} data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
-          <div className="flex-1 min-h-0 relative">
+        <main ref={centerWorkspaceRef} data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
+          <div className="flex-1 min-w-0 min-h-0 relative">
             {mountWorkspacePane && (
               <div
                 className="absolute inset-0"
@@ -367,6 +369,7 @@ export default function App() {
               </div>
             )}
           </div>
+          {designOpen && !covered && <DesignSlot />}
         </main>
 
         {/*-- 槽位常驻：关闭时留 0px 空壳占位，网格自动排布才不会把右侧 Panel 挤错轨道 --*/}
@@ -438,7 +441,7 @@ export default function App() {
         </div>}
         <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>
-      {(composing || (!showWorkspacePane && !blueprintOpen)) && (
+      {(composing || (!showWorkspacePane && !blueprintOpen && !designOpen)) && (
         <main className={`${launcherStyles.stage} ${appStyles.launcher}`} data-compose={composing || undefined} hidden={detailOpen || page === 'history'}>
           <TerminalSelector />
         </main>

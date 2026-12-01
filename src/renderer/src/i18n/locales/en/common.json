@@ -13,6 +13,24 @@
     "resume": "Resume session",
     "you": "You"
   },
+  "design": {
+    "title": "Design",
+    "library": "Design library",
+    "close": "Close design",
+    "choose": "Preview component",
+    "hint": "Choose a React component from this worktree to preview and save it.",
+    "save": "Save to library",
+    "name": "Design name",
+    "reveal": "Show source file",
+    "preview": "Live preview",
+    "loading": "Preparing preview…",
+    "retry": "Retry",
+    "resize": "Resize preview",
+    "attach": "Attach to session",
+    "continue": "Continue designing",
+    "context": "Continue working on the design source {{path}}",
+    "launchError": "Could not start the session."
+  },
   "navigation": {
     "inSplit": "Visible in split view",
     "containsSplitTerminal": "Contains a terminal visible in split view",

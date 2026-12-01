@@ -21,6 +21,7 @@ const automationsAPI: AutomationsAPI = {
   onCompleted: callback => subscribeIpcEvent(automationChannels.completed, callback),
   onFocus: callback => subscribeIpcEvent(automationChannels.focus, callback),
 }
+import { DESIGN_CHANNELS, type DesignAPI } from '../shared/ipc/design'
 import { WORKSPACE_STORAGE_CHANNELS, type WorkspaceStorageAPI } from '../shared/ipc/workspace-storage'
 import { WORKSPACE_RUNTIME_CHANNELS, type WorkspaceRuntimeAPI } from '../shared/workspace-runtime'
 import { BLUEPRINT_REVIEW_CHANNELS } from '../shared/ipc/legacy-review-channels'
@@ -825,6 +826,14 @@ contextBridge.exposeInMainWorld('electron', {
     checkComputer: () => ipcRenderer.invoke(CONTROL_CHANNELS.checkComputer),
   } satisfies ControlAPI,
   automations: automationsAPI,
+  design: {
+    pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
+    list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),
+    save: (scope, source, name) => ipcRenderer.invoke(DESIGN_CHANNELS.save, scope, source, name),
+    open: (scope, source, lease) => ipcRenderer.invoke(DESIGN_CHANNELS.open, scope, source, lease),
+    close: lease => ipcRenderer.invoke(DESIGN_CHANNELS.close, lease),
+    reveal: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.reveal, scope, source),
+  } satisfies DesignAPI,
   workspaceStorage: {
     detach: (id: string) => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.detach, id),
     retireHooks: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.retireHooks),

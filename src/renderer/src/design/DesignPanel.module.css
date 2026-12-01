@@ -1,0 +1,24 @@
+.panel { position: relative; flex: none; display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--shell-canvas); color: var(--shell-text); border-inline-start: 1px solid var(--shell-border); }
+.panel button { color: inherit; border: 0; background: transparent; border-radius: 5px; cursor: pointer; }
+.panel button:hover, .panel button:focus-visible { background: var(--shell-hover); }
+.panel :focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -1px; }
+.panel button:disabled { opacity: .5; }
+.panel svg { flex: none; width: 16px; height: 16px; stroke-width: 1.6; }
+.bar, .source, .form { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--shell-border); }
+.bar strong, .source span { flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar button { display: grid; place-items: center; width: 28px; height: 28px; }
+.source span, .library small { color: var(--shell-muted); font-size: 11px; }
+.source button, .form button { padding: 4px 7px; font-size: 12px; }
+.form input { flex: 1; min-width: 0; background: var(--shell-canvas); color: inherit; border: 1px solid var(--shell-border); border-radius: 5px; padding: 5px; }
+.panel iframe { flex: 1; width: 100%; border: 0; background: var(--shell-canvas); min-height: 0; }
+.library { padding: 16px; overflow: auto; }
+.library p, .empty, .error { color: var(--shell-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.empty, .error { padding: 12px; }
+.library .choose { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--shell-hover); margin-bottom: 16px; }
+.item { display: flex; gap: 10px; align-items: center; padding: 10px 8px; text-align: start; width: 100%; }
+.library .scope { margin: 0 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item span { flex: 1; min-width: 0; }
+.item time { color: var(--shell-muted); font-size: 11px; }
+.item strong, .item small { display: block; overflow-wrap: anywhere; }
+.resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
+.resize:focus-visible, .resize:hover { border-left: 2px solid var(--shell-muted); }

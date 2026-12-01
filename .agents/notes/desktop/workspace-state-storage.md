@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-10-29",
-  "updated": "2026-11-25T16:11:39Z",
+  "updated": "2026-12-01T16:12:22Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "relations": [
@@ -36,6 +36,9 @@ P4 按 30 天维护已迁入的历史日志及解除最后关联的数据，旧�
 ## Decision
 
 由主进程在当前有效 `app.getPath('userData')` 下管理 `janusx/workspace-state/<storageId>/`，保存版本化 manifest、launch.json 和 logs；checkpoints 路径仅为旧数据兼容清除保留。新工作区直接使用新存储，不创建项目根 `.janusX`；已有旧数据的工作区在用户主动迁移前继续使用旧存储，成功后单向切换。读取不存在的数据不创建目录，首次真实写入才落盘。只迁移 JanusX 私有配置和日志；源文件、Git、工程 Notes、项目依赖和构建产物继续由项目及其工具拥有。团队共享运行配置通过显式导入／导出提供，现有配置继承语义保留。
+
+已保存的设计条目按工作树放在该身份下的 `designs/` 子目录。设计库首次登记时创建目录，旧项目可以继续使用原启动配置和日志，设计记录随同一个工作区身份保留。[设计库](../workbench/requirements/design-plugin-live-preview.md)
+
 
 存储路径校验遵循所在卷的大小写规则。在不区分大小写的 macOS 卷上，Electron 请求的 `janusx` 可以复用磁盘上的 `JanusX` 目录。校验会检查条目及其父目录的链接状态，避免把真实重定向当作拼写差异放行。区分大小写的卷仍可保存两个独立目录。
 

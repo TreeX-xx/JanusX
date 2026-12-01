@@ -13,6 +13,24 @@
     "resume": "继续会话",
     "you": "你"
   },
+  "design": {
+    "title": "设计",
+    "library": "设计库",
+    "close": "关闭设计",
+    "choose": "预览组件",
+    "hint": "选择当前工作树里的 React 组件，预览后可保存到设计库。",
+    "save": "保存到设计库",
+    "name": "设计名称",
+    "reveal": "显示源文件",
+    "preview": "实时预览",
+    "loading": "正在准备预览…",
+    "retry": "重新打开",
+    "resize": "调整预览宽度",
+    "attach": "引用到会话",
+    "continue": "继续设计",
+    "context": "继续修改这个设计的源码 {{path}}",
+    "launchError": "会话启动失败。"
+  },
   "navigation": {
     "inSplit": "正在分屏显示",
     "containsSplitTerminal": "包含正在分屏显示的终端",

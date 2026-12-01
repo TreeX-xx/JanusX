@@ -148,6 +148,26 @@ export class WorkspaceStateStore {
     } catch (error) { if (missing(error)) return undefined; throw error }
   }
 
+  // Note: .agents/notes/desktop/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
+  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>): Promise<T> {
+    return workspaceIo.run(cwd, async () => {
+      assertWorkspaceStorageAvailable(cwd)
+      const entry = await this.entry(cwd)
+      const manifest = await this.manifest(entry)
+      if (entry.purging || manifest?.purging) throw new Error('Workspace data removal is in progress')
+      const directory = join(this.root, entry.id, 'designs')
+      if (write) {
+        await this.saveRegistry()
+        await this.safeDestination()
+        await ensureDirectory(this.root, directory)
+        if (!manifest || manifest.detachedAt) await this.saveManifest(entry, {
+          ...(manifest ?? { schema: 1, storageId: entry.id }), path: entry.path, detachedAt: undefined,
+        })
+      } else if (await exists(directory)) await plain(directory)
+      return visit(directory)
+    })
+  }
+
   async resolve(cwd: string, write = false): Promise<WorkspaceStorage> {
     return workspaceIo.run(cwd, async () => {
       assertWorkspaceStorageAvailable(cwd)

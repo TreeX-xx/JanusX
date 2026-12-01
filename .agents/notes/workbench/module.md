@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-01T15:32:15Z",
+  "updated": "2026-12-01T16:12:22Z",
   "moduleState": "partial"
 }
 ---
@@ -43,7 +43,7 @@
 
 [运行配置](run-config-island-cards.md)在主区编辑当前项目或工作树，支持差异审阅、助手对话、写入审批、测试和启动。
 
-规划中的[设计插件](requirements/design-plugin-live-preview.md)让用户在同一终端会话中连续修改项目界面，并通过项目的开发预览查看每次改动。
+在本地 JanusX 会话中，「工具箱 → 设计」可以预览尚未挂路由的 React 组件。终端修改源码后右侧自动更新；保存到设计库后，新会话可以找回同一入口继续修改。[设计插件](requirements/design-plugin-live-preview.md)
 
 ## Design
 
