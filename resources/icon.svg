@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" role="img" aria-label="JanusX">
+  <rect x="8" y="8" width="112" height="112" rx="22" fill="#000000"/>
+  <!-- The sidebar wordmark's letter-x-5, in the classic dark theme colors. -->
+  <svg x="28" y="28" width="72" height="72" viewBox="2 8 64 64">
+    <path fill="#fafafa" d="M18 8H2L24 37.333L32 26.667Z M44 42.667L36 53.333L50 72H66Z"/>
+    <path fill="#f47d43" d="M50 8H66L18 72H2Z"/>
+  </svg>
+</svg>

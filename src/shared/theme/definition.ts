@@ -25,7 +25,7 @@ export interface TerminalStatusDefinition {
   background: string
 }
 
-/** 上下文用量三段刻度：empty 缺省色 + 0%/50%/85%/100% 四个插值锚点。 */
+/** 上下文用量色标：未知值用 empty，四种颜色依次对应 0%、70%、75%（柔红）、100%。 */
 export interface ContextScaleDefinition {
   empty: string
   stops: [string, string, string, string]
@@ -340,7 +340,7 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
   },
   ctxScale: {
     empty: 'rgba(255,255,255,0.18)',
-    stops: ['#58a6ff', '#ff7830', '#ff5858', '#e02b2b'],
+    stops: ['#58a6ff', '#66c7b0', '#f29b8f', '#ff7474'],
   },
 }
 
@@ -566,7 +566,7 @@ export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
   },
   ctxScale: {
     empty: 'rgba(28, 52, 59, 0.18)',
-    stops: ['#2E6B5E', '#E5A422', '#D43D2A', '#A3281C'],
+    stops: ['#2E6B5E', '#527044', '#A35A48', '#A3281C'],
   },
 }
 
@@ -767,5 +767,5 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
     degraded: { color: '#7650a5', background: 'rgba(118,80,165,0.09)' },
     error: { color: '#be343e', background: 'rgba(190,52,62,0.09)' },
   },
-  ctxScale: { empty: '#d8dde5', stops: ['#175fbd', '#865b0a', '#be343e', '#96242d'] },
+  ctxScale: { empty: '#d8dde5', stops: ['#175fbd', '#19744e', '#ac6156', '#be343e'] },
 }

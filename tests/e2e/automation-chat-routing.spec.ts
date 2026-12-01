@@ -45,7 +45,7 @@ for (const width of [1280, 680]) {
     await expect(island).toHaveAttribute('data-tool-companion', width === 1280 ? 'parallel' : 'stacked')
     await expect.poll(async () => {
       const main = (await island.boundingBox())!, tool = (await automation.boundingBox())!
-      return main.x + main.width + 48 <= tool.x || main.y + main.height <= tool.y
+      return main.x - 48 >= 12 && (main.x + main.width <= tool.x || main.y + main.height <= tool.y)
     }).toBe(true)
     await expect.poll(async () => page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests.length)).toBe(1)
     expect(await page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests[0].workspaceResources[0])).toMatchObject({ workspaceId: 'workspace-1', agentSessionId: 'agent-workspace-1' })

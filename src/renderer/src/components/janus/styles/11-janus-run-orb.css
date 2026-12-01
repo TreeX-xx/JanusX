@@ -43,8 +43,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: 6px;
-  border-left: 1px solid var(--shell-border);
+  padding-right: 6px;
+  border-right: 1px solid var(--shell-border);
   pointer-events: auto;
   -webkit-app-region: no-drag;
 }

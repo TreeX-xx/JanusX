@@ -89,10 +89,8 @@ describe('theme registry (M1 unified structure)', () => {
       }
       expect(definition.ctxScale.stops).toHaveLength(4)
     }
-    // dark 刻度与历史三段锚点一致（宽裕青蓝→正常橙→警告红→逼近深红）
-    expect(getThemeDefinition('dark').ctxScale.stops).toEqual(['#58a6ff', '#ff7830', '#ff5858', '#e02b2b'])
-    // planche 刻度走纸面三色（深绿→赭黄→朱红）
-    expect(getThemeDefinition('planche').ctxScale.stops).toEqual(['#2E6B5E', '#E5A422', '#D43D2A', '#A3281C'])
+    expect(getThemeDefinition('dark').ctxScale.stops).toEqual(['#58a6ff', '#66c7b0', '#f29b8f', '#ff7474'])
+    expect(getThemeDefinition('planche').ctxScale.stops).toEqual(['#2E6B5E', '#527044', '#A35A48', '#A3281C'])
   })
 
   it('exposes tokens per theme for JS-driven surfaces', () => {

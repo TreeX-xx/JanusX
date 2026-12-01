@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-29T12:25:11Z",
+  "updated": "2026-11-30T15:30:42Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -51,7 +51,7 @@ The eye stays available while chat is connected. Clicking it reveals an open Sup
 
 Automation now registers as the trusted `janusx.automations` right-hand extension with the shared inspector width. A sequence-numbered, consume-once focus request opens a tool and selects its card/run; only layout preferences are persisted in the rail store. Automation drafts and reports use the panel, while execution remains in the independent host service. Scope and verification are owned by [automation](./ideas/automation-platform.md#当前实现与验证).
 
-2026-11-02: The experimental memo rail entry has been removed. Memo now opens as a companion to the right of the Chat Island; it is not a main-workbench tool. See [memo layout](../knowledge/user-todo-janus.md#右侧功能岛与联合布局).
+The book button on the left edge of Island Chat opens the memo panel. See [memo layout](../knowledge/user-todo-janus.md#备忘录与对话布局).
 
 
 The titlebar toggle opens the last available tool over the current page and closes the visible panel on the next activation. Files is the initial tool when available. New Session, History and live sessions use the same titlebar entry. The transparent toggle mirrors the workspace sidebar control. The icon’s right pane fills from the right edge when the inspector opens and retracts to an outline when it closes. Reduced motion switches directly between the two states. The tooltip names the next action. The closed and floating inspector reserve zero workspace width. On the workspace page, the titlebar also hosts controls for existing auxiliary panels and minimized native editors. The floating panel has one horizontally scrollable tool header with the selected tool name, a pin and a close button. Hover shows a tool label. Clicking outside or pressing Escape dismisses the floating panel. Controls in tool-owned portals stay interactive. A connected automation companion keeps its existing joint dismissal rules.

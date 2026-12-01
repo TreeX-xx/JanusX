@@ -26,7 +26,7 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
       await window.electron.memo!.edit(memo.id, { expectedRevision: node.revision, operations: [{ op: 'addPoint', nodeId: node.nodes[0].id, text: 'Editable native record' }] })
     })
     await page.locator('.janus-island').dblclick()
-    await page.getByRole('button', { name: 'Open memo on the right' }).click()
+    await page.getByRole('button', { name: 'Open memo on the left' }).click()
     await page.getByRole('button', { name: 'Native layout', exact: true }).click()
     await page.getByRole('tab', { name: 'Native milestone', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Point text' })).toHaveValue('Editable native record')
@@ -44,18 +44,19 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
         const main = document.querySelector('.janus-island-shell')!.getBoundingClientRect()
         const memo = document.querySelector('.memo-panel')!.getBoundingClientRect()
         const actions = document.querySelector('.janus-island-actions')!.getBoundingClientRect()
-        return { gap: memo.left - main.right, mainRight: main.right, memoLeft: memo.left, actionsLeft: actions.left, actionsRight: actions.right,
-          left: main.left, right: memo.right, bottom: memo.bottom, content: document.querySelector('.memo-content')!.clientWidth }
+        return { memoRight: memo.right, mainLeft: main.left, actionsLeft: actions.left, actionsRight: actions.right,
+          left: memo.left, right: main.right, bottom: memo.bottom, content: document.querySelector('.memo-content')!.clientWidth }
       })
-      expect(geometry.gap).toBeGreaterThanOrEqual(12)
-      expect(geometry.actionsLeft).toBeGreaterThanOrEqual(geometry.mainRight)
-      expect(geometry.actionsRight).toBeLessThanOrEqual(geometry.memoLeft)
+      expect(geometry.mainLeft - geometry.memoRight).toBe(56)
+      expect(geometry.actionsLeft).toBeGreaterThan(geometry.memoRight)
+      expect(geometry.actionsRight).toBeLessThan(geometry.mainLeft)
       expect(geometry.left).toBeGreaterThanOrEqual(12)
       expect(geometry.right).toBeLessThanOrEqual(viewport.width - 12)
       expect(geometry.bottom).toBeLessThanOrEqual(viewport.height - 12)
       expect(geometry.content).toBeGreaterThanOrEqual(250)
-      const controls = page.locator('.titlebar-drag > .titlebar-no-drag').first()
-      for (const control of await controls.locator(':scope > div').all()) {
+      const controls = page.locator('.workbench-titlebar .window-controls button')
+      await expect(controls).toHaveCount(3)
+      for (const control of await controls.all()) {
         const box = (await control.boundingBox())!
         expect(await control.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe(true)
       }
@@ -76,6 +77,16 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
     await expect(title).toHaveValue('Native dirty title')
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1))
     await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', 'compact')
+    await page.locator('.memo-panel').getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page.locator('.memo-panel')).toHaveCount(0)
+    for (const zoom of [1, 1.25]) {
+      await application.evaluate(({ BrowserWindow }, factor) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(factor), zoom)
+      await expect.poll(async () => Math.abs(await page.evaluate(() => innerWidth) - 1000 / zoom)).toBeLessThanOrEqual(1)
+      const actions = (await page.locator('.janus-island-actions').boundingBox())!
+      const main = (await page.locator('.janus-island-shell').boundingBox())!
+      expect(actions.x).toBeGreaterThanOrEqual(12)
+      expect(actions.x + actions.width).toBeLessThan(main.x)
+    }
   } finally {
     await application.close()
     if (dirname(root) !== resolve(tmpdir()) || !basename(root).startsWith('janus-memo-layout-')) throw new Error('Unexpected fixture directory')

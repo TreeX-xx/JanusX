@@ -173,6 +173,8 @@ SuperAgent 的输入先持久化，工作绑定具体工作区与执行身份；
 
 [插件决策](superagent-plugin.md)定义可选编排的安装边界。[MVP 计划](ideas/janus-superagent-mvp-plan.md)和[上下文优化](ideas/superagent-context-simplification.md)保存分阶段设计，当前行为按各专题和实际运行能力核对。
 
+圆桌的重构建议以有序会议记录支撑恢复、发言引用和结论采纳，再把阶段与问题投给 Island 内的二维圆桌，由用户选择已采纳行动交给 SuperAgent。框架取舍和实测结果见[圆桌运行时重构与插件边界](ideas/roundtable-runtime.md)。
+
 ## Acceptance criteria
 
 以下保留 2026-09-26 文档整理的验收原文与勾选状态，供旧 Task 引用；其中篇数是当时快照，不是当前模块大小，新增工作也不强制改写历史 parent。

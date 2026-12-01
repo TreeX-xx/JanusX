@@ -27,7 +27,7 @@
       }
     }
   },
-  "updated": "2026-11-25T16:33:37Z",
+  "updated": "2026-11-30T16:41:56Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -44,7 +44,9 @@ The bottom drawer in `TerminalArea.tsx` lists terminal runtime telemetry as one 
 
 The 2026-11-13 implementation follows the accepted [conversation prototype](./ideas/conversation-interface-prototype.md) for the existing project-region Usage footer. The toolbar keeps its 28px allocation. Its panel is positioned above the bar and overlays the pane: opening, closing, expanding statistics and resizing do not change pane geometry or scrollback. This replaces the earlier height-consuming drawer. The panel uses the existing theme tokens; it does not move the footer to the global tools region or invent SuperAgent telemetry.
 
-The toolbar shows the active terminal's provider, workspace/model where space permits, an 18px hollow context ring with a persistent external percentage, and a session count. The arc and the percentage in its tooltip share the active theme’s context colors, interpolated between 0%, 50%, 85% and 100% usage. A lighter tint on the track keeps the color visible at low usage. At zero the ring shows only the tinted track beside 0.0%. Unknown usage shows a neutral track beside “–”. The ring opens the existing exact usage details on hover, keyboard focus or click without toggling the panel. Escape dismisses that tooltip before the panel. The Usage button supports Enter/Space; toolbar blank space and the count also toggle it. Close and Escape restore focus to Usage; outside pointer/focus closes without stealing the new focus. Selecting a card activates its terminal; when that terminal takes focus the panel closes.
+The toolbar shows the active terminal's provider, workspace/model where space permits, an 18px hollow context ring with a persistent external percentage, and a session count. The ring and its detail percentage use the active theme’s cool colors through 70% usage. The color warms smoothly to a soft red at 75% and becomes a stronger red as usage approaches 100%. At zero the ring shows a tinted track beside 0.0%. Unknown usage shows a neutral track beside “–”.
+
+Hovering over the context ring or quota opens its details immediately above the footer. Both use the same panel width, typography and theme colors. The pointer can move into the panel to read or refresh quota. Moving to the other indicator switches panels. Leaving the hover area dismisses the preview. Keyboard focus also opens details, and clicking the trigger pins them. Escape dismisses details before the Usage drawer. The Usage button supports Enter and Space. Toolbar blank space and the count also toggle the drawer. Close and Escape restore focus to Usage. An outside press or focus change closes the drawer and preserves the new focus. Selecting a card activates its terminal and closes the drawer when the terminal takes focus.
 
 When focus moves between split terminals, the footer crossfades their identity labels in a shared space sized for the visible panes. The context ring and percentage move together toward the new reading over 220 ms while the ring takes on the new usage color. Changing focus again during the transition continues from the displayed progress. The accessible label and tooltip reflect the focused terminal immediately. With reduced motion enabled, all values switch immediately.
 

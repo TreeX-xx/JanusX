@@ -765,7 +765,6 @@
       "terminalRun": "Run in the native terminal and continue any interaction there",
       "accepted": "Native accepted: {{command}}"
     },
-    "historyPreview": "Showing recent messages.",
     "contentPreview": "This content is a preview.",
     "loadEarlier": "Load earlier content",
     "loadNewer": "Load newer content",
@@ -780,7 +779,10 @@
     "historyUnavailable": "Native history pagination is unavailable. Retry or check the native CLI version.",
     "historyUser": "You",
     "historyAgent": "Codex",
-    "historyActivity": "Activity",
+    "historyProgress": "Progress update",
+    "expandMessage": "Expand message",
+    "collapseMessage": "Collapse message",
+    "historyActivity": "Work log",
     "previousContent": "Previous section",
     "nextContent": "Next section",
     "contentRange": "{{start}}–{{end}} / {{total}} characters"

@@ -32,17 +32,16 @@ describe('memo panel layout', () => {
     const host = islandAt(viewportWidth)
     const { box, shift } = layoutMemoPanel({ ...host, viewportWidth, viewportHeight: 720 })
     expect(shift).toBe(0)
-    expect(box.left).toBeGreaterThanOrEqual(host.hostLeft + host.hostWidth)
+    expect(box.left + box.width).toBe(host.hostLeft - 12)
   })
 
   it('slides the host exactly as far as the panel reaches into it', () => {
     const viewportWidth = 1400
     const host = islandAt(viewportWidth)
     const { box, shift } = layoutMemoPanel({ ...host, viewportWidth, viewportHeight: 720 })
-    // 260px of panel beside a 250px right margin cannot fit side by side, so the
-    // host slides left until the 12px gap is restored.
-    expect(shift).toBe(box.left - 12 - host.hostLeft - host.hostWidth)
-    expect(host.hostLeft + shift + host.hostWidth).toBeLessThan(box.left)
+    // A 260px panel cannot fit in the 250px left margin with the 12px gap.
+    expect(shift).toBeGreaterThan(0)
+    expect(host.hostLeft + shift).toBe(box.left + box.width + 12)
   })
 
   it('never pushes the host off the right edge, even at the narrowest width', () => {
@@ -78,8 +77,8 @@ describe('joint memo and main island layout', () => {
       }
       if (layout.mode === 'stacked') expect(layout.main.top + layout.main.height + 12).toBe(layout.memo.top)
       else {
-        expect(layout.main.left + layout.main.width + 56).toBe(layout.memo.left)
-        expect((layout.main.left + layout.memo.left + layout.memo.width) / 2).toBe(viewportWidth / 2)
+        expect(layout.memo.left + layout.memo.width + 56).toBe(layout.main.left)
+        expect((layout.memo.left + layout.main.left + layout.main.width) / 2).toBe(viewportWidth / 2)
         expect(layout.main.width).toBeGreaterThanOrEqual(560)
       }
     }
@@ -97,9 +96,12 @@ describe('joint memo and main island layout', () => {
   })
 
   it('only stacks when both minimum heights fit, otherwise reserves a focus switch', () => {
-    expect(layoutMemoIslands({ viewportWidth: 800, viewportHeight: 676 }).mode).toBe('stacked')
+    const stacked = layoutMemoIslands({ viewportWidth: 800, viewportHeight: 676 })
+    expect(stacked.mode).toBe('stacked')
+    expect(stacked.main.left - 48).toBe(MEMO_PANEL_MARGIN)
     const focus = layoutMemoIslands({ viewportWidth: 800, viewportHeight: 600 })
     expect(focus.mode).toBe('focus')
+    expect(focus.main.left - 48).toBe(MEMO_PANEL_MARGIN)
     expect(focus.main).toEqual(focus.memo)
     expect(focus.switcher!.top + focus.switcher!.height + 12).toBe(focus.main.top)
     expect(focus.memo.top + focus.memo.height).toBe(588)

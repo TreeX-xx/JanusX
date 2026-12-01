@@ -228,12 +228,14 @@ Object.assign(window, { codexFixture: {
     const oldRows: ConversationHistoryItem[] = [
       { id: 'older:prompt', turnId: 'older', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
       { id: 'older:thinking', turnId: 'older', type: 'reasoning', text: 'Compare the earlier changes.', textLength: 28, status: 'completed' },
+      { id: 'older:progress', turnId: 'older', type: 'agentMessage', phase: 'commentary', text: 'Checking the archived file.', textLength: 27, status: 'completed' },
+      { id: 'older:command', turnId: 'older', type: 'commandExecution', activity: 'git diff', text: 'Tool output preview', textLength: archiveBody.length, truncated: true, status: 'completed' },
       { id: 'older:edit', turnId: 'older', type: 'fileChange', text: '', textLength: 0, status: 'completed',
         files: [{ path: 'src/archived.ts', diff: '@@ -1 +1 @@\n-old\n+archived' }] },
-      { id: 'older:answer', turnId: 'older', type: 'agentMessage', text: 'Archived answer', textLength: 15, status: 'completed' },
+      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: 'Archived answer', textLength: 15, status: 'completed' },
     ]
     const latest: ConversationHistoryItem = { id: 'recent:answer', turnId: 'recent', type: 'agentMessage', text: 'Newest answer', textLength: 13, status: 'completed' }
-    window.electron.terminal.conversationHistory = async (_id, request) => ({
+    window.electron.terminal.conversationHistory = async (id, request) => request.type === 'text' ? archiveRead(id, request) : ({
       type: 'page', threadId: request.threadId, items: [...oldRows, latest], olderCursor: null, newerCursor: null,
       plans: [{ turnId: 'older', version: 1, outcome: 'completed', explanation: '',
         steps: [{ step: 'Inspect earlier work', status: 'completed' }] }],
@@ -495,5 +497,5 @@ function Harness() {
       {split && <div data-fixture-pane="second" style={{ flex: 1, minWidth: 0, minHeight: 0 }}><AgentSessionPane terminalId="codex-second" visible={visible} focused={false} workspaceVisible={visible} /></div>}
     </div></>
 }
-await initI18n(); await changeLanguage('en')
+await initI18n(); await changeLanguage(new URLSearchParams(location.search).get('lang') === 'zh-CN' ? 'zh-CN' : 'en')
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Harness /></React.StrictMode>)

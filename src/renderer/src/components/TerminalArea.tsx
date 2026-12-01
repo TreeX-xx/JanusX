@@ -19,6 +19,7 @@ import { BrowserSurface } from './browser/BrowserSurface'
 import { destroyBrowserSurface, popOutBrowserSurface } from '@/services/browser'
 import { TerminalContextIndicator, TerminalUsageCard } from './TerminalUsageDetails'
 import { CodexQuotaIndicator } from './CodexQuotaIndicator'
+import { FooterUsagePopoverGroup } from './FooterUsagePopover'
 import { MarkdownPane } from './MarkdownPane'
 import { ExtensionViewHost } from '@/extensions/ExtensionViewHost'
 import { useExtensionCommands, useExtensionViews } from '@/extensions/react'
@@ -1953,9 +1954,11 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
                     </span>
                   })}
                 </span>
-                <TerminalContextIndicator terminal={activeTerminal} />
-                {visible && projectVisible && activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
-                  <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
+                {visible && projectVisible && <FooterUsagePopoverGroup>
+                  <TerminalContextIndicator terminal={activeTerminal} />
+                  {activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
+                    <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
+                </FooterUsagePopoverGroup>}
               </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
             </div>
             <span className={styles.drawerCount}>{terminals.length} {t('terminal:sessions.countSuffix')}</span>

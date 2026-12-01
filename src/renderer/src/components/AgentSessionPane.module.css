@@ -101,6 +101,10 @@
 .reviewContext:hover, .reviewContext[aria-expanded=false] { color: var(--shell-text); }
 .historyReadMore { color: var(--shell-muted); font-size: 12px; padding: 5px 8px; margin-top: 6px; border: 1px solid var(--shell-border); border-radius: 5px; background: transparent; }
 .historyReadMore:hover { color: var(--shell-text); background: var(--shell-hover); }
+.historyBoundary { display: flex; align-items: center; justify-content: center; gap: 12px; margin-block: 0 20px; color: var(--shell-muted); }
+.historyBoundary::before, .historyBoundary::after { content: ''; width: min(12%, 64px); height: 1px; background: var(--shell-border); }
+.historyBoundary button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; }
+.historyBoundary button:hover { background: var(--shell-hover); color: var(--shell-text); }
 .scroll { flex: 1; min-height: 0; min-width: 0; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable both-edges; outline: none; }
 .scroll:focus-visible { outline: 1px solid color-mix(in srgb, var(--shell-muted) 35%, var(--bg-deep)); outline-offset: -1px; }
 .content { width: min(100%, 800px); margin: 0 auto; padding: 28px 28px 24px; overflow-wrap: anywhere; font-size: 14px; line-height: 1.75; }

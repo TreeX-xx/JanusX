@@ -22,11 +22,11 @@ describe('automation companion geometry', () => {
     it(`keeps both surfaces separate at ${viewportWidth} × ${viewportHeight}`, () => {
       const layout = layoutAutomationIsland({ viewportWidth, viewportHeight, panelLeft, dockTop: 40 })
       const box = layout.island
-      expect(box.left).toBeGreaterThanOrEqual(0)
-      expect(box.left + box.width + 48).toBeLessThanOrEqual(viewportWidth)
+      expect(box.left - 48).toBeGreaterThanOrEqual(12)
+      expect(box.left + box.width).toBeLessThanOrEqual(viewportWidth - 12)
       expect(box.top + box.height).toBeLessThanOrEqual(viewportHeight)
       if (layout.mode === 'parallel') {
-        expect(box.left + box.width + 48).toBeLessThan(panelLeft)
+        expect(box.left + box.width).toBeLessThan(panelLeft)
         expect(layout.panelOffset).toBe(0)
         expect(viewportWidth - layout.veil.right).toBe(panelLeft)
       } else {

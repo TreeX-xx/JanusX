@@ -3,6 +3,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
 
 // Shared viewport/disclosure lifetime: .agents/notes/workbench/long-session-performance.md
 export const DisclosureState = createContext<Map<string, boolean> | null>(null)
+export type HistoryDisclosureStates = Map<string, Map<string, boolean>>
 export function useHistoryDisclosure(key: string, fallback: boolean) {
   const cache = useContext(DisclosureState)
   const [explicit, setExplicit] = useState<boolean | undefined>(() => cache?.get(key))
@@ -36,13 +37,15 @@ export interface HistoryNavigation {
 }
 
 /** Latest item stays in normal flow. Only the historical viewport is virtualized. */
-export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef }: {
+export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef, disclosureStates }: {
   items: readonly T[]; itemKey(item: T): string; renderItem(item: T, index: number): ReactNode
   scrollRef: RefObject<HTMLDivElement>; following: MutableRefObject<boolean>; pinnedKey?: string; active?: boolean
   rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; navigationRef?: Ref<HistoryNavigation>
+  disclosureStates?: HistoryDisclosureStates
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const states = useRef(new Map<string, Map<string, boolean>>())
+  const localStates = useRef<HistoryDisclosureStates>(new Map())
+  const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
   // Navigation contract: .agents/notes/terminal/terminal-scrollback-navigation.md
   const [destination, setDestination] = useState<{ key: string; messageId: string } | null>(null)
@@ -125,8 +128,8 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   }, [active, following, list, scrollRef])
   useLayoutEffect(() => {
     const keys = new Set(items.map(itemKey))
-    for (const key of states.current.keys()) if (!keys.has(key)) states.current.delete(key)
-  }, [items, itemKey])
+    for (const key of states.keys()) if (!keys.has(key)) states.delete(key)
+  }, [items, itemKey, states])
   const virtualHeight = virtual ? list.getTotalSize() : 0
   // Apply the new bottom before a scroll event can mistake a row remeasurement
   // in a narrow pane for the reader scrolling up.
@@ -135,8 +138,8 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   }, [items, virtualHeight, active, following, scrollRef])
   const renderRow = (index: number, start?: number) => {
     const item = items[index], key = itemKey(item)
-    let cache = states.current.get(key)
-    if (!cache) { cache = new Map(); states.current.set(key, cache) }
+    let cache = states.get(key)
+    if (!cache) { cache = new Map(); states.set(key, cache) }
     return <div key={key} data-history-key={key} data-live-tail={index === count || undefined}
       data-index={index} ref={virtualize && index < count ? list.measureElement : undefined}
       style={{ display: 'flow-root', ...rowStyle, paddingBottom: index < count ? gap : undefined,

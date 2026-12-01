@@ -255,17 +255,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
            学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
       <div className="workbench-titlebar-end">
-        <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
-        <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
-        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
-          <TitlebarRunButton />
-          {page === 'workspace' && <AuxiliaryPanelButtons />}
-          {!detailOpen && <MobileRemoteControl />}
-          <RightDockToggle />
-          <TitlebarToolSeparator />
-          <WorkbenchSwitcher />
-        </div>
-        <JanusRunOrbs />
         <div className="janus-island-dock" ref={setIslandDock}>
           <div className="titlebar-no-drag janus-island-cluster">
             <JanusIsland
@@ -295,6 +284,17 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
               knowledgePeekEmpty={knowledgePeek.presentation === 'empty'}
             />
           </div>
+        </div>
+        <JanusRunOrbs />
+        <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
+        <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
+        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
+          <TitlebarRunButton />
+          {page === 'workspace' && <AuxiliaryPanelButtons />}
+          {!detailOpen && <MobileRemoteControl />}
+          <RightDockToggle />
+          <TitlebarToolSeparator />
+          <WorkbenchSwitcher />
         </div>
       </div>
 

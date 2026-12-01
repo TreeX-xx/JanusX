@@ -89,7 +89,7 @@ test('Island reads selected memo nodes through HTTP without offering edits or cr
     const original = await readFile(memoPath, 'utf8')
     await page.reload()
     await page.locator('.janus-island').dblclick()
-    await page.getByRole('button', { name: 'Open memo on the right' }).click()
+    await page.getByRole('button', { name: 'Open memo on the left' }).click()
     await page.getByRole('button', { name: 'Review A', exact: true }).click()
     const input = page.locator('.janus-chat-input')
     const chat = page.locator('.janus-chat')

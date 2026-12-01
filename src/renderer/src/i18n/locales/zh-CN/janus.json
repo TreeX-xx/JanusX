@@ -1103,7 +1103,7 @@
     "nodeCount": "{{count}} 个节点",
     "pointCount": "{{count}} 条记录",
     "title": "备忘录",
-    "open": "打开右侧备忘录",
+    "open": "打开左侧备忘录",
     "panel": "里程碑备忘录",
     "close": "退出备忘录",
     "files": "备忘录文件",

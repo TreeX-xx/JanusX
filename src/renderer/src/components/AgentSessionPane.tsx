@@ -2,14 +2,14 @@ import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
+import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
 import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
 import { WorkDisclosure } from './chat/WorkDisclosure'
 import { ConversationToolCall } from './chat/ConversationToolCall'
-import { ReasoningHistoryText } from './chat/ReasoningHistoryText'
+import { HistoryItemText } from './chat/HistoryItemText'
 import { ConversationFileChanges, ConversationFileChangesPanel, useTurnFilesPanel } from './ConversationFileChanges'
 import { ConversationImages } from './ConversationImages'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
@@ -135,11 +135,18 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const openHistory = (item?: ConversationItem) => {
     if (!canReadHistory || !snapshot?.threadId) return
     follow.current = false
-    setHistoryView({ threadId: snapshot.threadId, pid: terminal?.pid, ...(item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }) })
+    setHistoryView({
+      threadId: snapshot.threadId, pid: terminal?.pid, disclosures: new Map(), positions: new Map(),
+      ...(item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }),
+    })
   }
   const closeHistory = useCallback(() => {
     setHistoryView(null); follow.current = true; setShowLatest(false)
-    requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight })
+    requestAnimationFrame(() => {
+      if (!scrollRef.current) return
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+      scrollRef.current.focus({ preventScroll: true })
+    })
   }, [])
   const fullContent = (item: ConversationItem) => item.truncated && canReadHistory && (snapshot?.engine !== 'agy' || (item.type === 'agentMessage' || item.type === 'userMessage') && item.status === 'completed')
     ? <button type="button" className={styles.historyReadMore} onClick={() => openHistory(item)}>{t('conversation.readFullContent')}</button> : null
@@ -387,7 +394,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         <div className={styles.readingArea}
           aria-busy={visible && conversation && readingPending || undefined}
           data-refresh-content={!visible || !conversation ? 'inactive' : readingPending ? 'pending' : 'ready'}>
-        <ScrollArea className={styles.scroll} {...(historyView ? { inert: '' } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0}
+        <ScrollArea className={styles.scroll} {...(historyView ? { inert: '', 'aria-hidden': true } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0}
           onScrollCapture={event => { if (pauseFollowOnOutputScroll(event, follow)) setShowLatest(true) }} onScroll={event => {
           const el = event.currentTarget
           readingTop.current = el.scrollTop
@@ -401,7 +408,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               workspacePath={terminal?.cwd || welcomeWorkspace?.path} workspaceName={welcomeWorkspace?.name}
               loading={starting} active={visible && conversation} />}
             {snapshot?.engine === 'agy' && snapshot.items.length > 0 && !snapshot.truncated && <button type="button" className={styles.historyReadMore} onClick={() => openHistory()}>{t('conversation.history')}</button>}
-            {snapshot?.truncated && <p className={styles.notice}>{t(canReadHistory ? 'conversation.historyPreview' : 'conversation.truncated')}{canReadHistory && <button type="button" onClick={() => openHistory()}>{t('conversation.loadEarlier')}</button>}</p>}
+            {snapshot?.truncated && (canReadHistory ? <div className={styles.historyBoundary}>
+              <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
+            </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
             {snapshot && <VirtualHistory key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
               const planDocument = turn.planDocument
@@ -438,10 +447,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />{item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}{fullContent(item)}{item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
                 </article>
                 : item.type === 'turnError' ? <ConversationNotice key={item.id} kind="failure" message={item.text} />
-                  : <div key={item.id}><ConversationToolCall item={item} openFile={path => void openFile(path)}
-                    expandedText={item.type === 'reasoning' && item.truncated && item.status !== 'inProgress' && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
-                      ? <ReasoningHistoryText terminalId={terminalId} threadId={snapshot.threadId} item={item} /> : undefined} />
-                    {item.type !== 'reasoning' && fullContent(item)}</div>
+                  : <ConversationToolCall key={item.id} item={item} openFile={path => void openFile(path)}
+                    expandedText={item.truncated && (item.type !== 'reasoning' || item.status !== 'inProgress') && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
+                      ? <HistoryItemText terminalId={terminalId} threadId={snapshot.threadId} item={item} /> : undefined} />
                 })
                 return <div key={group.items[0].id}>
                   {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={group.activity} summary={{ ...group.summary,

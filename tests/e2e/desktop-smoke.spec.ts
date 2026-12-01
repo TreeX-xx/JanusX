@@ -25,18 +25,24 @@ type ElectronProcess = ReturnType<ElectronApplication['process']>
 const PROCESS_EXIT_TIMEOUT = 5_000
 
 async function clickAndSampleSessionEntry(button: Locator, selector: string) {
-  return button.evaluate(async (row, selector) => {
+  const sample = await button.evaluate(async (row, selector) => {
     (row as HTMLElement).click()
     await new Promise<number>(resolve => requestAnimationFrame(resolve))
     const animations = document.getAnimations().filter(animation => animation.id === 'session-navigation')
     if (!animations.length) return null
-    const target = (animations[0].effect as KeyframeEffect).target
+    const animation = animations[0]
+    const effect = animation.effect as KeyframeEffect
+    const target = effect.target
     if (animations.length !== 1 || !target?.matches(selector)) throw new Error('Unexpected navigation animation target')
-    animations[0].currentTime = 90
+    const duration = Number(effect.getTiming().duration)
+    animation.currentTime = duration * 0.2 // Sample while the blur is at its peak.
     const filter = getComputedStyle(target).filter
-    animations[0].finish()
-    return filter
+    animation.finish()
+    return { filter, duration }
   }, selector)
+  if (!sample) return null
+  expect(sample.duration).toBe(240)
+  return sample.filter
 }
 
 test('the session launcher starts in the selected checkout and preserves it across settings', async ({}, info) => {
@@ -533,8 +539,9 @@ test('terminal and conversation canvases share the wallpaper and independently a
     const coloredCell = terminal.locator('.xterm-bg-4').first()
     await expect(coloredCell).toContainText('Ready')
     await expect(terminal).toHaveCSS('opacity', '1')
-    const cellBackground = await coloredCell.evaluate(el => getComputedStyle(el).backgroundColor)
     await expect.poll(pixel).toEqual([0, 0, 0, 255])
+    // xterm may replace the span during a redraw. Locate it and read its color in the same frame.
+    const cellBackground = await terminal.evaluate(el => getComputedStyle(el.querySelector('.xterm-bg-4')!).backgroundColor)
     const terminalId = await page.locator('main [data-session-terminal]').getAttribute('data-session-terminal')
     const terminalRow = sidebar.locator(`[data-sidebar-terminal="${terminalId}"]`)
     const checkTerminalBackground = async () => {

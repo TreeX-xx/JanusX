@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { Terminal } from '@/types'
-import type { ReactNode } from 'react'
 import { resolveContextWindows } from '@/lib/runtime-telemetry'
 import { contextPercentLabel, contextRatio, modelLabel, providerLabel, useContextRatioColor } from '@/lib/terminal-labels'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
@@ -11,6 +10,7 @@ import { cacheSplitFor, formatUsageRate } from '@/lib/usage-stats'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TerminalStatusLight } from './ui/TerminalStatusLight'
+import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
 import { useReducedMotion } from './shared/CardFrame'
 import styles from './TerminalUsageDetails.module.css'
 
@@ -131,30 +131,20 @@ function TerminalContextFacts({ terminal, moreOnly = false }: { terminal: Termin
  * 用量悬浮提示：与底部抽屉卡片同一份数据（五项统计 + 上下文明细 + 运行
  * 时间），悬浮即可看全，不必打开抽屉。
  */
-export function TerminalContextTooltip({ terminal, children, openOnClick = false }: { terminal: Terminal; children: ReactNode; openOnClick?: boolean }) {
+function TerminalContextDetails({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
-  return (
-    <ThemedTooltip
-      variant="panel"
-      openOnClick={openOnClick}
-      label={
-        <span className="grid min-w-0 gap-1.5">
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate font-semibold text-[var(--shell-text)]">
-              {providerLabel(terminal.preset, t)} · {terminal.detectedModel ?? '–'}
-            </span>
-            <span className="shrink-0 text-[10px] text-[var(--shell-dim)]">{t('terminal:context.row.runtime')} {formatRuntimeDuration(terminal)}</span>
-          </span>
-          <TerminalContextFacts terminal={terminal} />
-          <span className="border-t pt-1.5" style={{ borderColor: 'var(--shell-border-soft)' }}>
-            <TerminalUsageStats terminal={terminal} layout="rows" />
-          </span>
-        </span>
-      }
-    >
-      {children}
-    </ThemedTooltip>
-  )
+  return <div className="grid min-w-0 gap-1.5">
+    <header className="flex items-baseline justify-between gap-3">
+      <strong className="min-w-0 truncate font-semibold text-[var(--shell-text)]">
+        {providerLabel(terminal.preset, t)} · {terminal.detectedModel ?? '–'}
+      </strong>
+      <span className="shrink-0 text-[10px] text-[var(--shell-muted)]">{t('terminal:context.row.runtime')} {formatRuntimeDuration(terminal)}</span>
+    </header>
+    <TerminalContextFacts terminal={terminal} />
+    <span className="border-t pt-1.5" style={{ borderColor: 'var(--shell-border-soft)' }}>
+      <TerminalUsageStats terminal={terminal} layout="rows" />
+    </span>
+  </div>
 }
 
 // Share one animated value between the arc and its number. Retarget from the last frame.
@@ -187,20 +177,21 @@ function useContextProgress(target: number) {
 /** Footer context ring — see .agents/notes/workbench/runtime-drawer-cards-resize.md */
 export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
+  const popover = useFooterUsagePopover()
   const ratio = contextRatio(terminal)
   const progress = useContextProgress(ratio ?? 0)
   const color = useContextRatioColor(ratio)
-  return <TerminalContextTooltip terminal={terminal} openOnClick>
-    <button type="button" className={styles.indicator} data-context-indicator=""
-      aria-label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}>
-      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style={{ color }}>
+  return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}
+    trigger={<>
+      <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style={{ color }}>
         <circle className={styles.ringTrack} cx="10" cy="10" r="7" />
         {progress > 0 && <circle className={styles.ringValue} cx="10" cy="10" r="7" pathLength="100"
           strokeDasharray={`${progress * 100} 100`} />}
       </svg>
-      <span>{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
-    </button>
-  </TerminalContextTooltip>
+      <span className={styles.percent}>{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
+    </>}>
+    <TerminalContextDetails terminal={terminal} />
+  </FooterUsagePopover>
 }
 
 export function TerminalUsageCard({ terminal, active, visible, workspaceName, onSelect }: {
@@ -220,12 +211,12 @@ export function TerminalUsageCard({ terminal, active, visible, workspaceName, on
         </span>
         <span className={styles.status}><TerminalStatusLight status={terminal.status} compact />{status}</span>
       </span>
-      <TerminalContextTooltip terminal={terminal}>
+      <ThemedTooltip variant="panel" label={<TerminalContextDetails terminal={terminal} />}>
         <span className={styles.context}>
           <span className={styles.contextHead}><span>{t('terminal:context.row.context')}</span><strong>{tokenCount(terminal.contextTokens)} / {tokenCount(windows.effectiveWindow)}</strong><span>{ratio === undefined ? '–' : contextPercentLabel(terminal)}</span></span>
           <span className={styles.contextTrack}><span style={{ width: `${(ratio ?? 0) * 100}%` }} /></span>
         </span>
-      </TerminalContextTooltip>
+      </ThemedTooltip>
       <TerminalUsageStats terminal={terminal} layout="grid" />
       <span className={styles.cardFoot}><span title={terminal.cwd}>{workspaceName ?? terminal.cwd}</span><TerminalRuntime terminal={terminal} live={visible} /></span>
     </button>

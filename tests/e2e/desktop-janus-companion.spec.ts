@@ -88,7 +88,8 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     const anchor = (await face.boundingBox())!
     expect(anchor.width).toBe(46)
     expect(anchor.height).toBe(44)
-    expect(anchor.x).toBeGreaterThan(await page.evaluate(() => innerWidth * .8))
+    expect(anchor.x).toBe((await page.locator('.workbench-titlebar-end').boundingBox())!.x)
+    expect(anchor.x + anchor.width).toBeLessThan((await page.locator('.workbench-titlebar-tools').boundingBox())!.x)
     const wordmark = page.locator('[data-settings-trigger] [role="img"]')
     const mark = figure.locator('.janus-companion-mark')
     for (const theme of ['white', 'planche', 'dark'] as const) {

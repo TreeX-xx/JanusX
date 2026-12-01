@@ -1,4 +1,6 @@
 export interface IslandBox { left: number; top: number; width: number; height: number }
+/** The exterior chat controls and the gap between them and the chat frame. */
+export const ISLAND_ACTION_RAIL_WIDTH = 48
 export type CompanionMode = 'parallel' | 'compact' | 'stacked' | 'focus'
 export interface CompanionLayout {
   mode: CompanionMode; main: IslandBox; companion: IslandBox; compact: boolean; switcher?: IslandBox
@@ -27,19 +29,20 @@ export function layoutCompanionIslands({ viewportWidth, viewportHeight, companio
       companion: { left: side === 'left' ? left : left + mainWidth + horizontalGap, top, width: panelWidth, height: sharedHeight },
     }
   }
+  const paneWidth = Math.min(880, Math.max(1, width - railWidth))
+  const groupLeft = (viewportWidth - paneWidth - railWidth) / 2
+  const paneLeft = groupLeft + (side === 'left' ? railWidth : 0)
   if (height >= 360 + 280 + gap + (previousMode === 'focus' ? 32 : 0)) {
-    const mainWidth = Math.min(880, Math.max(1, width - railWidth))
     const panelWidth = Math.min(companionWidth, width)
     const mainHeight = Math.min(560, height - 280 - gap)
     return {
       mode: 'stacked', compact: panelWidth < companionWidth,
-      main: { left: (viewportWidth - mainWidth - railWidth) / 2, top, width: mainWidth, height: mainHeight },
+      main: { left: paneLeft, top, width: paneWidth, height: mainHeight },
       companion: { left: (viewportWidth - panelWidth) / 2, top: top + mainHeight + gap, width: panelWidth, height: Math.min(560, height - mainHeight - gap) },
     }
   }
-  const paneWidth = Math.min(880, Math.max(1, width - railWidth))
   const switchHeight = Math.min(32, Math.max(1, height - 1))
-  const main = { left: (viewportWidth - paneWidth - railWidth) / 2, top: top + switchHeight + gap, width: paneWidth, height: Math.max(1, height - switchHeight - gap) }
+  const main = { left: paneLeft, top: top + switchHeight + gap, width: paneWidth, height: Math.max(1, height - switchHeight - gap) }
   return { mode: 'focus', main, companion: { ...main }, compact: paneWidth < companionWidth,
     switcher: { left: main.left, top, width: paneWidth, height: switchHeight } }
 }

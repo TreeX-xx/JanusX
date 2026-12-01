@@ -179,7 +179,8 @@ test('approaching the right-hand companion wakes it without moving focus or open
   const box = (await island.boundingBox())!
   const x = box.x + box.width / 2
   const bottom = box.y + box.height
-  expect(x).toBeGreaterThan(page.viewportSize()!.width * .8)
+  expect(box.x).toBe((await page.locator('.workbench-titlebar-end').boundingBox())!.x)
+  expect(box.x + box.width).toBeLessThan((await dockToggle.boundingBox())!.x)
   await expect(island).toHaveAttribute('data-presence', 'quiet')
   const accent = island.locator('.janus-companion-accent')
   await expect(accent).toHaveCSS('opacity', '0')
@@ -242,11 +243,16 @@ test('the compact Windows titlebar reserves its caption buttons and keeps Island
   await page.goto('/?titlebar=1')
   const face = page.locator('.janus-island')
   const controls = page.locator('.window-controls[data-platform="windows"]')
-  const slot = (await face.boundingBox())!
-  expect(slot.x + slot.width).toBeLessThan((await controls.boundingBox())!.x)
+  const tools = page.locator('.workbench-titlebar-tools')
+  const toolsBox = (await tools.boundingBox())!
+  const faceBox = (await face.boundingBox())!
+  expect(faceBox.x + faceBox.width).toBeLessThan(toolsBox.x)
+  expect(toolsBox.x + toolsBox.width).toBeLessThan((await controls.boundingBox())!.x)
   await page.keyboard.press('Control+,')
-  await expect(page.locator('.workbench-titlebar-tools')).toBeHidden()
-  expect(await face.boundingBox()).toEqual(slot)
+  await expect(tools).toBeHidden()
+  const slot = (await face.boundingBox())!
+  expect(slot.x).toBe((await page.locator('.workbench-titlebar-end').boundingBox())!.x)
+  expect(slot.x + slot.width).toBeLessThan((await controls.boundingBox())!.x)
   await face.press('Enter')
   const ask = page.locator('.janus-quick-ask')
   await expect(ask.getByRole('textbox')).toBeFocused()
@@ -1155,10 +1161,10 @@ test.describe('run-orb budding', () => {
         const runBox = await run.boundingBox()
         const chipsBox = await page.locator('.janus-run-orbs').boundingBox()
         const islandBox = await page.locator('.janus-island-shell').boundingBox()
-        expect(runBox!.x + runBox!.width).toBeLessThan(chipsBox!.x)
-        expect(chipsBox!.x + chipsBox!.width).toBeLessThan(islandBox!.x)
-        expect(islandBox!.x).toBeGreaterThan(width / 2)
-        expect(islandBox!.x + islandBox!.width).toBeLessThanOrEqual(width - 8)
+        expect(islandBox!.x).toBe((await page.locator('.workbench-titlebar-end').boundingBox())!.x)
+        expect(islandBox!.x + islandBox!.width).toBeLessThan(chipsBox!.x)
+        expect(chipsBox!.x + chipsBox!.width).toBeLessThan(runBox!.x)
+        expect(runBox!.x + runBox!.width).toBeLessThanOrEqual(width - 8)
         await page.screenshot({ path: `artifacts/run-controls-${theme}-${width}.png` })
       }
     }

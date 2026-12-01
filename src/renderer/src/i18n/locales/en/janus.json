@@ -1103,7 +1103,7 @@
     "nodeCount": "{{count}} nodes",
     "pointCount": "{{count}} points",
     "title": "Memo",
-    "open": "Open memo on the right",
+    "open": "Open memo on the left",
     "panel": "Milestone memo",
     "close": "Leave memo",
     "files": "Memo files",

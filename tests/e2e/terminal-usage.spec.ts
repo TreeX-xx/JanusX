@@ -38,7 +38,7 @@ test('focusing a split pane crossfades the model and smoothly retargets the cont
   expect(new Set(frames.map(f => f.color)).size).toBeGreaterThan(2)
   await expect(context).toHaveAccessibleName('Context · 85.0%')
   await expect(context).toHaveText('85.0%')
-  await expect(context.locator('svg')).toHaveCSS('color', 'rgb(255, 88, 88)')
+  await expect(context.locator('svg')).toHaveCSS('color', 'rgb(247, 139, 132)')
   expect((await context.boundingBox())!.x).toBeCloseTo(before!.x)
   await expect(modelIdentity).toHaveCSS('opacity', '1')
 
@@ -68,10 +68,13 @@ test('footer context ring follows live usage and the active theme', async ({ pag
   const track = indicator.locator('circle').first()
   await expect(indicator).toHaveText('2.0%')
   const samples = [
-    [50_000, 'rgb(172, 143, 152)'],
-    [100_000, 'rgb(255, 120, 48)'],
-    [170_000, 'rgb(255, 88, 88)'],
-    [200_000, 'rgb(224, 43, 43)'],
+    [100_000, 'rgb(98, 190, 199)'],
+    [140_000, 'rgb(102, 199, 176)'],
+    [148_000, 'rgb(214, 164, 150)'],
+    [150_000, 'rgb(242, 155, 143)'],
+    [180_000, 'rgb(250, 132, 127)'],
+    [190_000, 'rgb(252, 124, 121)'],
+    [200_000, 'rgb(255, 116, 116)'],
   ] as const
   for (const [tokens, color] of samples) {
     await page.evaluate(tokens => (window as any).paneFixture.updateUsage({ contextTokens: tokens }), tokens)
@@ -79,6 +82,12 @@ test('footer context ring follows live usage and the active theme', async ({ pag
   }
   await page.evaluate(() => (window as any).paneFixture.changeTheme('planche'))
   await expect(arc).toHaveCSS('stroke', 'rgb(163, 40, 28)')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 150_000 }))
+  await expect(arc).toHaveCSS('stroke', 'rgb(163, 90, 72)')
+  await page.evaluate(() => (window as any).paneFixture.changeTheme('white'))
+  await expect(arc).toHaveCSS('stroke', 'rgb(172, 97, 86)')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 200_000 }))
+  await expect(arc).toHaveCSS('stroke', 'rgb(190, 52, 62)')
   await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 0 }))
   await expect(indicator).toHaveText('0.0%')
   await expect(arc).toHaveCount(0)
@@ -164,6 +173,7 @@ test('one opening exposes usage, live runtime and unknown values without a detai
 test('Chinese usage labels remain readable at narrow widths', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 })
   await page.goto('/pane-tabs.html?usage')
+  await expect(page.getByRole('button', { name: 'Toggle usage panel' })).toBeVisible()
   await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   await page.getByRole('button', { name: '切换用量面板' }).click()
   const panel = page.getByRole('region', { name: '用量', exact: true })
@@ -199,20 +209,62 @@ test('subscription quota shows both windows, keeps the tightest on narrow screen
   await expect(button).toHaveAccessibleName('Quota left 5h window 72% · resets in 3h 45m / 7d window 38% · resets in 2d 5h')
   await page.setViewportSize({ width: 390, height: 720 })
   await expect(button).toHaveAccessibleName('Quota left 38% · resets in 2d 5h')
-  await button.click()
-  await expect(indicator.getByRole('region')).toContainText('72% left')
-  await expect(indicator.getByRole('region')).toContainText('38% left')
-  await indicator.getByRole('button', { name: 'Refresh quota' }).click()
+  await button.hover()
+  const panel = indicator.getByRole('region')
+  await expect(panel).toContainText('72% left')
+  await expect(panel).toContainText('38% left')
+  const bounds = (await panel.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 12 })
+  await panel.getByRole('button', { name: 'Refresh quota' }).click()
   await expect.poll(() => page.evaluate(() => (window as any).quotaFixture.reads.at(-1))).toBe('manual')
   await expect(page.getByRole('button', { name: 'Toggle usage panel' })).toHaveAttribute('aria-expanded', 'false')
   await page.evaluate(() => (window as any).quotaFixture.signIn(false))
   await expect(indicator).toHaveCount(0)
 })
 
+test('footer detail panels share a surface and switch on hover or keyboard focus', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&usage&quota')
+  const button = page.getByRole('button', { name: /Quota left/ })
+  const context = page.locator('[data-context-indicator]')
+  const tip = page.getByRole('tooltip')
+  await context.hover()
+  await expect(tip).toContainText('196,000')
+  const surface = (element: Element) => {
+    const { width, padding, border, borderRadius, backgroundColor, boxShadow, fontSize } = getComputedStyle(element)
+    return { width, padding, border, borderRadius, backgroundColor, boxShadow, fontSize }
+  }
+  const contextStyle = await tip.evaluate(surface)
+  await button.hover()
+  const panel = page.locator('[data-codex-quota]').getByRole('region')
+  await expect(tip).toHaveCount(0)
+  expect(await panel.evaluate(surface)).toEqual(contextStyle)
+  const triggerBox = (await button.boundingBox())!
+  const panelBox = (await panel.boundingBox())!
+  expect(panelBox.x + panelBox.width / 2).toBeCloseTo(triggerBox.x + triggerBox.width / 2, 0)
+  expect(panelBox.y + panelBox.height).toBeCloseTo(triggerBox.y, 0)
+  await panel.hover()
+  await expect(panel).toBeVisible()
+  await page.mouse.move(0, 0)
+  await expect(panel).toHaveCount(0)
+  await context.focus()
+  await context.press('Tab')
+  await expect(button).toBeFocused()
+  await expect(panel).toBeVisible()
+  await button.press('Tab')
+  const refresh = panel.getByRole('button', { name: 'Refresh quota' })
+  await expect(refresh).toBeFocused()
+  await refresh.press('Escape')
+  await expect(button).toBeFocused()
+  await expect(panel).toHaveCount(0)
+})
+
 test('a single reported window shows the real reset countdown in Chinese at wide and narrow widths', async ({ page }) => {
   const noon = await page.evaluate(() => new Date(2026, 10, 25, 12).getTime())
   await page.clock.setFixedTime(new Date(noon))
   await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
   await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   const indicator = page.locator('[data-codex-quota]')
   const button = indicator.getByRole('button', { name: /额度剩余/ })
@@ -221,7 +273,7 @@ test('a single reported window shows the real reset countdown in Chinese at wide
   await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
   const bar = page.locator('[data-runtime-drawer] > div').first()
   expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await button.click()
+  await button.hover()
   const panel = indicator.getByRole('region', { name: '当前 Codex 会话上报的额度' })
   await expect(panel).toContainText('7 天周期')
   const field = (label: string) => panel.getByText(label, { exact: true }).locator('+ dd')
@@ -237,6 +289,7 @@ test('a single reported window shows the real reset countdown in Chinese at wide
 test('expanded quota counts full days, then hours and minutes below one day', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
   await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
   await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   await page.getByRole('button', { name: /额度剩余/ }).click()
   const remaining = page.getByText('距离刷新', { exact: true }).locator('+ dd')
@@ -265,7 +318,7 @@ test('the collapsed footer does not poll and only visible quota details get a fi
   await page.clock.fastForward(600_000)
   expect(await count()).toBe(initial)
   await expect(button).toHaveAccessibleName(/72% · resets in 3h 35m/)
-  await button.click()
+  await button.hover()
   const opened = await count()
   await page.clock.fastForward(300_001)
   expect(await count()).toBe(opened + 1)

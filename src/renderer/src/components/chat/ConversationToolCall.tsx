@@ -13,7 +13,7 @@ export function ConversationToolCall({ item, openFile, expandedText }: {
   const { t } = useTranslation('terminal')
   return <ToolDisclosure stateKey={item.id} kind={item.type} status={item.status}
     statusLabel={t(`conversation.state.${item.status}`, { defaultValue: item.status })}
-    target={item.activity || (item.files?.length ? item.files.map(file => file.path).join(', ') : item.text.split('\n')[0])}
+    target={item.activity || (item.type === 'reasoning' ? '' : item.files?.length ? item.files.map(file => file.path).join(', ') : item.text.split('\n')[0])}
     startedAt={item.receivedAt} durationMs={item.durationMs}>
     {() => <>
       {expandedText ?? (item.text && <ScrollArea as="pre">{item.text}</ScrollArea>)}
@@ -21,7 +21,7 @@ export function ConversationToolCall({ item, openFile, expandedText }: {
         <button type="button" onClick={() => openFile(file.path)} aria-label={file.path} title={`${t('conversation.openFile')} · ${file.path}`}>
           <FileCode2 size={15} aria-hidden="true" /><span>{file.path.split(/[\\/]/).pop()}</span><span className={styles.filePath}>{file.path}</span>
         </button>
-        <ScrollArea as="pre" className={styles.diff}>{file.diff.split('\n').map((line, index) => <span key={index} data-change={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'delete' : undefined}>{line}{'\n'}</span>)}</ScrollArea>
+        {!expandedText && <ScrollArea as="pre" className={styles.diff}>{file.diff.split('\n').map((line, index) => <span key={index} data-change={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'delete' : undefined}>{line}{'\n'}</span>)}</ScrollArea>}
       </div>)}
       {item.truncated && !expandedText && <p>{t('conversation.truncated')}</p>}
     </>}

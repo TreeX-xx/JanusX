@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function openMemo(page: Page) {
   await page.goto('/memo.html?island=1')
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await page.getByRole('button', { name: 'A', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Memo title' })).toHaveValue('A')
 }
@@ -25,7 +25,7 @@ for (const [mode, width, height] of [['parallel', 1280, 720], ['focus', 800, 600
     await page.goto('/memo.html?island=1')
     const backplate = page.getByRole('button', { name: 'Collapse conversation', exact: true })
     const slot = (await backplate.boundingBox())!
-    await page.getByRole('button', { name: 'Open memo on the right' }).click()
+    await page.getByRole('button', { name: 'Open memo on the left' }).click()
     await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', mode)
     expect(await backplate.boundingBox()).toEqual(slot)
     await backplate.click()
@@ -48,8 +48,8 @@ test('joint cluster fits ordinary and minimum windows with readable memo and usa
     await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', mode)
     await expect(async () => {
       const { main, memo } = await checkBounds(page, width, height)
-      expect(memo.x - main.x - main.width).toBe(56)
-      expect((main.x + memo.x + memo.width) / 2).toBe(width / 2)
+      expect(main.x - memo.x - memo.width).toBe(56)
+      expect((memo.x + main.x + main.width) / 2).toBe(width / 2)
     }).toPass({ timeout: 5000 })
     const content = (await page.locator('.memo-content').boundingBox())!
     expect(content.width).toBeGreaterThanOrEqual(250)
@@ -157,8 +157,10 @@ test('memo dialogs and keyboard navigation stay with the companion, leaving rest
   await expect(page.locator('.memo-panel')).toHaveCount(0)
   await expect(page.locator('.janus-island-cluster')).not.toHaveAttribute('data-memo-layout', /.+/)
   await expect.poll(() => page.locator('.janus-island-shell').boundingBox()).toMatchObject({ width: 760, height: 540 })
+  const main = (await page.locator('.janus-island-shell').boundingBox())!
+  expect(main.x + main.width).toBe(page.viewportSize()!.width - 12)
   const rail = (await page.locator('.janus-island-actions').boundingBox())!
-  expect(rail.x + rail.width).toBe(page.viewportSize()!.width - 12)
+  expect(rail.x + rail.width).toBe(main.x - 8)
 })
 
 test('entering focus mode keeps an active chat editor visible', async ({ page }) => {
@@ -171,11 +173,11 @@ test('entering focus mode keeps an active chat editor visible', async ({ page })
   await expect(input).toHaveValue('Continue my draft')
 })
 
-test('closing the right companion keeps binding and draft; leaving is explicit', async ({ page }) => {
+test('closing the left companion keeps binding and draft; leaving is explicit', async ({ page }) => {
   await openMemo(page)
   const title = page.getByRole('textbox', { name: 'Memo title' })
   await title.fill('Unsaved title')
-  await expect(page.locator('.memo-panel')).toHaveAttribute('data-side', 'right')
+  await expect(page.locator('.memo-panel')).toHaveAttribute('data-side', 'left')
   await page.locator('.memo-shell-header').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.memo-panel')).toHaveCount(0)
   const binding = () => page.evaluate(() => {
@@ -183,7 +185,7 @@ test('closing the right companion keeps binding and draft; leaving is explicit',
     return f.sessions.find((s: any) => s.id === f.activeId)?.memoId
   })
   expect(await binding()).toBe('00000000-0000-4000-8000-000000000001')
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await expect(title).toHaveValue('Unsaved title')
   await page.getByRole('button', { name: 'Leave memo', exact: true }).click()
   await expect.poll(binding).toBeUndefined()

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { create } from 'zustand'
-import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
-import { useOutsidePress } from '@/hooks/useOutsidePress'
+import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
 import { QUOTA_DETAILS_MS, type CodexQuota, type QuotaReadReason } from '../../../shared/codex-quota'
 import styles from './CodexQuotaIndicator.module.css'
 
@@ -28,12 +27,10 @@ function formatTime(ms: number, language: string) {
 export function CodexQuotaIndicator({ id }: { id: string }) {
   const { t, i18n } = useTranslation('terminal')
   const quota = useFooterQuota(s => s.id === id ? s.quota : null)
-  const [open, setOpen] = useState(false)
+  const popover = useFooterUsagePopover()
+  const { open, close } = popover
   const [front, setFront] = useState(foreground)
   const [now, setNow] = useState(Date.now)
-  const root = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const panelId = useId()
   const read = useCallback((reason: QuotaReadReason) => {
     if (foreground()) void window.electron.terminal.readCodexQuota?.(id, reason).catch(() => {})
   }, [id])
@@ -43,7 +40,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
       if (event.id !== id) return
       setNow(Date.now())
       useFooterQuota.setState({ id, quota: event.quota })
-      if (!event.quota) setOpen(false)
+      if (!event.quota) close()
       if (event.recheck) read('visible')
     })
     const visibility = () => {
@@ -61,10 +58,11 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
       document.removeEventListener('visibilitychange', visibility)
       if (useFooterQuota.getState().id === id) useFooterQuota.setState({ id: null, quota: null })
     }
-  }, [id, read])
+  }, [id, read, close])
 
-  useBrowserOcclusion(open)
-  useOutsidePress(open, target => !!root.current?.contains(target), () => setOpen(false))
+  useEffect(() => {
+    if (open) { setNow(Date.now()); read('visible') }
+  }, [open, read])
   useEffect(() => {
     if (!open || !front) return
     const fallback = window.setInterval(() => read('details'), QUOTA_DETAILS_MS)
@@ -120,17 +118,8 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   const title = t(quota.source === 'session' ? 'quota.sessionTitle' : 'quota.title')
   const tightest = windows.reduce((a, b) => a.used >= b.used ? a : b, windows[0])
   const stamp = (ms: number) => formatTime(ms, i18n.language)
-  return <div ref={root} className={styles.root} data-codex-quota=""
-    onClick={event => event.stopPropagation()}
-    onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
-    onKeyDown={event => {
-      if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus() }
-    }}>
-    <button type="button" ref={button} className={styles.trigger} aria-expanded={open} aria-controls={open ? panelId : undefined}
-      onClick={() => {
-        if (!open) { setNow(Date.now()); read('visible') }
-        setOpen(!open)
-      }}>
+  return <FooterUsagePopover state={popover} kind="quota" label={title}
+    trigger={<>
       <span>{windows.length ? t('quota.remaining') : title}</span>
       {windows.map((w, i) => {
         const duration = countdown(w.resetsAt)
@@ -139,9 +128,9 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
           {100 - w.used}% · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}
         </span>
       })}
-    </button>
-    {open && <section id={panelId} className={styles.panel} aria-label={title}>
-      <header><strong>{title}</strong><button type="button" aria-label={t('quota.refresh')} title={t('quota.refresh')}
+    </>}>
+    {open && <>
+      <header><strong>{title}</strong><button type="button" className={styles.refresh} aria-label={t('quota.refresh')} title={t('quota.refresh')}
         onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
       {windows.map((w, i) => {
         const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
@@ -157,7 +146,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
         </div>
       })}
       {quota.unavailable || !windows.length ? <p role="status">{t(quota.unavailable || quota.updatedAt !== null ? 'quota.unavailable' : 'quota.loading')}</p> : null}
-      {quota.updatedAt !== null && <small>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
-    </section>}
-  </div>
+      {quota.updatedAt !== null && <small className={styles.updated}>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
+    </>}
+  </FooterUsagePopover>
 }

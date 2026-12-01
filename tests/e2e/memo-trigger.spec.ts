@@ -4,22 +4,22 @@ for (const theme of ['dark', 'planche']) {
   test(`memo uses an exterior Island action rail in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(`/memo.html?island=1&theme=${theme}`)
-      const trigger = page.getByRole('button', { name: 'Open memo on the right' })
+    const trigger = page.getByRole('button', { name: 'Open memo on the left' })
     for (const viewport of [{ width: 1280, height: 720 }, { width: 1000, height: 600 }]) {
       await page.setViewportSize(viewport)
-      await expect(page.locator('.janus-island-actions').getByRole('button', { name: 'Open memo on the right' })).toBeVisible()
+      await expect(page.locator('.janus-island-actions').getByRole('button', { name: 'Open memo on the left' })).toBeVisible()
       await expect(page.locator('.janus-chat-toolbar')).toBeHidden()
       await expect(page.locator('.janus-resource-scope')).toHaveCount(0)
       await expect(trigger.locator('.memo-trigger-label')).toBeHidden()
-      await expect(trigger).toHaveAttribute('title', 'Open memo on the right')
+      await expect(trigger).toHaveAttribute('title', 'Open memo on the left')
       await expect(page.locator('.janus-chat-input-wrapper .memo-trigger')).toHaveCount(0)
       const { box, island } = await trigger.evaluate(element => ({
         box: element.getBoundingClientRect().toJSON(),
         island: element.closest('.janus-island-shell')!.getBoundingClientRect().toJSON(),
       }))
       expect(box.width).toBe(30)
-      expect(box.x).toBeGreaterThan(island.x + island.width)
-      expect(box.x + box.width).toBeLessThan(viewport.width)
+      expect(box.x).toBeGreaterThanOrEqual(12)
+      expect(box.x + box.width).toBeLessThan(island.x)
       await trigger.focus()
       await expect(trigger).toBeFocused()
     }
@@ -28,7 +28,7 @@ for (const theme of ['dark', 'planche']) {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     const rail = (await page.locator('.janus-island-actions').boundingBox())!
     const memo = (await page.locator('.memo-panel').boundingBox())!
-    expect(rail.x + rail.width).toBeLessThan(memo.x)
+    expect(memo.x + memo.width).toBeLessThan(rail.x)
     await page.screenshot({ path: `artifacts/memo-analysis/rail-open-${theme}.png` })
     await page.getByRole('button', { name: 'Expand memo files' }).click()
     await page.getByRole('button', { name: 'A', exact: true }).click()

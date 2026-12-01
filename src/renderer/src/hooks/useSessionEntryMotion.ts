@@ -42,7 +42,7 @@ export function useSessionEntryMotion() {
       { filter: 'blur(7px)', offset: 0.14 },
       { filter: 'blur(7px)', offset: 0.27, easing: 'cubic-bezier(.35,.02,.25,1)' },
       { filter: 'blur(0px)', offset: 1 },
-    ], { id: 'session-navigation', duration: 380, composite: 'add' })
+    ], { id: 'session-navigation', duration: 240, composite: 'add' })
     playing.current = animation
     animation.onfinish = () => {
       if (playing.current === animation) playing.current = null
