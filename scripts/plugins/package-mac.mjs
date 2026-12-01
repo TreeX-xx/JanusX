@@ -48,13 +48,13 @@ async function main() {
     previousCatalog = api.verifyPluginCatalog(await readJson(catalogPath), keys, 0, Date.now(), true)
   }
 
-  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile'].map(async name => {
+  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma'].map(async name => {
     const directory = join(repository, 'plugins', name)
     const manifest = await readJson(join(directory, 'manifest.json'))
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
     if (!releaseTag) return { directory, manifest, metadata: {
-      ...metadata, ...(name === 'personal-profile' ? { host: '=' + hostVersion } : {}),
+      ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
       publisher: 'Local macOS test build', platforms: macPlatforms, url: `https://local.invalid/${filename}`,
     } }
 

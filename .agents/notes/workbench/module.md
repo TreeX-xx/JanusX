@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-01T09:24:03Z",
+  "updated": "2026-12-01T11:43:05Z",
   "moduleState": "partial"
 }
 ---
@@ -39,7 +39,11 @@
 
 主侧栏提供新建会话、历史、工具箱、项目树与设置入口。项目树用暖灰底色标出正在分屏显示的终端，包括其他工作区的终端。新建页先选择工作区、分支和引擎，支持双视图的引擎可选终端或对话。点击「启动会话」才在选中目录打开会话，首条消息和文件引用在会话内输入。历史在主区提供搜索、归档和恢复。设置在主区展开，从设置返回时保留原有终端、草稿和编辑器。嵌入式分类、用量布局与控件尺寸见[设置布局](settings-layout.md)，分支选择和收起导航见[终端侧栏](../terminal/terminal-sidebar-states.md)。新建会话页的点阵从主区连续延伸至顶栏，表单保留在下方的独立滚动区域。点阵缓慢漂移并改变亮度；系统启用减少动态效果时显示静态纹理。历史页的标题栏留白，打开终端后显示会话名称。Island 位于标题栏右上角控件组的最左侧，鼠标靠近或键盘聚焦时从静默态唤醒。内嵌设置中也可打开快捷提问和完整对话。详见 [Janus 角色与对话面板](island-hifi-optimized-alignment.md)。
 
+[Janus 桌宠与换装](ideas/janus-functional-character.md)记录了首批六款形象、试衣间的背板配色，以及从桌面提醒返回会话、拖动和逗弄角色的交互试稿。
+
 [运行配置](run-config-island-cards.md)在主区编辑当前项目或工作树，支持差异审阅、助手对话、写入审批、测试和启动。
+
+规划中的[设计插件](requirements/design-plugin-live-preview.md)让用户在同一终端会话中连续修改项目界面，并通过项目的开发预览查看每次改动。
 
 ## Design
 

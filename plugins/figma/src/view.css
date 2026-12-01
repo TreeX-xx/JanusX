@@ -1,0 +1,13 @@
+body { margin: 0; color: var(--shell-text); background: var(--shell-canvas); font: 14px/1.5 system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 960px; padding: 20px; }
+header, .actions, .link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+header { justify-content: space-between; }
+h2, h3 { margin: 0 0 8px; }
+p { margin: 6px 0; color: var(--shell-muted); }
+.reference, .actions, section, details { margin-top: 12px; }
+label { display: block; margin-bottom: 6px; }
+.link input { flex: 1 1 240px; min-width: 0; }
+input[type=password] { width: min(100%, 440px); }
+img { display: block; max-width: 100%; max-height: 65vh; object-fit: contain; margin: 12px 0; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+button, summary { cursor: pointer; }

@@ -27,6 +27,7 @@
     "dev": "npm run build:note-tools && npm run build:llm-core && electron-vite dev --outDir .cache --entry scripts/dev-entry.mjs",
     "dev:cpa": "node scripts/plugins/cpa-dev.mjs",
     "dev:docker": "node scripts/plugins/docker-dev.mjs",
+    "dev:figma": "node scripts/plugins/blueprint-dev.mjs --figma",
     "dev:blueprint": "node scripts/plugins/blueprint-dev.mjs",
     "build": "npm run build:ui && npm run build:note-tools && npm run build:llm-core && electron-vite build",
     "build:app": "npm run build:ui && npm run build:note-tools && electron-vite build",
