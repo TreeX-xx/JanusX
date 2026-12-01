@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { lazy, Suspense, useContext, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -23,7 +23,6 @@ export function RoundtableMinutesCompanion({ viewKey, onStatement, ...minutes }:
   const trigger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const focusOnOpen = useRef(false)
-  const [source, setSource] = useState<RoundtableFact | null>(null)
   const initialFinal = useRef(minutes.state.phase === 'ended')
   const selected = useIslandStore(state => state.companionToolId)
   const open = selected === 'roundtable-minutes'
@@ -56,7 +55,6 @@ export function RoundtableMinutesCompanion({ viewKey, onStatement, ...minutes }:
     }
   }, [viewKey])
   useLayoutEffect(() => {
-    if (!open) setSource(null)
     if (shown && (placement?.mode === 'focus' || focusOnOpen.current)) {
       focusOnOpen.current = false
       closeButton.current?.focus({ preventScroll: true })
@@ -67,11 +65,11 @@ export function RoundtableMinutesCompanion({ viewKey, onStatement, ...minutes }:
     const { cards, userMessages } = minutes.state
     const card = cards.find(item => item.sourceEventIds.some(id => fact.sourceEventIds.includes(id)))
     const message = userMessages.find(item => item.sourceEventId && fact.sourceEventIds.includes(item.sourceEventId))
-    if (!card && !message) { setSource(fact); return }
-    setSource(null)
+    if (!card && !message) return false
     if (placement?.mode === 'focus') closeIslandCompanion('roundtable-minutes')
     if (card) onStatement(roundOf(card.roundId), cardAnchor(card.id))
     else if (message) onStatement(message.roundNumber, messageAnchor(message.id))
+    return true
   }
   return <>
     {rail && createPortal(<button ref={trigger} type="button" className="rt-minutes-trigger" data-compact title={t('room.minutesTitle')}
@@ -90,8 +88,6 @@ export function RoundtableMinutesCompanion({ viewKey, onStatement, ...minutes }:
         event.stopPropagation()
       }}>
       <button className="rt-close-minutes" type="button" ref={closeButton} aria-label={t('room.closeMinutes')} title={t('room.closeMinutes')} onClick={close}><X size={15} /></button>
-      {source && <section className="rt-event-sources" aria-label={t('room.source')}><p>{source.content}</p>
-        {source.sourceEventIds.map(id => <code key={id}>{id}</code>)}<button onClick={() => setSource(null)}>{t('room.close')}</button></section>}
       <Suspense fallback={<p role="status">{t('room.loading')}</p>}>
         <RoundtableMinutes {...minutes} scrollKey={viewKey + '.minutes'} onSource={showSource} />
       </Suspense>

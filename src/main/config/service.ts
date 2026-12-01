@@ -389,6 +389,13 @@ export class ConfigService {
     return lang === 'zh-CN' || lang === 'en' || lang === 'system' ? lang : null
   }
 
+  async getResolvedLanguage(): Promise<'zh-CN' | 'en'> {
+    const preference = await this.getLanguage()
+    if (preference === 'zh-CN' || preference === 'en') return preference
+    const locale = app.getPreferredSystemLanguages()[0] || app.getLocale()
+    return locale.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+  }
+
   async setLanguage(lang: string): Promise<void> {
     if (lang !== 'zh-CN' && lang !== 'en' && lang !== 'system') {
       throw new Error(`Unsupported language: ${lang}`)

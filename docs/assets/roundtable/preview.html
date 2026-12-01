@@ -114,6 +114,33 @@
     .companion[data-panel='memo'] {
       background: #1c1b1e;
     }
+    .companion[data-panel='minutes'] {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .minutes-tabs {
+      display: flex;
+      gap: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .minutes-tabs button {
+      padding: 7px 1px;
+      border-radius: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .minutes-tabs [aria-selected='true'] {
+      color: #f1eef2;
+      box-shadow: inset 0 -2px #c6b18e;
+    }
+    .minutes-pane {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
     .sheet-heading {
       display: flex;
       justify-content: space-between;
@@ -153,18 +180,12 @@
       padding: 8px 0;
       border-top: 1px solid var(--line);
     }
-    .document-actions button,
-    .minutes-proof summary {
+    .document-actions button {
       font-size: 12px;
       color: var(--muted);
       cursor: pointer;
     }
-    .minutes-proof {
-      padding-top: 8px;
-    }
-    .minutes-proof .paper {
-      margin-top: 8px;
-    }
+    .minutes-pane .paper { margin: 14px 0; }
     .companion .paper {
       background: #cfb99308;
       border-color: #d8c3a021;
@@ -715,6 +736,8 @@
       detail = '',
       menu = false
     let hasMeeting = page === 'discussion'
+    let minutesTab = 'document'
+    const minutesScroll = { document: 0, sources: 0 }
     const drafts = { chat: '', topic, reply: '' }
     const inputKey = () => (page === 'discussion' ? 'reply' : page)
     function navigate(next, focus = false) {
@@ -770,6 +793,7 @@
     function documentCopy() {
       const name = title === topic ? '圆桌插件加载与验证方案' : title
       const paragraphs = [
+        '工作区 · JanusX',
         '建议在用户进入圆桌时加载插件。先显示议题和席位，再呈现首条发言，让用户在等待时知道会议已经开始。',
         rounds.length > 1
           ? '以打开会议到首条发言的时间衡量等待成本。冷启动和同一会话内再次进入应分别采样，再据此决定是否预加载。'
@@ -787,30 +811,30 @@
         b.setAttribute('aria-pressed', String(side === b.dataset.act))
       if (!side) return
       const heading = side === 'memo' ? '备忘录' : '会议纪要'
-      const previousDetails = $('companion').querySelector('details')?.open
       const doc = documentCopy()
+      const tabs = ['document', 'sources'].map(key =>
+        '<button type="button" role="tab" id="tab-' + key + '" aria-controls="pane-' + key + '" data-act="tab-' + key +
+        '" aria-selected="' + (minutesTab === key) + '" tabindex="' + (minutesTab === key ? 0 : -1) + '">' +
+        (key === 'document' ? '纪要正文' : '讨论依据与采纳') + '</button>').join('')
       $('companion').innerHTML =
         '<div class="sheet-heading"><div>' +
         (side === 'minutes'
-          ? '<div class="meeting-meta"><div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>' + meetingWorkspaces + '</div>'
+          ? '<div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>'
           : '<h2>备忘录</h2>') +
         '</div>' +
         btn('close-side', '<span aria-label="关闭' + heading + '">×</span>') +
         '</div>' +
         (side === 'memo'
           ? '<p class="subtle">当前对话</p><p>关注插件首次打开的等待时间。</p>'
-          : '<article class="minutes-copy"><h2>' +
+          : '<div class="minutes-tabs" role="tablist" aria-label="会议纪要">' + tabs + '</div>' +
+            '<div class="minutes-pane" role="tabpanel" tabindex="0" id="pane-document" aria-labelledby="tab-document"' +
+            (minutesTab === 'document' ? '' : ' hidden') + '><article class="minutes-copy"><h2>' +
             esc(doc.name) +
             '</h2>' +
             doc.paragraphs.map((text) => '<p>' + esc(text) + '</p>').join('') +
-            '</article>' +
-            '<div class="document-actions">' +
-            btn('copy-document', '复制正文') +
-            btn('save-document', '导出 Markdown') +
-            '<small role="status" id="copyNotice"></small></div>' +
-            '<details class="minutes-proof"' +
-            (previousDetails ? ' open' : '') +
-            '><summary>讨论依据与采纳</summary><div class="paper">' +
+            '</article></div>' +
+            '<div class="minutes-pane" role="tabpanel" tabindex="0" id="pane-sources" aria-labelledby="tab-sources"' +
+            (minutesTab === 'sources' ? '' : ' hidden') + '><div class="paper">' +
             '<div class="paper-row"><strong>第 1 轮 · 提案</strong><span>' +
             esc(rounds[0].proposal) +
             '</span>' +
@@ -823,7 +847,17 @@
             btn('fact-challenge', '回看原话 ↗') +
             '</div><div class="paper-row"><strong>建议行动</strong><span>记录冷启动到首条发言的耗时。</span>' +
             btn('adopt', adopted ? '✓ 已采纳' : '采纳') +
-            '</div></div></details>')
+            '</div></div></div>' +
+            '<div class="document-actions">' +
+            (minutesTab === 'document' ? btn('copy-document', '复制正文') + btn('save-document', '导出 Markdown') : '') +
+            btn(finished ? 'topic' : 'end', finished ? '拟定新议题' : '结束并整理') +
+            '<small role="status" id="copyNotice"></small></div>')
+      if (side === 'minutes') {
+        const key = minutesTab
+        const pane = $('pane-' + key)
+        pane.scrollTop = minutesScroll[key]
+        pane.onscroll = () => { minutesScroll[key] = pane.scrollTop }
+      }
     }
     function placeCompanion() {
       const main = document.querySelector('.shell').getBoundingClientRect()
@@ -914,6 +948,8 @@
         hasMeeting = true
         finished = false
         adopted = false
+        minutesTab = 'document'
+        minutesScroll.document = minutesScroll.sources = 0
         drafts.reply = ''
         navigate('discussion', true)
       } else if (read === rounds.length && !finished) {
@@ -933,6 +969,13 @@
     document.onclick = async (e) => {
       const a = e.target.closest('[data-act]')?.dataset.act
       if (!a) return
+      if (a === 'tab-document' || a === 'tab-sources') {
+        minutesScroll[minutesTab] = $('pane-' + minutesTab).scrollTop
+        minutesTab = a.slice(4)
+        renderSide()
+        $(a).focus({ preventScroll: true })
+        return
+      }
       if (a === 'copy-document' || a === 'save-document') {
         const { name, paragraphs } = documentCopy()
         const markdown = '# ' + name + '\n\n' + paragraphs.join('\n\n') + '\n'
@@ -981,6 +1024,11 @@
       render()
     }
     document.addEventListener('keydown', (e) => {
+      if (e.target.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault()
+        const next = e.key === 'Home' ? 'document' : e.key === 'End' ? 'sources' : minutesTab === 'document' ? 'sources' : 'document'
+        $('tab-' + next).click()
+      }
       if (e.key === 'Escape' && side) $('companion').querySelector('[data-act="close-side"]').click()
     })
     render()

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_ROUNDTABLE_STATE } from '../../src/shared/roundtable/state'
 import { synthesizeHostDraft } from '../../src/shared/roundtable/host-synthesis'
-import { minutesMarkdown, projectRoundtableMinutes } from '../../src/shared/roundtable/minutes'
+import { minutesForDelivery, minutesMarkdown, projectRoundtableMinutes } from '../../src/shared/roundtable/minutes'
+import { exportRoundtableMarkdown } from '../../src/shared/roundtable/export'
 import type { RoundtableFact } from '../../src/shared/roundtable/events'
 import { buildRoundtableFilename, formatExportTimestamp, sanitizeTopicSegment, withDraftWatermark } from '../../src/renderer/src/components/janus/roundtableExport'
 
@@ -39,6 +40,23 @@ describe('roundtable draft watermark', () => {
 })
 
 describe('minutes from earlier meetings', () => {
+  it('puts the saved workspace names once in the delivered body and preserves the original edition for revision', () => {
+    const initial = { ...EMPTY_ROUNDTABLE_STATE, roundNumber: 1 }
+    const document = { title: 'Rollout', body: 'Start with the public site.' }
+    const draft = { ...synthesizeHostDraft(initial, { final: true }), document }
+    const state = { ...initial, hostDrafts: [draft], workspaceResources: [
+      { workspaceId: 'one', workspaceName: 'Web [beta]', workspacePath: '/private/work/web' },
+      { workspaceId: 'two', workspaceName: '', workspacePath: 'C:\\private\\SDK' },
+    ] }
+    expect(minutesForDelivery(state, 'zh-CN')?.body).toBe('工作区 · Web \\[beta\\]、SDK\n\n' + document.body)
+    expect(exportRoundtableMarkdown(state, 'minutes', 'en')).toBe('# Rollout\n\nWorkspaces · Web \\[beta\\], SDK\n\n' + document.body + '\n')
+    expect(projectRoundtableMinutes(state)?.body).toBe(document.body)
+    const one = { ...state, workspaceResources: [state.workspaceResources[0]] }
+    const body = minutesForDelivery(one, 'en')!.body
+    expect(body).toMatch(/^Workspace · /)
+    expect(minutesForDelivery({ ...one, hostDrafts: [{ ...draft, document: { ...document, body } }] }, 'en')?.body).toBe(body)
+    expect(minutesForDelivery({ ...state, workspaceResources: [] }, 'en')?.body).toBe(document.body)
+  })
   it('uses the original topic and confirmed material, keeping journal identifiers out of the copy', () => {
     const decision: RoundtableFact = { id: 'd1', kind: 'decision', status: 'confirmed', title: 'Decision',
       content: 'Use the staged rollout [event-1]. Keep [the handbook](https://example.org/guide) available.', sourceEventIds: ['event-1'], updatedAt: '' }

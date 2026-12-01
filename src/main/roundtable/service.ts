@@ -1,6 +1,7 @@
 import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
 import type { RoundtableStartInput } from '../../shared/ipc/roundtable'
 import { exportRoundtableMarkdown, type RoundtableExportFormat } from '../../shared/roundtable/export'
+import { configService } from '../config/service'
 import { realpath } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RoundtableAccess } from '../plugins/roundtable-workflow'
@@ -194,7 +195,9 @@ export class RoundtableService {
   }
 
   async exportMarkdown(sessionId: string, format?: RoundtableExportFormat): Promise<string> {
-    return exportRoundtableMarkdown(await this.savedState(sessionId), format)
+    const state = await this.savedState(sessionId)
+    const language = format === 'minutes' && state.workspaceResources.length ? await configService.getResolvedLanguage() : undefined
+    return exportRoundtableMarkdown(state, format, language)
   }
   /**
    * Builds a native `harness-bundle/1` proposal from session facts without

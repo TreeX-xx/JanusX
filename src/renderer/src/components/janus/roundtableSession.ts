@@ -1,4 +1,4 @@
-import type { RoundtableFact, RoundtableState, RoundtableWorkspaceResource } from '../../../../shared/roundtable/events'
+import type { RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
 
 // Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
 export const meetingKey = 'janusx.roundtable.sessionId'
@@ -36,11 +36,7 @@ export function meetingReminder(state: RoundtableState | null): RoundtableRemind
   return state?.sessionId && question ? { sessionId: state.sessionId, questionId: 'q-' + question.id, text: question.content } : null
 }
 
-export { meetingTopic } from '../../../../shared/roundtable/minutes'
-
-export function workspaceDisplayName({ workspaceName, workspacePath, workspaceId }: RoundtableWorkspaceResource) {
-  return workspaceName?.trim() || workspacePath?.split(/[\\/]/).filter(Boolean).pop() || workspaceId
-}
+export { meetingTopic, workspaceDisplayName } from '../../../../shared/roundtable/minutes'
 
 export function roundOf(roundId: string) {
   return Number(/(?:^|-)round-(\d+)$/.exec(roundId)?.[1] ?? 1)

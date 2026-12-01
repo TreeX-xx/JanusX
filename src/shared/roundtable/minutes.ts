@@ -1,6 +1,10 @@
-import type { RoundtableMinutesDocument, RoundtableState } from './events'
+import type { RoundtableMinutesDocument, RoundtableState, RoundtableWorkspaceResource } from './events'
 
 export const NO_CONCLUSION = '主持人尚未形成最终结论。'
+
+export function workspaceDisplayName({ workspaceName, workspacePath, workspaceId }: RoundtableWorkspaceResource) {
+  return workspaceName?.trim() || workspacePath?.split(/[\\/]/).filter(Boolean).pop() || workspaceId
+}
 
 export function meetingTopic(state: RoundtableState): string {
   return state.userMessages?.find(message => message.roundNumber === 1)?.text
@@ -64,4 +68,17 @@ export function projectRoundtableMinutes(state: RoundtableState): (RoundtableMin
 
 export function minutesMarkdown(document: RoundtableMinutesDocument): string {
   return (document.title ? '# ' + document.title + '\n\n' : '') + document.body + '\n'
+}
+
+/** Display, clipboard and Markdown share this edition. The host revises its original prose. */
+export function minutesForDelivery(state: RoundtableState, language: string) {
+  const document = projectRoundtableMinutes(state)
+  if (!document || !state.workspaceResources.length) return document
+  const chinese = language.toLowerCase().startsWith('zh')
+  const names = state.workspaceResources.map(resource => workspaceDisplayName(resource)
+    .replace(/[\r\n\t]+/g, ' ').replace(/[\\`*_[\]<>~|&]/g, '\\$&'))
+  const label = chinese ? '工作区' : names.length === 1 ? 'Workspace' : 'Workspaces'
+  const line = label + ' · ' + names.join(chinese ? '、' : ', ')
+  if (document.body.split(/\r?\n/, 1)[0] === line) return document
+  return { ...document, body: line + '\n\n' + document.body }
 }

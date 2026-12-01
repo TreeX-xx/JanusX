@@ -1,59 +1,50 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import { Check, ExternalLink } from 'lucide-react'
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { MarkdownContent } from '../chat/ChatContent'
-import { RoundtableWorkspaces } from './RoundtableWorkspaces'
-import { minutesMarkdown, minutesNeedRevision, projectRoundtableMinutes } from '../../../../shared/roundtable/minutes'
-import type { AgentResultCard, RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
+import tabStyles from '../ui/TabStrip.module.css'
+import { minutesForDelivery, minutesMarkdown, minutesNeedRevision } from '../../../../shared/roundtable/minutes'
+import type { RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
+import { RoundtableMinutesEvidence } from './RoundtableMinutesEvidence'
 import { buildRoundtableFilename, copyTextToClipboard, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } from './roundtableExport'
-import { canAdopt, meetingTopic, roundOf, save, saved } from './roundtableSession'
-const RoundtableArtifactCard = lazy(() => import('./RoundtableArtifactCard').then(module => ({ default: module.RoundtableArtifactCard })))
+import { meetingTopic, save, saved } from './roundtableSession'
 
-function sectionOf(fact: RoundtableFact, card?: AgentResultCard) {
-  if (fact.kind === 'question') return fact.status === 'resolved' ? 'answered' : 'pending'
-  if (fact.kind === 'risk' || fact.status === 'concern') return 'risks'
-  if (fact.kind === 'action') return 'actions'
-  if (fact.status === 'confirmed' && (fact.kind === 'decision' || fact.kind === 'solution')) return 'decisions'
-  if (card?.role === 'host') return 'hostRecord'
-  if (card?.repliesTo?.length) return 'replies'
-  if (fact.kind === 'requirement') return 'requirements'
-  if (canAdopt(fact)) return 'proposals'
-  return 'evidence'
-}
+const RoundtableArtifactCard = lazy(() => import('./RoundtableArtifactCard').then(module => ({ default: module.RoundtableArtifactCard })))
+const tabs = ['document', 'sources'] as const
+type MinutesTab = typeof tabs[number]
 
 export function RoundtableMinutes({ scrollKey, state, busy, onAdopt, onSource, onFinish, onNewTopic }: {
-  scrollKey: string; state: RoundtableState; busy: boolean; onAdopt(id: string): void; onSource(fact: RoundtableFact): void; onFinish(): void; onNewTopic(): void
+  scrollKey: string; state: RoundtableState; busy: boolean; onAdopt(id: string): void; onSource(fact: RoundtableFact): boolean; onFinish(): void; onNewTopic(): void
 }) {
-  const { t } = useI18n('janus')
+  const { t, currentLanguage } = useI18n('janus')
+  const id = useId()
+  const [tab, setTab] = useState<MinutesTab>('document')
   const [exporting, setExporting] = useState(false)
   const [notice, setNotice] = useState('')
   const [notes, setNotes] = useState(false)
-  const [sourcesOpen, setSourcesOpen] = useState(false)
-  const pendingFocus = useRef<string | null>(null)
-  const reader = useRef<HTMLDivElement>(null)
+  const [unlinked, setUnlinked] = useState<RoundtableFact | null>(null)
+  const documentReader = useRef<HTMLDivElement>(null)
+  const sourcesReader = useRef<HTMLDivElement>(null)
+  const documentCopy = minutesForDelivery(state, currentLanguage)
+  const hasDocument = !!documentCopy
+  const sourcesKey = scrollKey + '.sources'
   useLayoutEffect(() => {
-    if (reader.current) reader.current.scrollTop = Number(saved(scrollKey)) || 0
-  }, [scrollKey])
-  const documentCopy = projectRoundtableMinutes(state)
+    const reader = tab === 'document' ? documentReader.current : sourcesReader.current
+    if (reader) reader.scrollTop = Number(saved(tab === 'document' ? scrollKey : sourcesKey)) || 0
+  }, [tab, scrollKey, sourcesKey, hasDocument])
   const ended = state.phase === 'ended'
   const final = ended && !minutesNeedRevision(state)
-  const adopted = new Map(state.adoptions?.map(item => [item.factId, item]))
-  const sourceCards = new Map(state.cards.map(card => ['fact-' + card.id, card]))
-  const facts = state.facts.filter(fact => fact.status !== 'rejected' || adopted.has(fact.id)).map(fact => {
-    const decision = adopted.get(fact.id)
-    return decision ? { ...fact, content: decision.content, sourceEventIds: decision.sourceEventIds } : fact
-  })
-  const latest = state.hostDrafts?.at(-1)
-  useLayoutEffect(() => {
-    const factId = pendingFocus.current
-    if (!factId || !state.adoptions?.some(item => item.factId === factId)) return
-    pendingFocus.current = null
-    const row = document.getElementById('rt-fact-' + factId)
-    if (row && (document.activeElement === document.body || row.contains(document.activeElement))) {
-      row.scrollIntoView({ block: 'nearest' })
-      row.focus({ preventScroll: true })
-    }
-  }, [state.adoptions])
+  const chooseTab = (next: MinutesTab) => {
+    if (next === tab) return
+    const reader = tab === 'document' ? documentReader.current : sourcesReader.current
+    if (reader) save(tab === 'document' ? scrollKey : sourcesKey, String(reader.scrollTop))
+    setTab(next)
+    setNotice('')
+  }
+  const showSource = (fact: RoundtableFact) => {
+    const linked = onSource(fact)
+    setUnlinked(linked ? null : fact)
+    if (!linked) sourcesReader.current?.scrollTo({ top: 0 })
+  }
   const exportText = async (action: 'copy' | 'save' | 'record') => {
     if (!state.sessionId || exporting || (action !== 'record' && !documentCopy)) return
     setExporting(true)
@@ -75,62 +66,49 @@ export function RoundtableMinutes({ scrollKey, state, busy, onAdopt, onSource, o
     } catch { setNotice('failed') }
     finally { setExporting(false) }
   }
-  const row = (fact: RoundtableFact) => {
-    const card = sourceCards.get(fact.id)
-    const origin = fact.roundNumber ?? (card && roundOf(card.roundId))
-    return <li key={fact.id} id={'rt-fact-' + fact.id} tabIndex={-1}>
-      <span dir="auto">{fact.content}</span>
-      <div className="rt-row-actions">
-        {state.roundNumber > 1 && origin !== undefined && origin > 0 && <small>{t('room.round', { count: origin })}</small>}
-        {!!fact.sourceEventIds.length && <button onClick={() => onSource(fact)}>{t('room.source')} <ExternalLink size={11} /></button>}
-        {adopted.has(fact.id) ? <small><Check size={13} />{t('room.adopted')}</small>
-          : canAdopt(fact) && window.electron.roundtable?.adopt && <button disabled={busy || state.phase === 'running'} onClick={() => {
-            pendingFocus.current = fact.id
-            onAdopt(fact.id)
-          }}>{t('room.adopt')}</button>}
-      </div>
-    </li>
-  }
-  return <div className="rt-paper" ref={reader} onScroll={event => save(scrollKey, String(event.currentTarget.scrollTop))} aria-label={t('room.minutes')}>
+  return <div className="rt-paper" aria-label={t('room.minutes')}>
     <header>
-      <div className="rt-meeting-meta">
-        <small>{t('room.minutesTitle')} · {t(final ? 'room.final' : 'room.draft')}
-          {documentCopy && documentCopy.roundNumber < state.roundNumber && ' · ' + t('room.throughRound', { count: documentCopy.roundNumber })}</small>
-        <RoundtableWorkspaces resources={state.workspaceResources} />
+      <small>{t('room.minutesTitle')} · {t(final ? 'room.final' : 'room.draft')}
+        {documentCopy && documentCopy.roundNumber < state.roundNumber && ' · ' + t('room.throughRound', { count: documentCopy.roundNumber })}</small>
+      <div className="rt-minutes-tabs" role="tablist" aria-label={t('room.minutesTitle')} onKeyDown={event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const next = event.key === 'Home' ? 'document' : event.key === 'End' ? 'sources' : tab === 'document' ? 'sources' : 'document'
+        chooseTab(next)
+        document.getElementById(id + '-tab-' + next)?.focus({ preventScroll: true })
+      }}>
+        {tabs.map(key => <button key={key} id={id + '-tab-' + key} className={tabStyles.tab} type="button" role="tab"
+          aria-selected={tab === key} aria-controls={id + '-panel-' + key} tabIndex={tab === key ? 0 : -1}
+          onClick={() => chooseTab(key)}>{t(key === 'document' ? 'room.documentBody' : 'room.documentSources')}</button>)}
       </div>
-      <h2 dir="auto">{documentCopy?.title || meetingTopic(state)}</h2>
     </header>
-    {documentCopy ? <article className="rt-document" aria-label={t('room.documentBody')} dir="auto">
-      <MarkdownContent content={documentCopy.body} variant="conversation" />
-    </article> : <p className="rt-document-empty" role="status">{t(ended ? 'room.noDocument' : 'room.preparingDocument')}</p>}
+    <div ref={documentReader} className="rt-minute-page" id={id + '-panel-document'} role="tabpanel" tabIndex={0}
+      aria-labelledby={id + '-tab-document'} hidden={tab !== 'document'}
+      onScroll={event => { if (tab === 'document') save(scrollKey, String(event.currentTarget.scrollTop)) }}>
+      <h2 dir="auto">{documentCopy?.title || meetingTopic(state)}</h2>
+      {documentCopy ? <article className="rt-document" aria-label={t('room.documentBody')} dir="auto">
+        <MarkdownContent content={documentCopy.body} variant="conversation" />
+      </article> : <p className="rt-document-empty" role="status">{t(ended ? 'room.noDocument' : 'room.preparingDocument')}</p>}
+    </div>
+    <div ref={sourcesReader} className="rt-minute-page rt-minute-evidence" id={id + '-panel-sources'} role="tabpanel" tabIndex={0}
+      aria-labelledby={id + '-tab-sources'} hidden={tab !== 'sources'}
+      onScroll={event => { if (tab === 'sources') save(sourcesKey, String(event.currentTarget.scrollTop)) }}>
+      {unlinked && <section className="rt-event-sources" aria-label={t('room.source')}><p>{unlinked.content}</p>
+        {unlinked.sourceEventIds.map(eventId => <code key={eventId}>{eventId}</code>)}<button onClick={() => setUnlinked(null)}>{t('room.close')}</button></section>}
+      {notes && state.sessionId && <Suspense fallback={<p role="status">{t('room.loading')}</p>}><RoundtableArtifactCard sessionId={state.sessionId} facts={state.facts} roundNumber={state.roundNumber} cwd={state.workspaceResources[0]?.workspacePath ?? null} /></Suspense>}
+      {tab === 'sources' && <RoundtableMinutesEvidence state={state} busy={busy} onAdopt={onAdopt} onSource={showSource} />}
+    </div>
     <footer>
-      <button disabled={exporting || !documentCopy} onClick={() => void exportText('copy')}>{t('room.copyDocument')}</button>
-      <button disabled={exporting || !documentCopy} onClick={() => void exportText('save')}>{t('room.saveDocument')}</button>
+      {tab === 'document' ? <>
+        <button disabled={exporting || !documentCopy} onClick={() => void exportText('copy')}>{t('room.copyDocument')}</button>
+        <button disabled={exporting || !documentCopy} onClick={() => void exportText('save')}>{t('room.saveDocument')}</button>
+      </> : <>
+        {state.sessionId && state.facts.some(fact => fact.status !== 'rejected' || state.adoptions?.some(item => item.factId === fact.id)) &&
+          <button aria-expanded={notes} onClick={() => { setNotes(!notes); if (!notes) sourcesReader.current?.scrollTo({ top: 0 }) }}>{t('room.notes')}</button>}
+        <button disabled={exporting || state.phase === 'running'} onClick={() => void exportText('record')}>{t('room.exportRecord')}</button>
+      </>}
       <button disabled={busy || state.phase === 'running'} onClick={final ? onNewTopic : onFinish}>{t(final ? 'room.newTopic' : ended ? 'room.reviseDocument' : 'room.finish')}</button>
       {notice && <span role="status">{t('roundtable.export.' + notice)}</span>}
     </footer>
-    <details className="rt-minute-evidence" onToggle={event => setSourcesOpen(event.currentTarget.open)}><summary>{t('room.documentSources')}</summary>
-    {sourcesOpen && <><div className="rt-minute-sheet">
-    {['adopted', 'proposals', 'pending', 'risks', 'replies', 'decisions', 'actions', 'evidence', 'requirements', 'answered', 'hostRecord'].map(section => {
-      const items = facts.filter(fact => (adopted.has(fact.id) ? 'adopted' : sectionOf(fact, sourceCards.get(fact.id))) === section)
-      return items.length > 0 && <section key={section}><h3>{t('room.sections.' + section)}</h3><ul>{items.map(row)}</ul></section>
-    })}
-    {!!latest?.conflicts.length && <section><h3>{t('room.sections.conflicts')}</h3><ul>{latest.conflicts.map(item => <li key={item.id}>
-      {item.topic}<div className="rt-row-actions">{item.basis && <small>{t('room.' + item.basis)}</small>}
-        {item.factIds.map((id, index) => {
-          const fact = facts.find(entry => entry.id === id)
-          return fact && <button key={id} onClick={() => onSource(fact)}>{t('room.source')} {index + 1} ↗</button>
-        })}
-      </div>
-    </li>)}</ul></section>}
-    {facts.length === 0 && <p>{t('room.noMinutes')}</p>}
-    </div>
-    <div className="rt-evidence-actions">
-      {state.sessionId && facts.length > 0 && <button aria-expanded={notes} onClick={() => setNotes(!notes)}>{t('room.notes')}</button>}
-      <button disabled={exporting || state.phase === 'running'} onClick={() => void exportText('record')}>{t('room.exportRecord')}</button>
-    </div>
-    {notes && state.sessionId && <Suspense fallback={<p role="status">{t('room.loading')}</p>}><RoundtableArtifactCard sessionId={state.sessionId} facts={state.facts} roundNumber={state.roundNumber} cwd={state.workspaceResources[0]?.workspacePath ?? null} /></Suspense>}
-    </>}
-    </details>
   </div>
 }

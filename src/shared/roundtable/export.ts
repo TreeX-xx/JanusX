@@ -1,5 +1,5 @@
 import type { RoundtableState } from './events'
-import { minutesMarkdown, projectRoundtableMinutes } from './minutes'
+import { minutesForDelivery, minutesMarkdown } from './minutes'
 
 export type RoundtableExportFormat = 'minutes' | 'record'
 
@@ -7,9 +7,9 @@ export type RoundtableExportFormat = 'minutes' | 'record'
  * The original API defaults to the traceable meeting record. The minutes format
  * serializes the same standalone document the reader can copy from the panel.
  */
-export function exportRoundtableMarkdown(state: RoundtableState, format: RoundtableExportFormat = 'record'): string {
+export function exportRoundtableMarkdown(state: RoundtableState, format: RoundtableExportFormat = 'record', language = 'zh-CN'): string {
   if (format === 'minutes') {
-    const document = projectRoundtableMinutes(state)
+    const document = minutesForDelivery(state, language)
     if (!document) throw new Error('The meeting has no minutes document yet')
     return minutesMarkdown(document)
   }
