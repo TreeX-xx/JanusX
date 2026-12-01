@@ -22,6 +22,7 @@ import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAnswerQuestionPayload, ChatWorkspaceResource, LlmRuntimeStatus } from '../../shared/ipc/llm'
 import { getDevelopmentLlmSyncStatus } from '../llm/development-config-sync'
 import { generateText } from '../llm/ai-runtime'
+import { ensureAgentMcp } from '../agent/runtime/configured-mcp'
 import { configurationService } from '../llm/configuration-service'
 import { discoverProviderModels } from '../llm/discover-provider-models'
 import { nativeLoginService, startNativeLogin, stopNativeLogin } from '../llm/native-login'
@@ -315,7 +316,7 @@ export function registerLlmHandlers(): void {
 
   // 流式对话请求（单向 send/on 模式，确保事件可靠送达渲染端）
   // handleChatStream 内部全量捕获异常，不会产生 unhandled rejection
-  ipcMain.on(LLM_CHANNELS.chatStream, (event, request: ChatStreamRequest) => handleChatStream(event, request))
+  ipcMain.on(LLM_CHANNELS.chatStream, (event, request: ChatStreamRequest) => handleChatStream(event, request, ensureAgentMcp))
 
   // 中止流式请求
   ipcMain.handle(LLM_CHANNELS.abort, async (_, requestId: string) => {

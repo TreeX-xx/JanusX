@@ -26,6 +26,11 @@ describe('bounded file capture', () => {
     expect(snapshot.get('17.txt')).toMatchObject({ size: 1024 * 1024, binary: false, oversized: false })
     expect(snapshot.get('17.txt')?.hash).toBe(snapshot.get('00.txt')?.hash)
     expect(compareTurnFiles(snapshot, await captureTurnFiles(cwd))).toEqual([])
+    await writeFile(join(cwd, '00-first.txt'), Buffer.alloc(1024 * 1024, 66))
+    const next = await captureTurnFiles(cwd, undefined, { background, reusableBaseline: () => snapshot })
+    expect(next.get('14.txt')).toBe(snapshot.get('14.txt'))
+    expect(next.get('15.txt')?.text).toBeUndefined()
+    expect(snapshot.get('15.txt')?.text?.length).toBe(1024 * 1024)
   })
 
   it('honors Git ignores and preserves Unicode paths', async () => {

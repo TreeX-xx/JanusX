@@ -8,7 +8,6 @@ import { applyEdits, modify } from 'jsonc-parser'
 import { SerialQueue } from '../lib/atomic-file'
 import { LocalIntegrationService, readIntegrationFile, writablePath, writeIntegrationFile } from '../local-integrations/service'
 import { parseConfig } from '../local-integrations/config'
-import { probeMcp } from '../local-integrations/probe'
 import { connectBrowserTerminal } from './terminal-connection'
 import { BROWSER_CLIENTS, type BrowserClient, type BrowserClientChange, type BrowserClientStatus } from '../../shared/ipc/control'
 import type { LocalIntegrationClient } from '../../shared/local-integrations'
@@ -132,6 +131,7 @@ export class BrowserTerminalClients {
       try { return { ok: true, tools: connection.tools.length } } finally { await connection.close() }
     }
     const config = client === 'dsh' ? this.launch(client) : (await this.native(client)).config
+    const { probeMcp } = await import('../local-integrations/probe')
     const probe = await probeMcp(config, this.deps.home)
     return { ok: probe.state === 'passed', tools: probe.tools, error: probe.issue }
   }

@@ -4,7 +4,8 @@ import { AGENT_RUNTIME_CHANNELS, type ApprovalResult, type CreateAgentSessionInp
 import { configService } from '../config/service'
 import { workspaceAgentRuntime, workflowSessionParents } from '../agent/runtime/shell-runtime'
 import { registerWorkspaceTools } from '@janus-agent/agent-core'
-import { registerNoteTools, connectConfiguredMcp, type McpToolManager } from '@janus-agent/node-hosts'
+import { registerNoteTools } from '@janus-agent/node-hosts'
+import { ensureAgentMcp } from '../agent/runtime/configured-mcp'
 import { registerProjectTools } from '../agent/runtime/tools/project-tools'
 import { registerGitTools } from '../agent/runtime/tools/git-tools'
 import { registerCommandTools } from '../agent/runtime/tools/command-tools'
@@ -13,8 +14,6 @@ import { harnessNoteService } from '../harness/service'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 
 let registered = false
-let mcpReady: Promise<McpToolManager> | undefined
-export async function closeAgentMcp(): Promise<void> { await (await mcpReady)?.close() }
 let getMainWindow: () => BrowserWindow | null = () => null
 
 export function registerAgentRuntimeHandlers(windowGetter: () => BrowserWindow | null, ipcMain: IpcMain, resolveWorkspaceRoot?: ResolveWorkspaceRoot, getPluginPort: () => PluginAgentPort | undefined = () => undefined): void {
@@ -38,10 +37,9 @@ export function registerAgentRuntimeHandlers(windowGetter: () => BrowserWindow |
   registerGitTools(workspaceAgentRuntime.registry)
   registerCommandTools(workspaceAgentRuntime.registry)
   registerPluginTools(workspaceAgentRuntime.registry, getPluginPort)
-  mcpReady = connectConfiguredMcp(workspaceAgentRuntime.registry)
   registered = true
   ipcMain.handle(AGENT_RUNTIME_CHANNELS.createSession, async (event, input: CreateAgentSessionInput) => {
-    await mcpReady
+    await ensureAgentMcp()
     return workspaceAgentRuntime.createSession({ ...input, approvalMode: input.approvalMode ?? await configService.getAgentApprovalMode(), safeCompileAutoAllow: input.safeCompileAutoAllow ?? await configService.getSafeCompileAutoAllow() }, `renderer:${event.sender.id}`)
   })
   ipcMain.handle(AGENT_RUNTIME_CHANNELS.executeTool, (event, input: ExecuteToolInput) => workspaceAgentRuntime.executeTool(input, `renderer:${event.sender.id}`))

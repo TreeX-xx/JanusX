@@ -9,6 +9,11 @@ const OFFICE_FRAME_CSP = "frame-src 'self' http://127.0.0.1:*; object-src 'none'
 const STALE_HOOK_DIR_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const cspSessions = new WeakSet<Session>()
 
+export function configureBrowserDebugging(): void {
+  if (!app.commandLine.hasSwitch('remote-debugging-port')) app.commandLine.appendSwitch('remote-debugging-port', '0')
+  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+}
+
 export function installProductionCsp(session: Session): void {
   if (!app.isPackaged || cspSessions.has(session)) return
   cspSessions.add(session)

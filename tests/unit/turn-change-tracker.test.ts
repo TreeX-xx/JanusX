@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, writeFile, rm, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { TerminalTurnChangeTracker } from '../../src/main/terminal/turn-change-tracker'
-import { captureTurnFiles } from '../../src/main/terminal/turn-file-snapshot'
+import { captureTurnFiles, type TurnFileSnapshot } from '../../src/main/terminal/turn-file-snapshot'
 import type { TerminalTurnChangesEvent } from '../../src/shared/ipc/terminal'
 import { workspaceIo } from '@janus-agent/agent-core'
 
@@ -44,10 +44,10 @@ describe('adjacent completed turn snapshots', () => {
     const capture = vi.fn().mockResolvedValue(new Map())
     const tracker = new TerminalTurnChangeTracker(event => published.push(event), capture)
     await tracker.register('a', cwd)
-    expect(capture.mock.calls[0][2]).toEqual({ background: false })
+    expect(capture.mock.calls[0][2].background).toBe(false)
     tracker.start('a')
     await tracker.finish('a', 'done', null)
-    expect(capture.mock.calls[1]).toHaveLength(2)
+    expect(capture.mock.calls[1][2].background).toBe(true)
     tracker.unregister('a')
   })
 
@@ -105,6 +105,32 @@ describe('adjacent completed turn snapshots', () => {
     expect(published.map(event => event.fileCount)).toEqual([1, 1])
     tracker.start('a'); await tracker.finish('a', 'done', null)
     expect(published[2].fileCount).toBe(0)
+  })
+  it('reuses live records across concurrent launches, scoped to the same directory', async () => {
+    const other = join(cwd, 'other')
+    await mkdir(other)
+    await Promise.all([cwd, other].map(root => writeFile(join(root, 'a.txt'), 'first')))
+    const captures: TurnFileSnapshot[] = []
+    const tracker = new TerminalTurnChangeTracker(() => {}, async (...args) => {
+      const result = await captureTurnFiles(...args)
+      captures.push(result)
+      return result
+    })
+    await Promise.all([tracker.register('a', cwd), tracker.register('b', cwd)])
+    const first = captures[0].get('a.txt')
+    expect(first?.text).toBe('first')
+    expect(captures[1].get('a.txt')).toBe(first)
+    await tracker.register('c', other)
+    expect(captures[2].get('a.txt')).not.toBe(first)
+    await writeFile(join(cwd, 'a.txt'), 'later')
+    tracker.start('a')
+    await tracker.finish('a', 'done', null)
+    expect(captures[3].get('a.txt')?.text).toBe('later')
+    expect(first?.text).toBe('first')
+    tracker.unregister('a')
+    tracker.unregister('b')
+    await tracker.register('d', cwd)
+    expect(captures[4].get('a.txt')).not.toBe(captures[3].get('a.txt'))
   })
   it.each(['unregister', 'replace'])('discards in-flight results after %s', async action => {
     const initial = await captureTurnFiles(cwd)

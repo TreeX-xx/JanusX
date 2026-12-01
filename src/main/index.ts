@@ -1,11 +1,10 @@
 import { app, type BrowserWindow, crashReporter, dialog, ipcMain } from 'electron'
 import { isAgentHookClientInvocation, runAgentHookClient } from './notifications/agent-hook-client'
-import { configureApplicationProfile, configureChromiumSessionPaths } from './bootstrap/session'
+import { configureApplicationProfile, configureBrowserDebugging, configureChromiumSessionPaths } from './bootstrap/session'
 import { migrateLegacyPortableProfile } from './bootstrap/profile-migration'
 import { configureStartupDiagnostics, logStartupFailure } from './bootstrap/startup-diagnostics'
 import { join } from 'node:path'
 import { registerPluginScheme } from './plugins/scheme'
-import { configureBrowserDebugging } from './browser/devtools-runtime'
 import { isApplicationQuitting } from './shutdown/quit-state'
 import { logShutdown } from './shutdown/diagnostics'
 import { retryPendingProcessStops } from './shutdown/process-tree'
@@ -241,7 +240,7 @@ async function bootstrapApp(): Promise<void> {
     killTerminals: () => terminalManager.killAll(),
     killAgents: () => agentStreamManager.killAll(),
     stopProjects: async () => {
-      await Promise.all([stopAllProjects(), import('./ipc/agent-runtime-handlers').then(module => module.closeAgentMcp()),
+      await Promise.all([stopAllProjects(), import('./agent/runtime/configured-mcp').then(module => module.closeAgentMcp()),
         import('./browser/control-service').then(module => module.stopBrowserControl())])
     },
     stopOfficeWatches: () => officeWatchPool.stopAll(),

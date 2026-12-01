@@ -17,8 +17,14 @@ describe('terminal scroll intent', () => {
     const intent = createTerminalScrollIntentController(target)
     const snapshot = intent.capture()
     target.buffer.active.baseY = 120
+    target.scrollToBottom.mockImplementationOnce(() => {})
+      .mockImplementation(() => { target.buffer.active.viewportY = target.buffer.active.baseY })
     intent.enforce(snapshot)
-    expect(target.scrollToBottom).toHaveBeenCalledOnce()
+    // xterm's scrollbar may still have the old dimensions on the first fit.
+    expect(target.scrollToBottom).toHaveBeenCalledTimes(2)
+    expect(target.scrollLines.mock.calls).toEqual([[-1], [1]])
+    expect(target.buffer.active.viewportY).toBe(120)
+    expect(intent.capture().kind).toBe('followOutput')
     expect(target.scrollToLine).not.toHaveBeenCalled()
   })
 

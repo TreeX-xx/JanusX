@@ -32,9 +32,14 @@
   mask-composite: intersect;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .stage::before {
+  .stage:not([hidden])::before {
     inset: -2%;
     animation: session-field-drift 16s ease-in-out infinite alternate;
+  }
+  /* The macOS titlebar already tracks native window focus, including focus in guest views. */
+  :global(#root:has(.window-controls[data-platform='mac'][data-focused='false'])) .stage::before {
+    animation: none;
+    inset: 0;
   }
 }
 @keyframes session-field-drift {

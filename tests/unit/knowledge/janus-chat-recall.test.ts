@@ -15,6 +15,7 @@ const { handle, on, search, capture, streamText, getSession, executeFunctionCall
 }))
 
 vi.mock('electron', () => ({ ipcMain: { handle, on }, app: { getPath: () => '/tmp/janusx-test' } }))
+vi.mock('../../../src/main/agent/runtime/configured-mcp', () => ({ ensureAgentMcp: async () => {} }))
 vi.mock('../../../src/main/personal-profile/port', () => ({
   profileChatContext: { search },
   captureEngineeringUserMemory: vi.fn(),

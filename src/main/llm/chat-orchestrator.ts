@@ -460,7 +460,7 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
 
 // Note: single-turn lock and project domain isolation — see .agents/notes/agent/chat-turn-guard-domain-s6.md
 /** 流式对话编排：由 llm-handlers 的 ipcMain.on(chatStream) 委托调用 */
-export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest): Promise<void> {
+export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest, prepareTools?: (signal: AbortSignal) => Promise<void>): Promise<void> {
   const { requestId, messages, providerId, modelId, sourceTag, conversationId, workspaceId, workspacePath, workspaceResources, toolTraces, toolAllowlist, toolGate, launchDraft, domain } = request
   // 供给入口搭车（照 note.focus 搭 janus-chat 的车）：'launch-assistant' 尚未进包侧
   // resolvesTrustedResources 闭名单，轮次以 'maintenance' 身份进 runChatTurn 解析
@@ -546,6 +546,8 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       memoId: sourceTag === 'janus-chat' && !request.compact && !request.maintenanceTaskId && !request.noteRepairId ? request.memoBinding?.memoId : undefined })
     if (request.noteRepairId || request.maintenanceTaskId) requireBlueprintPlugin()
     const callerId = `renderer:${event.sender?.id ?? 'unknown'}`
+    await prepareTools?.(controller.signal)
+    controller.signal.throwIfAborted()
     const ports = defaultChatTurnPorts(callerId, requestId, domain, conversationId)
     const islandChat = request.islandChat === true
     const turnAllowlist = islandChat

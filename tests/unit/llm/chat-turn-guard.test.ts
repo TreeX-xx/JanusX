@@ -79,7 +79,9 @@ describe('chat turn guard (S6-a)', () => {
     })() })
     const reply = vi.fn()
     const messages = [{ role: 'user' as const, content: 'xdo' }]
-    await handleChatStream({ reply } as never, { requestId: 'side-question', sideChat: true, providerId: 'p', modelId: 'side-model', messages })
+    const prepareTools = vi.fn()
+    await handleChatStream({ reply } as never, { requestId: 'side-question', sideChat: true, providerId: 'p', modelId: 'side-model', messages }, prepareTools)
+    expect(prepareTools).not.toHaveBeenCalled()
     expect(streamText).toHaveBeenCalledWith({ model: {}, messages, abortSignal: expect.any(AbortSignal) })
     expect(reply).toHaveBeenCalledWith('llm:chat:delta', { requestId: 'side-question', delta: 'Side answer', done: false })
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'side-question' })
@@ -302,6 +304,20 @@ describe('chat turn guard (S6-a)', () => {
     expect(streamText).toHaveBeenCalledOnce()
     expect(streamText.mock.calls[0][0]).toMatchObject({ maxTokens: 65536 })
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'automatic-output' })
+  })
+
+  it('waits for configured tools before the first model turn', async () => {
+    immediateStream('Ready.')
+    let ready!: () => void
+    const prepareTools = vi.fn(() => new Promise<void>(resolve => { ready = resolve }))
+    const reply = vi.fn()
+    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', messages: userMessages }, prepareTools)
+    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal))
+    expect(streamText).not.toHaveBeenCalled()
+    ready()
+    await running
+    expect(streamText).toHaveBeenCalledOnce()
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'first-tools' })
   })
 
   it('delivers provider reasoning through the real SDK and agent loop into ordered IPC', async () => {
