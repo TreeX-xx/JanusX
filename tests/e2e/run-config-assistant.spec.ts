@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'os'

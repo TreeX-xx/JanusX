@@ -1,4 +1,4 @@
-import { expect, test, _electron as electron } from '@playwright/test'
+import { expect, test, electron, visibleDesktopStep } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -62,23 +62,28 @@ test('native window state and close confirmation follow the shared controls', as
     await expect(controls).toHaveAttribute('data-platform', process.platform === 'darwin' ? 'mac' : 'windows')
     if (process.platform === 'darwin') {
       const lights = controls.locator('button > span')
-      const centers = await lights.evaluateAll(nodes => nodes.map(node => {
-        const rect = node.getBoundingClientRect()
-        return [rect.x, rect.width]
-      }))
-      expect(centers).toEqual([[9, 14], [32, 14], [55, 14]])
-      const main = await app.browserWindow(page)
-      await main.evaluate(w => w.focus())
-      await expect(controls).toHaveAttribute('data-focused', 'true')
-      await controls.locator('button').first().hover()
-      await expect(controls.locator('svg').last()).toHaveCSS('opacity', '1')
-      await page.screenshot({ path: test.info().outputPath('mac-hover.png'), clip: { x: 0, y: 0, width: 210, height: 38 } })
-      await page.mouse.move(300, 150)
-      await main.evaluate(w => w.blur())
-      await expect(controls).toHaveAttribute('data-focused', 'false')
-      await expect(lights.first()).toHaveCSS('background-image', 'none')
-      await main.evaluate(w => w.focus())
-      await expect(controls).toHaveAttribute('data-focused', 'true')
+      const positions = await lights.evaluateAll(nodes => {
+        const left = nodes[0].closest('.workbench-titlebar')!.getBoundingClientRect().left
+        return nodes.map(node => {
+          const rect = node.getBoundingClientRect()
+          return [rect.left - left, rect.width]
+        })
+      })
+      expect(positions).toEqual([[9, 14], [32, 14], [55, 14]])
+      await visibleDesktopStep('The traffic lights follow native focus', async () => {
+        const main = await app!.browserWindow(page)
+        await main.evaluate(w => w.focus())
+        await expect(controls).toHaveAttribute('data-focused', 'true')
+        await controls.locator('button').first().hover()
+        await expect(controls.locator('svg').last()).toHaveCSS('opacity', '1')
+        await page.screenshot({ path: test.info().outputPath('mac-hover.png'), clip: { x: 0, y: 0, width: 210, height: 38 } })
+        await page.mouse.move(300, 150)
+        await main.evaluate(w => w.blur())
+        await expect(controls).toHaveAttribute('data-focused', 'false')
+        await expect(lights.first()).toHaveCSS('background-image', 'none')
+        await main.evaluate(w => w.focus())
+        await expect(controls).toHaveAttribute('data-focused', 'true')
+      })
     }
     await expect(controls).toHaveAttribute('data-maximized', 'false')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())

@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page, type Frame, type Locator } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page, type Frame, type Locator } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, cp, readFile, writeFile, rm, link, symlink, readdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'

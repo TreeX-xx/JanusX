@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createServer as tcpServer } from 'node:net'

@@ -1,5 +1,5 @@
 // Note: .agents/notes/desktop/browser-computer-use.md — real upstream MCP through the production chat adapter.
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'

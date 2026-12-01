@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -71,7 +71,10 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
       await floating.getByRole('button', { name: '最小化', exact: true }).click()
       await expect.poll(() => native.evaluate(win => win.isMinimized())).toBe(true)
       await restore.click()
-      await expect.poll(() => native.evaluate(win => !win.isMinimized() && win.isFocused())).toBe(true)
+      await expect.poll(() => native.evaluate(win => win.isMinimized())).toBe(false)
+      await visibleDesktopStep('The restored editor takes native focus', async () => {
+        await expect.poll(() => native.evaluate(win => win.isFocused())).toBe(true)
+      })
       await expect(restore).toHaveCount(0)
       await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
       await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')

@@ -1,5 +1,5 @@
 // Note: .agents/notes/desktop/workspace-state-storage.md
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { desktopWindowsVisible, electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -13,10 +13,11 @@ type Host = Window & typeof globalThis & { electron: { workspace: WorkspaceAPI; 
 
 test('workspace migration survives a desktop crash, restarts and profile ownership checks', async () => {
   test.setTimeout(180_000)
+  const oldExe = process.env.JANUSX_P6_OLD_EXE
+  test.skip(Boolean(oldExe) && process.platform !== 'linux' && !desktopWindowsVisible(), 'Use --headed to run a packaged app with its own startup entry.')
   const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-p6-desktop-')))
   const cwd = join(root, "project space's 中文"), profile = join(root, 'profile')
   const secondCwd = join(root, 'another project')
-  const oldExe = process.env.JANUSX_P6_OLD_EXE
   let app: ElectronApplication | undefined
   const evidence: Array<{ stage: string; reportedVersion: string }> = []
   const entry = resolve(process.env.JANUSX_DESKTOP_ENTRY ?? 'out/main/index.js')

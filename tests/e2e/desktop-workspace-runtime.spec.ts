@@ -1,6 +1,6 @@
 // Opt-in Windows Electron -> actual wsl.exe / OpenSSH -> isolated Linux fixture.
 // Start tests/integration/workspace-ssh-fixture.py in NewAPI-WSL first.
-import { _electron as electron, test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { electron, test, expect, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'

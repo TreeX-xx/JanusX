@@ -1,5 +1,5 @@
 import { enableSuperAgentPlugin } from './superagent-plugin'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { randomUUID } from 'node:crypto'
 import { fixtureWorkerReport } from '../helpers/worker-report'
 import { execFile } from 'node:child_process'

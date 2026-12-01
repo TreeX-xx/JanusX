@@ -1,4 +1,4 @@
-import { _electron as electron, test, expect, type ElectronApplication } from '@playwright/test'
+import { electron, test, expect, type ElectronApplication } from './fixtures/desktop-test'
 import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

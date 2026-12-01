@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { desktopWindowsVisible, electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -113,6 +113,12 @@ test('main-window close/reopen preserves IPC with a hidden auxiliary window', as
       app.emit('second-instance', {}, [])
     })
     await expect.poll(() => application!.evaluate(({ BrowserWindow }) => BrowserWindow.fromId((globalThis as any).__windowReopenFixture.mainId)!.isVisible())).toBe(true)
+    if (!desktopWindowsVisible() && process.platform !== 'linux') {
+      const native = await application.browserWindow(page)
+      expect(await native.evaluate(win => ({
+        opacity: win.getOpacity(), focusable: win.isFocusable(), focused: win.isFocused(),
+      }))).toEqual({ opacity: 0, focusable: false, focused: false })
+    }
     await page.screenshot({ path: test.info().outputPath('reopened-main-window.png') })
   } finally {
     await application?.evaluate(({ app, BrowserWindow }) => {

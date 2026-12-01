@@ -3,7 +3,7 @@
 // leaves no ghost, and external rows run provider resume — see
 // .agents/notes/sessions/records/session-identity-single-mint.md and
 // .agents/notes/sessions/requirements/workspace-session-checkpoint-continue.md
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { existsSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

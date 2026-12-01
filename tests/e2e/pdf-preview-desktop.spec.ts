@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { desktopWindowsVisible, electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -6,6 +6,8 @@ import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env
 import { pdfFixture } from '../helpers/pdf-fixture'
 
 test('built Electron previews a local PDF offline in embedded and floating windows', async () => {
+  const executablePath = process.env.JANUS_PDF_TEST_EXE
+  test.skip(Boolean(executablePath) && process.platform !== 'linux' && !desktopWindowsVisible(), 'Use --headed to run a packaged app with its own startup entry.')
   const root = await mkdtemp(join(tmpdir(), 'janusx-pdf-'))
   let app: ElectronApplication | undefined
   try {
@@ -13,7 +15,6 @@ test('built Electron previews a local PDF offline in embedded and floating windo
     await mkdir(workspacePath)
     const filePath = join(workspacePath, 'report.pdf')
     await writeFile(filePath, pdfFixture(3))
-    const executablePath = process.env.JANUS_PDF_TEST_EXE
     app = await electron.launch({ ...(executablePath ? { executablePath: resolve(executablePath) } : {}),
       args: [...(executablePath ? [] : [resolve(process.env.JANUS_PDF_TEST_ENTRY ?? 'out/main/index.js')]), `--user-data-dir=${join(root, 'data')}`], env: createDesktopTestEnv(root) })
     const main = await app.firstWindow()

@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { electron, expect, test, visibleDesktopStep, type ElectronApplication, type Locator, type Page } from './fixtures/desktop-test'
 import { access, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, truncate, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
@@ -605,8 +605,10 @@ test('terminal and conversation canvases share the wallpaper and independently a
       await checkTerminalBackground()
     }
     if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency || nativeTheme.shouldUseHighContrastColors)) {
-      if (process.platform === 'win32') await verifyWindowsCompositedGlass(app, page)
-      else await verifyCompositedGlass(app, page, root, 'conversation')
+      await visibleDesktopStep('Conversation glass composites with the system desktop', async () => {
+        if (process.platform === 'win32') await verifyWindowsCompositedGlass(app!, page)
+        else await verifyCompositedGlass(app!, page, root, 'conversation')
+      })
     }
     await systemMaterial('reduce')
     await expect.poll(alpha).toBe(255)
@@ -717,7 +719,8 @@ test('sidebar transparency changes the painted pixels and both surface preferenc
     await toggle.click()
     await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
     if (process.platform === 'darwin' && !await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
-      await verifyCompositedGlass(application, page, root, 'sidebar')
+      await visibleDesktopStep('Sidebar glass composites with the system desktop', () =>
+        verifyCompositedGlass(application!, page, root, 'sidebar'))
     }
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
