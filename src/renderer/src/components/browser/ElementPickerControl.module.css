@@ -1,0 +1,40 @@
+.control {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 1px;
+  color: var(--shell-text);
+}
+.control button {
+  flex-shrink: 0;
+}
+.control button[aria-pressed='true'] {
+  background: var(--shell-accent);
+  color: var(--shell-canvas);
+}
+.control select {
+  min-width: 36px;
+  max-width: 112px;
+  font: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  color: var(--shell-text);
+  background: var(--shell-pane-chrome);
+  border: 0;
+  border-radius: 4px;
+}
+.feedback {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--shell-text);
+  background: var(--shell-pane-chrome);
+  border: 1px solid var(--shell-border-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+}

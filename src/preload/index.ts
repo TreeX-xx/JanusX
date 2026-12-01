@@ -1,3 +1,4 @@
+import { PICKER_CHANNELS, type ElementPickerAPI } from '../shared/element-picker'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { CONVERSATION_ATTACHMENT_CHUNK_BYTES, type ConversationAttachmentImport } from '../shared/ipc/workspace'
 import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automations'
@@ -219,6 +220,16 @@ const projectAPI: ProjectAPI = {
   list: () => ipcRenderer.invoke(PROJECT_CHANNELS.list),
   get: (projectId) => ipcRenderer.invoke(PROJECT_CHANNELS.get, projectId),
   schemas: () => ipcRenderer.invoke(PROJECT_CHANNELS.schemas),
+}
+
+const elementPickerAPI: ElementPickerAPI = {
+  targets: () => ipcRenderer.invoke(PICKER_CHANNELS.targets),
+  publish: state => ipcRenderer.send(PICKER_CHANNELS.publish, state),
+  onTargets: callback => subscribeIpcEvent(PICKER_CHANNELS.changed, callback),
+  pick: request => ipcRenderer.invoke(PICKER_CHANNELS.pick, request),
+  cancel: id => ipcRenderer.send(PICKER_CHANNELS.cancel, id),
+  onDelivery: callback => subscribeIpcEvent(PICKER_CHANNELS.delivery, callback),
+  acknowledge: (id, accepted) => ipcRenderer.send(PICKER_CHANNELS.acknowledge, id, accepted),
 }
 
 const browserAPI: BrowserAPI = {
@@ -840,6 +851,7 @@ contextBridge.exposeInMainWorld('electron', {
   terminal: terminalAPI,
   project: projectAPI,
   browser: browserAPI,
+  elementPicker: elementPickerAPI,
   plugins: pluginAPI,
   knowledge: knowledgeAPI,
   janus: janusAPI,

@@ -6,7 +6,8 @@ export interface ConversationReference {
   id: string
   name: string
   path: string
-  kind: 'file' | 'directory' | 'image' | 'diff'
+  kind: 'file' | 'directory' | 'image' | 'diff' | 'element'
+  screenshotPath?: string
   size?: number
   quote?: string
   inline?: boolean
@@ -40,9 +41,10 @@ export function normalizeMessageContext(value: unknown): MessageContext | undefi
   if (typeof source.text !== 'string' || source.text.length > CONVERSATION_PROMPT_LIMIT || !Array.isArray(source.references)) return undefined
   const references: ConversationReference[] = []
   for (const ref of source.references) {
-    if (!ref || !['file','directory','image','diff'].includes(ref.kind) || !['id','name','path'].every(key => typeof ref[key as 'id' | 'name' | 'path'] === 'string' && ref[key as 'id' | 'name' | 'path'].length > 0 && ref[key as 'id' | 'name' | 'path'].length <= 4096)
+    if (!ref || !['file','directory','image','diff','element'].includes(ref.kind) || !['id','name','path'].every(key => typeof ref[key as 'id' | 'name' | 'path'] === 'string' && ref[key as 'id' | 'name' | 'path'].length > 0 && ref[key as 'id' | 'name' | 'path'].length <= 4096)
       || (ref.quote !== undefined && (typeof ref.quote !== 'string' || ref.quote.length > 100000))) return undefined
     references.push({ id:ref.id, name:ref.name, path:ref.path, kind:ref.kind, ...(ref.quote !== undefined ? {quote:ref.quote} : {}),
+      ...(ref.kind === 'element' && typeof ref.screenshotPath === 'string' && ref.screenshotPath.length <= 4096 ? { screenshotPath: ref.screenshotPath } : {}),
       ...(typeof ref.size === 'number' && Number.isSafeInteger(ref.size) && ref.size >= 0 ? { size: ref.size } : {}) })
   }
   const worker = normalizeWorkerShortcut(source.worker)

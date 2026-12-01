@@ -139,12 +139,12 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         if (backend === 'codex') icon.style.filter = 'var(--sidebar-codex-filter)'
         chip.append(icon)
       }
-      if (reference.kind === 'image' && (reference.size === undefined || reference.size <= LOCAL_ASSET_MAX_BYTES)) {
+      if (reference.kind === 'element' && reference.screenshotPath || reference.kind === 'image' && (reference.size === undefined || reference.size <= LOCAL_ASSET_MAX_BYTES)) {
         const image = document.createElement('img'); image.alt = reference.name; image.hidden = true
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.dataset.preview = reference.id
         previewButton.disabled = true
         previewButton.setAttribute('aria-label', `${t('conversation.images.preview')}: ${reference.name}`); previewButton.append(image, name); chip.append(previewButton)
-      } else if (reference.kind === 'file' || reference.kind === 'image' || reference.kind === 'diff') {
+      } else if (reference.kind === 'file' || reference.kind === 'image' || reference.kind === 'diff' || reference.kind === 'element') {
         const button = document.createElement('button')
         button.type = 'button'; button.append(name); chip.append(button)
         fileButton(button, reference, reference.kind === 'image')
@@ -277,14 +277,14 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         image.onload = () => { image.hidden = false; button.disabled = false }
         image.onerror = failed
         void (async () => {
-          const file = await window.electron.file.stat(reference.path).catch(() => undefined)
+          const file = await window.electron.file.stat(reference.screenshotPath ?? reference.path).catch(() => undefined)
           if (!image.isConnected) return
           if (typeof file?.size === 'number' && file.size > LOCAL_ASSET_MAX_BYTES) {
             image.remove()
             fileButton(button, reference, true)
             return
           }
-          const url = await loadLocalAssetDataUrl(reference.path)
+          const url = await loadLocalAssetDataUrl(reference.screenshotPath ?? reference.path)
           if (url && image.isConnected) image.src = url
           else failed()
         })().catch(failed)
@@ -336,7 +336,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         } else if (target?.dataset.preview) {
           previewTrigger.current = target
           const reference = latest.current.references.find(r => r.id === target.dataset.preview)
-          if (reference) void loadLocalAssetDataUrl(reference.path).then(url => { if (url) { setPreview({ name: reference.name, url }); requestAnimationFrame(() => dialog.current?.showModal()) } }).catch(() => {})
+          if (reference) void loadLocalAssetDataUrl(reference.screenshotPath ?? reference.path).then(url => { if (url) { setPreview({ name: reference.name, url }); requestAnimationFrame(() => dialog.current?.showModal()) } }).catch(() => {})
         }
       }}
       onDragStart={event => {

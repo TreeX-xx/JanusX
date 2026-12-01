@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ClaudeConversation } from '../../src/main/terminal/claude-conversation'
 import { conversationOutbox, enqueueConversationMessage, observeConversationOutbox } from '../../src/renderer/src/stores/conversation-outbox'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
+import { pickedButtonPrompt } from '../helpers/element-picker-reference'
 
 const binary = process.env.JANUSX_TEST_CLAUDE_BIN
 async function startTrustedDialog(session: ClaudeConversation, fixture: Awaited<ReturnType<typeof claudeConversationFixture>>, toolArgs: string[]) {
@@ -36,8 +37,13 @@ it.skipIf(process.platform !== 'darwin' || !binary)('sends a Mac dialog turn and
     expect(launch.args[0]).toBe('attach')
     const thread = session.state.threadId
     expect(thread).toBeTruthy()
-    await session.command({ type: 'send', text: 'CC_STREAM', commandId: 'mac-dialog-turn', controlEpoch: session.state.controlEpoch })
+    const picked = await pickedButtonPrompt(fixture.cwd, 'CC_STREAM')
+    await session.command({ type: 'send', text: picked.text, commandId: 'mac-dialog-turn', controlEpoch: session.state.controlEpoch })
     await expect.poll(() => session.state.items.some(item => item.type === 'agentMessage' && item.text?.includes('final')), { timeout: 20000 }).toBe(true)
+    const request = fixture.requests.find(item => item.marker === 'CC_STREAM')
+    const content = JSON.stringify(request.messages)
+    expect(content).toContain(picked.selector)
+    expect(content).toContain(picked.screenshotPath)
     await session.command({ type: 'mode', mode: 'terminal' })
     await session.command({ type: 'mode', mode: 'conversation' })
     expect(session.state.threadId).toBe(thread)

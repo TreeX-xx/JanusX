@@ -321,6 +321,10 @@ export class BrowserSurfaceManager {
     this.emitState(surface)
   }
 
+  isBrowserShell(contents: Electron.WebContents): boolean {
+    return [...this.surfaces.keys()].some(id => this.getStandaloneWebContents(id) === contents)
+  }
+
   getStandaloneWebContents(surfaceId: string): Electron.WebContents | null {
     const surface = this.surfaces.get(surfaceId)
     const win = surface?.standaloneWindow

@@ -415,7 +415,7 @@ export function JanusIslandExpandedShell({
                     topicScope={conversationController?.conversationId ?? projectId ?? 'island'} topicSeed={seed}
                     resourceController={resourceController} onMeetingChange={setHasMeeting} onReminder={onReminder} requestedQuestion={requestedQuestion} />
                 </Suspense>}
-                <div className={chatVisible ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat
+                <div className={chatVisible ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat key={conversationController?.conversationId}
                   visible={stage === 'expanded' && chatVisible} focused={!inRoom}
                   composerAction={roundtableAction}
                   composerReplacement={inRoom && !hasMeeting ? <div data-roundtable-control ref={setTopicHost} className="rt-topic-slot" /> : undefined}

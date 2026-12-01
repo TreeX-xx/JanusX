@@ -14,6 +14,9 @@ import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
+const pickerFixture = new URLSearchParams(location.search).has('elementPicker')
+const Picker = pickerFixture ? (await import('../../../src/renderer/src/components/browser/ElementPickerControl')).ElementPickerControl : undefined
+if (pickerFixture) (await import('./element-picker-fixture')).installPickerFixture()
 Object.assign(window.electron.system, { getLanguage: async () => 'en' })
 const claude = new URLSearchParams(location.search).get('engine') === 'claude'
 const extraEngine = new URLSearchParams(location.search).get('engine')
@@ -31,7 +34,7 @@ if (new URLSearchParams(location.search).has('worktree')) {
     { id: 'C:/fixture', workspaceId: 'ws', path: 'C:/fixture', branch: 'feature/long-branch-name-in-the-composer', isMain: true, detached: false, external: false },
   ] } })
 }
-if (split) useWorkspaceStore.setState(current => ({ terminals: [...current.terminals, { ...current.terminals[0], id: 'codex-second', pid: 43 }] }))
+if (split) useWorkspaceStore.setState(current => ({ terminals: [...current.terminals, { ...current.terminals[0], id: 'codex-second', name: 'Second session', pid: 43 }] }))
 // Keep the foreign pane in its owning snapshot, as splitPaneWithTerminal does.
 if (split && new URLSearchParams(location.search).has('crossWorkspace')) useWorkspaceStore.setState(current => ({
   activeWorkspaceId: 'ws-current',
@@ -486,6 +489,7 @@ function Harness() {
   const [visible, setVisible] = useState(true)
   const [generation, setGeneration] = useState(0)
   return <><div style={{ height: 34, display: 'flex', gap: 20 }}><button onClick={() => setVisible(value => !value)}>Other workspace</button><button onClick={() => setGeneration(value => value + 1)}>Remount</button></div>
+    {Picker && <Picker source={{kind:'browser',surfaceId:'surface',tabId:'tab'}}/>}
     {FileDragSource && <aside style={{ position: 'fixed', top: 70, right: 12, width: 200, zIndex: 10 }}>
       <FileDragSource node={{ name: 'from tree.ts', path: 'src/from tree.ts', type: 'file' }} workspacePath="C:/tree-workspace"
         depth={0} activeFilePath={null} expanded={false} expandedPaths={new Set()} loading={false} loadingDirectoryPaths={new Set()}

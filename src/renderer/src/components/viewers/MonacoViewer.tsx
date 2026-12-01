@@ -17,7 +17,18 @@ const editorViewStates = new Map<string, MonacoEditor.ICodeEditorViewState>()
 
 configureMonacoRuntime()
 
+function revealSourceRange(editor: MonacoEditor.IStandaloneCodeEditor, range?: { start: number; end: number }) {
+  const model = editor.getModel()
+  if (!range || !model) return
+  const start = model.getPositionAt(range.start)
+  const end = model.getPositionAt(range.end)
+  const selection = { startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column }
+  editor.setSelection(selection)
+  editor.revealRangeInCenterIfOutsideViewport(selection)
+}
+
 interface MonacoViewerProps {
+  sourceRange?: { start: number; end: number }
   content: string
   language: string
   onChange: (value: string) => void
@@ -45,7 +56,7 @@ function LoadingIndicator() {
   )
 }
 
-export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath }: MonacoViewerProps) {
+export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath, sourceRange }: MonacoViewerProps) {
   // Note: one number per pane keeps the preview readable — see .agents/notes/terminal/monaco-diff-single-line-number.md
   const { t } = useI18n('editor')
   const containerRef = useRef<HTMLDivElement>(null)
@@ -103,6 +114,10 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     void useThemeStore.getState().load()
   }, [])
 
+  const pickedRange = useRef(sourceRange)
+  pickedRange.current = sourceRange
+  useEffect(() => { if (editorRef.current) revealSourceRange(editorRef.current, sourceRange) }, [sourceRange])
+
   const handleMount = useCallback((editor: MonacoEditor.IStandaloneCodeEditor) => {
     editorRef.current = editor
     onEditorMount?.(editor)
@@ -122,6 +137,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         window.requestAnimationFrame(() => {
           editor.layout()
           editor.restoreViewState(viewState)
+          revealSourceRange(editor, pickedRange.current)
         })
       }
     }
@@ -131,6 +147,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     if (state.scrollLeft !== undefined) editor.setScrollLeft(state.scrollLeft)
     const model = editor.getModel()
     if (model && model.getValue() !== contentRef.current) model.setValue(contentRef.current)
+    revealSourceRange(editor, pickedRange.current)
   }, [modelPath, onEditorMount])
 
   const handleDiffMount = useCallback((editor: MonacoEditor.IStandaloneDiffEditor, monaco: Monaco) => {

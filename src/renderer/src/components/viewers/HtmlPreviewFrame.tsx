@@ -1,3 +1,5 @@
+import { ElementPickerControl } from '../browser/ElementPickerControl'
+import type { PickedElement } from '../../../../shared/element-picker'
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
@@ -16,11 +18,13 @@ interface HtmlPreviewFrameProps {
   scriptsEnabled?: boolean
   title?: string
   controlsTarget?: HTMLElement | null
+  onPicked?: (element: PickedElement) => void
   onToggleScripts?: () => void
 }
 
-export function HtmlPreviewFrame({ content, workspacePath, documentPath, scriptsEnabled = true, title, controlsTarget, onToggleScripts }: HtmlPreviewFrameProps) {
+export function HtmlPreviewFrame({ content, workspacePath, documentPath, scriptsEnabled = true, title, controlsTarget, onToggleScripts, onPicked }: HtmlPreviewFrameProps) {
   const { t } = useI18n('editor')
+  const [frameName] = useState(() => crypto.randomUUID())
   const [viewport, setViewport] = useState(() => readFileViewState(documentPath).viewport ?? '1280x800')
   const [zoom, setZoom] = useState(() => readFileViewState(documentPath).zoom ?? 'fit')
   const [reload, setReload] = useState(0)
@@ -45,6 +49,7 @@ export function HtmlPreviewFrame({ content, workspacePath, documentPath, scripts
   const frame = <iframe
     key={`${scriptsEnabled}:${reload}`}
     data-preview-frame=""
+    name={'janusx-preview-' + frameName}
     src={url}
     srcDoc={url ? undefined : fallback}
     sandbox={[url ? 'allow-same-origin' : '', scriptsEnabled ? 'allow-scripts allow-forms allow-modals allow-popups' : ''].filter(Boolean).join(' ')}
@@ -62,6 +67,8 @@ export function HtmlPreviewFrame({ content, workspacePath, documentPath, scripts
         onClick={() => { setZoom('fit'); saveFileViewState(documentPath, { zoom: 'fit' }) }}>{Math.round(scale * 100)}%</button>
       <button type="button" className="shell-icon-btn viewer-icon" aria-label={t('editor:htmlViewer.reload')} title={t('editor:htmlViewer.reload')}
         onClick={() => setReload(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /></button>
+      <ElementPickerControl key={String(reload) + ':' + scriptsEnabled + ':' + (url ?? '')}
+        source={{kind:'preview',frameName,documentPath,previewUrl:url}} disabled={pending || (!url && !fallback)} onPicked={onPicked} />
       <ToolbarMenu label={t('editor:htmlViewer.options')} icon={Settings2}>
         <label>{t('editor:htmlViewer.viewport')}
           <select aria-label={t('editor:htmlViewer.viewport')} value={viewport} onChange={event => { setViewport(event.target.value); saveFileViewState(documentPath, { viewport: event.target.value }) }}>

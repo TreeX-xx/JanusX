@@ -10,6 +10,7 @@ import { AgyTerminalBridge } from '../../src/main/terminal/agy-terminal-bridge'
 import { AgyConversation } from '../../src/main/terminal/agy-conversation'
 import { agyTranscript } from '../../src/main/sessions/agy-sessions'
 import { readAgyUsage } from '../../src/main/runtime-telemetry/agy-usage'
+import { pickedButtonPrompt } from '../helpers/element-picker-reference'
 
 const cli = process.env.JANUSX_TEST_AGY_CLI
 it.skipIf(!cli)('uses native ACP for two turns, settings, exact usage and replay across restart', async () => {
@@ -17,12 +18,16 @@ it.skipIf(!cli)('uses native ACP for two turns, settings, exact usage and replay
   const cwd = join(temp, 'project'), storage = join(temp, '.gemini', 'antigravity-cli'), assetsDir = join(temp, 'janusx', 'conversations')
   await mkdir(cwd); await mkdir(storage, { recursive: true })
   await writeFile(join(storage, 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
+  const picked = await pickedButtonPrompt(cwd, 'Fixture turn 0')
+  let receivedElement = false
   let hold = false, started = false, askQuestion = false, nativeAnswer = ''
   let release: (() => void) | undefined
   const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     const request = JSON.parse(body)
+    if (request.contents?.some((message: any) => message.parts?.some((part: any) => part.text?.includes(picked.selector))
+      && message.parts.some((part: any) => part.inlineData?.data === picked.image))) receivedElement = true
     for (const message of request.contents ?? []) for (const part of message.parts ?? []) {
       if (part.functionResponse?.name === 'ask_question') nativeAnswer = part.functionResponse.response?.output ?? ''
     }
@@ -53,7 +58,8 @@ it.skipIf(!cli)('uses native ACP for two turns, settings, exact usage and replay
     const telemetry = vi.fn(), events = vi.fn(); c.onTelemetry = telemetry; c.onEvent = events
     for (let i = 0; i < 2; i++) {
       hold = i === 0
-      const command = { type: 'send' as const, controlEpoch: epoch, commandId: 'send' + i, text: 'Fixture turn ' + i }
+      const command = { type: 'send' as const, controlEpoch: epoch, commandId: 'send' + i,
+        text: i === 0 ? picked.text : 'Fixture turn ' + i, imagePaths: i === 0 ? [picked.screenshotPath] : undefined }
       await c.command(command); await c.command(command)
       if (hold) {
         await vi.waitFor(() => expect(started).toBe(true))
@@ -62,6 +68,7 @@ it.skipIf(!cli)('uses native ACP for two turns, settings, exact usage and replay
       }
       await vi.waitFor(() => expect(c.state.turnId).toBeNull(), { timeout: 15000 })
     }
+    expect(receivedElement).toBe(true)
     expect(events.mock.calls.filter(e => e[0] === 'Stop')).toHaveLength(2)
     expect(c.state.items.filter(i => i.type === 'agentMessage').map(i => i.text)).toEqual(['Fixture reply.', 'Fixture reply.'])
     expect(telemetry.mock.calls.some(([e]) => e.contextTokens === 112)).toBe(true)

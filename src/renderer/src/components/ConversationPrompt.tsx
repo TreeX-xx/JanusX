@@ -11,7 +11,7 @@ import { getFileName } from '../lib/file-classification'
 export function ConversationPrompt({ text, workspacePath }: { text: string; workspacePath?: string }) {
   const { t } = useTranslation('terminal')
   const parts: ReactNode[] = []
-  const pattern = /\b(file|directory|image|diff): ("(?:[^"\\\r\n]|\\.)*")|\[\[engine:(codex|claude)\]\]/g
+  const pattern = /\b(file|directory|image|diff|element): ("(?:[^"\\\r\n]|\\.)*")|\[\[engine:(codex|claude)\]\]/g
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match[3]) {

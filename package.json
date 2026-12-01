@@ -139,6 +139,7 @@
     "lucide-react": "^0.468.0",
     "mdast-util-from-markdown": "^2.0.3",
     "node-pty": "^1.0.0",
+    "parse5": "^7.3.0",
     "pdfjs-dist": "6.5.438",
     "proxy-chain": "^3.0.1",
     "qrcode": "^1.5.4",

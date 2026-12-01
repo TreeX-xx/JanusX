@@ -36,6 +36,7 @@ import {
   setBrowserSurfaceBounds,
 } from '@/services/browser'
 import styles from './BrowserSurface.module.css'
+import { ElementPickerControl } from './ElementPickerControl'
 
 const ZERO_BOUNDS = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -242,6 +243,8 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
               disabled={!addressDraft.trim()}><ArrowRight size={14} aria-hidden="true" /></BrowserAction>}
           </form>
 
+          {activeTab && !serviceUrl && !showStartPage && <ElementPickerControl source={{kind:'browser',surfaceId,tabId:activeTab.tabId}}
+            disabled={!effectiveVisible || !!activeTab.loadError || surface?.agentControlled} />}
           {!serviceUrl && surface?.agentControlled && <span className={styles.agentStatus}
             role="status" aria-label={t('common:browser.agentActive')} title={t('common:browser.agentActive')}>Agent</span>}
           {carrier === 'pane' && onRequestPopOut && <BrowserAction label={t('common:browser.popOut')}

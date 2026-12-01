@@ -41,6 +41,7 @@ const isEditorWindow = searchParams.get('editorWindow') === '1'
 const isDesktopToast = searchParams.get('desktopToast') === '1'
 const isBrowserWindow = searchParams.get('browserWindow') === '1'
 if (!isEditorWindow && !isDesktopToast && !isBrowserWindow) {
+  void import('./hooks/useElementPickerTarget').then(({ subscribeElementDelivery }) => subscribeElementDelivery())
   void i18nReady.then(initializePluginRuntime)
   window.electron.plugins?.onOpenBrowser?.(url => { void useGlobalToolsStore.getState().openBrowser(url) })
 }

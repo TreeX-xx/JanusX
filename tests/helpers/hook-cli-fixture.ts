@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG_PIXEL } from './image-fixture'
 
 /** Local-only models: no credentials or provider network access in CLI acceptance. */
-export async function hookCliFixture(options: { codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
+export async function hookCliFixture(options: { codexElementEditProbe?: boolean; codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'janusx-hook-cli-'))
   const home = join(root, "home space's 中文")
   const cwd = join(root, "workspace space's 中文")
@@ -61,6 +61,22 @@ export async function hookCliFixture(options: { codexStatusProbe?: boolean; code
         }
       }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      if (options.codexElementEditProbe && !body.input?.some((item: any) => item.call_id === 'call_pick_edit' && item.type.endsWith('_output'))) {
+        const prompt = lastUser?.content?.map((part: any) => part.text ?? '').join('') ?? ''
+        const target = /section#(basic|pro)\b/.exec(prompt)?.[1]
+        // Deterministic local model: edit the card identified by the actual user selection.
+        if (target && prompt.includes('Rename only this button')) {
+          const patch = ['*** Begin Patch','*** Update File: cards.html','@@','-<section id="' + target + '"><button>Buy</button></section>',
+            '+<section id="' + target + '"><button>Subscribe</button></section>','*** End Patch'].join('\n')
+          const tool = {id:'tool_pick_edit',type:'custom_tool_call',name:'exec',call_id:'call_pick_edit',status:'completed',
+            input:'text(await tools.apply_patch(' + JSON.stringify(patch) + '))'}
+          const response = {id:'resp_pick_edit',object:'response',status:'completed',model:body.model,output:[tool]}
+          event('response.created',{response:{...response,status:'in_progress',output:[]}})
+          event('response.output_item.added',{output_index:0,item:tool})
+          event('response.output_item.done',{output_index:0,item:tool})
+          event('response.completed',{response}); res.end(); return
+        }
+      }
       if ((options.codexAsyncQuestionProbe || options.codexQuestionProbe && body.tools?.some((tool: any) => tool.name === 'request_user_input')) && !body.input?.some((item: any) => item.call_id === 'fixture_question')) {
         const tool = { id: 'question_fixture', type: 'function_call', name: options.codexAsyncQuestionProbe ? 'request_user_input_async' : 'request_user_input', call_id: 'fixture_question', status: 'completed',
           arguments: JSON.stringify({ questions: options.codexAsyncQuestionProbe ? [{ title: 'Choose async', options: ['First', 'Second'] }, { title: 'Async notes' }] : [

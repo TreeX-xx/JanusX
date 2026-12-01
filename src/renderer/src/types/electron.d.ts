@@ -47,6 +47,7 @@ interface ElectronAPI {
   file: FileAPI
   terminal: TerminalAPI
   project: ProjectAPI
+  elementPicker?: import('../../../shared/element-picker').ElementPickerAPI
   browser: BrowserAPI
   controls: ControlAPI
   plugins?: PluginHostAPI

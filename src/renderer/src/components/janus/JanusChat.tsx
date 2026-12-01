@@ -1,3 +1,4 @@
+import { appendPickedElement, useElementPickerTarget } from '../../hooks/useElementPickerTarget'
 import { ScrollArea } from '@janusx/ui'
 import { ComputerControlActivity } from '../ComputerControlActivity'
 /**
@@ -420,6 +421,8 @@ const EMPTY_REASONING_BY_TURN: Record<string, ReasoningSnapshot> = {}
 const FALLBACK_TURN_STATUS: JanusChatStatus = { kind: 'connecting' }
 const CHAT_SIDEBAR_STORAGE_KEY = 'janus:chat-sidebar-collapsed'
 const EMPTY_REFERENCES: ConversationReference[] = []
+// Keep unsent native Janus drafts for the same lifetime as their element references.
+const nativeDrafts = new Map<string, string>()
 
 export function JanusChat({
   superAgentTranscript = false,
@@ -478,16 +481,23 @@ export function JanusChat({
 }: JanusChatProps) {
   const { t } = useI18n('janus')
   const memoTitle = (memoId: string) => useMemoStore.getState().memos.find(memo => memo.id === memoId)?.title
+  const nativeDraftId = !draftStorageKey && !contextComposer && !discussionOnly && !transcriptOnly
+    ? controllerOverride?.conversationId : undefined
   const [input, setInput] = useState(() => {
+    if (nativeDraftId) return nativeDrafts.get(nativeDraftId) ?? ''
     try { return draftStorageKey ? sessionStorage.getItem(draftStorageKey) ?? '' : '' } catch { return '' }
   })
   useEffect(() => {
+    if (nativeDraftId) {
+      if (input) nativeDrafts.set(nativeDraftId, input)
+      else nativeDrafts.delete(nativeDraftId)
+    }
     if (!draftStorageKey) return
     try {
       if (input) sessionStorage.setItem(draftStorageKey, input)
       else sessionStorage.removeItem(draftStorageKey)
     } catch { /* Keep editing when browser storage is unavailable. */ }
-  }, [input, draftStorageKey])
+  }, [input, draftStorageKey, nativeDraftId])
   const nativeComposer = !composerReplacement
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
@@ -533,8 +543,22 @@ export function JanusChat({
   const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef)
   const [sendingShortcut, setSendingShortcut] = useState(false)
   const shortcutSendRef = useRef(false)
-  const composerInput = contextComposer ? richInputRef : inputRef
-  const references = useConversationContext(state => contextComposer ? state.entries[contextComposer.id] : undefined) ?? EMPTY_REFERENCES
+  const contextConversations = useOptionalJanusChatController()
+  const conversations = controllerOverride ?? contextConversations
+  const pickerId = !discussionOnly && !transcriptOnly && !composerReplacement
+    ? contextComposer?.id ?? (controllerOverride ? 'janus:' + controllerOverride.conversationId : undefined) : undefined
+  const references = useConversationContext(state => pickerId ? state.entries[pickerId] : undefined) ?? EMPTY_REFERENCES
+  const hasInlineReference = references.some(ref => input.includes(referenceToken(ref)))
+  const referenceComposer = useMemo(() => contextComposer ?? (pickerId && hasInlineReference ? { id: pickerId } : undefined),
+    [contextComposer, pickerId, hasInlineReference])
+  const pickerDraft = useRef(input)
+  pickerDraft.current = input
+  const selectPickerTarget = useElementPickerTarget(pickerId, (contextComposer ? 'SuperAgent' : 'Janus') + (conversations?.conversationTitle ? ' · ' + conversations.conversationTitle : ''),
+    visible && focused, ref => !!pickerId && appendPickedElement(pickerId, pickerDraft.current, ref, next => {
+      pickerDraft.current = next
+      setInput(next)
+    }))
+  const composerInput = referenceComposer ? richInputRef : inputRef
   const [contextImporting, setContextImporting] = useState(false)
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const chatRootRef = useRef<HTMLDivElement>(null)
@@ -556,8 +580,6 @@ export function JanusChat({
   const previousVisibleRef = useRef(false)
   const previousMessageCountRef = useRef(messages.length)
   const historyDraftRef = useRef('')
-  const contextConversations = useOptionalJanusChatController()
-  const conversations = controllerOverride ?? contextConversations
   const hasWorkerShortcuts = !!workerShortcuts
   const availabilityCheck = useRef<symbol | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -893,15 +915,15 @@ export function JanusChat({
         scrollToBottom('auto')
       }
       const restore = () => setInput(current => current ? `${text}\n\n${current}` : text)
-      const activeRefs = contextComposer ? activeConversationReferences(text, references) : []
-      const prompt = contextComposer ? boundedConversationPrompt(text, activeRefs) : text
+      const activeRefs = referenceComposer ? activeConversationReferences(text, references) : []
+      const prompt = referenceComposer ? boundedConversationPrompt(text, activeRefs) : text
       const context = activeRefs.length || shortcuts.selected ? { text:activeRefs.reduce((plain, ref) => plain.replaceAll(referenceToken(ref), ''),text).trim(), references:activeRefs.map(ref => ({...ref})), worker: shortcuts.selected } : undefined
       if (shortcuts.selected) { shortcutSendRef.current = true; setSendingShortcut(true) }
       try { void Promise.resolve(onSend(prompt, context)).then(() => { if (shortcuts.selected) shortcuts.clear() }).catch(restore)
         .finally(() => { if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } })
       } catch { restore(); if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } }
     },
-    [input, onSend, scrollToBottom, discussionOnly, contextImporting, contextComposer, references, shortcuts, workerShortcuts]
+    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts]
   )
 
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
@@ -1259,7 +1281,8 @@ export function JanusChat({
       tabIndex={-1}
       className={visible ? `janus-chat${docked ? ' janus-chat--docked' : ''}${discussionOnly ? ' janus-chat--discussion-only' : ''}${showConversationSidebar ? ' janus-chat--with-sidebar' : ''}${showConversationSidebar && sidebarCollapsed ? ' janus-chat--sidebar-collapsed' : ''}${hasConversation ? ' janus-chat--active' : ' janus-chat--empty'}${isRestoringScroll ? ' janus-chat--restoring-scroll' : ''}` : undefined}
       onKeyDownCapture={handleChatKeyDownCapture}
-      onPointerDownCapture={handleChatPointerDownCapture}
+      onFocusCapture={selectPickerTarget}
+      onPointerDownCapture={event => { selectPickerTarget(); handleChatPointerDownCapture(event) }}
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {showConversationSidebar && conversations && (sidebarCollapsed ? (
@@ -1847,12 +1870,12 @@ export function JanusChat({
 
       {composerReplacement}
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
-      <JanusContextComposer context={contextComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
+      <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
       {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly || !!composerReplacement} style={transcriptOnly || composerReplacement ? { display: 'none' } : undefined} data-has-input={input.length > 0}>
         {shortcuts.control}
         <div className="janus-chat-composer-row">
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
-          {contextComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={contextComposer.workspacePath} engineShortcuts={!!workerShortcuts}
+          {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts}
             placeholder={inputPlaceholderOverride ?? t('janus:chat.inputPlaceholder')} label={t('janus:chat.inputPlaceholder')} title=""
             onChange={value => { setInput(value); setHistoryIndex(null) }} onKeyDown={handleKeyDown} /> : <textarea
             ref={inputRef}

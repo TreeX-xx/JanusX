@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-05T17:51:55Z",
+  "updated": "2026-12-01T12:03:50Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -48,7 +48,7 @@ The workspace embeds a real browsing panel on isolated per-tab views with a pers
 - **Gains**: Dev servers, local previews, and documentation resolve inside the workspace beside the code that serves them.
 - **Costs and limits**: Each tab carries a full view process, so tab count needs bounding. Agent control has separate settings, target ownership and approval rules maintained by its adapter.
 
-Implemented agent control and its real Electron verification belong to [browser control](./browser-control.md). Broader desktop control, external CLI/MCP access and runtime delivery remain in [browser and computer use](./browser-computer-use.md). The [user-driven element picker](./requirements/element-picker-ai-edit.md) remains a separate requirement.
+Implemented agent control and its real Electron verification belong to [browser control](./browser-control.md). Broader desktop control, external CLI/MCP access and runtime delivery remain in [browser and computer use](./browser-computer-use.md). Picking an element in an ordinary tab adds its DOM description and screenshot to the selected conversation draft. Selection and delivery rules are maintained in the [element picker requirement](./requirements/element-picker-ai-edit.md).
 
 ## Global tool ownership
 

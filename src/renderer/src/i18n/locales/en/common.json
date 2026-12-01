@@ -172,6 +172,12 @@
     "launcherTitle": "Workspace launch configuration"
   },
   "browser": {
+    "pickElement": "Pick element",
+    "pickCancel": "Cancel element selection",
+    "pickTarget": "Target conversation",
+    "pickChoose": "Select a conversation to receive the element",
+    "pickAdded": "Added to {{target}}",
+    "pickFailed": "Could not add the element. Check the page and target conversation.",
     "missingSurfaceId": "Missing surfaceId",
     "title": "JanusX Browser",
     "embedToMain": "Embed into main window",

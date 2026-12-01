@@ -172,6 +172,12 @@
     "launcherTitle": "工作区启动配置"
   },
   "browser": {
+    "pickElement": "选择元素",
+    "pickCancel": "取消选择元素",
+    "pickTarget": "目标会话",
+    "pickChoose": "请选择接收元素的会话",
+    "pickAdded": "已添加到 {{target}}",
+    "pickFailed": "未能添加元素，请检查页面和目标会话。",
     "missingSurfaceId": "Missing surfaceId",
     "title": "JanusX Browser",
     "embedToMain": "嵌入主窗口",

@@ -1,3 +1,4 @@
+import { appendPickedElement, useElementPickerTarget } from '../hooks/useElementPickerTarget'
 import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -85,7 +86,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   // Contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
   const terminal = useWorkspaceStore(useShallow(s => {
     const row = findTerminalInState(s, terminalId)
-    return row && { pid: row.pid, cwd: row.cwd, workspaceId: row.workspaceId, preset: row.preset,
+    return row && { name: row.name, pid: row.pid, cwd: row.cwd, workspaceId: row.workspaceId, preset: row.preset,
       conversationInitialView: row.conversationInitialView, conversationScrollTop: row.conversationScrollTop }
   }))
   const welcomeWorkspace = useWorkspaceStore(state => state.workspaces.find(workspace => workspace.id === terminal?.workspaceId))
@@ -96,6 +97,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const canReviewProject = !!projectPath && projectPath.replace(/\\/g, '/').replace(/\/$/, '') === terminal?.cwd.replace(/\\/g, '/').replace(/\/$/, '')
   const setDraft = (text: string) => useWorkspaceStore.getState().updateTerminal(terminalId, { conversationDraft: text })
   const conversation = (snapshot?.mode ?? terminal?.conversationInitialView) === 'conversation'
+  const pickerTarget = workspaceVisible && terminal && conversation && !editing && !switching && !snapshot?.needsTerminal
+    ? JSON.stringify([terminal.workspaceId, terminalId, terminal.pid, snapshot?.threadId ?? null]) : undefined
+  const selectPickerTarget = useElementPickerTarget(pickerTarget, terminal?.name || identityPreset, visible && focused, ref => {
+    const row = findTerminalInState(useWorkspaceStore.getState(), terminalId)
+    if (!row || row.pid !== terminal?.pid || latest.current?.threadId !== snapshot?.threadId || latest.current?.mode === 'terminal') return false
+    return appendPickedElement(terminalId, row.conversationDraft ?? '', ref, setDraft)
+  }, terminalId)
   const readingPending = switching || (readingSnapshot && !snapshot)
   const targetView = conversation ? 'terminal' : 'conversation'
   const modeSwitchDisabled = switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
@@ -295,8 +303,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     const refs = activeConversationReferences(text, useConversationContext.getState().entries[terminalId] ?? [])
     const prompt = boundedConversationPrompt(text, refs)
     if (prompt.length > 32000) { setError(t('conversation.context.tooLong')); return }
-    const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.filter(ref => ref.kind === 'image' && supportsNativeConversationImage(ref.path)
-      && (ref.size === undefined || ref.size <= CONVERSATION_NATIVE_IMAGE_BUDGET)).map(ref => ref.path) : undefined
+    const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.flatMap(ref => {
+      const path = ref.kind === 'element' ? ref.screenshotPath : ref.kind === 'image' ? ref.path : undefined
+      return path && supportsNativeConversationImage(path) && (ref.size === undefined || ref.size <= CONVERSATION_NATIVE_IMAGE_BUDGET) ? [path] : []
+    }) : undefined
     if (!enqueueConversationMessage(snapshot, prompt, delivery, images, refs, text)) return
     setError('')
     rememberConversationInput(historyScope, prompt)
@@ -361,7 +371,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const terminalError = error || (snapshot?.engine === 'codex' && snapshot.threadId && snapshot.connection === 'disconnected' ? undefined : snapshot?.error)
 
   return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
-  <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}>
+  <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}
+    onFocusCapture={selectPickerTarget} onPointerDownCapture={selectPickerTarget}>
     <header className={styles.header}>
       {snapshot && agyMode && <ThemedTooltip placement="bottom"
         label={t('conversation.agyMode') + ' · ' + (agyMode.options.find(option => option.id === agyMode.value)?.name ?? agyMode.value)}>
