@@ -429,7 +429,6 @@ test('minutes and the bound memo share one left rail and preserve the live discu
   await memoButton.click()
   const memo = page.locator('.memo-panel')
   await memo.getByRole('button', { name: 'A', exact: true }).click()
-  await page.getByLabel('More input actions').click()
   await page.getByRole('button', { name: 'Start a roundtable' }).click()
   await page.getByRole('textbox', { name: 'Roundtable topic' }).fill('Read minutes beside the discussion')
   await page.getByRole('button', { name: 'Start discussion' }).click()

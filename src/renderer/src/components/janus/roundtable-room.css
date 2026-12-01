@@ -1,20 +1,27 @@
 /* The host supplies the same floating frame, titlebar and companion position as Chat. */
-.rt-room, .rt-minutes-panel, .rt-loading, .rt-topic-slot { min-width: 0; color: var(--shell-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.rt-head-actions { anchor-name: --rt-history-actions; }
+.rt-archive {
+  position: fixed; position-anchor: --rt-history-actions; inset: auto; top: calc(anchor(bottom) + 8px); right: anchor(right);
+  width: min(310px, calc(100vw - 28px)); max-height: min(340px, 55vh); overflow-y: auto; margin: 0; padding: 8px;
+  border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-canvas); color: var(--shell-text);
+  box-shadow: var(--island-panel-shadow); -webkit-app-region: no-drag; overscroll-behavior: contain;
+}
+.rt-archive:not(:popover-open) { display: none; }
+.rt-archive p, .rt-archive [role='alert'] { margin: 0; padding: 6px 8px; font-size: 12px; color: var(--shell-muted); }
+.rt-archive ul { list-style: none; margin: 0; padding: 0; }
+.rt-archive li button { display: grid; gap: 3px; width: 100%; min-width: 0; padding: 8px; border-radius: 6px; text-align: start; cursor: pointer; }
+.rt-archive li button:is(:hover, :focus-visible, [aria-current='true']) { background: var(--shell-hover); }
+.rt-archive strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 550; }
+.rt-archive small { font-size: 11px; color: var(--shell-muted); }
+.rt-room, .rt-minutes-panel { min-width: 0; color: var(--shell-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .rt-room { flex: 1 1 100%; min-height: 0; display: flex; flex-direction: column; container: rt-room / inline-size; font-size: 14px; }
-.rt-loading { margin: auto; padding: 16px; }
 .rt-reader { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 24px 8px; scrollbar-width: thin; }
 :is(.rt-room, .rt-minutes-panel) :is(p, h2, h3) { margin: 0; }
 :is(.rt-room, .rt-minutes-panel) :is(p, li, h2, code, button) { overflow-wrap: anywhere; }
-:is(.rt-room, .rt-minutes-panel) button, .rt-head-action, .rt-topic-slot button { cursor: pointer; }
+:is(.rt-room, .rt-minutes-panel) button, .rt-topic-slot button { cursor: pointer; }
 :is(.rt-room, .rt-minutes-panel) button:disabled, .rt-topic-slot button:disabled { opacity: .45; cursor: default; }
-:is(.rt-room, .rt-minutes-panel) :is(button, summary, select, [tabindex]):focus-visible, .rt-topic-slot :is(button, select):focus-visible, .rt-head-action:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
-.rt-head-actions, .rt-head-action, .rt-byline, .rt-row-actions, .rt-live span, .rt-row-actions small { display: flex; align-items: center; }
-.rt-head-actions { gap: 14px; margin-left: auto; }
-.rt-head-action, .rt-brand-label { color: var(--shell-muted); font-size: 12px; }
-.rt-head-action { gap: 5px; padding: 4px; }
-.rt-head-action:hover, .rt-head-action[aria-pressed="true"] { color: var(--shell-text); }
-.rt-brand-label { border-left: 1px solid var(--shell-border); margin-left: 6px; padding-left: 9px; }
-.janus-island-shell[data-roundtable] .janus-expanded-topbar { border-bottom: 1px solid var(--shell-border) !important; }
+:is(.rt-room, .rt-minutes-panel) :is(button, summary, select, [tabindex]):focus-visible, .rt-topic-slot :is(button, select):focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
+.rt-byline, .rt-row-actions, .rt-live span, .rt-row-actions small { display: flex; align-items: center; }
 .rt-agenda { position: relative; flex: none; margin: 0 24px; padding: 14px 32px 6px 0; border-bottom: 1px solid var(--shell-border); }
 .rt-phase, .rt-agenda small, .rt-room select, .rt-composer select, .rt-outcome, .rt-user-turn, .rt-host-record, .rt-source, .rt-paper > header small, .rt-workspaces { font-size: 12px; color: var(--shell-muted); }
 .rt-phase { display: flex; align-items: center; gap: 8px; }
@@ -50,7 +57,8 @@
 .rt-statement { min-width: 0; padding: 0 12px 8px 0; }
 .rt-byline { gap: 8px; font-size: 12px; }
 .rt-room .janus-companion { width: 32px; height: 32px; flex-shrink: 0; }
-.rt-room .janus-companion-accent { visibility: visible; fill: var(--shell-muted); opacity: .66; transform: translate(1px,-2px); }
+.rt-room .rt-byline .janus-companion .janus-companion-accent { visibility: visible; fill: var(--rt-seat-color, var(--shell-muted)); opacity: .8; transform: translate(2px,-2px); }
+.rt-room .rt-host-question .janus-companion .janus-companion-accent { visibility: visible; fill: var(--janus-backplate-color, var(--shell-accent)); }
 .rt-statement > p, .rt-host-question p { white-space: pre-wrap; line-height: 1.55; font-size: 15px; }
 .rt-statement > p { margin: 5px 0 6px; }
 .rt-byline small { color: var(--shell-muted); }
@@ -60,12 +68,19 @@
 .rt-source button { display: block; text-align: left; }
 .rt-live, .rt-outcome { margin: 10px 0; color: var(--shell-muted); }
 .rt-live, .rt-live span { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.rt-floor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 15px 0 9px; padding-bottom: 8px; border-bottom: 1px solid var(--shell-border); }
+.rt-floor-seat { min-width: 0; padding: 0 12px 8px 0; }
+.rt-floor-seat:nth-child(even) { padding-left: 18px; border-left: 1px solid var(--shell-border); }
+.rt-seat-status { display: inline-flex; align-items: center; gap: 6px; margin: 5px 0 6px; font-size: 12px; color: var(--shell-muted); }
+.rt-seat-status[data-speaking='true']::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--shell-accent); }
+.rt-room :is(.rt-floor-seat, .rt-statement)[data-role='refiner'] { --rt-seat-color: var(--git-lane-green); }
+.rt-room :is(.rt-floor-seat, .rt-statement)[data-role='challenger'] { --rt-seat-color: var(--git-lane-blue); }
+.rt-room .rt-byline .janus-companion-pane { fill: color-mix(in srgb, var(--rt-seat-color, var(--shell-text)) 55%, var(--shell-text)); }
 .rt-host-question { flex: 0 1 auto; min-height: 0; max-height: 24%; overflow-y: auto; display: flex; align-items: flex-start; gap: 11px; margin: 4px 24px 0; padding: 9px 0 2px; border-top: 1px solid var(--shell-border); }
 .rt-host-question strong { font-size: 12px; }
 .rt-host-question p { margin-top: 3px; }
 .rt-host-question .janus-companion { width: 38px; height: 38px; }
 .rt-composer.janus-chat-input-wrapper { flex: none; display: block; box-sizing: border-box; margin: 8px 18px 15px; padding: 9px 12px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--conversation-composer-background, var(--shell-hover)); }
-.rt-topic-slot .rt-composer.janus-chat-input-wrapper { margin: 0; }
 .rt-composer:focus-within { border-color: var(--shell-muted); }
 .rt-composer .janus-chat-input { box-sizing: border-box; display: block; resize: none; width: 100%; min-height: 42px; max-height: 96px; padding: 1px 0; border: 0; outline: 0; background: transparent; color: var(--shell-text); font: inherit; font-size: 14px; line-height: 1.5; }
 .rt-composer-bar { order: 1; display: flex; align-items: center; gap: 8px; color: var(--shell-muted); font-size: 11px; }
@@ -115,6 +130,8 @@
   .rt-round-nav { column-gap: 1px; }
   .rt-pair[data-paired="true"] { display: block; }
   .rt-pair[data-paired="true"] > div { padding-left: 0; margin-top: 7px; border: 0; }
+  .rt-floor { grid-template-columns: minmax(0, 1fr); }
+  .rt-floor-seat:nth-child(even) { padding-left: 0; border: 0; }
   .rt-composer.janus-chat-input-wrapper { margin: 5px 10px 8px; }
   .rt-agenda h2 { font-size: 18px; }
   .rt-composer select { max-width: 70px; }
@@ -125,6 +142,10 @@
   .rt-minute-sheet > section { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .rt-minute-sheet li { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .rt-minute-sheet h3 { color: var(--shell-muted); font-size: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rt-agenda, .rt-reader, .rt-host-question, .rt-statement { animation: rt-take-floor 230ms cubic-bezier(.22,.72,.26,1) backwards; }
+  @keyframes rt-take-floor { from { opacity: .4; translate: 0 5px; } }
 }
 @media (prefers-reduced-motion: reduce) {
   .rt-room .janus-companion, .rt-room .janus-companion * { animation: none !important; transition: none !important; }

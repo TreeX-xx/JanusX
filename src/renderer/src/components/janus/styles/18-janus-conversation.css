@@ -101,15 +101,10 @@
 .janus-chat-latest { position: absolute; bottom: 10px; left: calc(50% - 16px); display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--shell-chrome-raised); color: var(--shell-muted); border: 1px solid var(--shell-border); box-shadow: 0 2px 8px var(--shell-border); cursor: pointer; }
 .janus-chat-latest:hover { color: var(--shell-text); background: var(--shell-hover); }
 
-/* The plugin contributes its entry without loading the meeting renderer. */
-.rt-entry { position: relative; display: inline-flex; }
-.rt-entry summary, .rt-more summary { list-style: none; cursor: pointer; }
-.rt-entry summary::-webkit-details-marker, .rt-more summary::-webkit-details-marker { display: none; }
-.rt-entry > summary { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--shell-muted); }
-.rt-entry > summary:hover, .rt-entry[open] > summary { color: var(--shell-text); background: var(--shell-hover); }
-.rt-entry > div, .rt-more > div { position: absolute; z-index: 5; padding: 4px; border: 1px solid var(--shell-border); border-radius: 9px; background: var(--island-panel-background); box-shadow: var(--island-panel-shadow); }
-.rt-entry > div { bottom: 100%; left: 0; }
-.rt-entry > div button, .rt-more > div button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 5px; font: inherit; color: var(--shell-text); white-space: nowrap; cursor: pointer; }
-.rt-entry > div button:hover, .rt-more > div button:hover { background: var(--shell-hover); }
+.rt-more summary { list-style: none; cursor: pointer; }
+.rt-more summary::-webkit-details-marker { display: none; }
+.rt-more > div { position: absolute; z-index: 5; padding: 4px; border: 1px solid var(--shell-border); border-radius: 9px; background: var(--island-panel-background); box-shadow: var(--island-panel-shadow); }
+.rt-more > div button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 5px; font: inherit; color: var(--shell-text); white-space: nowrap; cursor: pointer; }
+.rt-more > div button:hover { background: var(--shell-hover); }
 .rt-reminder { pointer-events: auto; position: absolute; z-index: 2; right: calc(100% + 5px); top: 0; white-space: nowrap; color: var(--shell-text); background: var(--island-panel-background); padding: 4px 8px; border: 1px solid var(--shell-border); border-radius: 7px; font-size: 11px; -webkit-app-region: no-drag; }
-.rt-entry :focus-visible, .rt-reminder:focus-visible { outline: 2px solid var(--shell-text); outline-offset: 1px; }
+.rt-reminder:focus-visible { outline: 2px solid var(--shell-text); outline-offset: 1px; }

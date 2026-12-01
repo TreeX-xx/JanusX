@@ -61,14 +61,26 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
   const hostCards = cards.filter(card => card.role === 'host')
   const liveSeats = state.stage?.status === 'running' ? state.stage.seatIds : []
   const working = work.workingAgents.length ? work.workingAgents : liveSeats
+  const running = state.phase === 'running' && round === state.roundNumber
+  const openingSeats = running && !cards.length
+    ? state.participants.filter(seat => seat.role !== 'host' || working.includes(seat.id))
+    : []
   return <>
     {state.userMessages.filter(message => message.roundNumber === round).map(message =>
       <details key={message.id} id={messageAnchor(message.id)} className="rt-user-turn" tabIndex={-1}>
         <summary>{t(message.roundNumber === 1 ? 'room.originalTopic' : message.questionId ? 'room.yourAnswer' : 'room.yourSupplement')}</summary>
         <p dir="auto">{message.text}</p>
       </details>)}
-    {state.phase === 'running' && round === state.roundNumber && <div className="rt-live" role="status">
-      {working.length ? working.map(id => <span key={id}><i />{roleLabel(state.participants.find(seat => seat.id === id)?.role ?? id)} · {t('room.speaking')}</span>) : t('room.gathering')}
+    {openingSeats.length > 0 ? <div className="rt-floor" role="status">
+      {openingSeats.map(seat => <div className="rt-floor-seat" key={seat.id} data-role={seat.role}>
+        <div className="rt-byline"><JanusCompanion pose="listen" direction={seat.role === 'challenger' ? -1 : 1} />
+          <strong>{roleLabel(seat.role)}</strong>
+          {state.participants.some(other => other.id !== seat.id && other.role === seat.role) && <small>{seat.id}</small>}
+        </div>
+        <span className="rt-seat-status" data-speaking={working.includes(seat.id)}>{t(working.includes(seat.id) ? 'room.speaking' : 'room.seated')}</span>
+      </div>)}
+    </div> : running && working.length > 0 && <div className="rt-live" role="status">
+      {working.map(id => <span key={id}><i />{roleLabel(state.participants.find(seat => seat.id === id)?.role ?? id)} · {t('room.speaking')}</span>)}
     </div>}
     {groups.map(group => <section className="rt-exchange" key={group.proposal.id}>
       <div className="rt-pair" data-paired={!!group.challenges.length}>{statement(group.proposal)}

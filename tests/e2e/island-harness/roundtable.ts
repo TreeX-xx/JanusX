@@ -1,6 +1,7 @@
 import { synthesizeHostDraft } from '../../../src/shared/roundtable/host-synthesis'
 import { minutesNeedRevision } from '../../../src/shared/roundtable/minutes'
 import { exportRoundtableMarkdown } from '../../../src/shared/roundtable/export'
+import { meetingTopic } from '../../../src/shared/roundtable/minutes'
 import i18n from '../../../src/renderer/src/i18n'
 import type { RoundtableAPI } from '../../../src/shared/ipc/roundtable'
 import type { AgentResultCard, RoundtableEvent, RoundtableEventEnvelope, RoundtableState } from '../../../src/shared/roundtable/events'
@@ -15,7 +16,7 @@ export function installRoundtableFixture() {
   const roundId = () => sessionId + '-round-' + state.roundNumber
   let release = () => {}
   const control = {
-    starts: [] as string[], advances: [] as string[], restores: 0, adoptions: 0, ends: 0,
+    starts: [] as string[], advances: [] as string[], restores: 0, historyReads: 0, adoptions: 0, ends: 0,
     failStartReceipt: false, failAdvance: false, holdAdvance: false, dropNext: false,
     release: () => release(),
     settle(documentBody?: string) {
@@ -48,12 +49,29 @@ export function installRoundtableFixture() {
     const envelope = { ...event, seq: state.version + 1, occurredAt: now(), eventId: 'event-' + (state.version + 1) }
     state = reduceRoundtableEvent(state, envelope)
     sessionStorage.setItem('fixture.roundtable', JSON.stringify(state))
+    sessionStorage.setItem('fixture.archive.' + sessionId, JSON.stringify({ updatedAt: Date.now(), state }))
     if (control.dropNext) { control.dropNext = false; return }
     listeners.forEach(listener => listener(envelope))
   }
   const api: RoundtableAPI = {
     onEvent(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
-    async restore(id) { control.restores++; return id === state.sessionId ? state : null },
+    async listMeetings() {
+      control.historyReads++
+      return Object.keys(sessionStorage).filter(key => key.startsWith('fixture.archive.')).map(key => {
+        const record = JSON.parse(sessionStorage.getItem(key)!)
+        return { sessionId: record.state.sessionId, topic: meetingTopic(record.state), updatedAt: record.updatedAt }
+      }).sort((a, b) => b.updatedAt - a.updatedAt)
+    },
+    async restore(id) {
+      control.restores++
+      if (id !== state.sessionId) {
+        const file = sessionStorage.getItem('fixture.archive.' + id)
+        if (!file) return null
+        state = JSON.parse(file).state
+        sessionId = id
+      }
+      return state
+    },
     async getState() { return state },
     async start(input) {
       control.starts.push(input.requestId!)

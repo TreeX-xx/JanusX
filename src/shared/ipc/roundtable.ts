@@ -1,14 +1,17 @@
 import type { RoundtableExportFormat } from '../roundtable/export'
 import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource } from '../roundtable/events'
 export interface RoundtableStartInput { prompt: string; workspaceResources?: RoundtableWorkspaceResource[]; toolTimeoutMs?: number; returnOnStart?: boolean; requestId?: string }
+export interface RoundtableMeetingEntry { sessionId: string; topic: string; updatedAt: number }
 
 export const ROUNDTABLE_CHANNELS = {
   start: 'roundtable:start', advance: 'roundtable:advance', end: 'roundtable:end', state: 'roundtable:state', restore: 'roundtable:restore', export: 'roundtable:export', event: 'roundtable:event',
   bundleBuild: 'roundtable:bundle-build', bundleApply: 'roundtable:bundle-apply',
   adopt: 'roundtable:adopt', eventsSince: 'roundtable:events-since',
+  listMeetings: 'roundtable:list-meetings',
 } as const
 
 export interface RoundtableAPI {
+  listMeetings(): Promise<RoundtableMeetingEntry[]>
   start(input: RoundtableStartInput): Promise<RoundtableState>
   advance(sessionId: string, input?: string, requestId?: string, options?: RoundtableAdvanceOptions): Promise<RoundtableState>
   /** Available on desktop bridges with journal replay and user decisions. */

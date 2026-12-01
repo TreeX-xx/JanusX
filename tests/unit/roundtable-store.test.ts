@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RoundtableStore } from '../../src/main/roundtable/store'
@@ -88,6 +88,39 @@ describe('RoundtableStore', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+})
+
+it('discovers current and legacy meetings by activity and rebuilds damaged descriptors after restart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'roundtable-history-'))
+  const journalPath = join(dir, 'legacy.jsonl')
+  const store = new RoundtableStore({ journalPath })
+  try {
+    const timestamp = '2026-10-01T12:00:00Z'
+    const create = (sessionId: string): RoundtableEventEnvelope => ({
+      type: 'session:created', sessionId, workflowId: 'default', workflowVersion: '1', eventId: sessionId + '-1', occurredAt: timestamp,
+      initialMessage: { id: 'm1', text: sessionId + ' topic', roundNumber: 1, createdAt: timestamp },
+      workspaceResources: [{ workspaceId: 'w1', workspacePath: '/project', workspaceName: 'Example' }],
+    })
+    const rows = ['legacy', 'first'].map(id => {
+      const event = create(id)
+      return JSON.stringify({ sessionId: id, event, state: reduceRoundtableEvent(EMPTY_ROUNDTABLE_STATE, event) })
+    })
+    await writeFile(journalPath, ['not a record', ...rows].join('\n'))
+    for (const [index, id] of ['first', 'second'].entries()) {
+      const event = create(id)
+      await store.append(id, event, reduceRoundtableEvent(EMPTY_ROUNDTABLE_STATE, event))
+      const date = new Date(Date.parse(timestamp) + (index + 1) * 60_000)
+      await utimes(join(dir, 'roundtable-sessions', id, 'events.jsonl'), date, date)
+    }
+    const descriptor = join(dir, 'roundtable-sessions', 'second', 'meeting.json')
+    await writeFile(descriptor, '{partial')
+    await rm(join(dir, 'roundtable-sessions', 'first', 'meeting.json'))
+    const reopened = new RoundtableStore({ journalPath })
+    expect((await reopened.listMeetings()).map(({ updatedAt: _, ...entry }) => entry))
+      .toEqual(['second', 'first', 'legacy'].map(id => ({ sessionId: id, topic: id + ' topic', workspaceIds: ['w1'] })))
+    expect(JSON.parse(await readFile(descriptor, 'utf8'))).toEqual({ sessionId: 'second', topic: 'second topic', workspaceIds: ['w1'] })
+    expect((await reopened.load('legacy', true))?.state.userMessages[0].text).toBe('legacy topic')
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
 it('imports an out-of-order legacy session once, preserving its newest state and event history', async () => {

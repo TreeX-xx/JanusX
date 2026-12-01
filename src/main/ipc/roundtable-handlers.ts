@@ -57,6 +57,7 @@ export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | 
       return await operation(service)
     } finally { access.release() }
   }
+  ipcMain.handle(ROUNDTABLE_CHANNELS.listMeetings, () => use(service => service.listMeetings()))
   ipcMain.handle(ROUNDTABLE_CHANNELS.start, (_event, input) => {
     const request = validateStartInput(input)
     if (!request.returnOnStart) return use(service => service.start(request))

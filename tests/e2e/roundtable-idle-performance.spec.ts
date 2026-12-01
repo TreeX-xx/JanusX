@@ -7,7 +7,6 @@ async function openChat(page: Page, path = '/?roundtablePlugin') {
 }
 
 async function enterRoom(page: Page) {
-  await page.getByLabel('More input actions').click()
   await page.getByRole('button', { name: /Start a roundtable|Resume roundtable/ }).click()
 }
 
@@ -21,14 +20,28 @@ async function startMeeting(page: Page) {
 
 test('only an enabled plugin contributes the entry and the idle Island loads no room renderer or meeting', async ({ page }) => {
   const requests: string[] = []
-  page.on('request', req => { if (/JanusRoundtablePane|RoundtableStage|roundtable-room\.css/.test(req.url())) requests.push(req.url()) })
+  page.on('request', req => { if (/JanusRoundtablePane|RoundtableDiscussion|RoundtableStage|roundtable-room\.css/.test(req.url())) requests.push(req.url()) })
   await openChat(page, '/')
-  await expect(page.getByLabel('More input actions')).toHaveCount(0)
+  const entry = page.getByRole('button', { name: 'Start a roundtable' })
+  await expect(entry).toHaveCount(0)
   await openChat(page)
-  await expect(page.getByLabel('More input actions')).toBeVisible()
+  await expect(entry).toBeVisible()
   expect(requests).toEqual([])
-  expect(await page.evaluate(() => [window.__room.restores, window.__room.starts.length])).toEqual([0, 0])
-  await enterRoom(page)
+  expect(await page.evaluate(() => [window.__room.restores, window.__room.starts.length, window.__room.historyReads])).toEqual([0, 0, 0])
+  let releaseRoom!: () => void
+  const held = new Promise<void>(resolve => { releaseRoom = resolve })
+  await page.route(/\/JanusRoundtablePane\.tsx(?:\?|$)/, async route => { await held; await route.continue() })
+  const scene = page.locator('.rt-topic-scene')
+  const host = scene.locator('[data-role="host"] .janus-companion')
+  await entry.press('Enter')
+  try {
+    await expect(scene).toHaveAttribute('data-phase', 'gathering')
+    await expect(page.locator('.janus-chat-sidebar')).toHaveCount(0)
+    await expect(host).toBeVisible()
+    await expect(scene.locator('.rt-dialogue i').first()).toHaveCSS('animation-iteration-count', 'infinite')
+  } finally { releaseRoom() }
+  await expect(scene).toHaveAttribute('data-phase', 'ready')
+  await expect(scene.locator('.rt-dialogue i').first()).toHaveCSS('animation-iteration-count', '1')
   await expect(page.getByRole('textbox', { name: 'Roundtable topic' })).toBeFocused()
   expect(requests.some(url => url.includes('JanusRoundtablePane'))).toBe(true)
   expect(requests.some(url => url.includes('RoundtableStage'))).toBe(false)
@@ -43,17 +56,105 @@ test('topic preparation uses the selected text, keeps chat history and drafts, a
   await enterRoom(page)
   const topic = page.getByRole('textbox', { name: 'Roundtable topic' })
   await expect(topic).toHaveValue('selected words')
-  await expect(page.locator('.janus-chat-sidebar')).toBeVisible()
+  await expect(page.locator('.janus-chat-sidebar')).toHaveCount(0)
   await topic.fill('new agenda')
   await topic.dispatchEvent('compositionstart')
   await topic.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229, isComposing: true })
   await topic.dispatchEvent('compositionend')
   expect(await page.evaluate(() => window.__room.starts.length)).toBe(0)
   await page.getByRole('button', { name: 'Back to chat' }).click()
+  await expect(page.locator('.janus-chat-sidebar')).toBeVisible()
   await expect(chat).toHaveValue('keep my selected words')
   await expect(chat).toBeFocused()
   await enterRoom(page)
   await expect(topic).toHaveValue('new agenda')
+})
+
+test('the seating animation hands off to the live discussion and restores the same exchange', async ({ page }) => {
+  await openChat(page)
+  await enterRoom(page)
+  const scene = page.locator('.rt-topic-scene')
+  const topic = page.getByRole('textbox', { name: 'Roundtable topic' })
+  await topic.fill('When should the plugin load?')
+  await page.evaluate(() => {
+    const api = window.electron.roundtable!
+    const start = api.start
+    api.start = async input => {
+      await new Promise<void>(resolve => window.addEventListener('release-start', () => resolve(), { once: true }))
+      return start(input)
+    }
+  })
+  await page.getByRole('button', { name: 'Start discussion' }).click()
+  await expect(scene).toHaveAttribute('data-phase', 'starting')
+  await expect(topic).toHaveValue('When should the plugin load?')
+  await page.evaluate(() => window.dispatchEvent(new Event('release-start')))
+  const room = page.locator('.rt-room')
+  await expect(room.locator('.rt-floor-seat[data-role="refiner"]')).toContainText('Speaking')
+  await expect(room.locator('.rt-floor-seat[data-role="challenger"]')).toContainText('Seated')
+  await expect(scene).toHaveCount(0)
+  await page.evaluate(() => window.__room.settle())
+  const pair = room.locator('.rt-pair[data-paired=true]')
+  const question = room.locator('.rt-host-question')
+  await expect(pair).toContainText('Load the plugin when the meeting opens.')
+  await expect(pair).toContainText('How long is the first open?')
+  await expect(question).toContainText('Include time to first output?')
+  await page.reload()
+  await expect(page.getByTestId('reopen-island')).toBeVisible()
+  await page.evaluate(() => {
+    const api = window.electron.roundtable!
+    const restore = api.restore
+    api.restore = async id => {
+      document.body.dataset.restoring = 'yes'
+      await new Promise<void>(resolve => window.addEventListener('release-restore', () => resolve(), { once: true }))
+      return restore(id)
+    }
+  })
+  let loadRoom!: () => void
+  const held = new Promise<void>(resolve => { loadRoom = resolve })
+  await page.route(/\/JanusRoundtablePane\.tsx(?:\?|$)/, async route => { await held; await route.continue() })
+  await page.getByTestId('reopen-island').click()
+  await enterRoom(page)
+  const opening = await scene.elementHandle()
+  try { await expect(scene).toHaveAttribute('data-phase', 'restoring') } finally { loadRoom() }
+  await expect(page.locator('body')).toHaveAttribute('data-restoring', 'yes')
+  expect(await scene.evaluate((el, original) => el === original, opening)).toBe(true)
+  await page.evaluate(() => window.dispatchEvent(new Event('release-restore')))
+  await expect(pair).toBeVisible()
+  await expect(question).toContainText('Include time to first output?')
+  await expect(scene).toHaveCount(0)
+  expect(await page.evaluate(() => window.__room.starts.length)).toBe(0)
+})
+
+test('entering the seating view keeps the chat editor, draft and send button in place', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openChat(page)
+  const editor = page.locator('.janus-chat-view textarea:visible')
+  const composer = page.locator('.janus-chat-input-wrapper:visible')
+  const send = composer.locator('.janus-chat-send')
+  const text = 'Which idea should we try first?\nWhat would we learn?'
+  await editor.fill(text)
+  const originalEditor = await editor.elementHandle()
+  const originalButton = await send.elementHandle()
+  const originalBounds = await composer.boundingBox()
+  await enterRoom(page)
+  await expect(page.getByRole('heading', { name: 'What’s on the table?' })).toBeVisible()
+  await expect(page.locator('.janus-chat-messages:visible')).toHaveCount(0)
+  await expect(editor).toHaveValue(text)
+  await expect(editor).toBeFocused()
+  expect(await editor.evaluate((el, original) => el === original, originalEditor)).toBe(true)
+  expect(await send.evaluate((el, original) => el === original, originalButton)).toBe(true)
+  const expanded = (await composer.boundingBox())!
+  expect(expanded.width).toBeGreaterThan(originalBounds!.width)
+  expect(expanded.x + expanded.width).toBeCloseTo(originalBounds!.x + originalBounds!.width, 0)
+  expect(expanded.y + expanded.height).toBeCloseTo(originalBounds!.y + originalBounds!.height, 0)
+  await expect(page.locator('.rt-actor')).toHaveCount(3)
+  await expect(page.locator('.rt-actor').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.rt-dialogue i').first()).toHaveCSS('animation-name', 'none')
+  await page.getByRole('button', { name: 'Clear topic' }).click()
+  await expect(send).toBeDisabled()
+  await page.getByRole('button', { name: 'Back to chat' }).click()
+  await expect(editor).toHaveValue(text)
+  await expect(page.locator('.janus-chat-messages:visible')).toBeVisible()
 })
 
 test('discussion and minutes keep the workspaces selected for the meeting when the chat scope changes', async ({ page }) => {
@@ -85,6 +186,37 @@ test('discussion and minutes keep the workspaces selected for the meeting when t
   await expect(discussion.getByRole('listitem')).toHaveText(names)
   if (!await minutes.isVisible()) await page.getByRole('button', { name: 'Minutes', exact: true }).click()
   await expect(workspaceParagraph).toHaveText('Workspaces · Workspace Two, Workspace Three')
+})
+
+test('meeting history recovers an earlier discussion without a saved renderer pointer', async ({ page }) => {
+  await startMeeting(page)
+  await page.evaluate(() => window.__room.settle())
+  await page.getByRole('button', { name: 'Minutes', exact: true }).click()
+  await page.getByRole('button', { name: 'End and finalize' }).click()
+  await page.getByRole('button', { name: 'Prepare a new topic' }).click()
+  await page.getByRole('textbox', { name: 'Roundtable topic' }).fill('Second agenda')
+  await page.getByRole('button', { name: 'Start discussion' }).click()
+  await expect(page.getByRole('heading', { name: 'Second agenda' })).toBeVisible()
+  await page.evaluate(() => { window.__room.settle(); localStorage.removeItem('janusx.roundtable.sessionId') })
+  await page.reload()
+  await page.getByTestId('reopen-island').click()
+  await enterRoom(page)
+  const history = page.getByRole('button', { name: 'Meeting history' })
+  const panel = page.getByRole('region', { name: 'Meeting history' })
+  await history.press('Enter')
+  await expect(panel.getByRole('button').first()).toContainText('Second agenda')
+  await panel.getByRole('button', { name: /When should the plugin load/ }).click()
+  await expect(page.getByRole('heading', { name: 'When should the plugin load?' })).toBeVisible()
+  await expect(page.locator('.rt-pair[data-paired=true]')).toContainText('How long is the first open?')
+  await expect(page.locator('.janus-chat-sidebar:visible')).toHaveCount(0)
+  await history.click()
+  await panel.getByRole('button', { name: /Second agenda/ }).click()
+  await expect(page.locator('.rt-host-question')).toContainText('Include time to first output?')
+  expect(await page.evaluate(() => window.__room.starts.length)).toBe(0)
+  await history.click()
+  await history.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(history).toBeFocused()
 })
 
 test('a meeting without attachments identifies its empty workspace scope', async ({ page }) => {
@@ -258,6 +390,7 @@ test('narrow and reduced-motion views stack the linked statements and keep the c
   const send = page.getByRole('button', { name: 'Answer and continue' })
   await expect(send).toBeInViewport()
   await expect(page.locator('.rt-room .janus-companion-lids').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.rt-reader')).toHaveCSS('animation-name', 'none')
   await page.evaluate(() => (window as unknown as { __applyRunTheme(theme: string): void }).__applyRunTheme('planche'))
   await page.getByRole('button', { name: 'Minutes', exact: true }).click()
   await expect(page.locator('.rt-paper')).toBeInViewport()

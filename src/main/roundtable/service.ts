@@ -15,6 +15,7 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import { resolveRegisteredWorkspace } from '../companion/workspace-registry'
 import { noteAuthoringContext } from '@janusx/note-tools'
+import { PluginError } from '@janusx/plugin-sdk'
 
 function publishedEvent(event: RoundtableEventEnvelope): RoundtableEventEnvelope {
   if (event.type !== 'agent:prepared') return event
@@ -34,6 +35,19 @@ export class RoundtableService {
   private readonly writes = new WeakMap<RoundtableRuntime, Promise<void>>()
 
   constructor(private readonly access: RoundtableAccess, private readonly publish: (event: RoundtableEventEnvelope) => void) {}
+
+  async listMeetings() {
+    const entries = await roundtableStore.listMeetings()
+    this.access.signal.throwIfAborted()
+    return entries.flatMap(({ workspaceIds, ...entry }) => {
+      try { workspaceIds.forEach(id => this.access.authorizeWorkspace(id)) }
+      catch (cause) {
+        if (cause instanceof PluginError && cause.code === 'PATH_NOT_GRANTED') return []
+        throw cause
+      }
+      return [entry]
+    })
+  }
 
   async start(input: string | RoundtableStartInput, onStarted?: (state: RoundtableState) => void): Promise<RoundtableState> {
     const request = typeof input === 'string' ? { prompt: input } : input

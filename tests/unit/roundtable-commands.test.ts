@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MockLanguageModelV1 } from 'ai/test'
+import { PluginError } from '@janusx/plugin-sdk'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import { registerRoundtableHandlers } from '../../src/main/ipc/roundtable-handlers'
@@ -9,7 +10,7 @@ import { parseRoundtableProgram } from '../../src/main/roundtable/program'
 import { RoundtableRuntime } from '../../src/main/roundtable/runtime'
 import { ROUNDTABLE_CHANNELS as channels } from '../../src/shared/ipc/roundtable'
 import type { RoundtableEventEnvelope, RoundtableState } from '../../src/shared/roundtable/events'
-import { replayRoundtableEvents } from '../../src/shared/roundtable/state'
+import { EMPTY_ROUNDTABLE_STATE, reduceRoundtableEvent, replayRoundtableEvents } from '../../src/shared/roundtable/state'
 import { projectParchment } from '../../src/shared/roundtable/parchment'
 import workflow from '../../plugins/roundtable/src/workflow.json'
 
@@ -43,7 +44,9 @@ beforeAll(async () => {
   store = (await import('../../src/main/roundtable/store')).roundtableStore
   const window = { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (_: string, event: RoundtableEventEnvelope) => events.push(event) } }
   registerRoundtableHandlers(() => window as unknown as BrowserWindow, {
-    acquireRoundtable: async () => ({ program, signal: controller.signal, authorizeWorkspace() {}, release() {} }),
+    acquireRoundtable: async () => ({ program, signal: controller.signal, authorizeWorkspace(id) {
+      if (id === 'ungranted-archive') throw new PluginError('PATH_NOT_GRANTED', 'Workspace not granted')
+    }, release() {} }),
   })
 })
 beforeEach(() => {
@@ -76,10 +79,22 @@ it('revises the previous deliverable across rounds and restores and exports it w
   const before = calls.mock.calls.length
   await invoke(channels.end, id)
   restart()
+  expect(await invoke(channels.listMeetings)).toContainEqual({ sessionId: id, topic: 'Write a short launch announcement.', updatedAt: expect.any(Number) })
   expect((await invoke(channels.restore, id)).phase).toBe('ended')
   expect(await invoke(channels.export, id, 'minutes')).toBe(second + '\n')
   expect(await invoke(channels.export, id, 'record')).toContain('## Source Index')
   expect(calls.mock.calls).toHaveLength(before)
+})
+
+it('omits a meeting title when the plugin cannot access one of its workspaces', async () => {
+  const id = 'restricted-meeting'
+  const event: RoundtableEventEnvelope = { type: 'session:created', sessionId: id, eventId: 'restricted-created',
+    workflowId: 'w', workflowVersion: '1', occurredAt: new Date().toISOString(),
+    initialMessage: { id: 'm1', text: 'Restricted topic', roundNumber: 1, createdAt: new Date().toISOString() },
+    workspaceResources: [{ workspaceId: 'ungranted-archive', workspaceName: 'Restricted', workspacePath: '/restricted' }] }
+  await store.append(id, event, reduceRoundtableEvent(EMPTY_ROUNDTABLE_STATE, event))
+  expect(await invoke(channels.listMeetings)).not.toContainEqual(expect.objectContaining({ sessionId: id }))
+  expect(env.languageModel).not.toHaveBeenCalled()
 })
 
 it('edits late adoptions into the final copy once, and retries an unavailable editor without reopening a round', async () => {

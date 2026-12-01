@@ -401,6 +401,7 @@ const harnessAPI: HarnessAPI = {
 }
 
 const roundtableAPI: Required<RoundtableAPI> = {
+  listMeetings: () => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.listMeetings),
   start: (input) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.start, input),
   advance: (sessionId, input, requestId, options) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.advance, sessionId, input, requestId, options),
   adopt: (sessionId, factId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.adopt, sessionId, factId),

@@ -1,9 +1,11 @@
-import { appendFile, mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, open, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { app } from 'electron'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../lib/atomic-file'
 import { EMPTY_ROUNDTABLE_STATE, migrateRoundtableState, reduceRoundtableEvent, ROUNDTABLE_CHECKPOINT_VERSION } from '../../shared/roundtable/state'
 import type { RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
+import type { RoundtableMeetingEntry } from '../../shared/ipc/roundtable'
+import { meetingTopic } from '../../shared/roundtable/minutes'
 
 export interface RoundtableStorePaths { journalPath: string }
 function defaultPaths(): RoundtableStorePaths {
@@ -12,6 +14,19 @@ function defaultPaths(): RoundtableStorePaths {
 }
 
 const SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
+
+// Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
+type MeetingFile = Omit<RoundtableMeetingEntry, 'updatedAt'> & { workspaceIds: string[] }
+function meetingFile(id: string, state: RoundtableState): MeetingFile {
+  return { sessionId: id, topic: meetingTopic(state).trim().slice(0, 200),
+    workspaceIds: (state.workspaceResources ?? []).map(resource => resource.workspaceId) }
+}
+
+async function cacheMeeting(directory: string, entry: MeetingFile) {
+  if (!entry.topic) return
+  // Discovery can rebuild the descriptor. Only a failed journal write is a failed meeting save.
+  await writeFileAtomic(join(directory, 'meeting.json'), JSON.stringify(entry)).catch(() => {})
+}
 
 function contextPathFor(journalPath: string, sessionId: string): string | null {
   if (!SESSION_ID_PATTERN.test(sessionId)) return null
@@ -79,10 +94,64 @@ export class RoundtableStore {
     const entry = event.type === 'session:created' ? { ...event, workspaceContext: undefined } : event
     // A leading delimiter isolates a partial last record after a process crash.
     await appendFile(journal, '\n' + JSON.stringify({ event: entry, ...(first ? { state: lightState } : {}) }) + '\n')
+    if (event.type === 'session:created') await cacheMeeting(directory, meetingFile(id, state))
     if (event.type === 'stage:completed' || event.type === 'host:synthesis' || event.type === 'session:ended' || event.type === 'round:failed' || event.type === 'round:interrupted') {
       const { size: offset } = await stat(journal)
       await writeFileAtomic(join(directory, 'checkpoint.json'), JSON.stringify({ schemaVersion: ROUNDTABLE_CHECKPOINT_VERSION, state: lightState, offset }))
     }
+  }
+
+  private async describe(directory: string, id: string): Promise<MeetingFile | undefined> {
+    const raw = await readFile(join(directory, 'meeting.json'), 'utf8').catch(missing)
+    if (raw) {
+      try {
+        const entry = JSON.parse(raw)
+        if (entry?.sessionId === id && typeof entry.topic === 'string' && Array.isArray(entry.workspaceIds)
+          && entry.workspaceIds.every((item: unknown) => typeof item === 'string')) {
+          return { sessionId: id, topic: entry.topic, workspaceIds: entry.workspaceIds }
+        }
+      } catch { /* Rebuild an incomplete descriptor from its journal. */ }
+    }
+    const record = await this.load(id, true)
+    if (!record) return
+    const entry = meetingFile(id, record.state)
+    await cacheMeeting(directory, entry)
+    return entry
+  }
+
+  async listMeetings(): Promise<(RoundtableMeetingEntry & { workspaceIds: string[] })[]> {
+    const root = join(dirname(this.paths.journalPath), 'roundtable-sessions')
+    const entries = new Map<string, RoundtableMeetingEntry & { workspaceIds: string[] }>()
+    const directories = await readdir(root, { withFileTypes: true }).catch(missing)
+    for (const directory of directories ?? []) {
+      if (!directory.isDirectory() || !SESSION_ID_PATTERN.test(directory.name)) continue
+      const path = this.directory(directory.name)
+      const journal = await stat(join(path, 'events.jsonl')).catch(missing)
+      if (!journal?.isFile()) continue
+      const entry = await this.describe(path, directory.name)
+      if (entry) entries.set(entry.sessionId, { ...entry, updatedAt: journal.mtimeMs })
+    }
+    // The original shared journal has no directory per meeting. Read it once, retaining the newest snapshot per ID.
+    const legacy = await open(this.paths.journalPath, 'r').catch(missing)
+    if (legacy) {
+      const versions = new Map<string, number>()
+      const migrated = new Set(entries.keys())
+      try {
+        const fallbackTime = (await legacy.stat()).mtimeMs
+        for await (const line of legacy.readLines()) {
+          let row
+          try { row = JSON.parse(line) } catch { continue }
+          const id = row?.sessionId
+          if (typeof id !== 'string' || !SESSION_ID_PATTERN.test(id) || migrated.has(id) || row.state?.sessionId !== id || row.event?.sessionId !== id) continue
+          const version = row.state.version ?? 0
+          if ((versions.get(id) ?? -1) > version) continue
+          versions.set(id, version)
+          const stamp = Date.parse(row.event.occurredAt)
+          entries.set(id, { ...meetingFile(id, migrateRoundtableState(row.state)), updatedAt: Number.isFinite(stamp) ? stamp : fallbackTime })
+        }
+      } finally { await legacy.close() }
+    }
+    return [...entries.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.sessionId.localeCompare(b.sessionId))
   }
 
   async load(id: string, stateOnly = false): Promise<{ events: RoundtableEventEnvelope[]; state: RoundtableState } | null> {

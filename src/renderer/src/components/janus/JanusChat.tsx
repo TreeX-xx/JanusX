@@ -86,12 +86,18 @@ function formatMessageTime(timestamp: number): string {
    类型定义
    ════════════════════════════════════════════════════════════ */
 
+export interface ComposerFormDraft {
+  value: string
+  onChange(value: string): void
+  enabled: boolean
+}
+
 interface JanusChatProps {
   workerShortcuts?: { workspaceId: string | null }
   superAgentTranscript?: boolean
   latestReplyId?: string
-  composerAction?: React.ReactNode
-  composerReplacement?: React.ReactNode
+  composerAction?: (draft: string) => React.ReactNode
+  composerForm?: { id: string; label: string; submitLabel: string; draft: ComposerFormDraft | null }
   contextComposer?: JanusComposerContext
   transcriptOnly?: boolean
   transcriptContent?: React.ReactNode
@@ -427,7 +433,7 @@ const nativeDrafts = new Map<string, string>()
 export function JanusChat({
   superAgentTranscript = false,
   latestReplyId,
-  contextComposer, composerAction, composerReplacement,
+  contextComposer, composerAction, composerForm,
   visible,
   docked = false,
   compactNavigation = false,
@@ -498,7 +504,8 @@ export function JanusChat({
       else sessionStorage.removeItem(draftStorageKey)
     } catch { /* Keep editing when browser storage is unavailable. */ }
   }, [input, draftStorageKey, nativeDraftId])
-  const nativeComposer = !composerReplacement
+  const nativeComposer = !composerForm
+  const editorValue = composerForm?.draft?.value ?? input
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
     if (!nativeComposer || discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
@@ -545,7 +552,7 @@ export function JanusChat({
   const shortcutSendRef = useRef(false)
   const contextConversations = useOptionalJanusChatController()
   const conversations = controllerOverride ?? contextConversations
-  const pickerId = !discussionOnly && !transcriptOnly && !composerReplacement
+  const pickerId = !discussionOnly && !transcriptOnly && nativeComposer
     ? contextComposer?.id ?? (controllerOverride ? 'janus:' + controllerOverride.conversationId : undefined) : undefined
   const references = useConversationContext(state => pickerId ? state.entries[pickerId] : undefined) ?? EMPTY_REFERENCES
   const hasInlineReference = references.some(ref => input.includes(referenceToken(ref)))
@@ -842,7 +849,12 @@ export function JanusChat({
   useLayoutEffect(() => {
     if (!visible) return
     autoGrowComposer()
-  }, [autoGrowComposer, input, visible])
+  }, [autoGrowComposer, editorValue, visible])
+
+  const formReady = !!composerForm?.draft
+  useLayoutEffect(() => {
+    if (formReady && visible) inputRef.current?.focus({ preventScroll: true })
+  }, [formReady, visible])
 
   // The Island shell animates width 52px -> ~880px and height 26px -> ~560px
   // for ~0.38s after expand, and the composer mounts on the same commit when
@@ -929,9 +941,13 @@ export function JanusChat({
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
   // Shift+Enter 换行、长文本软换行都会长高，到上限后内部滚动。
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (composerForm) {
+      composerForm.draft?.onChange(e.target.value)
+      return
+    }
     setInput(e.target.value)
     setHistoryIndex(null)
-  }, [])
+  }, [composerForm])
 
   const openSelectionMenu = useCallback((menu: SelectionMenu) => {
     if (minimalComposer || (!showModelSelector && menu !== 'permission')) return
@@ -1101,6 +1117,13 @@ export function JanusChat({
   // 快捷键：Enter 发送，Shift+Enter 换行。组字中（中文输入法选词）的 Enter
   // 必须放行，否则选词会误触发送。
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement | HTMLDivElement>) => {
+    if (composerForm) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+        e.preventDefault()
+        if (composerForm.draft?.enabled) inputRef.current?.form?.requestSubmit()
+      }
+      return
+    }
     if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.nativeEvent.isComposing) {
       const textarea = composerInput.current
       if (!textarea) return
@@ -1153,7 +1176,7 @@ export function JanusChat({
       e.preventDefault()
       handleSend()
     }
-  }, [handleSend, historyIndex, input, inputHistory, replaceInput, composerInput])
+  }, [handleSend, historyIndex, input, inputHistory, replaceInput, composerInput, composerForm])
 
   useEffect(() => {
     if (!visible || discussionOnly || transcriptOnly) return
@@ -1252,17 +1275,18 @@ export function JanusChat({
   const hasConversation = messages.length > 0 || !!pendingContent || isStreaming || !!error
   const activeModelLabel = activeModel?.modelId ?? t('janus:chat.model.noneConfigured')
   const compactComposerActions = conversationStyle && Boolean(contextComposer)
-  const hasComposerDraft = Boolean(input.trim())
+  const hasComposerDraft = Boolean(editorValue.trim())
   const sendControls = <>
     {isStreaming && <button
-      className="janus-chat-stop" onClick={handleStop}
+      className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}
       data-secondary={compactComposerActions && hasComposerDraft || undefined}
       style={{ '--accent-color': modeColor } as React.CSSProperties}
       title={t('janus:chat.stop.title')} aria-label={t('janus:chat.stop.aria')} type="button"
     ><StopIcon /></button>}
-    {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button className="janus-chat-send" onClick={() => handleSend()} disabled={!hasComposerDraft || contextImporting || sendingShortcut}
-      title={t(isStreaming ? 'janus:chat.queue.sendTitle' : 'janus:chat.send.title')}
-      aria-label={t(isStreaming ? 'janus:chat.queue.sendAria' : 'janus:chat.send.aria')} type="button">
+    {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || (composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut)}
+      title={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendTitle' : 'janus:chat.send.title')}
+      aria-label={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendAria' : 'janus:chat.send.aria')}
+      form={composerForm?.id} type={composerForm ? 'submit' : 'button'}>
       {minimalComposer ? <span aria-hidden="true">↑</span>
         : conversationStyle ? <ArrowUp size={18} aria-hidden="true" /> : <Send size={14} strokeWidth={2} aria-hidden="true" />}
     </button>}
@@ -1556,7 +1580,7 @@ export function JanusChat({
         </div>
       )}
 
-      {resourceController && !discussionOnly && (resourceController.pendingApprovals[0] ? (() => {
+      {nativeComposer && resourceController && !discussionOnly && (resourceController.pendingApprovals[0] ? (() => {
           const approval = resourceController.pendingApprovals[0]
           return (
             <div
@@ -1859,8 +1883,8 @@ export function JanusChat({
       </div>}
 
       {/* Agent todo 条 + 中途提问门（janus-agent parity，位于 composer 上方） */}
-      <TodoStrip todos={activeTodos} />
-      {answerQuestion && activePendingQuestions.map((gate) => (
+      {nativeComposer && <TodoStrip todos={activeTodos} />}
+      {nativeComposer && answerQuestion && activePendingQuestions.map((gate) => (
         <QuestionGate key={gate.callId} gate={gate} onAnswer={(answer) => answerQuestion(gate.callId, answer)} />
       ))}
 
@@ -1868,10 +1892,9 @@ export function JanusChat({
       {unavailable && <p role="alert">{t('janus:superagent.hostUnavailable')}</p>}
       {showContextIndicator && <ChatContextIndicator controller={conversations} />}
 
-      {composerReplacement}
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
       <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
-      {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly || !!composerReplacement} style={transcriptOnly || composerReplacement ? { display: 'none' } : undefined} data-has-input={input.length > 0}>
+      {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
         {shortcuts.control}
         <div className="janus-chat-composer-row">
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
@@ -1883,7 +1906,11 @@ export function JanusChat({
             rows={1}
             wrap="soft"
             placeholder={isStreaming ? t('janus:chat.queue.inputPlaceholder') : (inputPlaceholderOverride ?? t('janus:chat.inputPlaceholder'))}
-            value={input}
+            form={composerForm?.id}
+            data-roundtable-control={composerForm ? true : undefined}
+            aria-label={composerForm?.label}
+            readOnly={!!composerForm && !formReady}
+            value={editorValue}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
             style={{ '--accent-color': modeColor } as React.CSSProperties}
@@ -1892,7 +1919,7 @@ export function JanusChat({
         </div>
         {!discussionOnly && !minimalComposer && <div className="janus-chat-status-bar">
           {contextControl}
-          {composerAction}
+          {composerAction?.(input)}
           {showModelSelector && <ComposerOptionTrigger
             ref={modelButtonRef}
             aria-expanded={selectionMenu === 'model'}
@@ -1937,10 +1964,10 @@ export function JanusChat({
             </div>
             <button
               className="janus-chat-clear-button"
-              onClick={handleClear}
-              disabled={!canClear}
-              title={t('janus:chat.clear.title')}
-              aria-label={t('janus:chat.clear.aria')}
+              onClick={composerForm ? () => composerForm.draft?.onChange('') : handleClear}
+              disabled={composerForm ? !hasComposerDraft : !canClear}
+              title={t(composerForm ? 'room.clearTopic' : 'janus:chat.clear.title')}
+              aria-label={t(composerForm ? 'room.clearTopic' : 'janus:chat.clear.aria')}
               type="button"
             >
               <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />

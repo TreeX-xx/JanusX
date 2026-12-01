@@ -19,7 +19,7 @@ export function useRoundtableMeeting() {
   const starting = useRef(false)
   const alive = useRef(false)
   const locked = useRef(false)
-  const syncing = useRef(false)
+  const syncing = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(Boolean(session.current))
   const [error, setError] = useState('')
@@ -50,12 +50,12 @@ export function useRoundtableMeeting() {
     if (pending.current && latest.advanceKeys?.[pending.current.id]) acknowledge(pending.current)
   }, [acknowledge])
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fromHistory = false) => {
     const api = window.electron.roundtable
     const id = session.current
-    if (!id || syncing.current) return
+    if (!id || syncing.current === id) return
     if (!api) { setLoading(false); setError('Roundtable is unavailable'); return }
-    syncing.current = true
+    syncing.current = id
     setError('')
     try {
       const next = await api.restore(id)
@@ -81,12 +81,15 @@ export function useRoundtableMeeting() {
         setNeedsRefresh(false)
         save(meetingKey, null, true)
         setState(null)
+        if (fromHistory) setError('meeting-unavailable')
       }
     } catch (cause) {
-      if (alive.current) { setNeedsRefresh(true); setError(String(cause)) }
+      if (alive.current && session.current === id) { setNeedsRefresh(true); setError(String(cause)) }
     } finally {
-      syncing.current = false
-      if (alive.current) setLoading(false)
+      if (syncing.current === id) {
+        syncing.current = null
+        if (alive.current) setLoading(false)
+      }
     }
   }, [install])
 
@@ -147,6 +150,22 @@ export function useRoundtableMeeting() {
     if (id) install(await run(id))
   })
 
+  const openMeeting = (id: string) => {
+    if (locked.current || loading) return false
+    if (snapshot.current?.sessionId === id && !needsRefresh) return true
+    session.current = id
+    snapshot.current = null
+    buffered.current = []
+    save(meetingKey, id, true)
+    setState(null)
+    setWork(EMPTY_AGENT_WORK_PROJECTION)
+    setNeedsRefresh(false)
+    setError('')
+    setLoading(true)
+    void refresh(true)
+    return true
+  }
+
   const newTopic = () => {
     if (locked.current || snapshot.current?.phase !== 'ended') return
     session.current = null
@@ -158,5 +177,5 @@ export function useRoundtableMeeting() {
     save(meetingKey, null, true)
   }
   const pendingDraft = (key: string) => pending.current?.key === key ? pending.current.text : undefined
-  return { state, pendingDraft, work, busy: busy || needsRefresh, error, loading, needsRefresh, restorePending: !!session.current && !state, receipt, refresh, send, update, newTopic }
+  return { state, pendingDraft, work, busy: busy || needsRefresh, error, loading, needsRefresh, restorePending: !!session.current && !state, receipt, refresh, send, update, openMeeting, newTopic }
 }

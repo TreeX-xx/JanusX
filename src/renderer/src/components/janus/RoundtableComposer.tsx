@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { ArrowUp } from 'lucide-react'
 import { save, saved } from './roundtableSession'
 
-export function RoundtableComposer({ draftKey, seed, legacyKey, label, action, enabled, allowEmpty, focusInput, choice, receipt, onSubmit }: {
-  draftKey: string; seed?: string; legacyKey?: string; label: string; action: string; enabled: boolean; allowEmpty?: boolean
+export function RoundtableComposer({ draftKey, seed, label, action, enabled, allowEmpty, focusInput, choice, receipt, onSubmit }: {
+  draftKey: string; seed?: string; label: string; action: string; enabled: boolean; allowEmpty?: boolean
   focusInput: boolean; choice?: ReactNode; receipt: { id: string; key: string; text: string } | null; onSubmit(text: string): void
 }) {
-  const [value, setValue] = useState(() => saved(draftKey) ?? (legacyKey ? saved(legacyKey) : null) ?? seed ?? '')
+  const [value, setValue] = useState(() => saved(draftKey) ?? seed ?? '')
   const field = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const handled = useRef(receipt?.id)
@@ -16,8 +16,7 @@ export function RoundtableComposer({ draftKey, seed, legacyKey, label, action, e
   const initial = useRef(value)
   useEffect(() => {
     if (saved(draftKey) === null && initial.current) save(draftKey, initial.current)
-    if (legacyKey && saved(legacyKey) !== null) save(legacyKey, null)
-  }, [draftKey, legacyKey])
+  }, [draftKey])
   useEffect(() => {
     if (receipt && receipt.key === draftKey && handled.current !== receipt.id) {
       handled.current = receipt.id

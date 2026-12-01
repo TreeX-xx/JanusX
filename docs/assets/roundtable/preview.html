@@ -2,6 +2,8 @@
 <html lang="zh-CN">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Janus Island · 圆桌交互预览</title>
+  <link rel="stylesheet" href="../../../src/renderer/src/components/janus/roundtable-entry.css" />
+  <link rel="stylesheet" href="../../../src/renderer/src/components/janus/roundtable-topic.css" />
   <style>
     :root {
       color-scheme: dark;
@@ -18,6 +20,20 @@
       --soft: #ffffff0a;
       --mint: #a9cdbf;
       --paper: #242325;
+      --shell-text: #f1eef2;
+      --shell-muted: var(--muted);
+      --shell-border: var(--line);
+      --shell-hover: var(--soft);
+      --shell-accent: #f47d43;
+      --git-lane-green: #8b9d78;
+      --git-lane-blue: #7d9cac;
+      --roundtable-paper-edge: #c9a979;
+      --roundtable-paper: #e8d4b0;
+      --roundtable-paper-light: #fff7e8;
+      --roundtable-wood: #503a27;
+      --roundtable-wood-deep: #321e12;
+      --shell-canvas: #19191b;
+      --shell-chrome-raised: #28282a;
     }
     * {
       box-sizing: border-box;
@@ -513,7 +529,7 @@
     .chat {
       display: grid;
       grid-template-columns: 150px 1fr;
-      min-height: 195px;
+      height: clamp(195px, 40vh, 285px);
       gap: 18px;
     }
     .history {
@@ -521,6 +537,13 @@
       font-size: 12px;
       color: var(--muted);
     }
+    .chat-main { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+    .chat:has(> .chat-main:only-child) { grid-template-columns: minmax(0, 1fr); }
+    #nav { anchor-name: --archive-nav; }
+    #archive { position: fixed; position-anchor: --archive-nav; inset: auto; top: calc(anchor(bottom) + 8px); right: anchor(right); margin: 0; width: min(285px, 80vw); max-height: 55vh; overflow: auto; padding: 10px; color: var(--shell-text); background: var(--shell-canvas); border: 1px solid var(--line); border-radius: 10px; }
+    #archive button { display: block; width: 100%; padding: 8px; text-align: left; }
+    .chat-main .rt-topic-scene { flex: 1; min-height: 0; }
+    .rt-actor .face { width: 100%; height: 100%; color: var(--guest-color, var(--shell-text)); }
     .history b {
       display: block;
       background: var(--soft);
@@ -563,12 +586,6 @@
       display: block;
       width: 100%;
       text-align: left;
-    }
-    .tools .menu {
-      left: 30px;
-      right: auto;
-      top: auto;
-      bottom: 60px;
     }
     [hidden] {
       display: none !important;
@@ -677,10 +694,11 @@
   <main class="shell" aria-label="Janus Island">
     <header>
       <span class="brand"
-        ><svg class="face"><use href="#face" /></svg> Janus <small id="mode">圆桌</small></span
+        ><svg class="face"><use href="#face" /></svg> Janus <small id="mode" class="rt-seated-label"><span class="rt-table-mark" aria-hidden="true"><i></i><i></i><i></i></span>圆桌</small></span
       >
       <nav class="actions" id="nav"></nav>
     </header>
+    <div id="archive" popover aria-label="会议记录"></div>
     <div id="body" class="body"></div>
     <div id="historyFoot" class="history-foot" hidden></div>
     <form id="composer" class="composer">
@@ -708,6 +726,7 @@
     const btn = (act, title, mark = '') =>
       '<button type="button" data-act="' + act + '">' + (mark ? icon(mark) : '') + title + '</button>'
     const topic = '圆桌插件何时加载？'
+    const tableMark = $('mode').firstElementChild.outerHTML
     const meetingWorkspaces = '<span class="meeting-workspaces"><span>工作区</span><bdi>JanusX</bdi></span>'
     const examples = [
       {
@@ -736,16 +755,24 @@
       detail = '',
       menu = false
     let hasMeeting = page === 'discussion'
+    const archivedMeetings = new Map()
+    let archiveId = 0
     let minutesTab = 'document'
     const minutesScroll = { document: 0, sources: 0 }
-    const drafts = { chat: '', topic, reply: '' }
+    const drafts = { chat: '', topic: hash === 'topic' ? topic : null, reply: '' }
     const inputKey = () => (page === 'discussion' ? 'reply' : page)
     function navigate(next, focus = false) {
+      const enteringDiscussion = next === 'discussion' && page !== next
+      if (next === 'topic' && drafts.topic === null) drafts.topic = drafts.chat
       page = next
       detail = ''
       side = ''
       menu = false
       render()
+      if (enteringDiscussion && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        $('body').animate([{ opacity: .4, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 230, easing: 'cubic-bezier(.22,.72,.26,1)' })
+      }
       if (focus) $('draft').focus()
     }
     function speaker(role, text, key) {
@@ -878,15 +905,21 @@
         view = rounds[read - 1]
       history.replaceState(null, '', '#' + (inRoom && side === 'minutes' ? 'minutes' : page))
       document.querySelector('.shell').dataset.room = String(inRoom)
-      $('mode').hidden = !inRoom
-      $('nav').innerHTML = inRoom
-        ? btn('chat', '返回聊天', 'back')
-        : hasMeeting
-          ? btn('discussion', '返回圆桌')
-          : ''
+      $('mode').hidden = page === 'chat'
+      $('nav').innerHTML = page === 'chat' ? '' : '<button popovertarget="archive">会议记录</button>' + btn('chat', '返回聊天', 'back')
+      if (inRoom) archivedMeetings.set(archiveId, { title, rounds, read, finished, adopted, reply: drafts.reply })
+      $('archive').innerHTML = [...archivedMeetings.entries()].reverse().map(([id, item]) => btn('meeting-' + id, esc(item.title))).join('') || '还没有保存的圆桌会议。'
       renderSide()
       $('body').innerHTML = !inRoom
-        ? '<div class="chat"><aside class="history">对话<b>插件按需加载</b></aside><div><div class="context">' + (page === 'topic' ? meetingWorkspaces : '▱ 工作台') + '</div><p class="bubble">我希望圆桌启用后也能按需加载。</p></div></div>'
+        ? '<div class="chat">' + (page === 'chat' ? '<aside class="history">对话<b>插件按需加载</b></aside>' : '') + '<div class="chat-main"><div class="context">' +
+          (page === 'topic' ? meetingWorkspaces : '▱ 工作台') + '</div>' +
+          (page === 'topic' ? '<div class="rt-topic-scene" data-phase="ready"><div class="rt-topic-layout"><div class="rt-seating-map">' +
+            '<div class="rt-table-line" aria-hidden="true"><i class="rt-agenda-note"></i></div>' +
+            [['host','Janus · 主持人'], ['refiner','提案者'], ['challenger','质疑者']].map(([role,label]) =>
+              '<div class="rt-seat" data-role="' + role + '"><span class="rt-actor">' + face + '</span>' +
+              (role === 'host' ? '<span class="rt-dialogue" aria-hidden="true"><i></i><i></i><i></i></span>' : '') +
+              '<span class="rt-nameplate">' + label + '</span></div>').join('') +
+            '</div><h2>这次想讨论什么？</h2></div></div>' : '<p class="bubble">我希望圆桌启用后也能按需加载。</p>') + '</div></div>'
         : header() +
           (menu
             ? '<div class="menu">' +
@@ -921,16 +954,20 @@
         '正在回看第 ' + read + ' 轮' + btn('current', '回到第 ' + rounds.length + ' 轮 →')
       $('draft').value = drafts[inputKey()] || ''
       $('draft').placeholder =
-        page === 'chat' ? '发送消息…' : page === 'topic' ? '写下要讨论的议题…' : '写下你的回答…'
+        inRoom ? '写下你的回答…' : '发送消息…'
       const label = page === 'chat' ? '聊天' : page === 'topic' ? '圆桌议题' : '回答主持人'
       $('draft').setAttribute('aria-label', label)
       $('tools').innerHTML =
         page === 'chat'
-          ? btn('plus', '＋') + (menu ? '<div class="menu">' + btn('topic', '发起圆桌') + '</div>' : '')
+          ? '<button type="button" class="rt-entry" data-act="' + (hasMeeting ? 'discussion' : 'topic') +
+            '" aria-label="' + (hasMeeting ? '回到圆桌' : '发起圆桌') + '">' + tableMark + (hasMeeting ? '回到圆桌' : '圆桌') + '</button>'
           : page === 'topic'
-            ? btn('chat', '返回聊天', 'back') + '<span>圆桌议题</span>'
+            ? '<button type="button" class="rt-entry" data-act="chat" aria-pressed="true" title="返回聊天">' + tableMark + '圆桌</button>'
             : '<span>' + label + '</span>'
       $('sendName').textContent = page === 'topic' ? '开始讨论' : page === 'chat' ? '发送' : '回答并继续'
+      $('submit').setAttribute('aria-label', $('sendName').textContent)
+      $('submit').title = $('sendName').textContent
+      $('sendName').hidden = !inRoom
       document
         .querySelectorAll('.speaker>button,.paper-row>button')
         .forEach((el) => el.classList.add('link'))
@@ -942,6 +979,7 @@
       if (!val) return
       if (page === 'chat') drafts.chat = ''
       else if (page === 'topic') {
+        archiveId = archivedMeetings.size
         title = val
         rounds = [{ ...examples[0], answer: '' }]
         read = 1
@@ -951,7 +989,7 @@
         minutesTab = 'document'
         minutesScroll.document = minutesScroll.sources = 0
         drafts.reply = ''
-        navigate('discussion', true)
+        return navigate('discussion', true)
       } else if (read === rounds.length && !finished) {
         rounds.at(-1).answer = val
         rounds.push({ ...examples[1], answer: '' })
@@ -996,12 +1034,20 @@
         }
         return
       }
+      if (a.startsWith('meeting-')) {
+        archiveId = Number(a.slice(8))
+        const item = archivedMeetings.get(archiveId)
+        ;({ title, rounds, read, finished, adopted } = item)
+        drafts.reply = item.reply
+        $('archive').hidePopover()
+        return navigate('discussion')
+      }
       if (a === 'memo' || a === 'minutes') side = side === a ? '' : a
       else if (a === 'close-side') {
         const prev = side
         side = ''
         document.querySelector('.rail [data-act="' + prev + '"]').focus()
-      } else if (a === 'menu' || a === 'plus') menu = !menu
+      } else if (a === 'menu') menu = !menu
       else if (a === 'prev' || a === 'next' || a === 'current') {
         selectRound(a === 'current' ? rounds.length : read + (a === 'prev' ? -1 : 1))
         return
