@@ -3,11 +3,11 @@ import { Folder } from 'lucide-react'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import type { Workspace } from '@/types'
 import type { JanusOutfit } from '../../../../shared/ipc/theme'
-import headset from '@/assets/janus-outfits/headset.svg'
-import bowtie from '@/assets/janus-outfits/bowtie.svg'
-import satchel from '@/assets/janus-outfits/satchel.svg'
-import record from '@/assets/janus-outfits/record.svg'
-import watchmaker from '@/assets/janus-outfits/watchmaker.svg'
+import headset from '@/assets/janus-outfits/headset.svg?raw'
+import bowtie from '@/assets/janus-outfits/bowtie.svg?raw'
+import satchel from '@/assets/janus-outfits/satchel.svg?raw'
+import record from '@/assets/janus-outfits/record.svg?raw'
+import watchmaker from '@/assets/janus-outfits/watchmaker.svg?raw'
 import './JanusCompanionMark.css'
 
 // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
@@ -15,7 +15,14 @@ export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention'
 
 // A clipped corner distinguishes the two stacked panes at title-bar scale.
 const pane = 'M9.83 9.5h17.6q2.27 0 3.87 1.6l5.6 5.6q1.6 1.6 1.6 3.87v9.6a5.33 5.33 0 0 1-5.33 5.33H9.83a5.33 5.33 0 0 1-5.33-5.33V14.83a5.33 5.33 0 0 1 5.33-5.33Z'
-const accessories = { headset, bowtie, satchel, record, watchmaker }
+// Only bundled artwork goes inline. Mount each drawing once so its moving parts can animate independently.
+const accessories = {
+  headset: { __html: headset },
+  bowtie: { __html: bowtie },
+  satchel: { __html: satchel },
+  record: { __html: record },
+  watchmaker: { __html: watchmaker },
+}
 
 function backplateStyle(color?: string | null) {
   return color ? { '--janus-backplate-color': color } as CSSProperties : undefined
@@ -31,7 +38,7 @@ interface CompanionProps {
 
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
 export function JanusCompanion({ pose, direction, label, outfit = 'original', backplateColor }: CompanionProps) {
-  const accessory = outfit === 'original' ? null : <image data-accessory={outfit} href={accessories[outfit]} width="46" height="44" />
+  const accessory = outfit === 'original' ? null : <g key={outfit} data-accessory={outfit} dangerouslySetInnerHTML={accessories[outfit]} />
   return <span className="janus-companion janus-eye-group" data-pose={pose} data-direction={direction} data-outfit={outfit}
     style={backplateStyle(backplateColor)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
     <span className="janus-companion-gesture">

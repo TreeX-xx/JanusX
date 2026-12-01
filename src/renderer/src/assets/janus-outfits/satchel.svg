@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 44" style="color-scheme: light dark" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 44" stroke-linejoin="round">
   <path d="M5.5 21.5c3.15 4.45 10.2 8.6 24 10.35" fill="none" stroke="light-dark(#a27049, #966d45)" stroke-width="3.35" stroke-linecap="round" />
-  <g transform="translate(34.05 32.7) rotate(-7)" stroke="light-dark(#294c40, #384f43)">
-    <rect x="-8.25" y="-6.1" width="16.5" height="12.7" rx="2" fill="light-dark(#407364, #477d69)" stroke-width="1.4" />
-    <path d="M-7.9-4.87q0-1.12 1.13-1.12H6.8q1.12 0 1.12 1.12v2.95L.8 1.64q-.8.39-1.56 0L-7.9-1.9Z"
-      fill="light-dark(#a5c7ae, #b5d5ba)" stroke-width="1.15" />
+  <g class="janus-bag-pouch">
+    <g transform="translate(34.05 32.7) rotate(-7)" stroke="light-dark(#294c40, #384f43)">
+      <rect x="-8.25" y="-6.1" width="16.5" height="12.7" rx="2" fill="light-dark(#407364, #477d69)" stroke-width="1.4" />
+      <path d="M-7.9-4.87q0-1.12 1.13-1.12H6.8q1.12 0 1.12 1.12v2.95L.8 1.64q-.8.39-1.56 0L-7.9-1.9Z"
+        fill="light-dark(#a5c7ae, #b5d5ba)" stroke-width="1.15" />
+    </g>
   </g>
 </svg>

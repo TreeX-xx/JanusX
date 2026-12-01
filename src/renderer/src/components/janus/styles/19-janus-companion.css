@@ -94,6 +94,11 @@
 }
 [data-presence="quiet"] .janus-companion-lids { gap: 10.87%; color: var(--shell-muted); }
 [data-presence="quiet"] .janus-companion-lids i { width: 13.04%; height: 5.34%; }
+/* Note: .agents/notes/workbench/ideas/janus-functional-character.md */
+.janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-companion-mark [data-accessory] {
+  filter: grayscale(.85);
+  opacity: .65;
+}
 .janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }
@@ -115,6 +120,7 @@
 /* The eyes lead the front pane toward the sidebar. The back pane trails
    on the opposite edge and can reverse from its current position. */
 @media (prefers-reduced-motion: no-preference) {
+  .janus-island .janus-companion-mark [data-accessory] { transition: filter 140ms ease, opacity 140ms ease; }
   .janus-companion-gesture {
     transform-origin: 50% 58%;
     transition: translate 200ms ease-out, rotate 200ms ease-out;

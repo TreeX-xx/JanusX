@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { reminderTemplate } from '../../src/shared/automations'
+import { JANUS_OUTFITS } from '../../src/shared/ipc/theme'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 test('appearance settings dress the live titlebar and restore its backplate after a restart', async ({}, info) => {
@@ -36,10 +37,38 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     expect(preview!.width).toBeGreaterThan(titlebarMark!.width * 2)
     await wardrobe.getByLabel('背板颜色', { exact: true }).fill('#628f93')
     const custom = 'rgb(98, 143, 147)'
-    for (const [index, outfit] of ['original', 'headset', 'bowtie', 'satchel', 'record', 'watchmaker'].entries()) {
+    const island = () => page.locator('.janus-island[data-stage=collapsed]')
+    const gestures = {
+      headset: ['.janus-mic-boom', 'transform', 'none', /^matrix\(/],
+      bowtie: ['[data-accessory=bowtie]', 'animation-name', 'none', 'janus-tie-settle'],
+      satchel: ['.janus-bag-pouch', 'animation-name', 'none', 'janus-bag-sway'],
+      record: ['[data-accessory=record]', 'animation-name', 'none', 'janus-record-peek'],
+      watchmaker: ['.janus-loupe', 'transform', /^matrix\(/, 'none'],
+    } as const
+    for (const [index, outfit] of JANUS_OUTFITS.entries()) {
       await wardrobe.getByRole('radio').nth(index).locator('..').click()
       await expect(figure()).toHaveAttribute('data-outfit', outfit)
-      await expect(figure().locator('[data-accessory]')).toHaveCount(outfit === 'original' ? 0 : 1)
+      const accessory = figure().locator('[data-accessory]')
+      if (outfit === 'original') {
+        await expect(accessory).toHaveCount(0)
+      } else {
+        await expect(accessory).toHaveCSS('filter', 'grayscale(0.85)')
+        await expect(accessory).toHaveCSS('opacity', '0.65')
+        const swatch = wardrobe.locator('[data-accessory="' + outfit + '"]')
+        await expect(swatch).toHaveCSS('filter', 'none')
+        await expect(swatch).toHaveCSS('opacity', '1')
+        const [part, property, resting, active] = gestures[outfit]
+        await expect(wardrobe.locator(part)).toHaveCSS(property, active)
+        await expect(figure().locator(part)).toHaveCSS(property, resting)
+        await page.keyboard.press('Escape')
+        await island().hover()
+        await expect(island()).toHaveAttribute('data-presence', 'active')
+        await expect(figure().locator(part)).toHaveCSS(property, active)
+        await page.mouse.move(95, 500)
+        await expect(island()).toHaveAttribute('data-presence', 'quiet')
+        await expect(figure().locator(part)).toHaveCSS(property, resting)
+        wardrobe = await openSettings()
+      }
       await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
     }
     await page.screenshot({path: info.outputPath('wardrobe-settings.png')})
@@ -52,8 +81,22 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     page = await app.firstWindow()
     await expect(figure()).toHaveAttribute('data-outfit', 'watchmaker')
     await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
-    await page.locator('.janus-island[data-stage=collapsed]').dblclick()
-    await expect(figure().locator('[data-accessory=watchmaker]')).toBeVisible()
+    const monocle = figure().locator('[data-accessory=watchmaker]')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await island().hover()
+    await expect(island()).toHaveAttribute('data-presence', 'active')
+    await expect(monocle.locator('.janus-loupe')).toHaveCSS('transition-duration', '0s')
+    await expect(monocle.locator('.janus-loupe')).toHaveCSS('transform', 'none')
+    await expect(monocle).toHaveCSS('filter', 'none')
+    await expect(monocle).toHaveCSS('opacity', '1')
+    await page.mouse.move(95, 500)
+    await expect(island()).toHaveAttribute('data-presence', 'quiet')
+    await expect(monocle).toHaveCSS('filter', 'grayscale(0.85)')
+    await expect(monocle).toHaveCSS('opacity', '0.65')
+    await island().dblclick()
+    await expect(monocle).toBeVisible()
+    await expect(monocle).toHaveCSS('filter', 'none')
+    await expect(monocle).toHaveCSS('opacity', '1')
     const dock = page.locator('.janus-dock-backplate:enabled')
     await expect(dock.locator('.janus-dock-pane')).toHaveCSS('stroke', custom)
     await dock.click()

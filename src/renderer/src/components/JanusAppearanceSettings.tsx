@@ -37,7 +37,7 @@ export function JanusAppearanceSettings({ preferences, disabled, error, onChange
   }, [onChange])
   return <SettingsSection heading={t('wardrobe.heading')}>
     <fieldset className={styles.outfits} aria-label={t('wardrobe.outfit')} disabled={disabled}>
-      {JANUS_OUTFITS.map(outfit => <label key={outfit} className={cards.card} data-selected={outfit === janusOutfit}>
+      {JANUS_OUTFITS.map(outfit => <label key={outfit} className={cards.card} data-janus-outfit-preview data-selected={outfit === janusOutfit}>
         <input className={cards.radio} type="radio" name={group} value={outfit} checked={outfit === janusOutfit}
           onChange={() => onChange({ janusOutfit: outfit })} />
         <span className={styles.stage} aria-hidden="true">
