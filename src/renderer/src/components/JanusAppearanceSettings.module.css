@@ -1,6 +1,6 @@
 .outfits {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   min-width: 0;
   gap: 8px;
   margin: 0;
@@ -8,11 +8,33 @@
   border: 0;
 }
 .stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   place-items: center;
   height: 82px;
   border-radius: 5px;
   background: var(--shell-chrome);
+}
+.stage::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit; opacity: 0;
+}
+.stage[data-presence="active"]::before { opacity: 1; }
+[data-janus-outfit-preview="tree"] .stage::before {
+  background: radial-gradient(ellipse, #254d41, #122e28);
+}
+[data-janus-outfit-preview="kid"] .stage::before {
+  background: repeating-linear-gradient(135deg, transparent 0 7px, #9aafe410 7px 8px), #192746;
+  border: 1px solid #647490; box-shadow: inset 0 0 0 3px #192746, inset 0 0 0 4px #526281;
+}
+[data-janus-outfit-preview="asuka"] .stage::before {
+  background: linear-gradient(135deg, #a25143 0 8px, transparent 8.5px), linear-gradient(120deg, #342629, #202226 58%, #282023);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage::before { transition: opacity 320ms ease; }
 }
 .stage > span { scale: 1.7; }
 .colors { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

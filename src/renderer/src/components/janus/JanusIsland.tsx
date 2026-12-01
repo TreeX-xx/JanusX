@@ -555,7 +555,7 @@ export function JanusIsland({
     <IslandActionRail.Provider value={actionRail}>
       {veil}
       {!hostCovered && dockHost && createPortal(
-        <JanusDockBackplate expanded={expanded} label={t('janus:island.aria.collapseChat')} backplateColor={backplateColor} onCollapse={collapseFromDock} />,
+        <JanusDockBackplate expanded={expanded} outfit={outfit} label={t('janus:island.aria.collapseChat')} backplateColor={backplateColor} onCollapse={collapseFromDock} />,
         dockHost,
       )}
     <div

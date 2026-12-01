@@ -2,15 +2,13 @@
   "wardrobe": {
     "heading": "Janus 形象",
     "outfit": "选择 Janus 造型",
-    "original": "原版",
-    "headset": "短麦耳机",
-    "bowtie": "西装领结",
-    "satchel": "信使挎包",
-    "record": "唱片店员",
-    "watchmaker": "钟表匠",
+    "original": "常用",
+    "tree": "圣诞树",
+    "kid": "怪盗基德",
+    "asuka": "EVA 明日香",
     "backplate": "背板颜色",
-    "colorHelp": "六款形象共用此颜色。默认跟随当前主题。",
-    "reset": "恢复主题色"
+    "colorHelp": "四款共用自选背板色。默认使用各自的配色。",
+    "reset": "恢复默认配色"
   },
   "room": {
     "noWorkspace": "未关联工作区",

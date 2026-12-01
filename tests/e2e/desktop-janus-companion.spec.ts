@@ -31,7 +31,7 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     }
     await expect(figure()).toHaveAttribute('data-outfit', 'original')
     let wardrobe = await openSettings()
-    await expect(wardrobe.getByRole('radio')).toHaveCount(6)
+    await expect(wardrobe.getByRole('radio')).toHaveCount(4)
     const preview = await wardrobe.locator('.janus-companion-mark').first().boundingBox()
     const titlebarMark = await figure().locator('.janus-companion-mark').boundingBox()
     expect(preview!.width).toBeGreaterThan(titlebarMark!.width * 2)
@@ -39,75 +39,75 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     const custom = 'rgb(98, 143, 147)'
     const island = () => page.locator('.janus-island[data-stage=collapsed]')
     const gestures = {
-      headset: ['.janus-mic-boom', 'transform', 'none', /^matrix\(/],
-      bowtie: ['[data-accessory=bowtie]', 'animation-name', 'none', 'janus-tie-settle'],
-      satchel: ['.janus-bag-pouch', 'animation-name', 'none', 'janus-bag-sway'],
-      record: ['[data-accessory=record]', 'animation-name', 'none', 'janus-record-peek'],
-      watchmaker: ['.janus-loupe', 'transform', /^matrix\(/, 'none'],
+      tree: ['.janus-fir-star', 'fill', 'rgb(117, 122, 114)', 'rgb(255, 227, 155)'],
+      kid: ['.janus-outfit-front-surface', 'fill', null, 'rgb(250, 244, 228)'],
+      asuka: ['.janus-pilot-sync-line', 'stroke-dashoffset', '22px', '0px'],
     } as const
-    for (const [index, outfit] of JANUS_OUTFITS.entries()) {
-      await wardrobe.getByRole('radio').nth(index).locator('..').click()
+    for (const outfit of JANUS_OUTFITS) {
+      const card = wardrobe.locator('[data-janus-outfit-preview="' + outfit + '"]')
+      await card.click()
       await expect(figure()).toHaveAttribute('data-outfit', outfit)
-      const accessory = figure().locator('[data-accessory]')
       if (outfit === 'original') {
-        await expect(accessory).toHaveCount(0)
-      } else {
-        await expect(accessory).toHaveCSS('filter', 'grayscale(0.85)')
-        await expect(accessory).toHaveCSS('opacity', '0.65')
-        const swatch = wardrobe.locator('[data-accessory="' + outfit + '"]')
-        await expect(swatch).toHaveCSS('filter', 'none')
-        await expect(swatch).toHaveCSS('opacity', '1')
-        const [part, property, resting, active] = gestures[outfit]
-        await expect(wardrobe.locator(part)).toHaveCSS(property, active)
-        await expect(figure().locator(part)).toHaveCSS(property, resting)
-        await page.keyboard.press('Escape')
-        await island().hover()
-        await expect(island()).toHaveAttribute('data-presence', 'active')
-        await expect(figure().locator(part)).toHaveCSS(property, active)
-        await page.mouse.move(95, 500)
-        await expect(island()).toHaveAttribute('data-presence', 'quiet')
-        await expect(figure().locator(part)).toHaveCSS(property, resting)
-        wardrobe = await openSettings()
+        await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
+        continue
       }
-      await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
+      const rear = figure().locator('.janus-outfit-rear')
+      const [selector, property, resting, active] = gestures[outfit]
+      const part = figure().locator(selector)
+      await expect(figure().locator('.janus-companion-accent')).toHaveCount(0)
+      await expect(rear).toHaveCSS('opacity', '0')
+      await expect(card.locator('.janus-outfit-rear')).toHaveCSS('opacity', '1')
+      await expect(card.locator(selector)).toHaveCSS(property, active)
+      await page.keyboard.press('Escape')
+      await expect(wardrobe).not.toBeVisible()
+      await expect(island()).toBeVisible()
+      await island().focus()
+      await expect(island()).toHaveAttribute('data-presence', 'active')
+      await expect(rear).toHaveCSS('opacity', '1')
+      await expect(rear.locator('path, rect').first()).toHaveCSS('fill', custom)
+      await expect(part).toHaveCSS(property, active)
+      await island().blur()
+      await page.mouse.move(95, 500)
+      await expect(rear).toHaveCSS('opacity', '0')
+      if (resting) await expect(part).toHaveCSS(property, resting)
+      else await expect(part).not.toHaveCSS(property, active)
+      wardrobe = await openSettings()
     }
-    await page.screenshot({path: info.outputPath('wardrobe-settings.png')})
+    await wardrobe.locator('[data-janus-outfit-preview=asuka]').hover()
+    await expect(wardrobe.locator('[data-janus-outfit-preview=asuka] .janus-outfit-rear')).toHaveCSS('opacity', '1')
+    await wardrobe.screenshot({ path: info.outputPath('wardrobe-settings.png') })
     await page.evaluate(() => window.electron.theme.update('planche'))
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'planche')
-    await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
     await app.close()
     app = await launch()
     await seedIntroducedLearning(app.context())
     page = await app.firstWindow()
-    await expect(figure()).toHaveAttribute('data-outfit', 'watchmaker')
-    await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
-    const monocle = figure().locator('[data-accessory=watchmaker]')
+    await expect(figure()).toHaveAttribute('data-outfit', 'asuka')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await island().hover()
-    await expect(island()).toHaveAttribute('data-presence', 'active')
-    await expect(monocle.locator('.janus-loupe')).toHaveCSS('transition-duration', '0s')
-    await expect(monocle.locator('.janus-loupe')).toHaveCSS('transform', 'none')
-    await expect(monocle).toHaveCSS('filter', 'none')
-    await expect(monocle).toHaveCSS('opacity', '1')
+    const rear = figure().locator('.janus-outfit-rear')
+    await expect(rear).toHaveCSS('transition-duration', '0s')
+    await expect(rear).toHaveCSS('opacity', '1')
+    await expect(rear.locator('path').first()).toHaveCSS('fill', custom)
     await page.mouse.move(95, 500)
-    await expect(island()).toHaveAttribute('data-presence', 'quiet')
-    await expect(monocle).toHaveCSS('filter', 'grayscale(0.85)')
-    await expect(monocle).toHaveCSS('opacity', '0.65')
+    await expect(rear).toHaveCSS('opacity', '0')
     await island().dblclick()
-    await expect(monocle).toBeVisible()
-    await expect(monocle).toHaveCSS('filter', 'none')
-    await expect(monocle).toHaveCSS('opacity', '1')
+    await expect(figure().locator('.janus-outfit-front-surface')).toHaveCSS('fill', 'rgb(189, 61, 53)')
+    await expect(rear).toHaveCSS('visibility', 'hidden')
     const dock = page.locator('.janus-dock-backplate:enabled')
-    await expect(dock.locator('.janus-dock-pane')).toHaveCSS('stroke', custom)
+    await expect(dock).toHaveAttribute('data-outfit', 'asuka')
+    await expect(dock.locator('g path').first()).toHaveCSS('fill', custom)
     await dock.click()
     wardrobe = await openSettings()
-    await expect(wardrobe.getByRole('radio', { name: '钟表匠' })).toBeChecked()
-    await wardrobe.getByRole('button', { name: '恢复主题色' }).click()
-    await expect(wardrobe.getByLabel('背板颜色', { exact: true })).toHaveValue('#d43d2a')
-    await expect(wardrobe.locator('.janus-companion-accent').first()).toHaveCSS('fill', 'rgb(212, 61, 42)')
-    await expect(wardrobe.getByRole('button', { name: '恢复主题色' })).toBeDisabled()
+    await expect(wardrobe.getByRole('radio', { name: 'EVA 明日香' })).toBeChecked()
+    await wardrobe.getByRole('button', { name: '恢复默认配色' }).click()
+    await expect(wardrobe.getByLabel('背板颜色', { exact: true })).toHaveValue('#492934')
+    await expect(wardrobe.getByRole('button', { name: '恢复默认配色' })).toBeDisabled()
+    const kid = wardrobe.getByRole('radio', { name: '怪盗基德' })
+    await kid.focus()
+    await expect(wardrobe.locator('[data-janus-outfit-preview=kid] .janus-outfit-rear')).toHaveCSS('opacity', '1')
     await expect.poll(() => page.evaluate(() => window.electron.theme.getPreferences())).toMatchObject({
-      janusOutfit: 'watchmaker', janusBackplateColor: null,
+      janusOutfit: 'asuka', janusBackplateColor: null,
     })
   } finally {
     await app?.close()

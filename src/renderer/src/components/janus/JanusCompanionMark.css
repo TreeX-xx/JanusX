@@ -47,43 +47,18 @@
   width: 10.65%; height: 18.64%; border-radius: 2px; background: currentColor;
   transition: width 140ms ease, height 140ms ease, background-color 140ms ease;
 }
-.janus-companion[data-outfit="watchmaker"] .janus-companion-lids { gap: 17.6%; }
 
-/* Note: .agents/notes/workbench/ideas/janus-functional-character.md */
-.janus-mic-boom { transform-origin: 5.6px 26.4px; }
-.janus-loupe { transform-origin: 5px 22px; transform: rotate(-12deg) scaleX(.6); }
-.janus-companion-mark [data-accessory="bowtie"] { transform-origin: 21.6px 34.6px; }
-.janus-bag-pouch { transform-origin: 27px 31px; }
-.janus-companion-mark [data-accessory="record"] { transform-origin: 33.6px 11.4px; }
-.janus-companion[data-outfit="record"] .janus-companion-mark { overflow: visible; }
+[data-presence="quiet"] .janus-companion-accent {
+  fill: var(--janus-backplate-color, color-mix(in srgb, var(--shell-muted) 36%, var(--shell-chrome)));
+}
+[data-presence="quiet"] .janus-companion-pane {
+  fill: color-mix(in srgb, var(--shell-muted) 9%, var(--shell-chrome));
+  stroke: color-mix(in srgb, var(--shell-muted) 72%, var(--shell-chrome));
+  stroke-width: 1.4;
+}
+[data-presence="quiet"] .janus-companion-lids { gap: 10.87%; color: var(--shell-muted); }
+[data-presence="quiet"] .janus-companion-lids i { width: 13.04%; height: 5.34%; }
 
-:is([data-presence="active"], [data-janus-outfit-preview]:is(:hover, :focus-within)) {
-  & .janus-mic-boom { transform: rotate(-15deg); }
-  & .janus-loupe { transform: none; }
-  & .janus-companion[data-outfit="watchmaker"] .janus-companion-lids i:first-child { scale: 1.28 1.22; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .janus-mic-boom { transition: transform 220ms ease; }
-  .janus-loupe { transition: transform 300ms cubic-bezier(.2,.7,.22,1); }
-  :is([data-presence="active"], [data-janus-outfit-preview]:is(:hover, :focus-within)) {
-    & .janus-companion-mark [data-accessory="bowtie"] { animation: janus-tie-settle 450ms ease-in-out; }
-    & .janus-bag-pouch { animation: janus-bag-sway 540ms ease-in-out; }
-    & .janus-companion-mark [data-accessory="record"] { animation: janus-record-peek 920ms ease-in-out forwards; }
-  }
-}
-@keyframes janus-tie-settle {
-  0%, 100% { transform: none; }
-  38% { transform: rotate(-9deg); }
-  72% { transform: rotate(3deg); }
-}
-@keyframes janus-bag-sway {
-  0%, 100% { transform: none; }
-  44% { transform: rotate(13deg); }
-  77% { transform: rotate(-5deg); }
-}
-@keyframes janus-record-peek {
-  0% { transform: none; }
-  28% { transform: translate(2.2px, -2.4px) rotate(20deg); }
-  72% { transform: translate(2.2px, -2.4px) rotate(165deg); }
-  100% { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .janus-companion, .janus-companion * { transition: none !important; animation: none !important; }
 }

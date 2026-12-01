@@ -36,7 +36,7 @@ for (const width of [1100, 480, 320]) {
     expect(box!.x + box!.width).toBeLessThanOrEqual(width)
     expect(await picker.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     const wardrobe = page.getByRole('group', { name: 'Choose a Janus outfit' })
-    await expect(wardrobe.getByRole('radio')).toHaveCount(6)
+    await expect(wardrobe.getByRole('radio')).toHaveCount(4)
     expect(await wardrobe.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth)).toBe(true)
     await page.screenshot({ path: test.info().outputPath(`theme-cards-${width}.png`) })
   })

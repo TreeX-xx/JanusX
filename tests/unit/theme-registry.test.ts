@@ -10,7 +10,7 @@ import {
   removeTheme,
   resolveAppearanceTheme,
 } from '../../src/shared/theme/registry'
-import { readAppearance, type JanusOutfit, type UiZoom } from '../../src/shared/ipc/theme'
+import { JANUS_OUTFITS, readAppearance, type JanusOutfit, type UiZoom } from '../../src/shared/ipc/theme'
 import { assertThemeCompleteness, getThemeTokens, SEMANTIC_TOKENS } from '../../src/shared/theme/tokens'
 import { renderThemeCss } from '../../src/shared/theme/css-codegen'
 import type { ThemeDefinition } from '../../src/shared/theme/definition'
@@ -20,8 +20,15 @@ describe('theme registry (M1 unified structure)', () => {
     const defaults = { janusOutfit: 'original', janusBackplateColor: null }
     expect(readAppearance()).toMatchObject(defaults)
     expect(readAppearance({ janusOutfit: 'old' as JanusOutfit, janusBackplateColor: 'red' })).toMatchObject(defaults)
-    expect(readAppearance({ janusOutfit: 'record', janusBackplateColor: '#A0bcEF' }))
-      .toMatchObject({ janusOutfit: 'record', janusBackplateColor: '#a0bcef' })
+    expect(JANUS_OUTFITS).toEqual(['original', 'tree', 'kid', 'asuka'])
+    for (const janusOutfit of JANUS_OUTFITS) {
+      expect(readAppearance({ janusOutfit, janusBackplateColor: '#A0bcEF' }))
+        .toMatchObject({ janusOutfit, janusBackplateColor: '#a0bcef' })
+    }
+    for (const retired of ['headset', 'bowtie', 'satchel', 'record', 'watchmaker']) {
+      expect(readAppearance({ janusOutfit: retired as JanusOutfit, janusBackplateColor: '#A0bcEF' }))
+        .toMatchObject({ janusOutfit: 'original', janusBackplateColor: '#a0bcef' })
+    }
   })
   it('ships dark + planche + white builtins with classic black as default', () => {
     const ids = listThemeDefinitions().map((d) => d.id)

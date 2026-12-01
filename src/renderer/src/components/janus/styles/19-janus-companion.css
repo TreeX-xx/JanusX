@@ -72,6 +72,9 @@
   stroke-width: 1.2;
 }
 .janus-dock-backplate:is(:hover, :focus-visible) { color: var(--shell-text); }
+.janus-dock-backplate:not([data-outfit="original"]) > svg > path:last-child {
+  stroke: white; filter: drop-shadow(0 .5px 1px #202024);
+}
 .janus-dock-backplate:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 .janus-companion {
@@ -84,21 +87,6 @@
 .janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-collapsed-core { animation: none; }
 [data-presence="quiet"] .janus-companion,
 [data-presence="quiet"] .janus-companion-gaze { transform: none; }
-[data-presence="quiet"] .janus-companion-accent {
-  fill: var(--janus-backplate-color, color-mix(in srgb, var(--shell-muted) 36%, var(--shell-chrome)));
-}
-[data-presence="quiet"] .janus-companion-pane {
-  fill: color-mix(in srgb, var(--shell-muted) 9%, var(--shell-chrome));
-  stroke: color-mix(in srgb, var(--shell-muted) 72%, var(--shell-chrome));
-  stroke-width: 1.4;
-}
-[data-presence="quiet"] .janus-companion-lids { gap: 10.87%; color: var(--shell-muted); }
-[data-presence="quiet"] .janus-companion-lids i { width: 13.04%; height: 5.34%; }
-/* Note: .agents/notes/workbench/ideas/janus-functional-character.md */
-.janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-companion-mark [data-accessory] {
-  filter: grayscale(.85);
-  opacity: .65;
-}
 .janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }
@@ -120,7 +108,6 @@
 /* The eyes lead the front pane toward the sidebar. The back pane trails
    on the opposite edge and can reverse from its current position. */
 @media (prefers-reduced-motion: no-preference) {
-  .janus-island .janus-companion-mark [data-accessory] { transition: filter 140ms ease, opacity 140ms ease; }
   .janus-companion-gesture {
     transform-origin: 50% 58%;
     transition: translate 200ms ease-out, rotate 200ms ease-out;
@@ -132,11 +119,11 @@
   [data-glance-tucked] { --janus-pane-spread: 1.5px; }
   [data-workspace-glance] .janus-companion,
   [data-workspace-glance] .janus-companion-gaze { transform: none; }
-  [data-workspace-glance] .janus-companion[data-pose="idle"] .janus-companion-pane {
+  [data-workspace-glance] .janus-companion[data-outfit="original"][data-pose="idle"] .janus-companion-pane {
     fill: var(--shell-chrome-raised);
     stroke: var(--shell-muted);
   }
-  [data-workspace-glance] .janus-companion[data-pose="idle"] .janus-companion-lids { color: var(--shell-text); }
+  [data-workspace-glance] .janus-companion[data-outfit="original"][data-pose="idle"] .janus-companion-lids { color: var(--shell-text); }
   [data-workspace-glance] .janus-companion-lids {
     translate: -2.75px calc(var(--janus-workspace-step) * 2px);
     transition-duration: 80ms, 120ms;
@@ -146,6 +133,9 @@
     rotate: calc(var(--janus-workspace-step) * -7deg);
     transition-duration: 150ms;
     transition-delay: 20ms;
+  }
+  [data-workspace-glance] .janus-outfit-rear {
+    translate: calc(var(--janus-pane-spread) * .45) calc(-.45 * var(--janus-workspace-step) * var(--janus-pane-spread));
   }
   [data-workspace-glance] .janus-companion-accent {
     transform: translate(var(--janus-pane-spread), calc(-1 * var(--janus-workspace-step) * var(--janus-pane-spread)))
@@ -234,6 +224,6 @@
 .janus-island-shell[data-notif-empty="true"][data-stage="collapsed"] .janus-notif-sheet { height: 104px; }
 .janus-island-shell[data-stage="collapsed"] .janus-notif-head { padding-left: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .janus-companion, .janus-companion *, .janus-quick-ask, .janus-dock-backplate { transition: none !important; animation: none !important; }
+  .janus-quick-ask, .janus-dock-backplate { transition: none !important; animation: none !important; }
   .janus-companion { transform: none; }
 }

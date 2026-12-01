@@ -29,7 +29,7 @@ export const DEFAULT_SURFACE_TRANSPARENCY = 0
 
 export const UI_ZOOM_LEVELS = [75, 90, 100, 110, 125, 150] as const
 export type UiZoom = (typeof UI_ZOOM_LEVELS)[number]
-export const JANUS_OUTFITS = ['original', 'headset', 'bowtie', 'satchel', 'record', 'watchmaker'] as const
+export const JANUS_OUTFITS = ['original', 'tree', 'kid', 'asuka'] as const
 export type JanusOutfit = (typeof JANUS_OUTFITS)[number]
 export const BACKPLATE_HEX = /^#[0-9a-f]{6}$/i
 export interface AppearancePreferences {

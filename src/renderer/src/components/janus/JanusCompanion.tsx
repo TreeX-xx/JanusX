@@ -3,11 +3,7 @@ import { Folder } from 'lucide-react'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import type { Workspace } from '@/types'
 import type { JanusOutfit } from '../../../../shared/ipc/theme'
-import headset from '@/assets/janus-outfits/headset.svg?raw'
-import bowtie from '@/assets/janus-outfits/bowtie.svg?raw'
-import satchel from '@/assets/janus-outfits/satchel.svg?raw'
-import record from '@/assets/janus-outfits/record.svg?raw'
-import watchmaker from '@/assets/janus-outfits/watchmaker.svg?raw'
+import { OutfitAccessories, OutfitBackplate, OutfitFace, outfitBackplates } from './JanusOutfitArtwork'
 import './JanusCompanionMark.css'
 
 // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
@@ -15,17 +11,9 @@ export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention'
 
 // A clipped corner distinguishes the two stacked panes at title-bar scale.
 const pane = 'M9.83 9.5h17.6q2.27 0 3.87 1.6l5.6 5.6q1.6 1.6 1.6 3.87v9.6a5.33 5.33 0 0 1-5.33 5.33H9.83a5.33 5.33 0 0 1-5.33-5.33V14.83a5.33 5.33 0 0 1 5.33-5.33Z'
-// Only bundled artwork goes inline. Mount each drawing once so its moving parts can animate independently.
-const accessories = {
-  headset: { __html: headset },
-  bowtie: { __html: bowtie },
-  satchel: { __html: satchel },
-  record: { __html: record },
-  watchmaker: { __html: watchmaker },
-}
-
-function backplateStyle(color?: string | null) {
-  return color ? { '--janus-backplate-color': color } as CSSProperties : undefined
+function backplateStyle(outfit: JanusOutfit, color?: string | null) {
+  const fill = color ?? (outfit === 'original' ? undefined : outfitBackplates[outfit])
+  return fill ? { '--janus-backplate-color': fill } as CSSProperties : undefined
 }
 
 interface CompanionProps {
@@ -38,19 +26,19 @@ interface CompanionProps {
 
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
 export function JanusCompanion({ pose, direction, label, outfit = 'original', backplateColor }: CompanionProps) {
-  const accessory = outfit === 'original' ? null : <g key={outfit} data-accessory={outfit} dangerouslySetInnerHTML={accessories[outfit]} />
   return <span className="janus-companion janus-eye-group" data-pose={pose} data-direction={direction} data-outfit={outfit}
-    style={backplateStyle(backplateColor)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    style={backplateStyle(outfit, backplateColor)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
     <span className="janus-companion-gesture">
-      <svg className="janus-companion-mark" viewBox="0 0 46 44" aria-hidden="true" focusable="false">
-        <path className="janus-companion-accent" d={pane} />
-        {outfit === 'record' && accessory}
-        <path className="janus-companion-pane" d={pane} />
-        {outfit !== 'record' && accessory}
+      <svg className="janus-companion-mark" viewBox={outfit === 'tree' ? '0 0 48 46' : '0 0 46 44'} aria-hidden="true" focusable="false">
+        {outfit === 'original' ? <>
+          <path className="janus-companion-accent" d={pane} />
+          <path className="janus-companion-pane" d={pane} />
+        </> : <OutfitFace outfit={outfit} />}
       </svg>
       <span className="janus-companion-gaze">
         <span className="janus-companion-lids"><i /><i /></span>
       </span>
+      {(outfit === 'kid' || outfit === 'asuka') && <OutfitAccessories outfit={outfit} />}
     </span>
   </span>
 }
@@ -73,13 +61,14 @@ export function JanusWorkspaceHint({ workspace }: { workspace: Workspace }) {
   </div>
 }
 
-export function JanusDockBackplate({ expanded, label, onCollapse, backplateColor }: { expanded: boolean; label: string; onCollapse: () => void; backplateColor?: string | null }) {
+export function JanusDockBackplate({ expanded, label, onCollapse, outfit, backplateColor }: { expanded: boolean; label: string; onCollapse: () => void; outfit: JanusOutfit; backplateColor?: string | null }) {
   return (
     <ThemedTooltip label={label} placement="bottom" disabled={!expanded} dismissOnScroll={false}>
       <button
         type="button"
         className="janus-dock-backplate"
-        style={backplateStyle(backplateColor)}
+        data-outfit={outfit}
+        style={backplateStyle(outfit, backplateColor)}
         data-island-companion
         aria-label={label}
         aria-controls="janus-expanded-panel"
@@ -89,8 +78,8 @@ export function JanusDockBackplate({ expanded, label, onCollapse, backplateColor
         onClick={onCollapse}
       >
         <svg viewBox="0 0 46 44" width="46" height="44" aria-hidden="true" focusable="false">
-          <path className="janus-dock-pane" d={pane} />
-          <path d="m16 24.5 5.5-5 5.5 5" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          {outfit === 'original' ? <path className="janus-dock-pane" d={pane} /> : <OutfitBackplate outfit={outfit} />}
+          <path d={outfit === 'tree' ? 'm21 29 5-5 5 5' : 'm16 24.5 5.5-5 5.5 5'} fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
     </ThemedTooltip>
