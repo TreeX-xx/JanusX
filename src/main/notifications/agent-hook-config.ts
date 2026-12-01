@@ -968,6 +968,7 @@ export class AgentHookConfigManager {
         'JANUSX_HOOK_ENGINE',
       ]
       if (input.engine === 'opencode') forwarded.push('OPENCODE_CONFIG_CONTENT')
+      if (bridgeEnv.JANUSX_HOOK_DESIGN_TOKEN) forwarded.push('JANUSX_HOOK_DESIGN_TOKEN')
       env.WSLENV = mergeWslenv(process.env.WSLENV, forwarded)
     }
 

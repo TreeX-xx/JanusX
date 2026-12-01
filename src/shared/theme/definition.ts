@@ -162,6 +162,8 @@ const SHARED_UI_TOKENS = {
 
 const DARK_TOKENS = {
   'interaction-accent': '#a1a1aa',
+  'design-create-mark': '#c4ace7',
+  'design-import-mark': '#87caca',
   ...SHARED_UI_TOKENS,
   'transparency-preview-backdrop': [
     'var(--preview-night-ridges, none)',
@@ -349,6 +351,8 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
 
 const PLANCHE_TOKENS = {
   'interaction-accent': '#69665f',
+  'design-create-mark': '#645078',
+  'design-import-mark': '#315e60',
   ...SHARED_UI_TOKENS,
   'transparency-preview-backdrop': [
     'var(--preview-warm-dunes, none)',
@@ -570,9 +574,11 @@ export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
   },
 }
 
-/** Neutral white surfaces, dark ink and a restrained orange accent. */
+/** Neutral white surfaces, graphite controls and dark text. */
 const WHITE_TOKENS = {
   'interaction-accent': '#71717a',
+  'design-create-mark': '#6b548a',
+  'design-import-mark': '#2c666c',
   ...SHARED_UI_TOKENS,
   'transparency-preview-backdrop': [
     'var(--preview-morning-lake, none)',
@@ -714,7 +720,7 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
   id: 'white',
   label: 'Pure White',
   base: 'light',
-  notes: 'Neutral white canvas, soft gray chrome, readable ink and orange focus accents.',
+  notes: 'Neutral white canvas, soft gray chrome and graphite interaction cues.',
   tokens: { ...WHITE_TOKENS },
   selection: WHITE_TOKENS['selection-background'],
   xterm: {

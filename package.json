@@ -19,6 +19,7 @@
     "packages/*"
   ],
   "scripts": {
+    "design:open": "node scripts/design-preview.mjs",
     "postinstall": "node scripts/install-desktop-runtime.mjs",
     "remote:signal:build": "node scripts/remote-lab/build-signal.mjs",
     "showcase": "node scripts/showcase/run.mjs",

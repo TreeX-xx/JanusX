@@ -6,6 +6,8 @@
   color-scheme: dark;
   --theme-color-scheme: dark;
   --interaction-accent: #a1a1aa;
+  --design-create-mark: #c4ace7;
+  --design-import-mark: #87caca;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
   --island-panel-background: var(--shell-canvas);
@@ -212,6 +214,8 @@
   color-scheme: light;
   --theme-color-scheme: light;
   --interaction-accent: #69665f;
+  --design-create-mark: #645078;
+  --design-import-mark: #315e60;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
   --island-panel-background: var(--shell-canvas);
@@ -421,11 +425,13 @@
   --terminal-brightWhite: #1C343B;
 }
 
-/* white: Neutral white canvas, soft gray chrome, readable ink and orange focus accents. */
+/* white: Neutral white canvas, soft gray chrome and graphite interaction cues. */
 [data-theme='white'] {
   color-scheme: light;
   --theme-color-scheme: light;
   --interaction-accent: #71717a;
+  --design-create-mark: #6b548a;
+  --design-import-mark: #2c666c;
   --workbench-input-surface: linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card));
   --workbench-input-shadow: inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent);
   --island-panel-background: var(--shell-canvas);

@@ -23,6 +23,7 @@ const automationsAPI: AutomationsAPI = {
   onFocus: callback => subscribeIpcEvent(automationChannels.focus, callback),
 }
 import { DESIGN_CHANNELS, type DesignAPI } from '../shared/ipc/design'
+import { captureDesignThumbnail } from './design-thumbnail'
 import { WORKSPACE_STORAGE_CHANNELS, type WorkspaceStorageAPI } from '../shared/ipc/workspace-storage'
 import { WORKSPACE_RUNTIME_CHANNELS, type WorkspaceRuntimeAPI } from '../shared/workspace-runtime'
 import { BLUEPRINT_REVIEW_CHANNELS } from '../shared/ipc/legacy-review-channels'
@@ -847,7 +848,13 @@ contextBridge.exposeInMainWorld('electron', {
   } satisfies ControlAPI,
   automations: automationsAPI,
   design: {
+    thumbnail: captureDesignThumbnail,
+    onStopped: callback => subscribeIpcEvent(DESIGN_CHANNELS.stopped, callback),
+    relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
+    remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),
+    onRequested: callback => subscribeIpcEvent(DESIGN_CHANNELS.requested, callback),
     pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
+    create: (scope, name) => ipcRenderer.invoke(DESIGN_CHANNELS.create, scope, name),
     list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),
     save: (scope, source, name) => ipcRenderer.invoke(DESIGN_CHANNELS.save, scope, source, name),
     open: (scope, source, lease) => ipcRenderer.invoke(DESIGN_CHANNELS.open, scope, source, lease),

@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-01T18:30:12Z",
+  "updated": "2026-12-01T18:40:22Z",
   "moduleState": "partial"
 }
 ---
@@ -43,7 +43,9 @@
 
 [运行配置](run-config-island-cards.md)在主区编辑当前项目或工作树，支持差异审阅、助手对话、写入审批、测试和启动。
 
-在本地 JanusX 会话中，「工具箱 → 设计」可以预览尚未挂路由的 React 组件。终端修改源码后右侧自动更新；保存到设计库后，新会话可以找回同一入口继续修改。[设计插件](requirements/design-plugin-live-preview.md)
+「工具箱 → 设计」在本地会话中提供设计主页、React 组件导入和空白画布。同一工作树的同一组件共享预览服务，近期会话各自保留交互状态。组件预览可以在「交互」试用与「设计」点选间切换，也可以返回主页。选中的元素可主动引用到会话草稿，保存到设计库的组件可跨会话找回。受管 Agent 可通过会话专用接口打开组件，源码修改由右侧预览实时显示。[设计插件](requirements/design-plugin-live-preview.md)
+
+设计主页规划了独立的风格库，用于浏览视觉示例和从选定风格新建作品。目录和创建接口已定义。[设计主页的风格库](ideas/design-style-catalog.md)
 
 ## Design
 

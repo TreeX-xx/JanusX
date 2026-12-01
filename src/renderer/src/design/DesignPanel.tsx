@@ -1,92 +1,153 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookmarkPlus, Check, FileCode2, FolderOpen, PanelsTopLeft, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, ChevronRight, FileCode2, FolderOpen, PanelsTopLeft, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
-import { useThemeStore } from '@/stores/theme'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { setConversationReferences } from '@/stores/conversation-context'
 import { launchTerminalPreset } from '@/lib/terminal-launch'
 import type { Terminal } from '@/types'
 import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
-import { designSessionKey, setDesignSession, type DesignSession } from './session'
+import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignPage, type DesignSession } from './session'
+import { DesignHome } from './DesignHome'
+import { DesignStart } from './DesignStart'
+import { useDesignService } from './useDesignService'
+import { DesignPreview, type DesignElement } from './DesignPreview'
 import styles from './DesignPanel.module.css'
 
-export default function DesignPanel({ owner, scope, session, terminal }: {
-  owner: string; scope: DesignScope; session: DesignSession; terminal?: Terminal
+function pasteDesignContext(id: string, json: string, shell: boolean) {
+  // Keep paths and selectors valid JSON while making shell expansions and pasted control characters literal.
+  const text = shell ? json.replace(/\\(["\\])|[$\x60%!\x7f-\x9f\u2028\u2029]/g, (match, escaped?: string) =>
+    '\\u' + (escaped ?? match).charCodeAt(0).toString(16).padStart(4, '0')) : json
+  window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
+}
+
+export default function DesignPanel({ owner, scope, session, terminal, active }: {
+  owner: string; scope: DesignScope; session: DesignSession; terminal?: Terminal; active: boolean
 }) {
-  const { t, currentLanguage } = useI18n()
+  const { t } = useI18n()
   const api = window.electron.design!
-  const theme = useThemeStore(s => s.theme)
   const [items, setItems] = useState<DesignEntry[]>([])
+  const [loadingLibrary, setLoadingLibrary] = useState(true)
   const [name, setName] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [saveSource, setSaveSource] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [preview, setPreview] = useState({ source: '', url: '', error: '' })
-  const [retry, setRetry] = useState(0)
-  const [listing, setListing] = useState(!session.source)
+  const [busy, setBusy] = useState(false)
+  const { page, source } = session
+  const [visited, setVisited] = useState('')
+  const showPreview = page === 'preview'
+  useEffect(() => { if (active && showPreview) setVisited(source) }, [active, showPreview, source])
+  const mountedSource = (active && showPreview) || (visited && visited === source) ? source : ''
+  const { preview, restart } = useDesignService(scope, mountedSource)
+  const [libraryRevision, refreshLibrary] = useState(0)
+  useEffect(() => { setSaveSource(null); setError('') }, [source, page])
   const panel = useRef<HTMLElement>(null)
-  const { source } = session
   const { workspaceId, worktree } = scope
   const baseName = source.split('/').pop()?.replace(/\.(jsx|tsx)$/i, '') ?? ''
   const saved = items.find(item => item.source === source)
+  const title = saved?.name ?? baseName
 
   useEffect(() => {
+    if (!active) return
     let live = true
-    api.list({ workspaceId, worktree }).then(entries => { if (live) setItems(entries) })
-      .catch(e => { if (live) setError(String(e.message ?? e)) })
+    api.list({ workspaceId, worktree }).then(entries => {
+      if (live) setItems(entries)
+    }).catch(e => { if (live) setError(String(e.message ?? e)) })
+      .finally(() => { if (live) setLoadingLibrary(false) })
     return () => { live = false }
-  }, [api, worktree, workspaceId])
-  useEffect(() => {
-    if (!source || listing) return
-    const lease = crypto.randomUUID()
-    let live = true
-    setPreview({ source, url: '', error: '' })
-    api.open({ workspaceId, worktree }, source, lease).then(url => {
-      if (live) setPreview({ source, url, error: '' })
-    }).catch(e => { if (live) setPreview({ source, url: '', error: String(e.message ?? e) }) })
-    return () => { live = false; void api.close(lease).catch(() => {}) }
-  }, [api, listing, source, workspaceId, worktree, retry])
+  }, [api, worktree, workspaceId, active, libraryRevision])
 
-  function select(path: string) {
-    setError(''); setSaving(false); setListing(false)
-    setDesignSession(owner, { source: path })
+  function errorMessage(err: unknown) {
+    const message = String(err)
+    if (message.includes('DESIGN_DEPENDENCIES')) return t('common:design.dependencies')
+    if (message.includes('DESIGN_ALREADY_SAVED')) return t('common:design.alreadyLinked')
+    if (message.includes('EEXIST')) return t('common:design.exists')
+    return message
   }
-  async function choose() {
-    try { const path = await api.pick(scope); if (path) select(path) }
-    catch (e) { setError(String(e)) }
+  async function recover(remove: boolean) {
+    if (!saved) return
+    const original = saved.source
+    setBusy(true); setError('')
+    try {
+      let replacement: DesignEntry | null = null
+      if (remove) await api.remove(scope, original)
+      else {
+        replacement = await api.relink(scope, original)
+        if (!replacement) return
+      }
+      refreshLibrary(n => n + 1)
+      setItems(old => [...(replacement ? [replacement] : []), ...old.filter(item => item.source !== original && item.source !== replacement?.source)])
+      if (useDesignSessions.getState().sessions[owner]?.source !== original) return
+      if (replacement) {
+        select(replacement.source)
+        if (replacement.source === original) restart()
+      }
+      else setDesignSession(owner, { source: '', page: 'home' })
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  function navigate(next: DesignPage) {
+    setError(''); setSaveSource(null)
+    if (next === 'home') void showDesignHome(owner)
+    else setDesignSession(owner, { page: next })
+  }
+  function select(path: string) {
+    setError(''); setSaveSource(null)
+    setDesignSession(owner, { source: path, page: 'preview' })
+  }
+  async function remember(path: string, label: string) {
+    const entry = await api.save(scope, path, label)
+    refreshLibrary(n => n + 1)
+    setItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
+  }
+  async function start(label: string) {
+    setError(''); setBusy(true)
+    try {
+      const creating = page === 'create'
+      const path = creating ? await api.create(scope, label) : await api.pick(scope)
+      if (!path) return
+      select(path)
+      if (creating) await remember(path, label).catch(() => setError(t('common:design.saveError')))
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally { setBusy(false) }
   }
   async function save() {
-    try {
-      const entry = await api.save(scope, source, name)
-      setItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
-      setSaving(false); setError('')
-    } catch (e) { setError(String(e)) }
+    if (!saveSource || source !== saveSource) return
+    setBusy(true)
+    try { await remember(saveSource, name); setSaveSource(current => current === saveSource ? null : current); setError('') }
+    catch (e) { setError(String(e)) }
+    finally { setBusy(false) }
   }
 
-  async function continueDesign() {
+  async function continueDesign(element?: DesignElement) {
     const path = worktree.replace(/[\\/]$/, '') + '/' + source
+    const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
+    const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
     if (!terminal) {
       const ws = useWorkspaceStore.getState().workspaces.find(item => item.id === workspaceId)
       const preset = ws?.lastTerminalType ?? 'codex'
       const result = await launchTerminalPreset({ workspaceId, cwd: worktree, workspacePath: worktree, preset,
-        initialInput: preset === 'shell' ? undefined : t('common:design.context', { path: JSON.stringify(path) }) })
+        initialInput: preset === 'shell' ? undefined : t('common:design.context', { path: context }) })
       if (!result?.ok) throw new Error(result && !result.ok ? result.error : t('common:design.launchError'))
-      setDesignSession(designSessionKey(scope, result.terminalId), { open: true, source, width: session.width })
+      if (preset === 'shell' && element) pasteDesignContext(result.terminalId, context, true)
+      setDesignSession(designSessionKey(scope, result.terminalId), { open: true, source, page: 'preview', width: session.width })
       return
     }
     const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
     if (conversation && conversation.mode === 'conversation') {
-      setConversationReferences(terminal.id, refs => [...refs.filter(ref => ref.path !== path),
-        { id: crypto.randomUUID(), kind: 'file', name: source.split('/').pop()!, path }])
+      const kind = element ? 'element' : 'file'
+      const name = element ? element.label || element.tag : source.split('/').pop()!
+      setConversationReferences(terminal.id, refs =>
+        refs.some(ref => !ref.inline && ref.path === path && ref.kind === kind && ref.quote === quote)
+          ? refs : [...refs, { id: crypto.randomUUID(), kind, name, path, quote }])
     } else {
-      // An explicit handoff only stages a single-line path. Never submit or overwrite the current input.
-      window.electron.terminal.input(terminal.id, '\x1b[200~' + JSON.stringify(path) + ' \x1b[201~')
+      pasteDesignContext(terminal.id, context, terminal.preset === 'shell')
     }
   }
   function resize(percent: number) { setDesignSession(owner, { width: Math.min(78, Math.max(25, percent)) }) }
-  const showPreview = Boolean(source && !listing)
-  const url = preview.source === source && preview.url
-    ? preview.url + '?' + new URLSearchParams({ theme, lang: currentLanguage }) : ''
-  return <aside ref={panel} className={styles.panel} aria-label={t('common:design.title')}
+  const mode = session.mode ?? 'interaction'
+  const url = preview.source === source ? preview.url : ''
+  const missing = preview.error.includes('DESIGN_SOURCE_MISSING')
+  return <aside hidden={!active} ref={panel} className={styles.panel + ' neutral-text-selection'} aria-label={t('common:design.title')}
     style={{ width: terminal ? session.width + '%' : '100%' }}>
     {terminal && <div className={styles.resize} role="separator" tabIndex={0} aria-orientation="vertical"
       aria-label={t('common:design.resize')} aria-valuemin={25} aria-valuemax={78} aria-valuenow={Math.round(session.width)}
@@ -98,39 +159,52 @@ export default function DesignPanel({ owner, scope, session, terminal }: {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); resize(session.width + (e.key === 'ArrowLeft' ? 2 : -2)) }
       }} />}
     <header className={styles.bar}>
-      {showPreview ? <button aria-label={t('common:design.library')} title={t('common:design.library')}
-        onClick={() => { setListing(true); setSaving(false); setError('') }}><ArrowLeft /></button> : <PanelsTopLeft />}
-      <strong title={showPreview ? source : worktree}>{showPreview ? saved?.name ?? baseName : t('common:design.library')}</strong>
+      {page === 'home' ? <><span className={styles.brand}><PanelsTopLeft /></span><strong>{t('common:design.title')}</strong></> : <>
+        <button className={styles.back} disabled={busy} onClick={() => navigate('home')}>
+          <ArrowLeft />{t('common:design.home')}
+        </button>
+        {showPreview && <><ChevronRight className={styles.crumb} /><strong title={source}>{title}</strong></>}
+      </>}
       {showPreview && <>
-        <button title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
+        <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
+          {(['design', 'interaction'] as const).map(value => <button key={value} type="button"
+            aria-pressed={mode === value} onClick={() => setDesignSession(owner, { mode: value })}>
+            {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
+          </button>)}
+        </div>
+        <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
           onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>
-        <button aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
-          setName(saved?.name ?? baseName); setSaving(true)
+        <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
+          setName(title); setSaveSource(current => current === source ? null : source)
         }}>{saved ? <Check /> : <BookmarkPlus />}</button>
       </>}
-      <button aria-label={t('common:design.close')} title={t('common:design.close')}
+      <button className={styles.icon} aria-label={t('common:design.close')} title={t('common:design.close')}
         onClick={() => setDesignSession(owner, { open: false })}><X /></button>
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {showPreview ? <>
-      {saving && <form className={styles.form} onSubmit={e => { e.preventDefault(); void save() }}>
+    {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} source={source}
+      title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select} /></div>}
+    {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
+      worktree={worktree} busy={busy} onSubmit={label => void start(label)} onCancel={() => navigate('home')} /></div>}
+    {mountedSource && <div className={styles.canvas} hidden={!showPreview}>
+      {saveSource === source && <form className={styles.saveForm} onSubmit={e => { e.preventDefault(); void save() }}>
         <input autoFocus aria-label={t('common:design.name')} maxLength={160} value={name} onChange={e => setName(e.target.value)} />
-        <button disabled={!name.trim()}>{t('common:design.save')}</button>
+        <button type="button" className={styles.secondary} onClick={() => setSaveSource(null)}>{t('common:design.cancel')}</button>
+        <button className={styles.primary} disabled={busy || !name.trim()}>{t('common:design.save')}</button>
       </form>}
-      <div className={styles.source}><span title={source}>{source}</span>
-        <button onClick={() => void continueDesign().catch(e => setError(String(e)))}>{t(terminal ? 'common:design.attach' : 'common:design.continue')}</button></div>
-      {url ? <iframe key={source} title={t('common:design.preview')} src={url} sandbox="allow-scripts allow-same-origin allow-forms" />
-        : preview.error && preview.source === source ? <div className={styles.empty} role="alert"><p>{preview.error}</p>
-          <button onClick={() => setRetry(i => i + 1)}>{t('common:design.retry')}</button></div>
-        : <p role="status" className={styles.empty}>{t('common:design.loading')}</p>}
-    </> : <div className={styles.library}>
-      <button className={styles.choose} onClick={() => void choose()}><FileCode2 />{t('common:design.choose')}</button>
-      {!items.length && <p>{t('common:design.hint')}</p>}
-      {items.length > 0 && <p className={styles.scope} title={worktree}>{worktree}</p>}
-      {items.map(item => <button key={item.source} className={styles.item} onClick={() => select(item.source)}>
-        <FileCode2 /><span><strong>{item.name}</strong><small>{item.source}</small></span>
-        <time dateTime={item.updated} title={new Date(item.updated).toLocaleString(currentLanguage)}>
-          {new Date(item.updated).toLocaleDateString(currentLanguage)}</time></button>)}
+      <div className={styles.source}><FileCode2 /><span title={source}>{source}</span>
+        {mode === 'interaction' && <button className={styles.secondary} onClick={() => void continueDesign().catch(e => setError(String(e)))}>
+          {t(terminal ? 'common:design.attach' : 'common:design.continue')}<ArrowUpRight /></button>}</div>
+      {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
+        <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
+      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} lease={preview.lease} title={title}
+        disconnected={preview.disconnected} visible={active && showPreview} designing={mode === 'design'} attachLabel={t(terminal ? 'common:design.attach' : 'common:design.continue')}
+        attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
+        : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
+          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void recover(false)}>{t('common:design.relink')}</button>
+            <button className={styles.secondary} disabled={busy} onClick={() => void recover(true)}>{t('common:design.remove')}</button></>}
+          <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>
+        : <p role="status" className={styles.status}>{t('common:design.loading')}</p>}
     </div>}
   </aside>
 }

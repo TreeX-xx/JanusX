@@ -1,15 +1,26 @@
 // Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
 export const DESIGN_CHANNELS = {
-  pick: 'design:pick', list: 'design:list', save: 'design:save',
-  open: 'design:open', close: 'design:close', reveal: 'design:reveal',
+  pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
+  open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
+  thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
 } as const
 
 export interface DesignScope { workspaceId: string; worktree: string }
+export interface DesignRequest extends DesignScope { terminalId: string; source: string | null }
 export interface DesignEntry { source: string; name: string; updated: string }
-export interface DesignAPI {
-  pick(scope: DesignScope): Promise<string | null>
+/** The user's saved components, scoped to a single worktree. */
+export interface DesignLibraryAPI {
+  relink(scope: DesignScope, source: string): Promise<DesignEntry | null>
+  remove(scope: DesignScope, source: string): Promise<void>
   list(scope: DesignScope): Promise<DesignEntry[]>
   save(scope: DesignScope, source: string, name: string): Promise<DesignEntry>
+}
+export interface DesignAPI extends DesignLibraryAPI {
+  onStopped(callback: (lease: string) => void): () => void
+  thumbnail(owner: string): Promise<string | null>
+  onRequested(callback: (request: DesignRequest) => void): () => void
+  pick(scope: DesignScope): Promise<string | null>
+  create(scope: DesignScope, name: string): Promise<string | null>
   open(scope: DesignScope, source: string, lease: string): Promise<string>
   close(lease: string): Promise<void>
   reveal(scope: DesignScope, source: string): Promise<void>

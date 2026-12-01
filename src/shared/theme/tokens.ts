@@ -37,6 +37,8 @@ export const SEMANTIC_TOKENS = [
   'effort-spectrum-gold',
   'on-accent',
   'interaction-accent',
+  'design-create-mark',
+  'design-import-mark',
   'glow-core',
   'glow-strength',
   'surface-tint',

@@ -2,6 +2,14 @@
 
 主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.agents/notes/workbench/theme-system.md)。
 
+## 工作台交互配色
+
+侧栏、工具栏和内置工具面板共用中性交互色。导航文字和箭头使用 `shell-text` 或 `shell-muted`。悬停使用 `shell-hover`，选中使用 `shell-active`，键盘焦点使用 `interaction-accent`。主按钮以 `shell-text` 填充，按钮文字使用 `shell-canvas`。[共享控件](../../../packages/ui/README.md)
+
+`shell-accent` 在经典黑中是品牌橙，适用于 Janus 字标等品牌图形。功能图标可以用少量色彩区分入口，例如设计面板用淡紫标识新建、青色标识导入。颜色只画在图标内，同一入口的悬停、选中和焦点仍遵循工作台规则。错误、警告和成功反馈分别读取对应的状态色。
+
+设计预览的模式切换使用 `shell-active` 表示当前模式。画板边界使用 `shell-border`，元素选框使用 `interaction-accent`，悬停用虚线，选中用实线。
+
 ## 加一个新主题（3 步）
 
 1. 在 `definition.ts` 仿 `PLANCHE_THEME_DEFINITION` 写一份 `ThemeDefinition`

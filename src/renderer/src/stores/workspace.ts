@@ -1,3 +1,4 @@
+import { discardDesignSessions } from '../design/session-state'
 import { discardSideChat, useSideChats } from './conversation-side-chat'
 import { create } from 'zustand'
 import type { Workspace, Terminal, FileNode } from '@/types'
@@ -236,6 +237,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   addWorkspace: (workspace) =>
     set((s) => ({ workspaces: [...s.workspaces, workspace] })),
   removeWorkspace: (id) => {
+    discardDesignSessions({ workspaceId: id })
     for (const chat of Object.values(useSideChats.getState().chats)) {
       if (chat.owner.workspaceId === id) discardSideChat(chat.owner.terminalId)
     }
@@ -340,6 +342,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
   removeTerminal: (id) => {
+    discardDesignSessions({ terminalId: id })
     discardSideChat(id)
     set((s) => {
       const terminals = s.terminals.filter((t) => t.id !== id)

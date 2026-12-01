@@ -3,6 +3,9 @@ import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
+import { designSource } from '../design/preview'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
@@ -80,6 +83,7 @@ import { CodexTerminalSignals, isTerminalInterrupt } from '../notifications/term
 
 // Track lifecycle state per terminal
 interface TerminalState {
+  designToken?: string
   cwd: string
   workspaceId: string
   engine: CheckpointEngine
@@ -497,6 +501,17 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
+    openDesign: async (id, token, source) => {
+      const state = terminalStates.get(id)
+      if (!state || state.designToken !== token || state.userKillRequested) return false
+      const selected = source === null ? null : await designSource(await realpath(state.cwd), source)
+      const window = getMainWindow()
+      if (terminalStates.get(id) !== state || state.userKillRequested || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+      window.webContents.send(DESIGN_CHANNELS.requested, {
+        terminalId: id, workspaceId: state.workspaceId, worktree: state.cwd, source: selected,
+      } satisfies DesignRequest)
+      return true
+    },
     onPayload: (payload) => {
       ingestHookPayload(payload)
     },
@@ -717,6 +732,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     })
 
     let instance
+    let designToken: string | undefined
     let conversation: ConversationController | undefined
     let nativeBinding: { providerSessionId: string; transcriptPath?: string } | undefined
     let baselinePromise: Promise<void> | undefined
@@ -777,7 +793,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
               engine,
               openCodeMajor,
             },
-            hookBridge.getEnv(),
+            { ...hookBridge.getEnv(), JANUSX_HOOK_DESIGN_TOKEN: randomUUID() },
           )
         } catch (err) {
           hookLaunchArgs = []
@@ -803,6 +819,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         hookEnvPromise,
       ])
 
+      designToken = hookEnvBase?.JANUSX_HOOK_DESIGN_TOKEN
       const launchProgramError = resolvedProgram && 'error' in resolvedProgram ? resolvedProgram.error : undefined
       const launchProgramResolved = resolvedProgram && 'command' in resolvedProgram ? resolvedProgram : undefined
 
@@ -992,6 +1009,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       workspaceId,
       engine,
       codexSignals,
+      designToken,
       creationLocked: false,
       flowStatus: 'wait',
       flowTimer: null,

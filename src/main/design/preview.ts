@@ -1,26 +1,38 @@
+import { createRequire } from 'node:module'
 import { fork } from 'node:child_process'
 import { copyFile, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import runner from './runner.mjs?asset'
+import inspector from './inspector.mjs?asset'
+
+export function requirePreviewDependencies(root: string) {
+  const resolveProject = createRequire(join(root, 'package.json')).resolve
+  for (const pkg of ['vite', 'react', 'react-dom/client']) {
+    try { resolveProject(pkg) } catch { throw new Error('DESIGN_DEPENDENCIES') }
+  }
+}
 
 export async function designSource(root: string, source: string): Promise<string> {
   if (typeof source !== 'string' || isAbsolute(source) || !/\.(jsx|tsx)$/i.test(source)) throw new Error('Select a TSX or JSX component.')
-  const path = await realpath(resolve(root, source))
+  const path = await realpath(resolve(root, source)).catch(error => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new Error('DESIGN_SOURCE_MISSING')
+    throw error
+  })
   const rel = relative(root, path)
   if (rel.startsWith('..' + sep) || isAbsolute(rel) || !/\.(jsx|tsx)$/i.test(rel) || !(await stat(path)).isFile()) throw new Error('Select a component in this worktree.')
   return rel.split(sep).join('/')
 }
 
-export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal): Promise<string> {
-  const relativeSource = await designSource(root, source)
+export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void): Promise<string> {
+  requirePreviewDependencies(root)
   signal.throwIfAborted()
   const cache = await mkdtemp(join(tempRoot, 'janusx-design-'))
   const script = join(cache, 'preview.mjs')
   let child: ReturnType<typeof fork>
   try {
-    await copyFile(runner, script)
+    await Promise.all([copyFile(runner, script), copyFile(inspector, join(cache, 'inspector.mjs'))])
     signal.throwIfAborted()
-    child = fork(script, [relativeSource], {
+    child = fork(script, [source], {
       cwd: root, silent: true, execArgv: [],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', JANUSX_DESIGN_CACHE: join(cache, 'vite') },
     })
@@ -41,6 +53,7 @@ export async function startDesignPreview(root: string, source: string, tempRoot:
   let diagnostic = ''
   child.stderr?.on('data', data => { diagnostic = (diagnostic + String(data)).slice(-1600) })
   child.once('close', () => {
+    if (!signal.aborted) onExit()
     clearTimeout(forceStop)
     signal.removeEventListener('abort', stop)
     void rm(cache, { recursive: true, force: true }).catch(() => {})

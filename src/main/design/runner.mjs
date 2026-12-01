@@ -2,32 +2,68 @@
 // Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
 import process from 'node:process'
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { pathToFileURL, URL } from 'node:url'
 import { join, resolve } from 'node:path'
 
 const root = process.cwd()
 const source = process.argv[2]
 const requireProject = createRequire(join(root, 'package.json'))
 const load = name => import(pathToFileURL(requireProject.resolve(name)).href)
-const { createServer, normalizePath } = await load('vite')
-const react = (await load('@vitejs/plugin-react')).default
+const { createServer, normalizePath, loadConfigFromFile } = await load('vite')
 const renderer = join(root, 'src/renderer/src')
+const janus = existsSync(join(root, 'package.json')) && existsSync(join(renderer, 'lib/electron-api-fallback.ts')) &&
+  JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name === 'janusx'
+const project = janus ? undefined : (await loadConfigFromFile({ command: 'serve', mode: 'development' }, undefined, root))?.config
+let reactPlugin
+try { reactPlugin = requireProject.resolve('@vitejs/plugin-react') } catch { /* Vite also supports TSX directly. */ }
 const mount = '/__janus_design_entry.jsx'
 const mountId = normalizePath(join(root, mount))
 const html = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>#root{height:100%;overflow:auto}</style></head><body><div id="root"></div><script type="module" src="' + mount + '"></script></body></html>'
 const componentFile = normalizePath(resolve(root, source))
-const entry = `
-import React from 'react'
-import { createRoot } from 'react-dom/client'
+const adapter = janus ? `
 import { installElectronApiFallback } from '@/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '@/i18n'
 import '@/styles/globals.css'
 import '@/styles/themes.generated.css'
 installElectronApiFallback()
-const params = new URLSearchParams(location.search)
-document.documentElement.dataset.theme = params.get('theme') || 'dark'
 await initI18n()
-await changeLanguage(params.get('lang') === 'en' ? 'en' : 'zh-CN')
+` : ''
+const entry = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+${adapter}
+let language = ''
+async function appearance(theme, lang) {
+  document.documentElement.dataset.theme = theme
+  if (language !== lang) {
+    language = lang
+    document.documentElement.lang = lang
+    ${janus ? 'await changeLanguage(lang)' : ''}
+  }
+}
+const params = new URLSearchParams(location.search)
+await appearance(params.get('theme') || 'dark', params.get('lang') === 'en' ? 'en' : 'zh-CN')
+let inspection
+window.addEventListener('message', async event => {
+  const port = event.ports[0]
+  if (parent === window || event.source !== parent || event.data?.type !== 'janusx:inspect-design' || !port) return
+  inspection?.abort()
+  const controller = new AbortController()
+  inspection = controller
+  const stop = () => controller.abort()
+  controller.signal.addEventListener('abort', () => port.close(), { once: true })
+  window.addEventListener('pagehide', stop, { once: true, signal: controller.signal })
+  port.onmessage = e => { if (e.data === 'stop') stop() }
+  try {
+    const { inspectDesign } = await import('/__janus_design_inspect.js')
+    if (!controller.signal.aborted) inspectDesign(port, event.data.previous, controller.signal)
+  } catch {
+    if (!controller.signal.aborted) port.postMessage({ error: true })
+    stop()
+  }
+})
 const root = createRoot(document.querySelector('#root'))
 class PreviewBoundary extends React.Component {
   state = { error: null }
@@ -41,28 +77,57 @@ class PreviewBoundary extends React.Component {
   }
 }
 let revision = 0
-function render(mod) {
-  const candidates = Object.keys(mod).filter(name => /^[A-Z]/.test(name))
-  const component = mod.default ?? (candidates.length === 1 && mod[candidates[0]])
-  if (!component) { root.render(params.get('lang') === 'en' ? 'Export a default component or a single named React component.' : '请默认导出组件，或只导出一个具名组件。'); return }
-  root.render(<PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>)
+let exportsByName = {}
+let chosen = ''
+function isComponent(value) {
+  return typeof value === 'function' || (value && [Symbol.for('react.memo'), Symbol.for('react.forward_ref'), Symbol.for('react.lazy')].includes(value.$$typeof))
 }
+function choices() {
+  return Object.keys(exportsByName).filter(name => /^[A-Z]/.test(name) && isComponent(exportsByName[name]))
+}
+function render(mod) {
+  exportsByName = mod
+  const names = isComponent(mod.default) ? [] : choices()
+  if (!names.includes(chosen)) chosen = names[0] || ''
+  const component = chosen ? mod[chosen] : mod.default
+  if (!isComponent(component)) root.render(language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。')
+  else root.render(<PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>)
+  if (parent !== window) parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
+}
+window.addEventListener('message', async event => {
+  if (parent === window || event.source !== parent) return
+  const data = event.data
+  if (data?.type === 'janusx:design-appearance' && typeof data.theme === 'string') {
+    await appearance(data.theme, data.lang === 'en' ? 'en' : 'zh-CN')
+    const names = isComponent(exportsByName.default) ? [] : choices()
+    parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
+  }
+  if (data?.type === 'janusx:design-export' && choices().includes(data.name)) {
+    chosen = data.name
+    render(exportsByName)
+  }
+})
 render(await import('virtual:janus-design-component'))
 if (import.meta.hot) import.meta.hot.accept('virtual:janus-design-component', mod => { if (mod) render(mod) })
 `
 const server = await createServer({
-  root, configFile: false, envFile: false, publicDir: false, appType: 'custom',
+  root, configFile: false, envFile: false, publicDir: janus ? false : project?.publicDir, appType: 'custom',
+  css: project?.css, define: project?.define, esbuild: { jsx: 'automatic' },
   cacheDir: process.env.JANUSX_DESIGN_CACHE,
-  resolve: { alias: { '@': renderer }, dedupe: ['react', 'react-dom'] },
-  optimizeDeps: { entries: [resolve(root, source)], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-i18next', 'i18next', 'zustand'] },
+  resolve: { ...project?.resolve, alias: janus ? { '@': renderer } : project?.resolve?.alias, dedupe: [...new Set([...(project?.resolve?.dedupe ?? []), 'react', 'react-dom'])] },
+  optimizeDeps: { entries: [resolve(root, source)], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
   server: { host: '127.0.0.1', port: 0, open: false, cors: false, fs: { strict: true } },
-  plugins: [react(), {
+  plugins: [reactPlugin && (await import(pathToFileURL(reactPlugin).href)).default(), {
     name: 'janus-design-entry',
     resolveId(id) {
       if (id === mount) return mountId
+      if (id === '/__janus_design_inspect.js') return id
       if (id === 'virtual:janus-design-component') return componentFile
     },
-    load(id) { if (id === mountId) return entry },
+    load(id) {
+      if (id === mountId) return entry
+      if (id === '/__janus_design_inspect.js') return readFile(new URL('./inspector.mjs', import.meta.url), 'utf8')
+    },
     configureServer(host) {
       host.middlewares.use((req, res, next) => {
         if (req.url?.split('?')[0] !== '/__design/') return next()

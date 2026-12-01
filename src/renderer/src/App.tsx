@@ -52,7 +52,7 @@ import { useTerminalLifecycle } from '@/features/terminal/useTerminalLifecycle'
 import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { DesignSlot, useDesignLauncher } from '@/design/launcher'
+import { DesignPanelHost, useDesignLauncher } from '@/design/launcher'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -83,7 +83,8 @@ interface EditorResizeSession {
 }
 
 export default function App() {
-  const designOpen = useDesignLauncher()
+  const design = useDesignLauncher()
+  const designOpen = design.session.open
   const { t } = useI18n()
   const workspaceReady = useWorkspaceBootstrap()
   useTerminalLifecycle()
@@ -369,7 +370,7 @@ export default function App() {
               </div>
             )}
           </div>
-          {designOpen && !covered && <DesignSlot />}
+          <DesignPanelHost design={design} visible={!covered} />
         </main>
 
         {/*-- 槽位常驻：关闭时留 0px 空壳占位，网格自动排布才不会把右侧 Panel 挤错轨道 --*/}

@@ -1,18 +1,32 @@
-import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { createHash, randomUUID } from 'node:crypto'
-import { readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
-import { join, relative } from 'node:path'
-import { DESIGN_CHANNELS as channels, type DesignEntry, type DesignScope } from '../../shared/ipc/design'
+import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent, type Rectangle } from 'electron'
+import { constants } from 'node:fs'
+import { copyFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import { DESIGN_CHANNELS as channels, type DesignScope } from '../../shared/ipc/design'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
-import { workspaceStateStore } from '../storage/service'
 import { listWorktrees } from '../git/worktrees'
-import { designSource, startDesignPreview } from '../design/preview'
+import { designSource, requirePreviewDependencies } from '../design/preview'
+import { listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
+import { reservePreview, connectPreview, closePreview, previewUrl } from '../design/services'
+export { stopDesignPreviews } from '../design/services'
+import { toViewBounds } from '../windows/view-bounds'
 
-const leases = new Map<string, AbortController>()
-export function stopDesignPreviews() {
-  for (const controller of leases.values()) controller.abort()
-  leases.clear()
+function inWorktree(root: string, path: string) {
+  const rel = relative(root, path)
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
+}
+
+async function chooseDestination(window: BrowserWindow, root: string, filename: string, extension: string) {
+  const result = await dialog.showSaveDialog(window, {
+    defaultPath: join(root, filename), filters: [{ name: 'React', extensions: [extension] }],
+  })
+  if (result.canceled || !result.filePath) return null
+  const path = join(await realpath(dirname(result.filePath)), basename(result.filePath))
+  if (!inWorktree(root, path) || extname(path).toLowerCase() !== '.' + extension) {
+    throw new Error('Choose a .' + extension + ' file in this worktree.')
+  }
+  return path
 }
 
 export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot) {
@@ -34,40 +48,58 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   ipcMain.handle(channels.pick, async (event, scope: DesignScope) => {
     const window = authorize(event)
     const root = await worktree(scope)
+    requirePreviewDependencies(root)
     const result = await dialog.showOpenDialog(window, { defaultPath: root, properties: ['openFile'], filters: [{ name: 'React', extensions: ['tsx', 'jsx'] }] })
-    return result.canceled ? null : designSource(root, relative(root, result.filePaths[0]))
+    if (result.canceled || !result.filePaths[0]) return null
+    const original = await realpath(result.filePaths[0])
+    if (inWorktree(root, original)) return designSource(root, relative(root, original))
+    const extension = extname(original).slice(1).toLowerCase()
+    if (!['tsx', 'jsx'].includes(extension) || !(await stat(original)).isFile()) throw new Error('Choose a JSX or TSX file.')
+    const target = await chooseDestination(window, root, basename(original), extension)
+    if (!target) return null
+    await copyFile(original, target, constants.COPYFILE_EXCL)
+    return designSource(root, relative(root, target))
+  })
+  ipcMain.handle(channels.create, async (event, scope: DesignScope, title: string) => {
+    const window = authorize(event)
+    const root = await worktree(scope)
+    const name = typeof title === 'string' && title.trim()
+    if (!name || name.length > 100) throw new Error('Enter a design name of up to 100 characters.')
+    requirePreviewDependencies(root)
+    // The filename is only a suggestion. The chosen destination is validated separately.
+    const stem = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '-').replace(/[. ]+$/, '') || 'Design'
+    const path = await chooseDestination(window, root, stem + '.tsx', 'tsx')
+    if (!path) return null
+    const component = [
+      'export default function Design() {', '  return (',
+      '    <main style={{ minHeight: "100vh", padding: 32, background: "var(--shell-canvas, Canvas)", color: "var(--shell-text, CanvasText)" }}>',
+      '      <h1>{' + JSON.stringify(name) + '}</h1>', '    </main>', '  )', '}', '',
+    ].join('\n')
+    await writeFile(path, component, { flag: 'wx' })
+    return designSource(root, relative(root, path))
   })
   ipcMain.handle(channels.list, async (event, scope: DesignScope) => {
     authorize(event)
-    return workspaceStateStore().withDesignDirectory(await worktree(scope), false, async dir => {
-      const files = await readdir(dir, { withFileTypes: true }).catch(error => { if (error.code === 'ENOENT') return []; throw error })
-      const entries: DesignEntry[] = []
-      for (const file of files) {
-        if (!file.isFile() || !/^[a-f0-9]{64}\.json$/.test(file.name)) continue
-        const raw = await readFile(join(dir, file.name), 'utf8')
-        try {
-          const item = JSON.parse(raw)
-          if (item && typeof item.name === 'string' && typeof item.source === 'string' && typeof item.updated === 'string' && Number.isFinite(Date.parse(item.updated))) {
-            entries.push({ name: item.name, source: item.source, updated: item.updated })
-          }
-        } catch { /* A damaged entry should not hide the other designs. */ }
-      }
-      return entries.sort((a, b) => b.updated.localeCompare(a.updated))
-    })
+    return listDesigns(await worktree(scope))
   })
   ipcMain.handle(channels.save, async (event, scope: DesignScope, source: string, title: string) => {
     authorize(event)
     const root = await worktree(scope)
     const name = typeof title === 'string' && title.trim().slice(0, 160)
     if (!name) throw new Error('Enter a design name.')
-    const entry = { name, source: await designSource(root, source), updated: new Date().toISOString() }
-    return workspaceStateStore().withDesignDirectory(root, true, async dir => {
-      const file = join(dir, createHash('sha256').update(entry.source).digest('hex') + '.json')
-      const tmp = file + '.' + randomUUID() + '.tmp'
-      try { await writeFile(tmp, JSON.stringify(entry), { flag: 'wx' }); await rename(tmp, file) }
-      finally { await rm(tmp, { force: true }) }
-      return entry
-    })
+    return saveDesign(root, await designSource(root, source), name)
+  })
+  ipcMain.handle(channels.relink, async (event, scope: DesignScope, source: string) => {
+    const window = authorize(event)
+    const root = await worktree(scope)
+    const result = await dialog.showOpenDialog(window, { defaultPath: root, properties: ['openFile'], filters: [{ name: 'React', extensions: ['tsx', 'jsx'] }] })
+    if (result.canceled || !result.filePaths[0]) return null
+    const replacement = await designSource(root, relative(root, result.filePaths[0]))
+    return relinkDesign(root, source, replacement)
+  })
+  ipcMain.handle(channels.remove, async (event, scope: DesignScope, source: string) => {
+    authorize(event)
+    return removeDesign(await worktree(scope), source)
   })
   ipcMain.handle(channels.reveal, async (event, scope: DesignScope, source: string) => {
     authorize(event)
@@ -76,17 +108,30 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.open, async (event, scope: DesignScope, source: string, lease: string) => {
     authorize(event)
-    if (!/^[a-f0-9-]{36}$/.test(lease) || leases.has(lease)) throw new Error('Invalid preview request.')
-    const controller = new AbortController()
-    leases.set(lease, controller)
+    reservePreview(lease)
     try {
       const root = await worktree(scope)
-      return await startDesignPreview(root, source, app.getPath('temp'), controller.signal)
-    } catch (error) { leases.delete(lease); throw error }
+      return await connectPreview(lease, scope.workspaceId, root, await designSource(root, source), app.getPath('temp'), id => {
+        if (!event.sender.isDestroyed()) event.sender.send(channels.stopped, id)
+      })
+    } catch (error) { closePreview(lease); throw error }
+  })
+  ipcMain.handle(channels.thumbnail, async (event, lease: string, region: Rectangle) => {
+    const window = authorize(event)
+    const url = previewUrl(lease)
+    if (!url || !region || ![region.x, region.y, region.width, region.height].every(Number.isFinite)) return null
+    const frame = event.sender.mainFrame.frames.find(frame => frame.url.split('?')[0] === url)
+    if (!frame) return null
+    const clip = toViewBounds(region, event.sender.getZoomFactor())
+    const { width, height } = window.getContentBounds()
+    if (clip.x < 0 || clip.y < 0 || clip.width < 1 || clip.height < 1 || clip.x + clip.width > width || clip.y + clip.height > height) return null
+    const image = await event.sender.capturePage(clip, { stayHidden: true, stayAwake: false })
+    if (image.isEmpty() || previewUrl(lease) !== url || frame.isDestroyed() || frame.url.split('?')[0] !== url) return null
+    const small = image.resize({ width: Math.min(320, image.getSize().width), quality: 'good' })
+    return 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64')
   })
   ipcMain.handle(channels.close, (event, lease: string) => {
     authorize(event)
-    leases.get(lease)?.abort()
-    leases.delete(lease)
+    closePreview(lease)
   })
 }
