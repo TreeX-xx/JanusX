@@ -60,77 +60,33 @@
 }
 .janus-dock-backplate svg { stroke: currentColor; }
 .janus-dock-pane {
-  fill: color-mix(in srgb, var(--shell-accent) 8%, var(--shell-chrome));
+  fill: color-mix(in srgb, var(--janus-backplate-color, var(--shell-accent)) 22%, var(--shell-chrome));
+  stroke: var(--janus-backplate-color, currentColor);
   stroke-width: 1.2;
 }
 .janus-dock-backplate:is(:hover, :focus-visible) { color: var(--shell-text); }
 .janus-dock-backplate:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 .janus-companion {
-  --lift: 0px;
-  --tilt: 0deg;
-  --look-x: 0px;
-  --look-y: 0px;
-  display: block;
-  position: relative;
-  width: 36px;
-  height: 36px;
-  pointer-events: none;
   transform-origin: 50% 58%;
   transform: translate(var(--face-x, 0px), calc(var(--face-y, 0px) + var(--lift))) rotate(calc(var(--tilt) + var(--rot, 0deg)));
   transition: transform 200ms ease-out;
 }
-.janus-companion-mark {
-  display: block;
-  width: 100%;
-  height: 100%;
-  transition: scale 170ms ease-out;
-}
-.janus-companion-accent {
-  fill: var(--shell-accent);
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: translate(3px, -3px);
-  transition: transform 170ms ease-out, opacity 140ms ease, visibility 0s var(--janus-chat-morph-duration);
-}
+.janus-island-shell[data-stage="expanded"] .janus-companion { width: 36px; height: auto; aspect-ratio: 46 / 44; }
 .janus-island[data-stage="expanded"] .janus-companion-accent { visibility: hidden; transition-delay: 0s; }
-.janus-companion-pane {
-  fill: var(--shell-text);
-  stroke: var(--shell-canvas);
-  stroke-width: 1.1;
-  transition: fill 150ms ease, stroke 150ms ease;
-}
-.janus-companion-gesture, .janus-companion-gaze, .janus-companion-lids {
-  position: absolute;
-  inset: 0;
-}
-.janus-companion-lids {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: var(--shell-canvas);
-}
-.janus-companion-gaze {
-  transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
-  transition: transform 120ms ease-out;
-}
-.janus-companion-lids i {
-  width: 3.5px; height: 6px; border-radius: 1.5px; background: currentColor;
-  transition: width 140ms ease, height 140ms ease, background-color 140ms ease;
-}
 .janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-collapsed-core { animation: none; }
 [data-presence="quiet"] .janus-companion,
 [data-presence="quiet"] .janus-companion-gaze { transform: none; }
-[data-presence="quiet"] .janus-companion-mark { scale: .84 .75; }
-[data-presence="quiet"] .janus-companion-accent { transform: none; opacity: 0; }
+[data-presence="quiet"] .janus-companion-accent {
+  fill: var(--janus-backplate-color, color-mix(in srgb, var(--shell-muted) 36%, var(--shell-chrome)));
+}
 [data-presence="quiet"] .janus-companion-pane {
   fill: color-mix(in srgb, var(--shell-muted) 9%, var(--shell-chrome));
   stroke: color-mix(in srgb, var(--shell-muted) 72%, var(--shell-chrome));
   stroke-width: 1.4;
 }
-[data-presence="quiet"] .janus-companion-lids { gap: 3px; color: var(--shell-muted); }
-[data-presence="quiet"] .janus-companion-lids i { width: 4px; height: 1.6px; }
+[data-presence="quiet"] .janus-companion-lids { gap: 10.87%; color: var(--shell-muted); }
+[data-presence="quiet"] .janus-companion-lids i { width: 13.04%; height: 5.34%; }
 .janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }

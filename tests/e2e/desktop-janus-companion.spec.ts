@@ -8,6 +8,67 @@ import { join, resolve } from 'node:path'
 import { reminderTemplate } from '../../src/shared/automations'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
+test('appearance settings dress the live titlebar and restore its backplate after a restart', async ({}, info) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'janus-wardrobe-')))
+  const launch = () => electron.launch({
+    args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(directory, 'profile')],
+    env: createDesktopTestEnv(directory),
+  })
+  let app: ElectronApplication | undefined
+  try {
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    let page = await app.firstWindow()
+    await page.locator('[data-settings-trigger]').waitFor()
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
+    await page.reload()
+    const figure = () => page.locator('.janus-island .janus-face-mini .janus-companion')
+    const openSettings = async () => {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-workbench-settings] [data-tab=appearance]').click()
+      return page.getByRole('region', { name: 'Janus 形象' })
+    }
+    await expect(figure()).toHaveAttribute('data-outfit', 'original')
+    let wardrobe = await openSettings()
+    await expect(wardrobe.getByRole('radio')).toHaveCount(6)
+    await wardrobe.getByLabel('背板颜色', { exact: true }).fill('#628f93')
+    const custom = 'rgb(98, 143, 147)'
+    for (const [index, outfit] of ['original', 'headset', 'bowtie', 'satchel', 'record', 'watchmaker'].entries()) {
+      await wardrobe.getByRole('radio').nth(index).locator('..').click()
+      await expect(figure()).toHaveAttribute('data-outfit', outfit)
+      await expect(figure().locator('[data-accessory]')).toHaveCount(outfit === 'original' ? 0 : 1)
+      await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
+    }
+    await page.screenshot({path: info.outputPath('wardrobe-settings.png')})
+    await page.evaluate(() => window.electron.theme.update('planche'))
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'planche')
+    await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
+    await app.close()
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    page = await app.firstWindow()
+    await expect(figure()).toHaveAttribute('data-outfit', 'watchmaker')
+    await expect(figure().locator('.janus-companion-accent')).toHaveCSS('fill', custom)
+    await page.locator('.janus-island[data-stage=collapsed]').dblclick()
+    await expect(figure().locator('[data-accessory=watchmaker]')).toBeVisible()
+    const dock = page.locator('.janus-dock-backplate:enabled')
+    await expect(dock.locator('.janus-dock-pane')).toHaveCSS('stroke', custom)
+    await dock.click()
+    wardrobe = await openSettings()
+    await expect(wardrobe.getByRole('radio', { name: '钟表匠' })).toBeChecked()
+    await wardrobe.getByRole('button', { name: '恢复主题色' }).click()
+    await expect(wardrobe.getByLabel('背板颜色', { exact: true })).toHaveValue('#d43d2a')
+    await expect(wardrobe.locator('.janus-companion-accent').first()).toHaveCSS('fill', 'rgb(212, 61, 42)')
+    await expect(wardrobe.getByRole('button', { name: '恢复主题色' })).toBeDisabled()
+    await expect.poll(() => page.evaluate(() => window.electron.theme.getPreferences())).toMatchObject({
+      janusOutfit: 'watchmaker', janusBackplateColor: null,
+    })
+  } finally {
+    await app?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('Janus receives the open Git patch by drag or quick ask and keeps its title-bar anchor', async ({}, info) => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'janus-companion-')))
   const project = join(directory, 'workspace-kit')
@@ -83,7 +144,7 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await expect(figure).toHaveAttribute('data-pose', 'idle')
     const eye = figure.locator('.janus-companion-lids i').first()
     await expect(face).toHaveAttribute('data-presence', 'quiet')
-    await expect.poll(() => eye.evaluate(el => parseFloat(getComputedStyle(el).height))).toBeCloseTo(1.6, 1)
+    await expect.poll(() => eye.evaluate(el => parseFloat(getComputedStyle(el).height))).toBeCloseTo(2.35, 1)
     await expect(face).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const anchor = (await face.boundingBox())!
     expect(anchor.width).toBe(46)
@@ -96,16 +157,19 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
       await page.evaluate(value => window.electron.theme.update(value), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const brandAccent = await wordmark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)
+      await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height + 8)
       await expect(mark.locator('.janus-companion-accent')).toHaveCSS('fill', brandAccent)
+      await page.mouse.move(95, 500)
+      await expect(mark.locator('.janus-companion-accent')).not.toHaveCSS('fill', brandAccent)
       await page.screenshot({ animations: 'disabled', path: info.outputPath(theme === 'white' ? '01-idle.png' : `idle-${theme}.png`) })
     }
     const gazeY = () => figure.locator('.janus-companion-gaze').evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).f)
-    await expect(mark.locator('.janus-companion-accent')).toHaveCSS('opacity', '0')
+    await expect(mark.locator('.janus-companion-accent')).toBeVisible()
     // Approach through the workspace without touching the titlebar or the hit target.
     await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height + 8)
     await expect(figure).toHaveAttribute('data-pose', 'listen')
     await expect(face).toHaveAttribute('data-presence', 'active')
-    await expect(eye).toHaveCSS('height', '6px')
+    await expect.poll(() => eye.evaluate(el => parseFloat(getComputedStyle(el).height))).toBeCloseTo(8.2, 1)
     await expect(mark.locator('.janus-companion-accent')).toHaveCSS('opacity', '1')
     await expect.poll(gazeY).toBeLessThan(-.2)
     await page.screenshot({ animations: 'disabled', path: info.outputPath('listening.png') })

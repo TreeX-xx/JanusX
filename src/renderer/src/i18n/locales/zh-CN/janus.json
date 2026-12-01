@@ -1,4 +1,17 @@
 {
+  "wardrobe": {
+    "heading": "Janus 形象",
+    "outfit": "选择 Janus 造型",
+    "original": "原版",
+    "headset": "短麦耳机",
+    "bowtie": "西装领结",
+    "satchel": "信使挎包",
+    "record": "唱片店员",
+    "watchmaker": "钟表匠",
+    "backplate": "背板颜色",
+    "colorHelp": "六款形象共用此颜色。默认跟随当前主题。",
+    "reset": "恢复主题色"
+  },
   "room": {
     "noWorkspace": "未关联工作区",
     "throughRound": "整理至第 {{count}} 轮",

@@ -37,6 +37,7 @@ import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { useIslandStore } from '@/stores/island'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useThemeStore } from '@/stores/theme'
 import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
 import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
@@ -81,6 +82,8 @@ export function JanusIsland({
   onOpenProductFile,
 }: JanusIslandProps) {
   const { t } = useI18n(['janus', 'git'])
+  const outfit = useThemeStore(state => state.preferences.janusOutfit)
+  const backplateColor = useThemeStore(state => state.preferences.janusBackplateColor)
   const automationNotices = useAutomationsStore(state => state.notices)
   const workerNotices = useSuperAgentUIStore(state => state.notices)
   const workspaces = useWorkspaceStore(state => state.workspaces)
@@ -552,7 +555,7 @@ export function JanusIsland({
     <IslandActionRail.Provider value={actionRail}>
       {veil}
       {!hostCovered && dockHost && createPortal(
-        <JanusDockBackplate expanded={expanded} label={t('janus:island.aria.collapseChat')} onCollapse={collapseFromDock} />,
+        <JanusDockBackplate expanded={expanded} label={t('janus:island.aria.collapseChat')} backplateColor={backplateColor} onCollapse={collapseFromDock} />,
         dockHost,
       )}
     <div
@@ -634,7 +637,7 @@ export function JanusIsland({
       >
         <div className="janus-collapsed-core">
           <div ref={eyeContainerRef} className="janus-face-mini">
-            <JanusCompanion pose={pose} direction={reviewDirection} label={expanded ? modeLabel : undefined} />
+            <JanusCompanion pose={pose} direction={reviewDirection} outfit={outfit} backplateColor={backplateColor} label={expanded ? modeLabel : undefined} />
           </div>
         </div>
 

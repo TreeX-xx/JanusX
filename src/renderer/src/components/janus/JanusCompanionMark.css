@@ -1,0 +1,51 @@
+.janus-companion {
+  --lift: 0px;
+  --tilt: 0deg;
+  --look-x: 0px;
+  --look-y: 0px;
+  display: block;
+  position: relative;
+  width: 46px;
+  height: 44px;
+  pointer-events: none;
+}
+.janus-companion-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.janus-companion-accent {
+  fill: var(--janus-backplate-color, var(--shell-accent));
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(3.6px, -3.4px);
+  transition: transform 170ms ease-out, fill 140ms ease, visibility 0s var(--janus-chat-morph-duration, 0s);
+}
+.janus-companion-pane {
+  fill: var(--shell-text);
+  stroke: var(--shell-canvas);
+  stroke-width: 1.4;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+.janus-companion-gesture, .janus-companion-gaze, .janus-companion-lids {
+  position: absolute;
+  inset: 0;
+}
+.janus-companion-lids {
+  inset-inline: -3.26% 3.26%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13.26%;
+  color: var(--shell-canvas);
+}
+.janus-companion-gaze {
+  transform: translate(calc(var(--look-x) + var(--gaze-x, 0px) * .3), calc(var(--look-y) + var(--gaze-y, 0px) * .3)) scaleY(var(--lid, 1));
+  transition: transform 120ms ease-out;
+}
+.janus-companion-lids i {
+  width: 10.65%; height: 18.64%; border-radius: 2px; background: currentColor;
+  transition: width 140ms ease, height 140ms ease, background-color 140ms ease;
+}
+.janus-companion[data-outfit="watchmaker"] .janus-companion-lids { gap: 17.6%; }
+.janus-companion[data-outfit="watchmaker"] .janus-companion-lids i:first-child { scale: 1.18 1.11; }

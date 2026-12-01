@@ -8,21 +8,22 @@ import { ThemePreviewPicker } from './ThemePreviewPicker'
 import { WorkspaceBackgroundSettings } from './WorkspaceBackgroundSettings'
 import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
+import { JanusAppearanceSettings } from './JanusAppearanceSettings'
 import styles from './AppSettingsModal.module.css'
 
 export function AppearanceSettings() {
   const { t } = useI18n('settings')
   const { preferences, loaded, load, savePreferences } = useThemeStore()
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'display' | 'janus' | null>(null)
   const disabled = !loaded || saving
   useEffect(() => { void load() }, [load])
 
-  const save = async (patch: Partial<AppearancePreferences>) => {
-    setError(false)
+  const save = async (patch: Partial<AppearancePreferences>, section: 'display' | 'janus' = 'display') => {
+    setError(null)
     setSaving(true)
     try { await savePreferences(patch) }
-    catch { setError(true) }
+    catch { setError(section) }
     finally { setSaving(false) }
   }
   const bases = preferences.followSystemTheme ? ['light', 'dark'] as const : [undefined]
@@ -62,8 +63,9 @@ export function AppearanceSettings() {
           </div>
         </div>
       })}
-      {error && <div className={styles.generalHelp} role="alert">{t('general.preferenceSaveError')}</div>}
+      {error === 'display' && <div className={styles.generalHelp} role="alert">{t('general.preferenceSaveError')}</div>}
     </SettingsSection>
+    <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => void save(patch, 'janus')} />
     <SettingsSection heading={t('general.section.workspaceAppearance')}>
       <WorkspaceBackgroundSettings />
       <AnswerEmphasisSettings disabled={disabled} />

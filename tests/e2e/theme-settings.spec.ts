@@ -35,6 +35,9 @@ for (const width of [1100, 480, 320]) {
     const box = await picker.boundingBox()
     expect(box!.x + box!.width).toBeLessThanOrEqual(width)
     expect(await picker.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const wardrobe = page.getByRole('group', { name: 'Choose a Janus outfit' })
+    await expect(wardrobe.getByRole('radio')).toHaveCount(6)
+    expect(await wardrobe.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth)).toBe(true)
     await page.screenshot({ path: test.info().outputPath(`theme-cards-${width}.png`) })
   })
 }
@@ -66,7 +69,7 @@ test('a rejected save keeps the previous selection and offers another attempt', 
 
 test('registered themes receive cards and unknown saved themes select the default', async ({ page }) => {
   await page.goto('/theme-settings.html?custom&theme=unknown')
-  await expect(page.getByRole('radio')).toHaveCount(4)
+  await expect(page.getByRole('group', { name: 'Appearance theme', exact: true }).getByRole('radio')).toHaveCount(4)
   await expect(page.locator('input[value="dark"]')).toBeChecked()
   await page.getByText('Custom theme', { exact: true }).click()
   await expect(page.locator('input[value="custom"]')).toBeChecked()

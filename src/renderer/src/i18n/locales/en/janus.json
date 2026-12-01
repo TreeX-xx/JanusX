@@ -1,4 +1,17 @@
 {
+  "wardrobe": {
+    "heading": "Janus appearance",
+    "outfit": "Choose a Janus outfit",
+    "original": "Original",
+    "headset": "Headset",
+    "bowtie": "Bow tie",
+    "satchel": "Messenger",
+    "record": "Record clerk",
+    "watchmaker": "Watchmaker",
+    "backplate": "Backplate color",
+    "colorHelp": "All six outfits share this color. By default, it follows the current theme.",
+    "reset": "Use theme color"
+  },
   "room": {
     "noWorkspace": "No workspace attached",
     "throughRound": "Through round {{count}}",

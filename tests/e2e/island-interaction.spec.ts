@@ -44,6 +44,7 @@ test('workspace glances follow consecutive steps and settle after the latest swi
   await expect(face).toBeVisible()
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
   const anchor = await island.boundingBox()
+  const restingBackOffset = await backOffsetY()
   expect(await glance()).toBeNull()
   await expect(hint).toBeHidden()
 
@@ -73,7 +74,7 @@ test('workspace glances follow consecutive steps and settle after the latest swi
   await page.clock.runFor(100)
   expect(await glance()).toBeNull()
   await expect(head).toHaveCSS('rotate', 'none')
-  await expect(backPane).toHaveCSS('opacity', '0')
+  await expect.poll(backOffsetY).toBeCloseTo(restingBackOffset, 1)
   // The name outlasts the glance. Only the most recent switch starts its dismissal.
   await page.clock.runFor(800)
   await expect(hint).toBeVisible()
@@ -180,12 +181,13 @@ test('approaching the right-hand companion wakes it without moving focus or open
   expect(box.x + box.width).toBeLessThan((await dockToggle.boundingBox())!.x)
   await expect(island).toHaveAttribute('data-presence', 'quiet')
   const accent = island.locator('.janus-companion-accent')
-  await expect(accent).toHaveCSS('opacity', '0')
+  const quietFill = await accent.evaluate(el => getComputedStyle(el).fill)
+  await expect(accent).toBeVisible()
 
   await page.mouse.move(x, bottom + 10)
   expect(await island.evaluate(el => el.matches(':hover'))).toBe(false)
   await expect(island).toHaveAttribute('data-presence', 'active')
-  await expect(accent).toHaveCSS('opacity', '1')
+  await expect(accent).not.toHaveCSS('fill', quietFill)
   await expect(accent).toHaveCSS('transition-duration', '0s')
   await expect(dockToggle).toBeFocused()
   await expect(island).toHaveAttribute('aria-expanded', 'false')

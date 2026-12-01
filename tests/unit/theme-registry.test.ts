@@ -10,12 +10,19 @@ import {
   removeTheme,
   resolveAppearanceTheme,
 } from '../../src/shared/theme/registry'
-import { readAppearance, type UiZoom } from '../../src/shared/ipc/theme'
+import { readAppearance, type JanusOutfit, type UiZoom } from '../../src/shared/ipc/theme'
 import { assertThemeCompleteness, getThemeTokens, SEMANTIC_TOKENS } from '../../src/shared/theme/tokens'
 import { renderThemeCss } from '../../src/shared/theme/css-codegen'
 import type { ThemeDefinition } from '../../src/shared/theme/definition'
 
 describe('theme registry (M1 unified structure)', () => {
+  it('restores valid wardrobe preferences and falls back for legacy or malformed settings', () => {
+    const defaults = { janusOutfit: 'original', janusBackplateColor: null }
+    expect(readAppearance()).toMatchObject(defaults)
+    expect(readAppearance({ janusOutfit: 'old' as JanusOutfit, janusBackplateColor: 'red' })).toMatchObject(defaults)
+    expect(readAppearance({ janusOutfit: 'record', janusBackplateColor: '#A0bcEF' }))
+      .toMatchObject({ janusOutfit: 'record', janusBackplateColor: '#a0bcef' })
+  })
   it('ships dark + planche + white builtins with classic black as default', () => {
     const ids = listThemeDefinitions().map((d) => d.id)
     expect(ids).toContain('planche')
