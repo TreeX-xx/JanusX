@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-01T03:14:43Z",
+  "updated": "2026-12-01T06:10:47Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0" }
@@ -113,7 +113,7 @@ Note 索引在空闲时只预热当前工作区所选的工作树，没有选择
 
 发布包三次的整组私有工作集为 379.8–388.3 MiB，渲染进程 JS 已用堆约 12.6 MiB。另一次空白启动在 30、60、120 秒分别占用 379.4、297.6、285.2 MiB 私有工作集，主进程从 191.3 降至 107.7 MiB。首次加载的高位与停留首页两分钟后的占用应分别记录。
 
-圆桌 IPC 随主窗口注册，经服务模块静态导入运行时。一次单独的空白启动在 20 秒时已解析应用归档内的 1,639 个主进程脚本，其中 410 个来自 LangGraph、LangChain Core 和 LangSmith。隔离对照在同版 Electron 测试宿主中加载同一份发布 JS，只在实验组把 LangGraph 导入和图状态定义推迟到首次构建圆桌执行图。两组各三次，30 秒整组私有工作集中位数从 384.3 降至 326.7 MiB，私有提交量从 529.1 降至 471.5 MiB。两组都通过真实 IPC 启动无模型提供方的圆桌、读取等待输入状态并结束会话，三个调用的合计中位耗时从 25 增至 243 ms。圆桌延迟加载已列为待办，实施时还需验证已配置模型的圆桌和已有会话恢复。[圆桌 IPC](../../../src/main/ipc/roundtable-handlers.ts) · [执行图](../../../src/main/roundtable/runtime.ts)
+这份 Windows 发布包在注册主窗口 IPC 时通过圆桌服务静态载入旧运行时。一次单独的空白启动在 20 秒时已解析应用归档内的 1,639 个主进程脚本，其中 410 个来自 LangGraph、LangChain Core 和 LangSmith。隔离对照在同版 Electron 测试宿主中加载同一份发布 JS，只在实验组把 LangGraph 导入和图状态定义推迟到首次构建圆桌执行图。两组各三次，30 秒整组私有工作集中位数从 384.3 降至 326.7 MiB，私有提交量从 529.1 降至 471.5 MiB。两组都通过真实 IPC 启动无模型提供方的圆桌、读取等待输入状态并结束会话，三个调用的合计中位耗时从 25 增至 243 ms。现行插件首次使用时加载 TypeScript 执行器，其 Windows 冷启动内存和首次真实模型调用耗时仍需单独测量。[现行圆桌实现](../agent/roundtable-plugin.md)
 
 本机原始数据位于 `artifacts/windows-startup-memory-31af9f16-buz0xl0t/`。`samples.json` 记录发布包与空窗口，`idle.json` 记录两分钟空闲曲线，`module-loads.json` 记录已解析脚本，`roundtable-ab.json` 记录圆桌对照和首次使用检查。
 

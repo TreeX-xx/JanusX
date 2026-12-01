@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-11-30",
-  "updated": "2026-11-30T17:24:17Z",
+  "updated": "2026-12-01T06:10:47Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/747a6f06-0be9-4117-917e-a0e95c519146" },
@@ -18,15 +18,15 @@
 
 ## Intent
 
-用户希望将早期内置圆桌改成可单独下载、启用的插件，让原聊天输入区在展开的 Island 内平滑切换为二维圆桌，并允许重新选择 LangChain／LangGraph 等架构依赖。本文提出的 TypeScript 状态机、首次使用时激活和逐条交接给 SuperAgent 都是待实施方案。可以用三个问题检验方案。一次继续会开几轮？一条结论依据哪条发言？重启后能从哪里恢复？[交互设计与预览](../../workbench/ideas/roundtable-discussion-mode.md)
+圆桌已作为可选插件分发，首次使用时由宿主加载 TypeScript 执行器。下文保留插件化前的实验和原方案。Island 内的二维讨论界面仍待落地，向 SuperAgent 逐条交接已采纳行动放在最后。[圆桌插件和会议执行](../roundtable-plugin.md) · [交互设计与预览](../../workbench/ideas/roundtable-discussion-mode.md)
 
-## 今天打开 JanusX 时发生了什么
+## 重构前的启动路径
 
 主进程静态导入并注册圆桌 IPC，处理器导入圆桌服务。渲染进程挂载 Island 就订阅圆桌事件。`ISLAND_CHAT_ONLY` 隐藏了旧圆桌页。真正创建角色、读取工作区和请求模型发生在发起会议之后。会议结束后，服务的 `sessions` 仍持有运行时。恢复单场会议会读取并扫描共享 JSONL，再取该场的上下文文件。由此可以定位启动依赖和引用，实际 RSS／工作集需要桌面测量。[IPC 注册](../../../../src/main/ipc/register.ts) · [Island 订阅](../../../../src/renderer/src/components/janus/JanusIsland.tsx) · [旧页面](../../../../src/renderer/src/components/janus/JanusIslandExpandedShell.tsx) · [会议服务](../../../../src/main/roundtable/service.ts) · [存储](../../../../src/main/roundtable/store.ts)
 
-## 当前实现与复现
+## 重构前的复现实验
 
-2026-11-30 在当前工作树运行 `npm run test:unit -- --project=unit tests/unit/roundtable-*.test.ts`，12 个文件、94 项全部通过。下表来自另外的本地实验，使用真实圆桌运行时、固定的角色回复和临时文件。模型与 Electron 界面均未接入实验。
+2026-11-30 在插件化前的工作树运行 `npm run test:unit -- --project=unit tests/unit/roundtable-*.test.ts`，12 个文件、94 项全部通过。下表来自另外的本地实验，使用真实圆桌运行时、固定的角色回复和临时文件。模型与 Electron 界面均未接入实验。
 
 | 条件 | 实际结果 | 产品影响 |
 |---|---|---|
@@ -41,7 +41,7 @@
 
 ## LangGraph 的取舍
 
-当前每轮重新编译一张只有一个业务节点的图。五个阶段的顺序由模板循环推进，同阶段角色由 `Promise.all` 发起。图的返回值被丢弃，运行时另行应用事件，磁盘恢复由圆桌自己完成。模型调用通过 Janus 的 AI SDK 入口。建议首版去掉这层图包装，保留模板、角色接口和宿主模型服务。若未来需要由质疑结果决定下一阶段、并行支线分别恢复，再比较持久化 LangGraph 与扩展现有执行器的成本。采用 LangGraph 的方案需要把阶段建成真正的节点，并明确持久检查点和会议事件各自的职责。[阶段模板](../../../../src/shared/roundtable/workflow-template.ts) · [模型适配](../../../../src/main/llm/ai-runtime.ts) · [LangGraph 持久化文档](https://docs.langchain.com/oss/javascript/langgraph/persistence)
+旧版每轮编译一张单节点 LangGraph，阶段顺序、成员并发和会议恢复都已由圆桌自己实现。现在宿主直接按插件声明的顺序推进阶段，用 `Promise.all` 并行调用同阶段席位，模型调用沿用 Janus 的 AI SDK。未来若要求并行分支在重启后独立恢复，再比较图持久化与扩展现有执行器的成本。[插件阶段](../../../../plugins/roundtable/src/workflow.json) · [阶段执行器](../../../../src/main/roundtable/runtime.ts) · [模型适配](../../../../src/main/llm/ai-runtime.ts)
 
 ## 官方插件与宿主的分工
 
@@ -57,7 +57,7 @@
 | 等待用户或已结束，最后一个圆桌视图已卸载 | 保存会议进度及输入草稿后，释放会议映射、插件视图、专属订阅、包资源缓存和空闲专属进程。普通聊天仍可用。重开时按会议 ID 与问题 ID 恢复。 |
 | 运行中停用、退出或意外重启 | 主动停用／退出尽量取消并保存进度。异常退出由最后一次已提交的记录还原中断位置。用户点「继续」才再次请求模型。 |
 
-现有发行检查把 LangGraph 和 LangChain Core 列为主包必备依赖。迁出旧入口时，逐一核对剩余消费者、主包清单和构建产物，再调整必备项。首轮验收应同时检查主包的静态依赖，以及运行时实际读入的包资源。[发行包检查](../../../../scripts/check-packaged-runtime.mjs)
+桌面发行检查按生产依赖清单核对归档，同时检查 AI SDK 入口。圆桌按需加载的开销通过首次使用时实际载入的模块衡量。[主包依赖](../../../../package.json) · [发行包检查](../../../../scripts/check-packaged-runtime.mjs)
 
 ## 会议执行与恢复
 

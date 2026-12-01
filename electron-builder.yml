@@ -152,6 +152,7 @@ files:
   - "!node_modules/@types/esrecurse{,/**/*}"
   - "!node_modules/@types/fs-extra{,/**/*}"
   - "!node_modules/@types/http-cache-semantics{,/**/*}"
+  - "!node_modules/@types/json-schema{,/**/*}"
   - "!node_modules/@types/keyv{,/**/*}"
   - "!node_modules/@types/minimatch{,/**/*}"
   - "!node_modules/@types/qrcode{,/**/*}"
