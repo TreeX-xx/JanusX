@@ -1,14 +1,18 @@
-import type { RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource } from '../roundtable/events'
-export interface RoundtableStartInput { prompt: string; workspaceResources?: RoundtableWorkspaceResource[]; toolTimeoutMs?: number; returnOnStart?: boolean }
+import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource } from '../roundtable/events'
+export interface RoundtableStartInput { prompt: string; workspaceResources?: RoundtableWorkspaceResource[]; toolTimeoutMs?: number; returnOnStart?: boolean; requestId?: string }
 
 export const ROUNDTABLE_CHANNELS = {
   start: 'roundtable:start', advance: 'roundtable:advance', end: 'roundtable:end', state: 'roundtable:state', restore: 'roundtable:restore', export: 'roundtable:export', event: 'roundtable:event',
   bundleBuild: 'roundtable:bundle-build', bundleApply: 'roundtable:bundle-apply',
+  adopt: 'roundtable:adopt', eventsSince: 'roundtable:events-since',
 } as const
 
 export interface RoundtableAPI {
   start(input: RoundtableStartInput): Promise<RoundtableState>
-  advance(sessionId: string, input?: string, requestId?: string): Promise<RoundtableState>
+  advance(sessionId: string, input?: string, requestId?: string, options?: RoundtableAdvanceOptions): Promise<RoundtableState>
+  /** Available on desktop bridges with journal replay and user decisions. */
+  adopt?(sessionId: string, factId: string): Promise<RoundtableState>
+  eventsSince?(sessionId: string, after: number): Promise<RoundtableEventEnvelope[]>
   end(sessionId: string): Promise<RoundtableState>
   getState(sessionId: string): Promise<RoundtableState | null>
   restore(sessionId: string): Promise<RoundtableState | null>

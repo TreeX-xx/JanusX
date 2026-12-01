@@ -1,3 +1,4 @@
+import { normalizeRoundtableText } from './state'
 import type { AgentResultCard, HostSynthesis, HostSynthesisConflict, RoundtableFact, RoundtableQuestion, RoundtableState } from './events'
 
 const NO_CONCLUSION = '主持人尚未形成最终结论。'
@@ -35,15 +36,11 @@ function keywordOverlap(left: Set<string>, right: Set<string>): number {
   return count
 }
 
-function normalize(text: string): string {
-  return text.trim().toLowerCase().replace(/\s+/g, ' ')
-}
-
 function dedup(items: string[], limit: number): string[] {
   const seen = new Set<string>()
   const result: string[] = []
   for (const item of items) {
-    const key = normalize(item)
+    const key = normalizeRoundtableText(item)
     if (!key || seen.has(key)) continue
     seen.add(key)
     result.push(item.trim())
@@ -75,8 +72,23 @@ function factKeywords(fact: RoundtableFact): Set<string> {
   return body.size ? body : extractKeywords(fact.title)
 }
 
-function mergeConflicts(facts: RoundtableFact[], roundNumber: number, limit = 5): HostSynthesisConflict[] {
-  const concerns = facts.filter((fact) => fact.status !== 'rejected' && fact.status !== 'resolved' && isConcern(fact))
+function mergeConflicts(facts: RoundtableFact[], state: RoundtableState, limit = 5): HostSynthesisConflict[] {
+  const byId = new Map(state.cards.map(card => [card.id, card]))
+  const answers = new Map<string, AgentResultCard>()
+  for (const card of state.cards) for (const link of card.repliesTo ?? []) answers.set(link.challengeCardId, card)
+  const directed: HostSynthesisConflict[] = []
+  const linked = new Set<string>()
+  for (const card of [...state.cards].reverse()) {
+    const target = card.replyRequest && byId.get(card.replyRequest.targetCardId)
+    if (!target || !card.replyRequest) continue
+    const answer = answers.get(card.id)
+    linked.add('fact-' + card.id)
+    directed.push({ id: 'challenge-' + card.id, basis: 'directed', topic: card.replyRequest.question,
+      factIds: ['fact-' + card.id, 'fact-' + target.id], status: answer ? 'resolving' : 'open',
+      sourceEventIds: [...target.sourceEventIds, ...card.sourceEventIds, ...(answer?.sourceEventIds ?? [])] })
+    if (directed.length === limit) return directed
+  }
+  const concerns = facts.filter((fact) => !linked.has(fact.id) && fact.status !== 'rejected' && fact.status !== 'resolved' && isConcern(fact))
   const proposals = facts.filter((fact) => fact.status !== 'rejected' && fact.status !== 'resolved' && !isConcern(fact) && isProposal(fact))
   const candidates: Array<{ overlap: number; conflict: HostSynthesisConflict }> = []
   concerns.forEach((concern, concernIndex) => {
@@ -89,7 +101,7 @@ function mergeConflicts(facts: RoundtableFact[], roundNumber: number, limit = 5)
       candidates.push({
         overlap,
         conflict: {
-          id: `conflict-${roundNumber}-${concernIndex}-${proposal.id}`,
+          id: `conflict-${state.roundNumber}-${concernIndex}-${proposal.id}`, basis: 'inferred',
           topic: concern.title || concern.content.slice(0, 40),
           factIds: [concern.id, proposal.id],
           status: 'open',
@@ -99,7 +111,7 @@ function mergeConflicts(facts: RoundtableFact[], roundNumber: number, limit = 5)
     })
   })
   candidates.sort((left, right) => right.overlap - left.overlap)
-  return candidates.slice(0, limit).map((item) => item.conflict)
+  return [...directed, ...candidates.slice(0, limit - directed.length).map((item) => item.conflict)]
 }
 
 /**
@@ -150,7 +162,7 @@ function scanSectionLines(
     // eat meaningful leading digits ("500 or 5000?").
     const text = raw.replace(/^(?:[-*•]|\d+[.)])\s+/, '').trim()
     if (text.length < 4 || text.length > 300) return
-    const key = normalize(text)
+    const key = normalizeRoundtableText(text)
     if (!key || seen.has(key)) return
     seen.add(key)
     result.push(text)
@@ -200,14 +212,14 @@ function collectQuestions(facts: RoundtableFact[], roundNumber: number, limit = 
   const result: RoundtableQuestion[] = []
   for (const fact of facts) {
     if (fact.kind !== 'question' || fact.status === 'rejected') continue
-    const key = normalize(fact.content)
+    const key = normalizeRoundtableText(fact.content)
     if (!key || seen.has(key)) continue
     seen.add(key)
     result.push({
       id: `q-${fact.id}`,
       text: fact.content.trim(),
-      fromAgentId: '',
-      roundNumber,
+      fromAgentId: fact.fromAgentId ?? '',
+      roundNumber: fact.roundNumber ?? roundNumber,
       status: fact.status === 'resolved' ? 'answered' : 'open',
       factId: fact.id,
       sourceEventIds: [...fact.sourceEventIds],
@@ -234,17 +246,18 @@ export function synthesizeHostDraft(state: RoundtableState, options: { final?: b
   const pending = dedup(facts.filter((fact) => fact.status === 'proposal' || fact.status === 'pending-validation').map((fact) => fact.content), 5)
   const risks = dedup(facts.filter((fact) => fact.kind === 'risk' || fact.kind === 'question').map((fact) => fact.content), 5)
   const actions = dedup(facts.filter((fact) => fact.kind === 'action').map((fact) => fact.content), 5)
-  const conflicts = mergeConflicts(facts, state.roundNumber)
+  const conflicts = mergeConflicts(facts, state)
   const questions = collectQuestions(facts, state.roundNumber)
   const sourceEventIds = [...new Set([
     ...facts.flatMap((fact) => fact.sourceEventIds),
     ...state.cards.flatMap((card) => card.sourceEventIds),
+    ...(state.adoptions ?? []).flatMap(item => item.sourceEventIds),
   ])]
   return {
     roundNumber: state.roundNumber,
     final: options.final ?? false,
     conclusion, decisions, evidence, pending, conflicts, risks, actions,
-    questions,
+    questions, ...(state.adoptions?.length ? { adoptions: [...state.adoptions] } : {}),
     sourceEventIds,
     createdAt: new Date().toISOString(),
   }

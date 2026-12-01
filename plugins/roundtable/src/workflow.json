@@ -1,6 +1,14 @@
 {
   "id": "roundtable-default",
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "compatibleVersions": ["1.1.0"],
+  "resultFormat": "json",
+  "directedReplies": {
+    "afterStage": "challengers",
+    "targetStage": "refiners",
+    "maxSeats": 2,
+    "instruction": "Answer the directed challenges concerning your own proposal. Address the named points and cite the proposal and challenges. Pass if you have nothing to add."
+  },
   "participants": [
     {
       "role": "host",

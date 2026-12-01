@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RoundtableStore } from '../../src/main/roundtable/store'
+import { EMPTY_ROUNDTABLE_STATE, reduceRoundtableEvent, replayRoundtableEvents } from '../../src/shared/roundtable/state'
+import type { RoundtableEvent, RoundtableEventEnvelope } from '../../src/shared/roundtable/events'
 
 describe('RoundtableStore', () => {
   it('persists snapshots and ignores corrupt journal lines', async () => {
@@ -104,6 +106,7 @@ it('imports an out-of-order legacy session once, preserving its newest state and
     await writeFile(journalPath, rows)
     const store = new RoundtableStore({ journalPath })
     expect((await store.load(id, true))?.state.version).toBe(2)
+    expect((await store.eventsSince(id, 0, newest)).map(event => [event.seq, event.eventId])).toEqual([[1, 'e1'], [2, 'e2']])
     const ended = { ...newest, phase: 'ended' as const, version: 3, eventIds: [...newest.eventIds, 'e3'] }
     await store.append(id, { type: 'session:ended', eventId: 'e3', sessionId: id, occurredAt: event.occurredAt }, ended)
     expect(await readFile(journalPath, 'utf8')).toBe(rows)
@@ -112,5 +115,35 @@ it('imports an out-of-order legacy session once, preserving its newest state and
     const reopened = new RoundtableStore({ journalPath })
     expect((await reopened.load(id))?.events.map(entry => entry.eventId).sort()).toEqual(['e1', 'e2', 'e3'])
     expect((await reopened.load(id, true))?.state).toMatchObject(ended)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+it('pages a meeting in sequence across a checkpoint and restores its workspace context on replay', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'roundtable-pages-'))
+  const id = 'cursor-test'
+  try {
+    const store = new RoundtableStore({ journalPath: join(dir, 'events.jsonl') })
+    let state = EMPTY_ROUNDTABLE_STATE
+    async function append(value: RoundtableEvent) {
+      const seq = state.version + 1
+      const event: RoundtableEventEnvelope = { ...value, seq, occurredAt: '2026-11-30', eventId: 'e-' + seq }
+      state = reduceRoundtableEvent(state, event)
+      await store.append(id, event, state)
+    }
+    await append({ type: 'session:created', sessionId: id, workflowId: 'w', workflowVersion: '1', workspaceContext: 'workspace excerpt' })
+    for (let i = 0; i < 105; i++) await append({ type: 'user:message', sessionId: id,
+      message: { id: 'm-' + i, text: String(i), roundNumber: 1, createdAt: '2026-11-30' } })
+    await append({ type: 'stage:completed', sessionId: id, roundId: 'r1', stageId: 's1', seatIds: [] })
+    await append({ type: 'round:awaiting-user', sessionId: id, roundId: 'r1', roundNumber: 1 })
+    const first = await store.eventsSince(id, 0, state)
+    const second = await store.eventsSince(id, first.at(-1)!.seq!, state)
+    expect(first).toHaveLength(100)
+    expect(second).toHaveLength(8)
+    expect((await store.eventsSince(id, 107, state)).map(event => event.seq)).toEqual([108])
+    expect(replayRoundtableEvents([...first, ...second])).toEqual(state)
+    expect((await store.load(id, true))!.state).toEqual(state)
+    await writeFile(join(dir, 'roundtable-sessions', id, 'checkpoint.json'), '{"schemaVersion":99,"state":{}}')
+    expect((await store.load(id, true))!.state).toEqual(state)
+    expect(replayRoundtableEvents((await store.load(id))!.events)).toEqual(state)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

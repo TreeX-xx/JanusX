@@ -3,7 +3,22 @@ import { ipcMain } from 'electron'
 import { ROUNDTABLE_CHANNELS, type RoundtableStartInput } from '../../shared/ipc/roundtable'
 import type { RoundtableService } from '../roundtable/service'
 import type { PluginService } from '../plugins/service'
-import type { RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
+import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
+
+function requestKey(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !value.trim() || value.length > 128) throw new Error('Invalid roundtable request id')
+  return value
+}
+
+function advanceOptions(input: unknown): RoundtableAdvanceOptions | undefined {
+  if (input === undefined) return undefined
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid roundtable advance options')
+  const { expectedRound, questionId } = input as Record<string, unknown>
+  if (expectedRound !== undefined && (typeof expectedRound !== 'number' || !Number.isSafeInteger(expectedRound) || expectedRound < 0)) throw new Error('Invalid expected round')
+  if (questionId !== undefined && (typeof questionId !== 'string' || !questionId || questionId.length > 512)) throw new Error('Invalid roundtable question')
+  return { expectedRound, questionId }
+}
 
 function validateStartInput(input: unknown): RoundtableStartInput {
   if (typeof input === 'string') return { prompt: input }
@@ -21,7 +36,7 @@ function validateStartInput(input: unknown): RoundtableStartInput {
   const { toolTimeoutMs, returnOnStart } = value
   if (returnOnStart !== undefined && typeof returnOnStart !== 'boolean') throw new Error('Invalid roundtable receipt request')
   if (toolTimeoutMs !== undefined && (typeof toolTimeoutMs !== 'number' || !Number.isInteger(toolTimeoutMs) || toolTimeoutMs < 1000 || toolTimeoutMs > 120000)) throw new Error('Invalid roundtable tool timeout')
-  return { prompt: value.prompt, workspaceResources, toolTimeoutMs, returnOnStart }
+  return { prompt: value.prompt, workspaceResources, toolTimeoutMs, returnOnStart, requestId: requestKey(value.requestId) }
 }
 export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | null, plugins: Pick<PluginService, 'acquireRoundtable'>): void {
   const services = new WeakMap<AbortSignal, RoundtableService>()
@@ -51,10 +66,19 @@ export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | 
     // The invocation retains its plugin grant until the background round and its journal have settled.
     return Promise.race([receipt, finished])
   })
-  ipcMain.handle(ROUNDTABLE_CHANNELS.advance, (_event, sessionId: string, input?: string, requestId?: string) => {
+  ipcMain.handle(ROUNDTABLE_CHANNELS.advance, (_event, sessionId: string, input?: string, requestId?: string, options?: unknown) => {
     if (typeof sessionId !== 'string' || (input !== undefined && typeof input !== 'string')) throw new Error('Invalid roundtable advance')
-    if (requestId !== undefined && (typeof requestId !== 'string' || !requestId.length || requestId.length > 128)) throw new Error('Invalid roundtable request id')
-    return use(service => service.advance(sessionId, input, requestId))
+    const key = requestKey(requestId)
+    const command = advanceOptions(options)
+    return use(service => service.advance(sessionId, input, key, command))
+  })
+  ipcMain.handle(ROUNDTABLE_CHANNELS.adopt, (_event, sessionId: string, factId: string) => {
+    if (typeof sessionId !== 'string' || typeof factId !== 'string' || !factId || factId.length > 512) throw new Error('Invalid roundtable adoption')
+    return use(service => service.adopt(sessionId, factId))
+  })
+  ipcMain.handle(ROUNDTABLE_CHANNELS.eventsSince, (_event, sessionId: string, after: number) => {
+    if (typeof sessionId !== 'string' || !Number.isSafeInteger(after) || after < 0) throw new Error('Invalid roundtable event cursor')
+    return use(service => service.eventsSince(sessionId, after))
   })
   ipcMain.handle(ROUNDTABLE_CHANNELS.end, (_event, sessionId: string) => use(service => service.end(sessionId)))
   ipcMain.handle(ROUNDTABLE_CHANNELS.state, (_event, sessionId: string) => use(service => service.restore(sessionId)))

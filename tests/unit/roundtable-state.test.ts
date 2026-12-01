@@ -74,7 +74,7 @@ describe('roundtable shared state', () => {
   })
 
   it('migrates legacy snapshots missing newer fields', () => {
-    expect(ROUNDTABLE_CHECKPOINT_VERSION).toBe(1)
+    expect(ROUNDTABLE_CHECKPOINT_VERSION).toBe(2)
     const migrated = migrateRoundtableState({ phase: 'awaiting-user', sessionId: 's', roundNumber: 2 })
     expect(migrated).toMatchObject({ phase: 'awaiting-user', sessionId: 's', roundNumber: 2 })
     expect(migrated.userMessages).toEqual([])

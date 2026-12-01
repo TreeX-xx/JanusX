@@ -3,7 +3,7 @@
   "id": "official.roundtable",
   "name": "Janus Roundtable",
   "description": "Discuss a topic in Janus Island with a host, refiners and challengers. Attach registered workspaces for read-only evidence.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
     "pluginApi": "^1.0.0"
   },

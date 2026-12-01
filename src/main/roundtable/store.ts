@@ -1,8 +1,8 @@
-import { appendFile, mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { app } from 'electron'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../lib/atomic-file'
-import { migrateRoundtableState, reduceRoundtableEvent } from '../../shared/roundtable/state'
+import { EMPTY_ROUNDTABLE_STATE, migrateRoundtableState, reduceRoundtableEvent, ROUNDTABLE_CHECKPOINT_VERSION } from '../../shared/roundtable/state'
 import type { RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
 
 export interface RoundtableStorePaths { journalPath: string }
@@ -31,6 +31,16 @@ function missing(cause: NodeJS.ErrnoException): undefined {
   return undefined
 }
 
+async function readCheckpoint(directory: string, id: string, size: number): Promise<{ state: RoundtableState; offset: number } | undefined> {
+  const saved = await readFile(join(directory, 'checkpoint.json'), 'utf8').catch(missing)
+  if (!saved) return
+  try {
+    const checkpoint = JSON.parse(saved)
+    if ([1, ROUNDTABLE_CHECKPOINT_VERSION].includes(checkpoint.schemaVersion ?? 1) && checkpoint.state?.sessionId === id
+      && Number.isSafeInteger(checkpoint.offset) && checkpoint.offset > 0 && checkpoint.offset <= size) return checkpoint
+  } catch { /* A damaged checkpoint can be rebuilt from the journal. */ }
+}
+
 export class RoundtableStore {
   private readonly pending = new Map<string, Promise<void>>()
   constructor(private readonly paths: RoundtableStorePaths = defaultPaths()) {}
@@ -54,7 +64,8 @@ export class RoundtableStore {
     await mkdir(directory, { recursive: true })
     const { workspaceContext, ...lightState } = state
     const first = !(await stat(journal).catch(missing))
-    if (first && workspaceContext) await writeFileAtomic(join(directory, 'context.txt'), workspaceContext)
+    if ((first || event.type === 'session:created') && workspaceContext) await writeFileAtomic(join(directory, 'context.txt'), workspaceContext)
+    else if (event.type === 'session:created') await unlink(join(directory, 'context.txt')).catch(missing)
     if (first && event.type !== 'session:created') {
       const legacy = await this.legacy(id)
       if (legacy) {
@@ -68,9 +79,9 @@ export class RoundtableStore {
     const entry = event.type === 'session:created' ? { ...event, workspaceContext: undefined } : event
     // A leading delimiter isolates a partial last record after a process crash.
     await appendFile(journal, '\n' + JSON.stringify({ event: entry, ...(first ? { state: lightState } : {}) }) + '\n')
-    if (event.type === 'host:synthesis' || event.type === 'session:ended' || event.type === 'round:failed' || event.type === 'round:interrupted') {
+    if (event.type === 'stage:completed' || event.type === 'host:synthesis' || event.type === 'session:ended' || event.type === 'round:failed' || event.type === 'round:interrupted') {
       const { size: offset } = await stat(journal)
-      await writeFileAtomic(join(directory, 'checkpoint.json'), JSON.stringify({ state: lightState, offset }))
+      await writeFileAtomic(join(directory, 'checkpoint.json'), JSON.stringify({ schemaVersion: ROUNDTABLE_CHECKPOINT_VERSION, state: lightState, offset }))
     }
   }
 
@@ -84,14 +95,8 @@ export class RoundtableStore {
       let offset = 0
       const size = (await file.stat()).size
       if (stateOnly) {
-        const saved = await readFile(join(directory, 'checkpoint.json'), 'utf8').catch(missing)
-        if (saved) try {
-          const checkpoint = JSON.parse(saved)
-          if (checkpoint.state?.sessionId === id && Number.isSafeInteger(checkpoint.offset) && checkpoint.offset > 0 && checkpoint.offset <= size) {
-            state = migrateRoundtableState(checkpoint.state)
-            offset = checkpoint.offset
-          }
-        } catch { /* Rebuild a damaged checkpoint from the session journal. */ }
+        const saved = await readCheckpoint(directory, id, size)
+        if (saved) { state = migrateRoundtableState(saved.state); offset = saved.offset }
       }
       const events: RoundtableEventEnvelope[] = []
       if (offset < size) {
@@ -105,15 +110,55 @@ export class RoundtableStore {
           if (!stateOnly) events.push(row.event)
           if (row.state?.sessionId === id) state = migrateRoundtableState(row.state)
           else if (state) state = reduceRoundtableEvent(state, row.event)
+          else if (row.event.type === 'session:created') state = reduceRoundtableEvent(EMPTY_ROUNDTABLE_STATE, row.event)
         }
       }
       if (!state) return this.legacy(id)
       state.workspaceContext = await readFile(join(directory, 'context.txt'), 'utf8').catch(missing) ?? ''
+      const created = events.find(event => event.type === 'session:created')
+      if (created?.type === 'session:created') created.workspaceContext = state.workspaceContext
       return { events, state }
     } finally { await file.close() }
   }
 
+  /** Page in meeting order, including legacy rows that were physically written out of order. */
+  async eventsSince(id: string, after: number, state: RoundtableState): Promise<RoundtableEventEnvelope[]> {
+    const firstSeq = state.version - state.eventIds.length + 1
+    const start = Math.max(0, after + 1 - firstSeq)
+    const ids = state.eventIds.slice(start, start + 100)
+    if (!ids.length) return []
+    const wanted = new Map(ids.map((eventId, index) => [eventId, firstSeq + start + index]))
+    const found = new Map<string, RoundtableEventEnvelope>()
+    const collect = (event: RoundtableEventEnvelope) => {
+      const seq = wanted.get(event.eventId)
+      if (event.sessionId === id && seq !== undefined) {
+        const stored = event.type === 'session:created' ? { ...event, workspaceContext: state.workspaceContext } : event
+        found.set(event.eventId, { ...stored, seq: event.seq ?? seq })
+      }
+    }
+    const directory = this.directory(id)
+    const file = await open(join(directory, 'events.jsonl'), 'r').catch(missing)
+    if (file) {
+      try {
+        const checkpoint = after > 0 ? await readCheckpoint(directory, id, (await file.stat()).size) : undefined
+        const offset = checkpoint && after >= checkpoint.state.version ? checkpoint.offset : 0
+        for await (const line of file.readLines({ start: offset })) {
+          if (!line) continue
+          let row
+          try { row = JSON.parse(line) } catch { continue }
+          if (row?.event) collect(row.event)
+          if (found.size === ids.length) break
+        }
+      } finally { await file.close() }
+    } else {
+      for (const event of (await this.legacy(id))?.events ?? []) collect(event)
+    }
+    return ids.flatMap(eventId => found.get(eventId) ?? [])
+  }
+
   private async legacy(id: string): Promise<{ events: RoundtableEventEnvelope[]; state: RoundtableState } | null> {
+    // Keyed starts were introduced with per-session journals. They never occur in the shared log.
+    if (/^session-key-[a-f0-9]{64}$/.test(id)) return null
     const content = await readFile(this.paths.journalPath, 'utf8').catch(missing)
     if (!content) return null
     const events: RoundtableEventEnvelope[] = []

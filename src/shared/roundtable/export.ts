@@ -21,6 +21,10 @@ export function exportRoundtableMarkdown(state: RoundtableState): string {
     '## Risks and Open Questions', ...state.facts.filter((fact) => fact.kind === 'risk' || fact.kind === 'question').map((fact) => `- [${fact.status}] ${fact.content}`), '',
     ...(conflicts.length ? ['## Conflicts', ...conflicts.map((item) => `- [${item.status}] ${item.topic}`), ''] : []),
     '## Actions', ...state.facts.filter((fact) => fact.kind === 'action').map((fact) => `- ${fact.content}`), '',
+    ...(state.adoptions?.length ? ['## User adoptions', ...state.adoptions.map(item =>
+      `- ${item.content} [${item.sourceEventIds.join(', ')}]`), ''] : []),
+    ...((state.userMessages ?? []).some(message => message.questionId) ? ['## User answers', ...state.userMessages.filter(message => message.questionId)
+      .map(message => `- [${message.questionId}] ${message.text} [${message.sourceEventId}]`), ''] : []),
     '## Source Index', ...state.eventIds.map((id) => `- ${id}`),
   ]
   return `${lines.join('\n')}\n`

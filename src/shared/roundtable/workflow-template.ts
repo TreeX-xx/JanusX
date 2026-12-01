@@ -32,6 +32,16 @@ export interface WorkflowTemplate {
   participants: ParticipantSpec[]
   stages: WorkflowStage[]
   termination: 'user-only' | string
+  compatibleVersions?: string[]
+  resultFormat?: 'json' | 'markdown'
+  directedReplies?: DirectedReplyPolicy
+}
+
+export interface DirectedReplyPolicy {
+  afterStage: string
+  targetStage: string
+  maxSeats: number
+  instruction: string
 }
 
 export function validateWorkflowTemplate(template: WorkflowTemplate): void {
@@ -50,6 +60,18 @@ export function validateWorkflowTemplate(template: WorkflowTemplate): void {
   if (!template.stages.length) throw new Error('Workflow template requires at least one stage')
   for (const stage of template.stages) {
     if (stage.hostMode && stage.role !== 'host') throw new Error(`Stage ${stage.id} declares hostMode for non-host role`)
+  }
+  const turns = template.stages.reduce((sum, stage) => sum + participantsForRole(template, stage.role).length, 0)
+  if (turns + (template.directedReplies?.maxSeats ?? 0) > 64) throw new Error('Roundtable exceeds the 64 seat-turn budget per round')
+  const policy = template.directedReplies
+  if (policy) {
+    const source = template.stages.findIndex(stage => stage.id === policy.afterStage)
+    const target = template.stages.findIndex(stage => stage.id === policy.targetStage)
+    if (template.resultFormat === 'markdown' || target < 0 || source <= target || template.stages[target].role === 'host'
+      || template.stages.some(stage => stage.id === 'directed-replies')
+      || !Number.isInteger(policy.maxSeats) || policy.maxSeats < 1 || policy.maxSeats > 4) {
+      throw new Error('Directed replies need an earlier member stage and a budget of one to four seats')
+    }
   }
 }
 

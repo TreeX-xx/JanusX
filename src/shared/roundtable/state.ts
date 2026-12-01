@@ -1,7 +1,11 @@
-import type { RoundtableEvent, RoundtableEventEnvelope, RoundtableState, RoundtableUserMessage } from './events'
+import type { RoundtableEvent, RoundtableEventEnvelope, RoundtableSeatOutcome, RoundtableState, RoundtableUserMessage } from './events'
 
 /** Checkpoint schema version. Bump when the persisted shape changes. */
-export const ROUNDTABLE_CHECKPOINT_VERSION = 1
+export const ROUNDTABLE_CHECKPOINT_VERSION = 2
+
+export function normalizeRoundtableText(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, ' ')
+}
 
 export const EMPTY_ROUNDTABLE_STATE: RoundtableState = {
   phase: 'idle', roundNumber: 0, participants: [], cards: [], errors: [], facts: [], eventIds: [], version: 0, workspaceResources: [], workspaceContextFiles: [], workspaceEvidenceRefs: [], hostDrafts: [], userMessages: [],
@@ -17,6 +21,9 @@ export function migrateRoundtableState(raw: unknown): RoundtableState {
     phase: value.phase ?? 'idle',
     sessionId: value.sessionId,
     workflowId: value.workflowId, workflowVersion: value.workflowVersion, toolTimeoutMs: value.toolTimeoutMs,
+    startFingerprint: value.startFingerprint, directedReplies: value.directedReplies, resultFormat: value.resultFormat, model: value.model,
+    advanceOptions: value.advanceOptions && { ...value.advanceOptions }, adoptions: value.adoptions?.slice(),
+    pendingSeats: value.pendingSeats?.slice(), passes: value.passes?.slice(), seatFailures: value.seatFailures?.slice(), stage: value.stage,
     roundNumber: value.roundNumber ?? 0,
     userInput: value.userInput,
     participants: [...(value.participants ?? [])],
@@ -54,8 +61,15 @@ export function reduceRoundtableEvent(state: RoundtableState, event: RoundtableE
   if (eventId && state.eventIds.includes(eventId)) return state
   const next = { ...state, cards: [...state.cards], errors: [...state.errors], facts: [...state.facts], eventIds: [...state.eventIds], version: state.version + 1 }
   if (eventId) next.eventIds.push(eventId)
+  if (next.pendingSeats?.length && (event.type === 'agent:result' || event.type === 'agent:error' || event.type === 'agent:passed')) {
+    const agentId = (outcome: RoundtableSeatOutcome) => outcome.type === 'agent:result' ? outcome.card.agentId : outcome.agentId
+    const pending = next.pendingSeats.filter(({ outcome }) => outcome.roundId !== event.roundId || agentId(outcome) !== agentId(event))
+    next.pendingSeats = pending.length ? pending : undefined
+  }
   switch (event.type) {
-    case 'session:created': return { ...next, phase: 'running', sessionId: event.sessionId, roundNumber: 0,
+    case 'session:created': return { ...next, phase: 'running', sessionId: event.sessionId, roundNumber: event.initialMessage?.roundNumber ?? 0,
+      startFingerprint: event.startFingerprint, directedReplies: event.directedReplies, resultFormat: event.resultFormat,
+      userInput: event.initialMessage?.text ?? next.userInput, userMessages: event.initialMessage ? [{ ...event.initialMessage, sourceEventId: eventId }] : next.userMessages,
       workflowId: event.workflowId, workflowVersion: event.workflowVersion, toolTimeoutMs: event.toolTimeoutMs, participants: event.participants ?? [],
       workspaceResources: event.workspaceResources ?? [], workspaceContext: event.workspaceContext ?? '', workspaceContextFiles: event.workspaceContextFiles ?? [] }
     case 'workspace:evidence-captured': {
@@ -67,12 +81,24 @@ export function reduceRoundtableEvent(state: RoundtableState, event: RoundtableE
       })
       return { ...next, facts: [...next.facts, ...facts], workspaceEvidenceRefs: [...(next.workspaceEvidenceRefs ?? []), ...event.refs] }
     }
+    case 'model:selected': return { ...next, model: event.model }
     case 'workspace:tool-completed': return event.evidenceRef
       ? { ...next, workspaceEvidenceRefs: [...(next.workspaceEvidenceRefs ?? []).filter((ref) => !(ref.workspaceId === event.evidenceRef!.workspaceId && ref.relativePath === event.evidenceRef!.relativePath && ref.sha256 === event.evidenceRef!.sha256 && ref.origin === event.evidenceRef!.origin && ref.lineStart === event.evidenceRef!.lineStart && ref.lineEnd === event.evidenceRef!.lineEnd)), event.evidenceRef] }
       : next
-    case 'round:started': return { ...next, phase: 'running', sessionId: event.sessionId, roundNumber: event.roundNumber,
-      userInput: event.userInput, errors: [], advanceKeys: event.requestId ? { ...next.advanceKeys, [event.requestId]: event.roundNumber } : next.advanceKeys,
-      userMessages: event.message ? [...next.userMessages, { ...event.message, sourceEventId: eventId }] : next.userMessages }
+    case 'round:started': {
+      const { message } = event
+      if (message?.questionId) next.facts = next.facts.map(fact => fact.kind === 'question' && 'q-' + fact.id === message.questionId
+        ? { ...fact, status: 'resolved', updatedAt: message.createdAt, sourceEventIds: [...fact.sourceEventIds, ...(eventId ? [eventId] : [])] } : fact)
+      return { ...next, phase: 'running', stage: undefined, sessionId: event.sessionId, roundNumber: event.roundNumber,
+        advanceOptions: event.requestId && event.options ? { ...next.advanceOptions, [event.requestId]: event.options } : next.advanceOptions,
+        userInput: event.userInput, errors: [], advanceKeys: event.requestId ? { ...next.advanceKeys, [event.requestId]: event.roundNumber } : next.advanceKeys,
+        userMessages: message ? [...next.userMessages, { ...message, sourceEventId: eventId }] : next.userMessages }
+    }
+    case 'user:adopted': {
+      if (next.adoptions?.some(item => item.factId === event.adoption.factId)) return next
+      return { ...next, adoptions: [...(next.adoptions ?? []), { ...event.adoption,
+        sourceEventIds: [...event.adoption.sourceEventIds, ...(eventId ? [eventId] : [])] }] }
+    }
     case 'user:message': {
       const stamped: RoundtableUserMessage = event.message.sourceEventId
         ? event.message
@@ -81,6 +107,12 @@ export function reduceRoundtableEvent(state: RoundtableState, event: RoundtableE
       if (seen.has(stamped.id)) return next
       return { ...next, userMessages: [...next.userMessages, stamped] }
     }
+    case 'agent:prepared': return { ...next, pendingSeats: [...(next.pendingSeats ?? []), { slot: event.slot, outcome: event.outcome }] }
+    case 'stage:started':
+    case 'stage:completed': return { ...next, stage: { id: event.stageId, roundId: event.roundId, seatIds: event.seatIds,
+      status: event.type === 'stage:started' ? 'running' : 'completed' } }
+    case 'agent:passed': return { ...next, passes: [...(next.passes ?? []), { type: event.type, sessionId: event.sessionId, roundId: event.roundId,
+      stageId: event.stageId, agentId: event.agentId, role: event.role, reason: event.reason, repliesTo: event.repliesTo, sourceEventId: eventId }] }
     case 'agent:result': {
       const index = next.cards.findIndex((card) => card.id === event.card.id)
       if (index >= 0) next.cards[index] = event.card
@@ -94,11 +126,29 @@ export function reduceRoundtableEvent(state: RoundtableState, event: RoundtableE
         status: host ? 'pending-validation' : challenger ? 'concern' : 'proposal',
         title: card.title, content: card.summary, sourceEventIds: eventId ? [eventId] : [], updatedAt: card.updatedAt,
       }]
+      for (const [index, proposal] of (card.proposals ?? []).entries()) {
+        const id = 'item-' + card.id + '-' + index
+        if (!next.facts.some(fact => fact.id === id)) next.facts.push({
+          id, kind: proposal.kind, status: 'proposal', title: proposal.kind === 'action' ? '建议行动' : '建议决定',
+          content: proposal.text, fromAgentId: card.agentId, roundNumber: next.roundNumber,
+          sourceEventIds: eventId ? [eventId] : [], updatedAt: card.updatedAt,
+        })
+      }
+      for (const [index, text] of (card.questions ?? []).entries()) {
+        const normalized = normalizeRoundtableText(text)
+        if (!normalized || next.facts.some(fact => fact.kind === 'question' && normalizeRoundtableText(fact.content) === normalized)) continue
+        next.facts.push({ id: 'question-' + card.id + '-' + index, kind: 'question', status: 'pending-validation', title: '待用户回答',
+          content: text, fromAgentId: card.agentId, roundNumber: next.roundNumber, explicitQuestion: true,
+          sourceEventIds: eventId ? [eventId] : [], updatedAt: card.updatedAt })
+      }
       return next
     }
-    case 'agent:error': return { ...next, errors: [...next.errors, `${event.agentId}: ${event.error}`] }
-    case 'round:failed': return { ...next, phase: 'failed' }
-    case 'round:interrupted': return { ...next, phase: 'interrupted' }
+    case 'agent:error': return { ...next, errors: [...next.errors, `${event.agentId}: ${event.error}`],
+      seatFailures: [...(next.seatFailures ?? []), { type: event.type, sessionId: event.sessionId, roundId: event.roundId,
+        stageId: event.stageId, agentId: event.agentId, role: event.role, error: event.error, code: event.code, repliesTo: event.repliesTo, sourceEventId: eventId }] }
+    case 'round:failed': return { ...next, phase: 'failed', stage: next.stage && { ...next.stage, status: 'failed' } }
+    case 'round:interrupted': return { ...(event.cause === 'restart' ? markInterrupted(next) : next), phase: 'interrupted',
+      stage: next.stage?.status === 'running' ? { ...next.stage, status: 'interrupted' } : next.stage }
     case 'round:awaiting-user': return { ...next, phase: 'awaiting-user', roundNumber: event.roundNumber, sessionId: event.sessionId }
     case 'host:synthesis': {
       const drafts = [...(next.hostDrafts ?? [])]

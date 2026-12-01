@@ -6,6 +6,12 @@ const id = z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/)
 const instance = z.object({ id, role: id, capabilities: z.array(id).max(16) }).strict()
 const programSchema = z.object({
   id, version: z.string().min(1).max(40), termination: z.literal('user-only'),
+  compatibleVersions: z.array(z.string().min(1).max(40)).max(8).optional(),
+  resultFormat: z.enum(['json', 'markdown']).optional(),
+  directedReplies: z.object({
+    afterStage: id, targetStage: id, maxSeats: z.number().int().min(1).max(4),
+    instruction: z.string().trim().min(1).max(4096),
+  }).strict().optional(),
   participants: z.array(z.object({
     role: id, min: z.number().int().min(0).max(20), max: z.number().int().min(1).max(20),
     instances: z.array(instance).max(20),

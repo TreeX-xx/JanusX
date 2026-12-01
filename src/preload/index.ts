@@ -386,9 +386,11 @@ const harnessAPI: HarnessAPI = {
   onChanged: (callback) => subscribeIpcEvent(HARNESS_EVENT_CHANNELS.changed, callback),
 }
 
-const roundtableAPI: RoundtableAPI = {
+const roundtableAPI: Required<RoundtableAPI> = {
   start: (input) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.start, input),
-  advance: (sessionId, input, requestId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.advance, sessionId, input, requestId),
+  advance: (sessionId, input, requestId, options) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.advance, sessionId, input, requestId, options),
+  adopt: (sessionId, factId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.adopt, sessionId, factId),
+  eventsSince: (sessionId, after) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.eventsSince, sessionId, after),
   end: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.end, sessionId),
   getState: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.state, sessionId),
   restore: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.restore, sessionId),
