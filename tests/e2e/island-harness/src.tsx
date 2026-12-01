@@ -463,6 +463,8 @@ function Harness() {
 
 async function boot() {
   if (new URLSearchParams(location.search).has('roundtablePlugin')) {
+    const { installRoundtableFixture } = await import('./roundtable')
+    installRoundtableFixture()
     const { default: manifest } = await import('../../../plugins/roundtable/manifest.json')
     const { refreshPlugins } = await import('../../../src/renderer/src/extensions/plugin-runtime')
     const record = { manifest, source: { kind: 'official' }, enabled: true, state: 'ready', projectScope: 'all', projects: [] }

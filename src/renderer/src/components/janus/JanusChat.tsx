@@ -12,8 +12,6 @@ import { JanusIcon } from '../ui/JanusIcon'
 import type { ChatModelOption, JanusResourceController, Message, UseJanusChatReturn } from './useJanusChat'
 import type { ChatQuestionAnswer, ChatTodoItem, ChatToolTraceEntry } from '../../../../shared/ipc/llm'
 import type { AgentApprovalMode } from '../../../../shared/ipc/agent-runtime'
-import type { AgentResultCard } from '../../../../shared/roundtable/events'
-import { AgentResultCard as AgentResultCardView } from './AgentResultCard'
 import { useOptionalJanusChatController } from './JanusChatProvider'
 import { MarkdownContent, pauseFollowOnOutputScroll, StreamingText } from '../chat/ChatContent'
 import { ConversationImagePreviewScope } from '../ConversationImagePreview'
@@ -87,18 +85,12 @@ function formatMessageTime(timestamp: number): string {
    类型定义
    ════════════════════════════════════════════════════════════ */
 
-/** §37.8: one host question bubble groups all currently open questions. */
-export interface RoundtableHostQuestionBlock {
-  roundNumber: number
-  questions: Array<{ id: string; text: string }>
-  answeredCount: number
-  timestamp: number
-}
-
 interface JanusChatProps {
   workerShortcuts?: { workspaceId: string | null }
   superAgentTranscript?: boolean
   latestReplyId?: string
+  composerAction?: React.ReactNode
+  composerReplacement?: React.ReactNode
   contextComposer?: JanusComposerContext
   transcriptOnly?: boolean
   transcriptContent?: React.ReactNode
@@ -145,18 +137,7 @@ interface JanusChatProps {
   modeColor: string
   /** 消息列表 */
   messages: Message[]
-  /** Optional roundtable work cards rendered inline with the discussion. */
-  roundtableCards?: AgentResultCard[]
-  /**
-   * §37.8: open member questions rendered as host text bubbles inside the
-   * discussion stream, so questions stay visible without opening any card.
-   */
-  roundtableQuestions?: RoundtableHostQuestionBlock[]
-  /** Roundtable-only composer hint, e.g. answering open questions. */
   inputPlaceholderOverride?: string
-  /** §37.10: open the questions detail island from the flow bubble. */
-  onOpenQuestions?: () => void
-  onOpenAgentResult?: (card: AgentResultCard) => void
   /** 当前正在流式接收的内�?*/
   pendingContent: string
   /** 本轮流式推理快照（仅展示；默认取 conversationController，同 approvalMode 模式） */
@@ -442,7 +423,7 @@ const EMPTY_REFERENCES: ConversationReference[] = []
 export function JanusChat({
   superAgentTranscript = false,
   latestReplyId,
-  contextComposer,
+  contextComposer, composerAction, composerReplacement,
   visible,
   docked = false,
   compactNavigation = false,
@@ -477,11 +458,7 @@ export function JanusChat({
   showPermissionSelector = true,
   activeModel = null,
   modelNotice = null,
-  roundtableCards = [],
-  roundtableQuestions = [],
   inputPlaceholderOverride,
-  onOpenQuestions,
-  onOpenAgentResult,
   resourceController,
   toolTraces = [],
   conversationController: controllerOverride = null,
@@ -509,15 +486,18 @@ export function JanusChat({
       else sessionStorage.removeItem(draftStorageKey)
     } catch { /* Keep editing when browser storage is unavailable. */ }
   }, [input, draftStorageKey])
+  const nativeComposer = !composerReplacement
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
-    if (discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
+    if (!nativeComposer || discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
     if (chatRequest.prefill) setInput(chatRequest.prefill)
     useIslandStore.getState().consumeChat(chatRequest.sequence)
-  }, [chatRequest, visible, discussionOnly, transcriptOnly, workerShortcuts])
+  }, [chatRequest, visible, nativeComposer, discussionOnly, transcriptOnly, workerShortcuts])
   const [historyPageSize, setHistoryPageSize] = useState(100)
-  const historyEntries = useMemo(() => [...messages.slice(-historyPageSize).map((msg) => ({ kind: 'message' as const, timestamp: msg.timestamp, msg })), ...roundtableCards.map((card) => ({ kind: 'card' as const, timestamp: Date.parse(card.updatedAt || card.createdAt) || 0, card })), ...roundtableQuestions.map((block) => ({ kind: 'questions' as const, timestamp: block.timestamp, block}))]
-          .sort((a, b) => transcriptOnly ? 0 : a.timestamp - b.timestamp), [messages, historyPageSize, roundtableCards, roundtableQuestions, transcriptOnly])
+  const historyEntries = useMemo(() => {
+    const entries = messages.slice(-historyPageSize)
+    return transcriptOnly ? entries : entries.sort((first, second) => first.timestamp - second.timestamp)
+  }, [messages, historyPageSize, transcriptOnly])
 
   // Composer auto-grows from content (including soft-wrapped long lines) up to
   // MAX_COMPOSER_HEIGHT, then scrolls internally. Counting '\n' is not enough:
@@ -767,8 +747,6 @@ export function JanusChat({
   // 误弹“新信息”。卡片必须纳入签名，否则圆桌结果到达时既不跟随也不提示。
   const lastMessage = messages[messages.length - 1]
   const contentSignature = `${messages.length}|${lastMessage?.id ?? ''}|${lastMessage?.timestamp ?? 0}|${pendingContent?.length ?? 0}|${activePendingReasoning.text.length}|${activeTimeline?.blocks.map(block => block.kind === 'tool' ? `${block.id}:${block.entry.status}:${block.details?.length}` : `${block.id}:${block.chars}:${block.endedAt}`).join('|') ?? ''}|s${pendingSteerIds.join(',')}`
-  const cardsSignature = roundtableCards.map((card) => `${card.id}@${card.updatedAt || card.createdAt}`).join('|')
-  const questionsSignature = roundtableQuestions.map((block) => `r${block.roundNumber}@${block.timestamp}#${block.questions.map((item) => item.id).join(',')}`).join('|')
   useLayoutEffect(() => {
     if (isAtBottomRef.current) {
       // Conversation history may hydrate after the pane mounts. Treat the
@@ -784,7 +762,7 @@ export function JanusChat({
     previousMessageCountRef.current = messages.length
     // messages.length / pendingContent / reasoning length are encoded in
     // contentSignature; they are listed explicitly to satisfy exhaustive-deps (no extra runs).
-  }, [contentSignature, cardsSignature, questionsSignature, messages.length, pendingContent, activePendingReasoning.text.length, scrollToBottom])
+  }, [contentSignature, messages.length, pendingContent, activePendingReasoning.text.length, scrollToBottom])
 
   // Roundtable-only: after sending, land on the user's own message. Working
   // cards carry fresh timestamps and would otherwise pin the viewport below
@@ -1048,7 +1026,7 @@ export function JanusChat({
 
   const handleChatKeyDownCapture = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab' && (event.target as Element).closest('.janus-island .janus-chat-sidebar')) return
-    if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input]')) return
+    if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
     if ((event.target as Element).closest('[data-composer-options]') || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.target === richInputRef.current?.element && shortcuts.keyDown(event)) return
     if (contextComposer && event.key === 'Tab') { setSelectionMenu(null); return }
@@ -1083,7 +1061,7 @@ export function JanusChat({
       focusTimerRef.current = null
     }
     const target = e.target as HTMLElement
-    if (target.closest('button, input, textarea, select, a, [contenteditable="true"]')) return
+    if (target.closest('button, summary, input, textarea, select, a, [contenteditable="true"]')) return
     chatRootRef.current?.focus({ preventScroll: true })
   }, [])
 
@@ -1161,7 +1139,7 @@ export function JanusChat({
 
       const activeElement = document.activeElement
       if (event.key === 'Tab' && activeElement?.closest('.janus-island .janus-chat-sidebar')) return
-      if (activeElement?.closest('[data-island-companion], [data-question-answer-input]')) return
+      if (activeElement?.closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
       if (activeElement?.closest('[data-composer-options]') || event.isComposing || event.keyCode === 229) return
       const activeChat = activeElement instanceof Element
         ? activeElement.closest('.janus-chat')
@@ -1645,24 +1623,7 @@ export function JanusChat({
         ))}
 
         {messages.length > historyPageSize && <button type="button" className="janus-chat-load-history" onClick={() => setHistoryPageSize(size => size + 100)}>{t('janus:chat.context.older')}</button>}
-        {<VirtualHistory virtualize={!transcriptOnly} rowStyle={{ display: 'flex', flexDirection: 'column' }} gap={6} key={conversations?.conversationId ?? 'chat'} items={historyEntries} itemKey={entry => entry.kind === 'message' ? entry.msg.id : entry.kind === 'card' ? 'card:' + entry.card.id : 'questions:' + entry.block.roundNumber} scrollRef={messagesContainerRef} following={isAtBottomRef} active={visible} pinnedKey={editingMessageId ?? undefined} renderItem={(entry) => entry.kind === 'card' ? (
-          <div key={entry.card.id} className="janus-chat-message assistant janus-chat-agent-card-message">
-            <div className="janus-chat-message-author">{entry.card.title}</div>
-            <AgentResultCardView card={entry.card} onOpen={() => onOpenAgentResult?.(entry.card)} />
-          </div>
-        ) : entry.kind === 'questions' ? (
-          <div key={`host-questions-${entry.block.roundNumber}`} className="janus-chat-message assistant janus-chat-host-questions-message">
-            <div className="janus-chat-message-author">JanusX · 第{entry.block.roundNumber}轮 · 待确认{entry.block.questions.length}{entry.block.answeredCount > 0 ? ` · 已解决${entry.block.answeredCount}` : ''}</div>
-            <div className="janus-chat-message-content janus-chat-host-questions">
-              <p>本轮讨论产生{entry.block.questions.length}个待确认问题，直接在下方回答即可{entry.block.answeredCount > 0 ? `（已解决${entry.block.answeredCount}个）` : ''}。</p>
-              {onOpenQuestions ? (
-                <button type="button" className="janus-chat-host-questions-detail" onClick={onOpenQuestions}>
-                  {t('janus:roundtable.questions.viewDetail')}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : (() => { const msg = entry.msg;
+        {<VirtualHistory virtualize={!transcriptOnly} rowStyle={{ display: 'flex', flexDirection: 'column' }} gap={6} key={conversations?.conversationId ?? 'chat'} items={historyEntries} itemKey={msg => msg.id} scrollRef={messagesContainerRef} following={isAtBottomRef} active={visible} pinnedKey={editingMessageId ?? undefined} renderItem={msg => {
           if (conversationStyle && msg.role === 'assistant' && msg.id.startsWith('worker-report:')) return <WorkerReportMessage key={msg.id} content={msg.content} reportId={msg.id.slice('worker-report:'.length)} />
           return (
           <SuperAgentMessage
@@ -1804,7 +1765,7 @@ export function JanusChat({
             )}
             </SuperAgentReply>
           </SuperAgentMessage>
-        )})()} />}
+        )}} />}
 
         {(isStreaming || pendingContent || (error && liveToolTraces.length > 0)) && (
           <SuperAgentMessage className="janus-chat-message assistant streaming" round={pendingRound}>
@@ -1881,9 +1842,10 @@ export function JanusChat({
       {unavailable && <p role="alert">{t('janus:superagent.hostUnavailable')}</p>}
       {showContextIndicator && <ChatContextIndicator controller={conversations} />}
 
+      {composerReplacement}
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
       <JanusContextComposer context={contextComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
-      {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={input.length > 0}>
+      {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly || !!composerReplacement} style={transcriptOnly || composerReplacement ? { display: 'none' } : undefined} data-has-input={input.length > 0}>
         {shortcuts.control}
         <div className="janus-chat-composer-row">
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
@@ -1904,6 +1866,7 @@ export function JanusChat({
         </div>
         {!discussionOnly && !minimalComposer && <div className="janus-chat-status-bar">
           {contextControl}
+          {composerAction}
           {showModelSelector && <ComposerOptionTrigger
             ref={modelButtonRef}
             aria-expanded={selectionMenu === 'model'}

@@ -1,9 +1,8 @@
 import { ScrollArea } from '@janusx/ui'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Inbox } from 'lucide-react'
+import { ArrowLeft, Inbox, Plus, UsersRound } from 'lucide-react'
 import type { SubAgentRun } from '../../../../shared/subAgentRun'
-import type { AgentResultCard } from '../../../../shared/roundtable/events'
-import type { RoundtableState } from '../../../../shared/roundtable/events'
+import { meetingKey, saved, type RoundtableReminder } from './roundtableSession'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useSubAgentRunStore } from '@/stores/subagent-run'
 import { useI18n } from '@/i18n/useI18n'
@@ -43,14 +42,8 @@ interface JanusIslandExpandedShellProps extends Pick<JanusIslandProps,
   stage: JanusIslandStage
   view: JanusExpandedView
   setView: (view: JanusExpandedView) => void
-  parchmentOpen: boolean
-  parchmentDetailOpen: boolean
-  onToggleParchment: () => void
-  onOpenParchmentDetail: () => void
-  onOpenAgentResult?: (card: AgentResultCard) => void
-  onOpenQuestionsDetail?: () => void
-  onRoundtableStateChange?: (state: RoundtableState | null) => void
-  onRequestAuxiliaryClose?: () => void
+  onReminder(value: RoundtableReminder | null): void
+  requestedQuestion: RoundtableReminder | null
   mode: 'sleep' | 'order' | 'analytics' | 'running'
   janusRunning: boolean
   workspaceLabel: string
@@ -65,12 +58,8 @@ interface JanusIslandExpandedShellProps extends Pick<JanusIslandProps,
 
 export function JanusIslandExpandedShell({
   stage, view, setView, mode, janusRunning, roundtableEnabled,
-  parchmentOpen, parchmentDetailOpen, onToggleParchment, onOpenParchmentDetail,
+  onReminder, requestedQuestion,
   workspaceLabel, modeLabel, modeColor, statusText, onOpenPlugins,
-  onOpenAgentResult,
-  onOpenQuestionsDetail,
-  onRoundtableStateChange,
-  onRequestAuxiliaryClose,
   notificationCenter, trayOpen, onToggleTray,
   messages, pendingContent,
   isStreaming, error, modelOptions, activeModel, modelNotice,
@@ -101,9 +90,39 @@ export function JanusIslandExpandedShell({
     previousPluginScope.current = key
   }, [selectedPlugin, projectId, pluginRoot, setView])
   useEffect(() => { if (view.startsWith('extension:') && !selectedPlugin) setView('monitor') }, [view, selectedPlugin, setView])
-  const visibleViews = (['monitor', 'chat', 'roundtable'] as JanusExpandedView[]).filter(
-    (item) => (item !== 'monitor' || !ISLAND_CHAT_ONLY) && (item !== 'roundtable' || roundtableEnabled),
-  )
+  const inRoom = roundtableEnabled && view === 'roundtable'
+  const [visited, setVisited] = useState(false)
+  const [hasMeeting, setHasMeeting] = useState(false)
+  const [topicHost, setTopicHost] = useState<HTMLDivElement | null>(null)
+  const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null)
+  const [seed, setSeed] = useState('')
+  const selection = useRef('')
+  const composerMenu = useRef<HTMLDetailsElement>(null)
+  const chatVisible = view === 'chat' || inRoom && !hasMeeting
+  const enterRoom = () => {
+    setSeed(selection.current || messages.filter(message => message.role === 'user').at(-1)?.content || '')
+    selection.current = ''
+    if (composerMenu.current) composerMenu.current.open = false
+    setHasMeeting(!!saved(meetingKey, true))
+    setVisited(true)
+    setView('roundtable')
+  }
+  useEffect(() => { if (inRoom) setVisited(true) }, [inRoom])
+  useEffect(() => { if (!roundtableEnabled) { setVisited(false); setHasMeeting(false) } }, [roundtableEnabled])
+  const rememberSelection = () => {
+    const field = document.activeElement
+    selection.current = (field instanceof HTMLTextAreaElement ? field.value.slice(field.selectionStart, field.selectionEnd) : window.getSelection()?.toString())?.trim() ?? ''
+  }
+  const roundtableAction = roundtableEnabled && !inRoom && <details ref={composerMenu} className="rt-entry" data-roundtable-control
+    onKeyDown={event => {
+      if (event.key === 'Escape' && composerMenu.current?.open) {
+        event.stopPropagation(); composerMenu.current.open = false; composerMenu.current.querySelector('summary')?.focus()
+      }
+    }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
+    <summary aria-label={t('room.composerMenu')} title={t('room.composerMenu')} onPointerDown={rememberSelection}><Plus size={15} /></summary>
+    <div><button type="button" onClick={enterRoom}><UsersRound size={15} />{t(hasMeeting || saved(meetingKey, true) ? 'room.resume' : 'room.launch')}</button></div>
+  </details>
+  const visibleViews: JanusExpandedView[] = ['monitor', 'chat']
 
   const activeTerminal = useMemo(
     () => activeTerminalId ? terminals.find((terminal) => terminal.id === activeTerminalId) ?? null : null,
@@ -208,8 +227,10 @@ export function JanusIslandExpandedShell({
                   <div className="janus-expanded-brand island-title">
                     {t('janus:island.expanded.brand')}
                   </div>
+                  {inRoom && <span className="rt-brand-label">{t('island.expanded.view.roundtable')}</span>}
                 </div>
-                {(!ISLAND_CHAT_ONLY || roundtableEnabled) && <ScrollArea className="janus-expanded-view-switch" aria-label={t('janus:island.expanded.viewSwitchAria')}>
+                {inRoom && <div className="rt-head-actions" ref={setHeaderHost}><button className="rt-head-action" onClick={() => setView('chat')}><ArrowLeft size={14} />{t('room.back')}</button></div>}
+                {!ISLAND_CHAT_ONLY && !inRoom && <ScrollArea className="janus-expanded-view-switch" aria-label={t('janus:island.expanded.viewSwitchAria')}>
                   {visibleViews.map((item) => (
                     <button
                       key={item}
@@ -233,7 +254,7 @@ export function JanusIslandExpandedShell({
                     data-view={item.id} data-active={view === item.id} aria-selected={view === item.id}
                     title={`${item.extensionId} · ${item.title}`} onClick={() => setView(item.id)}>{item.title}</button>)}
                 </ScrollArea>}
-                <SuperAgentLaunch compact />
+                {!inRoom && <><SuperAgentLaunch compact />
                 <div className="janus-notify-anchor">
                   <button type="button" className="janus-notify-badge" data-active={trayOpen}
                     data-unread={notificationCenter.unreadCount > 0} aria-expanded={trayOpen}
@@ -246,7 +267,7 @@ export function JanusIslandExpandedShell({
                 </div>
                 <div className="janus-expanded-meta">
                   <span className="janus-expanded-meta-text">{t('janus:island.expanded.dismissHint')}</span>
-                </div>
+                </div></>}
               </div>
 
               <div className="janus-expanded-body">
@@ -390,42 +411,15 @@ export function JanusIslandExpandedShell({
                     </div>
                   </ScrollArea>
                 </div>}
-                {roundtableEnabled && stage === 'expanded' && view === 'roundtable' && <div className="janus-roundtable-view"><Suspense fallback={null}>
-                  <JanusRoundtablePane
-                    embedded
-                    resourceController={resourceController}
-                    onClose={() => setView('chat')}
-                    parchmentOpen={parchmentOpen}
-                    parchmentDetailOpen={parchmentDetailOpen}
-                    onToggleParchment={onToggleParchment}
-                    onOpenParchmentDetail={onOpenParchmentDetail}
-                    onOpenAgentResult={onOpenAgentResult}
-                    onOpenQuestions={onOpenQuestionsDetail}
-                    onStateChange={onRoundtableStateChange}
-                    onRequestAuxiliaryClose={onRequestAuxiliaryClose}
-                    center={(onRoundtableSend, roundtableMessages, _workingRole, cards, hostQuestions, inputPlaceholder, draftKey) => <>
-                      <JanusChat
-                        key={draftKey} draftStorageKey={draftKey}
-                        visible={stage === 'expanded' && view === 'roundtable'}
-                        docked discussionOnly
-                        modeColor={modeColor} messages={roundtableMessages} pendingContent="" isStreaming={false} error={null}
-                        modelOptions={modelOptions} activeModel={activeModel} modelNotice={null}
-                        roundtableCards={cards}
-                        roundtableQuestions={hostQuestions}
-                        inputPlaceholderOverride={inputPlaceholder}
-                        onOpenQuestions={onOpenQuestionsDetail}
-                        onOpenAgentResult={onOpenAgentResult}
-                        onSelectModel={onChatSelectModel} onSend={onRoundtableSend} onRewrite={onChatRewrite}
-                        onStop={() => undefined} onRetry={onChatRetry} onClear={onChatClear} resourceController={resourceController}
-                      />
-                    </>}
-                  />
-                </Suspense></div>}
-                <div className={view === 'chat' ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat
-                  // Only the active Island Chat view may own global chat shortcuts.
-                  // Keeping the hidden Monitor/collapsed instance mounted would let
-                  // it intercept Tab/Ctrl+P and open a menu outside the viewport.
-                  visible={stage === 'expanded' && view === 'chat'}
+                {roundtableEnabled && (visited || inRoom) && <Suspense fallback={null}>
+                  <JanusRoundtablePane visible={inRoom && stage === 'expanded'} topicHost={topicHost} headerHost={headerHost}
+                    topicScope={conversationController?.conversationId ?? projectId ?? 'island'} topicSeed={seed}
+                    resourceController={resourceController} onMeetingChange={setHasMeeting} onReminder={onReminder} requestedQuestion={requestedQuestion} />
+                </Suspense>}
+                <div className={chatVisible ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat
+                  visible={stage === 'expanded' && chatVisible} focused={!inRoom}
+                  composerAction={roundtableAction}
+                  composerReplacement={inRoom && !hasMeeting ? <div data-roundtable-control ref={setTopicHost} className="rt-topic-slot" /> : undefined}
                   docked
                   showPermissionSelector={false}
                   conversationStyle

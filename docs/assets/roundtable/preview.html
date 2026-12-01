@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Janus Island · 圆桌交互预览</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font:
+        14px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        'PingFang SC',
+        'Microsoft YaHei',
+        sans-serif;
+      color: #f1eef2;
+      background: #111;
+      --muted: #aca8ae;
+      --line: #ffffff21;
+      --soft: #ffffff0a;
+      --mint: #a9cdbf;
+      --paper: #242325;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: #111 url(preview-workbench.png) center top/100% 100% fixed no-repeat;
+    }
+    button,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      background: none;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 5px 8px;
+    }
+    button:hover {
+      background: #ffffff0e;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid #d6c8ea;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    .shell {
+      position: absolute;
+      right: clamp(15px, 6.7vw, 110px);
+      top: clamp(42px, 6.7vh, 70px);
+      width: min(760px, calc(100vw - 110px));
+      max-height: calc(100dvh - 84px);
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse at 2% 0%, #302434 0, transparent 43%),
+        linear-gradient(140deg, #19181c, #141417 65%);
+      border: 1px solid #3b373d;
+      border-radius: 18px;
+      box-shadow: 0 18px 50px #0007;
+      overflow: hidden;
+    }
+    .book {
+      position: absolute;
+      right: calc(clamp(15px, 6.7vw, 110px) + min(760px, 100vw - 110px) + 8px);
+      top: calc(clamp(42px, 6.7vh, 70px) + 7px);
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      color: #d8d5dc;
+      background: #151417;
+    }
+    header,
+    .actions,
+    .brand,
+    .status,
+    .composer footer,
+    .role,
+    .host,
+    .topic-line,
+    .paper-row,
+    .titlebar {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      gap: 12px;
+      min-height: 54px;
+      padding: 8px 19px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      gap: 8px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    .brand small {
+      font-weight: 450;
+      color: var(--muted);
+      border-left: 1px solid var(--line);
+      margin-left: 3px;
+      padding-left: 11px;
+    }
+    .actions {
+      margin-left: auto;
+      gap: 4px;
+    }
+    .actions button,
+    .link,
+    .composer footer {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .actions button,
+    .link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ico {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .face {
+      display: block;
+      flex: none;
+      width: 34px;
+      height: 33px;
+      color: #eeedf0;
+    }
+    .brand .face {
+      width: 23px;
+      height: 22px;
+    }
+    .host .face {
+      width: 43px;
+      height: 41px;
+    }
+    .body {
+      padding: 22px 24px 8px;
+      overflow: auto;
+      min-height: 0;
+      scrollbar-width: thin;
+    }
+    .titlebar {
+      gap: 12px;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .topic-line {
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status,
+    .caption,
+    .role small,
+    .paper-row small,
+    .subtle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status {
+      gap: 7px;
+      margin-bottom: 4px;
+    }
+    .status::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #c6b18e;
+    }
+    .titlebar h1 {
+      font-size: 23px;
+      line-height: 1.4;
+      font-weight: 620;
+      letter-spacing: -0.025em;
+      margin: 0;
+    }
+    .topic-line small {
+      color: var(--muted);
+      font-size: 12px;
+      border-left: 1px solid var(--line);
+      padding-left: 10px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      margin: 23px 0 14px;
+    }
+    .speaker {
+      padding: 1px 0 6px;
+    }
+    .speaker + .speaker {
+      padding-left: 22px;
+      border-left: 1px solid var(--line);
+    }
+    .role {
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 580;
+    }
+    .statement {
+      margin: 5px 0 0 42px;
+      line-height: 1.65;
+      font-size: 15px;
+    }
+    .reply {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      padding: 7px 2px 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .reply b {
+      font-weight: 550;
+      color: #d4d1d7;
+    }
+    .host {
+      border-top: 1px solid var(--line);
+      padding: 15px 0 7px;
+      gap: 12px;
+    }
+    .host strong {
+      font-size: 12px;
+    }
+    .host p {
+      margin: 3px 0;
+      font-size: 16px;
+    }
+    .composer {
+      flex: none;
+      margin: 14px 21px 18px;
+      border: 1px solid #ffffff2d;
+      background: #ffffff04;
+      border-radius: 12px;
+      padding: 10px 12px 7px;
+    }
+    .composer:focus-within {
+      border-color: #87808d;
+    }
+    .composer textarea {
+      display: block;
+      width: 100%;
+      padding: 0 1px;
+      min-height: 45px;
+      max-height: 95px;
+      resize: vertical;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 14px;
+    }
+    .composer footer {
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .submit {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .sendbox {
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      width: 30px;
+      height: 28px;
+      color: #f8f7fa;
+      background: #ffffff1c;
+    }
+    .submit b {
+      font-weight: 500;
+      color: #e3e0e6;
+    }
+    .paper {
+      display: grid;
+      gap: 0;
+      border: 1px solid #ffffff0e;
+      border-bottom-color: #ffffff35;
+      border-radius: 10px;
+      background: linear-gradient(115deg, #2c2a2a, #242326);
+      padding: 2px 15px;
+      margin-top: 17px;
+    }
+    .paper-row {
+      gap: 12px;
+      padding: 12px 0;
+      align-items: baseline;
+    }
+    .paper-row + .paper-row {
+      border-top: 1px solid var(--line);
+    }
+    .paper-row strong {
+      flex: 0 0 64px;
+      font-size: 12px;
+    }
+    .paper-row span {
+      flex: 1;
+    }
+    .paper-row button {
+      white-space: nowrap;
+    }
+    .adopted {
+      color: var(--mint);
+    }
+    .detail {
+      background: var(--soft);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0 4px;
+    }
+    .detail p {
+      margin: 0.35em 0;
+    }
+    .chat {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      min-height: 195px;
+      gap: 18px;
+    }
+    .history {
+      border-right: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .history b {
+      display: block;
+      background: var(--soft);
+      margin: 10px 8px 0 0;
+      padding: 8px;
+      border-radius: 7px;
+      color: #ece9ed;
+    }
+    .bubble {
+      margin: 12px 0 0 auto;
+      padding: 8px 12px;
+      max-width: max-content;
+      background: #ffffff09;
+      border-radius: 10px;
+    }
+    .context {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .tools {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .menu {
+      position: absolute;
+      z-index: 2;
+      right: 24px;
+      top: 106px;
+      border: 1px solid var(--line);
+      background: #27242a;
+      padding: 5px;
+      border-radius: 9px;
+      box-shadow: 0 5px 16px #0008;
+    }
+    .menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+    .tools .menu {
+      left: 30px;
+      right: auto;
+      top: auto;
+      bottom: 60px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 700px) {
+      .shell {
+        right: 8px;
+        top: 42px;
+        width: calc(100vw - 16px);
+        max-height: calc(100dvh - 50px);
+      }
+      .book {
+        display: none;
+      }
+      .body {
+        padding: 16px 15px 4px;
+      }
+      .composer {
+        margin: 9px 12px 12px;
+      }
+      .pair {
+        gap: 14px;
+        margin: 16px 0 4px;
+      }
+      .speaker + .speaker {
+        padding-left: 14px;
+      }
+      .chat {
+        grid-template-columns: 100px 1fr;
+      }
+      .titlebar h1 {
+        font-size: 20px;
+      }
+    }
+    @media (max-width: 480px) {
+      header {
+        padding: 7px 10px;
+        gap: 3px;
+      }
+      .pair {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .speaker + .speaker {
+        padding-left: 0;
+        border: 0;
+      }
+      .statement {
+        margin-top: 0;
+      }
+      .paper-row {
+        flex-wrap: wrap;
+        gap: 5px 10px;
+      }
+      .titlebar {
+        gap: 3px;
+      }
+      .host {
+        padding-top: 10px;
+      }
+      .shell {
+        border-radius: 13px;
+      }
+    }
+  </style>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <path
+        id="pane"
+        d="M8 8.5h13.2q1.7 0 2.9 1.2l4.2 4.2q1.2 1.2 1.2 2.9V24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V12.5a4 4 0 0 1 4-4Z"
+      />
+      <symbol id="face" viewBox="0 0 36 36">
+        <use href="#pane" x="2" y="-2.5" fill="#86858d" />
+        <use href="#pane" fill="currentColor" />
+        <rect x="12" y="15" width="3.4" height="6.2" rx="1.6" fill="#242427" />
+        <rect x="18.9" y="15" width="3.4" height="6.2" rx="1.6" fill="#242427" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M4 12h16" /></symbol>
+      <symbol id="paper" viewBox="0 0 24 24"><path d="M13 3H5v18h14V9Zm0 0v6h6M8 13h8m-8 4h6" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14" />
+      </symbol>
+      <symbol id="more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+    </defs>
+  </svg>
+  <div class="book" aria-hidden="true">
+    <svg class="ico"><use href="#book" /></svg>
+  </div>
+  <main class="shell" aria-label="Janus Island">
+    <header>
+      <span class="brand"
+        ><svg class="face"><use href="#face" /></svg> Janus <small id="mode">圆桌</small></span
+      >
+      <nav class="actions" id="nav"></nav>
+    </header>
+    <div id="body" class="body"></div>
+    <form id="composer" class="composer">
+      <textarea id="draft" aria-label="圆桌输入"></textarea>
+      <footer>
+        <div id="tools" class="tools"></div>
+        <button class="submit" id="submit">
+          <b id="sendName"></b
+          ><span class="sendbox"
+            ><svg class="ico"><use href="#arrow" /></svg
+          ></span>
+        </button>
+      </footer>
+    </form>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      icon = (id) => '<svg class="ico" aria-hidden="true"><use href="#' + id + '"/></svg>',
+      face = '<svg class="face" aria-hidden="true"><use href="#face"/></svg>'
+    const esc = (s) =>
+      s.replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      )
+    const btn = (act, title, mark = '') =>
+      '<button type="button" data-act="' + act + '">' + (mark ? icon(mark) : '') + title + '</button>'
+    const topic = '圆桌插件何时加载？',
+      proposal = '进入会议时再加载。',
+      challenge = '首次打开会等多久？',
+      response = '可以先显示席位，同时测量首条发言的等待时间。',
+      question = '先测首次打开耗时，可以吗？',
+      action = '记录首次打开到首条发言的耗时。'
+    let page = ['chat', 'topic', 'discussion', 'minutes'].includes(location.hash.slice(1))
+      ? location.hash.slice(1)
+      : 'discussion'
+    let title = topic,
+      round = 1,
+      finished = false,
+      adopted = false,
+      answer = '',
+      detail = '',
+      menu = false,
+      drafts = { chat: '', topic, reply: '可以，把首条发言的等待时间也算上。', next: '' }
+    let lastPage = 'discussion',
+      hasMeeting = page === 'discussion' || page === 'minutes'
+    const inputKey = () =>
+      page === 'chat' ? 'chat' : page === 'topic' ? 'topic' : !answer ? 'reply' : 'next'
+    function navigate(next, focus = false) {
+      drafts[inputKey()] = $('draft').value
+      page = next
+      detail = ''
+      menu = false
+      history.replaceState(null, '', '#' + next)
+      render()
+      if (focus) $('draft').focus()
+    }
+    function speaker(role, text, key) {
+      return (
+        '<article class="speaker"><div class="role">' +
+        face +
+        '<span>' +
+        role +
+        '</span></div><p class="statement">' +
+        text +
+        '</p>' +
+        btn(key, '原话与来源 ↗') +
+        '</article>'
+      )
+    }
+    function header() {
+      return (
+        '<div class="titlebar"><div><div class="status">' +
+        (finished ? '会议已结束' : !answer ? '等你回答' : '本轮已完成') +
+        '</div><div class="topic-line"><h1>' +
+        esc(title) +
+        '</h1><small>第 ' +
+        round +
+        ' 轮</small></div></div>' +
+        btn('menu', '<span aria-label="会议操作">' + icon('more') + '</span>') +
+        '</div>'
+      )
+    }
+    function render() {
+      $('mode').textContent = page === 'chat' || page === 'topic' ? '' : '圆桌'
+      $('mode').hidden = !$('mode').textContent
+      $('nav').innerHTML =
+        page === 'minutes'
+          ? btn('discussion', '返回讨论', 'back')
+          : page === 'discussion'
+            ? btn('chat', '返回聊天', 'back') + btn('minutes', '纪要', 'paper')
+            : hasMeeting
+              ? btn('discussion', '返回圆桌')
+              : ''
+      if (page === 'chat' || page === 'topic') {
+        $('body').innerHTML =
+          '<div class="chat"><aside class="history">对话<b>插件按需加载</b></aside><div><div class="context">▱ 工作台</div><p class="bubble">我希望圆桌启用后也能按需加载。</p></div></div>'
+      } else if (page === 'minutes') {
+        $('body').innerHTML =
+          '<div class="titlebar"><div><div class="caption">' +
+          (finished ? '已结束' : '讨论中') +
+          ' · 第 ' +
+          round +
+          ' 轮</div><h1>会议纪要</h1><div class="subtle">' +
+          esc(title) +
+          '</div></div></div><div class="paper"><div class="paper-row"><strong>本轮提案</strong><span>' +
+          proposal +
+          '</span>' +
+          btn('source-proposal', '回看提案 ↗') +
+          '</div><div class="paper-row"><strong>待验证</strong><span>' +
+          challenge +
+          '</span>' +
+          btn('source-challenge', '回看质疑 ↗') +
+          '</div><div class="paper-row"><strong>建议行动</strong><span>' +
+          action +
+          '</span>' +
+          btn('adopt', adopted ? '✓ 已采纳' : '采纳') +
+          '</div>' +
+          (answer
+            ? '<div class="paper-row"><strong>用户回答</strong><span>' + esc(answer) + '</span></div>'
+            : '') +
+          '</div>'
+      } else {
+        $('body').innerHTML =
+          header() +
+          (menu
+            ? '<div class="menu">' +
+              btn(finished ? 'topic' : 'end', finished ? '开新议题' : '结束并整理') +
+              '</div>'
+            : '') +
+          '<div class="pair">' +
+          speaker('提案者', proposal, 'source-proposal') +
+          speaker('质疑者', challenge, 'source-challenge') +
+          '</div><div class="reply"><span>↳</span><b>提案者回应</b><span>' +
+          response +
+          '</span></div><div class="host">' +
+          face +
+          '<div><strong>Janus · 主持人</strong><p>' +
+          (!answer ? question : '先测量首次打开到首条发言的耗时。') +
+          '</p></div></div>' +
+          (answer ? '<p class="subtle">你的回答　' + esc(answer) + '</p>' : '')
+      }
+      if (detail)
+        $('body').insertAdjacentHTML(
+          'beforeend',
+          '<section class="detail" tabindex="-1"><strong>' +
+            detail +
+            '</strong><p>' +
+            (detail === '提案原话' ? proposal : challenge) +
+            '</p><span class="subtle">第 1 轮 · ' +
+            (detail === '提案原话' ? '提案者' : '质疑者') +
+            '</span> ' +
+            btn('close', '收起原话') +
+            '</section>',
+        )
+      $('composer').hidden = finished && (page === 'minutes' || page === 'discussion')
+      $('draft').value = drafts[inputKey()] || ''
+      $('draft').placeholder =
+        page === 'chat'
+          ? '发送消息…'
+          : page === 'topic'
+            ? '写下要讨论的议题…'
+            : answer
+              ? '补充下一轮讨论…'
+              : '写下你的回答…'
+      const label =
+        page === 'chat' ? '聊天' : page === 'topic' ? '圆桌议题' : !answer ? '回答主持人' : '下一轮补充'
+      $('draft').setAttribute('aria-label', label)
+      $('tools').innerHTML =
+        page === 'chat'
+          ? btn('plus', '＋') + (menu ? '<div class="menu">' + btn('topic', '发起圆桌') + '</div>' : '')
+          : page === 'topic'
+            ? btn('chat', '返回聊天', 'back') + '<span>圆桌议题</span>'
+            : '<span>' + label + '</span>'
+      $('sendName').textContent =
+        page === 'topic' ? '开始讨论' : page === 'chat' ? '发送' : !answer ? '回答并继续' : '继续下一轮'
+      document
+        .querySelectorAll('.speaker>button,.paper-row>button')
+        .forEach((el) => el.classList.add('link'))
+    }
+    $('draft').oninput = () => (drafts[inputKey()] = $('draft').value)
+    $('composer').onsubmit = (e) => {
+      e.preventDefault()
+      const val = $('draft').value.trim()
+      if (page === 'chat') {
+        if (val) drafts.chat = ''
+        render()
+        return
+      }
+      if (page === 'topic') {
+        if (!val) return
+        title = val
+        round = 1
+        hasMeeting = true
+        answer = ''
+        adopted = false
+        finished = false
+        drafts.reply = ''
+        navigate('discussion', true)
+        return
+      }
+      if (!answer && !val) return
+      if (!answer) answer = val
+      drafts.next = ''
+      round++
+      page = 'discussion'
+      render()
+    }
+    $('draft').onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault()
+        $('composer').requestSubmit()
+      }
+    }
+    document.onclick = (e) => {
+      const a = e.target.closest('[data-act]')?.dataset.act
+      if (!a) return
+      if (a === 'menu' || a === 'plus') {
+        menu = !menu
+        render()
+      } else if (a === 'adopt') {
+        adopted = true
+        render()
+      } else if (a.startsWith('source-')) {
+        lastPage = page
+        navigate('discussion')
+        detail = a.endsWith('proposal') ? '提案原话' : '质疑原话'
+        render()
+        document.querySelector('.detail').focus()
+      } else if (a === 'close') {
+        navigate(lastPage)
+      } else if (a === 'end') {
+        finished = true
+        navigate('minutes')
+      } else if (a === 'topic' && finished) {
+        finished = false
+        hasMeeting = false
+        navigate(a, true)
+      } else navigate(a, a === 'topic' || a === 'chat')
+    }
+    render()
+  </script>
+</html>

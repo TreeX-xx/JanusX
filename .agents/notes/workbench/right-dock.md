@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-01T01:16:40Z",
+  "updated": "2026-12-01T07:27:56Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -90,7 +90,7 @@ Both regressions failed before the fix: content deviated up to 260px during anim
 
 ## Real workspace switch profiling, 2026-10-25
 
-Retained hidden RoundtableStage previously polled geometry on every frame; the baseline CPU profile attributed 39.8 seconds to its getBoundingClientRect calls. IntersectionObserver and document visibility now stop hidden polling, and visible polling reads all geometry before writing labels. Git file rows use memoized visible-field/action comparison, so both tool activation and unchanged background status snapshots reuse rows. Files render in groups of 16 with content-visibility:auto, while commit history skips offscreen row layout and shares its date formatter. This retains DOM/accessibility and native scrolling; estimated group heights are remembered after layout. Revisit batching if variable-height file rows are introduced. A 500-file browser regression reaches and stages the last row after switching and verifies a genuine status change still renders.
+The former 3D roundtable polled geometry on every frame. A baseline profile attributed 39.8 seconds to those layout reads. The Island now renders the [two-dimensional discussion](ideas/roundtable-discussion-mode.md) with CSS, and no seat-position polling runs. Git file rows use memoized visible-field/action comparison, so both tool activation and unchanged background status snapshots reuse rows. Files render in groups of 16 with content-visibility:auto, while commit history skips offscreen row layout and shares its date formatter. This retains DOM/accessibility and native scrolling; estimated group heights are remembered after layout. Revisit batching if variable-height file rows are introduced. A 500-file browser regression reaches and stages the last row after switching and verifies a genuine status change still renders.
 
 External OpenCode discovery was a second, independent cause: synchronous historical answer queries blocked the Electron main thread for up to 5315ms. Reverse latest-answer lookup and per-session event-loop yielding are owned by [OpenCode discovery](../sessions/records/opencode-session-driver.md). Hidden animation suspension alone did not resolve large Git transitions; repeated real profiles drove the row-layout and rendering fixes.
 

@@ -11,6 +11,7 @@ import { applyMemoOperations, readMemoFile, type Memo } from '../../../src/share
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { parsePluginManifest } from '@janusx/plugin-sdk'
 import { usePluginSnapshot } from '../../../src/renderer/src/extensions/plugin-snapshot'
+import { installRoundtableFixture } from './roundtable'
 import roundtableManifest from '../../../plugins/roundtable/manifest.json'
 import { ExperimentalSettingsPanel } from '../../../src/renderer/src/components/ExperimentalSettingsPanel'
 import { DEFAULT_EXPERIMENTAL_FEATURES, normalizeExperimentalFeatures } from '../../../src/shared/ipc/experimental'
@@ -35,6 +36,7 @@ if (withSettings) {
   }
 }
 if (params.has('roundtable')) {
+  installRoundtableFixture()
   usePluginSnapshot.setState({ plugins: [{
     manifest: parsePluginManifest(JSON.stringify(roundtableManifest)), source: { kind: 'official', directory: 'fixture' },
     enabled: true, state: 'active', projects: [], projectScope: 'all', failures: 0, digest: 'fixture',

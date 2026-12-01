@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-10-23",
-  "updated": "2026-10-29T15:21:31Z",
+  "updated": "2026-12-01T07:27:56Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bc044834-72f8-4752-a1d5-a36cc7c81a15"},
@@ -22,7 +22,7 @@
 
 后续计划开发类似 Codex 界面的非 CLI 对话框版本，并保留启动各种终端的能力。CLI 本身已有子智能体查看与交互入口，独立监控的增量主要是降低查看与判断成本；若先完整实现监控，再为对话框实现同类展示，容易重复投入。当前尚无用户使用数据证明完整监控应优先开发。
 
-当前 `JanusIslandExpandedShell` 已按 `activeTerminalId` 筛选运行记录，但列表平铺、`slice(0, 6)` 截断，点击只切换身份预览。`SubAgentRun`、registry/store 已有父子关系与事件链路；CLI 内部子智能体发现及正文接口尚未接入。右侧 `JanusAuxiliaryIsland`、共享布局和动效已存在，但宿主目前只在 roundtable 视图启用辅助面；已有 `runtime-detail` 类型不代表监控详情已经接通。
+当前 `JanusIslandExpandedShell` 已按 `activeTerminalId` 筛选运行记录，但列表平铺、`slice(0, 6)` 截断，点击只切换身份预览。`SubAgentRun`、registry/store 已有父子关系与事件链路；CLI 内部子智能体发现及正文接口尚未接入。右侧 `JanusAuxiliaryIsland`、共享布局和动效仍可供监控详情接入。圆桌的纪要和来源已移入 [Island 讨论正文](ideas/roundtable-discussion-mode.md)。监控的 `runtime-detail` 仍待接通。
 
 ## Decision
 

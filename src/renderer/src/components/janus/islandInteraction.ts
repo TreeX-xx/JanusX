@@ -3,6 +3,7 @@ export type IslandInteractionAction = 'replay-knowledge' | 'collapse' | 'expand'
 
 const INTERACTIVE_DESCENDANT_SELECTOR = [
   'button',
+  'summary',
   'input',
   'textarea',
   'select',

@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-11-30",
-  "updated": "2026-12-01T06:57:03Z",
+  "updated": "2026-12-01T07:25:09Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/747a6f06-0be9-4117-917e-a0e95c519146" },
@@ -18,7 +18,7 @@
 
 ## Intent
 
-圆桌已作为可选插件分发，首次使用时由宿主加载 TypeScript 执行器。宿主现已实现按序发表、定向回应、开会及续轮去重、问题回答和用户采纳。下文的实验和实施顺序记录设计时的基线。Island 内的二维讨论界面仍待落地，向 SuperAgent 逐条交接已采纳行动放在最后。[圆桌插件和会议执行](../roundtable-plugin.md) · [交互设计与预览](../../workbench/ideas/roundtable-discussion-mode.md)
+圆桌已作为可选插件分发，首次使用时由宿主加载 TypeScript 执行器。宿主现已实现按序发表、定向回应、开会及续轮去重、问题回答和用户采纳。下文的实验和实施顺序记录设计时的基线。Island 内的二维讨论、回答、逐项采纳和来源回看已经接入这些命令。向 SuperAgent 逐条交接已采纳行动仍列为后续工作。[圆桌插件和会议执行](../roundtable-plugin.md) · [交互设计与预览](../../workbench/ideas/roundtable-discussion-mode.md)
 
 ## 重构前的启动路径
 

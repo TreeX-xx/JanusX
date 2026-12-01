@@ -1,0 +1,96 @@
+/* The host supplies the same floating frame, titlebar and companion position as Chat. */
+.rt-room, .rt-loading, .rt-topic-slot { min-width: 0; color: var(--shell-text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.rt-room { flex: 1 1 100%; min-height: 0; display: flex; flex-direction: column; container: rt-room / inline-size; font-size: 14px; }
+.rt-loading { margin: auto; padding: 16px; }
+.rt-reader { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 24px 8px; scrollbar-width: thin; }
+.rt-room :is(p, h2, h3) { margin: 0; }
+.rt-room :is(p, li, h2, code, button) { overflow-wrap: anywhere; }
+.rt-room button, .rt-head-action, .rt-topic-slot button { cursor: pointer; }
+.rt-room button:disabled, .rt-topic-slot button:disabled { opacity: .45; cursor: default; }
+.rt-room :is(button, summary, select, [tabindex]):focus-visible, .rt-topic-slot :is(button, select):focus-visible, .rt-head-action:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; }
+.rt-head-actions, .rt-head-action, .rt-byline, .rt-row-actions, .rt-live span, .rt-row-actions small { display: flex; align-items: center; }
+.rt-head-actions { gap: 14px; margin-left: auto; }
+.rt-head-action, .rt-brand-label { color: var(--shell-muted); font-size: 12px; }
+.rt-head-action { gap: 5px; padding: 4px; }
+.rt-head-action:hover, .rt-head-action[aria-pressed="true"] { color: var(--shell-text); }
+.rt-brand-label { border-left: 1px solid var(--shell-border); margin-left: 6px; padding-left: 9px; }
+.janus-island-shell[data-roundtable] .janus-expanded-topbar { border-bottom: 1px solid var(--shell-border) !important; }
+.rt-agenda { position: relative; padding: 5px 32px 4px 0; }
+.rt-agenda > p, .rt-agenda small, .rt-room select, .rt-composer select, .rt-outcome, .rt-user-turn, .rt-host-record, .rt-source, .rt-paper > header small { font-size: 12px; color: var(--shell-muted); }
+.rt-agenda > p, .rt-agenda > div { display: flex; align-items: center; gap: 8px; }
+.rt-agenda > p i, .rt-live i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--shell-muted); }
+.rt-agenda > p i[data-phase="awaiting-user"] { background: #aa9978; }
+.rt-agenda > div { flex-wrap: wrap; margin-top: 5px; gap: 10px; }
+.rt-agenda h2, .rt-paper h2 { font-size: 21px; font-weight: 650; line-height: 1.42; letter-spacing: -.02em; }
+.rt-agenda small, .rt-agenda select { border-left: 1px solid var(--shell-border); padding-left: 9px; }
+.rt-room select, .rt-composer select { background: transparent; color-scheme: inherit; max-width: 125px; text-overflow: ellipsis; }
+.rt-room option, .rt-composer option { color: var(--shell-text); background: var(--shell-canvas); }
+.rt-more { position: absolute; right: 0; top: 8px; }
+.rt-more > summary { padding: 3px; }
+.rt-more > div { right: 0; }
+.rt-user-turn, .rt-host-record { margin: 6px 0; }
+.rt-user-turn > summary, .rt-host-record > summary, .rt-source > summary { cursor: pointer; width: fit-content; }
+.rt-user-turn p, .rt-source > div { padding: 6px 10px; white-space: pre-wrap; }
+.rt-exchange { margin: 15px 0 9px; padding-bottom: 8px; border-bottom: 1px solid var(--shell-border); }
+.rt-pair[data-paired="true"] { display: grid; grid-template-columns: 1fr 1fr; }
+.rt-pair[data-paired="true"] > div { padding-left: 18px; border-left: 1px solid var(--shell-border); }
+.rt-statement { min-width: 0; padding: 0 12px 8px 0; }
+.rt-byline { gap: 8px; font-size: 12px; }
+.rt-room .janus-companion { width: 32px; height: 32px; flex-shrink: 0; }
+.rt-room .janus-companion-accent { visibility: visible; fill: var(--shell-muted); opacity: .66; transform: translate(1px,-2px); }
+.rt-statement > p, .rt-host-question p { white-space: pre-wrap; line-height: 1.55; font-size: 15px; }
+.rt-statement > p { margin: 5px 0 6px; }
+.rt-byline small { color: var(--shell-muted); }
+.rt-exchange > .rt-statement { margin-top: 8px; padding-left: 12px; border-left: 1px solid var(--shell-border); }
+.rt-source summary { display: flex; gap: 3px; align-items: center; }
+.rt-source code, .rt-event-sources code { display: block; font-size: 10px; user-select: text; }
+.rt-source button { display: block; text-align: left; }
+.rt-live, .rt-outcome { margin: 10px 0; color: var(--shell-muted); }
+.rt-live, .rt-live span { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.rt-host-question { flex: 0 1 auto; min-height: 0; max-height: 24%; overflow-y: auto; display: flex; align-items: flex-start; gap: 11px; margin: 4px 24px 0; padding: 9px 0 2px; border-top: 1px solid var(--shell-border); }
+.rt-host-question strong { font-size: 12px; }
+.rt-host-question p { margin-top: 3px; }
+.rt-host-question .janus-companion { width: 38px; height: 38px; }
+.rt-composer.janus-chat-input-wrapper { flex: none; display: block; box-sizing: border-box; margin: 8px 18px 15px; padding: 9px 12px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--conversation-composer-background, var(--shell-hover)); }
+.rt-topic-slot .rt-composer.janus-chat-input-wrapper { margin: 0; }
+.rt-composer:focus-within { border-color: var(--shell-muted); }
+.rt-composer .janus-chat-input { box-sizing: border-box; display: block; resize: none; width: 100%; min-height: 42px; max-height: 96px; padding: 1px 0; border: 0; outline: 0; background: transparent; color: var(--shell-text); font: inherit; font-size: 14px; line-height: 1.5; }
+.rt-composer-bar { order: 1; display: flex; align-items: center; gap: 8px; color: var(--shell-muted); font-size: 11px; }
+.rt-composer-bar > span { flex-shrink: 0; }
+.rt-send { display: flex; align-items: center; gap: 6px; color: var(--shell-text); margin-left: auto; font-size: 11px; }
+.rt-send i { display: grid; place-items: center; width: 28px; height: 26px; border-radius: 7px; background: var(--shell-hover); }
+.rt-paper { padding-bottom: 6px; }
+.rt-paper > header { margin: 0 1px 15px; }
+.rt-paper h2 { margin: 3px 0; }
+.rt-paper > header p { color: var(--shell-muted); font-size: 13px; }
+.rt-paper > header p span { margin-left: 5px; white-space: nowrap; }
+.rt-minute-sheet { padding: 0 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: color-mix(in srgb, var(--shell-canvas) 89%, #afa095); }
+.rt-minute-sheet > section { display: grid; grid-template-columns: minmax(64px, 17%) minmax(0, 1fr); gap: 10px; padding: 12px 0; }
+.rt-minute-sheet > section + section, .rt-synthesis { border-top: 1px solid var(--shell-border); }
+.rt-paper h3 { font-size: 13px; }
+.rt-paper ul { list-style: none; padding: 0; margin: 0; }
+.rt-paper li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 1px 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+.rt-paper li + li { margin-top: 9px; }
+.rt-synthesis { padding: 9px 0; }
+.rt-synthesis summary { cursor: pointer; font-size: 12px; color: var(--shell-muted); }
+.rt-paper footer, .rt-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.rt-paper footer { margin: 12px 0; }
+.rt-row-actions button, .rt-row-actions small, .rt-paper footer button { display: inline-flex; align-items: center; gap: 4px; color: var(--shell-muted); font-size: 12px; }
+.rt-row-actions button:hover, .rt-paper footer button:hover { color: var(--shell-text); text-decoration: underline; }
+.rt-conclusion { white-space: pre-wrap; }
+.rt-error, .rt-event-sources { padding: 7px 14px; font-size: 12px; color: var(--shell-text); border-left: 2px solid var(--shell-muted); }
+@container rt-room (max-width: 490px) {
+  .rt-reader { padding: 9px 13px 4px; }
+  .rt-pair[data-paired="true"] { display: block; }
+  .rt-pair[data-paired="true"] > div { padding-left: 0; margin-top: 7px; border: 0; }
+  .rt-composer.janus-chat-input-wrapper { margin: 5px 10px 8px; }
+  .rt-agenda h2 { font-size: 18px; }
+  .rt-minute-sheet { padding: 0 11px; }
+  .rt-minute-sheet > section, .rt-paper li { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .rt-composer select { max-width: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-room .janus-companion, .rt-room .janus-companion * { animation: none !important; transition: none !important; }
+}
+
+.rt-room .janus-companion-lids { animation: none; }

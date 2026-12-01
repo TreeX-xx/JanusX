@@ -419,48 +419,27 @@ test('closing during creation clears provisional overlays before the delayed sav
   expect(await page.evaluate(() => (window as any).memoFixture.memos[0].nodes.map((node: any) => node.title))).toContain('Late star')
 })
 
-test('parchment shares cancelable motion and keeps both islands bounded in small windows', async ({ page }) => {
+test('roundtable minutes stay inside the Island while the separate memo remains usable', async ({ page }) => {
   await page.goto('/memo.html?island=1&roundtable=1')
-  await page.locator('.janus-expanded-view-button[data-view="roundtable"]').click()
-  const parchment = (await page.locator('.janus-roundtable-scroll').boundingBox())!
-  // The center scroll continuously floats; click its current physical position.
-  await page.mouse.click(parchment.x + parchment.width / 2, parchment.y + parchment.height / 2)
-  const auxiliary = page.locator('.janus-auxiliary-island')
-  await expect(auxiliary).toHaveAttribute('data-phase', 'open')
-  await expect(auxiliary).toHaveClass(/island-surface/)
-  await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>('.janus-auxiliary-close')!.click()
-    setTimeout(() => document.querySelector<HTMLButtonElement>('.janus-roundtable-scroll')!.click(), 30)
-    await new Promise(resolve => setTimeout(resolve, 320))
-  })
-  await expect(auxiliary).toHaveAttribute('data-phase', 'open')
-  const main = page.locator('.janus-island-shell')
-  for (const [width, height] of [[1280, 720], [1000, 600], [800, 900], [800, 600]]) {
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
+  const memo = page.locator('.memo-panel')
+  await expect(memo).toBeVisible()
+  await page.getByLabel('More input actions').click()
+  await page.getByRole('button', { name: 'Start a roundtable' }).click()
+  await page.getByRole('textbox', { name: 'Roundtable topic' }).fill('Read minutes beside the memo')
+  await page.getByRole('button', { name: 'Start discussion' }).click()
+  await expect(page.locator('.rt-room')).toBeVisible()
+  await page.evaluate(() => window.__room.settle())
+  await page.getByRole('button', { name: 'Minutes', exact: true }).click()
+  const paper = page.locator('.janus-island-shell .rt-paper')
+  await expect(paper).toContainText('Read minutes beside the memo')
+  await expect(memo).toBeVisible()
+  await expect(page.locator('.janus-auxiliary-island')).toHaveCount(0)
+  for (const [width, height] of [[1280, 720], [1000, 600], [800, 600]]) {
     await page.setViewportSize({ width, height })
-    await expect.poll(async () => { const box = (await auxiliary.boundingBox())!; return box.x + box.width }).toBeLessThanOrEqual(width - 12)
-    const box = (await auxiliary.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(12)
-    expect(box.y).toBeGreaterThanOrEqual(12)
-    expect(box.y + box.height).toBeLessThanOrEqual(height - 12)
-    const mode = await auxiliary.getAttribute('data-layout')
-    if (mode === 'focus') {
-      await expect(main).toBeHidden()
-      expect(await main.evaluate(element => element.inert)).toBe(true)
-    } else {
-      await expect(main).toBeVisible()
-      const mainBox = (await main.boundingBox())!
-      expect(mainBox.x).toBeGreaterThanOrEqual(12)
-      expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(width - 12)
-      expect(mainBox.y).toBeGreaterThanOrEqual(12)
-      expect(mainBox.y + mainBox.height).toBeLessThanOrEqual(height - 12)
-      if (mode === 'stacked') expect(box.y - mainBox.y - mainBox.height).toBeCloseTo(12)
-      else expect(box.x - mainBox.x - mainBox.width).toBeCloseTo(12)
-    }
+    const chatSwitch = page.getByRole('button', { name: 'Chat', exact: true })
+    if (await chatSwitch.isVisible()) await chatSwitch.click()
+    await expect(paper).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Back to discussion' })).toBeInViewport()
   }
-  await page.getByRole('button', { name: 'Collapse parchment', exact: true }).click()
-  await expect(auxiliary).toHaveCount(0)
-  await expect(main).not.toHaveAttribute('data-auxiliary-layout', /.+/)
-  await expect(main).toBeVisible()
-  expect(await main.evaluate(element => element.inert)).toBe(false)
-  await expect(page.locator('.janus-roundtable-scroll')).toBeFocused()
 })

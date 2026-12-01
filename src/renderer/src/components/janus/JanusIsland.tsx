@@ -1,8 +1,7 @@
-import { ScrollArea } from '@janusx/ui'
-import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { Download, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { openExtensionView } from '@/extensions/workbench'
 import { useI18n } from '@/i18n/useI18n'
 import { JanusCompanion, JanusDockBackplate, JanusWorkspaceHint, type CompanionPose } from './JanusCompanion'
@@ -44,37 +43,14 @@ import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/
 import { automationNotification } from './islandNotifications'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
-import {
-  JanusAuxiliaryIsland,
-  type JanusAuxiliaryModuleDescriptor,
-  type JanusAuxiliaryModuleType,
-} from './JanusAuxiliaryIsland'
-import type { AgentWorkState } from '../../../../shared/roundtable/events'
-
-/** i18n keys for the six card states shown in the agent-result eyebrow. */
-const ROUNDTABLE_CARD_STATUS_KEYS: Record<AgentWorkState, string> = {
-  queued: 'janus:roundtable.cardDetail.status.queued',
-  working: 'janus:roundtable.cardDetail.status.working',
-  completed: 'janus:roundtable.cardDetail.status.completed',
-  failed: 'janus:roundtable.cardDetail.status.failed',
-  'awaiting-input': 'janus:roundtable.cardDetail.status.awaitingInput',
-  cancelled: 'janus:roundtable.cardDetail.status.cancelled',
-}
 import { faceClass } from './janusIslandRuntime'
 import { ISLAND_CHAT_ONLY } from './janusIslandTypes'
 
 import { roundtablePluginEnabled } from '../../../../shared/roundtable/plugin'
 import { PERSONAL_PROFILE_PLUGIN, PROFILE_WORKBENCH } from '../../../../shared/personal-profile-plugin'
 import type { JanusExpandedView, JanusIslandProps } from './janusIslandTypes'
-import type { RoundtableState } from '../../../../shared/roundtable/events'
-import type { RoundtableToolCall } from './agentWorkProjection'
+import { meetingKey, reminderKey, saved, savedObject, save, type RoundtableReminder } from './roundtableSession'
 import { useProjectRunning } from './useProjectRunning'
-import { useIslandPresence } from '../island/islandMotion'
-import { useAuxiliaryIslandLayout } from './useAuxiliaryIslandLayout'
-
-const RoundtableMeetingMinutes = lazy(() => import('./JanusRoundtableParchment').then(module => ({ default: module.RoundtableMeetingMinutes })))
-const JanusRoundtableQuestions = lazy(() => import('./JanusRoundtableQuestions').then(module => ({ default: module.JanusRoundtableQuestions })))
-
 export function JanusIsland({
   dockHost = typeof document !== 'undefined' ? document.body : null,
   stage = 'collapsed',
@@ -115,7 +91,7 @@ export function JanusIsland({
   const shellRef = useRef<HTMLDivElement | null>(null)
   const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (state.companionToolId === 'memo' && state.automationLocked))
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
-  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && view === 'chat' && automationLayout)
+  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && (view === 'chat' || view === 'roundtable') && automationLayout)
   const pluginSnapshot = usePluginSnapshot()
   const roundtableEnabled = roundtablePluginEnabled(pluginSnapshot)
   const setView = useCallback((next: JanusExpandedView) => {
@@ -191,77 +167,16 @@ export function JanusIsland({
       /* persistence is best-effort */
     }
   }, [])
-  const [parchmentOpen, setParchmentOpen] = useState(false)
-  const [auxiliaryModule, setAuxiliaryModule] = useState<JanusAuxiliaryModuleType | null>(null)
-  const [activeAgentCard, setActiveAgentCard] = useState<import('../../../../shared/roundtable/events').AgentResultCard | null>(null)
-  const [roundtableState, setRoundtableState] = useState<RoundtableState | null>(null)
-  const [roundtableToolCalls, setRoundtableToolCalls] = useState<RoundtableToolCall[]>([])
-  const auxiliaryPresence = useIslandPresence(stage === 'expanded' && view === 'roundtable' && auxiliaryModule !== null)
-  const lastAuxiliaryModule = useRef(auxiliaryModule)
-  if (auxiliaryModule) lastAuxiliaryModule.current = auxiliaryModule
-  const displayedAuxiliary = auxiliaryPresence.present ? auxiliaryModule ?? lastAuxiliaryModule.current : null
-  const auxiliaryLayout = useAuxiliaryIslandLayout(shellRef, auxiliaryPresence.present, !auxiliaryModule || stage !== 'expanded' || view !== 'roundtable')
-  const auxiliaryOpener = useRef<Element | null>(null)
-  const openAuxiliary = (module: JanusAuxiliaryModuleType) => {
-    if (!auxiliaryPresence.present) auxiliaryOpener.current = document.activeElement
-    setAuxiliaryModule(module)
-  }
-  // Parchment detail export (mid-meeting DRAFT or ended FINAL). Read-only
-  // snapshot: never advances the round or ends the meeting.
-  const [parchmentExportBusy, setParchmentExportBusy] = useState(false)
-  const [parchmentExportNotice, setParchmentExportNotice] = useState<string | null>(null)
-
-  const handleParchmentExport = useCallback(async () => {
-    const state = roundtableState
-    if (!state?.sessionId || state.phase === 'idle' || state.phase === 'running' || parchmentExportBusy) return
-    setParchmentExportBusy(true)
-    setParchmentExportNotice(null)
-    try {
-      const { buildRoundtableFilename, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } = await import('./roundtableExport')
-      const raw = await fetchRoundtableMarkdown(state.sessionId)
-      const markdown = state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber)
-      const outcome = await saveMarkdownViaDialog(buildRoundtableFilename(state), markdown)
-      setParchmentExportNotice(outcome === 'saved' ? 'saved' : 'canceled')
-    } catch {
-      setParchmentExportNotice('error')
-    } finally {
-      setParchmentExportBusy(false)
-    }
-  }, [roundtableState, parchmentExportBusy])
-
-  const handleParchmentCopy = useCallback(async () => {
-    const state = roundtableState
-    if (!state?.sessionId || parchmentExportBusy) return
-    setParchmentExportBusy(true)
-    setParchmentExportNotice(null)
-    try {
-      const { copyTextToClipboard, fetchRoundtableMarkdown, withDraftWatermark } = await import('./roundtableExport')
-      const raw = await fetchRoundtableMarkdown(state.sessionId)
-      await copyTextToClipboard(state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber))
-      setParchmentExportNotice('copied')
-    } catch {
-      setParchmentExportNotice('error')
-    } finally {
-      setParchmentExportBusy(false)
-    }
-  }, [roundtableState, parchmentExportBusy])
-
-  // Ending a meeting clears the dialog (pane reports null): drop the detail
-  // island and its card/parchment state so no stale session stays visible.
-  useEffect(() => {
-    if (roundtableState) return
-    setActiveAgentCard(null)
-    setAuxiliaryModule((module) => (module === 'agent-result' || module === 'roundtable-parchment' || module === 'roundtable-questions' ? null : module))
-    setParchmentOpen(false)
-  }, [roundtableState])
+  const [reminder, setReminder] = useState(() => savedObject<RoundtableReminder>(reminderKey, true))
+  const [requestedQuestion, setRequestedQuestion] = useState<RoundtableReminder | null>(null)
+  const rememberQuestion = useCallback((value: RoundtableReminder | null) => {
+    setReminder(previous => previous?.questionId === value?.questionId && previous?.sessionId === value?.sessionId && previous?.text === value?.text ? previous : value)
+    save(reminderKey, value ? JSON.stringify(value) : null, true)
+  }, [])
   const personaEnabled = pluginSnapshot.plugins.some(plugin => plugin.manifest.id === PERSONAL_PROFILE_PLUGIN && plugin.enabled && plugin.state !== 'error')
   useEffect(() => {
     if (!roundtableEnabled && view === 'roundtable') setView('chat')
-    if (view !== 'roundtable' || stage !== 'expanded' || !roundtableEnabled) {
-      setRoundtableState(null)
-      setRoundtableToolCalls(current => current.length ? [] : current)
-    }
-  }, [roundtableEnabled, view, stage, setView])
+  }, [roundtableEnabled, view, setView])
 
   const memoryPending = pluginSnapshot.pendingMemories ?? 0
 
@@ -475,41 +390,6 @@ export function JanusIsland({
     }
   }, [closeNotifications, handleOpenPlugins, onDismiss, onOpenProductFile, conversationController, t])
 
-  // Minimal stage-B tool trace for the agent-result detail: the pane owns the
-  // full work projection, the Island only mirrors tool calls so the detail can
-  // show reads/failures next to evidence without re-plumbing props.
-  useEffect(() => {
-    if (!roundtableEnabled || view !== 'roundtable' || stage !== 'expanded') return
-    return window.electron.roundtable?.onEvent((event) => {
-      if (event.type === 'workspace:tool-started') {
-        setRoundtableToolCalls((items) => items.some((item) => item.toolCallId === event.toolCallId)
-          ? items
-          : [...items.slice(-19), { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'started' as const }])
-      } else if (event.type === 'workspace:tool-completed') {
-        setRoundtableToolCalls((items) => {
-          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'completed' }
-          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-          if (index < 0) return [...items.slice(-19), record]
-          const next = [...items]; next[index] = record; return next
-        })
-      } else if (event.type === 'workspace:tool-failed') {
-        setRoundtableToolCalls((items) => {
-          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'failed', errorCode: event.errorCode, error: event.error }
-          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-          if (index < 0) return [...items.slice(-19), record]
-          const next = [...items]; next[index] = record; return next
-        })
-      } else if (event.type === 'workspace:tool-cancelled') {
-        setRoundtableToolCalls((items) => {
-          const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'cancelled' }
-          const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-          if (index < 0) return [...items.slice(-19), record]
-          const next = [...items]; next[index] = record; return next
-        })
-      }
-    })
-  }, [roundtableEnabled, view, stage])
-
   // Notification projection (Note: island-hifi-optimized-alignment.md):
   // peek/expanded surfaces render from IslandNotification only; the former
   // per-kind title/subtitle/status chains live in islandNotifications.ts.
@@ -603,38 +483,8 @@ export function JanusIsland({
   const prevMessageCountRef = useRef(messageCount)
 
   useEffect(() => {
-    if (stage === 'peek') setView('monitor')
-  }, [stage, setView])
-
-  useEffect(() => {
-    if (stage === 'expanded' && view === 'roundtable') return
-    setAuxiliaryModule(null)
-    if (stage === 'collapsed') setParchmentOpen(false)
-  }, [stage, view])
-
-  const requestCloseAuxiliary = useCallback(() => {
-    setAuxiliaryModule(null)
-    setParchmentOpen(false)
-  }, [])
-
-  useEffect(() => {
-    if (auxiliaryPresence.present) return
-    const opener = auxiliaryOpener.current
-    auxiliaryOpener.current = null
-    if (stage === 'expanded' && view === 'roundtable' && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
-  }, [auxiliaryPresence.present, stage, view])
-
-  useEffect(() => {
-    if (!auxiliaryModule) return
-    const handleAuxiliaryEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      requestCloseAuxiliary()
-    }
-    document.addEventListener('keydown', handleAuxiliaryEscape, true)
-    return () => document.removeEventListener('keydown', handleAuxiliaryEscape, true)
-  }, [auxiliaryModule, requestCloseAuxiliary])
+    if (stage === 'peek' && view !== 'roundtable') setView('monitor')
+  }, [stage, view, setView])
 
   // A newly arrived user turn follows into the chat view from the monitor
   // overview. Streaming/thinking ticks (isStreaming, pendingContent) never
@@ -658,7 +508,7 @@ export function JanusIsland({
   useEffect(() => {
     if (stage === 'collapsed') return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       if (stage === 'expanded' && trayOpen) {
         setTrayOpen(false)
         return
@@ -668,25 +518,6 @@ export function JanusIsland({
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onDismiss, stage, trayOpen])
-
-  const auxiliaryDescriptor: JanusAuxiliaryModuleDescriptor | null = displayedAuxiliary === 'roundtable-parchment'
-    ? {
-        id: 'janus-roundtable-parchment-detail',
-        type: 'roundtable-parchment',
-        title: t('janus:roundtable.auxiliary.parchmentTitle'),
-        ariaLabel: t('janus:roundtable.auxiliary.parchmentAria'),
-      }
-    : displayedAuxiliary === 'agent-result' ? { id: 'janus-agent-result-detail', type: 'agent-result', title: t('janus:roundtable.auxiliary.agentResultTitle'), ariaLabel: t('janus:roundtable.auxiliary.agentResultAria') }
-    : displayedAuxiliary === 'roundtable-questions' ? { id: 'janus-roundtable-questions-detail', type: 'roundtable-questions', title: t('janus:roundtable.auxiliary.questionsTitle'), ariaLabel: t('janus:roundtable.auxiliary.questionsAria') } : null
-
-  // §37.10: question pool projection shared by the questions detail island.
-  const roundtableOpenQuestions = (roundtableState?.facts ?? [])
-    .filter((fact) => fact.kind === 'question' && fact.status !== 'resolved' && fact.status !== 'rejected')
-    .map((fact) => ({ id: fact.id, text: fact.content, updatedAt: fact.updatedAt }))
-  const roundtableAnsweredQuestions = (roundtableState?.facts ?? [])
-    .filter((fact) => fact.kind === 'question' && fact.status === 'resolved')
-    .slice(-10)
-    .map((fact) => ({ id: fact.id, text: fact.content, updatedAt: fact.updatedAt }))
 
   useEffect(() => {
     document.body.classList.toggle('is-running', janusRunning)
@@ -727,11 +558,10 @@ export function JanusIsland({
       style={{ visibility: hostCovered ? 'hidden' : undefined }}
       className={`janus-island-shell ${faceClass(mode)}`}
       data-stage={stage}
-      data-view={view}
+      data-view={view === 'roundtable' ? 'chat' : view}
+      data-roundtable={view === 'roundtable' || undefined}
       data-plugin-active={view.startsWith('extension:') ? 'true' : 'false'}
       data-mode={mode}
-      data-auxiliary-open={auxiliaryModule ? 'true' : 'false'}
-      data-auxiliary-module={auxiliaryDescriptor?.type ?? 'none'}
       data-peek-kind={splitCapsule ? 'split' : capsuleTopNotification?.kind ?? 'empty'}
       data-peek-layout={splitCapsule ? 'split' : 'single'}
       data-capsule-tier={capsuleTierValue}
@@ -748,6 +578,10 @@ export function JanusIsland({
         data-plugin-island-count aria-label={t('plugins:islandStatusCount', { count: pluginSnapshot.island!.length })}
         onClick={() => useIslandStore.getState().dispatch({ type: 'plugin-peek' })}>{pluginSnapshot.island!.length}</button>}
       <div ref={pullHintRef} className="pull-hint" />
+      {stage === 'collapsed' && roundtableEnabled && !hostCovered && !quickOpen && !notifOpen && reminder && reminder.sessionId === saved(meetingKey, true) &&
+        <button className="rt-reminder" title={reminder.text} aria-label={t('room.reminder') + ' · ' + reminder.text} onClick={() => {
+          setRequestedQuestion({ ...reminder }); setView('roundtable'); handleDoubleTap()
+        }}>{t('room.reminder')}</button>}
       {stage === 'collapsed' && !hostCovered && !quickOpen && canGlance && activeWorkspace &&
         <JanusWorkspaceHint workspace={activeWorkspace} />}
       <div
@@ -888,24 +722,8 @@ export function JanusIsland({
           stage={stage}
           view={view}
           setView={setView}
-          parchmentOpen={parchmentOpen}
-          parchmentDetailOpen={auxiliaryModule === 'roundtable-parchment'}
-          onToggleParchment={() => {
-            if (auxiliaryModule === 'roundtable-parchment') {
-              requestCloseAuxiliary()
-              return
-            }
-            setParchmentOpen(true)
-            openAuxiliary('roundtable-parchment')
-          }}
-          onOpenParchmentDetail={() => {
-            setParchmentOpen(true)
-            openAuxiliary('roundtable-parchment')
-          }}
-          onOpenAgentResult={(card) => { setActiveAgentCard(card); openAuxiliary('agent-result') }}
-          onOpenQuestionsDetail={() => openAuxiliary('roundtable-questions')}
-          onRequestAuxiliaryClose={requestCloseAuxiliary}
-          onRoundtableStateChange={setRoundtableState}
+          onReminder={rememberQuestion}
+          requestedQuestion={requestedQuestion}
           mode={mode}
           janusRunning={janusRunning}
           workspaceLabel={workspaceLabel}
@@ -949,53 +767,6 @@ export function JanusIsland({
             onChatSend(question)
           }
         }} />}
-      {stage === 'expanded' && auxiliaryDescriptor && auxiliaryLayout ? (
-        <JanusAuxiliaryIsland
-          module={auxiliaryDescriptor}
-          phase={auxiliaryPresence.phase}
-          layout={auxiliaryLayout}
-          onClose={requestCloseAuxiliary}
-          actions={displayedAuxiliary === 'roundtable-parchment' && roundtableState?.sessionId && roundtableState.phase !== 'idle' ? (
-            <>
-              {parchmentExportNotice ? (
-                <span className="janus-auxiliary-export-notice" role="status">{
-                  parchmentExportNotice === 'saved' ? t('janus:roundtable.export.saved') : parchmentExportNotice === 'copied' ? t('janus:roundtable.export.copied') : parchmentExportNotice === 'canceled' ? t('janus:roundtable.export.canceled') : t('janus:roundtable.export.failed')
-                }</span>
-              ) : null}
-              {parchmentExportNotice === 'error' ? (
-                <button type="button" className="janus-auxiliary-export" disabled={parchmentExportBusy} onClick={() => void handleParchmentCopy()}>
-                  {t('janus:roundtable.export.copy')}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="janus-auxiliary-export"
-                aria-label={t('janus:roundtable.export.actionAria')}
-                title={roundtableState.phase === 'running' ? t('janus:roundtable.export.lockedTitle') : t('janus:roundtable.export.actionTitle')}
-                disabled={parchmentExportBusy || roundtableState.phase === 'running'}
-                onClick={() => void handleParchmentExport()}
-              >
-                <Download size={15} strokeWidth={1.7} aria-hidden="true" />
-              </button>
-            </>
-          ) : undefined}
-        >
-          {displayedAuxiliary === 'roundtable-parchment' ? <Suspense fallback={null}><RoundtableMeetingMinutes state={roundtableState} /></Suspense> : displayedAuxiliary === 'roundtable-questions' ? <Suspense fallback={null}><JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /></Suspense> : <ScrollArea key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
-            <div className="janus-agent-result-detail__eyebrow">{t('janus:roundtable.cardDetail.eyebrow')} // {activeAgentCard?.status ? t(ROUNDTABLE_CARD_STATUS_KEYS[activeAgentCard.status]) : t('janus:roundtable.cardDetail.waiting')}</div>
-            <h2>{activeAgentCard?.title ?? t('janus:roundtable.cardDetail.titleFallback')}</h2>
-            <p className="janus-agent-result-detail__summary">{activeAgentCard?.summary ?? t('janus:roundtable.cardDetail.summaryFallback')}</p>
-            {activeAgentCard?.sections?.map((section) => <section key={section.id}><h3>{section.title}</h3><p>{section.markdown}</p></section>)}
-            {!!activeAgentCard?.evidenceRefs?.length && <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.evidence')}</strong><span>{activeAgentCard.evidenceRefs.map((ref) => ref.kind === 'workspace-file' ? `${ref.workspaceId}/${ref.relativePath}${typeof ref.lineStart === 'number' ? `#L${ref.lineStart}${typeof ref.lineEnd === 'number' && ref.lineEnd !== ref.lineStart ? `-${ref.lineEnd}` : ''}` : ''}${ref.sha256 ? ` · ${ref.sha256.slice(0, 8)}` : ''}` : ref.kind === 'agent-card' ? ref.cardId : ref.eventId).join(' · ')}</span></div>}
-            {(() => {
-              const tools = roundtableToolCalls.filter((item) => item.agentId === activeAgentCard?.agentId)
-              if (!tools.length) return null
-              return <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.workspaceReads')}</strong><span>{tools.map((item) => `${item.toolName}:${item.status}${item.errorCode ? `(${item.errorCode})` : ''}`).join(' · ')}</span></div>
-            })()}
-            {activeAgentCard && <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.sourceIndex')}</strong><span>{activeAgentCard.sourceEventIds.join(', ') || t('janus:roundtable.cardDetail.noSources')}</span></div>}
-            {activeAgentCard && <small>{t('janus:roundtable.cardDetail.updated', { time: new Date(activeAgentCard.updatedAt || activeAgentCard.createdAt).toLocaleString() })}</small>}
-          </ScrollArea>}
-        </JanusAuxiliaryIsland>
-      ) : null}
     </div>
     </>
   )

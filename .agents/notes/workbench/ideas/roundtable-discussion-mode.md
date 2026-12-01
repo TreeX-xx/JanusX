@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-11-30",
-  "updated": "2026-11-30T17:33:35Z",
+  "updated": "2026-12-01T07:25:09Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce" },
@@ -18,9 +18,9 @@
 
 ## Intent
 
-本版按用户提出的方向设计，讨论留在展开的 Island 内，原聊天输入区随圆桌阶段改变用途。圆桌独立下载、启用，讨论采用当前 Janus 风格的二维布局，保留羊皮纸。例如，用户正在读一份文档，向 Janus 问了一句，想听几个角色讨论同一个问题。用户可以在同一面板开会、补充和翻看纪要，收起面板就能接着读原文。
+圆桌插件启用后，可以在展开的 Island 里拟定议题、听取不同席位的发言并翻看会议纪要。用户收起面板即可继续阅读原文件，后台进行中的一轮仍可完成。
 
-Island 仍在右上角控件组的左端，书本按钮和备忘录沿用聊天左侧的空间。用户希望圆桌的输入区看起来就是平时用的 Janus 聊天框，纪要只保留一点纸感，角色即使画成二维也能认出 Janus。下文以岛内「＋」发起、Janus 主持讨论和岛内翻看纪要为设计草案。[Island 布局](../island-hifi-optimized-alignment.md) · [插件边界与会议恢复](../../agent/ideas/roundtable-runtime.md)
+界面沿用上一版的三张定稿。书本按钮打开左侧备忘录，聊天和圆桌共用原来的窗口尺寸、停靠点与输入框样式。交互预览带有一场示例会议，可以试用回答、采纳、来源回看和结束会议。[交互预览](../../../../docs/assets/roundtable/preview.html) · [高保真预览图](../../../../docs/assets/roundtable/island-interactive.png) · [Island 布局](../island-hifi-optimized-alignment.md)
 
 ## 同一个输入框怎样开会
 
@@ -58,21 +58,25 @@ Island 仍在右上角控件组的左端，书本按钮和备忘录沿用聊天�
 
 ## 收起、返回和结束
 
-收起 Island 时保存会议位置和回答草稿，正在生成的轮次可跑完。待答提醒带上会议和问题的定位信息，点「圆桌 · 等你回答」就在 Island 内恢复对应问题。点击「返回聊天」也能继续原来的普通对话。只有用户选「结束并整理」才关闭讨论并生成会后视图。结束后，可以在某条采纳行动上生成 Note 草稿或交给 SuperAgent。[会议状态和产物](../../agent/ideas/roundtable-runtime.md)
+收起 Island 时保存会议位置和回答草稿，正在生成的轮次可跑完。待答提醒带上会议和问题的定位信息，点「圆桌 · 等你回答」就在 Island 内恢复对应问题。点击「返回聊天」也能继续原来的普通对话。只有用户选「结束并整理」才关闭讨论并生成会后视图。纪要保留 Markdown 导出、复制和 Note 草稿入口。[会议状态和产物](../../agent/ideas/roundtable-runtime.md)
 
 ## 接入现有 Island
 
-旧实现已在 Island 中使用 `JanusRoundtablePane`，通过 `discussionOnly`、`inputPlaceholderOverride` 和独立的发送回调把 `JanusChat` 用于圆桌。普通聊天和圆桌各自声明一份 `JanusChat`，圆桌分支目前受 `ISLAND_CHAT_ONLY` 控制。新版可以复用编辑、输入法和焦点处理，由宿主把当前输入区绑定到聊天、议题或某场会议的具体问题。切换时分别保存草稿和提交目标。插件提供二维讨论正文、阶段和操作，宿主按已启用的贡献显示轻量入口，确认开始或恢复会议时再加载插件运行时。[Island 展开区](../../../../src/renderer/src/components/janus/JanusIslandExpandedShell.tsx) · [聊天输入](../../../../src/renderer/src/components/janus/JanusChat.tsx)
+拟题时，普通聊天实例保留原会话、历史栏和聊天草稿，议题编辑器挂在原输入区。收到开会回执后，二维讨论接管正文，主持人的问题和输入框留在滚动区下方。会议使用宿主按需加载的视图，讨论、纪要和 Note 草稿各自在打开时加载。[展开区](../../../../src/renderer/src/components/janus/JanusIslandExpandedShell.tsx) · [圆桌视图](../../../../src/renderer/src/components/janus/JanusRoundtablePane.tsx)
 
-## 原型验收
+议题草稿按原会话保存，补充和回答按会议、轮次、问题分别保存。发送前记录请求 ID，同一份提交可用原 ID 重试。界面先订阅再恢复快照，按序号合并事件。发现序号缺口会重读会议记录。回执仅清理与已发送内容一致的草稿。[会议状态与命令](../../../../src/renderer/src/components/janus/useRoundtableMeeting.ts)
+
+## 交互验收
 
 - 从一条带未发草稿的聊天发起，改写议题再返回。应取回聊天草稿，键盘焦点仍在输入框，也没有发出普通消息。再次开始时立即显示本场议题。
 - 运行中写一条补充，收起再展开。已有发言、草稿和当前提交目标应能恢复。提交回答后只开一轮，旧问题的迟到回执不能清掉新草稿。
 - 分别从「返回聊天」、折叠后的待答提醒和「纪要」回到对应内容。项目页、所读文件和备忘录位置可继续使用。结束会话是独立操作。
 - 在窄窗、放大显示和打开备忘录时，检查同组发言的阅读顺序与输入区的可达性。键盘能切换和返回，中文输入法选字的回车只确认候选词。
 
-## Open questions
-
-静态稿展示定议题、回答主持人和阅读纪要三个状态。后续在真实 Island 中核对最小显示尺寸下双眼与角色名的可读性、长讨论的滚动位置、备忘录并排时的折行，以及深浅主题下的键盘焦点。预览使用内置 ImageGen，以桌面截图和现有角色组件为参照。[绘制提示](../../../../docs/assets/roundtable/preview-prompts.txt)
+原三张定稿取自桌面截图和角色组件。浏览器交互用例覆盖议题和回答草稿、收起后的待答提醒、来源定位、窄窗、浅色主题以及减少动态效果。隔离的 Electron 窗口使用本地模型服务跑过两轮会议，重开应用后可以从聊天入口恢复终稿。[讨论实截图](../../../../docs/assets/roundtable/island-implemented.png) · [纪要实截图](../../../../docs/assets/roundtable/island-minutes-implemented.png) · [界面用例](../../../../tests/e2e/roundtable-idle-performance.spec.ts) · [原稿绘制提示](../../../../docs/assets/roundtable/preview-prompts.txt)
 
 早先比较过从 Island 发起后在主工作区开会的布局。该方案给长材料更多宽度，但会切走用户正在阅读的文件。旧图保留用于回看这一取舍。[旧版发起图](../../../../docs/assets/roundtable/island-entry.png) · [旧版工作区图](../../../../docs/assets/roundtable/discussion.png)
+
+## Open questions
+
+会后行动如何交给 SuperAgent，留待联动阶段设计。
