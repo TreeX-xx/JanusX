@@ -102,6 +102,7 @@ interface JanusChatProps {
   /** Hosts such as SuperAgent own their context and omit manual navigation. */
   showConversationNavigation?: boolean
   showWorkspaceScope?: boolean
+  workspaceScopeCaption?: string
   showContextIndicator?: boolean
   /** Standard chat hosts that do not provide their own mode control. */
   /** Shared Island/SuperAgent appearance based on the native conversation view. */
@@ -429,6 +430,7 @@ export function JanusChat({
   compactNavigation = false,
   showConversationNavigation = true,
   showWorkspaceScope = true,
+  workspaceScopeCaption,
   showContextIndicator = true,
   conversationStyle = false,
   discussionOnly = false,
@@ -1488,8 +1490,9 @@ export function JanusChat({
         </div>
       </div>}
 
-      {showWorkspaceScope && resourceController && (resourceController.resources.length > 0 || attachableWorkspaces.length > 0) && !discussionOnly && !minimalComposer && (
-        <div className="janus-resource-scope" aria-label={t('janus:chat.resource.scopeAria')}>
+      {showWorkspaceScope && resourceController && (workspaceScopeCaption || resourceController.resources.length > 0 || attachableWorkspaces.length > 0) && !discussionOnly && !minimalComposer && (
+        <div className="janus-resource-scope" role="group" aria-label={t('janus:chat.resource.scopeAria')}>
+          {workspaceScopeCaption && <span className="janus-resource-caption">{workspaceScopeCaption}</span>}
           <ScrollArea axis="x" scrollbar="hidden" className="janus-resource-list">
             {resourceController.resources.map((resource) => (
                 <div

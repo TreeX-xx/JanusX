@@ -7,6 +7,7 @@ import type { JanusResourceController } from './useJanusChat'
 import { JanusCompanion } from './JanusCompanion'
 import { RoundtableMinutesCompanion } from './RoundtableMinutesCompanion'
 import { RoundtableComposer } from './RoundtableComposer'
+import { RoundtableWorkspaces } from './RoundtableWorkspaces'
 import { useRoundtableMeeting } from './useRoundtableMeeting'
 import { cardAnchor, meetingReminder, meetingTopic, openQuestions, roundOf, save, saved, topicPrefix, type RoundtableReminder } from './roundtableSession'
 import './roundtable-room.css'
@@ -154,8 +155,11 @@ export function JanusRoundtablePane({ visible, topicHost, topicScope, topicSeed,
     }}>
       {failure}
       <header className="rt-agenda">
-        <p role="status"><i data-phase={past ? 'history' : state.phase} />
-          {t(past ? 'room.readingRound' : awaiting && questions.length ? 'room.waiting' : 'room.phases.' + state.phase, { count: readRound })}</p>
+        <div className="rt-meeting-meta">
+          <p className="rt-phase" role="status"><i data-phase={past ? 'history' : state.phase} />
+            {t(past ? 'room.readingRound' : awaiting && questions.length ? 'room.waiting' : 'room.phases.' + state.phase, { count: readRound })}</p>
+          <RoundtableWorkspaces resources={state.workspaceResources} />
+        </div>
         <h2 dir="auto">{meetingTopic(state)}</h2>
         <nav className="rt-round-nav" aria-label={t('room.chooseRound')}>
           <button type="button" disabled={readRound <= 1} onClick={() => changeRound(readRound - 1)}><ChevronLeft size={13} />{t('room.previousRound')}</button>

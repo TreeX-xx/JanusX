@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Check, ExternalLink } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { MarkdownContent } from '../chat/ChatContent'
+import { RoundtableWorkspaces } from './RoundtableWorkspaces'
 import { minutesMarkdown, minutesNeedRevision, projectRoundtableMinutes } from '../../../../shared/roundtable/minutes'
 import type { AgentResultCard, RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
 import { buildRoundtableFilename, copyTextToClipboard, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } from './roundtableExport'
@@ -91,9 +92,14 @@ export function RoundtableMinutes({ scrollKey, state, busy, onAdopt, onSource, o
     </li>
   }
   return <div className="rt-paper" ref={reader} onScroll={event => save(scrollKey, String(event.currentTarget.scrollTop))} aria-label={t('room.minutes')}>
-    <header><small>{t('room.minutesTitle')} · {t(final ? 'room.final' : 'room.draft')}
-      {documentCopy && documentCopy.roundNumber < state.roundNumber && ' · ' + t('room.throughRound', { count: documentCopy.roundNumber })}</small>
-      <h2 dir="auto">{documentCopy?.title || meetingTopic(state)}</h2></header>
+    <header>
+      <div className="rt-meeting-meta">
+        <small>{t('room.minutesTitle')} · {t(final ? 'room.final' : 'room.draft')}
+          {documentCopy && documentCopy.roundNumber < state.roundNumber && ' · ' + t('room.throughRound', { count: documentCopy.roundNumber })}</small>
+        <RoundtableWorkspaces resources={state.workspaceResources} />
+      </div>
+      <h2 dir="auto">{documentCopy?.title || meetingTopic(state)}</h2>
+    </header>
     {documentCopy ? <article className="rt-document" aria-label={t('room.documentBody')} dir="auto">
       <MarkdownContent content={documentCopy.body} variant="conversation" />
     </article> : <p className="rt-document-empty" role="status">{t(ended ? 'room.noDocument' : 'room.preparingDocument')}</p>}

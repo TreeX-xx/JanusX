@@ -438,6 +438,7 @@ export function JanusIslandExpandedShell({
                   onClear={onChatClear}
                   conversationController={conversationController}
                   resourceController={resourceController}
+                  workspaceScopeCaption={inRoom && !hasMeeting ? t(resourceController.resources.length ? 'common:workspace.label' : 'room.noWorkspace') : undefined}
                   toolTraces={toolTraces}
                 /></div>
               </div>

@@ -458,6 +458,12 @@
   border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 5.5%, transparent);
 }
 
+.janus-resource-caption {
+  flex: none;
+  color: var(--shell-muted);
+  font-size: 12px;
+}
+
 .janus-resource-list {
   display: flex;
   min-width: 0;

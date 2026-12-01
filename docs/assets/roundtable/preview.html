@@ -317,6 +317,24 @@
     }
     .status {
       gap: 7px;
+    }
+    .meeting-meta,
+    .meeting-workspaces {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 3px 14px;
+    }
+    .meeting-workspaces {
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meeting-workspaces bdi {
+      color: #f1eef2;
+      overflow-wrap: anywhere;
+    }
+    .titlebar .meeting-meta {
       margin-bottom: 4px;
     }
     .status::before {
@@ -669,6 +687,7 @@
     const btn = (act, title, mark = '') =>
       '<button type="button" data-act="' + act + '">' + (mark ? icon(mark) : '') + title + '</button>'
     const topic = '圆桌插件何时加载？'
+    const meetingWorkspaces = '<span class="meeting-workspaces"><span>工作区</span><bdi>JanusX</bdi></span>'
     const examples = [
       {
         proposal: '进入会议时再加载。',
@@ -737,9 +756,9 @@
         (read === rounds.length ? 'disabled' : '') +
         '>下一轮 ›</button></nav>'
       return (
-        '<div class="titlebar"><div><div class="status">' +
+        '<div class="titlebar"><div><div class="meeting-meta"><div class="status">' +
         (read < rounds.length ? '正在回看' : finished ? '会议已结束' : '等你回答') +
-        '</div><div class="topic-line"><h1>' +
+        '</div>' + meetingWorkspaces + '</div><div class="topic-line"><h1>' +
         esc(title) +
         '</h1></div>' +
         nav +
@@ -773,7 +792,7 @@
       $('companion').innerHTML =
         '<div class="sheet-heading"><div>' +
         (side === 'minutes'
-          ? '<div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>'
+          ? '<div class="meeting-meta"><div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>' + meetingWorkspaces + '</div>'
           : '<h2>备忘录</h2>') +
         '</div>' +
         btn('close-side', '<span aria-label="关闭' + heading + '">×</span>') +
@@ -833,7 +852,7 @@
           : ''
       renderSide()
       $('body').innerHTML = !inRoom
-        ? '<div class="chat"><aside class="history">对话<b>插件按需加载</b></aside><div><div class="context">▱ 工作台</div><p class="bubble">我希望圆桌启用后也能按需加载。</p></div></div>'
+        ? '<div class="chat"><aside class="history">对话<b>插件按需加载</b></aside><div><div class="context">' + (page === 'topic' ? meetingWorkspaces : '▱ 工作台') + '</div><p class="bubble">我希望圆桌启用后也能按需加载。</p></div></div>'
         : header() +
           (menu
             ? '<div class="menu">' +

@@ -16,10 +16,16 @@
 .rt-brand-label { border-left: 1px solid var(--shell-border); margin-left: 6px; padding-left: 9px; }
 .janus-island-shell[data-roundtable] .janus-expanded-topbar { border-bottom: 1px solid var(--shell-border) !important; }
 .rt-agenda { position: relative; flex: none; margin: 0 24px; padding: 14px 32px 6px 0; border-bottom: 1px solid var(--shell-border); }
-.rt-agenda > p, .rt-agenda small, .rt-room select, .rt-composer select, .rt-outcome, .rt-user-turn, .rt-host-record, .rt-source, .rt-paper > header small { font-size: 12px; color: var(--shell-muted); }
-.rt-agenda > p { display: flex; align-items: center; gap: 8px; }
-.rt-agenda > p i, .rt-live i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--shell-muted); }
-.rt-agenda > p i[data-phase="awaiting-user"] { background: #aa9978; }
+.rt-phase, .rt-agenda small, .rt-room select, .rt-composer select, .rt-outcome, .rt-user-turn, .rt-host-record, .rt-source, .rt-paper > header small, .rt-workspaces { font-size: 12px; color: var(--shell-muted); }
+.rt-phase { display: flex; align-items: center; gap: 8px; }
+.rt-phase i, .rt-live i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--shell-muted); }
+.rt-phase i[data-phase="awaiting-user"] { background: #aa9978; }
+.rt-meeting-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 14px; }
+.rt-workspaces { display: flex; align-items: baseline; gap: 5px; max-width: 100%; min-width: 0; line-height: 1.5; }
+.rt-workspaces > span { flex: none; }
+.rt-workspaces ul { list-style: none; margin: 0; padding: 0; min-width: 0; max-height: 3em; overflow: auto; scrollbar-width: thin; }
+.rt-workspaces li { display: inline; color: var(--shell-text); overflow-wrap: anywhere; }
+.rt-workspaces li + li::before { content: ' · '; color: var(--shell-muted); }
 .rt-agenda h2 { margin: 3px 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .rt-agenda h2, .rt-paper h2 { font-size: 21px; font-weight: 650; line-height: 1.42; letter-spacing: -.02em; }
 .rt-round-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 3px 0 0 -5px; color: var(--shell-muted); font-size: 12px; }

@@ -1,5 +1,6 @@
 {
   "room": {
+    "noWorkspace": "No workspace attached",
     "throughRound": "Through round {{count}}",
     "documentBody": "Minutes text",
     "reviseDocument": "Finalize document",

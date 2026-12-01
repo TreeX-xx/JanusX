@@ -2,7 +2,7 @@ import { CornerDownRight, ExternalLink } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { AgentResultCard, RoundtableState } from '../../../../shared/roundtable/events'
 import { JanusCompanion } from './JanusCompanion'
-import { cardAnchor, messageAnchor, roundOf } from './roundtableSession'
+import { cardAnchor, messageAnchor, roundOf, workspaceDisplayName } from './roundtableSession'
 import type { AgentWorkProjection } from './agentWorkProjection'
 
 function targets(card: AgentResultCard) {
@@ -15,6 +15,7 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
 }) {
   const { t } = useI18n('janus')
   const cards = state.cards.filter(card => roundOf(card.roundId) === round)
+  const workspaceNames = new Map(state.workspaceResources.map(resource => [resource.workspaceId, workspaceDisplayName(resource)]))
   const proposals = cards.filter(card => card.role === 'refiner' && !card.repliesTo?.length)
   const groups = proposals.map(proposal => ({ proposal, challenges: [] as AgentResultCard[], replies: [] as AgentResultCard[] }))
   const others: AgentResultCard[] = []
@@ -43,9 +44,13 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
           {card.sections?.filter(section => section.markdown !== card.summary).map(section => <p key={section.id}>{section.markdown}</p>)}
           {card.replyRequest && <p>{card.replyRequest.question}</p>}
           {card.repliesTo?.map(reply => <button key={reply.challengeCardId} onClick={() => onSource(reply.challengeCardId)}>{reply.question} ↗</button>)}
-          {card.evidenceRefs?.map((ref, i) => ref.kind === 'agent-card'
-            ? <button key={i} onClick={() => onSource(ref.cardId)}>{t('room.citedStatement')} ↗</button>
-            : <code key={i}>{ref.kind === 'event' ? ref.eventId : ref.workspaceId + '/' + ref.relativePath + (ref.lineStart ? '#L' + ref.lineStart + (ref.lineEnd ? '–' + ref.lineEnd : '') : '')}</code>)}
+          {card.evidenceRefs?.map((ref, i) => {
+            if (ref.kind === 'agent-card') return <button key={i} onClick={() => onSource(ref.cardId)}>{t('room.citedStatement')} ↗</button>
+            if (ref.kind === 'event') return <code key={i}>{ref.eventId}</code>
+            const name = workspaceNames.get(ref.workspaceId) ?? ref.workspaceId
+            const lines = ref.lineStart ? '#L' + ref.lineStart + (ref.lineEnd ? '–' + ref.lineEnd : '') : ''
+            return <code key={i} title={ref.workspaceId}>{name}/{ref.relativePath}{lines}</code>
+          })}
           {tools.map(tool => <code key={tool.toolCallId}>{tool.toolName} · {tool.status} {tool.errorCode}</code>)}
           {card.sourceEventIds.map(id => <code key={id}>{id}</code>)}
         </div>

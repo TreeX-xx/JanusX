@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-01T08:13:06Z",
+  "updated": "2026-12-01T08:29:47Z",
   "moduleState": "partial"
 }
 ---
@@ -57,7 +57,7 @@ Codex 原生计划和 Claude 任务共用只读计划卡。每轮回复下方保
 
 [通知和眼睛行为](tasks/island-behavior-system.md)维护手势、通知队列与运行反馈。[备忘录](../knowledge/user-todo-janus.md)管理文件、星节点和 Chat 工具，工作台负责其布局与入口。
 
-启用圆桌插件后，可从 Island 聊天输入框的「＋」拟题。讨论按轮次呈现提案和质疑。左侧工具栏切换备忘录和会议纪要。纪要是一篇随讨论修订、可直接复制或导出的文稿。展开「讨论依据与采纳」可回到相应轮次核对原话。[二维圆桌与高保真预览](ideas/roundtable-discussion-mode.md)
+启用圆桌插件后，可从 Island 聊天输入框的「＋」拟题并确认工作区。讨论按轮次呈现提案和质疑，讨论与纪要都标明该场关联的工作区。左侧工具栏切换备忘录和会议纪要。纪要是一篇随讨论修订、可直接复制或导出的文稿。展开「讨论依据与采纳」可回到相应轮次核对原话。[二维圆桌与高保真预览](ideas/roundtable-discussion-mode.md)
 
 [主题机制](theme-system.md)维护应用与插件使用的语义颜色和共享样式。[插件契约](plugin-contract-v1.md)维护授权、命令、视图及服务边界；平台交付范围由[阶段计划](../planning/plugin-platform-roadmap.md)跟踪。工程 Note 的命名空间历史归[文档模块](../blueprint/documents/history/own-notes-namespace.md)。
 

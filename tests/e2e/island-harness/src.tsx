@@ -318,6 +318,7 @@ function Harness() {
   const [callbackVersion, setCallbackVersion] = useState(1)
   const [calledVersion, setCalledVersion] = useState(0)
   const [activeModel, setActiveModel] = useState(controllerData.modelOptions[0])
+  const [attachments, setAttachments] = useState([workspaceOne, workspaceTwo])
   const [clearCount, setClearCount] = useState(0)
   const [lastSentPrompt, setLastSentPrompt] = useState('')
   const [lastRewrite, setLastRewrite] = useState({ messageId: '', content: '' })
@@ -361,14 +362,15 @@ function Harness() {
     onClear: () => setClearCount((count) => count + 1),
     onOpenLlmConfig: () => undefined,
   }
+  const availableWorkspaces = [workspaceOne, workspaceTwo, workspaceThree]
   const resourceController = {
-    resources: [
-      { workspaceId: 'workspace-1', workspaceName: 'Workspace One', workspacePath: workspaceOne.path },
-      { workspaceId: 'workspace-2', workspaceName: 'Workspace Two', workspacePath: workspaceTwo.path },
-    ],
-    availableWorkspaces: [workspaceOne, workspaceTwo, workspaceThree],
-    attachWorkspace: () => undefined,
-    detachWorkspace: () => undefined,
+    resources: attachments.map(({ id, name, path }) => ({ workspaceId: id, workspaceName: name, workspacePath: path })),
+    availableWorkspaces,
+    attachWorkspace: (id: string) => {
+      const workspace = availableWorkspaces.find(item => item.id === id)
+      if (workspace) setAttachments(current => current.includes(workspace) ? current : [...current, workspace])
+    },
+    detachWorkspace: (id: string) => setAttachments(current => current.filter(item => item.id !== id)),
     activities: [],
     pendingApprovals: approvalPending ? [approvalFixture] : [],
     resolveApproval: (_approvalId: string, approved: boolean) => {

@@ -2596,6 +2596,7 @@ export type TypedI18nKey =
   | 'janus:room.nextRound'
   | 'janus:room.noDocument'
   | 'janus:room.noMinutes'
+  | 'janus:room.noWorkspace'
   | 'janus:room.notes'
   | 'janus:room.options'
   | 'janus:room.original'

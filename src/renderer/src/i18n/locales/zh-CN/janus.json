@@ -1,5 +1,6 @@
 {
   "room": {
+    "noWorkspace": "未关联工作区",
     "throughRound": "整理至第 {{count}} 轮",
     "documentBody": "纪要正文",
     "reviseDocument": "重新整理文稿",
