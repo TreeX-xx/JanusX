@@ -24,8 +24,8 @@ export function useMemoIslandLayout(trigger: RefObject<HTMLButtonElement | null>
       if (island) {
         next = layoutMemoIslands({ main: rect, viewportHeight: window.innerHeight, previousMode, allowStacked: island.dataset.toolCompanion !== 'stacked' })
         if (next.mode === 'focus' && previousMode && previousMode !== 'focus') {
-          if (document.activeElement?.closest('.memo-panel')) setPane('memo')
-          else if (document.activeElement?.closest('.janus-chat')) setPane('chat')
+          if (document.activeElement?.closest('[data-island-companion][data-side="left"]')) setPane('memo')
+          else if (document.activeElement?.closest('.janus-chat, .rt-room')) setPane('chat')
         }
       } else {
         const { box } = layoutMemoPanel({ hostLeft: rect.left, hostWidth: rect.width, hostTop: rect.top, hostHeight: rect.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight })

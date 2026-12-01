@@ -27,6 +27,7 @@ import {
   topNotification,
   type IslandNotificationActionId,
 } from './islandNotifications'
+import { IslandActionRail } from '../island/IslandActionRail'
 import { JanusIslandExpandedShell } from './JanusIslandExpandedShell'
 import { pluginRequest, usePluginSnapshot } from '@/extensions/plugin-runtime'
 import { pluginIslandNotifications, PluginIslandPreview } from '@/extensions/plugin-island'
@@ -89,7 +90,8 @@ export function JanusIsland({
   const { janusRunning } = useProjectRunning(activeWorkspace)
   const eyeContainerRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
-  const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (state.companionToolId === 'memo' && state.automationLocked))
+  const [actionRail, setActionRail] = useState<HTMLDivElement | null>(null)
+  const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (!!state.companionToolId && state.automationLocked))
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
   const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && (view === 'chat' || view === 'roundtable') && automationLayout)
   const pluginSnapshot = usePluginSnapshot()
@@ -547,7 +549,7 @@ export function JanusIsland({
   const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
 
   return (
-    <>
+    <IslandActionRail.Provider value={actionRail}>
       {veil}
       {!hostCovered && dockHost && createPortal(
         <JanusDockBackplate expanded={expanded} label={t('janus:island.aria.collapseChat')} onCollapse={collapseFromDock} />,
@@ -754,6 +756,7 @@ export function JanusIsland({
           toolTraces={toolTraces}
         />
       </div>
+      <div ref={setActionRail} className="janus-island-actions" role="group" aria-label={t('janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()} />
       {stage === 'collapsed' && <JanusQuickAsk key={reviewSource ? JSON.stringify([reviewSource.cwd, reviewSource.path, reviewSource.staged]) : activeWorkspace?.id ?? 'workspace'}
         open={quickOpen} source={reviewSource} busy={reviewSource ? reviewAnswer?.status === 'reading' : isStreaming}
         unread={islandSpeak.snapshot.unreadCount} onClose={closeQuick} onChat={handleDoubleTap} onNotifications={() => openNotifCenter()}
@@ -768,6 +771,6 @@ export function JanusIsland({
           }
         }} />}
     </div>
-    </>
+    </IslandActionRail.Provider>
   )
 }

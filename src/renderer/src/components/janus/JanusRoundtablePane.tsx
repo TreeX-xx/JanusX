@@ -1,22 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, FileText, MoreHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
-import type { RoundtableFact } from '../../../../shared/roundtable/events'
+import { closeIslandCompanion, useIslandStore } from '@/stores/island'
 import type { JanusResourceController } from './useJanusChat'
 import { JanusCompanion } from './JanusCompanion'
+import { RoundtableMinutesCompanion } from './RoundtableMinutesCompanion'
 import { RoundtableComposer } from './RoundtableComposer'
 import { useRoundtableMeeting } from './useRoundtableMeeting'
-import { cardAnchor, messageAnchor, meetingReminder, meetingTopic, openQuestions, roundOf, save, saved, topicPrefix, type RoundtableReminder } from './roundtableSession'
+import { cardAnchor, meetingReminder, meetingTopic, openQuestions, roundOf, save, saved, topicPrefix, type RoundtableReminder } from './roundtableSession'
 import './roundtable-room.css'
 
 const RoundtableDiscussion = lazy(() => import('./RoundtableDiscussion').then(module => ({ default: module.RoundtableDiscussion })))
-const RoundtableMinutes = lazy(() => import('./RoundtableMinutes').then(module => ({ default: module.RoundtableMinutes })))
 
 interface Props {
   visible: boolean
   topicHost: HTMLElement | null
-  headerHost: HTMLElement | null
   topicScope: string
   topicSeed: string
   resourceController: JanusResourceController
@@ -51,26 +50,26 @@ function ReadingPosition({ scroll, scrollKey, jump, onJump }: {
 }
 
 // Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
-export function JanusRoundtablePane({ visible, topicHost, headerHost, topicScope, topicSeed, resourceController,
+export function JanusRoundtablePane({ visible, topicHost, topicScope, topicSeed, resourceController,
   onMeetingChange, onReminder, requestedQuestion }: Props) {
   const { t } = useI18n('janus')
   const meeting = useRoundtableMeeting()
   const { state, receipt, busy, work, loading, restorePending } = meeting
   const id = state?.sessionId
   const round = Math.max(1, state?.roundNumber ?? 1)
-  const [minutes, setMinutes] = useState(false)
   const [historyRound, setHistoryRound] = useState<number | null>(null)
   const [target, setTarget] = useState<{ round: number; id: string } | null>(null)
   const [jump, setJump] = useState('')
-  const [eventSources, setEventSources] = useState<RoundtableFact | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const more = useRef<HTMLDetailsElement>(null)
   const restoredView = useRef<string>()
   const appliedReminder = useRef<RoundtableReminder | null>(null)
-  const headerButton = useRef<HTMLButtonElement>(null)
+  const visibleMeeting = useRef<string>()
+  useLayoutEffect(() => { visibleMeeting.current = visible ? id ?? undefined : undefined; return () => { visibleMeeting.current = undefined } }, [visible, id])
   const readRound = Math.min(historyRound ?? round, round)
   const viewKey = 'janusx.roundtable.read.' + id
-  const scrollKey = viewKey + (minutes ? '.minutes' : '.' + readRound)
+  const scrollKey = viewKey + '.' + readRound
+  const past = readRound < round
   const awaiting = state?.phase === 'awaiting-user'
   const questions = state && awaiting ? openQuestions(state) : []
   const supplementKey = 'janusx.roundtable.draft.' + id + '.' + round
@@ -87,44 +86,34 @@ export function JanusRoundtablePane({ visible, topicHost, headerHost, topicScope
   useLayoutEffect(() => {
     if (!id || restoredView.current === id) return
     restoredView.current = id
-    setMinutes(saved(viewKey) === 'minutes' || (state?.phase === 'ended' && saved(viewKey) === null))
     const rememberedRound = Number(saved(viewKey + '.round'))
-    setHistoryRound(rememberedRound > 0 ? rememberedRound : null)
-  }, [id, viewKey, state?.phase]) // A live round follows until the reader explicitly selects an older one.
-  const changePage = useCallback((toMinutes: boolean) => {
-    save(viewKey, toMinutes ? 'minutes' : 'discussion')
-    setMinutes(toMinutes)
-    setEventSources(null)
-  }, [viewKey])
-  const changeRound = (value: number | null) => {
-    setHistoryRound(value)
-    save(viewKey + '.round', value ? String(value) : null)
-  }
+    setHistoryRound(rememberedRound > 0 && rememberedRound < round ? rememberedRound : null)
+  }, [id, viewKey, round]) // A live round follows until the reader explicitly selects an older one.
+  const changeRound = useCallback((value: number) => {
+    const pinned = value < round ? value : null
+    setHistoryRound(pinned)
+    save(viewKey + '.round', pinned ? String(pinned) : null)
+  }, [round, viewKey])
   const chooseTarget = (value: string) => { setTarget({ round, id: value }); save(supplementKey + '.target', value) }
   useEffect(() => {
     if (requestedQuestion && requestedQuestion !== appliedReminder.current && id === requestedQuestion.sessionId) {
       appliedReminder.current = requestedQuestion
-      changePage(false)
-      setHistoryRound(null)
-      save(viewKey + '.round', null)
+      closeIslandCompanion('roundtable-minutes')
+      changeRound(round)
       setTarget({ round, id: requestedQuestion.questionId })
       setJump('roundtable-question')
     }
-  }, [requestedQuestion, id, round, changePage, viewKey]) // The reminder addresses one specific question at activation time.
+  }, [requestedQuestion, id, round, changeRound]) // The reminder addresses one specific question at activation time.
+  const showStatement = (number: number, anchor: string) => {
+    changeRound(number)
+    setJump(anchor)
+  }
   const sourceCard = (cardId: string) => {
     const card = state?.cards.find(item => item.id === cardId)
-    if (!card) return
-    changePage(false); changeRound(roundOf(card.roundId)); setJump(cardAnchor(card.id))
-  }
-  const sourceFact = (fact: RoundtableFact) => {
-    const card = state?.cards.find(item => item.sourceEventIds.some(source => fact.sourceEventIds.includes(source)))
-    if (card) { sourceCard(card.id); return }
-    const message = state?.userMessages.find(item => item.sourceEventId && fact.sourceEventIds.includes(item.sourceEventId))
-    if (message) { changePage(false); changeRound(message.roundNumber); setJump(messageAnchor(message.id)); return }
-    setEventSources(fact)
+    if (card) showStatement(roundOf(card.roundId), cardAnchor(card.id))
   }
   const beginNewTopic = () => {
-    changePage(false)
+    closeIslandCompanion('roundtable-minutes')
     setHistoryRound(null)
     setTarget(null)
     meeting.newTopic()
@@ -132,7 +121,10 @@ export function JanusRoundtablePane({ visible, topicHost, headerHost, topicScope
   const api = window.electron.roundtable
   const finish = async () => {
     if (more.current) more.current.open = false
-    if (api && await meeting.update(sessionId => api.end(sessionId))) changePage(true)
+    if (api && id && await meeting.update(sessionId => api.end(sessionId))) {
+      save(viewKey, 'minutes')
+      if (visibleMeeting.current === id) useIslandStore.setState({ companionToolId: 'roundtable-minutes' })
+    }
   }
   if (!visible) return null
   const failure = meeting.error && <div className="rt-error" role="alert">
@@ -143,10 +135,7 @@ export function JanusRoundtablePane({ visible, topicHost, headerHost, topicScope
     label={t(!id ? 'room.topic' : question ? 'room.answerHost' : 'room.supplement')}
     action={t(!id ? 'room.start' : question ? 'room.answerContinue' : 'room.continue')} receipt={receipt} focusInput={!jump}
     enabled={!!api && !loading && !busy && !restorePending && (!state || state.phase !== 'running' && state.phase !== 'ended')}
-    allowEmpty={!!id && !question} onSubmit={text => {
-      if (minutes) changePage(false)
-      void meeting.send(draftKey, text, resourceController.resources, questionId)
-    }}
+    allowEmpty={!!id && !question} onSubmit={text => void meeting.send(draftKey, text, resourceController.resources, questionId)}
     choice={questions.length > 0 && <select aria-label={t('room.target')} value={questionId ?? 'supplement'} onChange={event => chooseTarget(event.target.value)}>
       {questions.map((item, index) => <option key={item.id} value={'q-' + item.id}>{t('room.question', { count: index + 1 })} · {item.content}</option>)}
       <option value="supplement">{t('room.supplement')}</option>
@@ -154,45 +143,44 @@ export function JanusRoundtablePane({ visible, topicHost, headerHost, topicScope
   if (!showMeeting) return topicHost && createPortal(<>{failure}{composer}</>, topicHost)
   if (!state || !id) return <div className="rt-loading" role="status">{failure || t('room.restoring')}</div>
   return <>
-    {headerHost && createPortal(<button className="rt-head-action" ref={headerButton} aria-pressed={minutes} onClick={() => changePage(!minutes)}
-      onKeyDown={event => { if (minutes && event.key === 'Escape') { event.stopPropagation(); changePage(false) } }}>
-      {minutes ? <ArrowLeft size={14} /> : <FileText size={14} />}{t(minutes ? 'room.discussion' : 'room.minutes')}</button>, headerHost)}
+    <RoundtableMinutesCompanion key={id} state={state} viewKey={viewKey} busy={busy} onStatement={showStatement}
+      onFinish={() => void finish()} onNewTopic={beginNewTopic}
+      onAdopt={factId => { if (api?.adopt) void meeting.update(sessionId => api.adopt!(sessionId, factId)) }} />
     <section className="rt-room" aria-label={t('island.expanded.view.roundtable')} onKeyDown={event => {
-      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-      if (more.current?.open) { more.current.open = false; more.current.querySelector('summary')?.focus() }
-      else if (eventSources) setEventSources(null)
-      else if (minutes) { changePage(false); headerButton.current?.focus() }
-      else return
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || !more.current?.open) return
+      more.current.open = false
+      more.current.querySelector('summary')?.focus()
       event.stopPropagation()
     }}>
       {failure}
+      <header className="rt-agenda">
+        <p role="status"><i data-phase={past ? 'history' : state.phase} />
+          {t(past ? 'room.readingRound' : awaiting && questions.length ? 'room.waiting' : 'room.phases.' + state.phase, { count: readRound })}</p>
+        <h2 dir="auto">{meetingTopic(state)}</h2>
+        <nav className="rt-round-nav" aria-label={t('room.chooseRound')}>
+          <button type="button" disabled={readRound <= 1} onClick={() => changeRound(readRound - 1)}><ChevronLeft size={13} />{t('room.previousRound')}</button>
+          <select aria-label={t('room.chooseRound')} value={readRound} onChange={event => changeRound(Number(event.target.value))}>
+            {Array.from({ length: round }, (_, i) => <option key={i} value={i + 1}>{t('room.roundPosition', { count: i + 1, total: round })}</option>)}
+          </select>
+          <button type="button" disabled={!past} onClick={() => changeRound(readRound + 1)}>{t('room.nextRound')}<ChevronRight size={13} /></button>
+        </nav>
+        <details ref={more} className="rt-more"><summary aria-label={t('room.options')}><MoreHorizontal size={17} /></summary><div>
+          {state.phase === 'ended' ? <button onClick={beginNewTopic}>{t('room.newTopic')}</button>
+            : <button disabled={busy || state.phase === 'running'} onClick={() => void finish()}>{t('room.finish')}</button>}
+        </div></details>
+      </header>
       <div ref={scroll} className="rt-reader" onScroll={event => save(scrollKey, String(event.currentTarget.scrollTop))}>
         <Suspense fallback={<p role="status">{t('room.loading')}</p>}>
-        {minutes ? <>
-          {eventSources && <section className="rt-event-sources" aria-label={t('room.source')}><p>{eventSources.content}</p>
-            {eventSources.sourceEventIds.map(source => <code key={source}>{source}</code>)}<button onClick={() => setEventSources(null)}>{t('room.close')}</button></section>}
-          <RoundtableMinutes state={state} busy={busy} onFinish={() => void finish()} onNewTopic={beginNewTopic} onAdopt={factId => { if (api?.adopt) void meeting.update(sessionId => api.adopt!(sessionId, factId)) }} onSource={sourceFact} />
-        </> : <>
-          <header className="rt-agenda">
-            <p role="status"><i data-phase={state.phase} />{t(awaiting && questions.length ? 'room.waiting' : 'room.phases.' + state.phase)}</p>
-            <div><h2 dir="auto">{meetingTopic(state)}</h2>
-              {round > 1 ? <select aria-label={t('room.chooseRound')} value={readRound} onChange={event => changeRound(Number(event.target.value) === round ? null : Number(event.target.value))}>
-                {Array.from({ length: round }, (_, i) => <option key={i} value={i + 1}>{t('room.round', { count: i + 1 })}</option>)}</select> : <small>{t('room.round', { count: readRound })}</small>}
-            </div>
-            <details ref={more} className="rt-more"><summary aria-label={t('room.options')}><MoreHorizontal size={17} /></summary><div>
-              {state.phase === 'ended' ? <button onClick={beginNewTopic}>{t('room.newTopic')}</button>
-                : <button disabled={busy || state.phase === 'running'} onClick={() => void finish()}>{t('room.finish')}</button>}
-            </div></details>
-          </header>
           <RoundtableDiscussion state={state} round={readRound} work={work} onSource={sourceCard} />
-          {(state.phase === 'failed' || state.phase === 'interrupted') && state.errors.length > 0 && <p className="rt-error">{state.errors.at(-1)}</p>}
-        </>}
-        <ReadingPosition scroll={scroll} scrollKey={scrollKey} jump={jump} onJump={setJump} />
+          {!past && (state.phase === 'failed' || state.phase === 'interrupted') && state.errors.length > 0 && <p className="rt-error">{state.errors.at(-1)}</p>}
+          <ReadingPosition scroll={scroll} scrollKey={scrollKey} jump={jump} onJump={setJump} />
         </Suspense>
       </div>
-      {!minutes && hostQuestion && <div className="rt-host-question" id="roundtable-question" tabIndex={-1}><JanusCompanion pose="attention" direction={1} />
-        <div><strong>{t('room.roles.host')}</strong><p dir="auto">{hostQuestion.content}</p></div></div>}
-      {state.phase !== 'ended' && composer}
+      {past ? <div className="rt-history-footer"><button type="button" onClick={() => changeRound(round)}>{t('room.returnToRound', { count: round })}<ChevronRight size={14} /></button></div> : <>
+        {hostQuestion && <div className="rt-host-question" id="roundtable-question" tabIndex={-1}><JanusCompanion pose="attention" direction={1} />
+          <div><strong>{t('room.roles.host')}</strong><p dir="auto">{hostQuestion.content}</p></div></div>}
+        {state.phase !== 'ended' && composer}
+      </>}
     </section>
   </>
 }

@@ -94,7 +94,6 @@ export function JanusIslandExpandedShell({
   const [visited, setVisited] = useState(false)
   const [hasMeeting, setHasMeeting] = useState(false)
   const [topicHost, setTopicHost] = useState<HTMLDivElement | null>(null)
-  const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null)
   const [seed, setSeed] = useState('')
   const selection = useRef('')
   const composerMenu = useRef<HTMLDetailsElement>(null)
@@ -229,7 +228,7 @@ export function JanusIslandExpandedShell({
                   </div>
                   {inRoom && <span className="rt-brand-label">{t('island.expanded.view.roundtable')}</span>}
                 </div>
-                {inRoom && <div className="rt-head-actions" ref={setHeaderHost}><button className="rt-head-action" onClick={() => setView('chat')}><ArrowLeft size={14} />{t('room.back')}</button></div>}
+                {inRoom && <div className="rt-head-actions"><button className="rt-head-action" onClick={() => setView('chat')}><ArrowLeft size={14} />{t('room.back')}</button></div>}
                 {!ISLAND_CHAT_ONLY && !inRoom && <ScrollArea className="janus-expanded-view-switch" aria-label={t('janus:island.expanded.viewSwitchAria')}>
                   {visibleViews.map((item) => (
                     <button
@@ -412,7 +411,7 @@ export function JanusIslandExpandedShell({
                   </ScrollArea>
                 </div>}
                 {roundtableEnabled && (visited || inRoom) && <Suspense fallback={null}>
-                  <JanusRoundtablePane visible={inRoom && stage === 'expanded'} topicHost={topicHost} headerHost={headerHost}
+                  <JanusRoundtablePane visible={inRoom && stage === 'expanded'} topicHost={topicHost}
                     topicScope={conversationController?.conversationId ?? projectId ?? 'island'} topicSeed={seed}
                     resourceController={resourceController} onMeetingChange={setHasMeeting} onReminder={onReminder} requestedQuestion={requestedQuestion} />
                 </Suspense>}

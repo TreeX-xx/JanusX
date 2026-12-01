@@ -3,7 +3,7 @@ import { Check, ExternalLink } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { AgentResultCard, RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
 import { buildRoundtableFilename, copyTextToClipboard, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } from './roundtableExport'
-import { canAdopt, meetingTopic } from './roundtableSession'
+import { canAdopt, meetingTopic, roundOf, save, saved } from './roundtableSession'
 const RoundtableArtifactCard = lazy(() => import('./RoundtableArtifactCard').then(module => ({ default: module.RoundtableArtifactCard })))
 
 function sectionOf(fact: RoundtableFact, card?: AgentResultCard) {
@@ -18,14 +18,18 @@ function sectionOf(fact: RoundtableFact, card?: AgentResultCard) {
   return 'evidence'
 }
 
-export function RoundtableMinutes({ state, busy, onAdopt, onSource, onFinish, onNewTopic }: {
-  state: RoundtableState; busy: boolean; onAdopt(id: string): void; onSource(fact: RoundtableFact): void; onFinish(): void; onNewTopic(): void
+export function RoundtableMinutes({ scrollKey, state, busy, onAdopt, onSource, onFinish, onNewTopic }: {
+  scrollKey: string; state: RoundtableState; busy: boolean; onAdopt(id: string): void; onSource(fact: RoundtableFact): void; onFinish(): void; onNewTopic(): void
 }) {
   const { t } = useI18n('janus')
   const [exporting, setExporting] = useState(false)
   const [notice, setNotice] = useState('')
   const [notes, setNotes] = useState(false)
   const pendingFocus = useRef<string | null>(null)
+  const reader = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (reader.current) reader.current.scrollTop = Number(saved(scrollKey)) || 0
+  }, [scrollKey])
   const final = state.phase === 'ended'
   const adopted = new Map(state.adoptions?.map(item => [item.factId, item]))
   const sourceCards = new Map(state.cards.map(card => ['fact-' + card.id, card]))
@@ -55,20 +59,25 @@ export function RoundtableMinutes({ state, busy, onAdopt, onSource, onFinish, on
     } catch { setNotice('failed') }
     finally { setExporting(false) }
   }
-  const row = (fact: RoundtableFact) => <li key={fact.id} id={'rt-fact-' + fact.id} tabIndex={-1}>
-    <span dir="auto">{fact.content}</span>
-    <div className="rt-row-actions">
-      {!!fact.sourceEventIds.length && <button onClick={() => onSource(fact)}>{t('room.source')} <ExternalLink size={11} /></button>}
-      {adopted.has(fact.id) ? <small><Check size={13} />{t('room.adopted')}</small>
-        : canAdopt(fact) && window.electron.roundtable?.adopt && <button disabled={busy || state.phase === 'running'} onClick={() => {
-          pendingFocus.current = fact.id
-          onAdopt(fact.id)
-        }}>{t('room.adopt')}</button>}
-    </div>
-  </li>
-  return <div className="rt-paper" aria-label={t('room.minutes')}>
-    <header><small>{t(final ? 'room.final' : 'room.draft')}</small><h2>{t('room.minutesTitle')}</h2>
-      <p dir="auto">{meetingTopic(state)} <span>· {t('room.round', { count: state.roundNumber })}</span></p></header>
+  const row = (fact: RoundtableFact) => {
+    const card = sourceCards.get(fact.id)
+    const origin = fact.roundNumber ?? (card && roundOf(card.roundId))
+    return <li key={fact.id} id={'rt-fact-' + fact.id} tabIndex={-1}>
+      <span dir="auto">{fact.content}</span>
+      <div className="rt-row-actions">
+        {state.roundNumber > 1 && origin !== undefined && origin > 0 && <small>{t('room.round', { count: origin })}</small>}
+        {!!fact.sourceEventIds.length && <button onClick={() => onSource(fact)}>{t('room.source')} <ExternalLink size={11} /></button>}
+        {adopted.has(fact.id) ? <small><Check size={13} />{t('room.adopted')}</small>
+          : canAdopt(fact) && window.electron.roundtable?.adopt && <button disabled={busy || state.phase === 'running'} onClick={() => {
+            pendingFocus.current = fact.id
+            onAdopt(fact.id)
+          }}>{t('room.adopt')}</button>}
+      </div>
+    </li>
+  }
+  return <div className="rt-paper" ref={reader} onScroll={event => save(scrollKey, String(event.currentTarget.scrollTop))} aria-label={t('room.minutes')}>
+    <header><small>{t(final ? 'room.final' : 'room.draft')} · {t(state.roundNumber === 1 ? 'room.singleRound' : 'room.totalRounds', { count: state.roundNumber })}</small>
+      <h2>{t('room.minutesTitle')}</h2><p dir="auto">{meetingTopic(state)}</p></header>
     <div className="rt-minute-sheet">
     {['adopted', 'proposals', 'pending', 'risks', 'replies', 'decisions', 'actions', 'evidence', 'requirements', 'answered', 'hostRecord'].map(section => {
       const items = facts.filter(fact => (adopted.has(fact.id) ? 'adopted' : sectionOf(fact, sourceCards.get(fact.id))) === section)

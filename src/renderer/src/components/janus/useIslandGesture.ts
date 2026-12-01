@@ -79,7 +79,7 @@ export function useIslandGesture({
   }, [])
 
   const handleDoubleClick = useCallback((event: React.MouseEvent) => {
-    if (event.button !== 0 || isInteractiveIslandDescendant(event.target, event.currentTarget)) return
+    if (event.button !== 0 || !event.currentTarget.contains(event.target as Node) || isInteractiveIslandDescendant(event.target, event.currentTarget)) return
     // A second click can land on the returning face after the backplate has already closed chat.
     clearPendingTap()
     if (!consumedDoubleClick.current) onDoubleTap()
@@ -89,7 +89,8 @@ export function useIslandGesture({
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!e.isPrimary || e.button !== 0) return
-      if (isInteractiveIslandDescendant(e.target, e.currentTarget)) return
+      // React also bubbles events from the rail and companion portals outside this DOM surface.
+      if (!e.currentTarget.contains(e.target as Node) || isInteractiveIslandDescendant(e.target, e.currentTarget)) return
       // In expanded mode, preventDefault() on pointerdown would suppress the
       // subsequent mousedown event, breaking Select dropdown outside-click detection.
       if (enableComplexGestures) e.preventDefault()

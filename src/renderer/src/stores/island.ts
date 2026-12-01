@@ -10,7 +10,7 @@ import {
 interface IslandStore {
   openSequence: number
   automationLocked: boolean
-  companionToolId: 'automations' | 'memo' | null
+  companionToolId: 'automations' | 'memo' | 'roundtable-minutes' | null
   releaseCompanion: () => void
   disconnectAutomation: () => void
   chatRequest: { prefill: string; sequence: number } | null
@@ -66,3 +66,10 @@ export const useIslandStore = create<IslandStore>()((set) => ({
     return { ...next, ...(next.stage === 'expanded' && current.stage !== 'expanded' ? { openSequence: current.openSequence + 1 } : {}) }
   }),
 }))
+
+/** Release only the panel being closed. A connected automation still owns its companion. */
+export function closeIslandCompanion(tool: 'memo' | 'roundtable-minutes') {
+  useIslandStore.setState(state => state.companionToolId === tool
+    ? { companionToolId: state.automationLocked ? 'automations' : null }
+    : state)
+}

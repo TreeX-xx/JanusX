@@ -1,14 +1,15 @@
 import { ScrollArea } from '@janusx/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, Unlink, ChevronDown, ChevronUp, MessageSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { selectedMemoNodeId, useMemoStore } from '@/stores/memo'
-import { useIslandStore } from '@/stores/island'
+import { closeIslandCompanion, useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
 import { PromptDialog } from '../common/PromptDialog'
 import { Select } from '../ui/Select'
 import type { Memo, MemoOperation, MemoPoint } from '../../../../shared/memo'
 import { useMemoIslandLayout } from './useMemoIslandLayout'
+import { IslandActionRail } from '../island/IslandActionRail'
 import { islandMotionStyle, useIslandPresence } from '../island/islandMotion'
 import { MemoConstellation, type MemoConstellationHandle } from './MemoConstellation'
 import type { StarLayout } from './constellationLayout'
@@ -47,30 +48,23 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
   const [deleteTarget, setDeleteTarget] = useState<Memo | null>(null)
   const [targetNodeId, setTargetNodeId] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const actionAnchor = useRef<HTMLSpanElement>(null)
-  const [actionHost, setActionHost] = useState<HTMLElement | null>(null)
-  const automationCompanion = useIslandStore(state => state.companionToolId === 'automations')
-  useLayoutEffect(() => {
-    setActionHost(actionAnchor.current?.closest<HTMLElement>('.janus-island-shell') ?? null)
-  }, [])
-  // An incoming automation can reveal its editor while retaining the memo binding.
-  useLayoutEffect(() => { if (automationCompanion && actionHost) setOpen(false) }, [automationCompanion, actionHost])
+  const actionRail = useContext(IslandActionRail)
+  const actionHost = actionRail?.parentElement ?? null
+  const otherCompanion = useIslandStore(state => state.companionToolId !== null && state.companionToolId !== 'memo')
+  useLayoutEffect(() => { if (otherCompanion && actionHost) setOpen(false) }, [otherCompanion, actionHost])
   const { present, phase } = useIslandPresence(open)
   useLayoutEffect(() => {
     if (!actionHost || !present) return
-    return () => {
-      const island = useIslandStore.getState()
-      if (island.companionToolId === 'memo') useIslandStore.setState({ companionToolId: island.automationLocked ? 'automations' : null })
-    }
+    return () => closeIslandCompanion('memo')
   }, [actionHost, present])
   // Docked memo placement and focus switching: .agents/notes/knowledge/user-todo-janus.md
-  const { placement, active, pane, setPane } = useMemoIslandLayout(trigger, actionHost, present, open)
+  const { placement, active, pane, setPane } = useMemoIslandLayout(trigger, actionHost, present, open && !(actionHost && otherCompanion))
   const switchViews = open && active && placement?.mode === 'focus'
   const constrainedFiles = placement?.constrainedFiles ?? false
   const compactFiles = constrainedFiles || collapsed
   const filesVisible = constrainedFiles ? filesDrawer : !collapsed
   const filesPresence = useIslandPresence(filesVisible)
-  const panelHidden = !active || (placement?.mode === 'focus' && pane === 'chat')
+  const panelHidden = !active || !!actionHost && otherCompanion || (placement?.mode === 'focus' && pane === 'chat')
   useEffect(() => { if (!compactFiles) setFilesDrawer(false) }, [compactFiles])
   useEffect(() => {
     if (!open) return
@@ -155,13 +149,12 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
       } else closeMemo()
     }}><BookOpen size={18} /><span className="memo-trigger-label">{t('janus:memo.title')}</span>{state.changedIds.some(id => id !== selected?.id) && <span className="memo-update-dot" />}</button>
   return <>
-    <span ref={actionAnchor} hidden />
-    {actionHost ? createPortal(
-      <div className="janus-island-actions" role="group" aria-label={t(switchViews ? 'janus:memo.layoutViews' : 'janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()}>
+    {actionRail ? createPortal(
+      <div className="memo-rail-actions" role={switchViews ? 'group' : undefined} aria-label={switchViews ? t('janus:memo.layoutViews') : undefined}>
         {memoTrigger}
         {switchViews && <button type="button" data-compact title={t('janus:island.expanded.view.chat')} aria-label={t('janus:island.expanded.view.chat')}
           aria-pressed={pane === 'chat'} onClick={() => setPane('chat')}><MessageSquare size={18} /></button>}
-      </div>, actionHost,
+      </div>, actionRail,
     ) : memoTrigger}
     {present && placement && createPortal(<aside ref={element => { if (element) element.inert = !open }} className="memo-panel island-surface neutral-text-selection" data-island-companion data-side="left" data-layout={placement.mode} data-phase={phase} hidden={panelHidden} onPointerDown={event => event.stopPropagation()} aria-label={t('janus:memo.panel')} style={{ ...islandMotionStyle, left: placement.memo.left, top: placement.memo.top, height: placement.memo.height, width: placement.memo.width }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { if (filesDrawer) setFilesDrawer(false); else closeMemo() } }}>
       <header className="memo-shell-header">

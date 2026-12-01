@@ -52,6 +52,7 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
       </details>
     </article>
   }
+  const pastQuestions = round < state.roundNumber ? state.facts.filter(fact => fact.kind === 'question' && fact.roundNumber === round && fact.status !== 'rejected') : []
   const hostCards = cards.filter(card => card.role === 'host')
   const liveSeats = state.stage?.status === 'running' ? state.stage.seatIds : []
   const working = work.workingAgents.length ? work.workingAgents : liveSeats
@@ -73,6 +74,13 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
     {others.map(card => statement(card, !!card.repliesTo?.length))}
     {state.passes?.filter(item => roundOf(item.roundId) === round).map(item => <p className="rt-outcome" key={item.sourceEventId ?? item.agentId}>{roleLabel(item.role)} · {t('room.passed')} — {item.reason}</p>)}
     {state.seatFailures?.filter(item => roundOf(item.roundId) === round).map(item => <p className="rt-outcome" key={item.sourceEventId ?? item.agentId}>{roleLabel(item.role)} · {t('room.seatFailed')} — {item.error}</p>)}
+    {pastQuestions.length > 0 && <section className="rt-past-questions"><h3>{t('room.roundQuestions')}</h3>
+      {pastQuestions.map(question => {
+        const answer = state.userMessages.find(message => message.questionId === 'q-' + question.id)
+        return <div key={question.id}><p dir="auto">{question.content}</p>
+          {answer && <p dir="auto"><small>{t('room.yourAnswer')} · </small>{answer.text}</p>}</div>
+      })}
+    </section>}
     {hostCards.length > 0 && <details className="rt-host-record"><summary>{t('room.hostRecord')} · {hostCards.length}</summary>{hostCards.map(card => statement(card))}</details>}
   </>
 }
