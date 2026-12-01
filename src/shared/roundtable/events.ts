@@ -2,6 +2,11 @@ import type { DirectedReplyPolicy, ParticipantInstance, WorkflowRole, WorkflowTe
 
 export type AgentWorkState = 'queued' | 'working' | 'completed' | 'failed' | 'awaiting-input' | 'cancelled'
 
+export interface RoundtableMinutesDocument {
+  title: string
+  body: string
+}
+
 export interface AgentResultCard {
   id: string
   sessionId: string
@@ -15,6 +20,8 @@ export interface AgentResultCard {
   createdAt: string
   updatedAt: string
   sourceEventIds: string[]
+  /** For a closing host card, title and summary contain the complete reader-facing document. */
+  minutes?: { roundNumber: number; adoptedFactIds: string[] }
   sections?: Array<{ id: string; title: string; markdown: string }>
   evidenceRefs?: RoundtableEvidenceRef[]
   requiresUserAction?: boolean
@@ -94,6 +101,8 @@ export interface HostSynthesisConflict {
 }
 
 export interface HostSynthesis {
+  /** A final editorial revision when decisions changed after the last round. */
+  document?: RoundtableMinutesDocument
   roundNumber: number
   final: boolean
   conclusion: string
@@ -228,6 +237,8 @@ export interface RoundtableSeatInput {
   userInput?: string
   priorCards: AgentResultCard[]
   priorFacts?: RoundtableFact[]
+  /** Present only for the editor of the cumulative minutes. */
+  minutesContext?: { previous: (RoundtableMinutesDocument & { roundNumber: number }) | null; userMessages: RoundtableUserMessage[] }
   workspaceResources?: RoundtableWorkspaceResource[]
   workspaceContext?: string
   stageId: string

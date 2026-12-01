@@ -2,6 +2,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import type { AgentResultCard, RoundtableAdvanceOptions, RoundtableModelRef, RoundtableSeat, RoundtableSeatOutcome, RoundtableEvent, RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource, RoundtableEvidenceRef } from '../../shared/roundtable/events'
 import { EMPTY_ROUNDTABLE_STATE, migrateRoundtableState, normalizeRoundtableText, reduceRoundtableEvent } from '../../shared/roundtable/state'
+import { meetingTopic, minutesNeedRevision, projectRoundtableMinutes, splitMinutes } from '../../shared/roundtable/minutes'
 import { synthesizeHostDraft } from '../../shared/roundtable/host-synthesis'
 import { participantsForRole, validateWorkflowTemplate, type ParticipantInstance, type WorkflowStage, type WorkflowTemplate } from '../../shared/roundtable/workflow-template'
 import { hostPoolUpdates } from './host-pool'
@@ -60,6 +61,7 @@ export class RoundtableRuntime {
   private readonly template: WorkflowTemplate
   private readonly listeners = new Set<(event: RoundtableEventEnvelope) => void>()
   private readonly controller = new AbortController()
+  private finalizing?: Promise<RoundtableState>
   private readonly resolveWorkspace?: (workspaceId: string) => Promise<{ path: string; name?: string }>
   private toolTimeoutMs: number
   private state: RoundtableState = { ...EMPTY_ROUNDTABLE_STATE }
@@ -172,6 +174,7 @@ export class RoundtableRuntime {
       }
       return this.getState()
     }
+    if (this.finalizing) throw new Error('The meeting is being finalized')
     if (!sessionId || !['awaiting-user', 'failed', 'interrupted'].includes(this.state.phase)) throw new Error('Roundtable is not waiting for user advance')
     if (options?.expectedRound !== undefined && options.expectedRound !== this.state.roundNumber) throw new Error('Roundtable round has changed')
     if (options?.questionId && (!trimmed || !this.state.facts.some(fact => fact.kind === 'question'
@@ -180,9 +183,10 @@ export class RoundtableRuntime {
     return this.runRound(trimmed || undefined, 'user-advance', requestId, options)
   }
 
-  adopt(factId: string): RoundtableState {
+  async adopt(factId: string): Promise<RoundtableState> {
+    if (this.finalizing) { await this.finalizing; return this.adopt(factId) }
     const { sessionId, roundNumber, adoptions } = this.state
-    if (adoptions?.some(item => item.factId === factId)) return this.getState()
+    if (adoptions?.some(item => item.factId === factId)) return this.state.phase === 'ended' ? this.end() : this.getState()
     if (!sessionId || !['awaiting-user', 'failed', 'interrupted', 'ended'].includes(this.state.phase)) throw new Error('Wait for a settled round before adopting a proposal')
     const fact = this.state.facts.find(item => item.id === factId)
     const actionable = fact && (['decision', 'solution', 'action'].includes(fact.kind) || (fact.kind === 'evidence' && fact.status === 'proposal'))
@@ -190,18 +194,57 @@ export class RoundtableRuntime {
       throw new Error('Adoption requires a recorded proposal, decision or action')
     }
     this.emit({ type: 'user:adopted', sessionId, adoption: { factId, roundNumber, kind: fact.kind, content: fact.content, sourceEventIds: [...fact.sourceEventIds] } })
-    return this.getState()
+    return this.state.phase === 'ended' ? this.end() : this.getState()
   }
 
-  end(): RoundtableState {
-    if (!this.state.sessionId || this.state.phase === 'idle') throw new Error('Roundtable has not started')
-    if (this.state.phase === 'running') throw new Error('A running round cannot be ended')
-    if (this.state.phase === 'ended') return this.getState()
-    const sessionId = this.state.sessionId
-    try {
-      this.emit({ type: 'host:synthesis', sessionId, roundId: `${sessionId}-round-${this.state.roundNumber}`, synthesis: synthesizeHostDraft(this.getState(), { final: true }) })
-    } catch { /* final draft is best-effort; facts remain the source of truth */ }
-    this.emit({ type: 'session:ended', sessionId })
+  async end(): Promise<RoundtableState> {
+    if (this.finalizing) return this.finalizing
+    const state = this.getState()
+    if (!state.sessionId || state.phase === 'idle') throw new Error('Roundtable has not started')
+    if (state.phase === 'running') throw new Error('A running round cannot be ended')
+    const revise = minutesNeedRevision(state)
+    if (state.phase === 'ended' && !revise) return state
+    const sessionId = state.sessionId
+    this.finalizing = Promise.resolve().then(() => this.finalize(state, sessionId, revise))
+      .finally(() => { this.finalizing = undefined })
+    return this.finalizing
+  }
+
+  private async finalize(state: RoundtableState, sessionId: string, revise: boolean): Promise<RoundtableState> {
+    this.controller.signal.throwIfAborted()
+    if (!revise && state.hostDrafts?.some(draft => draft.final && draft.roundNumber === state.roundNumber)) {
+      // A journal can end between publishing the final draft and closing the session.
+      this.emit({ type: 'session:ended', sessionId })
+      return this.getState()
+    }
+    const roundId = sessionId + '-round-' + state.roundNumber
+    const synthesis = synthesizeHostDraft(state, { final: true })
+    const closing = this.template.stages.at(-1)!
+    const editor = closing.role === 'host' && this.agents.get(participantsForRole(this.template, 'host')[0].id)
+    if (revise && editor) {
+      const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(this.options.seatTimeoutMs ?? 120_000)])
+      const previous = projectRoundtableMinutes(state)
+      const topic = meetingTopic(state)
+      try {
+        const result = await interruptible(editor.run({
+          signal, sessionId, roundId, roundNumber: state.roundNumber, topic, userInput: state.userInput,
+          stageId: closing.id, hostMode: 'synthesis', model: state.model, resultFormat: state.resultFormat,
+          priorCards: state.cards.filter(card => card.roundId === roundId), priorFacts: state.facts, adoptions: state.adoptions,
+          minutesContext: { previous, userMessages: state.userMessages },
+        }), signal)
+        signal.throwIfAborted()
+        const text = typeof result === 'string' ? result : 'summary' in result ? result.summary : ''
+        if (!text.trim()) throw new Error('The host returned an empty final document')
+        synthesis.document = splitMinutes(text, previous?.title || topic)
+      } catch (error) {
+        // Ending the meeting still takes effect. A later end retries the unpublished revision.
+        if (!this.controller.signal.aborted && state.phase !== 'ended') this.emit({ type: 'session:ended', sessionId })
+        throw error
+      }
+    }
+    this.controller.signal.throwIfAborted()
+    this.emit({ type: 'host:synthesis', sessionId, roundId, synthesis })
+    if (state.phase !== 'ended') this.emit({ type: 'session:ended', sessionId })
     return this.getState()
   }
 
@@ -280,9 +323,12 @@ export class RoundtableRuntime {
       const replyTargets = stage.id === policy?.afterStage ? state.cards.filter(card => card.stageId === policy.targetStage).map(card => card.id) : undefined
       const questionId = this.state.userMessages.find(item => item.roundNumber === state.roundNumber)?.questionId
       const question = questionId && this.state.facts.find(fact => 'q-' + fact.id === questionId)
+      const writesMinutes = hostMode === 'synthesis' && stage.id === this.template.stages.at(-1)?.id
+      const topic = meetingTopic(this.state)
       const result = agent.run({
-        signal, topic: this.state.userMessages[0]?.text, sessionId, roundId, roundNumber: state.roundNumber,
+        signal, topic, sessionId, roundId, roundNumber: state.roundNumber,
         userInput: state.userInput, priorCards: state.cards, priorFacts: this.state.facts,
+        ...(writesMinutes ? { minutesContext: { previous: projectRoundtableMinutes(this.state), userMessages: this.state.userMessages } } : {}),
         workspaceResources: this.state.workspaceResources, workspaceContext: this.state.workspaceContext,
         stageId: stage.id, hostMode, model: this.state.model, resultFormat: this.state.resultFormat,
         replyTargets, directedChallenges: challenges, replyInstruction: challenges && policy?.instruction,
@@ -304,10 +350,12 @@ export class RoundtableRuntime {
       const cited = new Set(challenges?.flatMap(item => [item.targetCardId, item.challengeCardId]))
       if (replyRequest) cited.add(replyRequest.targetCardId)
       const now = new Date().toISOString()
+      const document = writesMinutes ? splitMinutes(summary, topic) : undefined
       const card: AgentResultCard = {
         id: `${roundId}/${stage.id}/${participant.id}`, sessionId, roundId, agentId: participant.id,
-        stageId: stage.id, role: participant.role, title: `${participant.role} result`, status: 'completed', summary,
-        sections: [{ id: 'summary', title: 'Summary', markdown: summary }],
+        stageId: stage.id, role: participant.role, title: document?.title ?? `${participant.role} result`, status: 'completed', summary: document?.body ?? summary,
+        sections: [{ id: 'summary', title: 'Summary', markdown: document?.body ?? summary }],
+        ...(document ? { minutes: { roundNumber: state.roundNumber, adoptedFactIds: (this.state.adoptions ?? []).map(item => item.factId) } } : {}),
         questions, proposals: typeof output === 'string' ? undefined : output.proposals?.slice(0, 4), replyRequest, repliesTo: challenges,
         evidenceRefs: [...evidence, ...state.cards.filter(item => cited.has(item.id) || summary.includes('[' + item.id + ']'))
           .map(item => ({ kind: 'agent-card' as const, cardId: item.id, sourceEventId: item.sourceEventIds[0] }))],

@@ -83,7 +83,10 @@ export function registerRoundtableHandlers(getMainWindow: () => BrowserWindow | 
   ipcMain.handle(ROUNDTABLE_CHANNELS.end, (_event, sessionId: string) => use(service => service.end(sessionId)))
   ipcMain.handle(ROUNDTABLE_CHANNELS.state, (_event, sessionId: string) => use(service => service.restore(sessionId)))
   ipcMain.handle(ROUNDTABLE_CHANNELS.restore, (_event, sessionId: string) => use(service => service.restore(sessionId)))
-  ipcMain.handle(ROUNDTABLE_CHANNELS.export, (_event, sessionId: string) => use(service => service.exportMarkdown(sessionId)))
+  ipcMain.handle(ROUNDTABLE_CHANNELS.export, (_event, sessionId: string, format: unknown) => {
+    if (format !== undefined && format !== 'minutes' && format !== 'record') throw new Error('Invalid roundtable export format')
+    return use(service => service.exportMarkdown(sessionId, format))
+  })
   ipcMain.handle(ROUNDTABLE_CHANNELS.bundleBuild, (_event, sessionId: string, input: unknown) => {
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('Invalid roundtable session id')
     if (!input || typeof input !== 'object') throw new Error('Invalid bundle build input')

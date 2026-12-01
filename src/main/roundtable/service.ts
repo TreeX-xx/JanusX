@@ -1,6 +1,6 @@
 import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
 import type { RoundtableStartInput } from '../../shared/ipc/roundtable'
-import { exportRoundtableMarkdown } from '../../shared/roundtable/export'
+import { exportRoundtableMarkdown, type RoundtableExportFormat } from '../../shared/roundtable/export'
 import { realpath } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RoundtableAccess } from '../plugins/roundtable-workflow'
@@ -193,14 +193,13 @@ export class RoundtableService {
     return state
   }
 
-  async exportMarkdown(sessionId: string): Promise<string> {
-    return exportRoundtableMarkdown(await this.savedState(sessionId))
+  async exportMarkdown(sessionId: string, format?: RoundtableExportFormat): Promise<string> {
+    return exportRoundtableMarkdown(await this.savedState(sessionId), format)
   }
   /**
    * Builds a native `harness-bundle/1` proposal from session facts without
    * touching `.agents/notes`. Only diagnostic-free bundles are persisted;
-   * callers must refuse to apply anything else. `exportMarkdown` stays the
-   * explicit meeting-log export and never becomes a note asset.
+   * callers must refuse to apply anything else. Markdown exports are standalone files.
    */
   async buildBundle(
     sessionId: string,

@@ -1,3 +1,6 @@
+import { synthesizeHostDraft } from '../../../src/shared/roundtable/host-synthesis'
+import { minutesNeedRevision } from '../../../src/shared/roundtable/minutes'
+import { exportRoundtableMarkdown } from '../../../src/shared/roundtable/export'
 import type { RoundtableAPI } from '../../../src/shared/ipc/roundtable'
 import type { AgentResultCard, RoundtableEvent, RoundtableEventEnvelope, RoundtableState } from '../../../src/shared/roundtable/events'
 import { EMPTY_ROUNDTABLE_STATE, reduceRoundtableEvent } from '../../../src/shared/roundtable/state'
@@ -31,6 +34,11 @@ export function installRoundtableFixture() {
         statement('reply', 'refiner', 'Time the first response separately.', { repliesTo: [{ targetCardId: prefix + 'proposal', challengeCardId: prefix + 'challenge', question: 'How long is the first open?' }] })
         statement('independent', 'challenger', 'Independent observation.')
       } else statement('next', 'refiner', 'The next round records your input.')
+      statement('host-synthesis', 'host', state.roundNumber === 1
+        ? 'Load the plugin when the meeting opens. Measure the wait before deciding whether to preload it.'
+        : 'Load the plugin when the meeting opens. Measure cold starts separately and include time to the first statement.', {
+        title: 'Plugin loading plan', minutes: { roundNumber: state.roundNumber, adoptedFactIds: (state.adoptions ?? []).map(item => item.factId) },
+      })
       emit({ type: 'round:awaiting-user', sessionId, roundId: roundId(), roundNumber: state.roundNumber })
     },
     current: () => state,
@@ -78,8 +86,15 @@ export function installRoundtableFixture() {
       emit({ type: 'user:adopted', sessionId, adoption: { factId, content: fact.content, kind: fact.kind, roundNumber: state.roundNumber, sourceEventIds: fact.sourceEventIds } })
       return state
     },
-    async end() { control.ends++; emit({ type: 'session:ended', sessionId }); return state },
-    async export() { return '# Roundtable record' },
+    async end() {
+      control.ends++
+      const synthesis = synthesizeHostDraft(state, { final: true })
+      if (minutesNeedRevision(state)) synthesis.document = { title: 'Plugin loading plan', body: 'Load the plugin on entry. Measure time to the first statement before choosing a preload policy.' }
+      emit({ type: 'host:synthesis', sessionId, roundId: roundId(), synthesis })
+      emit({ type: 'session:ended', sessionId })
+      return state
+    },
+    async export(_id, format) { return exportRoundtableMarkdown(state, format) },
     async buildBundle() { throw new Error('No checkout in the browser fixture') },
     async applyBundle() { throw new Error('No checkout in the browser fixture') },
   }

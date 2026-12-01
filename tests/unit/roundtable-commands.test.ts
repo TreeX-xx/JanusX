@@ -54,6 +54,66 @@ beforeEach(() => {
 })
 afterAll(() => rm(env.root, { recursive: true, force: true }))
 
+it('revises the previous deliverable across rounds and restores and exports it without another model call', async () => {
+  const first = '# Release announcement\n\nThe library opens on Friday. Entry is free.'
+  const second = '# Release announcement\n\nThe library opens on Saturday. Entry is free.'
+  const revisions: string[] = []
+  const calls = useModel((system, user) => {
+    if (system.includes('complete, standalone deliverable')) {
+      revisions.push(user)
+      return { summary: revisions.length === 1 ? first : second }
+    }
+    return { summary: 'Consider the opening date.' }
+  })
+  const state = await invoke(channels.start, { prompt: 'Write a short launch announcement.', requestId: 'document-editions' })
+  const id = state.sessionId
+  expect(await invoke(channels.export, id, 'minutes')).toBe(first + '\n')
+  await invoke(channels.advance, id, 'Move the opening to Saturday. Keep free entry.', 'new-date')
+  expect(revisions).toHaveLength(2)
+  expect(revisions[1]).toContain('The library opens on Friday. Entry is free.')
+  expect(revisions[1]).toContain('Move the opening to Saturday. Keep free entry.')
+  expect(await invoke(channels.export, id, 'minutes')).toBe(second + '\n')
+  const before = calls.mock.calls.length
+  await invoke(channels.end, id)
+  restart()
+  expect((await invoke(channels.restore, id)).phase).toBe('ended')
+  expect(await invoke(channels.export, id, 'minutes')).toBe(second + '\n')
+  expect(await invoke(channels.export, id, 'record')).toContain('## Source Index')
+  expect(calls.mock.calls).toHaveLength(before)
+})
+
+it('edits late adoptions into the final copy once, and retries an unavailable editor without reopening a round', async () => {
+  let edits = 0
+  let unavailable = true
+  useModel((system, user) => {
+    if (system.includes('Propose a concrete improvement')) return { summary: 'A scheduling suggestion.', proposals: [{ kind: 'decision', text: 'Open on Saturday.' }] }
+    if (!system.includes('complete, standalone deliverable')) return { summary: 'Review the schedule.' }
+    edits++
+    if (user.includes('Recorded user adoptions')) {
+      expect(user.substring(user.indexOf('Recorded user adoptions'))).toContain('Open on Saturday.')
+      if (unavailable) throw new Error('Editor offline')
+      return { summary: '# Library opening\n\nJoin us on Saturday. Entry is free.' }
+    }
+    return { summary: '# Library opening\n\nAdmission will be free.' }
+  })
+  const state = await invoke(channels.start, { prompt: 'Write our public announcement.', requestId: 'adopt-before-finish' })
+  const id = state.sessionId
+  const decision = state.facts.find((fact: { content: string }) => fact.content === 'Open on Saturday.')
+  await invoke(channels.adopt, id, decision.id)
+  await expect(invoke(channels.end, id)).rejects.toThrow('Editor offline')
+  expect((await invoke(channels.restore, id)).phase).toBe('ended')
+  expect(await invoke(channels.export, id, 'minutes')).toBe('# Library opening\n\nAdmission will be free.\n')
+  unavailable = false
+  const before = edits
+  await Promise.all([invoke(channels.end, id), invoke(channels.end, id)])
+  expect(edits).toBe(before + 1)
+  expect((await invoke(channels.restore, id)).roundNumber).toBe(1)
+  expect(await invoke(channels.export, id, 'minutes')).toBe('# Library opening\n\nJoin us on Saturday. Entry is free.\n')
+  restart()
+  expect((await invoke(channels.end, id)).phase).toBe('ended')
+  expect(edits).toBe(before + 1)
+})
+
 it('admits concurrent starts once, reuses the persisted identity, and binds answers and adoptions to sources across restart', async () => {
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })

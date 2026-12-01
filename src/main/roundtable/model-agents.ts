@@ -30,7 +30,7 @@ export async function selectRoundtableModel(): Promise<RoundtableModelRef | null
 export function createModelAgents(program: RoundtableProgram): Record<string, RoundtableSeat> {
   const instructions = new Map(program.stages.map(stage => [stage.id, stage.instruction]))
   return Object.fromEntries(program.participants.flatMap(spec => spec.instances).map(participant => [participant.id, {
-    async run({ signal, topic, userInput, priorCards, priorFacts, workspaceResources, workspaceContext, stageId, workspaceTools, resultFormat, replyTargets, directedChallenges, replyInstruction, answering, adoptions, model: target }: RoundtableSeatInput) {
+    async run({ signal, topic, userInput, priorCards, priorFacts, minutesContext, workspaceResources, workspaceContext, stageId, workspaceTools, resultFormat, replyTargets, directedChallenges, replyInstruction, answering, adoptions, model: target }: RoundtableSeatInput) {
       signal.throwIfAborted()
       if (!target) throw new Error('圆桌会议需要全局默认模型：请在设置 → LLM 中把可用的 Provider 设为默认后重试。')
       let model
@@ -86,13 +86,39 @@ export function createModelAgents(program: RoundtableProgram): Record<string, Ro
       const share = Math.min(4096, Math.floor(32768 / Math.max(priorCards.length, 1)))
       const priorStatements = priorCards.map(card => '[' + card.id + '] ' + card.summary.slice(0, share)).join('\n')
       const workspaceExcerpt = workspaceContext?.slice(0, 49152) || 'No readable workspace evidence attached.'
+      const writingInstructions = minutesContext ? [
+        'Use the stage brief to review the evidence before you write: ' + roleInstruction,
+        'Your statement is the complete, standalone deliverable from the whole meeting. Write for its intended reader in the requested language, defaulting to the language of the topic.',
+        'Use the form the user requested, such as a proposal, announcement or recommendation. Begin with a short Markdown H1 title followed by the finished copy.',
+        'Revise the previous edition in place with later decisions, answers and recorded adoptions. Retain relevant earlier agreements, replace superseded ideas and omit resolved questions.',
+        'Distinguish suggestions from commitments. Mention an open issue only when it affects the result. Prefer a few connected paragraphs.',
+        'Keep seat names, chronology, progress reports and internal IDs out of the document. Put questions for the user in the separate questions field when available.',
+      ].join(' ')
+        : roleInstruction + ' Cite a prior statement you rely on using its exact [card ID].'
+      const poolLabel = minutesContext ? 'Recorded material for the document; distinguish accepted and proposed items' : 'Shared pool (authoritative; cite ids, write deltas only)'
       const promptMessages: CoreMessage[] = [
-        { role: 'system', content: `You are the ${participant.role} in a structured roundtable. ${roleInstruction} Cite a prior statement you rely on using its exact [card ID]. You may call workspace tools at most 2-3 times for file evidence. After tools finish, return your final response. ${format}` },
-        { role: 'user', content: `Topic: ${topic ?? userInput ?? ''}\nCurrent round input: ${userInput ?? 'Continue from shared state'}\nWorkspace resources (read-only; copy workspaceId EXACTLY when calling tools):\n${(workspaceResources ?? []).map((resource) => `- id: ${resource.workspaceId} name: ${resource.workspaceName} path: ${resource.workspacePath}`).join('\n') || 'None attached'}\nWorkspace evidence:\n${workspaceExcerpt}\nShared pool (authoritative; cite ids, write deltas only):\n${poolBlock}\nPrior results:\n${priorStatements}` },
+        { role: 'system', content: `You are the ${participant.role} in a structured roundtable. ${writingInstructions} You may call workspace tools at most 2-3 times for file evidence. After tools finish, return your final response. ${format}` },
+        { role: 'user', content: `Topic: ${topic ?? userInput ?? ''}\nCurrent round input: ${userInput ?? 'Continue from shared state'}\nWorkspace resources (read-only; copy workspaceId EXACTLY when calling tools):\n${(workspaceResources ?? []).map((resource) => `- id: ${resource.workspaceId} name: ${resource.workspaceName} path: ${resource.workspacePath}`).join('\n') || 'None attached'}\nWorkspace evidence:\n${workspaceExcerpt}\n${poolLabel}:\n${poolBlock}\nPrior results:\n${priorStatements}` },
       ]
+      if (minutesContext) {
+        const previous = minutesContext.previous
+        const inputs = minutesContext.userMessages.slice(-12).map(message => ({
+          input: message.text.slice(0, 2048),
+          question: message.questionId ? priorFacts?.find(fact => 'q-' + fact.id === message.questionId)?.content : undefined,
+        }))
+        promptMessages.push({ role: 'user', content: 'Previous edition and user inputs for revision:\n' + JSON.stringify({
+          previous: previous ? { title: previous.title, body: previous.body.slice(0, 24000) } : null, inputs,
+        }) })
+      }
       if (directedChallenges?.length) promptMessages.push({ role: 'user', content: 'Directed challenges:\n' + JSON.stringify(directedChallenges) })
       if (answering) promptMessages.push({ role: 'user', content: `My current input answers [${answering.questionId}]: ${answering.text}` })
-      if (adoptions?.length) promptMessages.push({ role: 'user', content: 'Recorded user adoptions:\n' + adoptions.slice(-20).map(item => '[' + item.factId + '] ' + item.content.slice(0, 512)).join('\n') })
+      if (adoptions?.length) {
+        const previousRound = minutesContext?.previous?.roundNumber ?? 0
+        // The previous edition carries older decisions. Include every adoption made since it was written.
+        const decisions = minutesContext ? adoptions.filter(item => item.roundNumber >= previousRound) : adoptions.slice(-20)
+        const lines = decisions.map(item => minutesContext ? item.content : '[' + item.factId + '] ' + item.content.slice(0, 512))
+        if (lines.length) promptMessages.push({ role: 'user', content: 'Recorded user adoptions:\n' + lines.join('\n') })
+      }
       const result = await generateText({ model, abortSignal: signal, maxSteps: 6, tools, messages: promptMessages }).catch((error) => {
         throw new Error(`圆桌 Agent 模型调用失败 (${participant.id}, ${target.providerId}/${target.modelId})：${error instanceof Error ? error.message : String(error)}`)
       })

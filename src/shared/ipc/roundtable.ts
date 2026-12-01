@@ -1,3 +1,4 @@
+import type { RoundtableExportFormat } from '../roundtable/export'
 import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource } from '../roundtable/events'
 export interface RoundtableStartInput { prompt: string; workspaceResources?: RoundtableWorkspaceResource[]; toolTimeoutMs?: number; returnOnStart?: boolean; requestId?: string }
 
@@ -16,7 +17,7 @@ export interface RoundtableAPI {
   end(sessionId: string): Promise<RoundtableState>
   getState(sessionId: string): Promise<RoundtableState | null>
   restore(sessionId: string): Promise<RoundtableState | null>
-  export(sessionId: string): Promise<string>
+  export(sessionId: string, format?: RoundtableExportFormat): Promise<string>
   /** Native artifact proposal (S5); diagnostic-laden results must not be applied. */
   buildBundle(
     sessionId: string,

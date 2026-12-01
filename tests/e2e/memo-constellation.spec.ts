@@ -441,7 +441,7 @@ test('minutes and the bound memo share one left rail and preserve the live discu
   const memoBox = await memo.boundingBox()
   await minutesButton.click()
   const minutes = page.getByRole('complementary', { name: 'Meeting minutes' })
-  await expect(minutes).toContainText('Read minutes beside the discussion')
+  await expect(minutes.getByRole('heading', { name: 'Plugin loading plan' })).toBeVisible()
   await expect(minutes).toHaveAttribute('data-phase', 'open')
   await expect(memo).toBeHidden()
   await expect.poll(() => minutes.boundingBox()).toEqual(memoBox)

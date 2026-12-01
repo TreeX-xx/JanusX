@@ -146,7 +146,7 @@
       "role": "implementation"
     }
   ],
-  "updated": "2026-12-01T06:57:03Z",
+  "updated": "2026-12-01T08:13:06Z",
   "moduleState": "partial"
 }
 ---
@@ -167,13 +167,13 @@ SuperAgent 的输入先持久化，工作绑定具体工作区与执行身份；
 
 [项目流程](ideas/superagent-reusable-workflows.md)由 SuperAgent 在对话中保存和修订，同一项目中的新任务可以按名称调用。每次运行固定定义版本，输入框的逐步引擎标签只覆盖本次调用。
 
-圆桌由插件中心管理。展开的 Island 根据已启用的插件显示入口，宿主在实际使用时加载执行器。席位、阶段和定向回应规则随插件分发。宿主并发执行席位并按序发表，会议日志保留回答、采纳和命令回执。职责与恢复约定见[圆桌插件和会议执行](roundtable-plugin.md)。
+圆桌由插件中心管理。展开的 Island 根据已启用的插件显示入口，宿主在实际使用时加载执行器。席位、阶段和定向回应规则随插件分发。宿主并发执行席位并按序发表，日志保留回答、采纳和命令回执。收尾主持人跨轮修订同一篇纪要，用户可在左侧阅读、复制和导出。[圆桌插件和会议执行](roundtable-plugin.md)
 
 ## Planned direction
 
 [插件决策](superagent-plugin.md)定义可选编排的安装边界。[MVP 计划](ideas/janus-superagent-mvp-plan.md)和[上下文优化](ideas/superagent-context-simplification.md)保存分阶段设计，当前行为按各专题和实际运行能力核对。
 
-圆桌后续由 Island 内的二维讨论界面接入阶段与待答问题，再由用户选择已采纳的行动交给 SuperAgent。框架取舍和实测结果见[圆桌运行时重构与插件边界](ideas/roundtable-runtime.md)。
+圆桌与 SuperAgent 的行动交接留待后续设计。[圆桌运行时重构与插件边界](ideas/roundtable-runtime.md)
 
 ## Acceptance criteria
 

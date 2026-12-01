@@ -1,5 +1,14 @@
 {
   "room": {
+    "throughRound": "整理至第 {{count}} 轮",
+    "documentBody": "纪要正文",
+    "reviseDocument": "重新整理文稿",
+    "copyDocument": "复制正文",
+    "saveDocument": "导出 Markdown",
+    "documentSources": "讨论依据与采纳",
+    "exportRecord": "导出完整会议记录",
+    "preparingDocument": "本轮讨论结束后，主持人会在这里整理出文稿。",
+    "noDocument": "这场会议没有留下可整理的结论。",
     "minutesTitle": "会议纪要",
     "hostSummary": "主持人归纳",
     "directed": "明确质疑",

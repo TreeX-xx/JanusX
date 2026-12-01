@@ -132,6 +132,39 @@
     .sheet-heading .caption {
       color: #c9bda7;
     }
+    .minutes-copy {
+      padding: 17px 0 15px;
+    }
+    .minutes-copy h2 {
+      margin: 0 0 13px;
+      font-size: 23px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .minutes-copy p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+    .document-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+    }
+    .document-actions button,
+    .minutes-proof summary {
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .minutes-proof {
+      padding-top: 8px;
+    }
+    .minutes-proof .paper {
+      margin-top: 8px;
+    }
     .companion .paper {
       background: #cfb99308;
       border-color: #d8c3a021;
@@ -715,6 +748,17 @@
         '</div>'
       )
     }
+    function documentCopy() {
+      const name = title === topic ? '圆桌插件加载与验证方案' : title
+      const paragraphs = [
+        '建议在用户进入圆桌时加载插件。先显示议题和席位，再呈现首条发言，让用户在等待时知道会议已经开始。',
+        rounds.length > 1
+          ? '以打开会议到首条发言的时间衡量等待成本。冷启动和同一会话内再次进入应分别采样，再据此决定是否预加载。'
+          : '先测量从打开会议到首条发言的耗时，再决定是否需要预加载。',
+      ]
+      if (rounds.length > 1 && !rounds[1].answer) paragraphs.push('两组样本是否采用同一个议题，仍待确认。')
+      return { name, paragraphs }
+    }
     function renderSide() {
       $('companion').hidden = !side
       $('companion').dataset.panel = side
@@ -724,45 +768,43 @@
         b.setAttribute('aria-pressed', String(side === b.dataset.act))
       if (!side) return
       const heading = side === 'memo' ? '备忘录' : '会议纪要'
+      const previousDetails = $('companion').querySelector('details')?.open
+      const doc = documentCopy()
       $('companion').innerHTML =
         '<div class="sheet-heading"><div>' +
         (side === 'minutes'
-          ? '<div class="caption">' + (finished ? '终稿' : '草稿') + ' · 共 ' + rounds.length + ' 轮</div>'
-          : '') +
-        '<h2>' +
-        heading +
-        '</h2></div>' +
+          ? '<div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>'
+          : '<h2>备忘录</h2>') +
+        '</div>' +
         btn('close-side', '<span aria-label="关闭' + heading + '">×</span>') +
         '</div>' +
         (side === 'memo'
           ? '<p class="subtle">当前对话</p><p>关注插件首次打开的等待时间。</p>'
-          : '<div class="subtle">' +
-            esc(title) +
-            '</div><div class="paper"><div class="paper-row"><strong>提案 · 第 1 轮</strong><span>' +
-            rounds[0].proposal +
+          : '<article class="minutes-copy"><h2>' +
+            esc(doc.name) +
+            '</h2>' +
+            doc.paragraphs.map((text) => '<p>' + esc(text) + '</p>').join('') +
+            '</article>' +
+            '<div class="document-actions">' +
+            btn('copy-document', '复制正文') +
+            btn('save-document', '导出 Markdown') +
+            '<small role="status" id="copyNotice"></small></div>' +
+            '<details class="minutes-proof"' +
+            (previousDetails ? ' open' : '') +
+            '><summary>讨论依据与采纳</summary><div class="paper">' +
+            '<div class="paper-row"><strong>第 1 轮 · 提案</strong><span>' +
+            esc(rounds[0].proposal) +
             '</span>' +
             btn('fact-proposal', '回看原话 ↗') +
-            '</div><div class="paper-row"><strong>待验证 · 第 ' +
+            '</div><div class="paper-row"><strong>第 ' +
             rounds.length +
-            ' 轮</strong><span>' +
+            ' 轮 · 待验证</strong><span>' +
             esc(rounds.at(-1).challenge) +
             '</span>' +
             btn('fact-challenge', '回看原话 ↗') +
-            '</div><div class="paper-row"><strong>建议行动</strong><span>记录首次打开到首条发言的耗时。</span>' +
+            '</div><div class="paper-row"><strong>建议行动</strong><span>记录冷启动到首条发言的耗时。</span>' +
             btn('adopt', adopted ? '✓ 已采纳' : '采纳') +
-            '</div>' +
-            rounds
-              .map((item, index) =>
-                item.answer
-                  ? '<div class="paper-row"><strong>用户回答 · 第 ' +
-                    (index + 1) +
-                    ' 轮</strong><span>' +
-                    esc(item.answer) +
-                    '</span></div>'
-                  : '',
-              )
-              .join('') +
-            '</div>')
+            '</div></div></details>')
     }
     function placeCompanion() {
       const main = document.querySelector('.shell').getBoundingClientRect()
@@ -869,9 +911,29 @@
         $('composer').requestSubmit()
       }
     }
-    document.onclick = (e) => {
+    document.onclick = async (e) => {
       const a = e.target.closest('[data-act]')?.dataset.act
       if (!a) return
+      if (a === 'copy-document' || a === 'save-document') {
+        const { name, paragraphs } = documentCopy()
+        const markdown = '# ' + name + '\n\n' + paragraphs.join('\n\n') + '\n'
+        if (a === 'copy-document') {
+          try {
+            await navigator.clipboard.writeText(markdown)
+            $('copyNotice').textContent = '已复制'
+          } catch {
+            $('copyNotice').textContent = '请选中正文复制'
+          }
+        } else {
+          const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+          const link = document.createElement('a')
+          link.download = name + '.md'
+          link.href = url
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }
+        return
+      }
       if (a === 'memo' || a === 'minutes') side = side === a ? '' : a
       else if (a === 'close-side') {
         const prev = side

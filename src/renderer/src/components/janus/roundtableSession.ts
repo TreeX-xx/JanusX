@@ -36,10 +36,7 @@ export function meetingReminder(state: RoundtableState | null): RoundtableRemind
   return state?.sessionId && question ? { sessionId: state.sessionId, questionId: 'q-' + question.id, text: question.content } : null
 }
 
-export function meetingTopic(state: RoundtableState) {
-  return state.userMessages.find(message => message.roundNumber === 1)?.text
-    ?? state.facts.find(fact => fact.kind === 'requirement')?.content ?? state.userInput ?? ''
-}
+export { meetingTopic } from '../../../../shared/roundtable/minutes'
 
 export function roundOf(roundId: string) {
   return Number(/(?:^|-)round-(\d+)$/.exec(roundId)?.[1] ?? 1)

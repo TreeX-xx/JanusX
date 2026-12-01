@@ -1,5 +1,14 @@
 {
   "room": {
+    "throughRound": "Through round {{count}}",
+    "documentBody": "Minutes text",
+    "reviseDocument": "Finalize document",
+    "copyDocument": "Copy document",
+    "saveDocument": "Export Markdown",
+    "documentSources": "Sources and adoptions",
+    "exportRecord": "Export full meeting record",
+    "preparingDocument": "The host will prepare the document when the round finishes.",
+    "noDocument": "This meeting has no recorded conclusions to publish.",
     "minutesTitle": "Meeting minutes",
     "hostSummary": "Host summary",
     "directed": "Explicit challenge",

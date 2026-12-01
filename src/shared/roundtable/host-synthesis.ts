@@ -1,7 +1,7 @@
 import { normalizeRoundtableText } from './state'
 import type { AgentResultCard, HostSynthesis, HostSynthesisConflict, RoundtableFact, RoundtableQuestion, RoundtableState } from './events'
 
-const NO_CONCLUSION = '主持人尚未形成最终结论。'
+import { NO_CONCLUSION } from './minutes'
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'has', 'are', 'was', 'were',
