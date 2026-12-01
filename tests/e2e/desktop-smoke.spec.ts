@@ -112,7 +112,7 @@ test('the session launcher starts in the selected checkout and preserves it acro
       const rect = el.getBoundingClientRect()
       return rect.left / innerWidth
     })).toBeGreaterThan(.75)
-    await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '46px')
+    await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '32px')
     await settleMark()
     await page.screenshot({ path: info.outputPath('settings.png') })
     await settings.locator('[data-tab=general]').click()

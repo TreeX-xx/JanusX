@@ -1,4 +1,5 @@
-/* The mark changes shape inside a stationary 46 × 44 pointer target. */
+/* The mark changes shape inside a stationary 46 × 44 pointer target.
+   See .agents/notes/workbench/island-hifi-optimized-alignment.md. */
 .janus-island-shell[data-stage="collapsed"][data-quick] {
   width: 46px;
   height: 32px;
@@ -58,7 +59,13 @@
   visibility: hidden;
   transition: opacity 100ms ease calc(var(--janus-chat-morph-duration) - 100ms), visibility 0s var(--janus-chat-morph-duration);
 }
-.janus-dock-backplate svg { stroke: currentColor; }
+.janus-island[data-stage="collapsed"] .janus-face-mini > .janus-companion,
+.janus-dock-backplate > svg {
+  width: 32px;
+  height: auto;
+  aspect-ratio: 46 / 44;
+}
+.janus-dock-backplate > svg { stroke: currentColor; }
 .janus-dock-pane {
   fill: color-mix(in srgb, var(--janus-backplate-color, var(--shell-accent)) 22%, var(--shell-chrome));
   stroke: var(--janus-backplate-color, currentColor);

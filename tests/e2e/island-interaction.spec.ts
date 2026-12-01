@@ -213,12 +213,14 @@ test('the Janus front pane travels into chat while the original titlebar slot co
   const backplate = page.getByRole('button', { name: 'Collapse conversation', exact: true })
   const slot = (await face.boundingBox())!
   const front = face.locator('.janus-companion')
+  const markWidth = await front.evaluate(el => getComputedStyle(el).width)
   await expect(backplate).toBeHidden()
 
   await face.dblclick()
   await expect(face).toHaveAttribute('data-stage', 'expanded')
   await expect(backplate).toBeVisible()
   expect(await backplate.boundingBox()).toEqual(slot)
+  await expect(backplate.locator('svg')).toHaveCSS('width', markWidth)
   await expect.poll(async () => (await front.boundingBox())!.x).toBeLessThan(slot.x - 100)
   await expect(front.locator('.janus-companion-accent')).toBeHidden()
   await expect(page.locator('.janus-companion-lids')).toHaveCount(1)

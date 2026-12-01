@@ -31,6 +31,9 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     await expect(figure()).toHaveAttribute('data-outfit', 'original')
     let wardrobe = await openSettings()
     await expect(wardrobe.getByRole('radio')).toHaveCount(6)
+    const preview = await wardrobe.locator('.janus-companion-mark').first().boundingBox()
+    const titlebarMark = await figure().locator('.janus-companion-mark').boundingBox()
+    expect(preview!.width).toBeGreaterThan(titlebarMark!.width * 2)
     await wardrobe.getByLabel('背板颜色', { exact: true }).fill('#628f93')
     const custom = 'rgb(98, 143, 147)'
     for (const [index, outfit] of ['original', 'headset', 'bowtie', 'satchel', 'record', 'watchmaker'].entries()) {
@@ -143,8 +146,13 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await page.mouse.move(95, 500)
     await expect(figure).toHaveAttribute('data-pose', 'idle')
     const eye = figure.locator('.janus-companion-lids i').first()
+    const eyeOpenness = () => eye.evaluate(el => {
+      const { height, width } = getComputedStyle(el)
+      return parseFloat(height) / parseFloat(width)
+    })
     await expect(face).toHaveAttribute('data-presence', 'quiet')
-    await expect.poll(() => eye.evaluate(el => parseFloat(getComputedStyle(el).height))).toBeCloseTo(2.35, 1)
+    await expect(eye).toBeVisible()
+    await expect.poll(eyeOpenness).toBeLessThan(.5)
     await expect(face).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const anchor = (await face.boundingBox())!
     expect(anchor.width).toBe(46)
@@ -153,6 +161,10 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     expect(anchor.x + anchor.width).toBeLessThan((await page.locator('.workbench-titlebar-tools').boundingBox())!.x)
     const wordmark = page.locator('[data-settings-trigger] [role="img"]')
     const mark = figure.locator('.janus-companion-mark')
+    const pane = (await mark.locator('.janus-companion-pane').boundingBox())!
+    const run = (await page.locator('.workbench-titlebar-tools [data-id=run-project]').boundingBox())!
+    expect(pane.width).toBeLessThan(run.width)
+    expect(pane.height).toBeLessThan(run.height)
     for (const theme of ['white', 'planche', 'dark'] as const) {
       await page.evaluate(value => window.electron.theme.update(value), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -169,7 +181,7 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height + 8)
     await expect(figure).toHaveAttribute('data-pose', 'listen')
     await expect(face).toHaveAttribute('data-presence', 'active')
-    await expect.poll(() => eye.evaluate(el => parseFloat(getComputedStyle(el).height))).toBeCloseTo(8.2, 1)
+    await expect.poll(eyeOpenness).toBeGreaterThan(1.5)
     await expect(mark.locator('.janus-companion-accent')).toHaveCSS('opacity', '1')
     await expect.poll(gazeY).toBeLessThan(-.2)
     await page.screenshot({ animations: 'disabled', path: info.outputPath('listening.png') })
