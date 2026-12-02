@@ -23,12 +23,16 @@ for (const name of ['responsive', 'fixed', 'clipped'] as const) {
     if (name !== 'responsive') await expect(frame.locator('span')).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath(name + '-fit.png') })
     await page.getByRole('button', { name: '预览选项' }).click()
-    await page.getByRole('combobox', { name: '预览缩放' }).selectOption('100')
+    await page.getByRole('combobox', { name: '预览缩放' }).click()
+    await page.getByRole('option', { name: '100%', exact: true }).click()
     await expect.poll(() => viewport.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(600)
     await viewport.evaluate(el => { el.scrollLeft = el.scrollWidth; el.scrollTop = el.scrollHeight })
     expect(await viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
-    await page.getByRole('combobox', { name: '预览视口' }).selectOption('responsive')
+    await frame.locator('main').evaluate(el => el.setAttribute('data-layout-state', 'preserved'))
+    await page.getByRole('combobox', { name: '预览视口' }).click()
+    await page.getByRole('option', { name: /响应式/ }).click()
     await expect.poll(() => frame.locator('html').evaluate(() => innerWidth)).toBeLessThan(600)
+    await expect(frame.locator('main')).toHaveAttribute('data-layout-state', 'preserved')
     await expect(page.getByRole('combobox', { name: '预览缩放' })).toBeDisabled()
     await page.keyboard.press('Escape')
     await page.getByRole('radio', { name: '预览', exact: true }).click()
@@ -72,3 +76,28 @@ test('HTML fallback keeps executable documents isolated from the application', a
   await expect(page.getByRole('status')).toBeVisible()
   await expect(page.frameLocator('iframe').locator('#page')).toHaveAttribute('data-parent', 'isolated')
 })
+
+for (const failure of ['open', 'update'] as const) {
+  test('refresh restores styles and the latest unsaved HTML after ' + failure + ' fails', async ({ page }) => {
+    await installHtmlPreviewFixture(page, failure)
+    await page.goto('/editor-preview.html')
+    await expect(page.locator('.monaco-editor')).toBeVisible()
+    const html = '<link rel="stylesheet" href="./theme.css"><main id="page">First</main>'
+    await page.evaluate(content => (window as any).previewHarness.open('docs/retry.html', content), html)
+    const main = page.frameLocator('iframe').locator('#page')
+    await expect(main).toHaveText('First')
+    await page.evaluate(content => {
+      const state = (window as any).previewHarness.state()
+      state.updateContent(state.activeFileId, content)
+    }, html.replace('First', 'Latest'))
+    if (failure === 'update') {
+      await expect(page.getByRole('status')).toContainText('草稿尚未同步')
+      await expect(main).toHaveText('First')
+    } else await expect(main).toHaveText('Latest')
+    await page.getByRole('button', { name: '刷新 HTML 预览' }).click()
+    await expect(main).toHaveText('Latest')
+    await expect(main).toHaveCSS('background-color', 'rgb(18, 52, 86)')
+    await expect(page.locator('[data-html-preview] [role="status"]')).toHaveCount(0)
+    expect(await page.evaluate(() => (window as any).previewHarness.saves)).toEqual([])
+  })
+}

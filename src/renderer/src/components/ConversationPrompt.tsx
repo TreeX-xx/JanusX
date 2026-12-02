@@ -1,3 +1,4 @@
+import { openFileForReading } from '@/lib/file-utils'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styles from './ConversationInput.module.css'
@@ -31,7 +32,7 @@ export function ConversationPrompt({ text, workspacePath }: { text: string; work
     parts.push(<span key={match.index} className={`${styles.reference} ${styles.promptReference}`} title={path} data-prompt-reference={match[1]}>
       {match[1] === 'directory' ? <span>{name}</span> : <button type="button" data-open-reference
         aria-label={t('conversation.context.openFile', { name })}
-        onClick={() => void window.electron.window.openEditor({ filePath: path, workspacePath }).catch(() => {})}><span>{name}</span></button>}
+        onClick={() => void openFileForReading(path, workspacePath).catch(() => {})}><span>{name}</span></button>}
     </span>)
     offset = match.index! + match[0].length
   }

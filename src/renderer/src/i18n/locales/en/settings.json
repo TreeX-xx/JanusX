@@ -122,6 +122,15 @@
     }
   },
   "general": {
+    "sidebarTools": {
+      "heading": "Pinned sidebar tools",
+      "help": "Choose tools to show below the Toolbox in the sidebar.",
+      "add": "Add a tool",
+      "allPinned": "All tools pinned",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "unpin": "Unpin {{name}}"
+    },
     "preferenceSaveError": "Could not save this preference. Try again.",
     "uiZoom": {
       "label": "Interface size",

@@ -520,7 +520,7 @@ textarea::placeholder {
 
 .agent-notification-stack {
   position: fixed;
-  top: 42px;
+  top: calc(anchor(--janus-pet-request bottom, 34px) + 8px);
   right: 14px;
   z-index: 10000;
   display: flex;

@@ -203,6 +203,10 @@
     "missingFileInfo": "Missing file information"
   },
   "htmlViewer": {
+    "editPreview": "编辑预览",
+    "draftUnavailable": "草稿尚未同步，当前显示上一次成功预览的内容。刷新可重试。",
+    "outsideWorkspace": "此文件在工作区外。加载它的样式和脚本需要使用文件所在目录。",
+    "useDirectory": "使用文件所在目录",
     "options": "预览选项",
     "viewport": "预览视口",
     "responsive": "响应式（跟随面板）",

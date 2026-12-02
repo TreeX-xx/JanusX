@@ -129,6 +129,10 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     if (status === 'ready') inspector.current?.postMessage(precise ? 'precise' : 'control')
   }, [precise, status])
 
+  useEffect(() => {
+    if (status === 'ready') inspector.current?.postMessage(precise ? 'precise' : 'control')
+  }, [precise, status])
+
   return <>
     {exports.names.length > 1 && <label className={styles.exportChoice}>{t('common:design.exportChoice')}
       <select disabled={disconnected} value={exports.chosen} onChange={e => frame.current?.contentWindow?.postMessage(

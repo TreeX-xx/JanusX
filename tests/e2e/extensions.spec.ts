@@ -177,3 +177,25 @@ test('a toolbox command can open a right-hand view and reflects its actual open 
   await page.evaluate(() => (window as any).extensionFixture.disableCommands())
   await expect(page.locator('[data-command-summary]')).toHaveCount(0)
 })
+
+test('pinned plugin tools follow project access, menu visibility and plugin availability', async ({ page }) => {
+  const id = 'menu:commands.tools/toolbox/open-details'
+  await page.goto('/extensions.html?sidebar')
+  await page.evaluate(id => localStorage.setItem('janusx-sidebar-tools', JSON.stringify({
+    state: { pinned: [id, 'browser'] }, version: 0,
+  })), id)
+  await page.reload()
+  const shortcut = page.locator('[data-sidebar-tool="' + id + '"]')
+  await shortcut.click()
+  await expect(page.locator('[data-command-details]')).toBeVisible()
+  await page.evaluate(() => (window as any).extensionFixture.clearProject())
+  await expect(shortcut).toBeDisabled()
+  await page.getByRole('button', { name: 'Project one', exact: true }).click()
+  await expect(shortcut).toBeEnabled()
+  await page.evaluate(() => (window as any).extensionFixture.disableCommands())
+  await expect(shortcut).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-sidebar-tool]')).toHaveText(['Open command details', 'Browser'])
+  await page.evaluate(() => (window as any).extensionFixture.hideCommandMenu())
+  await expect(shortcut).toHaveCount(0)
+})

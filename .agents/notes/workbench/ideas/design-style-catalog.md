@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-12-01",
-  "updated": "2026-12-01T18:21:35Z",
+  "updated": "2026-12-02T08:12:05Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -15,6 +15,8 @@
 ## Intent
 
 计划在设计主页提供可浏览的风格参考，让用户先看成品示例，再决定是否用它新建。当前已定义目录和创建接口，风格包、数据源和画廊界面留待后续接入。[接口定义](../../../../src/shared/design/style-catalog.ts)
+
+风格库保留为后续规划，排在项目页面预览和独立空白设计之后。[下一阶段开发重点](../requirements/design-plugin-live-preview.md#下一阶段开发重点)
 
 ## 浏览体验
 

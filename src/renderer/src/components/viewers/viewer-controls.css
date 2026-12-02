@@ -17,12 +17,11 @@
 .editor-toolbar-slot { display: flex; align-items: center; flex: 1; min-width: 0; }
 .viewer-tool-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .viewer-preview-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.viewer-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 6px; color: var(--shell-muted); background: transparent; }
-.viewer-icon:focus-visible { outline: 1px solid var(--shell-accent-border); outline-offset: -1px; }
-.viewer-icon[data-on='true'] { color: var(--shell-accent-strong); }
-.viewer-icon:disabled { opacity: .35; cursor: not-allowed; }
-.viewer-mode-group { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.viewer-mode-group { display: flex; flex-shrink: 0; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--shell-card); }
 .viewer-zoom { width: auto; min-width: 40px; font-size: 11px; font-variant-numeric: tabular-nums; padding-inline: 4px; }
 @container file-window (max-width: 480px) {
   .editor-wide-action { display: none !important; }
 }
+
+.viewer-option { display: grid; gap: 4px; padding: 4px; color: var(--shell-muted); }
+.viewer-resource-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px; color: var(--shell-muted); font-size: 12px; }

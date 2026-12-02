@@ -6,8 +6,9 @@ export type PreviewMode = 'design' | 'interaction'
 export interface DesignElement { tag: string; label: string; selector: string }
 export interface DesignSession {
   source: string; selection?: DesignElement; page: DesignPage; thumbnail?: string; mode?: PreviewMode
+  recent: string[]
 }
-export const initialDesignSession: DesignSession = { source: '', page: 'home' }
+export const initialDesignSession: DesignSession = { source: '', page: 'home', recent: [] }
 export const useDesignSessions = create<{ sessions: Record<string, DesignSession> }>(() => ({ sessions: {} }))
 export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   useDesignSessions.setState(({ sessions }) => {
@@ -31,6 +32,12 @@ export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   })
 }
 
+export function recordDesignPreview(key: string, source: string) {
+  const session = useDesignSessions.getState().sessions[key]
+  if (session?.page !== 'preview' || session.source !== source || session.recent[0] === source) return
+  setDesignSession(key, { recent: [source, ...session.recent.filter(path => path !== source)].slice(0, 8) })
+}
+
 export async function showDesignHome(key: string) {
   const previous = useDesignSessions.getState().sessions[key]
   const patch = { page: 'home' } as const
@@ -38,7 +45,7 @@ export async function showDesignHome(key: string) {
     setDesignSession(key, patch)
     return
   }
-  // Selection updates may arrive during capture. Only navigation supersedes this request.
+  // Selection and history updates may arrive during capture. Only navigation supersedes this request.
   let stillOnPreview = true
   const unsubscribe = useDesignSessions.subscribe(({ sessions }) => {
     const current = sessions[key]

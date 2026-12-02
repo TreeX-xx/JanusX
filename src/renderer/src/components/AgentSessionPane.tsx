@@ -1,3 +1,4 @@
+import { openFileForReading } from '@/lib/file-utils'
 import { appendPickedElement, useElementPickerTarget } from '../hooks/useElementPickerTarget'
 import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -356,7 +357,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const openFile = useCallback(async (filePath: string) => {
     if (!fileWorkspacePath) return
     const resolvedPath = /^(?:[a-z]:[\\/]|[\\/])/i.test(filePath) ? filePath : `${fileWorkspacePath.replace(/[\\/]+$/, '')}/${filePath}`
-    try { await window.electron.window.openEditor({ filePath: resolvedPath, workspacePath: fileWorkspacePath }) }
+    try { await openFileForReading(resolvedPath, fileWorkspacePath) }
     catch (e) { setError(String(e)) }
   }, [fileWorkspacePath])
   useLayoutEffect(() => {

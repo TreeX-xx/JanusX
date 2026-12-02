@@ -29,7 +29,7 @@
   --so-radius: 6px;
   /* Body padding, published as vars so the sticky footers inside each panel can
      bleed to the content edge without hard-coding a number that drifts. */
-  --so-body-pad-x: clamp(20px, 3vw, 44px);
+  --so-body-pad-x: clamp(20px, 4cqi, 44px);
   --so-body-pad-y: 24px;
 }
 
@@ -169,6 +169,7 @@
 }
 
 .content {
+  container: settings-content / inline-size;
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -684,3 +685,15 @@
 
 .generalRow.generalToggleRow[data-jx-row] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .remoteActions { display: flex; align-items: center; gap: 10px; }
+
+.shortcutRow[data-jx-row] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shortcutName, .shortcutActions { display: flex; align-items: center; }
+.shortcutName { min-width: 0; gap: 9px; color: var(--shell-text); font-size: 13px; }
+.shortcutName > svg { flex: none; color: var(--shell-muted); }
+.shortcutName > span { overflow-wrap: anywhere; }
+.shortcutActions { flex: none; gap: 2px; }

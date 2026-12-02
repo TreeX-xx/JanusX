@@ -36,7 +36,7 @@ test('settings tabs align with the page title and fit their content at desktop a
   const settings = page.locator('[data-workbench-settings]')
   const tabs = settings.locator('nav [data-tab]')
   const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-tab')!))
-  const forms = new Set(['general', 'notifications', 'storage', 'browser-control', 'computer-control', 'personal', 'agent', 'team', 'about'])
+  const forms = new Set(['general', 'notifications', 'storage', 'browser-control', 'computer-control', 'agent', 'team', 'about'])
   expect(ids).toEqual(expect.arrayContaining([...forms]))
 
   for (const id of ids) {
@@ -281,3 +281,40 @@ for (const theme of ['planche', 'dark', 'white']) {
     })
   }
 }
+
+test('sidebar tools can be pinned, reordered, restored and opened from the compact rail', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&appearance-preview&theme=white')
+  const shortcuts = page.locator('[data-sidebar-tool]')
+  const settings = page.getByRole('region', { name: '侧栏常驻工具' })
+  const add = settings.getByRole('button', { name: '添加工具' })
+  await expect(add).toBeVisible()
+  await expect(shortcuts).toHaveCount(0)
+  for (const name of ['浏览器', 'Markdown']) {
+    await add.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await expect(shortcuts).toHaveText(['浏览器', 'Markdown'])
+  await settings.getByRole('button', { name: '上移「Markdown」' }).press('Enter')
+  await expect(shortcuts).toHaveText(['Markdown', '浏览器'])
+  await page.reload()
+  await expect(shortcuts).toHaveText(['Markdown', '浏览器'])
+  await page.setViewportSize({ width: 420, height: 840 })
+  await settings.scrollIntoViewIfNeeded()
+  expect(await settings.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await settings.screenshot({ path: test.info().outputPath('sidebar-tools-settings.png') })
+  await settings.getByRole('button', { name: '取消常驻「浏览器」' }).click()
+  await expect(shortcuts).toHaveText(['Markdown'])
+  await page.locator('[data-id="tool-menu"]').click()
+  await expect(page.getByRole('menuitem').filter({ hasText: '浏览器' })).toBeVisible()
+  await expect(page.getByRole('menuitem').filter({ hasText: 'Markdown' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('button[aria-controls="workspace-sidebar-content"]').click()
+  const markdown = page.locator('[data-sidebar-tool="markdown"]')
+  await expect(page.locator('#workspace-sidebar-content')).toHaveAttribute('data-compact', 'true')
+  await expect(markdown).toHaveAccessibleName('Markdown')
+  await markdown.press('Enter')
+  await expect(page.getByRole('region', { name: '笔记编辑器' })).toBeVisible()
+  await markdown.click()
+  await expect(page.getByRole('region', { name: '笔记编辑器' })).toHaveCount(1)
+})

@@ -1,3 +1,5 @@
+import { useRightToolStore } from '@/stores/right-tools'
+import { openFileForReading } from '@/lib/file-utils'
 import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ExternalLink } from 'lucide-react'
@@ -277,10 +279,9 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
     const absolutePath = getAbsolutePath(scopePath, relativePath)
     setActiveFilePath(relativePath)
-    await window.electron.window.openEditor({
-      filePath: absolutePath,
-      workspacePath: scopePath,
-    })
+    const result = await openFileForReading(absolutePath, scopePath)
+    const tools = useRightToolStore.getState()
+    if (result.success && /\.html?$/i.test(relativePath) && tools.activeToolId === 'files' && !tools.pinned) tools.hidePanel()
   }, [getActiveScope, setActiveFilePath])
 
   const openContextMenu = useCallback((event: MouseEvent<HTMLDivElement>, node: FileNode | null) => {
@@ -358,7 +359,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
   const handleOpenContextTarget = useCallback(() => {
     if (!contextMenu || contextMenu.target.type === 'directory') return
-    void warmupEditorRuntime()
+    if (!/\.html?$/i.test(contextMenu.target.path)) void warmupEditorRuntime()
     openFileInEditorWindow(contextMenu.target.path)
     setContextMenu(null)
   }, [contextMenu, openFileInEditorWindow])

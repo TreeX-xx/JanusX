@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-21",
-  "updated": "2026-12-01T18:30:12Z",
+  "updated": "2026-12-02T09:43:46Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/18fdb678-35e2-4862-b4b2-64c51fab9e85" }
@@ -27,6 +27,8 @@
 
 顶栏和桌面共用形象、待办和工作台会话。桌面陪伴默认关闭。
 
+鼠标悬停在桌宠上时，Janus 像在顶栏一样抬眼，特殊造型会展开背板、恢复配色。鼠标移开后，空闲桌宠恢复静默。有待办时保留提醒姿态。单击打开快捷输入。[桌宠交互](../../../../src/renderer/src/components/janus/JanusDesktopPet.tsx)
+
 ## 正式形象与背板配色
 
 「设置 → 外观 → Janus 形象」提供常用、圣诞树、怪盗基德、EVA 明日香四款。常用沿用原版。早期五款配件造型升级后回到常用，原有背板选色继续生效。指针悬停或键盘聚焦试衣卡可预览唤醒和收起，选中后即时用于顶栏，重启恢复选择。[外观设置](../../../../src/renderer/src/components/JanusAppearanceSettings.tsx)
@@ -34,6 +36,8 @@
 顶栏按 32 像素绘制，点击区为 46 × 44 像素。常用保留切角双板。其余三款静默时合眼、配件褪色、背板收起。圣诞树唤醒时展开酒红色贺卡，灯串依次点亮，树顶星最后亮起。基德前板变为预告函，靛蓝背卡旋出，帽檐抬起。明日香前板变为红色二号机面甲，后装甲展开，同步线和指示灯点亮。返回静默时背板收回；减少动态效果时直接显示对应状态。[形象绘制](../../../../src/renderer/src/components/janus/JanusOutfitArtwork.tsx)
 
 常用默认随主题取色，三款特殊形象使用角色背板色。自选颜色共用于四款背板；恢复默认配色时各款重新使用自己的颜色。打开对话时双眼与正面随面板移动，原位留下同款背板作为收起按钮。[顶栏形象](../../../../src/renderer/src/components/janus/JanusCompanion.tsx)
+
+顶栏和桌宠的待办数字角标跟随当前背板色。「去回答」和「去审批」使用提醒卡片的正文色。顶栏提醒展开时，工作台的其他会话通知排在卡片下方，两个入口均可点击。[待办提醒](../../../../src/renderer/src/components/janus/JanusPetRequest.tsx)
 
 ## 操作与待办
 

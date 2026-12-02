@@ -1,4 +1,6 @@
 // Note: .agents/notes/workbench/plugin-contract-v1.md — embedded editor viewer selection and fallback.
+import { Button, Select } from '@janusx/ui'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
@@ -12,6 +14,8 @@ export function DocumentViewerHost({ file, workspacePath, children, forceBuiltin
   file: OpenFile; workspacePath?: string; children: ReactNode; forceBuiltin: boolean; onReadOnlyChange?: (value: boolean) => void
 }) {
   const { t } = useI18n('plugins')
+  const [menuOpen, setMenuOpen] = useState(false)
+  useBrowserOcclusion(menuOpen)
   const snapshot = usePluginSnapshot()
   const projectId = useWorkspaceStore(state => state.activeWorkspaceId)
   const project = useWorkspaceStore(state => state.workspaces.find(item => item.id === state.activeWorkspaceId))
@@ -46,19 +50,18 @@ export function DocumentViewerHost({ file, workspacePath, children, forceBuiltin
   if (!candidates.length && selectedId === 'builtin' && !failure) return <>{children}</>
   return <div className="flex h-full min-h-0 flex-col" data-document-viewer={showPlugin ? selected.key : 'builtin'}>
     <div className="flex flex-wrap shrink-0 items-center gap-2 px-3 py-1 text-xs text-[var(--shell-muted)]">
-      <label>{t('plugins:documentViewer')} <select aria-label={t('plugins:documentViewer')} value={selected?.key ?? 'builtin'}
-        disabled={file.isDirty || forceBuiltin} onChange={event => choose(event.target.value)} className="max-w-[14rem] bg-[var(--shell-card)] text-[var(--shell-text)]">
-        <option value="builtin">{t('plugins:builtinViewer')}</option>
-        {candidates.map(viewer => <option key={viewer.key} value={viewer.key}>{viewer.title} · {viewer.pluginName}</option>)}
-      </select></label>
-      <button type="button" disabled={file.isDirty || forceBuiltin} onClick={() => {
+      <Select role="combobox" appearance="chip" className="max-w-[14rem]" ariaLabel={t('plugins:documentViewer')}
+        disabled={file.isDirty || forceBuiltin} value={selected?.key ?? 'builtin'} onChange={choose} onOpenChange={setMenuOpen}
+        options={[{ value: 'builtin', label: t('plugins:builtinViewer') },
+          ...candidates.map(viewer => ({ value: viewer.key, label: viewer.title + ' · ' + viewer.pluginName }))]} />
+      <Button variant="ghost" size="small" disabled={file.isDirty || forceBuiltin} onClick={() => {
         try { saveDocumentViewerDefault(file.path, selected?.key ?? 'builtin'); setPreferred(selected?.key ?? 'builtin'); setFailure('') }
         catch { setFailure('STORAGE_UNAVAILABLE') }
-      }}>{t('plugins:defaultViewer')}</button>
-      {selected && <button type="button" disabled={file.isDirty || forceBuiltin} onClick={() => { choose('builtin'); try { saveDocumentViewerDefault(file.path, 'builtin'); setPreferred('builtin') } catch { setFailure('STORAGE_UNAVAILABLE') } }}>{t('plugins:resetViewer')}</button>}
+      }}>{t('plugins:defaultViewer')}</Button>
+      {selected && <Button variant="ghost" size="small" disabled={file.isDirty || forceBuiltin} onClick={() => { choose('builtin'); try { saveDocumentViewerDefault(file.path, 'builtin'); setPreferred('builtin') } catch { setFailure('STORAGE_UNAVAILABLE') } }}>{t('plugins:resetViewer')}</Button>}
     </div>
     {file.isDirty && <p className="px-3 text-xs">{t('plugins:viewerDirty')}
-      {ownsDraft && showPlugin && <button type="button" className="ml-2" onClick={() => choose('builtin')}>{t('plugins:reviewDraft')}</button>}
+      {ownsDraft && showPlugin && <Button variant="ghost" size="small" className="ml-2" onClick={() => choose('builtin')}>{t('plugins:reviewDraft')}</Button>}
     </p>}
     {(failure || !selected && selectedId !== 'builtin') && <p role="status" className="px-3 text-xs">{t('plugins:viewerFallback')} {failure}</p>}
     <div className="relative flex-1 min-h-0 overflow-hidden">

@@ -274,6 +274,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       set({ openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
     } else {
       await get().openFile(payload.filePath, payload.workspacePath)
+      if (payload.intent === 'edit-preview') get().updateViewState(getEditorFileId(payload.filePath), {
+        previewMode: 'split', ...(payload.useDocumentDirectory ? { useDocumentDirectory: true } : {}),
+      })
       if (payload.isDirty && payload.content !== undefined) get().updateContent(getEditorFileId(payload.filePath), payload.content)
       set({ isEmbedded: true })
     }

@@ -4,6 +4,7 @@ import { UI_ZOOM_LEVELS, type AppearancePreferences } from '../../../shared/ipc/
 import { useI18n } from '@/i18n/useI18n'
 import { useThemeStore } from '@/stores/theme'
 import { AnswerEmphasisSettings } from './AnswerEmphasisSettings'
+import { SidebarToolsSettings } from './SidebarToolsSettings'
 import { ThemePreviewPicker } from './ThemePreviewPicker'
 import { WorkspaceBackgroundSettings } from './WorkspaceBackgroundSettings'
 import { Select } from './ui/Select'
@@ -66,6 +67,7 @@ export function AppearanceSettings() {
       {error === 'display' && <div className={styles.generalHelp} role="alert">{t('general.preferenceSaveError')}</div>}
     </SettingsSection>
     <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => void save(patch, 'janus')} />
+    <SidebarToolsSettings />
     <SettingsSection heading={t('general.section.workspaceAppearance')}>
       <WorkspaceBackgroundSettings />
       <AnswerEmphasisSettings disabled={disabled} />

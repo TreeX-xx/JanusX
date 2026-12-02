@@ -1,3 +1,4 @@
+import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
 import { memo, useContext, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -94,7 +95,7 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
           const info = workspacePath?.startsWith('janusx-workspace://') ? undefined : await window.electron.file.stat(filePath)
           const result = info?.isFile === false
             ? await window.electron.file.reveal(filePath)
-            : await window.electron.window.openEditor({ filePath, workspacePath })
+            : await openFileForReading(filePath, workspacePath)
           if (result?.error) throw new Error(result.error)
         }
         setError('')

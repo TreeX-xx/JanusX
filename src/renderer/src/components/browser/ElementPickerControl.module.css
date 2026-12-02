@@ -7,24 +7,7 @@
   gap: 1px;
   color: var(--shell-text);
 }
-.control button {
-  flex-shrink: 0;
-}
-.control button[aria-pressed='true'] {
-  background: var(--shell-accent);
-  color: var(--shell-canvas);
-}
-.control select {
-  min-width: 36px;
-  max-width: 112px;
-  font: inherit;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  color: var(--shell-text);
-  background: var(--shell-pane-chrome);
-  border: 0;
-  border-radius: 4px;
-}
+.target { min-width: 0; max-width: 112px; }
 .feedback {
   position: absolute;
   right: 0;

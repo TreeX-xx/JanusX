@@ -202,3 +202,6 @@
   .empty, .loadError { padding: 20px 16px; }
   .empty h2, .loadError h2 { font-size: 18px; }
 }
+
+.editPreview { flex-shrink: 0; white-space: nowrap; }
+@container (max-width: 560px) { .editPreview span { display: none; } }

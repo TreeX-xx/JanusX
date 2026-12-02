@@ -108,18 +108,20 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
           edited()
         }} />)}
     </SettingsSection>
-    <SettingsSection heading={text('Worker scheduling', 'Worker 调度')}>
+    <SettingsSection className="worker-scheduling" heading={text('Worker scheduling', 'Worker 调度')}>
       <SettingsRow><div className={styles.label}>
-        <label htmlFor="worker-capacity">{text('Concurrency limit', '并发上限')}</label>
+        <label className={styles.labelText} htmlFor="worker-capacity">{text('Concurrency limit', '并发上限')}</label>
         <p className={styles.hint} id="capacity-hint">{saved.capacity === null ? text('Scheduling is unavailable.', '调度当前不可用。') :
           text('Shared across workspaces. Additional tasks wait in the queue.', '所有工作区共用名额，超出上限的任务会排队。')}</p>
       </div>
         <div className={styles.numberControl}><Input id="worker-capacity" type="number" className={styles.input} min={1} step={1} value={capacity}
           aria-invalid={!capacityValid} aria-describedby="capacity-hint" disabled={busy || saved.capacity === null}
-          onChange={event => { setCapacity(event.target.value); edited() }} /></div>
+          onChange={event => { setCapacity(event.target.value); edited() }} />
+          <span className={styles.unit}>{text('Workers', '个')}</span>
+        </div>
       </SettingsRow>
       <SettingsRow><div className={styles.label}>
-        <label htmlFor="worker-idle">{text('Idle auto-close time', '空闲自动关闭时间')}</label>
+        <label className={styles.labelText} htmlFor="worker-idle">{text('Idle auto-close time', '空闲自动关闭时间')}</label>
         <p className={styles.hint} id="idle-hint">{text('Applies to completed, stopped Workers at the next check.', '仅回收已完成且确认停止的 Worker，下次检查时生效。')}</p>
       </div><div className={styles.numberControl}>
         <Input id="worker-idle" type="number" className={styles.input} min={1} max={10080} step={1} value={idle}

@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { ArrowUp, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { useThemeStore } from '@/stores/theme'
-import { JanusCompanion } from './JanusCompanion'
+import { JanusCompanion, type CompanionPose } from './JanusCompanion'
 import { JanusPetBadge, JanusPetRequest } from './JanusPetRequest'
+import { useJanusGaze } from './useJanusGaze'
 import { usePetSurface } from './usePetSurface'
 
 export default function JanusDesktopPet() {
@@ -18,6 +19,7 @@ export default function JanusDesktopPet() {
   const [sending, setSending] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const face = useRef<HTMLButtonElement>(null)
+  const { pointerNear } = useJanusGaze({ faceRef: face, islandRef: face, mode: 'order', enabled: true, chatOpen: false })
   const drag = useRef<{ x: number; y: number; offsetX: number; offsetY: number; moved: boolean }>()
   const panel = quick === 'open' ? 'input' : quick === 'closed' && pet.request ? 'request' : 'closed'
   useLayoutEffect(() => { api.panel(panel) }, [api, panel])
@@ -60,7 +62,9 @@ export default function JanusDesktopPet() {
     } finally { setSending(false) }
   }
   const interactive = useRef(true)
-  const pose = quick !== 'closed' || motion ? 'listen' : pet.requests.length ? 'attention' : 'idle'
+  let pose: CompanionPose = pointerNear ? 'listen' : 'idle'
+  if (pet.requests.length) pose = 'attention'
+  if (quick !== 'closed' || motion) pose = 'listen'
   return <main className="janus-desktop-pet" onPointerMove={event => {
     const hit = !!drag.current || !!(event.target as Element).closest('.janus-desktop-face,.janus-desktop-panel')
     if (interactive.current !== hit) { interactive.current = hit; api.hit(hit) }

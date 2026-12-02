@@ -38,7 +38,7 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/8688b5ab-1f7f-5ff9-ba1b-ef75b7fd5917"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/844bc2f1-3be4-4b47-83ca-0ef792bc5c1d"}
   ],
-  "updated": "2026-12-01T11:45:35Z",
+  "updated": "2026-12-01T18:02:49Z",
   "moduleState": "partial"
 }
 ---
@@ -62,6 +62,8 @@
 个人画像已拆出独立服务和三个插件视图。发行兼容范围、数据迁移与启动采样见交付记录。[个人画像重构决策](personal-profile-plugin.md) · [插件化交付记录](personal-profile-plugin-migration.md)
 
 首版重构的产品方向已确定。用户可跨项目或终端复用选定的工作偏好，可靠的重复习惯可自动生效并支持事后纠正。判据、范围选择与目标交付仍在设计中。[记忆模型与功能用途](personal-memory-model.md) · [采集方案与工作台](personal-memory-workspace.md) · [重构实施计划](personal-memory-refactor-plan.md)
+
+个人记忆私有库需要定期回收空间，同时保留已确认记忆、用户纠正及遗忘记录。分文件保留规则、容量预算和清理中断后的恢复见[文件管理与定期清理设计](personal-memory-storage.md)。
 
 [记忆与知识演进专题](requirements/memory-knowledge.md)保留 M1–M4 和旧方案索引；[知识审核交付 Task](tasks/knowledge-review-status-audit-plan.md)保存当时的固定验收与执行证据。
 

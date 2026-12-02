@@ -147,9 +147,9 @@ describe('planche theme contract', () => {
     }
     // Monaco 加载态/容器/错误浮层不写字面量色（preview-editor-display-style 外壳收敛）
     expect(read('components/viewers/MonacoViewer.tsx')).not.toMatch(/(background|borderColor):\s*'#/)
-    // 文件窗口外壳图标钮：命中膨胀 + 选中 2px 强调条，不做 accent-soft 填充
+    // Keep editor toolbar actions on the shared theme controls.
     const shellEditor = read('components/StandaloneFileEditor.tsx')
-    expect(shellEditor).toContain('shell-icon-btn')
+    expect(shellEditor).toContain('<ViewerAction variant="tab"')
     expect(shellEditor).toContain('data-on=')
     expect(shellEditor).not.toContain('shell-accent-soft')
     expect(shellEditor).toContain('className={paneTabs.tabIndicator}')

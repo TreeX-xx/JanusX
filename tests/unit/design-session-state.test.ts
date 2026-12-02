@@ -1,7 +1,48 @@
-import { beforeEach, expect, it } from 'vitest'
-import { designSessionKey, discardDesignSessions, setDesignSession, useDesignSessions } from '../../src/renderer/src/design/session-state'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { designSessionKey, discardDesignSessions, recordDesignPreview, setDesignSession, showDesignHome, useDesignSessions } from '../../src/renderer/src/design/session-state'
 
 beforeEach(() => useDesignSessions.setState({ sessions: {} }))
+afterEach(() => vi.unstubAllGlobals())
+
+it('keeps the eight most recently viewed sources per session across navigation', () => {
+  const scope = { workspaceId: 'one', worktree: '/one' }
+  const a = designSessionKey(scope, 'A')
+  const b = designSessionKey(scope, 'B')
+  const sources = Array.from({ length: 9 }, (_, i) => `Page${i}.tsx`)
+  for (const source of [...sources, sources[3]]) {
+    setDesignSession(a, { page: 'preview', source })
+    recordDesignPreview(a, source)
+  }
+  setDesignSession(a, { page: 'home' })
+  setDesignSession(b, { page: 'preview', source: 'Other.tsx' })
+  recordDesignPreview(b, 'Other.tsx')
+  recordDesignPreview(b, 'Superseded.tsx')
+  const { sessions } = useDesignSessions.getState()
+  expect(sessions[a].recent).toEqual([3, 8, 7, 6, 5, 4, 2, 1].map(i => sources[i]))
+  expect(sessions[b].recent).toEqual(['Other.tsx'])
+})
+
+it('finishes going home when history updates during capture and ignores a capture after navigation', async () => {
+  const key = designSessionKey({ workspaceId: 'one', worktree: '/one' }, 'A')
+  const first = Promise.withResolvers<string>()
+  const second = Promise.withResolvers<string>()
+  const thumbnail = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  vi.stubGlobal('window', { electron: { design: { thumbnail } } })
+  setDesignSession(key, { page: 'preview', source: 'A.tsx' })
+  const goingHome = showDesignHome(key)
+  recordDesignPreview(key, 'A.tsx')
+  first.resolve('first-thumbnail')
+  await goingHome
+  expect(useDesignSessions.getState().sessions[key]).toMatchObject({ page: 'home', recent: ['A.tsx'], thumbnail: 'first-thumbnail' })
+
+  setDesignSession(key, { page: 'preview' })
+  const superseded = showDesignHome(key)
+  setDesignSession(key, { source: 'B.tsx' })
+  setDesignSession(key, { source: 'A.tsx' })
+  second.resolve('obsolete-thumbnail')
+  await superseded
+  expect(useDesignSessions.getState().sessions[key]).toMatchObject({ page: 'preview', source: 'A.tsx' })
+})
 
 it('bounds thumbnail memory while preserving the source and mode of an evicted preview', () => {
   const scope = { workspaceId: 'workspace', worktree: '/repo' }

@@ -1,9 +1,10 @@
 import { ipcMain } from 'electron'
-import { getStatus, getLog, getHistory, getChangeDiff, getChangeSource, getCommitFileDiff, stage, unstage, discard, getCommitChanges, commit, push, pull, getFileBaseline } from '../git/service'
+import { getStatus, getLog, getHistory, getChangeDiff, getChangeSource, getCommitFileDiff, stage, unstage, discard, getCommitChanges, commit, push, pull, getFileBaseline, getRemoteGitVersions } from '../git/service'
 
 import { GIT_CHANNELS, type GitHistoryQuery } from '../../shared/ipc/git'
 
 export function registerGitHandlers(): void {
+  ipcMain.handle(GIT_CHANNELS.remoteVersions, (_event, cwd: string) => getRemoteGitVersions(cwd))
   ipcMain.handle(GIT_CHANNELS.history, (_event, cwd: string, query: GitHistoryQuery) => getHistory(cwd, query))
   ipcMain.handle(GIT_CHANNELS.diff, (_event, cwd: string, path: string, staged: boolean) => getChangeDiff(cwd, path, staged))
   ipcMain.handle(GIT_CHANNELS.changeSource, (_event, cwd: string, path: string, staged: boolean) => getChangeSource(cwd, path, staged))

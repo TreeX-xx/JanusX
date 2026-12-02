@@ -1,3 +1,4 @@
+import { openFileForReading } from '@/lib/file-utils'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type AriaAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { referenceToken, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
@@ -332,7 +333,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
           remember(); if (read(root.current!).includes(token)) insert('')
         } else if (target?.dataset.openReference) {
           const reference = latest.current.references.find(r => r.id === target.dataset.openReference)
-          if (reference) void window.electron.window.openEditor({ filePath: reference.path, workspacePath }).catch(() => {})
+          if (reference) void openFileForReading(reference.path, workspacePath).catch(() => {})
         } else if (target?.dataset.preview) {
           previewTrigger.current = target
           const reference = latest.current.references.find(r => r.id === target.dataset.preview)

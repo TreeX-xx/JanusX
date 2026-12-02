@@ -1,4 +1,4 @@
-import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
+import { saveFileViewState } from '@/lib/file-view-state'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { PreviewModeToggle, type PreviewMode } from './PreviewModeToggle'
 import { MonacoViewer } from './MonacoViewer'
@@ -10,6 +10,8 @@ import { useI18n } from '@/i18n/useI18n'
 
 interface HtmlViewerProps {
   content: string
+  previewMode: PreviewMode
+  useDocumentDirectory?: boolean
   originalContent?: string
   onChange: (value: string) => void
   onEditorMount?: (editor: FindableEditor | null) => void
@@ -18,12 +20,11 @@ interface HtmlViewerProps {
   documentPath?: string
 }
 
-export function HtmlViewer({ content, originalContent, onChange, onEditorMount, modelPath, workspacePath, documentPath }: HtmlViewerProps) {
+export function HtmlViewer({ previewMode, useDocumentDirectory, content, originalContent, onChange, onEditorMount, modelPath, workspacePath, documentPath }: HtmlViewerProps) {
   const { t } = useI18n('editor')
   const [controlsTarget, setControlsTarget] = useState<HTMLSpanElement | null>(null)
   const [splitRatio, setSplitRatio] = useState(50)
   const [scriptsEnabled, setScriptsEnabled] = useState(true)
-  const [previewMode, setPreviewMode] = useState<PreviewMode>(() => readFileViewState(modelPath).previewMode ?? 'preview')
   const [previewContent, setPreviewContent] = useState(content)
   const [picked, setPicked] = useState<{ content: string; start: number; end: number }>()
   const markSource = async (element: PickedElement) => {
@@ -90,7 +91,7 @@ export function HtmlViewer({ content, originalContent, onChange, onEditorMount, 
   return (
     <div ref={containerRef} className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--shell-void)' }}>
       <ViewerToolbar>
-        <PreviewModeToggle value={previewMode} onChange={mode => { setPreviewMode(mode); saveFileViewState(modelPath, { previewMode: mode }) }} />
+        <PreviewModeToggle value={previewMode} onChange={mode => saveFileViewState(modelPath, { previewMode: mode })} />
         {showPreview && <span ref={setControlsTarget} className="viewer-preview-controls" />}
       </ViewerToolbar>
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -100,7 +101,7 @@ export function HtmlViewer({ content, originalContent, onChange, onEditorMount, 
         </div>}
         {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
         {showPreview && <div aria-label={t('editor:previewMode.preview')} className="min-w-0 overflow-hidden" style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}>
-          <HtmlPreviewFrame content={previewContent} workspacePath={workspacePath} documentPath={documentPath ?? modelPath}
+          <HtmlPreviewFrame useDocumentDirectory={useDocumentDirectory} content={previewContent} workspacePath={workspacePath} documentPath={documentPath ?? modelPath}
             onPicked={markSource} scriptsEnabled={scriptsEnabled} onToggleScripts={toggleScripts} controlsTarget={controlsTarget} />
         </div>}
       </div>

@@ -3,10 +3,11 @@ import { constants } from 'node:fs'
 import { lstat, open, readFile, readlink, rm } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep, posix } from 'node:path'
 import { createHash } from 'node:crypto'
-import type { GitChangeSource, GitFileChange, GitStatus, GitHistoryQuery, GitHistoryPage, GitRef } from '../../shared/ipc/git'
+import type { GitChangeSource, GitFileChange, GitStatus, GitHistoryQuery, GitHistoryPage, GitRef, RemoteGitVersions } from '../../shared/ipc/git'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { resolveRuntimeResource, runtimeRequest } from '../workspace/runtime'
 import { runWorkspaceProcess } from '../workspace/runtime-process'
+import remoteVersionsScript from './remote-versions.py?raw'
 
 const LOCAL_GIT_TIMEOUT_MS = 10000
 const REMOTE_GIT_TIMEOUT_MS = 120000
@@ -59,6 +60,17 @@ async function rawGit(cwd: string, ...args: string[]): Promise<string> {
 
 async function remoteGit(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return (await runGit(cwd, args, REMOTE_GIT_TIMEOUT_MS, DEFAULT_GIT_OUTPUT_BYTES, signal)).trim()
+}
+
+export async function getRemoteGitVersions(cwd: string): Promise<RemoteGitVersions> {
+  const result = await runWorkspaceProcess(cwd, ['python3', '-c', remoteVersionsScript], {
+    timeout: LOCAL_GIT_TIMEOUT_MS, maxBytes: 1024,
+  })
+  if (result.exitCode !== 0) {
+    if (NOT_A_REPOSITORY_PATTERN.test(result.stderr)) return { changes: 'no-repo', history: 'no-repo' }
+    throw new Error(result.stderr.trim() || 'Unable to check remote Git state')
+  }
+  return JSON.parse(result.stdout)
 }
 
 type StatusProbes = [string, string, string, string]

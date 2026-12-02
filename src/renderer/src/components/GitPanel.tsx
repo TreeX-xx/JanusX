@@ -3,11 +3,13 @@ import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, GitBranch, RefreshCw } from 'lucide-react'
 import { normalizeGitCwd, useGitStore } from '@/stores/git'
+import { getActiveScopePath } from '@/features/workspace/actions'
+import { startExternalSessionSync } from '@/lib/external-session-sync'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useEditorStore } from '@/stores/editor'
 import { useI18n } from '@/i18n/useI18n'
-import type { GitFileChange, GitHistoryScope } from '../../../shared/ipc/git'
+import type { GitFileChange, GitHistoryScope, RemoteGitVersions } from '../../../shared/ipc/git'
 import { WorkspaceTransition } from './shared/WorkspaceTransition'
 import { PromptDialog } from './common/PromptDialog'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
@@ -28,6 +30,7 @@ export function GitPanel({ active = true }: { active?: boolean }) {
   const workspace = useWorkspaceStore(s => s.workspaces.find(item => item.id === activeWorkspaceId))
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
   const cwd = worktreePath ?? workspace?.path
+  const ssh = workspace?.runtime?.kind === 'ssh'
   const scope = cwd ? `${activeWorkspaceId}:${normalizeGitCwd(cwd)}` : ''
   const { t } = useI18n('git')
   const [remoteAction, setRemoteAction] = useState<RemoteAction | null>(null)
@@ -40,11 +43,43 @@ export function GitPanel({ active = true }: { active?: boolean }) {
     void useGitStore.getState().fetchLog(cwd, getGitViewState(scope)?.historyScope)
   }, [cwd, scope])
   useEffect(() => {
-    if (!cwd) return
+    if (!cwd || ssh) return
     const current = useGitStore.getState()
     if (current.statusCwd !== normalizeGitCwd(cwd)) void current.fetchStatus(cwd)
     void current.fetchLog(cwd, getGitViewState(scope)?.historyScope)
-  }, [cwd, scope])
+  }, [cwd, scope, ssh])
+  useEffect(() => {
+    if (!cwd || !ssh || !active) return
+    let disposed = false
+    const seen: Partial<RemoteGitVersions> = {}
+    let displayedStatus: GitState['status']
+    let displayedCommits: GitState['commits']
+    const stop = startExternalSessionSync(async () => {
+      // Sample before reading so a write during the refresh is seen on the next pass.
+      const versions = await window.electron.git.remoteVersions(cwd).catch(() => null)
+      const git = useGitStore.getState()
+      if (disposed || document.hidden || getActiveScopePath() !== cwd || git.loading) return
+      // Fall back to the regular reads on a probe failure. These also report
+      // connection errors through the panel's existing retry UI.
+      // A manual refresh or Git action can display an intermediate state even
+      // if the terminal restores the previous version between two checks.
+      const readStatus = !versions || seen.changes !== versions.changes || git.status !== displayedStatus
+      const readHistory = !versions || seen.history !== versions.history || git.commits !== displayedCommits
+      await Promise.all([
+        readStatus && git.fetchStatus(cwd).then(() => {
+          const current = useGitStore.getState()
+          seen.changes = current.error ? undefined : versions?.changes
+          displayedStatus = current.status
+        }),
+        readHistory && git.fetchLog(cwd, getGitViewState(scope)?.historyScope).then(() => {
+          const current = useGitStore.getState()
+          seen.history = current.logError ? undefined : versions?.history
+          displayedCommits = current.commits
+        }),
+      ])
+    })
+    return () => { disposed = true; stop() }
+  }, [active, cwd, scope, ssh])
   useEffect(() => { setRemoteAction(null); setDiscardTarget(null) }, [scope, active])
   const stageFile = useCallback((file: GitFileChange) => {
     if (!cwd || useGitStore.getState().loading) return

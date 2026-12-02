@@ -1,3 +1,4 @@
+import { openFileForReading } from '@/lib/file-utils'
 import { ScrollArea } from '@janusx/ui'
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Files, History, ChevronRight } from 'lucide-react'
@@ -88,10 +89,10 @@ export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, foc
       activePaths[terminal.workspaceId],
       ...(worktreesByWorkspace[terminal.workspaceId] ?? []).map(item => item.path),
     ])
-    void window.electron.window.openEditor({
-      filePath: `${cwd.replace(/[\\/]+$/, '')}/${file.path}`.replace(/\\/g, '/'),
+    void openFileForReading(
+      `${cwd.replace(/[\\/]+$/, '')}/${file.path}`.replace(/\\/g, '/'),
       workspacePath,
-    })
+    )
   }
   const formatTime = (value: string) => new Intl.DateTimeFormat(currentLanguage, {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',

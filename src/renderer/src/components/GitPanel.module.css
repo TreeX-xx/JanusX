@@ -61,7 +61,7 @@
 .filePreviewHint { font-size: 10px; color: var(--shell-dim); margin: 0; }
 .fileActions { display: flex; align-items: center; gap: 1px; opacity: 0; }
 .fileRow:hover .fileActions, .fileRow:focus-within .fileActions { opacity: 1; }
-.fileActions :global(.viewer-icon) { width: 22px; height: 24px; }
+.fileActions :global(button[data-action-menu-trigger][data-jx-control][data-jx-size][data-jx-variant]) { width: 22px; height: 24px; min-height: 24px; padding: 2px; }
 .groupEmpty { margin: 0; padding: 10px 28px; color: var(--shell-dim); font-size: 11px; }
 .clean { display: flex; justify-content: center; gap: 7px; align-items: center; color: var(--shell-muted); padding: 24px 12px; }
 .composer { flex-shrink: 0; padding: 10px 12px; border-top: 1px solid var(--shell-border-soft); }

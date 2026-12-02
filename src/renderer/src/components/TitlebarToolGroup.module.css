@@ -160,3 +160,11 @@
 .menu[data-sidebar-flyout] { position: fixed; right: auto; z-index: 10000; min-width: 0; overflow-y: auto; }
 .menu[data-sidebar-flyout] .menuItem { flex: none; }
 .group[data-sidebar] .trigger > svg { flex: none; }
+
+.shortcuts { display: grid; gap: 1px; margin-top: 1px; max-height: 32vh; }
+.shortcuts button { width: 100%; }
+.shortcuts button:hover:not(:disabled) { background: var(--shell-hover); }
+.shortcuts button:disabled { opacity: 0.5; cursor: default; }
+.shortcuts button > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.pinMark { flex: none; color: var(--shell-muted); }
+.shortcuts button:focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -2px; }

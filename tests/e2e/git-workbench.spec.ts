@@ -20,6 +20,32 @@ async function open(page: Page, theme = 'dark', width = 360) {
 }
 const operations = (page: Page) => page.evaluate(() => (window as any).gitWorkbenchFixture.operations())
 
+test('SSH Git picks up terminal edits while open and catches up on reopen', async ({ page }) => {
+  const { panel } = await open(page)
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.selectSsh())
+  const remoteCalls = async (action: string) => (await operations(page)).filter(
+    (op: { action: string; cwd: string }) => op.action === action && op.cwd.startsWith('janusx-workspace://')).length
+  await expect.poll(() => remoteCalls('status')).toBe(1)
+  const group = panel.getByRole('button', { name: /^工作区变更/ })
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.externalSshEdit('codex-edit.ts'))
+  await expect(group).toContainText('1', { timeout: 10_000 })
+  await group.click()
+  await expect(panel.getByRole('button', { name: 'codex-edit.ts', exact: true })).toBeVisible()
+  expect(await remoteCalls('status')).toBe(2)
+  expect(await remoteCalls('history')).toBe(1)
+
+  const probes = await remoteCalls('remoteVersions')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => remoteCalls('remoteVersions')).toBeGreaterThan(probes)
+  expect(await remoteCalls('status')).toBe(2)
+  await page.evaluate(() => (window as any).builtinExtensionFixture.close('git'))
+  await expect(panel).toHaveCount(0)
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.externalSshEdit('while-closed.ts'))
+  await page.locator('#right-tool-rail-git').click()
+  await expect(panel.getByRole('button', { name: 'while-closed.ts', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'codex-edit.ts', exact: true })).toHaveCount(0)
+})
+
 for (const theme of ['dark', 'planche', 'white']) for (const width of [340, 520]) {
   test(`500 changes keep history one click away in ${theme} at ${width}px`, async ({ page }) => {
     const { panel, errors } = await open(page, theme, width)

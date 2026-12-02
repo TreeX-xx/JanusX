@@ -522,6 +522,7 @@ const checkpointAPI: CheckpointAPI = {
 }
 
 const gitAPI: GitAPI = {
+  remoteVersions: (cwd) => ipcRenderer.invoke(GIT_CHANNELS.remoteVersions, cwd),
   status: (cwd) => ipcRenderer.invoke(GIT_CHANNELS.status, cwd),
   log: (cwd, maxCount) => ipcRenderer.invoke(GIT_CHANNELS.log, cwd, maxCount),
   history: (cwd, query) => ipcRenderer.invoke(GIT_CHANNELS.history, cwd, query),

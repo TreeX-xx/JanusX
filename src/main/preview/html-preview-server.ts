@@ -26,7 +26,13 @@ function isInside(root: string, file: string): boolean {
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }
 
-/** Capability URLs expose only one workspace, and expire with their renderer. */
+export class PreviewServiceUnavailable extends Error {}
+
+export class OutsidePreviewWorkspace extends Error {
+  constructor() { super('Preview document is outside the workspace') }
+}
+
+/** A capability serves one resource root for the lifetime of its owner. */
 export class HtmlPreviewServer {
   private entries = new Map<string, Entry>()
   private server: Server | null = null
@@ -46,21 +52,26 @@ export class HtmlPreviewServer {
         server.unref()
         done(this.origin)
       })
-    }).catch(error => { this.starting = null; throw error })
+    }).catch(cause => {
+      this.starting = null
+      throw new PreviewServiceUnavailable('Local preview service could not start', { cause })
+    })
     return this.starting
   }
 
   async open(owner: number, request: HtmlPreviewRequest): Promise<HtmlPreviewLease> {
-    if (typeof request?.workspacePath !== 'string' || typeof request.documentPath !== 'string' || typeof request.content !== 'string') throw new Error('Invalid HTML preview request')
+    if (typeof request?.content !== 'string') throw new Error('Invalid HTML preview request')
     if (Buffer.byteLength(request.content) > MAX_BYTES) throw new Error('HTML preview exceeds 64 MiB')
     return this.openDocument(owner, request, request.content)
   }
 
-  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void, modules?: LocalModuleReader) {
+  /** A browser tab reads the file again on navigation and reload. */
+  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void, modules?: LocalModuleReader): Promise<HtmlPreviewLease> {
     return this.openDocument(owner, request, undefined, onRead, modules)
   }
 
-  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void, modules?: LocalModuleReader) {
+  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void, modules?: LocalModuleReader): Promise<HtmlPreviewLease> {
+    if (typeof request.workspacePath !== 'string' || typeof request.documentPath !== 'string') throw new Error('Invalid HTML preview path')
     const remote = await resolveRuntimeResource(request.workspacePath)
     let root: string, document: string
     if (remote) {
@@ -73,7 +84,8 @@ export class HtmlPreviewServer {
       if (!info.isFile) throw new Error('Preview requires a file')
     } else {
       ;[root, document] = await Promise.all([realpath(resolve(request.workspacePath)), realpath(resolve(request.documentPath))])
-      if (!isInside(root, document) || !(await stat(root)).isDirectory()) throw new Error('Preview document is outside the workspace')
+      if (!isInside(root, document)) throw new OutsidePreviewWorkspace()
+      if (!(await stat(root)).isDirectory() || !(await stat(document)).isFile()) throw new Error('Preview requires a file')
     }
     if (![ '.html', '.htm' ].includes(extname(document).toLowerCase())) throw new Error('Preview requires an HTML document')
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) throw new Error('Too many HTML previews')
@@ -129,6 +141,7 @@ export class HtmlPreviewServer {
       }
       const parts = segments.map(segment => decodeURIComponent(segment))
       if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) { response.writeHead(403).end(); return }
+      if (url.pathname.endsWith('/')) parts.push('index.html')
       if (entry.modules && !entry.runtime && request.headers['sec-fetch-dest'] === 'script') {
         let body: Awaited<ReturnType<LocalModuleReader>>
         try { body = await entry.modules(entry.root, parts, file => { if (this.entries.get(id) === entry) entry.onRead?.(file) }) }
@@ -153,8 +166,8 @@ export class HtmlPreviewServer {
         if (!info.isFile() || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
         body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : await readFile(file)
       }
-      if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
       if (body.length > MAX_BYTES) { response.writeHead(413).end(); return }
+      if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
       response.writeHead(200, {
         'Content-Type': mime, 'Content-Length': body.length, 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',

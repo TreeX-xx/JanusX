@@ -77,7 +77,7 @@ function Workbench() {
   const layout = getRightDockLayout({ availableWidth: window.innerWidth, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
     <nav style={{ display: 'flex', gap: 12, padding: 8, color: 'var(--shell-text)' }}>
-      <TitlebarToolGroup /><RightDockToggle />
+      <TitlebarToolGroup sidebar={new URLSearchParams(location.search).has('sidebar')} /><RightDockToggle />
       <button onClick={() => openExtensionView('extension:example.tools/overview')}>Open overview</button>
       <button onClick={() => useWorkspaceStore.getState().setActiveWorkspace('one')}>Project one</button>
       <button onClick={() => useWorkspaceStore.getState().setActiveWorkspace('two')}>Project two</button>

@@ -11,3 +11,9 @@ export function getFileViewType(filePath: string): FileViewType {
 export function getMonacoLanguage(filePath: string): string {
   return classifyFile(filePath).monacoLanguage ?? 'plaintext'
 }
+
+/** Reading an HTML artifact opens the native browser. Explicit editor commands keep their target. */
+export function openFileForReading(filePath: string, workspacePath?: string) {
+  return window.electron.window.openEditor(getFileViewType(filePath) === 'html'
+    ? { filePath, workspacePath, intent: 'read' } : { filePath, workspacePath })
+}

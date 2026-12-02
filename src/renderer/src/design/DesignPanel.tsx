@@ -6,7 +6,7 @@ import { setConversationReferences } from '@/stores/conversation-context'
 import { launchTerminalPreset } from '@/lib/terminal-launch'
 import type { Terminal } from '@/types'
 import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
-import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
+import { designSessionKey, recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
 import { IndependentLibrary } from './IndependentLibrary'
 import { isStandalone, standaloneEntry } from '../../../shared/design/standalone'
 import { DesignHome } from './DesignHome'
@@ -42,6 +42,9 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   useEffect(() => { if (active && showPreview) setVisited(source) }, [active, showPreview, source])
   const mountedSource = (active && showPreview) || (visited && visited === source) ? source : ''
   const { preview, restart } = useDesignService(scope, mountedSource)
+  useEffect(() => {
+    if (active && showPreview && preview.url && preview.source === source) recordDesignPreview(owner, source)
+  }, [active, showPreview, preview.url, preview.source, source, owner])
   const [libraryRevision, refreshLibrary] = useState(0)
   useEffect(() => { setSaveSource(null); setError('') }, [source, page])
   const { workspaceId, worktree } = scope
@@ -77,20 +80,22 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     if (message.includes('EEXIST')) return t('common:design.exists')
     return message
   }
-  async function recover(remove: boolean) {
-    if (!saved) return
-    const original = saved.source
+  async function updateLibraryEntry(original: string, action: 'remove' | 'relink') {
     setBusy(true); setError('')
     try {
       let replacement: DesignEntry | null = null
-      if (remove) await api.remove(scope, original)
+      if (action === 'remove') await api.remove(scope, original)
       else {
         replacement = await api.relink(scope, original)
         if (!replacement) return
       }
       refreshLibrary(n => n + 1)
       setItems(old => [...(replacement ? [replacement] : []), ...old.filter(item => item.source !== original && item.source !== replacement?.source)])
-      if (useDesignSessions.getState().sessions[owner]?.source !== original) return
+      if (!missing || preview.source !== original) return
+      const current = useDesignSessions.getState().sessions[owner]
+      if (!current) return
+      if (replacement?.source !== original) setDesignSession(owner, { recent: current.recent.filter(path => path !== original) })
+      if (current.source !== original) return
       if (replacement) {
         select(replacement.source)
         if (replacement.source === original) restart()
@@ -230,7 +235,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} independentItems={independentItems} source={source}
-      title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select} />
+      recent={session.recent} title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select}
+      busy={busy} remove={path => void updateLibraryEntry(path, 'remove')} />
       <IndependentLibrary items={independentItems} busy={busy} select={select} register={() => void openFolder()} remove={path => void forgetFolder(path)} /></div>}
     {page === 'projectPage' && <div className={styles.scroll}><DesignProjectPage scope={scope} select={select} cancel={() => navigate('home')} /></div>}
     {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
@@ -250,8 +256,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : t(terminal ? 'common:design.attach' : 'common:design.continue')}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
-          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : recover(false))}>{t('common:design.relink')}</button>
-            <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : recover(true))}>{t('common:design.remove')}</button></>}
+          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : updateLibraryEntry(source, 'relink'))}>{t('common:design.relink')}</button>
+            <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : updateLibraryEntry(source, 'remove'))}>{t('common:design.remove')}</button></>}
           <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>
         : <p role="status" className={styles.status}>{t('common:design.loading')}</p>}
     </div>}

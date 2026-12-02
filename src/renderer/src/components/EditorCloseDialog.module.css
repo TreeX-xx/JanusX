@@ -16,9 +16,4 @@
 .dialog ul { max-height: 180px; overflow: auto; margin: 0 0 20px; padding-left: 20px; }
 .dialog li { overflow-wrap: anywhere; padding: 3px 0; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.actions button { padding: 7px 12px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--shell-canvas); color: var(--shell-text); }
-.actions button:hover { background: var(--shell-hover); }
-.actions button:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 2px; }
-.actions button:disabled { opacity: .5; cursor: wait; }
-.actions .primary { background: var(--shell-accent-soft); border-color: var(--shell-accent-border); color: var(--shell-accent-strong); }
 .dialog .error { color: var(--shell-diff-del); }

@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-10-03",
   "class": "simplification",
-  "updated": "2026-11-12T02:13:43.694Z",
+  "updated": "2026-12-01T18:46:04Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -19,7 +19,17 @@ README 演示需要独立调整单个功能的步骤、文案与节奏。分屏�
 
 ## Decision
 
-### README 改版审阅素材
+### 当前 README 的三个场景
+
+两版 README 使用同一个 Fieldnotes 示例项目串起三个场景，每种语言展示两张截图和一段动图。工作区名、分支和源文件名共用，产品界面、问题、示例回复和纪要分别使用中英文。两版均可点击素材查看原图。[中文介绍](../../../README.zh-CN.md) · [English README](../../../README.md)
+
+- **会话与设计预览。** 从包含本地改动的工作树重新构建 Electron，在独立配置目录打开 Codex 会话，导入实际的 React 清单组件。Codex CLI 连接本地示例回复服务。预览旁的四项重试测试在示例项目中运行通过。原图为 2340 × 1440。[中文截图](../../../docs/assets/readme/zh-CN/workbench.png) · [英文截图](../../../docs/assets/readme/en/workbench.png)
+- **解释 Git 差异。** 用同一桌面构建录制暂存区的单行改动。从顶栏向 Janus 提问，本地服务收到实际文件路径和差异。点击回答的行号后核对高亮行。GIF 从原帧裁出操作区，叠加指针，共 26 帧、7.34 秒、936 × 624。[中文动图](../../../docs/assets/readme/zh-CN/git-review.gif) · [英文动图](../../../docs/assets/readme/en/git-review.gif)
+- **圆桌与纪要。** 浏览器加载当前圆桌组件和官方插件清单，以本地示例会议数据展示配对的提案、质疑、主持人追问及纪要草稿。截取讨论区和纪要面板，原图为 2276 × 1084。[中文截图](../../../docs/assets/readme/zh-CN/roundtable.png) · [英文截图](../../../docs/assets/readme/en/roundtable.png)
+
+本地 Chromium 渲染两版 Markdown，在 1280px 和 375px 视口分别检查明暗主题。头图、三份素材、原图链接和仓库内链接均已核对，页面无横向溢出。
+
+### 2026 年 11 月的 README 改版审阅素材
 
 中英文 README 已接入两张经典黑素材。[工作台首图](../../../docs/assets/readme/workbench-overview.png) 为同一项目的两个独立会话，左侧为 Claude Code 原生终端（Opus 5.5），右侧为 Codex 对话（GPT-6 Astra）。[分屏动图](../../../docs/assets/readme/terminal-split.gif) 从同窗格两个对话标签开始，拖出 Codex，把分隔比例从 50 调到 43，再合回单窗格。素材来自隔离 Electron 实例和公共目录下的 Atlas 示例项目，回复由本地脚本生成。录制复用 record-motion.mjs，实际会话型号经核对。GIF 为 1804×850、10.95 秒，已核对窗格数、对话视图、标签归属与循环。
 

@@ -1,5 +1,6 @@
 import './tool-palette'
 import { useGitStore } from '@/stores/git'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
 import type { GitFileChange, GitHistoryCommit } from '../../../src/shared/ipc/git'
 
@@ -20,12 +21,21 @@ const getFiles = (cwd: string) => {
   return files.get(cwd)!
 }
 const operations: Array<{ action: string; cwd: string; value?: unknown }> = []
+const sshCwd = 'janusx-workspace://ssh-fixture/home/dev/project'
+let sshChangeVersion = 0
 let failCommit = false
 let failDetail = false
 let failDiff = false
 let diffDelay = 0
 Object.assign(window.electron.git, {
-  status: async (cwd: string) => ({ isRepo: true, branch: { name: cwd.endsWith('other') ? 'feature/other' : 'main', upstream: 'origin/main', ahead: 3, behind: 2 }, clean: !getFiles(cwd).length, changes: getFiles(cwd) }),
+  status: async (cwd: string) => {
+    operations.push({ action: 'status', cwd })
+    return { isRepo: true, branch: { name: cwd.endsWith('other') ? 'feature/other' : 'main', upstream: 'origin/main', ahead: 3, behind: 2 }, clean: !getFiles(cwd).length, changes: getFiles(cwd) }
+  },
+  remoteVersions: async (cwd: string) => {
+    operations.push({ action: 'remoteVersions', cwd })
+    return { changes: String(sshChangeVersion), history: 'main' }
+  },
   history: async (cwd, query) => {
     operations.push({ action: 'history', cwd, value: query })
     const offset = query.cursor?.offset ?? 0
@@ -91,6 +101,16 @@ Object.assign(window.electron.git, {
 })
 Object.assign(window, { gitWorkbenchFixture: {
   operations: () => operations,
+  selectSsh: () => {
+    files.set(sshCwd, [])
+    const workspace = { ...useWorkspaceStore.getState().workspaces[0], id: 'ssh-fixture', path: sshCwd,
+      runtime: { kind: 'ssh' as const, host: 'fixture', root: '/home/dev/project' } }
+    useWorkspaceStore.setState({ activeWorkspaceId: workspace.id, workspaces: [workspace] })
+  },
+  externalSshEdit: (path: string) => {
+    files.set(sshCwd, [{ path, status: '??', staged: false, additions: 1, deletions: 0 }])
+    sshChangeVersion++
+  },
   failCommit: (value: boolean) => { failCommit = value },
   failDetail: (value: boolean) => { failDetail = value },
   failDiff: (value: boolean) => { failDiff = value },

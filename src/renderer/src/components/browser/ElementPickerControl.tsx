@@ -1,3 +1,6 @@
+import { Button, Select } from '@janusx/ui'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
+import { ThemedTooltip } from '../ui/ThemedTooltip'
 import { useEffect, useRef, useState } from 'react'
 import { Scan, X } from 'lucide-react'
 import { EMPTY_PICKER_TARGETS, type PickerSource, type PickedElement } from '../../../../shared/element-picker'
@@ -7,10 +10,12 @@ import styles from './ElementPickerControl.module.css'
 export function ElementPickerControl({
   source,
   disabled,
+  pickUnavailable,
   onPicked,
 }: {
   source: PickerSource
   disabled?: boolean
+  pickUnavailable?: boolean
   onPicked?: (element: PickedElement) => void
 }) {
   const { t } = useI18n('common')
@@ -19,7 +24,9 @@ export function ElementPickerControl({
   const [picking, setPicking] = useState(false)
   const [feedback, setFeedback] = useState('')
   const active = useRef('')
-  const select = useRef<HTMLSelectElement>(null)
+  const control = useRef<HTMLDivElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useBrowserOcclusion(menuOpen)
   const api = window.electron?.elementPicker
   const sourceKey = JSON.stringify(source)
   useEffect(() => {
@@ -79,7 +86,7 @@ export function ElementPickerControl({
     }
     if (!target) {
       setFeedback(t('browser.pickChoose'))
-      select.current?.focus()
+      control.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
       return
     }
     const id = crypto.randomUUID()
@@ -104,40 +111,21 @@ export function ElementPickerControl({
   }
   const label = t(picking ? 'browser.pickCancel' : 'browser.pickElement')
   return (
-    <div className={styles.control}>
-      <button
+    <div ref={control} className={styles.control}>
+      <ThemedTooltip label={label}><Button variant="tab" size="icon"
         type="button"
-        className="shell-icon-btn"
-        disabled={disabled}
+        disabled={disabled || pickUnavailable}
         aria-pressed={picking}
-        title={label}
         aria-label={label}
         onClick={() => void pick()}
       >
         {picking ? <X size={15} /> : <Scan size={15} />}
-      </button>
-      <select
-        ref={select}
-        aria-label={t('browser.pickTarget')}
-        title={t('browser.pickTarget')}
-        disabled={picking || disabled}
-        value={override}
-        onChange={(event) => {
-          setOverride(event.target.value)
-          setFeedback('')
-        }}
-      >
-        <option value="">
-          {targets.items.find((item) => item.id === targets.current)?.label || t('browser.pickTarget')}
-        </option>
-        {targets.items
-          .filter((item) => item.id !== targets.current)
-          .map((item) => (
-            <option value={item.id} key={item.id}>
-              {item.label}
-            </option>
-          ))}
-      </select>
+      </Button></ThemedTooltip>
+      <Select role="combobox" appearance="inline" className={styles.target}
+        ariaLabel={t('browser.pickTarget')} value={override} disabled={picking || disabled}
+        onOpenChange={setMenuOpen} onChange={value => { setOverride(value); setFeedback('') }}
+        options={[{ value: '', label: targets.items.find(item => item.id === targets.current)?.label || t('browser.pickTarget') },
+          ...targets.items.filter(item => item.id !== targets.current).map(item => ({ value: item.id, label: item.label }))]} />
       {feedback && (
         <span className={styles.feedback} role="status">
           {feedback}

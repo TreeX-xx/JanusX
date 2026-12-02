@@ -40,6 +40,15 @@ describe('workspace HTML preview server', () => {
     expect(await (await fetch(lease.url)).text()).toContain('second draft')
   })
 
+  it('reads the saved HTML on browser reload and resolves directory links to index.html', async () => {
+    const lease = await server.openFile(1, { workspacePath: workspace, documentPath: document })
+    expect(await (await fetch(lease.url)).text()).toContain('disk version')
+    await writeFile(document, '<h1>saved again</h1>')
+    expect(await (await fetch(lease.url)).text()).toContain('saved again')
+    await writeFile(join(workspace, 'docs', 'index.html'), '<h1>directory index</h1>')
+    expect(await (await fetch(new URL('./', lease.url))).text()).toContain('directory index')
+  })
+
   it('expires leases by owner and refuses mutations and hostnames outside the lease', async () => {
     const lease = await server.open(1, { workspacePath: workspace, documentPath: document, content: 'draft' })
     expect(() => server.update(2, lease.id, 'wrong owner')).toThrow()

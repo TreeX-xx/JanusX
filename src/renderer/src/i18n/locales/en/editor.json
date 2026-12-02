@@ -203,6 +203,10 @@
     "missingFileInfo": "Missing file information"
   },
   "htmlViewer": {
+    "editPreview": "Edit preview",
+    "draftUnavailable": "Preview is showing the last synced version. Reload to retry your latest changes.",
+    "outsideWorkspace": "This file is outside the workspace. Its styles and scripts need a resource folder.",
+    "useDirectory": "Use containing folder",
     "options": "Preview options",
     "viewport": "Preview viewport",
     "responsive": "Responsive (follow panel)",

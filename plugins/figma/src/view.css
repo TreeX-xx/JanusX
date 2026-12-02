@@ -1,13 +1,33 @@
 body { margin: 0; color: var(--shell-text); background: var(--shell-canvas); font: 14px/1.5 system-ui, sans-serif; }
-main { box-sizing: border-box; max-width: 960px; padding: 20px; }
-header, .actions, .link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-header { justify-content: space-between; }
-h2, h3 { margin: 0 0 8px; }
-p { margin: 6px 0; color: var(--shell-muted); }
-.reference, .actions, section, details { margin-top: 12px; }
-label { display: block; margin-bottom: 6px; }
-.link input { flex: 1 1 240px; min-width: 0; }
-input[type=password] { width: min(100%, 440px); }
-img { display: block; max-width: 100%; max-height: 65vh; object-fit: contain; margin: 12px 0; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-button, summary { cursor: pointer; }
+
+@scope (body[data-view="design"]) {
+  main { box-sizing: border-box; max-width: 960px; padding: 20px; }
+  header, .actions, .link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  header { justify-content: space-between; }
+  h2, h3 { margin: 0 0 8px; }
+  p { margin: 6px 0; color: var(--shell-muted); }
+  .reference, .actions, section, details { margin-top: 12px; }
+  label { display: block; margin-bottom: 6px; }
+  .link input { flex: 1 1 240px; min-width: 0; }
+  img { display: block; max-width: 100%; max-height: 65vh; object-fit: contain; margin: 12px 0; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  button, summary { cursor: pointer; }
+}
+
+.figma-settings {
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 22px clamp(20px, 4vw, 44px) 24px;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.credential-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.credential-actions > .jx-settings-actions { margin-inline-start: auto; }
+@container settings-form (width > 500px) {
+  .credential-field[data-jx-row] { grid-template-columns: minmax(0, 1fr) 280px; }
+}

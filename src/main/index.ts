@@ -227,8 +227,8 @@ async function bootstrapApp(): Promise<void> {
   const editorWindows = new EditorWindowManager(() => mainWindow)
   // Application handlers survive macOS window closes; their getter follows each new main window.
   // Note: .agents/notes/desktop/macos-compatibility.md
-  registerWindowIpc(editorWindows, () => mainWindow)
   const browserSurfaces = new BrowserSurfaceManager({ getMainWindow: () => mainWindow })
+  registerWindowIpc(editorWindows, () => mainWindow, browserSurfaces)
   const getOfficeWindows = (): BrowserWindow[] => [
     ...(mainWindow && !mainWindow.isDestroyed() ? [mainWindow] : []),
     ...editorWindows.list(),

@@ -235,3 +235,63 @@ test('clicking the HTML preview dismisses Island and the toolbox, then restores 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('a single HTML file click opens the native browser and edit preview keeps the draft', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-html-reading-'))
+  const workspacePath = join(root, 'site')
+  const filePath = join(workspacePath, 'page.html')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(workspacePath)
+    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main>')
+    await writeFile(join(workspacePath, 'theme.css'), 'main { color: rgb(18, 52, 86) }')
+    app = await electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
+    const page = await app.firstWindow()
+    await page.waitForFunction(() => !!window.electron?.workspace)
+    await seedIntroducedLearning(page)
+    await page.evaluate(async path => {
+      await window.electron.system.setLanguage('en')
+      await window.electron.workspace.create({ name: 'HTML site', path })
+    }, workspacePath)
+    await page.reload()
+    const row = page.locator('[data-file-path="page.html"]')
+    const dock = page.locator('button[aria-controls="right-tool-panel"]')
+    await expect(dock).toBeVisible()
+    if (await dock.getAttribute('aria-expanded') !== 'true') await dock.click()
+    const files = page.locator('[data-rail-tool="files"]')
+    if (await files.getAttribute('aria-pressed') !== 'true') await files.click()
+    await row.click()
+    const edit = page.getByRole('button', { name: 'Edit preview', exact: true })
+    await expect(edit).toBeVisible()
+    await expect(page.locator('.monaco-editor')).toHaveCount(0)
+    const read = () => page.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath, intent: 'read' as const })
+    await read()
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+    const state = await page.locator('[data-browser-surface]').evaluate(element =>
+      window.electron.browser.getState(element.getAttribute('data-browser-surface')!))
+    const tab = state!.tabs[0]
+    expect(tab.htmlFile?.filePath).toBe(filePath)
+    expect(new URL(tab.url).hostname).toBe('127.0.0.1')
+    await expect.poll(() => app!.evaluate(async ({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
+      return guest?.executeJavaScript("document.querySelector('main') && getComputedStyle(document.querySelector('main')).color")
+    }, tab.url)).toBe('rgb(18, 52, 86)')
+    await edit.click()
+    const editor = page.locator('[data-editor-host="embedded"]')
+    await expect(editor.getByRole('radio', { name: 'Split', exact: true })).toBeChecked()
+    const preview = editor.frameLocator('[data-preview-frame]').locator('main')
+    await expect(preview).toHaveCSS('color', 'rgb(18, 52, 86)')
+    await editor.locator('.monaco-editor').click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
+    await page.keyboard.insertText('<main>Unsaved</main>')
+    await expect(preview).toHaveText('Unsaved')
+    await read()
+    await edit.click()
+    await expect(preview).toHaveText('Unsaved')
+    await page.evaluate(({ surface, tab }) => window.electron.browser.closeTab(surface, tab), { surface: state!.surfaceId, tab: tab.tabId })
+    expect((await fetch(tab.url)).status).toBe(404)
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})

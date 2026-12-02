@@ -1,4 +1,4 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditorStore } from '@/stores/editor'
 import { useI18n } from '@/i18n/useI18n'
@@ -89,11 +89,11 @@ export function useEditorCloseDialog() {
       <ScrollArea as="ul">{dirtyFiles.map(file => <li key={file.id} title={file.absolutePath}>{file.path}</li>)}</ScrollArea>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
-        <button type="button" disabled={busy} onClick={cancel} autoFocus>{t('editor:fileEditor.cancelClose')}</button>
-        <button type="button" disabled={busy} onClick={() => void finish(false)}>{t('editor:fileEditor.discardClose')}</button>
-        <button type="button" className={styles.primary} disabled={busy} onClick={() => void finish(true)}>
+        <Button disabled={busy} onClick={cancel} autoFocus>{t('editor:fileEditor.cancelClose')}</Button>
+        <Button disabled={busy} onClick={() => void finish(false)}>{t('editor:fileEditor.discardClose')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => void finish(true)}>
           {t(busy ? 'editor:fileEditor.saving' : 'editor:fileEditor.saveClose')}
-        </button>
+        </Button>
       </div>
     </dialog>
   )

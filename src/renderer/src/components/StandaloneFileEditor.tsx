@@ -16,7 +16,7 @@ import { attachWheelScrollX, revealStripItem } from '@/lib/wheel-scroll-x'
 import { classifyFile } from '@/lib/file-classification'
 import { resolveFilePresentation } from '@/lib/file-presentation'
 import { useI18n } from '@/i18n/useI18n'
-import { ViewerActive, ViewerToolbarTarget } from './viewers/ViewerToolbar'
+import { ViewerAction, ViewerActive, ViewerToolbarTarget } from './viewers/ViewerToolbar'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
@@ -117,7 +117,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
   useEffect(() => {
     const strip = tabStripRef.current
     if (strip) revealStripItem(strip, 'data-tab-id', activeFileId)
-  }, [activeFileId, openFiles])
+  }, [activeFileId])
 
   useEffect(() => {
     if (embedded || !editorParams) return
@@ -354,19 +354,19 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
       {(canFind || canSave) && <div className="editor-toolbar" {...(transferring ? { inert: '' } : {})}>
         <div ref={setToolbarTarget} className="editor-toolbar-slot" />
         {canFind && <>
-          <button type="button" aria-pressed={diffEnabled} data-on={diffEnabled ? 'true' : undefined}
-            aria-label={t('editor:fileEditor.compareHead')} title={t('editor:fileEditor.compareHead')}
-            onClick={() => setDiffFileId(diffEnabled ? null : activeFileId)} className="shell-icon-btn viewer-icon editor-wide-action">
+          <ViewerAction variant="tab" aria-pressed={diffEnabled} data-on={diffEnabled ? 'true' : undefined}
+            label={t('editor:fileEditor.compareHead')}
+            onClick={() => setDiffFileId(diffEnabled ? null : activeFileId)} className="editor-wide-action">
             <GitCompareArrows size={15} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label={t('editor:fileEditor.find')} title={t('editor:fileEditor.findTitle')}
-            onClick={() => void openEditorFind(findEditorRef.current)} className="shell-icon-btn viewer-icon editor-wide-action">
+          </ViewerAction>
+          <ViewerAction label={t('editor:fileEditor.find')} hint={t('editor:fileEditor.findTitle')}
+            onClick={() => void openEditorFind(findEditorRef.current)} className="editor-wide-action">
             <Search size={15} aria-hidden="true" />
-          </button>
+          </ViewerAction>
         </>}
-        {canSave && <button type="button" onClick={() => activeFileId && void saveFile(activeFileId)}
-          aria-label={t('editor:fileEditor.save')} title={t('editor:fileEditor.save')} data-on={activeFile?.isDirty ? 'true' : undefined}
-          className="shell-icon-btn viewer-icon"><Save size={15} aria-hidden="true" /></button>}
+        {canSave && <ViewerAction variant="tab" onClick={() => activeFileId && void saveFile(activeFileId)}
+          label={t('editor:fileEditor.save')} data-on={activeFile?.isDirty ? 'true' : undefined}
+          ><Save size={15} aria-hidden="true" /></ViewerAction>}
       </div>}
       {transferError && <div role="alert" className="px-3 py-1 text-xs text-[var(--shell-diff-del)]">{transferError}</div>}
       {pathActionMessage?.fileId === activeFileId && <div role={pathActionMessage.failed ? 'alert' : 'status'} className="px-3 py-1 text-xs"

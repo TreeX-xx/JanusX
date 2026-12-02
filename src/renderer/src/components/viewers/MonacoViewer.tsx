@@ -1,5 +1,6 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
-import { MonacoScrollArea } from '@janusx/ui'
+import { ViewerAction } from './ViewerToolbar'
+import { Button, MonacoScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import type { Monaco } from '@monaco-editor/react'
@@ -287,24 +288,19 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1 text-[11px]" style={{ color: 'var(--shell-muted)', background: 'var(--shell-pane-chrome)' }}>
           <div role="group" aria-label={t('editor:fileEditor.diffLayout')} className="flex gap-1">
             {(['inline', 'split'] as const).map(layout => (
-              <button key={layout} type="button" aria-pressed={(layout === 'split') === sideBySide}
-                onClick={() => chooseDiffLayout(layout)}
-                className="shell-icon-btn h-7 rounded px-2"
-                data-on={(layout === 'split') === sideBySide ? 'true' : undefined}
-                style={{ color: (layout === 'split') === sideBySide ? 'var(--shell-accent-strong)' : 'var(--shell-muted)' }}>
+              <Button variant="tab" size="small" key={layout} aria-pressed={(layout === 'split') === sideBySide}
+                onClick={() => chooseDiffLayout(layout)}>
                 {t(layout === 'inline' ? 'editor:fileEditor.diffInline' : 'editor:fileEditor.diffSplit')}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="flex gap-1">
             {(['previous', 'next'] as const).map(direction => (
-              <button key={direction} type="button" disabled={!hasChanges}
-                aria-label={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
-                title={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
-                onClick={() => diffEditorRef.current?.goToDiff(direction)}
-                className="shell-icon-btn flex h-7 w-7 items-center justify-center rounded disabled:opacity-35">
+              <ViewerAction key={direction} disabled={!hasChanges}
+                label={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
+                onClick={() => diffEditorRef.current?.goToDiff(direction)}>
                 {direction === 'previous' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
+              </ViewerAction>
             ))}
           </div>
         </div>

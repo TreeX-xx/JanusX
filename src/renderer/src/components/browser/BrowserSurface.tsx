@@ -1,5 +1,5 @@
 // Note: .agents/notes/desktop/browser-surface.md — shared native layout with optional browser chrome.
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Globe,
   Loader2,
   PanelRightOpen,
+  FilePenLine,
   Plus,
   RotateCw,
   X,
@@ -106,30 +107,23 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
     const node = bodyRef.current
     if (!node) return
 
-    // Hide immediately; waiting for rAF leaves a native view over the new dialog.
-    if (!effectiveVisible) void setBrowserSurfaceBounds(surfaceId, ZERO_BOUNDS)
-
-    const report = (): void => {
-      if (frameRef.current) cancelAnimationFrame(frameRef.current)
-      frameRef.current = requestAnimationFrame(() => {
-        frameRef.current = 0
-        if (!effectiveVisible) {
-          void setBrowserSurfaceBounds(surfaceId, ZERO_BOUNDS)
-          return
-        }
-        const rect = node.getBoundingClientRect()
-        void setBrowserSurfaceBounds(surfaceId, {
-          x: rect.left, y: rect.top, width: rect.width, height: rect.height,
-        })
-      })
+    const place = () => {
+      frameRef.current = 0
+      const rect = node.getBoundingClientRect()
+      void setBrowserSurfaceBounds(surfaceId, { x: rect.left, y: rect.top, width: rect.width, height: rect.height })
     }
+    const report = () => {
+      if (effectiveVisible && !frameRef.current) frameRef.current = requestAnimationFrame(place)
+    }
+    // Reattach synchronously with the toolbar after a listbox or dialog closes.
+    if (effectiveVisible) place()
+    else void setBrowserSurfaceBounds(surfaceId, ZERO_BOUNDS)
 
     const observer = new ResizeObserver(report)
     observer.observe(node)
     window.addEventListener('resize', report)
     window.addEventListener('scroll', report, true)
     document.addEventListener('transitionend', report)
-    report()
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', report)
@@ -243,8 +237,12 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
               disabled={!addressDraft.trim()}><ArrowRight size={14} aria-hidden="true" /></BrowserAction>}
           </form>
 
+          {activeTab?.htmlFile && !serviceUrl && <Button variant="ghost" size="small" className={styles.editPreview} aria-label={t('editor:htmlViewer.editPreview')} title={t('editor:htmlViewer.editPreview')}
+            onClick={() => void window.electron.window.openEditor({ ...activeTab.htmlFile!, intent: 'edit-preview' })}>
+            <FilePenLine size={15} aria-hidden="true" /><span>{t('editor:htmlViewer.editPreview')}</span>
+          </Button>}
           {activeTab && !serviceUrl && !showStartPage && <ElementPickerControl source={{kind:'browser',surfaceId,tabId:activeTab.tabId}}
-            disabled={!effectiveVisible || !!activeTab.loadError || surface?.agentControlled} />}
+            pickUnavailable={!effectiveVisible} disabled={!visible || tabDragInFlight || !!activeTab.loadError || surface?.agentControlled} />}
           {!serviceUrl && surface?.agentControlled && <span className={styles.agentStatus}
             role="status" aria-label={t('common:browser.agentActive')} title={t('common:browser.agentActive')}>Agent</span>}
           {carrier === 'pane' && onRequestPopOut && <BrowserAction label={t('common:browser.popOut')}

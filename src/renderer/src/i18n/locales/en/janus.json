@@ -20,7 +20,7 @@
     "kid": "Kaito Kid",
     "asuka": "EVA Asuka",
     "backplate": "Backplate color",
-    "colorHelp": "Choose a shared backplate color or use each outfit’s default palette.",
+    "colorHelp": "The pending request badge matches the backplate. Each outfit has a default color, or you can choose one for all outfits.",
     "reset": "Use default palette"
   },
   "room": {

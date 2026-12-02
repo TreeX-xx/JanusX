@@ -6,11 +6,12 @@ export function useHtmlPreviewDocument(content: string, workspacePath?: string, 
   contentRef.current = content
   const [lease, setLease] = useState<(HtmlPreviewLease & { content: string }) | null>(null)
   const [revision, setRevision] = useState(0)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'open' | 'outside' | 'update' | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     setLease(null)
-    setError(false)
+    setError(null)
     if (!workspacePath || !documentPath) return
     let cancelled = false
     let opened: HtmlPreviewLease | null = null
@@ -20,12 +21,14 @@ export function useHtmlPreviewDocument(content: string, workspacePath?: string, 
       opened = result
       if (cancelled) { void api.closeHtmlPreview(result.id).catch(() => {}); return }
       setLease({ ...result, content: initialContent })
-    }).catch(() => { if (!cancelled) setError(true) })
+    }).catch(cause => {
+      if (!cancelled) setError(String(cause).includes('Preview document is outside the workspace') ? 'outside' : 'open')
+    })
     return () => {
       cancelled = true
       if (opened) void api.closeHtmlPreview(opened.id).catch(() => {})
     }
-  }, [workspacePath, documentPath])
+  }, [workspacePath, documentPath, attempt])
 
   useEffect(() => {
     if (!lease || lease.content === content) return
@@ -34,10 +37,15 @@ export function useHtmlPreviewDocument(content: string, workspacePath?: string, 
       if (cancelled) return
       setLease(current => current?.id === lease.id ? { ...current, content } : current)
       setRevision(value => value + 1)
-      setError(false)
-    }).catch(() => { if (!cancelled) setError(true) })
+      setError(null)
+    }).catch(() => { if (!cancelled) setError('update') })
     return () => { cancelled = true }
   }, [content, lease])
 
-  return { url: lease ? `${lease.url}?janusxRevision=${revision}` : undefined, error, pending: Boolean(workspacePath && documentPath && !lease && !error) }
+  function refresh() {
+    if (!lease || error) setAttempt(value => value + 1)
+    else setRevision(value => value + 1)
+  }
+
+  return { refresh, url: lease ? `${lease.url}?janusxRevision=${revision}` : undefined, error, pending: Boolean(workspacePath && documentPath && !lease && !error) }
 }

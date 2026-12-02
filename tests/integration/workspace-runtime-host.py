@@ -49,6 +49,44 @@ class WorkspaceHostTests(unittest.TestCase):
                 raise RuntimeError(response['error'])
             return response['result']
 
+    def test_git_versions_follow_external_edits_in_the_selected_worktree(self):
+        root = self.directory / 'git versions'
+        root.mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                        'commit', '--allow-empty', '-qm', 'base'], cwd=root, check=True)
+        linked = pathlib.Path(self.call('worktree.create', dict(root=str(root), name='external', startFrom='HEAD'))['path'])
+        probe = (self.host.parents[2] / 'src/main/git/remote-versions.py').read_text()
+
+        def versions(directory):
+            result = self.call('process.run', dict(root=str(directory), path='.', argv=[sys.executable, '-c', probe],
+                                                   env={'GIT_OPTIONAL_LOCKS': '0'}))
+            self.assertEqual(result['exitCode'], 0, result['stderr'])
+            return json.loads(result['stdout'])
+
+        main = versions(root)
+        clean = versions(linked)
+        source = linked / 'new file 中文.txt'
+        source.write_text('one\n')
+        first = versions(linked)
+        self.assertNotEqual(first['changes'], clean['changes'])
+        self.assertEqual(first['history'], clean['history'])
+        self.assertEqual(versions(linked), first)
+        source.write_text('two\n')
+        self.assertNotEqual(versions(linked)['changes'], first['changes'])
+        self.assertEqual(versions(root), main)
+        subprocess.run(['git', 'add', '--', source.name], cwd=linked, check=True)
+        staged = versions(linked)
+        source.write_text('three\n')
+        self.assertNotEqual(versions(linked)['changes'], staged['changes'])
+        # A second edit has identical porcelain status, length and line counts.
+        working = versions(linked)
+        source.write_text('other\n')
+        self.assertNotEqual(versions(linked)['changes'], working['changes'])
+        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                        'commit', '-qam', 'external edit'], cwd=linked, check=True)
+        self.assertNotEqual(versions(linked)['history'], clean['history'])
+
     def test_worktree_scope_and_running_terminal_deletion_guard(self):
         root = self.directory / 'worktree-main'
         root.mkdir()

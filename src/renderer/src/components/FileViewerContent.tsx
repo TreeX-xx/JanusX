@@ -97,6 +97,8 @@ function BuiltinFileViewerContent({ file, onContentChange, onEditorMount, diffOr
     case 'html':
       return (
         <HtmlViewer
+          previewMode={file.viewState?.previewMode ?? 'preview'}
+          useDocumentDirectory={file.viewState?.useDocumentDirectory}
           content={file.content}
           originalContent={diffOriginalContent}
           modelPath={file.absolutePath}

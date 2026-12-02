@@ -81,6 +81,11 @@
 .emptyLibrary { padding: 23px 16px; border: 1px dashed var(--shell-border); border-radius: 8px; }
 .emptyLibrary small { display: block; }
 .entries { list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--shell-border); }
+.resume + .entries { margin-top: 7px; border-top: 0; }
+.entries li { display: flex; align-items: center; gap: 4px; }
+.entries .item { min-width: 0; flex: 1; }
+.entries .icon { color: var(--shell-muted); }
+.entries .icon:hover { color: var(--shell-diff-del); }
 .entries li + li { border-top: 1px solid var(--shell-border); }
 .item { padding: 13px 6px; background: transparent; border: 0; border-radius: 6px; }
 .item > svg { width: 14px; color: var(--shell-muted); }

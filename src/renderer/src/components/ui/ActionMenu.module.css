@@ -8,13 +8,13 @@
   gap: 4px;
   padding: 6px;
   border: 1px solid var(--shell-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--popover-background);
   box-shadow: var(--popover-shadow);
   color: var(--shell-text);
   font-size: 12px;
 }
-.panel button {
+.panel button:not([role='combobox']) {
   display: flex;
   align-items: center;
   width: 100%;
@@ -27,7 +27,7 @@
   text-align: start;
 }
 .panel button:hover:not(:disabled), .panel button:focus-visible { background: var(--shell-hover); outline: none; }
-.panel button[aria-pressed='true'] { color: var(--conversation-emphasis); }
+.panel button[aria-pressed='true'] { background: var(--shell-active); color: var(--shell-text); }
 .panel button:disabled { opacity: .4; }
 .panel button[data-danger] { color: var(--shell-diff-del); }
 .panel button[data-danger]:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--shell-diff-del) 10%, transparent); }

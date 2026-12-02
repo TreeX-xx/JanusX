@@ -1,5 +1,5 @@
 import { electron, expect, test, type ElectronApplication, type Page, type Frame, type Locator } from './fixtures/desktop-test'
-import { mkdtemp, mkdir, cp, readFile, writeFile, rm, link, symlink, readdir } from 'node:fs/promises'
+import { mkdtemp, mkdir, cp, readFile, writeFile, rm, link, symlink, readdir, realpath } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -46,7 +46,7 @@ async function settings(page: Page) {
     // Fullscreen workbenches cover the titlebar. Exercise the same host event
     // used by plugin management navigation to verify modal occlusion.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('janusx:open-plugin-manager')))
-  } else await page.getByTitle('Settings', { exact: true }).click()
+  } else await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.locator('[data-tab="plugins"]').click()
   await expect(page.locator('[data-plugin-settings]')).toBeVisible()
 }
@@ -72,7 +72,7 @@ async function guest(app: ElectronApplication, entry: string, excludeUrl = ''): 
   return page
 }
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'janusx-p2-desktop-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'janusx-p2-desktop-'))
   const receipt = JSON.parse(await readFile('artifacts/plugin-p1/scaffold.json', 'utf8'))
   const source = join(root, 'plugin')
   await mkdir(source)
@@ -1079,7 +1079,7 @@ test('P4 continuous drafts survive saves and offer manual diff review with a sec
     await enableFixture(app, page, f.source, workspace.id)
     await page.evaluate(payload => (window as any).electron.window.openEditor(payload), { filePath, workspacePath: f.project })
     const editor = page.locator('[data-editor-host="embedded"]')
-    await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption(`${pluginId}/text`)
+    await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), /^Reference text/)
     let plugin = await guest(app, '/dist/index.html')
     const keep = async (text: string) => {
       await plugin.getByRole('textbox', { name: 'Document draft', exact: true }).fill(text)
@@ -1104,7 +1104,7 @@ test('P4 continuous drafts survive saves and offer manual diff review with a sec
     await expect(editor.locator('.view-lines')).toContainText(['external again', 'my changes'])
     await expect(editor.locator('.monaco-diff-editor .view-lines.line-delete').filter({ visible: true })).toContainText('external again')
     const modified = editor.locator('.monaco-diff-editor .modified .view-lines:not(.line-delete)')
-    await modified.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('manually merged')
+    await modified.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('manually merged')
     await page.screenshot({ path: 'artifacts/plugin-p4-conflict-review.png' })
     await editor.getByRole('button', { name: 'Save reviewed result', exact: true }).click()
     await expect.poll(() => readFile(filePath, 'utf8')).toBe('manually merged')
@@ -1129,7 +1129,7 @@ test('P4 plugin drafts are host-owned, reviewed before saving and retained on di
     const editor = page.locator('[data-editor-host="embedded"]')
     const open = (filePath: string) => page.evaluate(payload => (window as any).electron.window.openEditor(payload), { filePath, workspacePath: f.project })
     const draft = async (text: string) => {
-      await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption(`${pluginId}/text`)
+      await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), /^Reference text/)
       const plugin = await guest(app!, '/dist/index.html')
       await plugin.getByRole('textbox', { name: 'Document draft', exact: true }).fill(text)
       await plugin.getByRole('button', { name: 'Send draft for review', exact: true }).click()
@@ -1196,8 +1196,7 @@ test('P4 document viewers bind files, persist defaults, shield dialogs and fall 
     const open = (filePath: string) => page.evaluate(payload => (window as any).electron.window.openEditor(payload), { filePath, workspacePath: f.project })
     await open(first)
     let editor = page.locator('[data-editor-host="embedded"]')
-    const viewerId = `${pluginId}/text`
-    await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption(viewerId)
+    await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), /^Reference text/)
     const firstGuest = await guest(app, '/dist/index.html')
     await expect(firstGuest.locator('#content')).toHaveText('P4 file A')
     expect(await rawCall(firstGuest, 'documents.readText', { path: 'b.txt' })).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } })
@@ -1223,7 +1222,7 @@ test('P4 document viewers bind files, persist defaults, shield dialogs and fall 
     await open(second); editor = page.locator('[data-editor-host="embedded"]')
     const restored = await guest(app, '/dist/index.html')
     await expect(restored.locator('#content')).toHaveText('P4 file B')
-    await expect(editor.getByRole('combobox', { name: 'Open with', exact: true })).toHaveValue(viewerId)
+    await expect(editor.getByRole('combobox', { name: 'Open with', exact: true })).toContainText(/^Reference text/)
     await writeFile(second, 'P4 external update')
     expect((await rawCall(restored, 'documents.readText', {})).result.text).toBe('P4 external update')
     await expect(editor.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
@@ -1235,16 +1234,16 @@ test('P4 document viewers bind files, persist defaults, shield dialogs and fall 
     await expect(editor.getByRole('combobox', { name: 'Open with', exact: true })).toBeDisabled()
     await expect(editor.locator('.view-lines')).toContainText('unsaved P4 draft')
     await open(first)
-    await expect(editor.getByRole('combobox', { name: 'Open with', exact: true })).toHaveValue('builtin')
-    await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption(viewerId)
+    await expect(editor.getByRole('combobox', { name: 'Open with', exact: true })).toContainText('Built-in viewer')
+    await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), /^Reference text/)
     const doomed = await guest(app, '/dist/index.html')
     await expect(doomed.locator('#content')).toHaveText('P4 file A')
     await app.evaluate(({ webContents }) => { webContents.getAllWebContents().find(contents => contents.getURL().startsWith('janusx-plugin:'))!.forcefullyCrashRenderer() })
     await expect(editor.locator('[data-document-viewer="builtin"]')).toBeVisible()
     await expect(editor.getByRole('status')).toContainText('Plugin viewer unavailable')
     await expect(editor.locator('.monaco-editor')).toBeVisible()
-    await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption('builtin')
-    await editor.getByRole('combobox', { name: 'Open with', exact: true }).selectOption(viewerId)
+    await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), 'Built-in viewer')
+    await chooseSetting(page, editor.getByRole('combobox', { name: 'Open with', exact: true }), /^Reference text/)
     await expect((await guest(app, '/dist/index.html')).locator('#content')).toHaveText('P4 file A')
     await page.evaluate(id => (window as any).electron.plugins.request({ type: 'disable', id }), pluginId)
     await expect(editor.locator('[data-document-viewer="builtin"]')).toBeVisible()

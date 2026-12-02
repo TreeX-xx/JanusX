@@ -9,6 +9,11 @@ export const outfitBackplates = {
   tree: '#86483d', kid: '#293c70', asuka: '#492934',
 } satisfies Record<SpecialOutfit, string>
 
+export function backplateStyle(outfit: JanusOutfit, color?: string | null) {
+  const fill = color ?? (outfit === 'original' ? undefined : outfitBackplates[outfit])
+  return fill ? { '--janus-backplate-color': fill } as CSSProperties : undefined
+}
+
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md
 // The same piece of artwork stays on the dock when the face moves into chat.
 export function OutfitBackplate({ outfit }: { outfit: SpecialOutfit }) {

@@ -3,6 +3,7 @@ import { ScrollArea } from '@janusx/ui'
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { Button } from '@janusx/ui'
 import { ViewerToolbar } from './ViewerToolbar'
 import { Link2 } from 'lucide-react'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
@@ -83,10 +84,10 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
       <ViewerToolbar>
         <PreviewModeToggle value={previewMode} onChange={mode => { setPreviewMode(mode); saveFileViewState(modelPath, { previewMode: mode }) }} />
         {isSplit && <ThemedTooltip label={t('editor:fileEditor.syncScroll')}>
-          <button type="button" className="shell-icon-btn viewer-icon" aria-label={t('editor:fileEditor.syncScroll')}
+          <Button variant="tab" size="icon" aria-label={t('editor:fileEditor.syncScroll')}
             aria-pressed={syncScroll} data-on={syncScroll ? 'true' : undefined} onClick={() => setSyncScroll(value => !value)}>
             <Link2 size={15} aria-hidden="true" />
-          </button>
+          </Button>
         </ThemedTooltip>}
       </ViewerToolbar>
       <div className="flex min-h-0 flex-1 overflow-hidden">

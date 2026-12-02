@@ -122,6 +122,15 @@
     }
   },
   "general": {
+    "sidebarTools": {
+      "heading": "侧栏常驻工具",
+      "help": "选择要常驻在左侧工具箱下方的工具。",
+      "add": "添加工具",
+      "allPinned": "已添加全部工具",
+      "up": "上移「{{name}}」",
+      "down": "下移「{{name}}」",
+      "unpin": "取消常驻「{{name}}」"
+    },
     "preferenceSaveError": "未能保存此设置，请重试。",
     "uiZoom": {
       "label": "界面大小",

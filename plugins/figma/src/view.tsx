@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
-import { Button, Input, SettingsSurface } from '@janusx/ui'
+import { Button, Input, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import '@janusx/plugin-sdk/theme.css'
 import { designReference, terminalDraft, type DesignResult } from './design'
 import './view.css'
@@ -43,14 +43,34 @@ function Account({ api, t }: Props) {
       setConfigured(r.configured); setToken('')
     } catch (e) { setError(message(e, t)) } finally { setBusy(false) }
   }
-  return <SettingsSurface as="main" layout="form"><h2>Figma</h2>
-    <p>{t('以下凭证仅用于 JanusX 独立预览。Codex 会话通过 Figma MCP 授权。', 'These credentials are for the JanusX preview. Codex conversations connect through Figma MCP.')}</p>
-    <label htmlFor="token">{t('个人访问令牌', 'Personal access token')}</label>
-    <p>{t('在 Figma 的设置 → 安全中创建具有 file_content:read 权限的令牌。', 'Create a token with file_content:read in Figma Settings → Security.')}</p>
-    <Input id="token" type="password" autoComplete="off" value={token} disabled={busy} onChange={e => setToken(e.target.value)} />
-    <div className="actions"><Button variant="primary" disabled={busy || !token.trim()} onClick={() => void update(false)}>{t('保存令牌', 'Save token')}</Button>
-      {configured && <Button disabled={busy} onClick={() => void update(true)}>{t('移除令牌', 'Remove token')}</Button>}</div>
-    <p role="status">{error || (busy ? '…' : configured ? t('令牌已保存', 'Token stored') : t('尚未设置令牌', 'No token stored'))}</p>
+  return <SettingsSurface as="main" scrollable className="figma-settings">
+    <SettingsSurface layout="form" className={styles.panel}>
+      <p>{t('以下凭证仅用于 JanusX 独立预览。Codex 会话通过 Figma MCP 授权。', 'These credentials are for the JanusX preview. Codex conversations connect through Figma MCP.')}</p>
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!busy && token.trim()) void update(false)
+      }}>
+        <SettingsSection heading={t('连接凭证', 'Connection credentials')}>
+          <SettingsRow className="credential-field">
+            <div className={styles.label}>
+              <label className={styles.labelText} htmlFor="token">{t('个人访问令牌', 'Personal access token')}</label>
+              <p className={styles.hint} id="token-hint">{t('在 Figma 的设置 → 安全中创建具有 file_content:read 权限的令牌。', 'Create a token with file_content:read in Figma Settings → Security.')}</p>
+            </div>
+            <Input className={styles.textInput} id="token" type="password" autoComplete="off" spellCheck={false}
+              aria-describedby="token-hint" placeholder={configured ? t('输入新令牌以替换', 'Enter a replacement token') : t('粘贴访问令牌', 'Paste access token')}
+              value={token} disabled={busy} onChange={e => setToken(e.target.value)} />
+          </SettingsRow>
+          <div className="credential-actions">
+            {error ? <span role="alert" className={`${styles.status} ${styles.statusError}`}>{error}</span> :
+              <span role="status" className={styles.status}>{busy ? t('处理中…', 'Working…') : configured ? t('令牌已保存', 'Token stored') : t('尚未设置令牌', 'No token stored')}</span>}
+            <div className={styles.actions}>
+              {configured && <Button variant="ghost" disabled={busy} onClick={() => void update(true)}>{t('移除令牌', 'Remove token')}</Button>}
+              <Button type="submit" variant="primary" disabled={busy || !token.trim()}>{t('保存令牌', 'Save token')}</Button>
+            </div>
+          </div>
+        </SettingsSection>
+      </form>
+    </SettingsSurface>
   </SettingsSurface>
 }
 

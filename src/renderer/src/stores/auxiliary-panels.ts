@@ -9,5 +9,8 @@ export const useAuxiliaryPanelsStore = create<{
   activate: (priority: 'tools' | 'editor') => void
 }>((set) => ({
   priority: 'editor', toolsCompact: false, editorCompact: false,
-  activate: (priority) => set({ priority, ...(priority === 'editor' ? { editorCompact: false } : {}) }),
+  activate: (priority) => set(state => {
+    if (state.priority === priority && (priority !== 'editor' || !state.editorCompact)) return state
+    return { priority, ...(priority === 'editor' ? { editorCompact: false } : {}) }
+  }),
 }))

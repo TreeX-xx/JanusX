@@ -18,13 +18,13 @@ test('settings select supports keyboard selection and Escape without closing set
 })
 
 for (const theme of ['dark', 'planche', 'white']) {
-  for (const plugin of ['blueprint', 'cpa', 'superagent']) {
+  for (const plugin of ['blueprint', 'cpa', 'superagent', 'figma']) {
     test(`${plugin} settings share neutral controls and fit ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 650, height: 900 })
       await page.goto(`/settings-plugins.html?plugin=${plugin}&theme=${theme}`)
       const frame = page.frameLocator('iframe')
       await expect(frame.locator('html')).toHaveAttribute('data-theme', theme)
-      await expect(frame.locator('[data-jx-control="checkbox"]').first()).toBeVisible()
+      if (plugin !== 'figma') await expect(frame.locator('[data-jx-control="checkbox"]').first()).toBeVisible()
       if (plugin === 'blueprint') {
         const provider = frame.locator('[data-jx-control="select"]').first()
         await provider.click()
@@ -49,17 +49,40 @@ for (const theme of ['dark', 'planche', 'white']) {
         await expect(frame.locator('[data-jx-control="input"]')).toHaveCount(1)
         await frame.getByRole('button', { name: 'Save', exact: true }).click()
         await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'settings.save').length)).toBe(1)
-      } else {
+      } else if (plugin === 'superagent') {
         const capacity = frame.getByRole('spinbutton', { name: 'Concurrency limit' })
+        const idle = frame.getByRole('spinbutton', { name: 'Idle auto-close time' })
         await expect(capacity).toHaveValue('3')
+        expect((await capacity.boundingBox())!.x).toBe((await idle.boundingBox())!.x)
         await capacity.fill('4')
         await frame.getByRole('button', { name: 'Save', exact: true }).click()
         await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string; input: unknown }> }).settingsCalls
           .filter(call => call.method === 'settings.capacity').map(call => call.input))).toEqual([4])
+      } else {
+        await expect(frame.getByRole('heading', { name: 'Connection credentials' })).toBeVisible()
+        await expect(frame.getByRole('heading', { name: 'Figma', exact: true })).toHaveCount(0)
+        const token = frame.getByLabel('Personal access token')
+        const save = frame.getByRole('button', { name: 'Save token' })
+        await expect(save).toBeDisabled()
+        await token.fill('invalid fixture')
+        await token.press('Enter')
+        await expect(frame.getByRole('alert')).toContainText('Enter a valid personal access token')
+        await expect(token).toHaveValue('invalid fixture')
+        await token.fill('fixture-token')
+        await save.click()
+        await expect(frame.getByRole('status')).toHaveText('Token stored')
+        await expect(token).toHaveValue('')
+        await frame.getByRole('button', { name: 'Remove token' }).click()
+        await expect(frame.getByRole('status')).toHaveText('No token stored')
+        await expect(save).toBeDisabled()
       }
       for (const width of [650, 360]) {
         await page.setViewportSize({ width, height: 900 })
         expect(await frame.locator('body').evaluate(node => node.scrollWidth <= window.innerWidth)).toBe(true)
+        if (plugin === 'superagent' || plugin === 'figma') {
+          const scroll = frame.locator('[data-jx-settings-scroll]')
+          expect(await scroll.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+        }
         await page.screenshot({ path: test.info().outputPath(`${plugin}-${theme}-${width}.png`) })
       }
     })

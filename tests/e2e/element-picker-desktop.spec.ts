@@ -75,9 +75,8 @@ test('picks a repeated button into a Janus draft from a browser and sandboxed HT
     const selectJanus = async (page: Page) => {
       const select = page.getByRole('combobox', { name: 'Target conversation' })
       await expect(select).toBeVisible()
-      await expect(select).toContainText(/Janus/i)
-      const option = select.locator('option').filter({ hasText: /Janus/i }).first()
-      await select.selectOption((await option.getAttribute('value')) ?? '')
+      await select.click()
+      await page.getByRole('option', { name: /Janus/i }).first().click()
     }
     await selectJanus(main)
     const clickNative = async () => {
@@ -171,7 +170,8 @@ test('picks a repeated button into a Janus draft from a browser and sandboxed HT
     await expect(frame.locator('#pro button')).toHaveText('Buy')
     await editor.getByRole('radio', { name: 'Split', exact: true }).click()
     await editor.getByRole('button', { name: 'Preview options' }).click()
-    await editor.getByRole('combobox', { name: 'Preview zoom' }).selectOption('50')
+    await editor.getByRole('combobox', { name: 'Preview zoom' }).click()
+    await editor.getByRole('option', { name: '50%', exact: true }).click()
     await editor.getByRole('button', { name: 'Disable scripts' }).click()
     await editor.keyboard.press('Escape')
     await expect(editor.locator('iframe[data-preview-frame]')).not.toHaveAttribute('sandbox', /allow-scripts/)

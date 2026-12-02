@@ -1,12 +1,15 @@
 import { Bell, ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
+import { useThemeStore } from '@/stores/theme'
+import { backplateStyle } from './JanusOutfitArtwork'
 import type { PetSurface } from './usePetSurface'
 import './JanusPet.css'
 
 export function JanusPetBadge({ count, onClick }: { count: number; onClick: () => void }) {
   const { t } = useI18n('janus')
+  const { janusOutfit, janusBackplateColor } = useThemeStore(state => state.preferences)
   return count > 0 ? <button type="button" className="janus-pet-badge" aria-label={t('wardrobe.pending') + ' · ' + count}
-    onClick={onClick}>{count}</button> : null
+    style={backplateStyle(janusOutfit, janusBackplateColor)} onClick={onClick}>{count}</button> : null
 }
 
 export function JanusPetRequest({ pet }: { pet: PetSurface }) {

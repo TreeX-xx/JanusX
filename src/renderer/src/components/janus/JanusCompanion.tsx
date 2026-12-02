@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Folder } from 'lucide-react'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import type { Workspace } from '@/types'
 import type { JanusOutfit } from '../../../../shared/ipc/theme'
-import { OutfitAccessories, OutfitBackplate, OutfitFace, outfitBackplates } from './JanusOutfitArtwork'
+import { backplateStyle, OutfitAccessories, OutfitBackplate, OutfitFace } from './JanusOutfitArtwork'
 import './JanusCompanionMark.css'
 import './JanusPetMotion.css'
 
@@ -12,10 +12,6 @@ export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention'
 
 // A clipped corner distinguishes the two stacked panes at title-bar scale.
 const pane = 'M9.83 9.5h17.6q2.27 0 3.87 1.6l5.6 5.6q1.6 1.6 1.6 3.87v9.6a5.33 5.33 0 0 1-5.33 5.33H9.83a5.33 5.33 0 0 1-5.33-5.33V14.83a5.33 5.33 0 0 1 5.33-5.33Z'
-function backplateStyle(outfit: JanusOutfit, color?: string | null) {
-  const fill = color ?? (outfit === 'original' ? undefined : outfitBackplates[outfit])
-  return fill ? { '--janus-backplate-color': fill } as CSSProperties : undefined
-}
 
 interface CompanionProps {
   behavior?: 'play' | 'land' | 'request'

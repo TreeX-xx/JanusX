@@ -23,6 +23,7 @@ export interface SelectProps {
   ariaDescribedBy?: string
   value: string
   onChange: (value: string) => void
+  onOpenChange?: (open: boolean) => void
   options: SelectOption[]
   placeholder?: string
   prefix?: ReactNode
@@ -59,6 +60,7 @@ export function Select({
   ariaDescribedBy,
   value,
   onChange,
+  onOpenChange,
   options,
   placeholder,
   prefix,
@@ -78,6 +80,7 @@ export function Select({
   const [pos, setPos] = useState<DropdownPos | null>(null)
   const [activeIndex, setActiveIndex] = useState(-1)
   const listId = useId()
+  useIsomorphicLayoutEffect(() => { onOpenChange?.(open) }, [open, onOpenChange])
   const openList = () => {
     const selectedIndex = options.findIndex(option => option.value === value && !option.disabled)
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : options.findIndex(option => !option.disabled))

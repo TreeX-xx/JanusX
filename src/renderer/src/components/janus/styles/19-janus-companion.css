@@ -87,7 +87,7 @@
 .janus-island[data-stage="collapsed"][data-presence="quiet"] .janus-collapsed-core { animation: none; }
 [data-presence="quiet"] .janus-companion,
 [data-presence="quiet"] .janus-companion-gaze { transform: none; }
-.janus-island[data-stage="collapsed"]:not([data-workspace-glance]) .janus-companion[data-pose="listen"] {
+:is(.janus-island[data-stage="collapsed"]:not([data-workspace-glance]), .janus-desktop-face) .janus-companion[data-pose="listen"] {
   --lift: -1px; --tilt: -5deg; --look-y: -1px;
 }
 .janus-companion:is([data-pose="read"], [data-pose="receive"]) {
@@ -98,7 +98,7 @@
 .janus-companion[data-pose="receive"] { --lift: -1px; }
 .janus-companion[data-pose="attention"] { --lift: -.5px; --tilt: -2deg; --look-y: -.75px; }
 /* Keep the eyes open during a long hover after the listening blink. */
-.janus-island-shell[data-stage="collapsed"] .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
+:is(.janus-island-shell[data-stage="collapsed"], .janus-desktop-face) .janus-companion:not([data-pose="idle"]) .janus-companion-gaze { --lid: 1; }
 .janus-companion[data-pose="listen"] .janus-companion-lids { animation: janus-companion-blink 240ms ease; }
 .janus-companion[data-pose="done"] .janus-companion-gesture { animation: janus-companion-nod 480ms ease-in-out; }
 .janus-companion[data-pose="done"] .janus-companion-lids i { height: 4px; background: transparent; border-top: 2px solid currentColor; border-radius: 75% 75% 0 0; }

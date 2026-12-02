@@ -142,7 +142,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     const nextTerminal = (await page.locator('[data-sidebar-terminal][aria-current=true]').getAttribute('data-sidebar-terminal'))!
     expect(nextTerminal).not.toBe(firstTerminal)
     panel = await openDesign(page)
-    await panel.getByRole('button', { name: /Project overview/ }).click()
+    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^Project overview/ }).click()
     frame = panel.frameLocator('iframe')
     await expect(frame.getByRole('heading')).toHaveText('Third version', { timeout: 30000 })
     await panel.getByRole('button', { name: 'Attach to session' }).click()
@@ -181,7 +181,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await panel.getByRole('button', { name: 'Choose location and create' }).click()
     await expect(frame.getByRole('heading')).toHaveText('Launch <review>', { timeout: 30000 })
     await panel.getByRole('button', { name: 'Design home' }).click()
-    await expect(panel.getByRole('list').getByRole('button', { name: /Launch <review>/ })).toBeVisible()
+    await expect(panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^Launch <review>/ })).toBeVisible()
     const blankThumbnail = panel.getByRole('button', { name: /Return to preview/ }).locator('img')
     await expect(blankThumbnail).toBeVisible()
     expect(await blankThumbnail.getAttribute('src')).not.toBe(firstThumbnail)
@@ -196,6 +196,22 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await panel.getByRole('button', { name: 'Choose file and preview' }).click()
     await expect(frame.getByRole('heading')).toHaveText('Imported', { timeout: 30000 })
     expect(await readFile(copied, 'utf8')).toBe(await readFile(external, 'utf8'))
+    await panel.getByRole('button', { name: 'Design home' }).click()
+    const recent = panel.getByRole('list', { name: 'Recent previews' })
+    await recent.getByRole('button', { name: /^Project overview/ }).click()
+    await expect(frame.getByRole('heading')).toHaveText('Fourth version', { timeout: 30000 })
+    await frame.getByRole('heading').evaluate(el => el.setAttribute('data-mounted', 'before-removal'))
+    await panel.getByRole('button', { name: 'Design home' }).click()
+    const library = panel.getByRole('list', { name: 'Design library' })
+    await library.getByRole('button', { name: 'Remove Project overview from library' }).click()
+    await expect(library.getByRole('listitem')).toHaveCount(1)
+    await expect(library).toContainText('Launch <review>')
+    expect(await readFile(file, 'utf8')).toContain('Fourth version')
+    await panel.getByRole('button', { name: /Return to preview/ }).click()
+    await expect(frame.getByRole('heading')).toHaveAttribute('data-mounted', 'before-removal')
+    await panel.getByRole('button', { name: 'Design home' }).click()
+    await recent.getByRole('button', { name: /External\.jsx/ }).click()
+    await expect(frame.getByRole('heading')).toHaveText('Imported', { timeout: 30000 })
     await page.evaluate(id => window.electron.terminal.kill(id), nextTerminal)
   } finally {
     await app?.close()
@@ -547,7 +563,15 @@ test('ordinary React projects support component selection, restart and missing-s
     await writeFile(join(cwd, 'package.json'), JSON.stringify({ name: 'plain-react', type: 'module' }))
     const source = 'Dashboard.tsx'
     const file = join(cwd, source)
-    await writeFile(file, 'export const DEFAULT_DENSITY = "small"; export function Dashboard() { return <h1>Dashboard</h1> }')
+    await writeFile(file, [
+      'export const DEFAULT_DENSITY = "small"',
+      'export function Dashboard() { return <><h1>Dashboard</h1>',
+      '  <button aria-label="Details"><svg id="details-icon" width="24" height="24"><path d="M2 12H22" stroke="black" /></svg></button>',
+      '  <label style={{ position: "relative", display: "inline-flex" }}>',
+      '    <svg id="theme-icon" width="24" height="24" style={{ pointerEvents: "none" }}><path id="stroke" d="M2 12.75H22" stroke="black" strokeWidth=".5" /></svg>',
+      '    <select aria-label="Theme" style={{ position: "absolute", inset: 0, opacity: 0 }}><option>Dark</option></select>',
+      '  </label></> }',
+    ].join('\n'))
     const pidFile = join(cwd, 'preview-worker.pid')
     await writeFile(join(cwd, 'vite.config.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync(" + JSON.stringify(pidFile)
       + ", String(process.pid)); export default { resolve: { alias: { '@views': " + JSON.stringify(cwd) + " } } }")
@@ -573,6 +597,34 @@ test('ordinary React projects support component selection, restart and missing-s
     const frame = panel.frameLocator('iframe')
     await expect(frame.getByRole('heading')).toHaveText('Dashboard', { timeout: 30_000 })
     await expect(panel.getByRole('combobox')).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Design', exact: true }).click()
+    const selection = panel.getByRole('status')
+    const precisePick = panel.getByRole('button', { name: 'Precise selection' })
+    const pickTheme = async () => {
+      const bounds = (await frame.locator('#theme-icon').boundingBox())!
+      await page.mouse.click(bounds.x + 12, bounds.y + 12.75)
+    }
+    await frame.locator('#details-icon').click()
+    await expect(selection.locator('code')).toHaveText('button')
+    await pickTheme()
+    await expect(selection.locator('code')).toHaveText('select')
+    await precisePick.click()
+    await expect(frame.locator('#theme-icon')).toHaveCSS('pointer-events', 'auto')
+    await frame.locator('#details-icon').click()
+    await expect(selection).toHaveAttribute('title', '#details-icon')
+    await pickTheme()
+    await expect(selection).toHaveAttribute('title', '#theme-icon')
+    await pickTheme()
+    await expect(selection).toHaveAttribute('title', '#stroke')
+    await page.keyboard.press('Escape')
+    await expect(selection.locator('code')).toHaveCount(0)
+    await pickTheme()
+    await expect(selection).toHaveAttribute('title', '#theme-icon')
+    await precisePick.click()
+    await expect(frame.locator('#theme-icon')).toHaveCSS('pointer-events', 'none')
+    await pickTheme()
+    await expect(selection.locator('code')).toHaveText('select')
+    await panel.getByRole('button', { name: 'Interact', exact: true }).click()
     await writeFile(file, (await readFile(file, 'utf8')) + '\nexport function Overview() { return <h1>Overview</h1> }')
     await panel.getByRole('combobox').selectOption('Overview')
     await expect(frame.getByRole('heading')).toHaveText('Overview')
@@ -603,7 +655,7 @@ test('ordinary React projects support component selection, restart and missing-s
     await rename(file, moved)
     await page.locator('button[data-id="tool-menu"]').click()
     await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
-    await panel.getByRole('list').getByRole('button', { name: /My dashboard/ }).click()
+    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^My dashboard/ }).click()
     await expect(panel.getByRole('alert')).toContainText('moved or renamed')
     await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }) })
     await panel.getByRole('button', { name: 'Locate source file' }).click()
