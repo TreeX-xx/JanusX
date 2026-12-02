@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { invalidateDesignLibrary, readDesignLibraries } from '../../src/renderer/src/design/library-cache'
 import { designSessionKey, discardDesignSessions, recordDesignPreview, setDesignSession, showDesignHome, useDesignSessions } from '../../src/renderer/src/design/session-state'
 
 beforeEach(() => useDesignSessions.setState({ sessions: {} }))
@@ -20,6 +21,43 @@ it('keeps the eight most recently viewed sources per session across navigation',
   const { sessions } = useDesignSessions.getState()
   expect(sessions[a].recent).toEqual([3, 8, 7, 6, 5, 4, 2, 1].map(i => sources[i]))
   expect(sessions[b].recent).toEqual(['Other.tsx'])
+})
+
+it('shares pending library reads across sessions and invalidates only the changed library', async () => {
+  const a = { workspaceId: 'cache-a', worktree: '/a' }
+  const b = { workspaceId: 'cache-b', worktree: '/b' }
+  const list = vi.fn().mockResolvedValue([])
+  const independentList = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('window', { electron: { design: { list, independentList } } })
+  invalidateDesignLibrary()
+  await Promise.all([readDesignLibraries(a), readDesignLibraries(a), readDesignLibraries(b)])
+  expect(list).toHaveBeenCalledTimes(2)
+  expect(independentList).toHaveBeenCalledTimes(1)
+  invalidateDesignLibrary(a)
+  await Promise.all([readDesignLibraries(a), readDesignLibraries(b)])
+  expect(list).toHaveBeenCalledTimes(3)
+  expect(independentList).toHaveBeenCalledTimes(1)
+  invalidateDesignLibrary()
+  await readDesignLibraries(b)
+  expect(list).toHaveBeenCalledTimes(3)
+  expect(independentList).toHaveBeenCalledTimes(2)
+})
+
+it('retries failed library reads and refreshes expired entries on the next visit', async () => {
+  const scope = { workspaceId: 'expiry', worktree: '/expiry' }
+  const list = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
+  const independentList = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('window', { electron: { design: { list, independentList } } })
+  invalidateDesignLibrary()
+  vi.useFakeTimers()
+  try {
+    await expect(readDesignLibraries(scope)).rejects.toThrow('offline')
+    await readDesignLibraries(scope)
+    vi.advanceTimersByTime(30_001)
+    await readDesignLibraries(scope)
+    expect(list).toHaveBeenCalledTimes(3)
+    expect(independentList).toHaveBeenCalledTimes(2)
+  } finally { vi.useRealTimers() }
 })
 
 it('finishes going home when history updates during capture and ignores a capture after navigation', async () => {

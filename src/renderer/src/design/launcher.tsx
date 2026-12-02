@@ -43,7 +43,7 @@ export function useDesignLauncher() {
   }), [])
 }
 
-interface Resident { key: string; scope: DesignScope; terminalId?: string }
+interface Resident { key: string; scope: DesignScope; terminalId?: string; canvas: string }
 
 function ResidentPanel({ item, active, evict }: { item: Resident; active: boolean; evict: (key: string) => void }) {
   const session = useDesignSessions(s => s.sessions[item.key] ?? initialDesignSession)
@@ -56,19 +56,30 @@ function ResidentPanel({ item, active, evict }: { item: Resident; active: boolea
     return () => clearTimeout(timer)
   }, [active, available, evict, item.key])
   return available ? <DesignPanel owner={item.key} scope={item.scope} terminal={terminal ?? undefined}
-    active={active} session={session} /> : null
+    active={active} session={session} mountedSource={item.canvas === session.source ? item.canvas : ''} /> : null
 }
 
 function DesignSlot({ active: visible }: ExtensionViewProps) {
   const { key, scope: { workspaceId, worktree }, available, terminal } = useDesignScope()
   const active = visible
   const terminalId = available ? terminal?.id : undefined
+  const source = useDesignSessions(s => s.sessions[key]?.source ?? '')
+  const previewing = useDesignSessions(s => s.sessions[key]?.page === 'preview')
   const [recent, setRecent] = useState<Resident[]>([])
   const evict = useCallback((id: string) => setRecent(old => old.filter(item => item.key !== id)), [])
   useLayoutEffect(() => {
-    if (active) setRecent(old => [...old.filter(item => item.key !== key),
-      { key, scope: available ? { workspaceId, worktree } : { workspaceId: '', worktree: '' }, terminalId }].slice(-2))
-  }, [key, workspaceId, worktree, terminalId, active, available])
+    if (!active) return
+    setRecent(old => {
+      const sessions = useDesignSessions.getState().sessions
+      const hasCanvas = (item: Resident) => !!item.canvas && item.canvas === sessions[item.key]?.source
+      const other = old.filter(item => item.key !== key)
+      const canvas = previewing || old.some(item => item.key === key && hasCanvas(item)) ? source : ''
+      const current = { key, scope: available ? { workspaceId, worktree } : { workspaceId: '', worktree: '' }, terminalId, canvas }
+      const items = [...other, current]
+      // Lightweight forms keep their drafts without displacing a live canvas.
+      return [...items.filter(hasCanvas).slice(-2), ...items.filter(item => !hasCanvas(item)).slice(-2)]
+    })
+  }, [key, workspaceId, worktree, terminalId, active, available, source, previewing])
   // Moving an existing iframe's DOM ancestor reloads its document in Chromium.
   // LRU order controls eviction; the physical order stays stable across focus changes.
   return <>

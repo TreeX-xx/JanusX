@@ -3,6 +3,7 @@ import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { basename, join } from 'node:path'
 import type { Plugin } from 'vite'
+import { compilePreviewStyles } from '../src/main/design/preview-styles.mjs'
 
 // Split the browser entries together so hooks and the renderer share one React instance.
 export function designReactAssets(root: string): Plugin {
@@ -11,6 +12,8 @@ export function designReactAssets(root: string): Plugin {
   return {
     name: 'design-react-runtime',
     async buildStart() {
+      const styles = await compilePreviewStyles(root)
+      if (styles) this.emitFile({ type: 'asset', fileName: 'design-runtime/preview-styles.json', source: JSON.stringify(styles) })
       const compiler = await build({ entryPoints: [project.resolve('sucrase')], bundle: true, minify: true, platform: 'node', format: 'cjs', write: false })
       this.emitFile({ type: 'asset', fileName: 'design-runtime/compiler.cjs', source: compiler.outputFiles[0].contents })
       const output = await build({

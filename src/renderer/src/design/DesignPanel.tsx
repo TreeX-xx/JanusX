@@ -13,6 +13,7 @@ import { DesignHome } from './DesignHome'
 import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../shared/design/targets'
 import { DesignProjectPage } from './DesignProjectPage'
 import { DesignStart } from './DesignStart'
+import { invalidateDesignLibrary, readDesignLibraries, useLibraryRevision } from './library-cache'
 import { useDesignService } from './useDesignService'
 import { DesignPreview } from './DesignPreview'
 import styles from './DesignPanel.module.css'
@@ -24,8 +25,8 @@ function pasteDesignContext(id: string, json: string, shell: boolean) {
   window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
 }
 
-export default function DesignPanel({ owner, scope, session, terminal, active }: {
-  owner: string; scope: DesignScope; session: DesignSession; terminal?: Terminal; active: boolean
+export default function DesignPanel({ owner, scope, session, terminal, active, mountedSource }: {
+  owner: string; scope: DesignScope; session: DesignSession; terminal?: Terminal; active: boolean; mountedSource: string
 }) {
   const { t } = useI18n()
   const api = window.electron.design!
@@ -37,15 +38,12 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { page, source } = session
-  const [visited, setVisited] = useState('')
   const showPreview = page === 'preview'
-  useEffect(() => { if (active && showPreview) setVisited(source) }, [active, showPreview, source])
-  const mountedSource = (active && showPreview) || (visited && visited === source) ? source : ''
   const { preview, restart } = useDesignService(scope, mountedSource)
   useEffect(() => {
     if (active && showPreview && preview.url && preview.source === source) recordDesignPreview(owner, source)
   }, [active, showPreview, preview.url, preview.source, source, owner])
-  const [libraryRevision, refreshLibrary] = useState(0)
+  const libraryRevision = useLibraryRevision()
   useEffect(() => { setSaveSource(null); setError('') }, [source, page])
   const { workspaceId, worktree } = scope
   const routePreview = isProjectPage(source)
@@ -59,7 +57,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   useEffect(() => {
     if (!active) return
     let live = true
-    Promise.all([worktree ? api.list({ workspaceId, worktree }) : Promise.resolve([]), api.independentList()]).then(([entries, global]) => {
+    readDesignLibraries({ workspaceId, worktree }).then(([entries, global]) => {
       if (live) { setItems(entries); setIndependentItems(global) }
     }).catch(e => { if (live) setError(String(e.message ?? e)) })
       .finally(() => { if (live) setLoadingLibrary(false) })
@@ -89,7 +87,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         replacement = await api.relink(scope, original)
         if (!replacement) return
       }
-      refreshLibrary(n => n + 1)
+      invalidateDesignLibrary(scope)
       setItems(old => [...(replacement ? [replacement] : []), ...old.filter(item => item.source !== original && item.source !== replacement?.source)])
       if (!missing || preview.source !== original) return
       const current = useDesignSessions.getState().sessions[owner]
@@ -115,7 +113,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   }
   async function remember(path: string, label: string) {
     const entry = await api.save(scope, path, label)
-    refreshLibrary(n => n + 1)
+    invalidateDesignLibrary(scope)
     setItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
   }
   async function openFolder(original?: string) {
@@ -123,6 +121,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     try {
       const entry = await api.independentFolder(original)
       if (entry) {
+        invalidateDesignLibrary()
         setIndependentItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
         select(entry.source)
         if (original === entry.source) restart()
@@ -134,6 +133,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     setBusy(true); setError('')
     try {
       await api.remove(scope, path)
+      invalidateDesignLibrary()
       setIndependentItems(old => old.filter(item => item.source !== path))
       if (source === path) setDesignSession(owner, { source: '', page: 'home' })
     } catch (err) { setError(errorMessage(err)) }
@@ -144,6 +144,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     try {
       if (parent) {
         const entry = await api.independentCreate(label, parent)
+        invalidateDesignLibrary()
         setIndependentItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
         select(entry.source)
         return

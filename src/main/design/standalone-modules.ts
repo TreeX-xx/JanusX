@@ -6,15 +6,19 @@ import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 
 let runtimeDirectory: string | undefined
-function runtimeFile(name: string) {
+export function designRuntimeDirectory() {
   if (!runtimeDirectory) {
     const root = app.getAppPath()
     const candidates = [join(root, 'out/main'), root]
     if (!app.isPackaged && process.env.JANUSX_DEV_BUILD_ROOT) candidates.unshift(join(process.env.JANUSX_DEV_BUILD_ROOT, 'main'))
     runtimeDirectory = candidates.map(dir => join(dir, 'design-runtime')).find(dir => existsSync(join(dir, 'compiler.cjs')))
-    if (!runtimeDirectory) throw new Error('Independent design runtime is missing')
   }
-  return join(runtimeDirectory, name)
+  return runtimeDirectory
+}
+function runtimeFile(name: string) {
+  const dir = designRuntimeDirectory()
+  if (!dir) throw new Error('Independent design runtime is missing')
+  return join(dir, name)
 }
 const requireAsset = createRequire(import.meta.url)
 

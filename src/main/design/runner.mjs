@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { pathToFileURL, URL } from 'node:url'
 import { join, resolve } from 'node:path'
+import { previewStyles } from './preview-styles.mjs'
 
 const root = process.cwd()
 const source = process.argv[2]
@@ -148,7 +149,8 @@ const server = await createServer({
   resolve: { ...project?.resolve, alias: janus ? { '@': renderer } : project?.resolve?.alias, dedupe: [...new Set([...(project?.resolve?.dedupe ?? []), ...(vue ? ['vue'] : ['react', 'react-dom'])])] },
   optimizeDeps: { entries: [resolve(root, source)], include: vue ? ['vue'] : ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
   server: { host: '127.0.0.1', port: 0, open: false, cors: false, fs: { strict: true } },
-  plugins: [...frameworkPlugins, {
+  plugins: [...frameworkPlugins, janus && previewStyles(root, new URL('./bundled-styles.json', import.meta.url), new URL('./worktree-styles.json', import.meta.url),
+    styles => { if (process.connected) process.send({ styles: JSON.stringify(styles) }) }), {
     name: 'janus-design-entry',
     resolveId(id) {
       if (id === mount) return mountId
