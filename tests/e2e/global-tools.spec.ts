@@ -165,6 +165,30 @@ test('Markdown selection remains stable and tools split only within their own re
   expect((await state(page)).scope).toBe('B')
 })
 
+for (const theme of ['dark', 'planche', 'white']) {
+  test(`tool divider uses the neutral split color in ${theme}`, async ({ page }) => {
+    await page.goto(`/global-tools.html?theme=${theme}`)
+    const divider = page.getByRole('separator', { name: 'Resize project and tools' })
+    const neutral = await divider.evaluate(el => {
+      const sample = document.createElement('span')
+      sample.style.color = 'var(--shell-muted)'
+      el.append(sample)
+      const color = getComputedStyle(sample).color
+      sample.remove()
+      return color
+    })
+    await divider.hover()
+    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+    await page.mouse.down()
+    await page.mouse.move(10, 10)
+    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+    await page.mouse.up()
+    await divider.press('ArrowRight')
+    await expect(divider).toBeFocused()
+    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+  })
+}
+
 test('outer pointer resize and compact project navigation preserve the nested tree', async ({ page }) => {
   await page.goto('/global-tools.html')
   await page.getByRole('button', { name: 'Project B', exact: true }).click()
