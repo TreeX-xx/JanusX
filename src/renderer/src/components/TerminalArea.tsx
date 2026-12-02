@@ -8,7 +8,8 @@ import { PaneContentLabel, PaneContentPicker, type PaneContentPickerProps } from
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
+import { FileEditor } from './FileEditor'
+import { useEditorStore } from '@/stores/editor'
 import { GlobalToolsLayout } from './GlobalToolsLayout'
 import { TerminalSelector } from './TerminalSelector'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -145,7 +146,7 @@ const TERMINAL_MENU_PANEL_ESTIMATED_HEIGHT = 240
 // 收回动画时长：关闭时先播 terminal-menu-out 再卸载，与弹入 140ms 对称
 const TERMINAL_MENU_EXIT_MS = 120
 
-interface SuperAgentPaneLocation {
+interface ToolPaneLocation {
   element: HTMLDivElement
   paneId: string
   visible: boolean
@@ -153,9 +154,9 @@ interface SuperAgentPaneLocation {
   toolbarHost: HTMLDivElement | null
 }
 
-function SuperAgentPaneSlot({ register, paneId, active, visible, focused, toolbarHost }: Omit<SuperAgentPaneLocation, 'element'> & {
+function ToolPaneSlot({ register, paneId, active, visible, focused, toolbarHost }: Omit<ToolPaneLocation, 'element'> & {
   active: boolean
-  register: Dispatch<SetStateAction<SuperAgentPaneLocation | null>>
+  register: Dispatch<SetStateAction<ToolPaneLocation | null>>
 }) {
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -166,8 +167,8 @@ function SuperAgentPaneSlot({ register, paneId, active, visible, focused, toolba
   return <div ref={root} className="absolute inset-0" hidden={!active} aria-hidden={!active} {...(!active ? { inert: '' } : {})} />
 }
 
-// Keep the portal target stable across pane-tree changes so moving the tab preserves its composer.
-function SuperAgentPane({ location, auxiliaryControls }: { location: SuperAgentPaneLocation | null; auxiliaryControls: boolean }) {
+// Keep the portal target stable across pane-tree changes so moving a tab preserves its editor or composer.
+function ResidentToolPane({ location, children }: { location: ToolPaneLocation | null; children: ReactNode }) {
   const [target] = useState(() => {
     const element = document.createElement('div')
     element.className = 'h-full'
@@ -178,12 +179,11 @@ function SuperAgentPane({ location, auxiliaryControls }: { location: SuperAgentP
     slot?.appendChild(target)
     return () => target.remove()
   }, [slot, target])
-  return createPortal(<div className="h-full" onPointerDownCapture={() => {
-    if (!location) return
-    if (auxiliaryControls) useAuxiliaryPanelsStore.getState().activate('tools')
-    if (!location.focused) useGlobalToolsStore.getState().setFocusedPane(location.paneId)
-  }}>
-    <SuperAgentWorkspace visible={location?.visible ?? false} focused={location?.focused ?? false} toolbarHost={location?.toolbarHost ?? null} />
+  const focusPane = () => {
+    if (location && !location.focused) useGlobalToolsStore.getState().setFocusedPane(location.paneId)
+  }
+  return createPortal(<div className="h-full" onPointerDownCapture={focusPane} onFocusCapture={focusPane}>
+    {children}
   </div>, target)
 }
 
@@ -193,7 +193,8 @@ interface PaneTreeViewProps {
   sessionActionsHost?: HTMLDivElement | null
   toolsRegion?: boolean
   inlineToolsToggle?: boolean
-  setSuperAgentPane?: Dispatch<SetStateAction<SuperAgentPaneLocation | null>>
+  setFilePane?: Dispatch<SetStateAction<ToolPaneLocation | null>>
+  setSuperAgentPane?: Dispatch<SetStateAction<ToolPaneLocation | null>>
   node: WorkspacePaneNode | null
   workspaceVisible: boolean
   terminalsById: Map<string, Terminal>
@@ -272,6 +273,7 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
           ? `${providerLabel(terminal.preset, t)} · ${tabStatusLabel} · ${terminal.cwd}`
           : tab.type === 'browser'
             ? t('common:toolGroup.browser')
+            : tab.type === 'file-preview' ? t('editor:fileEditor.previewTab')
             : tab.type === 'superagent' ? 'Janus SuperAgent'
             : tab.type === 'markdown'
               ? t('terminal:tab.view.note')
@@ -860,7 +862,7 @@ function LeafPane({
   sessionActionsHost,
   toolsRegion = false,
   inlineToolsToggle = false,
-  setSuperAgentPane,
+  setSuperAgentPane, setFilePane,
   leaf,
   workspaceVisible,
   terminalsById,
@@ -1305,9 +1307,10 @@ function LeafPane({
             )
           }
 
-          if (tab.type === 'superagent' && setSuperAgentPane) {
+          const register = tab.type === 'superagent' ? setSuperAgentPane : tab.type === 'file-preview' ? setFilePane : undefined
+          if (register) {
             const isActive = tab.id === activeTabId
-            return <SuperAgentPaneSlot key={tab.id} register={setSuperAgentPane} paneId={leaf.id} active={isActive}
+            return <ToolPaneSlot key={tab.id} register={register} paneId={leaf.id} active={isActive}
               visible={workspaceVisible && isActive} focused={workspaceVisible && isActive && isFocused} toolbarHost={superAgentToolbar} />
           }
           if (tab.type !== 'terminal') return null
@@ -1532,7 +1535,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   const drawerBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const drawerKeyboardResizeUntilRef = useRef(0)
   const [paneMenuOwner, setPaneMenuOwner] = useState<string | null>(null)
-  const [superAgentPane, setSuperAgentPane] = useState<SuperAgentPaneLocation | null>(null)
+  const fileCloseRef = useRef<(() => void) | null>(null)
+  const [filePane, setFilePane] = useState<ToolPaneLocation | null>(null)
+  const [superAgentPane, setSuperAgentPane] = useState<ToolPaneLocation | null>(null)
   const cancelTabDragRef = useRef<(() => void) | null>(null)
   // AC7: launching guard for handlePresetSelect, mirroring TerminalSelector's
   // launchingPreset pattern. Prevents double-click / rapid preset selection
@@ -1667,7 +1672,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   const handleCloseMarkdownTab = useCallback(
     (paneId: string, tabId: string) => {
       if (getLeafPanes(useGlobalToolsStore.getState().paneTree).some((pane) => pane.id === paneId)) {
-        useGlobalToolsStore.getState().closePaneTab(paneId, tabId)
+        if (tabId === 'file-preview' && useEditorStore.getState().openFiles.length) {
+          fileCloseRef.current?.()
+        } else useGlobalToolsStore.getState().closePaneTab(paneId, tabId)
       } else closePaneTab(paneId, tabId)
     },
     [closePaneTab]
@@ -1895,7 +1902,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
     if (stolenByTerminal && Date.now() < drawerKeyboardResizeUntilRef.current) event.currentTarget.focus()
   }
 
-  const hasSuperAgent = getLeafPanes(globalTools.paneTree).some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
+  const toolPanes = getLeafPanes(globalTools.paneTree)
+  const hasFilePreview = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'file-preview'))
+  const hasSuperAgent = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
   const hasProject = paneTree !== null || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !hasSuperAgent))
   return (
       <div
@@ -1905,7 +1914,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
       <GlobalToolsLayout hasProject={hasProject} projectTree={paneTree} externalControls={auxiliaryControls}
         tools={(toolsVisible) => <PaneTreeView
           inlineToolsToggle={!auxiliaryControls}
-          toolsRegion menuScope="tools" setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
+          toolsRegion menuScope="tools" setFilePane={setFilePane} setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
           terminalsById={terminalsById} focusedPaneId={globalTools.focused ? globalTools.focusedPaneId : null}
           activeTerminalId={null} showFocusChrome={getLeafPanes(globalTools.paneTree).length > 1}
           onCollapseLayout={globalTools.collapsePaneLayout} onPaneFocus={globalTools.setFocusedPane}
@@ -2055,7 +2064,13 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
 
         </>}
       />
-      {hasSuperAgent && <SuperAgentPane location={superAgentPane} auxiliaryControls={auxiliaryControls} />}
+      {hasSuperAgent && <ResidentToolPane location={superAgentPane}>
+        <SuperAgentWorkspace visible={superAgentPane?.visible ?? false} focused={superAgentPane?.focused ?? false}
+          toolbarHost={superAgentPane?.toolbarHost ?? null} />
+      </ResidentToolPane>}
+      {hasFilePreview && <ResidentToolPane location={filePane}>
+        <FileEditor active={filePane?.visible ?? false} focused={filePane?.focused ?? false} closeRef={fileCloseRef} />
+      </ResidentToolPane>}
 
     </div>
   )

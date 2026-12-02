@@ -1,6 +1,5 @@
 // Note: .agents/notes/workbench/global-tool-layout.md — global content has its own layout and lifetime.
 import { create } from 'zustand'
-import { useAuxiliaryPanelsStore } from './auxiliary-panels'
 import { useSuperAgentUIStore } from './superagent-ui'
 import {
   activatePaneTab, addPaneContentToTree, closePaneTab, collapsePaneTree,
@@ -26,7 +25,7 @@ interface GlobalToolsStore {
   projectRatio: number
   browserSurfaceId: string | null
   markdownScopeId: string | null
-  openContent: (content: PaneContent) => void
+  openContent: (content: PaneContent, background?: boolean) => void
   openBrowser: (url?: string) => Promise<void>
   attachBrowser: (surfaceId: string) => void
   forgetBrowser: (surfaceId: string) => void
@@ -54,12 +53,17 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   paneTree: null, focusedPaneId: null, focusedTabId: null,
   focused: false, collapsed: false, projectRatio: 0.62,
   browserSurfaceId: null, markdownScopeId: null,
-  openContent: (content) => {
+  openContent: (content, background = false) => {
     if (content.type === 'terminal' || (content.type === 'extension' && !usesToolPane(content.viewId, content.scope))) return
-    useAuxiliaryPanelsStore.getState().activate('tools')
     const state = get()
     const result = addPaneContentToTree(state.paneTree, state.focusedPaneId, content, newId())
-    set({ ...treeState(result.tree, result.focus.paneId, result.focus.tabId), focused: true, collapsed: false })
+    if (background) {
+      const previous = findLeafPane(state.paneTree, result.focus.paneId)
+      const tree = previous?.activeTabId ? activatePaneTab(result.tree, previous.id, previous.activeTabId) : result.tree
+      set(treeState(tree, state.focusedPaneId, state.focusedTabId))
+    } else {
+      set({ ...treeState(result.tree, result.focus.paneId, result.focus.tabId), focused: true, collapsed: false })
+    }
   },
   openBrowser: async (url) => {
     if (browserOpening) {
@@ -104,7 +108,6 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   },
   setMarkdownScope: (markdownScopeId) => set({ markdownScopeId }),
   setCollapsed: (collapsed) => {
-    if (!collapsed) useAuxiliaryPanelsStore.getState().activate('tools')
     set({ collapsed, focused: !collapsed })
   },
   setProjectRatio: (ratio) => { if (Number.isFinite(ratio)) set({ projectRatio: Math.max(0.2, Math.min(0.8, ratio)) }) },

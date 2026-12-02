@@ -5,10 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useCallback,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
 import { surfaceTransparency, useAppStore } from '@/stores/app'
@@ -32,9 +29,8 @@ import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
 import launcherStyles from '@/components/TerminalSelector.module.css'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
-import { getAuxiliaryWorkspaceLayout, EDITOR_MIN_WIDTH } from '@/lib/auxiliary-layout'
-import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
-import { FileEditor } from '@/components/FileEditor'
+import { getWorkspaceDockLayout } from '@/lib/auxiliary-layout'
+import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
@@ -53,6 +49,7 @@ import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useDesignLauncher } from '@/design/launcher'
+import { findPaneContent } from '@/lib/workspace-pane'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -66,20 +63,6 @@ const TerminalArea = lazy(() => import('@/components/TerminalArea').then(m => ({
 type IdleWindow = Window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
   cancelIdleCallback?: (id: number) => void
-}
-
-const EMBEDDED_EDITOR_MIN_WIDTH = EDITOR_MIN_WIDTH
-
-function clampEmbeddedEditorWidth(width: number, maxWidth: number): number {
-  return Math.max(EMBEDDED_EDITOR_MIN_WIDTH, Math.min(maxWidth, width))
-}
-
-
-interface EditorResizeSession {
-  pointerId: number
-  target: HTMLDivElement
-  editorRightEdge: number
-  maxWidth: number
 }
 
 export default function App() {
@@ -149,37 +132,23 @@ export default function App() {
   const pinned = useRightToolStore(s => s.pinned)
   const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
-  const isEditorEmbedded = useEditorStore((s) => s.isEmbedded && s.isVisible)
-  const hasEmbeddedFiles = useEditorStore((s) => s.isEmbedded && s.openFiles.length > 0)
+  const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
   const projectTree = useWorkspaceStore(s => s.paneTree)
-  const auxiliaryPriority = useAuxiliaryPanelsStore(s => s.priority)
-  const editorCompact = useAuxiliaryPanelsStore(s => s.editorCompact)
-  const embeddedEditorWidth = useEditorStore((s) => s.embeddedWidth)
   const [rightDockResizing, setRightDockResizing] = useState(false)
-  const [editorResizing, setEditorResizing] = useState(false)
   const appGridRef = useRef<HTMLDivElement | null>(null)
-  const centerWorkspaceRef = useRef<HTMLElement | null>(null)
-  const editorWorkspaceRef = useRef<HTMLElement | null>(null)
-  const editorResizeSessionRef = useRef<EditorResizeSession | null>(null)
-  const editorBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
   // Docked sizing matches the CSS fallback. See .agents/notes/terminal/terminal-sidebar-states.md.
   const expandedWidth = Math.round(Math.min(280, Math.max(216, appGridWidth * 0.1875)))
   const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
-  const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
+  const rightDockLayout = getWorkspaceDockLayout({
     availableWidth: appGridWidth - sidebarWidth,
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
     hasActiveTool: rightToolActiveId !== null,
     hasProject: activeWorkspaceId !== null || projectTree !== null, projectTree,
-    toolsRequested: hasGlobalToolsPane && !toolsCollapsed,
-    editorRequested: isEditorEmbedded, editorWidth: embeddedEditorWidth,
-    reserveToolsForDock: hasSuperAgent && (projectTree !== null || terminalLauncher),
-    editorWasCompact: editorCompact, priority: auxiliaryPriority,
+    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || (hasSuperAgent && (projectTree !== null || terminalLauncher))),
   })
-  useLayoutEffect(() => {
-    useAuxiliaryPanelsStore.setState({ editorCompact: isEditorEmbedded && !showEmbeddedEditor })
-  }, [isEditorEmbedded, showEmbeddedEditor])
+  useLayoutEffect(connectEditorToolPane, [])
 
   useLayoutEffect(() => {
     const grid = appGridRef.current
@@ -190,77 +159,6 @@ export default function App() {
     observer.observe(grid)
     return () => observer.disconnect()
   }, [])
-
-  const finishEditorResize = useCallback((updateState = true) => {
-    const session = editorResizeSessionRef.current
-    if (session?.target.hasPointerCapture(session.pointerId)) {
-      session.target.releasePointerCapture(session.pointerId)
-    }
-    editorResizeSessionRef.current = null
-    if (updateState) setEditorResizing(false)
-    if (editorBodyStyleRef.current) {
-      document.body.style.cursor = editorBodyStyleRef.current.cursor
-      document.body.style.userSelect = editorBodyStyleRef.current.userSelect
-      editorBodyStyleRef.current = null
-    }
-  }, [])
-
-  const handleEditorResizeStart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !centerWorkspaceRef.current || !editorWorkspaceRef.current) return
-
-    finishEditorResize()
-    const editorRect = editorWorkspaceRef.current.getBoundingClientRect()
-    const centerRect = centerWorkspaceRef.current.getBoundingClientRect()
-    editorResizeSessionRef.current = {
-      pointerId: event.pointerId,
-      target: event.currentTarget,
-      editorRightEdge: editorRect.right,
-      maxWidth: Math.max(
-        EMBEDDED_EDITOR_MIN_WIDTH,
-        editorRect.width + centerRect.width - centerReserve,
-      ),
-    }
-    editorBodyStyleRef.current = {
-      cursor: document.body.style.cursor,
-      userSelect: document.body.style.userSelect,
-    }
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setEditorResizing(true)
-    event.preventDefault()
-  }, [finishEditorResize, centerReserve])
-
-  const handleEditorResizeMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    const session = editorResizeSessionRef.current
-    if (!session || session.pointerId !== event.pointerId) return
-    useEditorStore.getState().setEmbeddedWidth(
-      clampEmbeddedEditorWidth(session.editorRightEdge - event.clientX, session.maxWidth),
-    )
-  }, [])
-
-  const handleEditorResizeEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (editorResizeSessionRef.current?.pointerId !== event.pointerId) return
-    finishEditorResize()
-  }, [finishEditorResize])
-
-  const handleEditorResizeKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const widthByKey: Partial<Record<string, number>> = {
-      ArrowLeft: editorColumnWidth + 16,
-      ArrowRight: editorColumnWidth - 16,
-      Home: EMBEDDED_EDITOR_MIN_WIDTH,
-      End: editorMaxWidth,
-    }
-    const nextWidth = widthByKey[event.key]
-    if (nextWidth === undefined) return
-    useEditorStore.getState().setEmbeddedWidth(clampEmbeddedEditorWidth(nextWidth, editorMaxWidth))
-    event.preventDefault()
-  }, [editorColumnWidth, editorMaxWidth])
-
-  useEffect(() => () => finishEditorResize(false), [finishEditorResize])
-
-  /*-- P0: 翻转容器 ref，拖拽时 direct DOM 操作 transform --*/
-
 
   // Note: .agents/notes/workbench/unified-file-window.md
   useEffect(() => {
@@ -320,14 +218,14 @@ export default function App() {
       ref={workbenchRef}
       className={`workbench-shell h-screen ${dockStyles.workbenchGrid} ${appStyles.shell}`}
       data-platform={window.electron.platform}
-      data-resizing={rightDockResizing || editorResizing}
+      data-resizing={rightDockResizing}
       data-sidebar-glass={transparency > 0 || undefined}
       data-conversation-wallpaper={wallpaper ? true : undefined}
       data-conversation-glass={conversationTransparency > 0 || undefined}
       data-sidebar-folded={sidebar.collapsed || undefined}
       data-sidebar-narrow={sidebar.narrow || undefined}
       style={{
-        gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${rightDockLayout.dockWidth}px`,
+        gridTemplateColumns: `auto minmax(0, 1fr) ${rightDockLayout.dockWidth}px`,
         '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
         '--workbench-expanded-width': expandedWidth + 'px',
         '--conversation-image': wallpaper ? `url("${wallpaper}")` : undefined,
@@ -346,7 +244,7 @@ export default function App() {
         <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main ref={centerWorkspaceRef} data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
+        <main data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
           <div className="flex-1 min-w-0 min-h-0 relative">
             {mountWorkspacePane && (
               <div
@@ -371,40 +269,6 @@ export default function App() {
           </div>
         </main>
 
-        {/*-- 槽位常驻：关闭时留 0px 空壳占位，网格自动排布才不会把右侧 Panel 挤错轨道 --*/}
-        <section
-          data-workbench-covered={covered}
-          ref={editorWorkspaceRef}
-          className={`relative min-w-0 overflow-hidden${showEmbeddedEditor ? ' border-l border-[var(--shell-border)]' : ''}`}
-          style={{ background: 'var(--bg-app)' }}
-          aria-label="Embedded file editor"
-          aria-hidden={covered || !showEmbeddedEditor}
-          {...(showEmbeddedEditor && !covered ? {} : { inert: '' })}
-        >
-          {hasEmbeddedFiles && (
-            <>
-              <div
-                role="separator"
-                aria-label="Resize embedded editor"
-                aria-orientation="vertical"
-                aria-valuemin={EMBEDDED_EDITOR_MIN_WIDTH}
-                aria-valuemax={Math.round(editorMaxWidth)}
-                aria-valuenow={Math.round(editorColumnWidth)}
-                tabIndex={0}
-                className={dockStyles.resizeHandle}
-                data-resizing={editorResizing}
-                style={{ zIndex: 60 }}
-                onPointerDown={handleEditorResizeStart}
-                onPointerMove={handleEditorResizeMove}
-                onPointerUp={handleEditorResizeEnd}
-                onPointerCancel={handleEditorResizeEnd}
-                onLostPointerCapture={handleEditorResizeEnd}
-                onKeyDown={handleEditorResizeKeyDown}
-              />
-              <FileEditor active={showEmbeddedEditor && !covered} />
-            </>
-          )}
-        </section>
         <RightDockLayoutProvider
           effectiveCollapsed={rightDockLayout.effectiveCollapsed}
           effectiveMaxWidth={rightDockLayout.effectiveMaxWidth}

@@ -163,6 +163,8 @@
     "send": "Send"
   },
   "fileEditor": {
+    "previewTab": "File preview",
+    "emptyPreview": "Open a file from the file tree or terminal to preview it here.",
     "unsavedTitle": "Save changes?",
     "unsavedDescription": "These files have unsaved changes that will be lost when closed.",
     "cancelClose": "Cancel",

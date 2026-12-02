@@ -163,6 +163,8 @@
     "send": "发送"
   },
   "fileEditor": {
+    "previewTab": "文件预览",
+    "emptyPreview": "从文件树或终端打开文件，即可在这里查看。",
     "unsavedTitle": "是否保存更改？",
     "unsavedDescription": "以下文件包含未保存的修改，关闭后将丢失。",
     "cancelClose": "取消",

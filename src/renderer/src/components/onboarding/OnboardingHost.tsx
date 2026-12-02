@@ -7,6 +7,9 @@ import { useI18n } from '@/i18n/useI18n'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
+import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
+import { getLeafPanes } from '@/lib/workspace-pane'
 import { useEditorStore } from '@/stores/editor'
 import { useAppStore } from '@/stores/app'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -172,7 +175,9 @@ function IntroTour() {
   const terminals = useWorkspaceStore(s => s.terminals)
   const paneTree = useWorkspaceStore(s => s.paneTree)
   const file = useEditorStore(s => s.openFiles.find(f => f.id === s.activeFileId))
-  const editorVisible = useEditorStore(s => s.isVisible)
+  const editorSelected = useGlobalToolsStore(s => !s.collapsed && getLeafPanes(s.paneTree).some(pane => pane.activeTabId === 'file-preview'))
+  const toolsCompact = useAuxiliaryPanelsStore(s => s.toolsCompact)
+  const editorVisible = editorSelected && !toolsCompact
   const scopePath = worktreePath ?? workspace?.path ?? null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)

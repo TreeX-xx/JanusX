@@ -1,6 +1,5 @@
 import type { EditorDelivery, EditorSession, FileViewState } from '../../../shared/editor'
 import { create } from 'zustand'
-import { useAuxiliaryPanelsStore } from './auxiliary-panels'
 import type { OpenFile, FileViewType } from '@/types'
 import type { PluginDraft } from '@janusx/plugin-sdk'
 import { getFileViewType, getFileName } from '@/lib/file-utils'
@@ -212,7 +211,7 @@ interface EditorStore {
   activeFileId: string | null
   isVisible: boolean
   isEmbedded: boolean
-  embeddedWidth: number
+  openSequence: number
 
   openFile: (absolutePath: string, workspacePath: string) => Promise<void>
   closeFile: (id: string) => void
@@ -231,7 +230,6 @@ interface EditorStore {
   showPanel: () => void
   togglePanel: () => void
   setEmbedded: (embedded: boolean) => void
-  setEmbeddedWidth: (width: number) => void
 }
 
 function replaceLoadedFile(state: EditorStore, target: OpenFile, patch: Partial<OpenFile>) {
@@ -267,11 +265,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   acceptDelivery: async (payload) => {
     if (!payload.filePath || !payload.workspacePath) throw new Error('Missing editor scope')
     if (payload.session && (!payload.session.files.length || payload.session.files.some(file => file.isLoading))) throw new Error('Editor session is still loading')
-    useAuxiliaryPanelsStore.getState().activate('editor')
     get().switchScope(payload.workspacePath)
     if (payload.session) {
       const files = payload.session.files
-      set({ openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
+      set({ openSequence: get().openSequence + 1, openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
     } else {
       await get().openFile(payload.filePath, payload.workspacePath)
       if (payload.intent === 'edit-preview') get().updateViewState(getEditorFileId(payload.filePath), {
@@ -286,15 +283,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   activeFileId: null,
   isVisible: false,
   isEmbedded: true,
-  embeddedWidth: 560,
+  openSequence: 0,
 
   openFile: async (absolutePath, workspacePath) => {
-    useAuxiliaryPanelsStore.getState().activate('editor')
     get().switchScope(workspacePath)
     const id = getEditorFileId(absolutePath)
     const existing = get().openFiles.find(f => f.id === id)
     if (existing) {
-      set({ activeFileId: id, isVisible: true })
+      set({ activeFileId: id, isVisible: true, openSequence: get().openSequence + 1 })
       return
     }
 
@@ -312,6 +308,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
 
     set(s => ({
+      openSequence: s.openSequence + 1,
       openFiles: [...s.openFiles, newFile],
       activeFileId: id,
       isVisible: true,
@@ -486,10 +483,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
   hidePanel: () => set({ isVisible: false }),
   showPanel: () => {
-    useAuxiliaryPanelsStore.getState().activate('editor')
-    set(s => ({ isVisible: s.openFiles.length > 0 }))
+    set(s => ({ isVisible: s.openFiles.length > 0, openSequence: s.openSequence + 1 }))
   },
   togglePanel: () => get().isVisible ? get().hidePanel() : get().showPanel(),
   setEmbedded: (isEmbedded) => set({ isEmbedded }),
-  setEmbeddedWidth: (embeddedWidth) => set({ embeddedWidth }),
 }))

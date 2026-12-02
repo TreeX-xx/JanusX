@@ -942,7 +942,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-dock-slot { position: relative; z-index: 35; min-width: 0; min-height: 0; display: grid; }
 .workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
-.workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 4; }
+.workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 3; }
 .workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
 .workbench-history > div { max-width: 920px; margin-inline: auto; }
 

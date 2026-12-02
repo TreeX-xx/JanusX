@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Globe } from 'lucide-react'
+import { Check, FileText, Globe } from 'lucide-react'
 import { useBrowserStore } from '@/stores/browser'
 import { useI18n } from '@/i18n/useI18n'
 import { extensionRegistry } from '@/extensions/registry'
@@ -26,6 +26,7 @@ function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isAct
 
 export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: { tab: PaneContent; terminal?: Terminal; isActive: boolean; toolTab?: boolean }) {
   const { t } = useI18n('terminal')
+  if (tab.type === 'file-preview') return <><FileText size={13} aria-hidden="true" /><span className="truncate">{t('editor:fileEditor.previewTab')}</span></>
   if (toolTab && tab.type === 'browser') return <><Globe size={13} aria-hidden="true" /><span className="truncate">{t('common:toolGroup.browser')}</span></>
   if (tab.type === 'extension') {
     const view = extensionRegistry.getView(tab.viewId)

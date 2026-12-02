@@ -44,7 +44,8 @@ export type ExtensionPaneContent = {
 }
 
 export type SuperAgentPaneContent = { type: 'superagent'; id: 'superagent' }
-export type PaneContent = TerminalPaneContent | BrowserPaneContent | MarkdownPaneContent | ExtensionPaneContent | SuperAgentPaneContent
+export const FILE_PREVIEW_TAB = { type: 'file-preview', id: 'file-preview' } as const
+export type PaneContent = typeof FILE_PREVIEW_TAB | TerminalPaneContent | BrowserPaneContent | MarkdownPaneContent | ExtensionPaneContent | SuperAgentPaneContent
 
 export type WorkspacePaneLeaf = {
   type: 'leaf'

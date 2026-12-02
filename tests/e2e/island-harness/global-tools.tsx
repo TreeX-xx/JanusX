@@ -1,9 +1,8 @@
 import { AuxiliaryPanelButtons, ToolAreaToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
-import { getAuxiliaryWorkspaceLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
-import { useAuxiliaryPanelsStore } from '../../../src/renderer/src/stores/auxiliary-panels'
+import { getWorkspaceDockLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
+import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { useEditorStore } from '../../../src/renderer/src/stores/editor'
-import { FileEditor } from '../../../src/renderer/src/components/FileEditor'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import dockStyles from '../../../src/renderer/src/components/right-tools/RightDock.module.css'
@@ -88,10 +87,13 @@ Object.assign(window, { toolsFixture: {
   clearBounds: () => { bounds.length = 0 },
   switch: (id: string | null) => workspace.setActiveWorkspace(id),
   selectTerminal: (id: string) => workspace.setActiveTerminal(id),
-  openEditor: () => useEditorStore.getState().openFile('C:/A/preview.md', 'C:/A'),
+  openEditor: (name = 'preview.md') => {
+    const scope = 'C:/' + useWorkspaceStore.getState().activeWorkspaceId
+    return useEditorStore.getState().openFile(scope + '/' + name, scope)
+  },
   editorState: () => {
     const editor = useEditorStore.getState()
-    return { files: editor.openFiles, activeFileId: editor.activeFileId, visible: editor.isVisible, width: editor.embeddedWidth }
+    return { files: editor.openFiles, activeFileId: editor.activeFileId }
   },
 } })
 const withDock = new URLSearchParams(location.search).has('dock')
@@ -105,30 +107,20 @@ function WorkspaceWithDock() {
   const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const projectId = useWorkspaceStore(s => s.activeWorkspaceId)
-  const { paneTree: toolsTree, collapsed } = useGlobalToolsStore()
-  const { priority, editorCompact } = useAuxiliaryPanelsStore()
-  const { openFiles, isVisible, embeddedWidth, isEmbedded } = useEditorStore()
+  useLayoutEffect(connectEditorToolPane, [])
+  useLayoutEffect(() => { useEditorStore.getState().switchScope(projectId ? 'C:/' + projectId : null) }, [projectId])
   useEffect(() => {
     const resize = () => setWidth(window.innerWidth)
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  const { rightDockLayout: layout, editorWidth, editorVisible } = getAuxiliaryWorkspaceLayout({
+  const layout = getWorkspaceDockLayout({
     availableWidth: width, panelCollapsed, pinned, inspectorWidth, hasActiveTool: !!activeToolId,
     hasProject: projectId !== null || projectTree !== null, projectTree,
-    toolsRequested: toolsTree !== null && !collapsed, editorRequested: isEmbedded && isVisible,
-    editorWidth: embeddedWidth, editorWasCompact: editorCompact, priority,
   })
-  useLayoutEffect(() => {
-    useAuxiliaryPanelsStore.setState({ editorCompact: isEmbedded && isVisible && !editorVisible })
-  }, [isEmbedded, isVisible, editorVisible])
   return <div data-testid="combined-workspace" className={dockStyles.workbenchGrid} data-resizing={resizing}
-    style={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: `minmax(320px, 1fr) ${editorWidth}px ${layout.dockWidth}px` }}>
+    style={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: `minmax(320px, 1fr) ${layout.dockWidth}px` }}>
     <div style={{ minWidth: 0, minHeight: 0 }}><TerminalArea auxiliaryControls /></div>
-    <section aria-label="Embedded file editor" aria-hidden={!editorVisible} {...(!editorVisible ? { inert: '' } : {})}
-      style={{ minWidth: 0, overflow: 'hidden' }}>
-      {isEmbedded && openFiles.length > 0 && <FileEditor active={editorVisible} />}
-    </section>
     <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth}
       forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={setResizing} />
   </div>

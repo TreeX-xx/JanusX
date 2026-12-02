@@ -34,6 +34,9 @@
   background: var(--pane-surface, var(--shell-canvas));
 }
 
+/* A frame captures the release in its own document when a tab is dropped over its page. */
+body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
+
 .pane:has([data-session-canvas='conversation']) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }
 .pane:has([data-session-canvas='terminal']) { --pane-surface: var(--workspace-layer, var(--terminal-background)); }
 
@@ -183,7 +186,7 @@
 [data-tool-pane] { container: tool-pane / inline-size; }
 [data-tool-pane] > .header { height: 34px; padding: 2px 5px; }
 [data-tool-pane] .strip { height: 28px; }
-[data-tool-pane] .tab {
+[data-tool-pane] .tab[role="tab"] {
   flex: 0 0 auto;
   max-width: min(148px, 100%);
   height: 28px;

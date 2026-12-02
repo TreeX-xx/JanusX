@@ -124,7 +124,6 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
       <div id="global-tools-region" className={styles.tools} data-pane-region="tools" data-visible={toolsVisible}
         aria-hidden={!toolsVisible} {...(!toolsVisible ? { inert: '' } : {})}
         onPointerDownCapture={() => {
-          if (externalControls) useAuxiliaryPanelsStore.getState().activate('tools')
           useGlobalToolsStore.getState().setFocused(true)
         }}>
         <div className={styles.regionContent}>{toolsContent}</div>

@@ -1189,7 +1189,7 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     const fileRow = filesPanel.locator('[data-file-path="dock-file.txt"]')
     await expect(fileRow).toBeVisible()
     await fileRow.dblclick()
-    const embeddedEditor = page.getByRole('region', { name: 'Embedded file editor' })
+    const embeddedEditor = page.locator('[data-pane-region="tools"] [data-editor-host="embedded"]')
     await expect(embeddedEditor).toBeVisible()
     const initialEditorWindowPromise = application.waitForEvent('window')
     await embeddedEditor.getByRole('button', { name: '更多文件操作' }).click()
@@ -1207,10 +1207,10 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await expect(embeddedEditor).toBeVisible()
     await expectPanelClosed()
     expect((await page.getByRole('main').boundingBox())?.width).toBeGreaterThanOrEqual(320)
-    const editorSeparator = page.getByRole('separator', { name: 'Resize embedded editor' })
+    const editorSeparator = page.locator('[data-global-tools-layout] > [role="separator"]')
     await editorSeparator.focus()
-    await editorSeparator.press('Home')
-    await expect(editorSeparator).toHaveAttribute('aria-valuenow', '360')
+    await editorSeparator.press('End')
+    await expect(editorSeparator).toHaveAttribute('aria-valuenow', (await editorSeparator.getAttribute('aria-valuemax'))!)
     await page.screenshot({ path: test.info().outputPath('embedded-file-editor.png') })
 
     const restoredEditorWindowPromise = application.waitForEvent('window')
@@ -1223,8 +1223,8 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await restoredEditorWindow.getByRole('button', { name: '嵌入主窗口工作区' }).click()
 
     await expect(embeddedEditor).toBeVisible()
-    await embeddedEditor.getByRole('button', { name: '收起文件面板', exact: true }).click()
-    await expect(embeddedEditor).toHaveCount(0)
+    await page.locator('[data-tools-toggle]').click()
+    await expect(embeddedEditor).toBeHidden()
     await expect(panelShell).toBeVisible()
 
     await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
