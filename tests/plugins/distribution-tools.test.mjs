@@ -1,12 +1,55 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
 import { buildCatalog } from '../../scripts/plugins/build-catalog.mjs'
 import { distributionLibrary } from '../../scripts/plugins/distribution-library.mjs'
+
+test('desktop tag supplies plugin code and permissions when applying reviewed release metadata', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'janusx-release-metadata-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@localhost', ...args], { cwd, encoding: 'utf8' }).trim()
+  const directory = join(cwd, 'plugins', 'example')
+  await mkdir(directory, { recursive: true })
+  await symlink(fileURLToPath(new URL('../../packages', import.meta.url)), join(cwd, 'packages'), 'junction')
+  const put = (name, object) => writeFile(join(directory, name + '.json'), JSON.stringify(object))
+  const get = async name => JSON.parse(await readFile(join(directory, name + '.json'), 'utf8'))
+  const manifest = { id: 'official.example', version: '1.0.0', permissions: [] }
+  const pkg = { version: '1.0.0', scripts: { build: 'tag-build' } }
+  const root = 'https://example.org/releases/download/'
+  const release = { host: '>=0.9.5 <1', url: root + 'v0.9.10/official.example-1.0.0.jxp' }
+  await put('manifest', manifest)
+  await put('package', pkg)
+  await put('release', release)
+  git('init', '-q')
+  git('add', 'plugins')
+  git('commit', '-qm', 'tag')
+  const base = git('rev-parse', 'HEAD')
+  const candidate = { ...release, host: '>=0.9.12 <1', url: root + 'v0.9.12/official.example-1.0.1.jxp' }
+  await put('manifest', { ...manifest, version: '1.0.1', permissions: ['new-on-main'] })
+  await put('package', { version: '1.0.1', scripts: { build: 'main-build' } })
+  await put('release', candidate)
+  git('commit', '-qam', 'reviewed metadata')
+  const reviewed = git('rev-parse', 'HEAD')
+  await put('release', { ...candidate, host: '*' })
+  git('commit', '-qam', 'overbroad range')
+  const overbroad = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '--detach', base)
+  const helper = fileURLToPath(new URL('../../scripts/plugins/apply-release-metadata.mjs', import.meta.url))
+  const apply = (tag, revision) => execFileSync(process.execPath, [helper, tag, revision], { cwd, stdio: 'pipe' })
+  assert.throws(() => apply('v0.9.12', overbroad), /Invalid reviewed release metadata/)
+  apply('v0.9.10', reviewed)
+  assert.deepEqual(await get('manifest'), manifest)
+  apply('v0.9.12', reviewed)
+  assert.deepEqual(await get('manifest'), { ...manifest, version: '1.0.1' })
+  assert.deepEqual(await get('package'), { ...pkg, version: '1.0.1' })
+  assert.deepEqual(await get('release'), { ...release, host: candidate.host })
+})
 
 test('release tools produce host-verifiable artifacts and enforce pinned signing identity and monotonic catalog', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'janus-release-tools-'))

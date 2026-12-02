@@ -7,12 +7,14 @@
   "created": "2026-09-20",
   "class": "testing",
   "tags": ["ci","windows","electron","build-isolation"],
-  "updated": "2026-12-01T15:58:58Z",
+  "updated": "2026-12-02T16:23:22Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
 
 # Verification owns its environment and inputs
+
+向已有桌面版本补发官方插件时，签名流程固定使用该版本 tag 的源码、依赖、权限和信任配置。触发时已合入 main 的插件元数据可指定新的插件版本，并收窄宿主兼容范围。目标下载地址须匹配插件、版本及桌面 tag。[插件发布流程](../../../docs/maintainers.md#macos-官方插件打包)
 
 ## Problem
 

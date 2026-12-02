@@ -28,7 +28,8 @@ jobs:
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           ref="refs/tags/$RELEASE_TAG"
-          git merge-base --is-ancestor "$ref^{commit}" origin/main
+          git merge-base --is-ancestor "$ref^{commit}" "$GITHUB_SHA"
+          cp scripts/plugins/apply-release-metadata.mjs "$RUNNER_TEMP/apply-release-metadata.mjs"
           git checkout --detach "$ref"
           test "v$(node -p 'require("./package.json").version')" = "$RELEASE_TAG"
           git show origin/gh-pages:plugins/index.json > "$RUNNER_TEMP/previous-catalog.json"
@@ -36,7 +37,9 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Apply reviewed plugin versions for this desktop release
+        run: node "$RUNNER_TEMP/apply-release-metadata.mjs" "$RELEASE_TAG" "$GITHUB_SHA"
       - name: Build and verify official packages
         env:
           JANUSX_PLUGIN_PREVIOUS_CATALOG: ${{ runner.temp }}/previous-catalog.json
