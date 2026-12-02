@@ -7,6 +7,8 @@ import { launchTerminalPreset } from '@/lib/terminal-launch'
 import type { Terminal } from '@/types'
 import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
 import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
+import { IndependentLibrary } from './IndependentLibrary'
+import { isStandalone, standaloneEntry } from '../../../shared/design/standalone'
 import { DesignHome } from './DesignHome'
 import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../shared/design/targets'
 import { DesignProjectPage } from './DesignProjectPage'
@@ -27,6 +29,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
 }) {
   const { t } = useI18n()
   const api = window.electron.design!
+  const [independentItems, setIndependentItems] = useState<DesignEntry[]>([])
   const [items, setItems] = useState<DesignEntry[]>([])
   const [loadingLibrary, setLoadingLibrary] = useState(true)
   const [name, setName] = useState('')
@@ -43,23 +46,28 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   useEffect(() => { setSaveSource(null); setError('') }, [source, page])
   const { workspaceId, worktree } = scope
   const routePreview = isProjectPage(source)
-  const label = designLabel(source)
+  const independent = isStandalone(source)
+  const registered = independentItems.find(item => item.source === source)
+  const label = registered?.folder ?? designLabel(source)
   const baseName = routePreview ? label : source.split('/').pop()?.replace(/\.(jsx|tsx|vue|html?)$/i, '') ?? ''
-  const saved = items.find(item => item.source === source)
+  const saved = registered ?? items.find(item => item.source === source)
   const title = saved?.name ?? baseName
 
   useEffect(() => {
     if (!active) return
     let live = true
-    api.list({ workspaceId, worktree }).then(entries => {
-      if (live) setItems(entries)
+    Promise.all([worktree ? api.list({ workspaceId, worktree }) : Promise.resolve([]), api.independentList()]).then(([entries, global]) => {
+      if (live) { setItems(entries); setIndependentItems(global) }
     }).catch(e => { if (live) setError(String(e.message ?? e)) })
       .finally(() => { if (live) setLoadingLibrary(false) })
     return () => { live = false }
-  }, [api, worktree, workspaceId, active, libraryRevision])
+  }, [api, worktree, workspaceId, active, libraryRevision, page])
 
   function errorMessage(err: unknown) {
     const message = String(err)
+    if (message.includes('DESIGN_INVALID_FOLDER')) return t('common:design.invalidFolder')
+    if (message.includes('DESIGN_WRONG_FOLDER')) return t('common:design.wrongFolder')
+    if (message.includes('DESIGN_DUPLICATE_FOLDER')) return t('common:design.duplicateFolder')
     if (message.includes('DESIGN_VUE_DEPENDENCIES')) return t('common:design.vueDependencies')
     if (message.includes('DESIGN_SERVICE_UNAVAILABLE')) return t('common:design.serviceUnavailable')
     if (message.includes('DESIGN_PAGE_UNAVAILABLE')) return t('common:design.pageUnavailable')
@@ -105,9 +113,36 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     refreshLibrary(n => n + 1)
     setItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
   }
-  async function start(label: string) {
+  async function openFolder(original?: string) {
+    setBusy(true); setError('')
+    try {
+      const entry = await api.independentFolder(original)
+      if (entry) {
+        setIndependentItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
+        select(entry.source)
+        if (original === entry.source) restart()
+      }
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  async function forgetFolder(path: string) {
+    setBusy(true); setError('')
+    try {
+      await api.remove(scope, path)
+      setIndependentItems(old => old.filter(item => item.source !== path))
+      if (source === path) setDesignSession(owner, { source: '', page: 'home' })
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  async function start(label: string, parent?: string) {
     setError(''); setBusy(true)
     try {
+      if (parent) {
+        const entry = await api.independentCreate(label, parent)
+        setIndependentItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
+        select(entry.source)
+        return
+      }
       const creating = page === 'create'
       const path = creating ? await api.create(scope, label) : await api.pick(scope)
       if (!path) return
@@ -143,8 +178,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   }
 
   async function continueDesign(element?: DesignElement) {
-    const file = isHtmlDesign(source) ? htmlDocumentSource(await currentRoute()) : source
-    const path = routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
+    const file = independent ? standaloneEntry : isHtmlDesign(source) ? htmlDocumentSource(await currentRoute()) : source
+    const path = independent ? await api.independentFile(source) : routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
     const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
     const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
     if (!terminal) {
@@ -188,17 +223,18 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         </div>
         {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
           onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
-        <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
+        {!independent && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
           setName(title); setSaveSource(current => current === source ? null : source)
-        }}>{saved ? <Check /> : <BookmarkPlus />}</button>
+        }}>{saved ? <Check /> : <BookmarkPlus />}</button>}
       </>}
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} source={source}
-      title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select} /></div>}
+    {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} independentItems={independentItems} source={source}
+      title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select} />
+      <IndependentLibrary items={independentItems} busy={busy} select={select} register={() => void openFolder()} remove={path => void forgetFolder(path)} /></div>}
     {page === 'projectPage' && <div className={styles.scroll}><DesignProjectPage scope={scope} select={select} cancel={() => navigate('home')} /></div>}
     {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
-      worktree={worktree} busy={busy} onSubmit={label => void start(label)} onCancel={() => navigate('home')} /></div>}
+      worktree={worktree} busy={busy} onSubmit={(label, parent) => void start(label, parent)} onError={err => setError(errorMessage(err))} onCancel={() => navigate('home')} /></div>}
     {mountedSource && <div className={styles.canvas} hidden={!showPreview}>
       {saveSource === source && <form className={styles.saveForm} onSubmit={e => { e.preventDefault(); void save() }}>
         <input autoFocus aria-label={t('common:design.name')} maxLength={160} value={name} onChange={e => setName(e.target.value)} />
@@ -206,16 +242,16 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         <button className={styles.primary} disabled={busy || !name.trim()}>{t('common:design.save')}</button>
       </form>}
       <div className={styles.source}><FileCode2 /><span title={label}>{label}</span>
-        {mode === 'interaction' && <button className={styles.secondary} onClick={() => void continueDesign().catch(e => setError(String(e)))}>
+        {mode === 'interaction' && (!independent || terminal) && <button className={styles.secondary} onClick={() => void continueDesign().catch(e => setError(String(e)))}>
           {t(terminal ? 'common:design.attach' : 'common:design.continue')}<ArrowUpRight /></button>}</div>
       {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
       {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} title={title}
-        disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={t(terminal ? 'common:design.attach' : 'common:design.continue')}
+        disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : t(terminal ? 'common:design.attach' : 'common:design.continue')}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
-          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void recover(false)}>{t('common:design.relink')}</button>
-            <button className={styles.secondary} disabled={busy} onClick={() => void recover(true)}>{t('common:design.remove')}</button></>}
+          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : recover(false))}>{t('common:design.relink')}</button>
+            <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : recover(true))}>{t('common:design.remove')}</button></>}
           <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>
         : <p role="status" className={styles.status}>{t('common:design.loading')}</p>}
     </div>}

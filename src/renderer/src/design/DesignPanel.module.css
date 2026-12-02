@@ -169,3 +169,7 @@
 .status button { margin: 4px; }
 .exportChoice { display: flex; align-items: center; gap: 8px; padding: 5px 12px; color: var(--shell-muted); font-size: 12px; }
 .exportChoice select { color: var(--shell-text); background: var(--shell-pane); border: 1px solid var(--shell-border); border-radius: 4px; max-width: 65%; }
+
+.independentRow { display: flex; align-items: center; gap: 6px; }
+.independentRow .item { flex: 1; min-width: 0; }
+.location output { overflow-wrap: anywhere; font-weight: 400; }

@@ -17,7 +17,9 @@ const MIME: Record<string, string> = {
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 }
 
-interface Entry { owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
+export type LocalModuleReader = (root: string, parts: string[], observe: (file: string) => void) => Promise<string | Buffer | { location: string }>
+
+interface Entry { modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
 
 function isInside(root: string, file: string): boolean {
   const path = relative(root, file)
@@ -54,11 +56,11 @@ export class HtmlPreviewServer {
     return this.openDocument(owner, request, request.content)
   }
 
-  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void) {
-    return this.openDocument(owner, request, undefined, onRead)
+  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void, modules?: LocalModuleReader) {
+    return this.openDocument(owner, request, undefined, onRead, modules)
   }
 
-  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void) {
+  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void, modules?: LocalModuleReader) {
     const remote = await resolveRuntimeResource(request.workspacePath)
     let root: string, document: string
     if (remote) {
@@ -77,7 +79,7 @@ export class HtmlPreviewServer {
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) throw new Error('Too many HTML previews')
     const origin = await this.start()
     const id = randomBytes(24).toString('hex')
-    this.entries.set(id, { owner, root, document, content, onRead, runtime: remote?.runtime })
+    this.entries.set(id, { owner, root, document, content, onRead, modules, runtime: remote?.runtime })
     const path = (remote ? posix.relative(root, document).split('/') : relative(root, document).split(sep)).map(encodeURIComponent).join('/')
     return { id, url: `${origin}/${id}/${path}` }
   }
@@ -127,6 +129,15 @@ export class HtmlPreviewServer {
       }
       const parts = segments.map(segment => decodeURIComponent(segment))
       if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) { response.writeHead(403).end(); return }
+      if (entry.modules && !entry.runtime && request.headers['sec-fetch-dest'] === 'script') {
+        let body: Awaited<ReturnType<LocalModuleReader>>
+        try { body = await entry.modules(entry.root, parts, file => { if (this.entries.get(id) === entry) entry.onRead?.(file) }) }
+        catch (error) { body = 'throw new Error(' + JSON.stringify(String(error)) + ')' }
+        if (typeof body === 'object' && !Buffer.isBuffer(body)) { response.writeHead(302, { Location: body.location }).end(); return }
+        response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Sec-Fetch-Dest', 'X-Content-Type-Options': 'nosniff' })
+        response.end(request.method === 'HEAD' ? undefined : body)
+        return
+      }
       const file = entry.runtime ? posix.join(entry.root, ...parts) : await realpath(resolve(entry.root, ...parts))
       if (!entry.runtime && !isInside(entry.root, file)) { response.writeHead(403).end(); return }
       const mime = MIME[extname(file).toLowerCase()]

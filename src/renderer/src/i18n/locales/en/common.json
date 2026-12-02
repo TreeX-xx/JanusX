@@ -14,6 +14,18 @@
     "you": "You"
   },
   "design": {
+    "independentOption": "Independent design",
+    "place": "Create in",
+    "independent": "Independent designs",
+    "destination": "Design folder",
+    "changeFolder": "Choose parent folder",
+    "independentHelp": "The React canvas, styles and assets are saved in this folder. It will appear in your independent design library.",
+    "createIndependent": "Create independent design",
+    "openFolder": "Open existing design folder",
+    "forgetIndependent": "Remove {{name}} from the library",
+    "invalidFolder": "Choose a JanusX design folder containing its manifest, App.tsx and index.html.",
+    "wrongFolder": "Choose the folder belonging to this design.",
+    "duplicateFolder": "This design is already available at another location.",
     "vueDependencies": "Install Vue 3, Vite and @vitejs/plugin-vue in this project to preview Vue components.",
     "pageUnavailable": "This page could not open in the design canvas. Check that the service is running and allows embedding.",
     "serviceUnavailable": "Start this run configuration in the current worktree, then retry. If several instances are running, open one by address.",

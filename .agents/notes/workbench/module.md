@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-02T09:26:03Z",
+  "updated": "2026-12-02T09:52:35Z",
   "moduleState": "partial"
 }
 ---
@@ -45,7 +45,7 @@
 
 「工具箱 → 设计」在本地会话中提供设计主页、React、Vue 组件与 HTML 文件导入、项目路由预览和工作树内的空白画布。同一工作树的同一组件共享预览服务，近期会话各自保留交互状态。组件预览可以在「交互」试用与「设计」点选间切换，也可以返回主页。选中的元素可主动引用到会话草稿，保存到设计库的组件可跨会话找回。受管 Agent 可通过会话专用接口打开组件，源码修改由右侧预览实时显示。[设计插件](requirements/design-plugin-live-preview.md)
 
-设计画布与浏览器共用全局工具区的标签和分屏。切换终端时，可见画布跟随当前终端，浏览器和收起状态保持。下一步支持工作树以外的独立空白设计。风格库排在独立设计之后，用于浏览视觉示例和从选定风格新建作品，目录和创建接口已定义。[下一阶段开发重点](requirements/design-plugin-live-preview.md#下一阶段开发重点) · [设计主页的风格库](ideas/design-style-catalog.md)
+设计画布与浏览器共用全局工具区的标签和分屏。切换终端时，可见画布跟随当前终端，浏览器和收起状态保持。「新建设计」也能在普通文件夹中创建独立 React 画布。没有工作区时仍可创建或从独立设计库打开，桌面包提供离线预览依赖。风格库保留为后续规划，用于浏览视觉示例和从选定风格新建作品，目录和创建接口已定义。[下一阶段开发重点](requirements/design-plugin-live-preview.md#下一阶段开发重点) · [设计主页的风格库](ideas/design-style-catalog.md)
 
 ## Design
 

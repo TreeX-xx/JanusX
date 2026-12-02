@@ -14,6 +14,18 @@
     "you": "你"
   },
   "design": {
+    "independentOption": "独立设计",
+    "place": "创建位置",
+    "independent": "独立设计",
+    "destination": "设计文件夹",
+    "changeFolder": "更换上级文件夹",
+    "independentHelp": "React 画布、样式和素材保存在这个文件夹中，创建后自动加入独立设计库。",
+    "createIndependent": "创建独立设计",
+    "openFolder": "打开已有设计文件夹",
+    "forgetIndependent": "将「{{name}}」移出设计库",
+    "invalidFolder": "请选择包含设计标识文件、App.tsx 和 index.html 的 JanusX 设计文件夹。",
+    "wrongFolder": "请选择这份设计移动后的文件夹。",
+    "duplicateFolder": "这份设计已在另一个可用位置登记。",
     "vueDependencies": "预览 Vue 组件需要项目中安装 Vue 3、Vite 和 @vitejs/plugin-vue。",
     "pageUnavailable": "设计画布无法打开此页面。请检查服务是否运行，以及页面是否允许嵌入。",
     "serviceUnavailable": "请在当前工作树启动该运行配置后重试。如果有多个实例，请按地址打开。",

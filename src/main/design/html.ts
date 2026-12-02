@@ -1,8 +1,8 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { htmlPreviewServer } from '../preview/html-preview-server'
+import { htmlPreviewServer, type LocalModuleReader } from '../preview/html-preview-server'
 
-export async function openDesignHtml(owner: number, root: string, source: string, changed: () => void) {
+export async function openDesignHtml(owner: number, root: string, source: string, changed: () => void, modules?: LocalModuleReader) {
   const directories = new Map<string, { names: Set<string>; watcher: FSWatcher }>()
   let timer: ReturnType<typeof setTimeout> | undefined
   function observe(file: string) {
@@ -21,7 +21,7 @@ export async function openDesignHtml(owner: number, root: string, source: string
     watcher.on('error', () => { watcher.close(); directories.delete(dir) })
     directories.set(dir, { watcher, names })
   }
-  const resource = await htmlPreviewServer.openFile(owner, { workspacePath: root, documentPath: join(root, source) }, observe)
+  const resource = await htmlPreviewServer.openFile(owner, { workspacePath: root, documentPath: join(root, source) }, observe, modules)
   return { url: resource.url, prefix: '/' + resource.id + '/', dispose() {
     htmlPreviewServer.release(owner, resource.id)
     clearTimeout(timer)

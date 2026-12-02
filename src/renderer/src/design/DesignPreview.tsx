@@ -3,6 +3,7 @@ import { ArrowUpRight, Scan } from 'lucide-react'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { setDesignSession, useDesignSessions, type DesignElement } from './session-state'
+import { isStandalone } from '../../../shared/design/standalone'
 import { isHtmlDesign, isProjectPage } from '../../../shared/design/targets'
 import styles from './DesignPanel.module.css'
 
@@ -16,11 +17,11 @@ function isDesignElement(value: unknown): value is DesignElement {
 
 export function DesignPreview({ url, owner, source, lease, title, designing, visible, disconnected, retry, attach, attachLabel }: {
   url: string; owner: string; source: string; lease: string; title: string; designing: boolean; visible: boolean; disconnected: boolean
-  retry: () => void; attach: (target: DesignElement) => void; attachLabel: string
+  retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
 }) {
   const { t, currentLanguage } = useI18n()
   const theme = useThemeStore(s => s.theme)
-  const externalDocument = isProjectPage(source) || isHtmlDesign(source)
+  const externalDocument = isProjectPage(source) || isHtmlDesign(source) || isStandalone(source)
   const [reload, setReload] = useState(0)
   const [documentFailed, setDocumentFailed] = useState(false)
   const [initialUrl, setInitialUrl] = useState(() => externalDocument ? url : url + '?' + new URLSearchParams({ theme, lang: currentLanguage }))
@@ -36,7 +37,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
   const [size, setSize] = useState({ width: 0, height: 0 })
   const active = visible && designing && !disconnected
   useEffect(() => {
-    if (!isHtmlDesign(source)) return
+    if (!isHtmlDesign(source) && !isStandalone(source)) return
     let live = true
     const off = window.electron.design!.onChanged(id => {
       if (id !== lease) return
@@ -50,7 +51,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
   }, [source, lease])
   useEffect(() => {
     if (!visible || !documentId || disconnected) return
-    if (externalDocument) {
+    if (externalDocument && !isStandalone(source)) {
       let live = true
       window.electron.design!.location(lease).then(href => {
         if (live) { setDocumentFailed(!href); if (href) setReadyDocument(documentId) }
@@ -67,10 +68,14 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
       if (typeof chosen !== 'string' || !Array.isArray(names) || !names.every(n => typeof n === 'string')) return
       setExports({ names, chosen })
     }
+    let current = true
+    if (isStandalone(source)) {
+      window.electron.design!.location(lease).then(href => { if (current) setDocumentFailed(!href) }).catch(() => { if (current) setDocumentFailed(true) })
+    }
     window.addEventListener('message', receive)
     target?.postMessage({ type: 'janusx:design-appearance', theme, lang: currentLanguage }, origin)
-    return () => window.removeEventListener('message', receive)
-  }, [visible, documentId, url, theme, currentLanguage, disconnected, externalDocument, lease])
+    return () => { current = false; window.removeEventListener('message', receive) }
+  }, [visible, documentId, url, theme, currentLanguage, disconnected, externalDocument, lease, source])
   useLayoutEffect(() => {
     if (frame.current) frame.current.inert = disconnected || (active && status !== 'ready')
   }, [active, status, disconnected, reload])
@@ -153,7 +158,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
       </span>
       {status === 'error'
         ? <button className={styles.secondary} onClick={() => setAttempt(n => n + 1)}>{t('common:design.retry')}</button>
-        : <button className={styles.secondary} disabled={!selection || status !== 'ready'}
+        : attachLabel && <button className={styles.secondary} disabled={!selection || status !== 'ready'}
           onClick={() => { if (selection) attach(selection) }}>{attachLabel}<ArrowUpRight /></button>}
     </div>}
   </>

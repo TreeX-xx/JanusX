@@ -3,7 +3,6 @@ import { PanelsTopLeft } from 'lucide-react'
 import type { DesignScope } from '../../../shared/ipc/design'
 import { extensionRegistry } from '@/extensions/registry'
 import i18n from '@/i18n'
-import { useI18n } from '@/i18n/useI18n'
 import { openExtensionView } from '@/extensions/workbench'
 import type { ExtensionViewProps } from '@/extensions/types'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
@@ -61,19 +60,18 @@ function ResidentPanel({ item, active, evict }: { item: Resident; active: boolea
 }
 
 function DesignSlot({ active: visible }: ExtensionViewProps) {
-  const { t } = useI18n()
   const { key, scope: { workspaceId, worktree }, available, terminal } = useDesignScope()
-  const active = visible && available
-  const terminalId = terminal?.id
+  const active = visible
+  const terminalId = available ? terminal?.id : undefined
   const [recent, setRecent] = useState<Resident[]>([])
   const evict = useCallback((id: string) => setRecent(old => old.filter(item => item.key !== id)), [])
   useLayoutEffect(() => {
     if (active) setRecent(old => [...old.filter(item => item.key !== key),
-      { key, scope: { workspaceId, worktree }, terminalId }].slice(-2))
-  }, [key, workspaceId, worktree, terminalId, active])
+      { key, scope: available ? { workspaceId, worktree } : { workspaceId: '', worktree: '' }, terminalId }].slice(-2))
+  }, [key, workspaceId, worktree, terminalId, active, available])
   // Moving an existing iframe's DOM ancestor reloads its document in Chromium.
   // LRU order controls eviction; the physical order stays stable across focus changes.
-  return <>{visible && !available && <p className="m-auto p-4 text-sm text-[var(--shell-muted)]">{t('common:design.chooseWorkspace')}</p>}
+  return <>
     {[...recent].sort((a, b) => a.key.localeCompare(b.key)).map(item => <Suspense key={item.key} fallback={null}>
       <ResidentPanel item={item} active={active && item.key === key} evict={evict} />
     </Suspense>)}

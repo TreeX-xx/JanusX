@@ -3,6 +3,8 @@ import type { DesignPageService } from '../design/targets'
 
 export const DESIGN_CHANNELS = {
   services: 'design:services', location: 'design:location', inspect: 'design:inspect', changed: 'design:changed',
+  independentList: 'design:independent-list', independentParent: 'design:independent-parent', independentCreate: 'design:independent-create',
+  independentFolder: 'design:independent-folder', independentFile: 'design:independent-file',
   pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
@@ -10,7 +12,7 @@ export const DESIGN_CHANNELS = {
 
 export interface DesignScope { workspaceId: string; worktree: string }
 export interface DesignRequest extends DesignScope { terminalId: string; source: string | null }
-export interface DesignEntry { source: string; name: string; updated: string }
+export interface DesignEntry { source: string; name: string; updated: string; folder?: string }
 /** The user's saved components, scoped to a single worktree. */
 export interface DesignLibraryAPI {
   relink(scope: DesignScope, source: string): Promise<DesignEntry | null>
@@ -19,6 +21,11 @@ export interface DesignLibraryAPI {
   save(scope: DesignScope, source: string, name: string): Promise<DesignEntry>
 }
 export interface DesignAPI extends DesignLibraryAPI {
+  independentList(): Promise<DesignEntry[]>
+  independentParent(choose: boolean): Promise<string | null>
+  independentCreate(name: string, parent: string): Promise<DesignEntry>
+  independentFolder(original?: string): Promise<DesignEntry | null>
+  independentFile(source: string): Promise<string>
   services(scope: DesignScope): Promise<DesignPageService[]>
   location(lease: string): Promise<string | null>
   inspect(lease: string): Promise<void>

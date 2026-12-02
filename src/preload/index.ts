@@ -850,6 +850,11 @@ contextBridge.exposeInMainWorld('electron', {
   } satisfies ControlAPI,
   automations: automationsAPI,
   design: {
+    independentList: () => ipcRenderer.invoke(DESIGN_CHANNELS.independentList),
+    independentParent: choose => ipcRenderer.invoke(DESIGN_CHANNELS.independentParent, choose),
+    independentCreate: (name, parent) => ipcRenderer.invoke(DESIGN_CHANNELS.independentCreate, name, parent),
+    independentFolder: original => ipcRenderer.invoke(DESIGN_CHANNELS.independentFolder, original),
+    independentFile: source => ipcRenderer.invoke(DESIGN_CHANNELS.independentFile, source),
     services: scope => ipcRenderer.invoke(DESIGN_CHANNELS.services, scope),
     location: lease => ipcRenderer.invoke(DESIGN_CHANNELS.location, lease),
     inspect: lease => ipcRenderer.invoke(DESIGN_CHANNELS.inspect, lease),

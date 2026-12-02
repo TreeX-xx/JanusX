@@ -10,8 +10,9 @@ export function DesignFileIcon({ kind }: { kind: 'create' | 'import' | 'projectP
   </span>
 }
 
-export function DesignHome({ worktree, items, source, title, thumbnail, loading, openPage, select }: {
+export function DesignHome({ worktree, items, independentItems, source, title, thumbnail, loading, openPage, select }: {
   worktree: string
+  independentItems: DesignEntry[]
   items: DesignEntry[]
   source: string
   title: string
@@ -21,13 +22,14 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
   select: (path: string) => void
 }) {
   const { t, currentLanguage } = useI18n()
+  const pathLabel = (source: string) => independentItems.find(item => item.source === source)?.folder ?? designLabel(source)
   return <div className={styles.content}>
     <header className={styles.heading}>
       <h1>{t('common:design.home')}</h1>
-      <span className={styles.project} title={worktree}><Folder />{worktree.split(/[\\/]/).filter(Boolean).pop()}</span>
+      {worktree && <span className={styles.project} title={worktree}><Folder />{worktree.split(/[\\/]/).filter(Boolean).pop()}</span>}
     </header>
     <div className={styles.actions}>
-      {(['create', 'import', 'projectPage'] as const).map(kind =>
+      {(['create', 'import', 'projectPage'] as const).filter(kind => worktree || kind === 'create').map(kind =>
         <button key={kind} className={styles.action} onClick={() => openPage(kind)}>
           <DesignFileIcon kind={kind} />
           <span className={styles.actionCopy}>
@@ -41,11 +43,11 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
       <button className={styles.resume} onClick={() => select(source)}>
         {thumbnail ? <img className={styles.thumbnail} src={thumbnail} alt="" />
           : <span className={styles.monitor} aria-hidden="true"><MonitorPlay /></span>}
-        <span className={styles.fileText}><strong>{title}</strong><small title={designLabel(source)}>{designLabel(source)}</small></span>
+        <span className={styles.fileText}><strong>{title}</strong><small title={pathLabel(source)}>{pathLabel(source)}</small></span>
         <span className={styles.resumeLink}>{t('common:design.resume')}<ArrowRight /></span>
       </button>
     </section>}
-    <section className={styles.section}>
+    {worktree && <section className={styles.section}>
       <h2><Library />{t('common:design.library')}</h2>
       {loading ? <p role="status" className={styles.hint}>{t('common:design.loadingLibrary')}</p>
         : !items.length ? <div className={styles.emptyLibrary}><p>{t('common:design.empty')}</p><small>{t('common:design.hint')}</small></div>
@@ -58,6 +60,6 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
             <ChevronRight />
           </button>
         </li>)}</ul>}
-    </section>
+    </section>}
   </div>
 }
