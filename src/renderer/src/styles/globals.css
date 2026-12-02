@@ -904,6 +904,9 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 }
 .workbench-title-action:hover { color: var(--shell-text); background: var(--shell-hover); }
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
+.workbench-title-action[data-tools-toggle] { flex: none; width: 30px; height: 30px; }
+.workbench-title-action[data-tools-toggle][aria-expanded='true'] { background: var(--shell-active); color: var(--shell-text); }
+.workbench-title-action[data-tools-toggle]:disabled { opacity: .4; cursor: default; background: transparent; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
 .workbench-panel-toggle {
   flex: none; width: 30px; height: 30px;

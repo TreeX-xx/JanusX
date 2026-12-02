@@ -1,4 +1,4 @@
-import { AuxiliaryPanelButtons } from '@/components/right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, ToolAreaToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { getAuxiliaryWorkspaceLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '../../../src/renderer/src/stores/auxiliary-panels'
@@ -14,6 +14,7 @@ import { TitlebarToolGroup } from '../../../src/renderer/src/components/Titlebar
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
+import { extensionRegistry, openExtensionView } from '../../../src/renderer/src/extensions'
 import { useDraftCardStore } from '../../../src/renderer/src/stores/draft-card'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
@@ -62,6 +63,13 @@ workspace.openMarkdownInWorkspace()
 const draft = useDraftCardStore.getState().addDraft('A')
 useDraftCardStore.getState().updateDraft('A', draft, { content: 'Document from project A', title: 'Project A notes' })
 useGlobalToolsStore.getState().attachBrowser('browser')
+if (new URLSearchParams(location.search).has('overflow')) {
+  const titles = ['Component design library', 'Plugin configuration editor', 'Container management']
+  extensionRegistry.register({ id: 'fixture.tools', views: titles.map((title, index) => ({
+    id: `view-${index}`, title, location: 'workspace', scope: 'application', component: () => <p>{title}</p>,
+  })) })
+  titles.forEach((_, index) => openExtensionView(`extension:fixture.tools/view-${index}`))
+}
 const renderWork: number[] = []
 Object.assign(window.electron.file, {
   read: async () => ({ content: '# File preview\n\nKeep this draft and its selected mode.' }),
@@ -134,7 +142,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         {['A', 'B', 'Empty'].map((id) => <button key={id} onClick={() => workspace.setActiveWorkspace(id)}>Project {id}</button>)}
         <button onClick={() => workspace.setActiveWorkspace(null)}>No project</button>
         <TitlebarToolGroup sidebar={withDock} />
-        {withDock && <AuxiliaryPanelButtons />}
+        {withDock && <><ToolAreaToggle /><AuxiliaryPanelButtons /></>}
         {withDock && <button onClick={() => useAppStore.getState().togglePanel()}>Toggle right workspace</button>}
       </nav>
       {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}

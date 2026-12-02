@@ -26,7 +26,8 @@ async function boot(): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({ executablePath: process.env.JANUS_ELECTRON_PATH,
     args: [resolve('scripts/plugins/cpa-dev-entry.mjs'), `--user-data-dir=${build.profile}`], env: { ...env, JANUSX_CPA_LOCAL_DIRECTORY: directory } })
   try {
-    const page = await app.firstWindow(); await page.waitForLoadState('domcontentloaded')
+    const page = await app.firstWindow()
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
     await page.evaluate(() => (window as any).electron.system.setLanguage('en'))
     await seedIntroducedLearning(page); await page.reload()
     return { app, page }
@@ -45,7 +46,8 @@ async function guest(app: ElectronApplication, origin: string): Promise<Page> {
 }
 async function close(page: Page): Promise<void> {
   const tab = page.locator('[data-tab-id*="official.cpa"]')
-  await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
+  await page.locator('[data-tool-pane-actions]').click()
+  await page.locator('[role="menu"]:visible [data-tab-close]').hover(); await page.mouse.down()
   try { await expect(tab).toHaveCount(0) } finally { await page.mouse.up() }
 }
 async function shutdown(app: ElectronApplication) {
@@ -70,7 +72,8 @@ function render(){document.querySelector('main').innerHTML=localStorage.getItem(
     expect(await request(page, { type: 'enable', id: build.id })).toMatchObject({ ok: true })
     const plugin = await open(page, app)
     await expect(plugin.locator('[data-cpa-settings]')).toBeVisible()
-    await plugin.getByRole('combobox', { name: 'Connection mode' }).selectOption('external')
+    await plugin.getByRole('combobox', { name: 'Connection mode' }).click()
+    await plugin.getByRole('option', { name: 'Connect an existing instance' }).click()
     await plugin.getByRole('textbox', { name: 'Management page address' }).fill(origin)
     await plugin.getByRole('button', { name: 'Save and open CPA', exact: true }).click()
     let web = await guest(app, origin)
@@ -86,7 +89,7 @@ function render(){document.querySelector('main').innerHTML=localStorage.getItem(
       expect(await request(page, { type: 'context', projectId: project.id, scopePath: root, locale: 'en', theme: { id: '', tokens: {} } })).toMatchObject({ ok: true })
       expect(await guest(app, origin)).toBe(web)
     }
-    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(page.locator('[data-tab="integrations"]')).toHaveCount(0)
     await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.length)).toBe(0)
     await page.locator('[data-tab="extension:official.cpa/settings"]').click()
@@ -95,12 +98,12 @@ function render(){document.querySelector('main').innerHTML=localStorage.getItem(
     const scrollBody = settings.locator('[data-jx-settings-scroll]')
     await expect(scrollBody).toHaveCSS('overflow-y', 'auto')
     expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
-    await expect(settings.getByRole('combobox', { name: 'Connection mode' })).toHaveValue('external')
+    await expect(settings.getByRole('combobox', { name: 'Connection mode' })).toHaveText('Connect an existing instance')
     await settings.getByRole('textbox', { name: 'Management page address' }).fill(`${origin}/alternate.html`)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings.getByRole('status')).toContainText('Connection saved')
     await settings.screenshot({ path: info.outputPath('plugin-settings.png') })
-    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.length)).toBe(2)
     // Saving replaces the guest; do not retain the closed page from the old URL.
     web = await guest(app, `${origin}/alternate.html`)

@@ -11,7 +11,7 @@ import type { IslandControllerAction } from '@/components/janus/islandController
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { RightDockToggle } from './right-tools/RightDockToggle'
-import { AuxiliaryPanelButtons } from './right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, ToolAreaToggle } from './right-tools/AuxiliaryPanelButtons'
 import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
@@ -290,6 +290,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
         <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
           <TitlebarRunButton />
+          <ToolAreaToggle />
           {page === 'workspace' && <AuxiliaryPanelButtons />}
           {!detailOpen && <MobileRemoteControl />}
           <RightDockToggle />

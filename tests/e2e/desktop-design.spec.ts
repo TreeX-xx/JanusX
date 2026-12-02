@@ -9,13 +9,14 @@ import { electron, expect, test, type ElectronApplication, type Page } from './f
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 const toolsRegion = (page: Page) => page.locator('[data-pane-region="tools"]')
-const designHeading = (page: Page) => toolsRegion(page).locator('[data-pane-drag-handle*="janusx.design/preview"]')
+const designTab = (page: Page) => toolsRegion(page).locator('[data-tab-id*="janusx.design/preview"]')
 const toolsDivider = (page: Page) => page.locator('[data-global-tools-layout] > [role="separator"]')
 
 async function closeDesign(page: Page) {
-  await designHeading(page).click()
+  await designTab(page).click()
+  await designTab(page).locator('xpath=ancestor::*[@data-pane-id][1]').locator('[data-tool-pane-actions]').click()
   await page.locator('[role="menu"]:visible [data-tab-close]').press('Space', { delay: 1100 })
-  await expect(designHeading(page)).toHaveCount(0)
+  await expect(designTab(page)).toHaveCount(0)
 }
 
 test('an unmounted JanusX component stays live and can be edited from a new session after restart', async () => {
@@ -474,8 +475,8 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('button[data-id="tool-menu"]').click()
     await page.locator('[role="menuitem"][data-id="browser"]').click()
     const region = toolsRegion(page)
-    const browser = region.locator('[data-pane-drag-handle^="browser:"]')
-    const surfaceId = (await browser.getAttribute('data-pane-drag-handle'))!.slice('browser:'.length)
+    const browser = region.locator('[data-tab-id^="browser:"]')
+    const surfaceId = (await browser.getAttribute('data-tab-id'))!.slice('browser:'.length)
     await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve))
     const address = site.address()
     if (!address || typeof address === 'string') throw new Error('Missing test browser port')
@@ -499,8 +500,8 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('[data-sidebar-terminal="design-B"]').click()
     await expect(browser).toBeVisible()
     await expect(panel).toHaveCount(0)
-    await browser.click()
-    await page.getByRole('menuitemradio', { name: '设计', exact: true }).click()
+    await designTab(page).click()
+    await expect(designTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(tree).toBeVisible({ timeout: 30_000 })
     await expect(interactMode).toHaveAttribute('aria-pressed', 'true')
     await page.locator('[data-sidebar-terminal="design-A"]').click()
@@ -508,7 +509,7 @@ test('a managed terminal opens only its own design through the internal interfac
 
     const panes = region.locator('[data-pane-id]')
     const bounds = (await panes.boundingBox())!
-    await designHeading(page).dragTo(panes, { targetPosition: { x: bounds.width - 8, y: bounds.height / 2 } })
+    await designTab(page).dragTo(panes, { targetPosition: { x: bounds.width - 8, y: bounds.height / 2 } })
     await expect(panes).toHaveCount(2)
     await expect(browser).toBeVisible()
     const browserPane = await browser.locator('xpath=ancestor::*[@data-pane-id][1]').getAttribute('data-pane-id')
@@ -516,28 +517,35 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('[data-sidebar-terminal="design-B"]').click()
     await expect(tree).toBeVisible({ timeout: 30_000 })
     await expect(separator).toHaveAttribute('aria-valuenow', ratio!)
-    await expect(region.locator('[data-pane-id="' + browserPane + '"] [data-pane-drag-handle]')).toHaveAttribute('data-pane-drag-handle', 'browser:' + surfaceId)
+    await expect(region.locator('[data-pane-id="' + browserPane + '"] [data-tab-id]')).toHaveAttribute('data-tab-id', 'browser:' + surfaceId)
     await expect.poll(browserPage).toMatchObject({ url: browserUrl, title: 'Design companion', isLoading: false })
     expect(await app.evaluate(({ webContents }, url) =>
       webContents.getAllWebContents().find(view => view.getURL() === url)!.executeJavaScript('document.querySelector("input").value'),
     browserUrl)).toBe('Keep this draft')
 
-
-    await designHeading(page).click()
+    const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
+    const width = (await region.boundingBox())!.width
+    const activeInEachPane = () => panes.locator('[data-tab-id][aria-selected="true"]').evaluateAll(tabs =>
+      tabs.map(tab => tab.getAttribute('data-tab-id')))
+    const active = await activeInEachPane()
+    await toggle.click()
+    await expect(region).toBeHidden()
+    await toggle.click()
+    await expect.poll(activeInEachPane).toEqual(active)
+    await expect.poll(async () => (await region.boundingBox())!.width).toBeCloseTo(width, 0)
+    await expect(panes).toHaveCount(2)
+    await designTab(page).locator('xpath=ancestor::*[@data-pane-id][1]').locator('[data-tool-pane-actions]').click()
     await page.getByRole('menuitem', { name: /合并分屏/ }).press('Space', { delay: 1100 })
     await expect(panes).toHaveCount(1)
-    await designHeading(page).click()
-    await page.getByRole('menuitem', { name: '收起工具区' }).click()
+    await toggle.click()
     await page.locator('[data-sidebar-terminal="design-A"]').click()
     await expect(region).toHaveAttribute('data-visible', 'false')
-    await page.locator('button[data-id="tool-menu"]').click()
-    await page.getByRole('menuitem', { name: '设计', exact: true }).click()
+    await toggle.click()
     await expect(panel.getByRole('status')).toContainText('Second page')
-    await designHeading(page).click()
-    await expect(page.getByRole('menuitemradio')).toHaveCount(2)
-    await page.keyboard.press('Escape')
+    await expect(region.locator('[data-tab-strip] [role="tab"]')).toHaveCount(2)
+    await expect(designTab(page)).toHaveAttribute('aria-selected', 'true')
     await page.evaluate(() => window.electron.system.setLanguage('en'))
-    await expect(designHeading(page)).toContainText('Design')
+    await expect(designTab(page)).toContainText('Design')
     await expect(region.getByRole('complementary', { name: 'Design' }).getByRole('status')).toContainText('Second page')
     expect(await replay('design-A')).not.toContain('SUBMITTED_DRAFT')
     await page.locator('[data-pane-region="project"] .xterm-helper-textarea:visible').press('Enter')

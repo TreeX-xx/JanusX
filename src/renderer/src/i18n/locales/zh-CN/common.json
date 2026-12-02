@@ -380,6 +380,7 @@
   "toolGroup": {
     "auxiliaryPanels": "文件预览",
     "resizeRegions": "调整项目与工具区宽度",
+    "noOpenTools": "先从工具箱打开一个工具",
     "collapseTools": "收起工具区",
     "toolsNeedSpace": "空间不足，请加宽窗口或收起右侧工作区。",
     "expandTools": "展开工具区",

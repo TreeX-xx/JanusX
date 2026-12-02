@@ -97,7 +97,7 @@
 .headingButton:hover .headingMore, .headingButton:focus-visible .headingMore { opacity: 1; }
 .headingAccessory { flex: none; }
 
-.controls [data-superagent-toolbar] {
+.headingAccessory [data-superagent-toolbar] {
   padding-inline-end: 8px;
   margin-inline-end: 4px;
   border-inline-end: 1px solid var(--shell-border);
@@ -177,6 +177,27 @@
   user-select: none;
   touch-action: none;
   transition: color 140ms ease, background-color 140ms ease;
+}
+
+/* Note: .agents/notes/workbench/global-tool-layout.md */
+[data-tool-pane] { container: tool-pane / inline-size; }
+[data-tool-pane] > .header { height: 34px; padding: 2px 5px; }
+[data-tool-pane] .strip { height: 28px; }
+[data-tool-pane] .tab {
+  flex: 0 0 auto;
+  max-width: min(148px, 100%);
+  height: 28px;
+  padding: 0 7px;
+  font-family: inherit;
+  white-space: nowrap;
+}
+[data-tool-pane] .tab svg { flex-shrink: 0; }
+[data-tool-pane] .controls { height: 28px; padding-left: 2px; }
+
+@container tool-pane (max-width: 380px) {
+  [data-tool-pane] > .header:has([data-superagent-toolbar]) { flex-wrap: wrap; height: auto; }
+  .headingAccessory:has([data-superagent-toolbar]) { order: 1; flex-basis: 100%; }
+  .headingAccessory [data-superagent-toolbar] { justify-content: flex-end; border: 0; margin: 0; }
 }
 
 .tab:hover:not([data-active='true']) {

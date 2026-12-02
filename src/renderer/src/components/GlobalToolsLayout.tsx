@@ -121,7 +121,7 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
           event.stopPropagation()
           resize(event.key === 'Home' ? minRatio : event.key === 'End' ? maxRatio : effectiveRatio + (event.key === 'ArrowLeft' ? -0.05 : 0.05))
         }} />
-      <div className={styles.tools} data-pane-region="tools" data-visible={toolsVisible}
+      <div id="global-tools-region" className={styles.tools} data-pane-region="tools" data-visible={toolsVisible}
         aria-hidden={!toolsVisible} {...(!toolsVisible ? { inert: '' } : {})}
         onPointerDownCapture={() => {
           if (externalControls) useAuxiliaryPanelsStore.getState().activate('tools')

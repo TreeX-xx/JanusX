@@ -192,6 +192,7 @@ interface PaneTreeViewProps {
   paneHeading?: boolean
   sessionActionsHost?: HTMLDivElement | null
   toolsRegion?: boolean
+  inlineToolsToggle?: boolean
   setSuperAgentPane?: Dispatch<SetStateAction<SuperAgentPaneLocation | null>>
   node: WorkspacePaneNode | null
   workspaceVisible: boolean
@@ -250,13 +251,14 @@ function PaneContentClose({ tab, paneId, dismissMenu, disabled, onKillTerminalFr
 }
 
 // Stable tab props let a selection update render only the old and new labels.
-const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNodeRefs,
+const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNodeRefs, toolTab,
   onFluidCandidate, onTabSelect, onKillTerminalFromTab, onCloseBrowserTab, onCloseMarkdownTab,
 }: Pick<PaneTreeViewProps, 'onFluidCandidate' | 'onTabSelect' | 'onKillTerminalFromTab' | 'onCloseBrowserTab' | 'onCloseMarkdownTab'> & {
   tab: WorkspacePaneLeaf['tabs'][number]
   terminal: Terminal | undefined
   isActive: boolean
   paneId: string
+  toolTab: boolean
   tabNodeRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
 }) {
   const { t } = useI18n('terminal')
@@ -269,7 +271,7 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
         terminal && tabStatusLabel
           ? `${providerLabel(terminal.preset, t)} · ${tabStatusLabel} · ${terminal.cwd}`
           : tab.type === 'browser'
-            ? 'Browser'
+            ? t('common:toolGroup.browser')
             : tab.type === 'superagent' ? 'Janus SuperAgent'
             : tab.type === 'markdown'
               ? t('terminal:tab.view.note')
@@ -279,8 +281,10 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
       }
     >
     <div
-      role="button"
-      tabIndex={0}
+      role={toolTab ? 'tab' : 'button'}
+      id={toolTab ? `tool-tab-${tab.id}` : undefined}
+      aria-controls={toolTab ? `tool-panel-${paneId}` : undefined}
+      tabIndex={toolTab && !isActive ? -1 : 0}
       draggable={false}
       data-tab-id={tab.id}
       ref={(node) => {
@@ -296,16 +300,17 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
       }}
       className={`${styles.tab} group/tab font-mono`}
       data-active={isActive ? 'true' : 'false'}
-      aria-pressed={isActive}
+      aria-pressed={toolTab ? undefined : isActive}
+      aria-selected={toolTab ? isActive : undefined}
     >
       {/*-- tab 左侧状态灯：与左侧工作区同一盏灯（TerminalStatusLight 紧凑环），
            色/形/动效三编码；8px 环比原来 6px 点宽 2px，仍在 144px 预算余量内。 --*/}
       {terminal && (
         <TerminalStatusLight status={terminal.status} compact />
       )}
-      <PaneContentLabel tab={tab} terminal={terminal} isActive={isActive} />
-      <PaneContentClose tab={tab} paneId={paneId} onKillTerminalFromTab={onKillTerminalFromTab}
-        onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />
+      <PaneContentLabel tab={tab} terminal={terminal} isActive={isActive} toolTab={toolTab} />
+      {!toolTab && <PaneContentClose tab={tab} paneId={paneId} onKillTerminalFromTab={onKillTerminalFromTab}
+        onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
     </div>
     </ThemedTooltip>
   )
@@ -561,13 +566,14 @@ function PaneActionsMenu({
       className={pane ? styles.headingMenu : "flex shrink-0 items-center font-mono"}
       onMouseDown={(event) => event.stopPropagation()}
     >
-      <ThemedTooltip label={pane && current ? paneHint : triggerLabel}>
+      <ThemedTooltip label={pane && !pane.tools && current ? paneHint : triggerLabel}>
       <button
         type="button"
         ref={toggleRef}
         data-onboarding={pane?.tools ? undefined : 'new-terminal'}
-        data-pane-drag-handle={pane && current ? current.id : undefined}
-        aria-label={pane ? undefined : triggerLabel}
+        data-tool-pane-actions={pane?.tools || undefined}
+        data-pane-drag-handle={pane && !pane.tools && current ? current.id : undefined}
+        aria-label={pane && !pane.tools ? undefined : triggerLabel}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={onToggle}
@@ -577,15 +583,15 @@ function PaneActionsMenu({
             event.currentTarget.click()
           }
         } : undefined}
-        onPointerDown={pane && current ? event => pane.onDrag(current.id, event) : undefined}
-        className={pane ? styles.headingButton : onEndSession ? styles.sessionActions : styles.action}
+        onPointerDown={pane && !pane.tools && current ? event => pane.onDrag(current.id, event) : undefined}
+        className={pane?.tools ? styles.action : pane ? styles.headingButton : onEndSession ? styles.sessionActions : styles.action}
         style={pane ? undefined : {
           width: TERMINAL_MENU_COLLAPSED_SIZE,
           height: TERMINAL_MENU_COLLAPSED_SIZE,
         }}
       >
         {/* 用两条细条绘制 +,文本字形在行框内偏上,旋转 45° 后偏差会沿对角放大 */}
-        {pane ? <>
+        {pane?.tools ? <Ellipsis size={15} aria-hidden="true" /> : pane ? <>
           {current ? <PaneContentLabel tab={current} terminal={currentTerminal} isActive={pane.focused} />
             : <><SquareTerminal size={14} aria-hidden="true" /><span>{t('terminal:tab.emptyPane')}</span></>}
           {pane.leaf.tabs.length > 1 && <span aria-hidden="true" className={styles.headingCount}>+{pane.leaf.tabs.length - 1}</span>}
@@ -651,7 +657,7 @@ function PaneActionsMenu({
                 : 'terminal-menu-in 140ms ease-out',
             }}
           >
-            {pane && pane.leaf.tabs.length > 1 && <>
+            {pane && (pane.overflowIds ? pane.overflowIds.length > 0 : pane.leaf.tabs.length > 1) && <>
               <PaneContentPicker {...pane} onClose={onClose} />
               <div role="separator" className={styles.menuDivider} />
             </>}
@@ -853,6 +859,7 @@ function LeafPane({
   paneHeading = false,
   sessionActionsHost,
   toolsRegion = false,
+  inlineToolsToggle = false,
   setSuperAgentPane,
   leaf,
   workspaceVisible,
@@ -886,6 +893,7 @@ function LeafPane({
   const [tabInsertIndex, setTabInsertIndex] = useState<number | null>(null)
   const tabNodeRefs = useRef(new Map<string, HTMLDivElement>())
   const tabStripRef = useRef<HTMLDivElement>(null)
+  const [overflowIds, setOverflowIds] = useState<string[]>([])
   const tabDragInFlight = useWorkspaceStore((state) => state.tabDragInFlight)
   const isFocused = leaf.id === focusedPaneId
   const activeTab = activePaneTab(leaf)
@@ -905,10 +913,18 @@ function LeafPane({
     (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault()
       event.stopPropagation()
+      const strip = tabStripRef.current
+      if (toolsRegion && strip) {
+        const viewport = strip.getBoundingClientRect()
+        setOverflowIds(leaf.tabs.filter(tab => {
+          const rect = tabNodeRefs.current.get(tab.id)?.getBoundingClientRect()
+          return rect && (rect.left < viewport.left - 1 || rect.right > viewport.right + 1)
+        }).map(tab => tab.id))
+      }
       if (!isFocused) onPaneFocus(leaf.id)
       onTogglePaneMenu(menuId)
     },
-    [isFocused, leaf.id, menuId, onPaneFocus, onTogglePaneMenu]
+    [isFocused, leaf.id, leaf.tabs, menuId, onPaneFocus, onTogglePaneMenu, toolsRegion]
   )
 
   /*-- 原生拖拽（仅侧栏终端拖入）解析被拖 tab 的内容 id；tab 条内排序走指针会话 --*/
@@ -952,8 +968,15 @@ function LeafPane({
   }, [actionsHost, paneHeading])
   useEffect(() => {
     const strip = tabStripRef.current
-    if (strip) revealStripItem(strip, 'data-tab-id', activeTabId)
-  }, [actionsHost, paneHeading, activeTabId, leaf.tabs])
+    if (!strip || !workspaceVisible) return
+    const reveal = () => revealStripItem(strip, 'data-tab-id', activeTabId)
+    reveal()
+    if (!toolsRegion) return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    for (const tab of tabNodeRefs.current.values()) observer.observe(tab)
+    return () => observer.disconnect()
+  }, [actionsHost, paneHeading, activeTabId, leaf.tabs, toolsRegion, workspaceVisible])
 
   /*-- 按指针 X 落在哪个 tab 中线左侧决定插入位；被拖 tab 先摘除再算 --*/
   const computeTabInsertIndex = useCallback((clientX: number, draggedId: string | null) => {
@@ -1056,7 +1079,7 @@ function LeafPane({
   }, [leaf.id, onTerminalDrop, onBrowserTabDrop, acceptsNativeDrag])
 
   const renderPaneTab = (tab: WorkspacePaneLeaf['tabs'][number]) => (
-    <PaneTab key={tab.id} tab={tab}
+    <PaneTab key={tab.id} tab={tab} toolTab={toolsRegion}
       terminal={tab.type === 'terminal' ? terminalsById.get(tab.terminalId) : undefined}
       isActive={tab.id === activeTabId} paneId={leaf.id} tabNodeRefs={tabNodeRefs}
       onFluidCandidate={onFluidCandidate} onTabSelect={onTabSelect}
@@ -1064,7 +1087,7 @@ function LeafPane({
       onCloseMarkdownTab={onCloseMarkdownTab} />
   )
 
-  const paneCommands = paneHeading && <>
+  const paneCommands = (paneHeading || toolsRegion) && <>
     {showFocusChrome && <HoldToConfirm role="menuitem" label={t('terminal:tab.mergePanes')}
       className={styles.paneHold} disabled={!terminalMenuOpen} onConfirm={() => { onClosePaneMenu(); onCollapseLayout() }}>
       <Minimize2 size={14} strokeWidth={1.6} aria-hidden="true" />
@@ -1078,9 +1101,12 @@ function LeafPane({
       disabled={!terminalMenuOpen} onKillTerminalFromTab={onKillTerminalFromTab}
       onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
   </>
-  const terminalMenu = (!toolsRegion || paneHeading) && <PaneActionsMenu
-    pane={paneHeading ? { leaf, terminals: terminalsById, focused: isFocused, tools: toolsRegion, commands: paneCommands,
-      onSelectContent: id => onTabSelect(leaf.id, id), onReorderContent: (id, index) => onReorderTab(leaf.id, id, index),
+  const terminalMenu = <PaneActionsMenu
+    pane={paneHeading || toolsRegion ? { leaf, overflowIds: toolsRegion ? overflowIds : undefined, terminals: terminalsById, focused: isFocused, tools: toolsRegion, commands: paneCommands,
+      onSelectContent: id => {
+        onTabSelect(leaf.id, id)
+        if (toolsRegion) tabNodeRefs.current.get(id)?.focus({ preventScroll: true })
+      }, onReorderContent: (id, index) => onReorderTab(leaf.id, id, index),
       onDrag: (id, event) => onFluidCandidate(id, leaf.id, event) } : undefined}
     open={terminalMenuOpen}
     onToggle={openMenu}
@@ -1096,6 +1122,7 @@ function LeafPane({
   return (
     <section
       data-pane-id={leaf.id}
+      data-tool-pane={toolsRegion || undefined}
       className={styles.pane}
       data-focused={isFocused}
       data-split={showFocusChrome}
@@ -1127,11 +1154,29 @@ function LeafPane({
       )}
       {paneHeading ? <div className={styles.paneHeading} data-pane-heading="">
         {terminalMenu}
-        {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} className={styles.headingAccessory} />}
       </div> : actionsHost ? createPortal(terminalMenu, actionsHost) : <div className={styles.header}>
         {/*-- 仅标签滚动，动作区保持为不可收缩的兄弟节点，窄 pane 与多 tab 不会把按钮滚出视口。 --*/}
         <ScrollArea axis="x" scrollbar="hidden"
           data-tab-strip={leaf.id}
+          role={toolsRegion ? 'tablist' : undefined}
+          aria-label={toolsRegion ? t('terminal:tab.paneContents') : undefined}
+          onKeyDown={toolsRegion ? event => {
+            const index = leaf.tabs.findIndex(tab => tabNodeRefs.current.get(tab.id) === event.target)
+            if (index < 0) return
+            const last = leaf.tabs.length - 1
+            let next: number
+            switch (event.key) {
+              case 'ArrowLeft': next = index === 0 ? last : index - 1; break
+              case 'ArrowRight': next = index === last ? 0 : index + 1; break
+              case 'Home': next = 0; break
+              case 'End': next = last; break
+              default: return
+            }
+            event.preventDefault()
+            const id = leaf.tabs[next].id
+            onTabSelect(leaf.id, id)
+            tabNodeRefs.current.get(id)?.focus({ preventScroll: true })
+          } : undefined}
           ref={tabStripRef}
           onDragOver={handleTabStripDragOver}
           onDragLeave={handleTabStripDragLeave}
@@ -1177,11 +1222,11 @@ function LeafPane({
           <div data-tab-drag-spacer="" aria-hidden="true" style={{ width: 0, flexShrink: 0 }} />
           <div data-tab-drag-slot="" aria-hidden="true" className={styles.slot} />
         </ScrollArea>
+        {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} className={styles.headingAccessory} />}
         <div className={styles.controls}>
-          {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} />}
-          {toolsRegion && <AuxiliaryPanelCollapseButton label={t('common:toolGroup.collapseTools')}
+          {inlineToolsToggle && <AuxiliaryPanelCollapseButton label={t('common:toolGroup.collapseTools')}
             onCollapse={() => useGlobalToolsStore.getState().setCollapsed(true)} />}
-          {showFocusChrome && (
+          {showFocusChrome && !toolsRegion && (
             <HoldToConfirm label={t('terminal:tab.collapseLayout')} onConfirm={onCollapseLayout} className={styles.action}>
               <Minimize2 size={13} strokeWidth={1.6} aria-hidden="true" />
             </HoldToConfirm>
@@ -1200,6 +1245,9 @@ function LeafPane({
 
       <div
         className="relative min-h-0 flex-1 overflow-hidden"
+        role={toolsRegion ? 'tabpanel' : undefined}
+        id={toolsRegion ? `tool-panel-${leaf.id}` : undefined}
+        aria-labelledby={toolsRegion && activeTabId ? `tool-tab-${activeTabId}` : undefined}
       >
         {leaf.tabs.map((tab) => {
           if (tab.type === 'browser') {
@@ -1856,7 +1904,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
     >
       <GlobalToolsLayout hasProject={hasProject} projectTree={paneTree} externalControls={auxiliaryControls}
         tools={(toolsVisible) => <PaneTreeView
-          paneHeading={!!workbench && visible && toolsVisible && (hasProject || globalTools.paneTree?.type === 'split')}
+          inlineToolsToggle={!auxiliaryControls}
           toolsRegion menuScope="tools" setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
           terminalsById={terminalsById} focusedPaneId={globalTools.focused ? globalTools.focusedPaneId : null}
           activeTerminalId={null} showFocusChrome={getLeafPanes(globalTools.paneTree).length > 1}

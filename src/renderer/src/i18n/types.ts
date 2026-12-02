@@ -1460,6 +1460,7 @@ export type TypedI18nKey =
   | 'common:toolGroup.markdown'
   | 'common:toolGroup.markdownAction'
   | 'common:toolGroup.markdownOpened'
+  | 'common:toolGroup.noOpenTools'
   | 'common:toolGroup.openedBadge'
   | 'common:toolGroup.pinned'
   | 'common:toolGroup.resizeRegions'
