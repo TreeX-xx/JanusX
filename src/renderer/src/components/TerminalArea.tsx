@@ -1857,7 +1857,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
       <GlobalToolsLayout hasProject={hasProject} projectTree={paneTree} externalControls={auxiliaryControls}
         tools={(toolsVisible) => <PaneTreeView
           paneHeading={!!workbench && visible && toolsVisible && (hasProject || globalTools.paneTree?.type === 'split')}
-          toolsRegion menuScope="tools" setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={toolsVisible}
+          toolsRegion menuScope="tools" setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
           terminalsById={terminalsById} focusedPaneId={globalTools.focused ? globalTools.focusedPaneId : null}
           activeTerminalId={null} showFocusChrome={getLeafPanes(globalTools.paneTree).length > 1}
           onCollapseLayout={globalTools.collapsePaneLayout} onPaneFocus={globalTools.setFocusedPane}

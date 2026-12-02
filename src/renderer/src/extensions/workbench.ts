@@ -18,11 +18,6 @@ export function openExtensionView(viewId: ExtensionViewId, instanceKey?: string)
   }
   const view = extensionRegistry.getView(viewId)
   if (!view || (view.scope === 'project' && !useWorkspaceStore.getState().activeWorkspaceId)) return false
-  if (view.id === 'extension:janusx.design/preview') {
-    useAppStore.getState().setActiveWorkbench(null)
-    window.dispatchEvent(new Event('janusx:design-open'))
-    return true
-  }
   if (view.location === 'settings') { window.dispatchEvent(new CustomEvent(PLUGIN_SETTINGS_EVENT, { detail: viewId })); return true }
   if (view.location === 'window') { window.dispatchEvent(new CustomEvent('janusx:plugin-window-open', { detail: viewId })); return true }
   if (view.location === 'right' && !isRightToolEnabled(viewId, useExperimentalStore.getState())) return false

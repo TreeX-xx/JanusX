@@ -33,6 +33,7 @@ await initI18n()
 const entry = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 ${adapter}
 let language = ''
 async function appearance(theme, lang) {
@@ -76,6 +77,7 @@ class PreviewBoundary extends React.Component {
     return <pre role="alert" style={{ whiteSpace: 'pre-wrap', padding: 16 }}>{String(this.state.error)}</pre>
   }
 }
+let rendered = false
 let revision = 0
 let exportsByName = {}
 let chosen = ''
@@ -90,8 +92,12 @@ function render(mod) {
   const names = isComponent(mod.default) ? [] : choices()
   if (!names.includes(chosen)) chosen = names[0] || ''
   const component = chosen ? mod[chosen] : mod.default
-  if (!isComponent(component)) root.render(language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。')
-  else root.render(<PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>)
+  const content = isComponent(component)
+    ? <PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>
+    : language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。'
+  // The host restores a selector as soon as this document reports its exports.
+  flushSync(() => root.render(content))
+  rendered = true
   if (parent !== window) parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
 }
 window.addEventListener('message', async event => {
@@ -99,6 +105,7 @@ window.addEventListener('message', async event => {
   const data = event.data
   if (data?.type === 'janusx:design-appearance' && typeof data.theme === 'string') {
     await appearance(data.theme, data.lang === 'en' ? 'en' : 'zh-CN')
+    if (!rendered) return
     const names = isComponent(exportsByName.default) ? [] : choices()
     parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
   }

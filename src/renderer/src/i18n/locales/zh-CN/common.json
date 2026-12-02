@@ -14,9 +14,9 @@
     "you": "你"
   },
   "design": {
+    "chooseWorkspace": "选择一个本地工作区，即可打开设计。",
     "title": "设计",
     "library": "设计库",
-    "close": "关闭设计",
     "hint": "在预览里点「保存到设计库」，下次开会话也能从这里找回。",
     "save": "保存到设计库",
     "name": "设计名称",
@@ -31,7 +31,6 @@
     "remove": "从设计库移除",
     "exportChoice": "预览组件",
     "retry": "重新打开",
-    "resize": "调整预览宽度",
     "attach": "引用到会话",
     "mode": "预览模式",
     "designMode": "设计",

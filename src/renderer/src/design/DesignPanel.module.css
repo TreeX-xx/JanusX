@@ -1,6 +1,6 @@
 .panel {
   position: relative;
-  flex: none;
+  width: 100%;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -8,7 +8,6 @@
   container: design / inline-size;
   background: var(--shell-canvas);
   color: var(--shell-text);
-  border-inline-start: 1px solid var(--shell-border);
 }
 .panel button { font: inherit; color: inherit; cursor: pointer; }
 .panel button:disabled { cursor: default; opacity: .5; }
@@ -146,10 +145,8 @@
 .canvas iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--shell-canvas); }
 .status, .error { padding: 12px 16px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; color: var(--shell-muted); }
 .error { color: var(--shell-diff-del); }
-.resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 2; }
-.resize:focus-visible, .resize:hover { border-left: 2px solid var(--shell-muted); }
 @container design (max-width: 400px) {
-  .bar:has(.modes) { display: grid; grid-template-columns: auto 12px minmax(0, 1fr) repeat(3, 28px); gap: 4px; padding: 6px 8px; }
+  .bar:has(.modes) { display: grid; grid-template-columns: auto 12px minmax(0, 1fr) repeat(2, 28px); gap: 4px; padding: 6px 8px; }
   .bar:has(.modes) strong { grid-column: 3 / -1; }
   .bar .modes { grid-column: 1 / 4; justify-self: start; }
   .bar:has(.modes) > .icon:last-child { margin-inline-start: 0; }

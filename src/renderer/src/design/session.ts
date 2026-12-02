@@ -1,6 +1,7 @@
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
-import { useDesignSessions, designSessionKey, initialDesignSession } from './session-state'
+import { designSessionKey } from './session-state'
+import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 export * from './session-state'
 
 export function useDesignScope() {
@@ -11,6 +12,6 @@ export function useDesignScope() {
   const worktree = terminal?.cwd ?? activePath ?? workspace?.path ?? ''
   const scope = { workspaceId, worktree }
   const key = designSessionKey(scope, terminal?.id ?? null)
-  const session = useDesignSessions(s => s.sessions[key] ?? initialDesignSession)
-  return { scope, key, session, terminal }
+  const available = Boolean(workspaceId && worktree && !isExternalWorkspaceRuntime(workspace?.runtime))
+  return { scope, key, available, terminal }
 }

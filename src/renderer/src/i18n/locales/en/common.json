@@ -14,9 +14,9 @@
     "you": "You"
   },
   "design": {
+    "chooseWorkspace": "Select a local workspace to open a design.",
     "title": "Design",
     "library": "Design library",
-    "close": "Close design",
     "hint": "Save a preview to this library to reopen it in another session.",
     "save": "Save to library",
     "name": "Design name",
@@ -31,7 +31,6 @@
     "remove": "Remove from library",
     "exportChoice": "Preview component",
     "retry": "Retry",
-    "resize": "Resize preview",
     "attach": "Attach to session",
     "mode": "Preview mode",
     "designMode": "Design",

@@ -52,7 +52,7 @@ import { useTerminalLifecycle } from '@/features/terminal/useTerminalLifecycle'
 import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { DesignPanelHost, useDesignLauncher } from '@/design/launcher'
+import { useDesignLauncher } from '@/design/launcher'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -83,8 +83,7 @@ interface EditorResizeSession {
 }
 
 export default function App() {
-  const design = useDesignLauncher()
-  const designOpen = design.session.open
+  useDesignLauncher()
   const { t } = useI18n()
   const workspaceReady = useWorkspaceBootstrap()
   useTerminalLifecycle()
@@ -141,7 +140,7 @@ export default function App() {
   const composing = page === 'compose'
   const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
   const covered = detailOpen || page === 'history' || composing || blueprintOpen
-  const workspaceHidden = (!showWorkspacePane && !designOpen) || covered
+  const workspaceHidden = !showWorkspacePane || covered
   useBrowserOcclusion(detailOpen || sidebar.floating)
   useBrowserOcclusion(!detailOpen && (composing || page === 'history' || blueprintOpen), 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
@@ -370,7 +369,6 @@ export default function App() {
               </div>
             )}
           </div>
-          <DesignPanelHost design={design} visible={!covered} />
         </main>
 
         {/*-- 槽位常驻：关闭时留 0px 空壳占位，网格自动排布才不会把右侧 Panel 挤错轨道 --*/}
@@ -442,7 +440,7 @@ export default function App() {
         </div>}
         <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>
-      {(composing || (!showWorkspacePane && !blueprintOpen && !designOpen)) && (
+      {(composing || (!showWorkspacePane && !blueprintOpen)) && (
         <main className={`${launcherStyles.stage} ${appStyles.launcher}`} data-compose={composing || undefined} hidden={detailOpen || page === 'history'}>
           <TerminalSelector />
         </main>

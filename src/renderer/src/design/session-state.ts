@@ -3,14 +3,17 @@ import type { DesignScope } from '../../../shared/ipc/design'
 
 export type DesignPage = 'home' | 'preview' | 'create' | 'import'
 export type PreviewMode = 'design' | 'interaction'
-export interface DesignSession { open: boolean; source: string; width: number; page: DesignPage; thumbnail?: string; mode?: PreviewMode }
-export const initialDesignSession: DesignSession = { open: false, source: '', width: 50, page: 'home' }
+export interface DesignElement { tag: string; label: string; selector: string }
+export interface DesignSession {
+  source: string; selection?: DesignElement; page: DesignPage; thumbnail?: string; mode?: PreviewMode
+}
+export const initialDesignSession: DesignSession = { source: '', page: 'home' }
 export const useDesignSessions = create<{ sessions: Record<string, DesignSession> }>(() => ({ sessions: {} }))
 export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   useDesignSessions.setState(({ sessions }) => {
     const previous = sessions[key] ?? initialDesignSession
     const next = { ...previous, ...patch }
-    if (next.source !== previous.source) { delete next.thumbnail; next.mode = 'interaction' }
+    if (next.source !== previous.source) { delete next.thumbnail; delete next.selection; next.mode = 'interaction' }
     const result = { ...sessions }
     delete result[key]
     result[key] = next
@@ -30,15 +33,21 @@ export function setDesignSession(key: string, patch: Partial<DesignSession>) {
 
 export async function showDesignHome(key: string) {
   const previous = useDesignSessions.getState().sessions[key]
-  const patch = { open: true, page: 'home' } as const
-  if (!previous?.open || previous.page !== 'preview') {
+  const patch = { page: 'home' } as const
+  if (previous?.page !== 'preview') {
     setDesignSession(key, patch)
     return
   }
-  const thumbnail = await window.electron.design?.thumbnail?.(key).catch(() => null)
-  // A late image must not reopen a closed panel or replace a more recent selection.
-  if (useDesignSessions.getState().sessions[key] !== previous) return
-  setDesignSession(key, { ...patch, thumbnail: thumbnail ?? previous.thumbnail })
+  // Selection updates may arrive during capture. Only navigation supersedes this request.
+  let stillOnPreview = true
+  const unsubscribe = useDesignSessions.subscribe(({ sessions }) => {
+    const current = sessions[key]
+    if (current?.page !== 'preview' || current.source !== previous.source) stillOnPreview = false
+  })
+  try {
+    const thumbnail = await window.electron.design?.thumbnail?.(key).catch(() => null)
+    if (stillOnPreview) setDesignSession(key, thumbnail ? { ...patch, thumbnail } : patch)
+  } finally { unsubscribe() }
 }
 export const designSessionKey = (scope: DesignScope, terminalId: string | null) => JSON.stringify([scope.workspaceId, scope.worktree, terminalId])
 

@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, ChevronRight, FileCode2, FolderOpen, PanelsTopLeft, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, ChevronRight, FileCode2, FolderOpen, PanelsTopLeft } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { setConversationReferences } from '@/stores/conversation-context'
 import { launchTerminalPreset } from '@/lib/terminal-launch'
 import type { Terminal } from '@/types'
 import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
-import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignPage, type DesignSession } from './session'
+import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
 import { DesignHome } from './DesignHome'
 import { DesignStart } from './DesignStart'
 import { useDesignService } from './useDesignService'
-import { DesignPreview, type DesignElement } from './DesignPreview'
+import { DesignPreview } from './DesignPreview'
 import styles from './DesignPanel.module.css'
 
 function pasteDesignContext(id: string, json: string, shell: boolean) {
@@ -39,7 +39,6 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   const { preview, restart } = useDesignService(scope, mountedSource)
   const [libraryRevision, refreshLibrary] = useState(0)
   useEffect(() => { setSaveSource(null); setError('') }, [source, page])
-  const panel = useRef<HTMLElement>(null)
   const { workspaceId, worktree } = scope
   const baseName = source.split('/').pop()?.replace(/\.(jsx|tsx)$/i, '') ?? ''
   const saved = items.find(item => item.source === source)
@@ -129,7 +128,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         initialInput: preset === 'shell' ? undefined : t('common:design.context', { path: context }) })
       if (!result?.ok) throw new Error(result && !result.ok ? result.error : t('common:design.launchError'))
       if (preset === 'shell' && element) pasteDesignContext(result.terminalId, context, true)
-      setDesignSession(designSessionKey(scope, result.terminalId), { open: true, source, page: 'preview', width: session.width })
+      setDesignSession(designSessionKey(scope, result.terminalId), { source, page: 'preview' })
       return
     }
     const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
@@ -143,21 +142,10 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
       pasteDesignContext(terminal.id, context, terminal.preset === 'shell')
     }
   }
-  function resize(percent: number) { setDesignSession(owner, { width: Math.min(78, Math.max(25, percent)) }) }
   const mode = session.mode ?? 'interaction'
   const url = preview.source === source ? preview.url : ''
   const missing = preview.error.includes('DESIGN_SOURCE_MISSING')
-  return <aside hidden={!active} ref={panel} className={styles.panel + ' neutral-text-selection'} aria-label={t('common:design.title')}
-    style={{ width: terminal ? session.width + '%' : '100%' }}>
-    {terminal && <div className={styles.resize} role="separator" tabIndex={0} aria-orientation="vertical"
-      aria-label={t('common:design.resize')} aria-valuemin={25} aria-valuemax={78} aria-valuenow={Math.round(session.width)}
-      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
-      onPointerMove={e => {
-        const rect = panel.current?.parentElement?.getBoundingClientRect()
-        if (rect?.width && e.currentTarget.hasPointerCapture(e.pointerId)) resize((rect.right - e.clientX) / rect.width * 100)
-      }} onKeyDown={e => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); resize(session.width + (e.key === 'ArrowLeft' ? 2 : -2)) }
-      }} />}
+  return <aside hidden={!active} className={styles.panel + ' neutral-text-selection'} aria-label={t('common:design.title')}>
     <header className={styles.bar}>
       {page === 'home' ? <><span className={styles.brand}><PanelsTopLeft /></span><strong>{t('common:design.title')}</strong></> : <>
         <button className={styles.back} disabled={busy} onClick={() => navigate('home')}>
@@ -178,8 +166,6 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
           setName(title); setSaveSource(current => current === source ? null : source)
         }}>{saved ? <Check /> : <BookmarkPlus />}</button>
       </>}
-      <button className={styles.icon} aria-label={t('common:design.close')} title={t('common:design.close')}
-        onClick={() => setDesignSession(owner, { open: false })}><X /></button>
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} source={source}
@@ -197,7 +183,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
           {t(terminal ? 'common:design.attach' : 'common:design.continue')}<ArrowUpRight /></button>}</div>
       {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
-      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} lease={preview.lease} title={title}
+      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} title={title}
         disconnected={preview.disconnected} visible={active && showPreview} designing={mode === 'design'} attachLabel={t(terminal ? 'common:design.attach' : 'common:design.continue')}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>

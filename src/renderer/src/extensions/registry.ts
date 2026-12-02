@@ -68,6 +68,21 @@ export class ExtensionRegistry {
     }
   }
 
+  /** Localize a view and its launcher without deactivating mounted panes. */
+  setViewTitle(extensionId: string, viewId: string, commandId: string, title: string): void {
+    const registration = this.registrations.get(extensionId)
+    const definition = registration?.definition
+    if (!registration || !definition || !title.trim()) return
+    const view = definition.views.find(view => view.id === viewId)
+    if (!view || view.title === title) return
+    registration.definition = Object.freeze({ ...definition,
+      views: Object.freeze(definition.views.map(item => item === view ? { ...item, title } : item)),
+      commands: definition.commands && Object.freeze(definition.commands.map(item => item.id === commandId ? { ...item, title } : item)),
+    })
+    registration.views = registration.views.map(item => item.id === `extension:${extensionId}/${viewId}` ? { ...item, title } : item)
+    this.publish()
+  }
+
   enable(id: string): void {
     const registration = this.registrations.get(id)
     if (!registration) throw new Error(`Unknown extension: ${id}`)
