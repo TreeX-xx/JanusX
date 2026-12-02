@@ -150,11 +150,57 @@ test('entering the seating view keeps the chat editor, draft and send button in 
   await expect(page.locator('.rt-actor')).toHaveCount(3)
   await expect(page.locator('.rt-actor').first()).toHaveCSS('animation-name', 'none')
   await expect(page.locator('.rt-dialogue i').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.janus-expanded-body[data-sidebar-fold]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Clear topic' }).click()
   await expect(send).toBeDisabled()
   await page.getByRole('button', { name: 'Back to chat' }).click()
   await expect(editor).toHaveValue(text)
   await expect(page.locator('.janus-chat-messages:visible')).toBeVisible()
+})
+
+test('the visible chat rail folds into both a new and an existing roundtable', async ({ page }) => {
+  await openChat(page)
+  const body = page.locator('.janus-expanded-body')
+  const sidebar = page.locator('.janus-chat-sidebar')
+  const back = page.getByRole('button', { name: 'Back to chat' })
+  const pauseAtMidpoint = async () => {
+    const width = (await sidebar.boundingBox())!.width
+    await body.evaluate(el => {
+      const hold = (event: Event) => {
+        if ((event as AnimationEvent).animationName !== 'rt-fold-list') return
+        el.removeEventListener('animationstart', hold)
+        for (const animation of el.getAnimations({ subtree: true })) {
+          if (!(animation instanceof CSSAnimation) || !['rt-fold-list', 'rt-release-space', 'rt-fold-edge'].includes(animation.animationName)) continue
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+        }
+      }
+      el.addEventListener('animationstart', hold)
+    })
+    await enterRoom(page)
+    await expect.poll(() => body.evaluate(el => el.getAnimations({ subtree: true })
+      .some(a => a instanceof CSSAnimation && a.animationName === 'rt-fold-list' && a.playState === 'paused'))).toBe(true)
+    const remaining = await body.evaluate(el => parseFloat(getComputedStyle(el).paddingInlineStart))
+    expect(remaining).toBeGreaterThan(0)
+    expect(remaining).toBeLessThan(width)
+    await expect(sidebar).toHaveCount(0)
+  }
+  await pauseAtMidpoint()
+  await expect(page.getByRole('textbox', { name: 'Roundtable topic' })).toBeFocused()
+  await back.click()
+  await expect(sidebar).toBeVisible()
+  await expect(body).not.toHaveAttribute('data-sidebar-fold', '')
+  await enterRoom(page)
+  await page.getByRole('textbox', { name: 'Roundtable topic' }).fill('Saved discussion')
+  await page.getByRole('button', { name: 'Start discussion' }).click()
+  await expect(page.getByRole('heading', { name: 'Saved discussion' })).toBeVisible()
+  await back.click()
+  await pauseAtMidpoint()
+  await expect(page.getByRole('heading', { name: 'Saved discussion' })).toBeVisible()
+  await body.evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === 'paused').forEach(a => a.play()))
+  await expect(body).not.toHaveAttribute('data-sidebar-fold', '')
+  await expect(body).toHaveCSS('padding-inline-start', '0px')
+  expect(await page.evaluate(() => window.__room.starts.length)).toBe(1)
 })
 
 test('discussion and minutes keep the workspaces selected for the meeting when the chat scope changes', async ({ page }) => {

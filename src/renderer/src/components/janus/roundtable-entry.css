@@ -72,6 +72,47 @@
 .rt-seated-label i { --seat-radius: -7px; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .janus-expanded-body[data-sidebar-fold] {
+    --rt-fold-duration: 380ms;
+    --rt-fold-ease: cubic-bezier(.38,0,.18,1);
+    view-transition-name: none;
+    position: relative;
+  }
+  .janus-expanded-body[data-sidebar-fold] .janus-chat-sidebar { view-transition-name: rt-chat-sidebar; }
+  .janus-expanded-body[data-sidebar-fold]::view-transition { pointer-events: none; overflow: clip; }
+  .janus-expanded-body[data-sidebar-fold]::view-transition-group(rt-chat-sidebar) { animation-duration: var(--rt-fold-duration); }
+  .janus-expanded-body[data-sidebar-fold]::view-transition-old(rt-chat-sidebar) {
+    animation: rt-fold-list var(--rt-fold-duration) var(--rt-fold-ease) both;
+  }
+  [data-roundtable] .janus-expanded-body[data-sidebar-fold] {
+    animation: rt-release-space var(--rt-fold-duration) var(--rt-fold-ease) backwards;
+  }
+  [data-roundtable] .janus-expanded-body[data-sidebar-fold]::after {
+    content: '';
+    position: absolute;
+    inset: 8px auto 8px 0;
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--shell-accent), transparent);
+    animation: rt-fold-edge var(--rt-fold-duration) var(--rt-fold-ease) both;
+  }
+  @keyframes rt-fold-list {
+    0%, 12% { transform: none; }
+    from { opacity: 1; }
+    62% { opacity: .18; }
+    to { transform: translateX(-100%); opacity: 0; }
+  }
+  @keyframes rt-release-space {
+    0%, 12% { padding-inline-start: calc(var(--rt-sidebar-width) + var(--rt-fold-inset, 0px)); }
+    to { padding-inline-start: var(--rt-fold-inset, 0px); }
+  }
+  @keyframes rt-fold-edge {
+    0%, 12% { translate: var(--rt-sidebar-width); }
+    from, to { opacity: 0; }
+    28% { opacity: .55; }
+    to { translate: 0; }
+  }
+
   .rt-entry .rt-table-mark i {
     transition: transform 200ms ease-out;
   }

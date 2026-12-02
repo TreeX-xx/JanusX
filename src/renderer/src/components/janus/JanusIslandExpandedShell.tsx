@@ -1,5 +1,6 @@
 import { ScrollArea } from '@janusx/ui'
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowLeft, Inbox } from 'lucide-react'
 import type { SubAgentRun } from '../../../../shared/subAgentRun'
 import { meetingKey, saved, type RoundtableReminder } from './roundtableSession'
@@ -105,14 +106,40 @@ export function JanusIslandExpandedShell({
   const topicScope = conversationController?.conversationId ?? projectId ?? 'island'
   const [seed, setSeed] = useState({ scope: topicScope, text: '' })
   const selection = useRef('')
+  const bodyRef = useRef<HTMLDivElement & { startViewTransition?(options: StartViewTransitionOptions): ViewTransition }>(null)
+  const sidebarFold = useRef<ViewTransition | null>(null)
+  useLayoutEffect(() => {
+    if (!inRoom || stage !== 'expanded') sidebarFold.current?.skipTransition()
+  }, [inRoom, stage])
   const preparingTopic = inRoom && !hasMeeting
   const chatVisible = view === 'chat' || preparingTopic
   const enterRoom = (chatDraft: string) => {
-    setSeed({ scope: topicScope, text: selection.current || chatDraft })
+    const text = selection.current || chatDraft
     selection.current = ''
-    if (saved(meetingKey, true) && !hasMeeting) setMeetingView('restoring')
-    setVisited(true)
-    setView('roundtable')
+    const open = () => {
+      setSeed({ scope: topicScope, text })
+      if (saved(meetingKey, true) && !hasMeeting) setMeetingView('restoring')
+      setVisited(true)
+      setView('roundtable')
+    }
+    const body = bodyRef.current
+    const width = body?.querySelector('.janus-chat-sidebar')?.getBoundingClientRect().width
+    if (!width || !body?.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return open()
+    sidebarFold.current?.skipTransition()
+    body.style.setProperty('--rt-sidebar-width', width + 'px')
+    body.dataset.sidebarFold = ''
+    // Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md — only the outgoing list is captured.
+    const fold = body.startViewTransition({ update: () => {
+      if (sidebarFold.current === fold && body.closest('[data-stage="expanded"]')) flushSync(open)
+    } })
+    sidebarFold.current = fold
+    const clear = () => {
+      if (sidebarFold.current !== fold) return
+      sidebarFold.current = null
+      delete body.dataset.sidebarFold
+      body.style.removeProperty('--rt-sidebar-width')
+    }
+    void fold.finished.then(clear, clear)
   }
   useEffect(() => { if (inRoom) setVisited(true) }, [inRoom])
   useEffect(() => { if (!roundtableEnabled) { setVisited(false); setMeetingView('topic') } }, [roundtableEnabled])
@@ -275,7 +302,7 @@ export function JanusIslandExpandedShell({
                 </div></>}
               </div>
 
-              <div className="janus-expanded-body">
+              <div className="janus-expanded-body" ref={bodyRef}>
                 {pluginActionFailure && <p role="alert">{pluginActionFailure}</p>}
                 {!ISLAND_CHAT_ONLY && stage === 'expanded' && selectedPlugin && <section className="plugin-island-tool" data-plugin-island-tool={selectedPlugin.id}>
                   <header>{selectedPlugin.extensionId} · {selectedPlugin.title}</header>

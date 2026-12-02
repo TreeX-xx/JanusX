@@ -699,7 +699,7 @@
       <nav class="actions" id="nav"></nav>
     </header>
     <div id="archive" popover aria-label="会议记录"></div>
-    <div id="body" class="body"></div>
+    <div id="body" class="body janus-expanded-body"></div>
     <div id="historyFoot" class="history-foot" hidden></div>
     <form id="composer" class="composer">
       <textarea id="draft" aria-label="圆桌输入"></textarea>
@@ -761,7 +761,24 @@
     const minutesScroll = { document: 0, sources: 0 }
     const drafts = { chat: '', topic: hash === 'topic' ? topic : null, reply: '' }
     const inputKey = () => (page === 'discussion' ? 'reply' : page)
+    let sidebarFold
     function navigate(next, focus = false) {
+      sidebarFold?.skipTransition()
+      const body = $('body'), rail = body.querySelector('.history')
+      if (page !== 'chat' || next === 'chat' || !rail?.offsetWidth || !body.startViewTransition
+        || matchMedia('(prefers-reduced-motion: reduce)').matches) return showPage(next, focus)
+      body.style.setProperty('--rt-sidebar-width', rail.nextElementSibling.offsetLeft - rail.offsetLeft + 'px')
+      body.style.setProperty('--rt-fold-inset', getComputedStyle(body).paddingInlineStart)
+      body.dataset.sidebarFold = ''
+      const fold = body.startViewTransition(() => { if (sidebarFold === fold) showPage(next, focus) })
+      sidebarFold = fold
+      fold.finished.then(() => {
+        if (sidebarFold !== fold) return
+        sidebarFold = null
+        delete body.dataset.sidebarFold
+      })
+    }
+    function showPage(next, focus) {
       const enteringDiscussion = next === 'discussion' && page !== next
       if (next === 'topic' && drafts.topic === null) drafts.topic = drafts.chat
       page = next
@@ -905,13 +922,14 @@
         view = rounds[read - 1]
       history.replaceState(null, '', '#' + (inRoom && side === 'minutes' ? 'minutes' : page))
       document.querySelector('.shell').dataset.room = String(inRoom)
+      document.querySelector('.shell').toggleAttribute('data-roundtable', page !== 'chat')
       $('mode').hidden = page === 'chat'
       $('nav').innerHTML = page === 'chat' ? '' : '<button popovertarget="archive">会议记录</button>' + btn('chat', '返回聊天', 'back')
       if (inRoom) archivedMeetings.set(archiveId, { title, rounds, read, finished, adopted, reply: drafts.reply })
       $('archive').innerHTML = [...archivedMeetings.entries()].reverse().map(([id, item]) => btn('meeting-' + id, esc(item.title))).join('') || '还没有保存的圆桌会议。'
       renderSide()
       $('body').innerHTML = !inRoom
-        ? '<div class="chat">' + (page === 'chat' ? '<aside class="history">对话<b>插件按需加载</b></aside>' : '') + '<div class="chat-main"><div class="context">' +
+        ? '<div class="chat">' + (page === 'chat' ? '<aside class="history janus-chat-sidebar">对话<b>插件按需加载</b></aside>' : '') + '<div class="chat-main"><div class="context">' +
           (page === 'topic' ? meetingWorkspaces : '▱ 工作台') + '</div>' +
           (page === 'topic' ? '<div class="rt-topic-scene" data-phase="ready"><div class="rt-topic-layout"><div class="rt-seating-map">' +
             '<div class="rt-table-line" aria-hidden="true"><i class="rt-agenda-note"></i></div>' +
