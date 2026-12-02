@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-14",
-  "updated": "2026-12-01T12:05:36Z",
+  "updated": "2026-12-02T02:57:15Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
@@ -136,13 +136,11 @@ Windows OAuth 回调端口独立于管理端口。2026-10-16 本机 Codex 请求
 
 ## Figma direction
 
-首版由可信原生插件 `official.figma` 提供。工具箱中的 Figma 页面按授权工作树保存一个文件、原型或画框链接。读取文件时展示文件概览；链接含 `node-id` 时读取该节点的图层、文字、尺寸、布局及可用的渲染图。插件可打开 Figma 原稿，也可通过宿主的终端草稿入口交接链接与图层摘要。[插件清单](../../../plugins/figma/manifest.json)
+本机托管的 Codex 对话支持直接发送 Figma Design 文件、原型和画框链接。发送时从当前线程检查可用工具。已有可读的 Figma MCP 或 Codex 应用连接时，原消息进入会话；缺少连接时保留草稿并提供「为 Codex 连接 Figma」。用户点击后，Codex 按需在用户配置中登记官方远程端点，打开浏览器授权并重载工具。只有原线程、控制权和草稿仍匹配时才继续原发送。配置冲突、网络故障或取消授权时保留草稿，也可以选择直接发送消息。文件权限由工具读取结果报告。[会话连接](../../../src/main/terminal/codex-figma.ts) · [输入框](../../../src/renderer/src/components/useCodexFigma.tsx) · [官方 Codex 设置](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/#set-up-the-codex-cli)
 
-Figma 设置页接收带 `file_content:read` 权限的个人访问令牌，使用系统加密后存入插件私有目录。设置中的“已保存”描述本地凭据状态；具体文件的访问权由读取结果确认。工作区链接存于插件的项目存储。终端只接收设计文本，临时图片地址和令牌留在插件进程。用户可以从插件设置中移除令牌。
+可信插件 `official.figma` 提供可选的项目参考页。用户可将链接交给当前工作树的 Codex 草稿，已有草稿会保留；也可选择新会话。点「记住此项目的链接」才更新项目关联。现有项目链接继续恢复。已保存个人令牌的用户可继续使用 JanusX 独立预览，查看图层和渲染图。令牌只在插件设置中管理，经系统加密存入插件私有目录。Codex 管理自己的 MCP 授权。[插件页面](../../../plugins/figma/src/view.tsx) · [草稿交接](../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost.tsx)
 
-本地体验用 `npm run dev:figma` 启动隔离开发版，在设置中启用插件并授权项目。发行构建复用官方签名打包流程。该入口使用 Figma REST 只读 API；Figma MCP、OAuth、设计稿回写和实时项目预览另行设计。[Figma 文件与节点 API](https://developers.figma.com/docs/rest-api/file-endpoints/)
-
-macOS 隔离开发版验证了开发签名包安装、项目授权、工具箱入口、画框链接关联和缺少令牌时的设置导航。使用模拟 Figma 响应和测试凭据的桌面验证覆盖图层摘要、PNG 预览和可编辑的宿主终端草稿。单元测试覆盖分支及节点链接、鉴权头的发送范围、缺失节点、限流和令牌移除。真实私有文件访问仍待账号授权后核验。[Figma 专项测试](../../../tests/unit/figma-plugin.test.ts)
+隔离开发入口为 `npm run dev:figma`。Figma 专项测试覆盖只读预览、MCP 注册与授权回调；浏览器测试覆盖原消息续发以及授权期间修改草稿。隔离的 Codex CLI 0.172.0 实测可在原线程重载官方端点并报告需要授权。真实账号授权后的私有画框读取待验证。[专项测试](../../../tests/unit/figma-plugin.test.ts) · [会话测试](../../../tests/e2e/codex-conversation.spec.ts)
 
 ## Plugin format and import direction
 
@@ -165,7 +163,6 @@ S3 原前端验证使用模拟管理 API；后续托管验证使用校验后的�
 - 实际部署的 CPA 前端／后端组合能否完成所需供应商查询和 OAuth？哪些流程需要系统浏览器？
 - 本地托管的自动登录、组件离线导入和管理员权限隔离如何实现？
 - 何时需要独立的原生额度摘要、连接状态探测或模型 API 配置？
-- 若加入 Figma MCP，已授权的 CLI 会话如何与工作树中关联的画框配合？
 - 哪些工作流需要嵌入可操作的 Figma 网页，或从个人访问令牌扩展到 OAuth？
 - 首批工作流需要哪些插件贡献入口和宿主权限，何时扩展到 ZIP 或市场分发？
 

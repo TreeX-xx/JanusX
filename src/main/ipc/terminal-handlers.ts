@@ -1376,6 +1376,16 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     createTerminalLifecycle(config)
   ))
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversation, (_event, { id }: { id: string }) => conversations.get(id)?.snapshot() ?? null)
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.codexFigma, async (event, { id, threadId, epoch, action }) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame ||
+        !['check', 'retry', 'connect'].includes(action) || typeof threadId !== 'string') throw new Error('Invalid Figma request')
+    const session = conversations.get(id)
+    const cwd = terminalStates.get(id)?.cwd
+    if (!(session instanceof DesktopCodexConversation) || !cwd) return 'unavailable'
+    const current = () => conversations.get(id) === session && session.state.connection === 'ready' &&
+      session.state.mode === 'conversation' && session.state.controlEpoch === epoch && session.state.threadId === threadId
+    return current() ? session.figma.run(action, threadId, cwd, current) : 'unavailable'
+  })
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.readCodexQuota, async (event, { id, reason }: { id: string; reason: QuotaReadReason }) => {
     if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid quota frame')
     if (!['visible', 'details', 'manual', 'reset'].includes(reason)) throw new Error('Invalid quota read')

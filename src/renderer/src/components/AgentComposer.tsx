@@ -16,6 +16,7 @@ import { EffortActivation, EffortGlyph, effortToneClass } from './ReasoningEffor
 import { SpeedGlyph, SpeedTrace, speedLevel, type SpeedLevel } from './ResponseSpeed'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice as Choice } from './ComposerOptions'
 import optionStyles from './ComposerOptions.module.css'
+import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
 
 // Interaction contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
@@ -43,6 +44,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const { t } = useTranslation('terminal')
   const draft = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.conversationDraft ?? '')
   const projectId = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.workspaceId)
+  const figma = useCodexFigma(terminalId, snapshot, draft, visible, canSend, send)
   const activeReferences = activeConversationReferences(draft, references)
   const hasDraft = Boolean(draft.trim() || activeReferences.length)
   const localHistory = useConversationInputHistory(state => state.entries[historyScope])
@@ -312,7 +314,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         setDraft(activeChoice.completion ?? activeChoice.label + ' '); return
       }
       if (activeChoice && !activeChoice.disabled) activeChoice.run()
-    } else if (!importing) { setAcceptedCommand(null); void send() }
+    } else if (!importing) { setAcceptedCommand(null); void figma.submit() }
   }
   const keyboard = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLDivElement>) => {
     if (insertConversationNewline(event, text => { setDraft(text); setPanel(null); setDismissed(null) })) return
@@ -348,6 +350,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }
 
   return <form ref={root} className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
+    {figma.notice}
     {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}
     {showSpeed && <span className="sr-only" role="status">{speedPhase && t(speedPending ? 'conversation.speedChanging' : 'conversation.speedChanged', { speed: t(`conversation.speed.${speedIcon}`) })}</span>}
     {effortFeedback.id > 0 && <EffortActivation key={effortFeedback.id} effort={effortFeedback.effort} suppressed={Boolean(currentPanel || speedFeedback)}

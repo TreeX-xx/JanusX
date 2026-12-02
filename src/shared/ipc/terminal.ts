@@ -1,3 +1,4 @@
+import type { CodexFigmaAction, CodexFigmaStatus } from '../codex-figma'
 import type { RuntimeTelemetrySnapshot } from './system'
 import type { DesktopConversationCommand, ConversationSnapshot } from '../conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../conversation-history'
@@ -12,6 +13,7 @@ export const TERMINAL_INVOKE_CHANNELS = {
   conversation: 'terminal:conversation-snapshot',
   conversationHistory: 'terminal:conversation-history',
   conversationCommand: 'terminal:conversation-command',
+  codexFigma: 'terminal:codex-figma',
   readCodexQuota: 'terminal:read-codex-quota',
   sideChat: 'terminal:side-chat',
   inputHistory: 'terminal:input-history',
@@ -175,6 +177,7 @@ export interface TerminalReplayResult {
 }
 
 export interface TerminalAPI {
+  codexFigma?(id: string, threadId: string, epoch: number, action: CodexFigmaAction): Promise<CodexFigmaStatus>
   readCodexQuota?(id: string, reason: QuotaReadReason): Promise<void>
   onCodexQuota?(callback: (event: CodexQuotaEvent) => void): () => void
   sideChat?(command: NativeSideChatCommand): Promise<NativeSideChatResult | undefined>

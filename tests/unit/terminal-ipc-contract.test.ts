@@ -41,6 +41,7 @@ vi.mock('electron', () => ({
   },
 }))
 
+vi.mock('../../src/main/design/preview', () => ({ designSource: vi.fn() }))
 vi.mock('../../src/main/terminal/manager', () => ({
   terminalManager: { appendOutput: vi.fn(), create: vi.fn(() => ({ pty: { pid: 42, onData: vi.fn(), onExit: vi.fn() } })), getInstance: vi.fn(), endRemote: vi.fn(async () => false), getOutputReplay: vi.fn(), kill: vi.fn(), killAll: vi.fn(), resize: vi.fn(), write: vi.fn() },
 }))
@@ -67,6 +68,13 @@ beforeAll(async () => {
 })
 
 describe('overlapping launch preparation', () => {
+  it('routes Figma actions to the original Codex thread and rejects a foreign frame', async () => {
+    await terminalApi.codexFigma!('terminal-1', 'thread-1', 3, 'check')
+    expect(mocks.invoke).toHaveBeenCalledWith(TERMINAL_INVOKE_CHANNELS.codexFigma,
+      { id: 'terminal-1', threadId: 'thread-1', epoch: 3, action: 'check' })
+    const handle = mocks.handle.mock.calls.find(([channel]) => channel === TERMINAL_INVOKE_CHANNELS.codexFigma)![1]
+    await expect(handle({ sender: {}, senderFrame: {} }, { action: 'connect' })).rejects.toThrow('Invalid Figma request')
+  })
   it('starts capture during CLI resolution and waits for both before spawning', async () => {
     const { TerminalTurnChangeTracker } = await import('../../src/main/terminal/turn-change-tracker')
     const { resolveCLIPath } = await import('../../src/main/janus-runner/cli-resolver')

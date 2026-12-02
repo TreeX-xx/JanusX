@@ -375,3 +375,54 @@ for (const [button, choice] of [['Update now', 'update'], ['Skip for now', 'skip
     await expect(composer).toBeVisible()
   })
 }
+
+test('Figma authorizes on demand and sends the original design request once in the same conversation', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toBeVisible()
+  await page.evaluate(() => {
+    let connected = false
+    window.electron.terminal.codexFigma = async (id, threadId, epoch, action) => {
+      if (id !== 'codex' || threadId !== 'native-thread' || epoch !== 0) throw new Error('Wrong session')
+      if (action === 'connect') connected = true
+      return connected ? 'ready' : 'missing'
+    }
+  })
+  const original = 'Implement https://www.figma.com/design/File123/Settings?node-id=1-2 using our components.'
+  await input.fill(original)
+  await input.press('Enter')
+  await expect(input).toHaveText(original)
+  await page.getByRole('button', { name: 'Connect Figma for Codex' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([original])
+  await input.fill(original + ' Check spacing.')
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([original, original + ' Check spacing.'])
+})
+
+test('Figma keeps an edited draft when browser authorization completes late', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toBeVisible()
+  await page.evaluate(() => {
+    window.electron.terminal.codexFigma = async (_id, _thread, _epoch, action) => action === 'check' ? 'login' :
+      new Promise(resolve => { (window as any).finishFigma = () => resolve('ready') })
+  })
+  await input.fill('Inspect https://figma.com/design/Example')
+  await input.press('Enter')
+  await page.getByRole('button', { name: 'Connect Figma for Codex' }).click()
+  await input.fill('Changed my mind')
+  await page.evaluate(() => (window as any).finishFigma())
+  await expect(input).toHaveText('Changed my mind')
+  await expect(page.getByRole('button', { name: 'Connect Figma for Codex' })).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})
+
+test('Figma project handoff returns to the original Codex draft without launching or sending', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&figmaHandoff')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('Keep these instructions')
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture:figma-handoff')))
+  await page.getByRole('button', { name: 'Add to current draft' }).click()
+  await expect(input).toHaveText('Keep these instructions\n\nhttps://www.figma.com/design/Fixture', { useInnerText: true })
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})

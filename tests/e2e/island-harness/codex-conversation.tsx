@@ -485,10 +485,27 @@ Object.assign(window, { codexFixture: {
     ]; state.turnId = null; state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
 } })
+const handoffFixture = new URLSearchParams(location.search).has('figmaHandoff')
+const Handoff = handoffFixture ? (await import('../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost')).PluginWorkspaceHandoffHost : undefined
+if (handoffFixture) {
+  const { usePluginSnapshot } = await import('../../../src/renderer/src/extensions/plugin-snapshot')
+  usePluginSnapshot.setState({ plugins: [{ manifest: { id: 'official.figma' }, enabled: true, state: 'ready' } as any] })
+  useWorktreeStore.setState({ activePaths: { ws: 'C:/fixture' } })
+  window.electron.plugins = { onEvent: listener => {
+    const handoff = () => {
+      useWorkspaceStore.setState({ activeTerminalId: null })
+      listener({ packet: { type: 'terminalDraft', pluginId: 'official.figma', name: 'Figma', projectId: 'ws',
+        root: 'C:/fixture', text: 'https://www.figma.com/design/Fixture' } } as any)
+    }
+    window.addEventListener('fixture:figma-handoff', handoff)
+    return () => window.removeEventListener('fixture:figma-handoff', handoff)
+  } } as typeof window.electron.plugins
+}
 function Harness() {
   const [visible, setVisible] = useState(true)
   const [generation, setGeneration] = useState(0)
   return <><div style={{ height: 34, display: 'flex', gap: 20 }}><button onClick={() => setVisible(value => !value)}>Other workspace</button><button onClick={() => setGeneration(value => value + 1)}>Remount</button></div>
+    {Handoff && <Handoff />}
     {Picker && <Picker source={{kind:'browser',surfaceId:'surface',tabId:'tab'}}/>}
     {FileDragSource && <aside style={{ position: 'fixed', top: 70, right: 12, width: 200, zIndex: 10 }}>
       <FileDragSource node={{ name: 'from tree.ts', path: 'src/from tree.ts', type: 'file' }} workspacePath="C:/tree-workspace"

@@ -1,4 +1,5 @@
 // Engine-owned implementation. See .agents/notes/agent/ideas/superagent-harness-reliability.md
+import { CodexFigmaConnection } from './codex-figma'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
@@ -17,6 +18,10 @@ export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
+    const { shell } = await import('electron')
+    await shell.openExternal(url)
+  })
   onQuota?: (event: CodexQuotaEvent) => void
   private quotaCwd?: string
   private quotaThread?: string
@@ -62,6 +67,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
     // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
     if (message.id !== undefined &&
@@ -91,6 +97,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   override dispose(): Promise<void> {
+    this.figma.dispose()
     clearTimeout(this.reportTimer)
     this.quotaCwd = this.quotaThread = undefined
     this.allowance.invalidate()

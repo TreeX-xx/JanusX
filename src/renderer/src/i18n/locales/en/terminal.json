@@ -1,4 +1,15 @@
 {
+  "figma": {
+    "checking": "Checking Figma tools in this Codex session…",
+    "connecting": "Connecting Figma. Complete authorization in your browser.",
+    "missing": "Connect Figma to read this design. This adds the official MCP server to your Codex user settings.",
+    "login": "Authorize Codex to read this Figma design.",
+    "conflict": "Your existing Figma MCP configuration is disabled or uses another endpoint. Check it in Codex settings.",
+    "unavailable": "Figma tools are unavailable in this Codex session. Your message is still here.",
+    "connect": "Connect Figma for Codex",
+    "retry": "Check again",
+    "sendLink": "Send message without connecting"
+  },
   "quota": {
     "title": "Codex subscription quota",
     "sessionTitle": "Quota reported by this Codex session",

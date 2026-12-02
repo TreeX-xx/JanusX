@@ -14,6 +14,7 @@ async function call<T>(api: PluginApi, method: string, input: JsonValue = {}): P
   return result as T
 }
 
+// .agents/notes/workbench/service-integrations.md
 function message(cause: unknown, t: Translate) {
   const messages: Record<string, string> = {
     'invalid-link': t('请粘贴 Figma Design 的文件、原型或画框链接。', 'Paste a Figma Design file, prototype or frame link.'),
@@ -43,6 +44,7 @@ function Account({ api, t }: Props) {
     } catch (e) { setError(message(e, t)) } finally { setBusy(false) }
   }
   return <SettingsSurface as="main" layout="form"><h2>Figma</h2>
+    <p>{t('以下凭证仅用于 JanusX 独立预览。Codex 会话通过 Figma MCP 授权。', 'These credentials are for the JanusX preview. Codex conversations connect through Figma MCP.')}</p>
     <label htmlFor="token">{t('个人访问令牌', 'Personal access token')}</label>
     <p>{t('在 Figma 的设置 → 安全中创建具有 file_content:read 权限的令牌。', 'Create a token with file_content:read in Figma Settings → Security.')}</p>
     <Input id="token" type="password" autoComplete="off" value={token} disabled={busy} onChange={e => setToken(e.target.value)} />
@@ -55,6 +57,7 @@ function Account({ api, t }: Props) {
 function Design({ api, t }: Props) {
   const [input, setInput] = useState(''), [saved, setSaved] = useState(''), [revision, setRevision] = useState(0)
   const [result, setResult] = useState<DesignResult | null>(null), [busy, setBusy] = useState(true), [status, setStatus] = useState('')
+  const [previewConfigured, setPreviewConfigured] = useState(false)
   const key = 'design-link'
   async function restore() {
     const stored = await api.storage.get({ key })
@@ -63,6 +66,13 @@ function Design({ api, t }: Props) {
   }
   useEffect(() => {
     void restore().catch(e => setStatus(message(e, t))).finally(() => setBusy(false))
+    let active = true
+    const refreshPreview = () => {
+      void call<{ configured: boolean }>(api, 'token.status').then(r => { if (active) setPreviewConfigured(r.configured) }).catch(() => {})
+    }
+    refreshPreview()
+    const subscription = api.context.subscribe(event => { if (event.active) refreshPreview() })
+    return () => { active = false; void subscription.then(unsubscribe => unsubscribe()).catch(() => {}) }
   }, [api])
   async function run(action: () => Promise<void>) {
     setBusy(true); setStatus('')
@@ -74,30 +84,37 @@ function Design({ api, t }: Props) {
   }
   async function read() {
     const { url } = designReference(input)
-    if (url !== saved) {
-      const next = await api.storage.set({ key, value: url, expectedRevision: revision })
-      setSaved(url); setRevision(next.revision)
-    }
     setInput(url); setResult(null)
     setResult(await call<DesignResult>(api, 'design.read', { url }))
   }
+  async function useInCodex() {
+    const { url } = designReference(input)
+    await api.workspace.proposeTerminal({ text: t('请使用 Figma 工具查看这个设计。', 'Use the Figma tools to inspect this design.') + '\n' + url })
+  }
   const current = Boolean(saved && saved === input)
-  return <SettingsSurface as="main" layout="wide"><header><h2>Figma</h2>
-    <Button disabled={busy} onClick={() => void run(async () => { await api.views.open({ view: 'settings' }) })}>{t('连接设置', 'Connection settings')}</Button></header>
+  return <SettingsSurface as="main" layout="wide"><header><h2>Figma</h2></header>
+    <p>{t('在 Codex 会话中粘贴画框链接即可使用。首次连接时，Codex 会打开 Figma 授权。', 'Paste a frame link into a Codex conversation. Codex opens Figma authorization on first connection.')}</p>
     <div className="reference">
       <label htmlFor="design-link">{t('文件或画框链接', 'File or frame link')}</label>
       <div className="link"><Input id="design-link" type="url" required value={input} disabled={busy} placeholder="https://www.figma.com/design/…"
-        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && input.trim()) void run(read) }}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && input.trim() && !busy) void run(useInCodex) }}
         onChange={e => { setInput(e.target.value); setResult(null); setStatus('') }} />
-        <Button variant="primary" onClick={() => void run(read)} disabled={busy || !input.trim()}>{t('读取设计', 'Read design')}</Button></div></div>
-    {saved && <div className="actions"><Button disabled={busy || !current} onClick={() => void run(async () => { await call(api, 'design.open', { url: saved }) })}>{t('在 Figma 打开', 'Open in Figma')}</Button>
-      <Button disabled={busy || !current} onClick={() => void run(async () => {
+        <Button variant="primary" onClick={() => void run(useInCodex)} disabled={busy || !input.trim()}>{t('在 Codex 中使用', 'Use in Codex')}</Button></div></div>
+    <div className="actions">
+      <Button disabled={busy || !input.trim()} onClick={() => void run(async () => { await call(api, 'design.open', { url: designReference(input).url }) })}>{t('在 Figma 打开', 'Open in Figma')}</Button>
+      {current ? <Button disabled={busy} onClick={() => void run(async () => {
         const next = await api.storage.delete({ key, expectedRevision: revision })
-        setInput(''); setSaved(''); setResult(null); setRevision(next.revision)
-      })}>{t('解除关联', 'Unlink')}</Button></div>}
+        setSaved(''); setRevision(next.revision)
+      })}>{t('解除关联', 'Unlink')}</Button> : <Button disabled={busy || !input.trim()} onClick={() => void run(async () => {
+        const { url } = designReference(input)
+        const next = await api.storage.set({ key, value: url, expectedRevision: revision })
+        setInput(url); setSaved(url); setRevision(next.revision)
+      })}>{t('记住此项目的链接', 'Remember link for this project')}</Button>}
+      {previewConfigured && <Button disabled={busy || !input.trim()} onClick={() => void run(read)}>{t('独立预览', 'Preview in JanusX')}</Button>}
+    </div>
     <p role="status">{busy ? t('处理中…', 'Working…') : status}</p>
     {result && <section><header><div><h3>{result.file}</h3><p>{result.selected}</p></div>
-      <Button disabled={busy || !current} onClick={() => void run(async () => {
+      <Button disabled={busy} onClick={() => void run(async () => {
         const text = terminalDraft(result, t('请参考以下 Figma 设计资料，复用当前项目的组件。', 'Use the following Figma design reference and the existing project components.'))
         await api.workspace.proposeTerminal({ text })
       })}>{t('发送到终端草稿', 'Prepare terminal draft')}</Button></header>

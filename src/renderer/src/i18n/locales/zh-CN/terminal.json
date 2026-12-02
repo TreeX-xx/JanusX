@@ -1,4 +1,15 @@
 {
+  "figma": {
+    "checking": "正在检查当前 Codex 会话的 Figma 工具…",
+    "connecting": "正在连接 Figma，请在浏览器中完成授权。",
+    "missing": "连接后即可读取设计。此操作会在 Codex 用户设置中添加官方 Figma MCP。",
+    "login": "请授权 Codex 读取此 Figma 设计。",
+    "conflict": "已有 Figma MCP 配置已停用或指向其他服务，请检查 Codex 设置。",
+    "unavailable": "当前 Codex 会话的 Figma 工具暂不可用，消息已保留。",
+    "connect": "为 Codex 连接 Figma",
+    "retry": "重新检查",
+    "sendLink": "直接发送消息"
+  },
   "quota": {
     "title": "Codex 订阅额度",
     "sessionTitle": "当前 Codex 会话上报的额度",
