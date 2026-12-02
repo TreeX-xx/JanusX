@@ -48,22 +48,29 @@
       <p class="hero-scene-label">MEET YOUR WORKSPACE</p>
       <div class="hero-atmos" aria-hidden="true"><span class="glow glow-cool"></span><span class="glow glow-warm"></span></div>
       <div class="hero-halo" aria-hidden="true"></div>
-      <div class="hero-fallback" aria-hidden="true"><span></span><span></span></div>
+      <svg class="hero-fallback" viewBox="0 0 46 44" aria-hidden="true" focusable="false">
+        <defs><path id="janus-pane" d="M9.83 9.5h17.6q2.27 0 3.87 1.6l5.6 5.6q1.6 1.6 1.6 3.87v9.6a5.33 5.33 0 0 1-5.33 5.33H9.83a5.33 5.33 0 0 1-5.33-5.33V14.83a5.33 5.33 0 0 1 5.33-5.33Z"/></defs>
+        <use href="#janus-pane" x="3.6" y="-3.4" fill="#f47d43"/>
+        <use href="#janus-pane" fill="#17171a" stroke="#dcdce2" stroke-width="1.4"/>
+        <g fill="#fafafa">
+          <rect x="13.55" y="17.9" width="4.9" height="8.2" rx="2"/>
+          <rect x="24.55" y="17.9" width="4.9" height="8.2" rx="2"/>
+        </g>
+      </svg>
       <canvas id="hero-particles" aria-hidden="true"></canvas>
       <div class="hero-wordmark" aria-label="JanusX">Janus<span>X</span></div>
       <p class="hero-tagline">一个工作区，连接你的开发日常。</p>
       <div class="hero-scene-footer"><span class="mono">PROJECTS / TERMINALS / AI</span><span class="scene-scroll">向下滚动，展开工作区 <span aria-hidden="true">↓</span></span></div>
     </div>
     <div class="hero-workspace">
-      <div class="hero-workspace-heading"><p class="eyebrow">TERMINAL &amp; CONVERSATION</p><h2>终端，或对话。都在工作区。</h2><p>保留熟悉的 CLI，也用对话梳理思路。按你的节奏切换。</p></div>
-      <a class="workspace-image" href="assets/workspace/workbench.png" target="_blank" rel="noopener" aria-label="打开工作区原图"><img id="workspace-preview" src="assets/workspace/workbench.png" alt="新版 JanusX 黑色工作区：左侧 Claude Code 原生终端，右侧 Codex 对话，项目与会话列表位于左栏" width="1716" height="926" decoding="async"></a>
+      <div class="hero-workspace-heading"><h2>项目、会话与实时预览</h2></div>
+      <a class="workspace-image" href="assets/workspace/workbench.png" target="_blank" rel="noopener" aria-label="打开当前展示的原图"><img id="workspace-preview" src="assets/workspace/workbench.png" alt="Fieldnotes 工作区的修复分支、Codex 对话和 React 发布清单实时预览" width="2340" height="1440" decoding="async"></a>
       <div class="workspace-controls" role="group" aria-label="选择工作区展示" hidden>
-        <button type="button" data-workspace="workbench" aria-pressed="true"><span class="mono">01</span> 工作区全景</button>
-        <button type="button" data-workspace="conversation" aria-pressed="false"><span class="mono">02</span> 对话模式</button>
-        <button type="button" data-workspace="terminal" aria-pressed="false"><span class="mono">03</span> 原生终端</button>
-        <button type="button" data-workspace="files-panel" aria-pressed="false"><span class="mono">04</span> 右侧工作台</button>
+        <button type="button" data-workspace="workbench" aria-pressed="true">工作台</button>
+        <button type="button" data-workspace="git-review" aria-pressed="false">Git 差异</button>
+        <button type="button" data-workspace="roundtable" aria-pressed="false">圆桌纪要</button>
       </div>
-      <div class="workspace-caption"><p id="workspace-caption" aria-live="polite">Claude Code 终端与 Codex 对话并排，同一项目中的不同任务各有空间。</p><a class="workspace-original" href="assets/workspace/workbench.png" target="_blank" rel="noopener">查看原图 ↗</a></div>
+      <div class="workspace-caption"><p id="workspace-caption" aria-live="polite">在同一工作树里，一边和 Codex 核对重试策略，一边预览 React 发布清单。</p><a class="workspace-original" href="assets/workspace/workbench.png" target="_blank" rel="noopener">查看原图 ↗</a></div>
     </div>
   </div>
   </div>
@@ -99,37 +106,16 @@
     </ol>
   </section>
   <section id="tour" class="product-tour container" aria-labelledby="tour-heading">
-    <div class="section-heading reveal reveal-flip"><div><p class="eyebrow"><span>03</span> TERMINAL &amp; CONVERSATION</p><h2 id="tour-heading">同一个会话，两种工作方式</h2></div></div>
-    <p class="tour-intro">需要直接操作时用终端，需要梳理上下文时用对话。切换视图，继续手上的任务。</p>
+    <div class="section-heading reveal reveal-flip"><h2 id="tour-heading">在工作台里审阅改动</h2></div>
     <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">CONVERSATION MODE</span><h3>把 CLI，读成一段对话</h3><p>问题与回复清晰排列，文件引用随回答呈现。输入区集中放置模型和思考强度选项，阅读、追问与调整设置都在当前会话里完成。</p></figcaption>
-      <a href="assets/workspace/conversation.png" target="_blank" rel="noopener" aria-label="查看把 CLI，读成一段对话原图"><img src="assets/workspace/conversation.png" alt="Claude Code 与 Codex 并排的对话视图，显示消息、文件引用和带模型选项的输入区" width="1780" height="826" loading="lazy" decoding="async"></a>
+      <figcaption><h3>让 Janus 解释一行代码</h3><p>把 <code>||</code> 换成 <code>??</code>，为什么会改变重试行为？在 Git 差异里向 Janus 提问，点回答下方的行号，就能定位到这处改动。</p></figcaption>
+      <a href="assets/workspace/git-review.gif" target="_blank" rel="noopener" aria-label="打开 Git 差异解读动图">
+        <picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/workspace/git-review.png"><img src="assets/workspace/git-review.gif" alt="从暂存差异向 Janus 提问，阅读零延时重试的解释，再点击行号高亮改动。" width="936" height="624" loading="lazy" decoding="async"></picture>
+      </a>
     </figure>
     <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">ONE SESSION · TWO VIEWS</span><h3>切回终端，接着往下做</h3><p>在支持的 CLI 会话中，通过 Terminal / Conversation 切换视图。保留原来的线程与消息，回到熟悉的原生终端继续操作，无需重新说明任务。具体交互随 CLI 而异。</p></figcaption>
-      <a href="assets/workspace/terminal.png" target="_blank" rel="noopener" aria-label="查看切回终端，接着往下做原图"><img src="assets/workspace/terminal.png" alt="左侧保持 Claude 对话，右侧 Codex 切回原生终端，显示同一问题和回答" width="1780" height="826" loading="lazy" decoding="async"></a>
-    </figure>
-    <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">PARALLEL CONVERSATIONS</span><h3>任务并排，上下文各自保留</h3><p>拖动会话标签拆分或合并窗格，调整分隔线，为当前任务留出更多空间。一边查看执行结果，一边讨论边界情况，多个会话在同一项目中并行展开。</p></figcaption>
-      <a href="assets/workspace/split.png" target="_blank" rel="noopener" aria-label="查看任务并排，上下文各自保留原图"><img src="assets/workspace/split.png" alt="Claude 与 Codex 两个独立对话窗格，分隔线调整后保留各自的消息与输入区" width="1780" height="826" loading="lazy" decoding="async"></a>
-    </figure>
-    <p class="tour-intro">Claude Code、Codex 等 CLI 需先安装，并完成各自的登录或模型配置。</p>
-    <a class="text-link" href="#downloads">选择 Windows 安装包 ↑</a>
-  </section>
-  <section id="more-tools" class="product-tour container" aria-labelledby="more-tools-heading">
-    <div class="section-heading reveal reveal-flip"><div><p class="eyebrow"><span>04</span> KEEP YOUR CONTEXT</p><h2 id="more-tools-heading">从代码到会话，接着往下做</h2></div></div>
-    <p class="tour-intro">文件、Git 与会话记录收在右侧工作台。需要时展开，专注时收起，让上下文跟着任务走。</p>
-    <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">RIGHT WORKBENCH</span><h3>对话旁边，就是项目</h3><p>从右侧文件树查找项目文件，悬停预览或固定面板。Git 改动与提交历史也在同一侧栏，查看代码时仍能保留当前对话。</p></figcaption>
-      <a href="assets/workspace/files-panel.png" target="_blank" rel="noopener" aria-label="查看对话旁边，就是项目原图"><img src="assets/workspace/files-panel.png" alt="Codex 对话旁固定展开项目文件树，展示源码目录、测试文件与改动标记" width="1480" height="785" loading="lazy" decoding="async"></a>
-    </figure>
-    <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">SESSION HISTORY</span><h3>找回上一轮的上下文</h3><p>按工作区或项目筛选、搜索会话，展开查看最初的问题与最近轮次。从记录进入详情，找到继续处理任务的入口。</p></figcaption>
-      <a href="assets/workspace/session-panel.png" target="_blank" rel="noopener" aria-label="查看找回上一轮的上下文原图"><img src="assets/workspace/session-panel.png" alt="右侧会话面板搜索 search，展开示例会话的首条问题、最近轮次和继续会话入口" width="1480" height="785" loading="lazy" decoding="async"></a>
-    </figure>
-    <figure class="tour-shot reveal">
-      <figcaption><span class="eyebrow">BLUEPRINT PLUGIN</span><h3>把项目结构，也放进对话</h3><p>安装并启用 Blueprint 插件后，在画布上浏览模块与 Note，旁边阅读项目约定，再通过 Janus 对话梳理模块职责。结构、文档和讨论可以一起查看。</p></figcaption>
-      <a href="assets/workspace/blueprint-workbench.png" target="_blank" rel="noopener" aria-label="查看把项目结构，也放进对话原图"><img src="assets/workspace/blueprint-workbench.png" alt="Blueprint 工作台：左侧项目约定，中间 Atlas 模块与文档关系图，右侧 Janus 模块职责对话" width="1760" height="940" loading="lazy" decoding="async"></a>
+      <figcaption><h3>把提案与质疑放在一起</h3><p>启用 Janus 圆桌插件后，从对话里发起议题。右侧查看提案、质疑和主持人的追问，左侧读纪要草稿，也可以导出 Markdown。</p></figcaption>
+      <a href="assets/workspace/roundtable.png" target="_blank" rel="noopener" aria-label="打开圆桌与纪要原图"><img src="assets/workspace/roundtable.png" alt="圆桌讨论是否允许零延时重试，纪要草稿与提案、质疑及主持人追问并排显示。" width="2276" height="1084" loading="lazy" decoding="async"></a>
     </figure>
     <a class="text-link" href="https://github.com/TreeX-xx/JanusX#readme">阅读完整功能介绍 ↗</a>
   </section>

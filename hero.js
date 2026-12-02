@@ -1,4 +1,4 @@
-// A drifting particle field gathers into JanusX's capsule figure once, then idles with eye gestures and an occasional ring of light. Scroll expands the card into the real workspace.
+// A drifting particle field gathers into the Janus companion once, then idles with eye gestures and an occasional ring of light. Scroll expands the card into the real workspace.
 (() => {
   'use strict';
   const hero = document.getElementById('hero');
@@ -10,10 +10,9 @@
   const controls = hero?.querySelector('.workspace-controls');
   const caption = document.getElementById('workspace-caption');
   const views = {
-    workbench: ['新版 JanusX 黑色工作区：左侧 Claude Code 原生终端，右侧 Codex 对话，项目与会话列表位于左栏', 'Claude Code 终端与 Codex 对话并排，同一项目中的不同任务各有空间。'],
-    conversation: ['Claude Code 与 Codex 并排的对话视图，显示消息、文件引用和带模型选项的输入区', '用对话阅读回复、查看文件引用，在当前会话里继续追问。'],
-    terminal: ['左侧保持 Claude 对话，右侧 Codex 切回原生终端，显示同一问题和回答', '同一个 Codex 会话，切回原生终端时保留原来的线程与消息。'],
-    'files-panel': ['Codex 对话旁固定展开项目文件树，展示源码目录、测试文件与改动标记', '右侧工作台随时展开，文件与项目上下文留在对话旁边。']
+    workbench: ['Fieldnotes 工作区的修复分支、Codex 对话和 React 发布清单实时预览', '在同一工作树里，一边和 Codex 核对重试策略，一边预览 React 发布清单。'],
+    'git-review': ['Janus 的回答和高亮的重试延时代码行', '从暂存差异向 Janus 提问，点击回复的行号即可定位这处改动。'],
+    roundtable: ['圆桌的提案和质疑并排显示，旁边是这轮讨论的纪要草稿', '主持人追问是否限制重试次数，提案、质疑和纪要可以一起查看。']
   };
   if (workspace && preview && controls && caption) {
     workspace.inert = false;
@@ -52,29 +51,41 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const compact = matchMedia('(max-width: 855px), (max-height: 768px)');
   const mouse = matchMedia('(hover: hover) and (pointer: fine)');
-  // Figure space is 520x300. The body is stroked at partial alpha and the eyes
-  // are filled solid, so the mask tells them apart.
+  // Sample the same clipped panels and eyes that the static SVG displays.
   const mask = document.createElement('canvas');
   mask.width = 520;
   mask.height = 300;
   const ink = mask.getContext('2d', { willReadFrequently: true });
   if (!ink) return;
-  ink.strokeStyle = 'rgba(255,255,255,.65)';
-  ink.lineWidth = 18;
-  ink.beginPath();
-  ink.roundRect(65, 55, 390, 190, 95);
-  ink.stroke();
-  ink.fillStyle = '#fff';
-  for (const x of [199, 287]) {
+  const mark = hero.querySelector('.hero-fallback');
+  const pane = new Path2D(mark.querySelector('path').getAttribute('d'));
+  const rear = mark.querySelector('use');
+  const eyes = Array.from(mark.querySelectorAll('rect'));
+  const unit = 7.25, originX = 91, originY = -2;
+  ink.setTransform(unit, 0, 0, unit, originX, originY);
+  ink.save();
+  ink.translate(rear.x.baseVal.value, rear.y.baseVal.value);
+  ink.fillStyle = '#f00';
+  ink.fill(pane);
+  ink.restore();
+  ink.fillStyle = '#000';
+  ink.fill(pane);
+  ink.strokeStyle = '#0f0';
+  ink.lineWidth = 1.4;
+  ink.stroke(pane);
+  ink.fillStyle = '#00f';
+  for (const rect of eyes) {
     ink.beginPath();
-    ink.roundRect(x, 106, 34, 88, 17);
+    ink.roundRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value, rect.rx.baseVal.value);
     ink.fill();
   }
-  const pixels = ink.getImageData(0, 0, 520, 300).data;
-  const BODY = '#dcdce2', BODY_HOT = '#ffd2bd', EYE = '#ff4530', EYE_HOT = '#ffb3a6';
+  const eyeCenters = eyes.map(rect => originX + unit * (rect.x.baseVal.value + rect.width.baseVal.value / 2));
+  const eyeY = originY + unit * (eyes[0].y.baseVal.value + eyes[0].height.baseVal.value / 2);
+  const pixels = ink.getImageData(0, 0, mask.width, mask.height).data;
+  const BODY = '#dcdce2', BODY_HOT = '#ffd2bd', EYE = '#fafafa', EYE_HOT = '#ffffff';
   // Entrance choreography (ms): a warm-corner wave reveals a drifting dust
   // field across the whole card, then gathers it along swirl arcs into the
-  // capsule; the body flashes once as it lands and the eyes arrive last in
+  // companion; the body flashes once as it lands and the eyes arrive last in
   // their closed-lid shape and wake open.
   const STEP = 2.3;
   const REVEAL_SPAN = 240, REVEAL_DUR = 340, REVEAL_JITTER = 130;
@@ -107,15 +118,15 @@
     g.fillRect(0, 0, 64, 64);
     return sprite;
   };
-  const halos = { body: halo('#c9cede'), eye: halo('#ff7a68'), spark: halo('#ffffff') };
+  const halos = { body: halo('#c9cede'), eye: halo('#ffffff'), rear: halo('#f47d43'), spark: halo('#ffffff') };
   // Figure-space window onto the card; shared with measure() so the field and
   // the drawn figure always agree on framing. Height is also bounded by the
-  // wordmark so the capsule never runs into the type on short cards.
+  // wordmark so the companion never runs into the type on short cards.
   function fitFrame(w, h) {
     const wordTop = Math.min(h * .68, h - 118);
     const cy = h * .38;
     const half = Math.min(cy - 22, wordTop - cy - 10);
-    const fit = Math.max(.42, Math.min(w * .55 / 520, h * .70 / 300, half / 104, 1.4)) || 1;
+    const fit = Math.max(.42, Math.min(w * .55 / 520, h * .70 / 300, half / 116, 1.4)) || 1;
     return { fit, offsetX: w / 2 - 260 * fit, offsetY: cy - 150 * fit };
   }
   const bounds0 = scene.getBoundingClientRect();
@@ -138,13 +149,15 @@
     for (let x = 0; x < 520; x += STEP) {
       const xi = Math.round(x), yi = Math.round(y);
       if (xi >= 520 || yi >= 300) continue;
-      const alpha = pixels[(yi * 520 + xi) * 4 + 3];
-      if (alpha < 50) continue;
+      const i = (yi * mask.width + xi) * 4;
+      const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
+      if (pixels[i + 3] < 50 || Math.max(red, green, blue) < 100) continue;
+      const backplate = red > green && red > blue;
       const seed = rand();
-      const eye = alpha > 220;
+      const eye = blue > green && blue > red;
       // Jittered targets break the sampling lattice: stardust, not an LED grid.
       const tx = xi + (rand() - .5) * STEP * .9, ty = yi + (rand() - .5) * STEP * .9;
-      const ecx = tx < 260 ? 216 : 304;
+      const ecx = tx < (eyeCenters[0] + eyeCenters[1]) / 2 ? eyeCenters[0] : eyeCenters[1];
       const nx = halton(particles.length + 1, 2);
       const ny = halton(particles.length + 1, 3);
       const sx = fieldLeft + (nx + (seed - .5) * .03) * fieldX;
@@ -160,8 +173,9 @@
         reveal: sweep * REVEAL_SPAN + rand() * REVEAL_JITTER,
         // Position around the body ring drives the idle light sweep.
         ring: (Math.atan2(ty - cy, tx - cx) / (Math.PI * 2) + 1) % 1,
-        bx: ecx + (tx - ecx) * 1.18, by: cy + (ty - cy) * .16,
-        color: eye ? EYE : BODY, hot: eye ? EYE_HOT : BODY_HOT,
+        bx: ecx + (tx - ecx) * 1.18, by: eyeY + (ty - eyeY) * .16,
+        color: backplate ? '#f47d43' : eye ? EYE : BODY, hot: eye ? EYE_HOT : BODY_HOT,
+        halo: backplate ? halos.rear : eye ? halos.eye : halos.body,
         size: (eye ? 2 : 1.9) * (.8 + seed * .5) });
     }
   }
@@ -417,7 +431,7 @@
       const core = appear * (.32 + .68 * Math.min(1, k * 1.6));
       const s = particle.size * (1 + .75 * (1 - k)) * (1 + boost * .18);
       context.globalAlpha = core * .26 * (1 + boost * 2.2);
-      context.drawImage(particle.eye ? halos.eye : halos.body, particle.x - s * 3.5, particle.y - s * 3.5, s * 7, s * 7);
+      context.drawImage(particle.halo, particle.x - s * 3.5, particle.y - s * 3.5, s * 7, s * 7);
       context.globalAlpha = Math.min(1, core * (1 + boost * 1.6));
       context.fillStyle = particle.color;
       context.fillRect(particle.x - s / 2, particle.y - s / 2, s, s);
@@ -432,8 +446,8 @@
     const open = wake * (1 - lid);
     if (open > .05) {
       context.globalAlpha = open * .7;
-      for (const ecx of [216, 304]) {
-        const gx = ecx - 6 + glance, gy = 121;
+      for (const ecx of eyeCenters) {
+        const gx = ecx - 6 + glance, gy = eyeY - 14;
         context.drawImage(halos.spark, gx - 8, gy - 8, 16, 16);
         context.fillStyle = '#fff';
         context.fillRect(gx - 1.5, gy - 1.5, 3, 3);

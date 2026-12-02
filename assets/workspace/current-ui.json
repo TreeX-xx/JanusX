@@ -1,67 +1,36 @@
 {
-  "importedAt": "2026-11-14T03:48:36.062Z",
-  "theme": "dark",
-  "sourceNote": "JanusX/.agents/notes/desktop/readme-showcase.md",
-  "sourcePeriod": "2026-11-10 / 2026-11-12",
-  "provenance": "Existing isolated Electron captures; original bytes preserved. Not a fresh capture of current HEAD.",
-  "conversationContent": "Local scripted demonstration responses in the Atlas example project",
-  "dualView": {
-    "threadUnchanged": true,
-    "sourceManifest": ".cache/readme-dual-view-fkPH3s/manifest.json"
-  },
-  "rightPanel": {
-    "sessionsFixture": true,
-    "sourceManifest": ".cache/readme-right-dock-full-dXLiGB/manifest.json"
-  },
+  "sourceNote": ".agents/notes/desktop/readme-showcase.md",
+  "project": "Fieldnotes",
+  "language": "zh-CN",
   "assets": [
     {
       "file": "workbench.png",
-      "source": "docs/assets/readme/workbench-overview.png",
-      "sha256": "6101bc9b9f1262a44c3d3608f2655394178724829ccc36f4daa6627b6a7d2e58",
-      "width": 1716,
-      "height": 926
+      "source": "docs/assets/readme/zh-CN/workbench.png",
+      "sha256": "0c0049359e6713b19c6d359d438fd4c46820e26ff26f634eb8f52b4912485b01",
+      "width": 2340,
+      "height": 1440
     },
     {
-      "file": "conversation.png",
-      "source": ".cache/readme-dual-view-fkPH3s/frames/p-0000.png",
-      "sha256": "77f97e7003a0f0dfa69ff1c1641cde24bf61b6d21e19c88f291bc598320d3e67",
-      "width": 1780,
-      "height": 826
+      "file": "git-review.gif",
+      "source": "docs/assets/readme/zh-CN/git-review.gif",
+      "sha256": "7ade1ec00c67bb73aa1828e28bcf3c59a91d2aa63aff18c4ae8e50d32cc25466",
+      "width": 936,
+      "height": 624
     },
     {
-      "file": "terminal.png",
-      "source": ".cache/readme-dual-view-fkPH3s/frames/p-0015.png",
-      "sha256": "3e7699d315b4cf2474aafca25776a70b01b5b77126056256f8ceabfaaf491f34",
-      "width": 1780,
-      "height": 826
+      "file": "roundtable.png",
+      "source": "docs/assets/readme/zh-CN/roundtable.png",
+      "sha256": "b93e8632c85a83e484da37cf1882b89431a8ca8c428d7c2bef862ab95e4eef96",
+      "width": 2276,
+      "height": 1084
     },
     {
-      "file": "split.png",
-      "source": ".cache/readme-chat-split-R5Y4y9/frames/p-0063.png",
-      "sha256": "cb5f80d49547f3a250409972462f568a7b2f341e839cc0e8396a87112c4de432",
-      "width": 1780,
-      "height": 826
-    },
-    {
-      "file": "files-panel.png",
-      "source": ".cache/readme-right-dock-full-dXLiGB/frames/p-0014.png",
-      "sha256": "b48f1b9d39f99c7c9b98bbca8e5b285fa38261ba629081fba28c6128cbac0c3a",
-      "width": 1480,
-      "height": 785
-    },
-    {
-      "file": "session-panel.png",
-      "source": ".cache/readme-right-dock-full-dXLiGB/frames/p-0107.png",
-      "sha256": "93e77d2efebdcf24b3eee2dfa2b27f994742e687f7f153ac36b8f3ea12a43b29",
-      "width": 1480,
-      "height": 785
-    },
-    {
-      "file": "blueprint-workbench.png",
-      "source": "docs/assets/readme/blueprint-workbench.png",
-      "sha256": "fad377e3dde5f63e75d635faebbf52f1fac67810630410656cd4e3010bb14711",
-      "width": 1760,
-      "height": 940
+      "file": "git-review.png",
+      "source": "docs/assets/readme/zh-CN/git-review.gif",
+      "frame": "last",
+      "sha256": "052f86b963b072ba0ac4ad0c17c6b000b362a34f3b6ce01efb2200b52de31a03",
+      "width": 936,
+      "height": 624
     }
   ]
 }

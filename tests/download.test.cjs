@@ -12,14 +12,14 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
 (async () => {
   const assetsPath = path.resolve(__dirname, '../assets/workspace');
   const capture = JSON.parse(fs.readFileSync(path.join(assetsPath, 'current-ui.json')));
-  assert.equal(capture.theme, 'dark');
-  assert.equal(capture.assets.length, 7);
+  assert.equal(capture.language, 'zh-CN');
+  assert.deepEqual(capture.assets.map(asset => asset.file).sort(), ['git-review.gif', 'git-review.png', 'roundtable.png', 'workbench.png']);
   assert.deepEqual(fs.readdirSync(assetsPath).filter(file => /\.(png|gif|webp|jpe?g)$/i.test(file)).sort(), capture.assets.map(asset => asset.file).sort(), 'Published captures must not accumulate obsolete images');
-  assert.equal(capture.dualView.threadUnchanged, true);
+  assert.equal(capture.assets.find(asset => asset.file === 'git-review.png').frame, 'last');
   for (const asset of capture.assets) {
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(assetsPath, asset.file))).digest('hex'), asset.sha256);
   }
-  console.log('PASS seven current UI captures match recorded source hashes');
+  console.log('PASS current UI assets match recorded source hashes');
   const browser = await chromium.launch({ headless: true });
   let checks = 0;
   async function scenario(name, response, verify) {
@@ -41,7 +41,7 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
       assert.equal(await page.locator('#download-portable').getAttribute('href'), asset('portable').browser_download_url);
       assert.match(await page.locator('#setup-meta').innerText(), /100.0 MB/);
       assert.match(await page.locator('#release-status').innerText(), /v1.2.3/);
-      assert.equal(await page.locator('.tour-shot img').count(), 6);
+      assert.equal(await page.locator('.tour-shot img').count(), 2);
       for (const img of await page.locator('.tour-shot img').all()) {
         await img.scrollIntoViewIfNeeded();
         await img.evaluate(node => node.decode());
@@ -51,7 +51,7 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
         assert.deepEqual(await img.evaluate(node => [node.naturalWidth, node.naturalHeight]), [asset.width, asset.height]);
         assert.deepEqual([Number(await img.getAttribute('width')), Number(await img.getAttribute('height'))], [asset.width, asset.height]);
         assert.ok(await img.getAttribute('alt'));
-        assert.equal(await img.locator('..').getAttribute('href'), src);
+        assert.equal(await img.locator('xpath=ancestor::a[1]').getAttribute('href'), src);
       }
       for (const [width, height] of [[1440, 1000], [1920, 1080], [768, 1024], [390, 844], [320, 740]]) {
         await page.setViewportSize({ width, height });
@@ -83,11 +83,15 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
     assert.equal(await noScript.locator('#download-setup').getAttribute('href'), history);
     assert.equal(await noScript.locator('noscript').isVisible(), true);
     assert.equal(await noScript.locator('.workspace-controls').isVisible(), false);
-    assert.equal(await noScript.locator('.tour-shot img[src$=".png"]').count(), 6);
+    assert.equal(await noScript.locator('.tour-shot img').count(), 2);
     await noScript.close(); checks++;
     await scenario('reduced motion keeps all feature previews static', {}, async page => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      assert.equal(await page.locator('.tour-shot img[src$=".gif"]').count(), 0);
+      const review = page.locator('.tour-shot picture img');
+      await review.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector('.tour-shot picture img').currentSrc.endsWith('/git-review.png'));
+      await review.evaluate(img => img.decode());
+      assert.match(await review.locator('xpath=ancestor::a[1]').getAttribute('href'), /git-review\.gif$/);
     });
     console.log(`PASS ${checks} scenarios; 5 viewport sizes; no page errors`);
   } finally { await browser.close(); }
