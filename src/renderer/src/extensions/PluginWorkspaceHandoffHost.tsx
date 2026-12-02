@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { terminalDraftSchema } from '@janusx/plugin-sdk'
 import { ModalFrame } from '@/components/shared/ModalFrame'
 import { useI18n } from '@/i18n/useI18n'
-import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
 import { launchTerminalPreset } from '@/lib/terminal-launch'
@@ -20,11 +20,11 @@ function currentProject(projectId: string, root: string) {
   return state.activeWorkspaceId === projectId && path && canonical(path) === canonical(root)
 }
 
-function currentCodex(draft: Draft, previousId: string | null) {
+function currentCodex(draft: Draft) {
+  if (draft.pluginId !== 'official.figma') return
   const state = useWorkspaceStore.getState()
-  const id = state.activeTerminalId ?? previousId
-  const row = id ? findTerminalInState(state, id) : undefined
-  return draft.pluginId === 'official.figma' && row?.preset === 'codex' && row.conversationEnabled && row.pid &&
+  const row = state.terminals.find(terminal => terminal.id === state.activeTerminalId)
+  return row?.preset === 'codex' && row.conversationEnabled && row.pid &&
     row.exitCode == null && row.workspaceId === draft.projectId && canonical(row.cwd) === canonical(draft.root) ? row : undefined
 }
 
@@ -35,11 +35,6 @@ export function PluginWorkspaceHandoffHost() {
   const [target, setTarget] = useState<{ id: string; pid: number | null; name: string }>()
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const pending = useRef(false), starting = useRef(false)
-  // A project plugin occupies its own pane tab. Keep the terminal that was focused before it opened.
-  const previousTerminal = useRef(useWorkspaceStore.getState().activeTerminalId)
-  useEffect(() => useWorkspaceStore.subscribe(state => {
-    if (state.activeTerminalId) previousTerminal.current = state.activeTerminalId
-  }), [])
   const plugins = usePluginSnapshot()
   const project = useWorkspaceStore(state => state.activeWorkspaceId)
   const roots = useWorktreeStore(state => state.activePaths)
@@ -59,7 +54,7 @@ export function PluginWorkspaceHandoffHost() {
       if (pending.current) return
       pending.current = true
       const value = packet as unknown as Draft
-      const row = currentCodex(value, previousTerminal.current)
+      const row = currentCodex(value)
       setTarget(row && { id: row.id, pid: row.pid, name: row.name })
       if (value.pluginId === 'official.figma') setPreset(row ? 'current' : 'codex')
       else setPreset(previous => previous === 'current' ? 'codex' : previous)
@@ -86,7 +81,7 @@ export function PluginWorkspaceHandoffHost() {
         try {
           const input = terminalDraftSchema.parse({ text }).text.replace(/\r\n?/g, '\n')
           if (preset === 'current') {
-            const row = currentCodex(draft, previousTerminal.current)
+            const row = currentCodex(draft)
             if (!row || row.id !== target?.id || row.pid !== target.pid) throw new Error(t('plugins:handoffCurrentChanged'))
             const session = await window.electron.terminal.conversation(row.id)
             if (!session?.threadId || session.engine !== 'codex' || session.connection !== 'ready') throw new Error(t('plugins:handoffCurrentChanged'))
@@ -94,7 +89,7 @@ export function PluginWorkspaceHandoffHost() {
               const next = await window.electron.terminal.conversationCommand(row.id, { type: 'mode', mode: 'conversation' })
               if (next.mode !== 'conversation' || next.threadId !== session.threadId) throw new Error(t('plugins:handoffCurrentChanged'))
             }
-            const active = currentCodex(draft, previousTerminal.current)
+            const active = currentCodex(draft)
             if (!currentProject(draft.projectId, draft.root) || active?.id !== row.id || active.pid !== row.pid) throw new Error(t('plugins:handoffCurrentChanged'))
             const combined = active.conversationDraft ? active.conversationDraft + '\n\n' + input : input
             if (!terminalDraftSchema.safeParse({ text: combined }).success) throw new Error(t('plugins:handoffCurrentTooLong'))

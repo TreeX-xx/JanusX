@@ -181,6 +181,8 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   const selectedScope = useRef({ workspaceId, selectedProject, activeScope })
   selectedScope.current = { workspaceId, selectedProject, activeScope }
   const [mount, setMount] = useState<PluginMount | null>(null)
+  // A previous worktree can report invalidation while its replacement is mounting.
+  const currentInstance = useRef<string | null>(null)
   const [failure, setFailure] = useState('')
   const [retry, setRetry] = useState(0)
   const needsProjectGrant = Boolean(workspaceId && !projectGranted && (failure === 'PATH_NOT_GRANTED' || failure === 'CONTEXT_UNAVAILABLE'))
@@ -201,11 +203,15 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
       .then(result => {
         if (!result) return
         current = result
-        if (cancelled) void pluginRequest({ type: 'close', instanceId: result.instanceId, binding: result.binding })
-        else setMount(result)
+        if (cancelled) void pluginRequest({ type: 'close', instanceId: result.instanceId, binding: result.binding }).catch(() => {})
+        else {
+          currentInstance.current = result.instanceId
+          setMount(result)
+        }
       }).catch(cause => { if (!cancelled) setFailure(String(cause.message)) })
     return () => {
       cancelled = true
+      currentInstance.current = null
       if (current) void pluginRequest({ type: 'close', instanceId: current.instanceId, binding: current.binding }).catch(() => {})
     }
   }, [pluginId, localViewId, mountScope, retry, documentViewer, documentPath, instanceKey, projectGranted])
@@ -217,7 +223,7 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   useEffect(() => {
     if (!mount || !window.electron.plugins) return
     return window.electron.plugins.onEvent(event => {
-      if (event.instanceId !== mount.instanceId) return
+      if (event.instanceId !== mount.instanceId || event.instanceId !== currentInstance.current) return
       const packet = event.packet
       if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.event === 'scope'
         && packet.payload && typeof packet.payload === 'object' && !Array.isArray(packet.payload) && packet.payload.workspace) {

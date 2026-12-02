@@ -24,12 +24,13 @@ import {
   resolvePaneFocus,
   splitPaneTree,
   unsplitPaneTree,
+  usesToolPane,
   type PaneDropEdge,
   type ExtensionPaneContent,
   type PaneSplitDirection,
   type WorkspacePaneNode,
 } from '@/lib/workspace-pane'
-import { useGlobalToolsStore } from './global-tools'
+import { removeToolExtensions, useGlobalToolsStore } from './global-tools'
 import { useAppStore } from './app'
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId } from '@/extensions/types'
@@ -431,7 +432,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   openExtensionView: (viewId, instanceKey) => {
     const content = createExtensionPaneContent(viewId, get().activeWorkspaceId, instanceKey)
     if (!content) return
-    if (content.scope === 'application') { useGlobalToolsStore.getState().openContent(content); return }
+    if (usesToolPane(content.viewId, content.scope)) { useGlobalToolsStore.getState().openContent(content); return }
     useGlobalToolsStore.getState().setFocused(false)
     set((state) => {
       const result = addPaneContentToTree(state.paneTree, state.focusedPaneId, content, createPaneId())
@@ -655,6 +656,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   updateFileTree: (fileTree) => set({ fileTree }),
   setActiveFilePath: (path) => set({ activeFilePath: path }),
 }))
+
+// Project-bound tools can follow a project switch, but have no content without a project.
+useWorkspaceStore.subscribe((state, previous) => {
+  if (!state.activeWorkspaceId && previous.activeWorkspaceId) removeToolExtensions(tab => tab.scope === 'project')
+})
 
 // Unregistration clears both the visible tree and inactive project snapshots.
 extensionRegistry.subscribe(() => {

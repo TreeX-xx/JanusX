@@ -1,5 +1,21 @@
 import { expect, test } from '@playwright/test'
 
+test('a single pane with the sidebar collapsed can switch sessions and drag the selected session into a split', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&rail')
+  const project = page.locator('[data-pane-region="project"]')
+  const heading = project.locator('[data-pane-drag-handle]')
+  await expect(project.locator('[data-tab-strip]')).toHaveCount(0)
+  await heading.press('Enter')
+  await page.getByRole('menuitemradio').nth(1).click()
+  await expect(heading).toHaveAttribute('data-pane-drag-handle', 'terminal:b')
+  const pane = project.locator('[data-pane-id]')
+  const bounds = (await pane.boundingBox())!
+  await heading.dragTo(pane, { targetPosition: { x: bounds.width - 8, y: bounds.height / 2 } })
+  await expect(pane).toHaveCount(2)
+  await expect(pane.last().locator('[data-pane-drag-handle]')).toHaveAttribute('data-pane-drag-handle', 'terminal:b')
+  await expect(project.locator('[data-tab-strip]')).toHaveCount(0)
+})
+
 for (const navigation of ['docked', 'rail']) {
   test(`split panes use local title menus and preserve selection with the sidebar ${navigation}`, async ({ page }) => {
     await page.goto('/pane-tabs.html?' + navigation)

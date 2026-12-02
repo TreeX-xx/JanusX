@@ -6,8 +6,8 @@ import {
   activatePaneTab, addPaneContentToTree, closePaneTab, collapsePaneTree,
   createBrowserPaneContent, createMarkdownPaneContent, findLeafPane, findPaneContent,
   getLeafPanes, getPaneContentById, insertPaneContentAtIndex, isAvailableExtensionPane,
-  removePaneContentFromTree, reorderPaneTab, resizeSplitPane, resolvePaneFocus, splitPaneTree,
-  type PaneContent, type PaneDropEdge, type WorkspacePaneNode,
+  removePaneContentFromTree, reorderPaneTab, resizeSplitPane, resolvePaneFocus, splitPaneTree, usesToolPane,
+  type ExtensionPaneContent, type PaneContent, type PaneDropEdge, type WorkspacePaneNode,
 } from '@/lib/workspace-pane'
 import { createBrowserSurface, getBrowserSurfaceState, openBrowserTab, popOutBrowserSurface } from '@/services/browser'
 import { extensionRegistry } from '@/extensions/registry'
@@ -55,7 +55,7 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   focused: false, collapsed: false, projectRatio: 0.62,
   browserSurfaceId: null, markdownScopeId: null,
   openContent: (content) => {
-    if (content.type === 'terminal' || (content.type === 'extension' && content.scope !== 'application')) return
+    if (content.type === 'terminal' || (content.type === 'extension' && !usesToolPane(content.viewId, content.scope))) return
     useAuxiliaryPanelsStore.getState().activate('tools')
     const state = get()
     const result = addPaneContentToTree(state.paneTree, state.focusedPaneId, content, newId())
@@ -160,13 +160,15 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   },
 }))
 
-extensionRegistry.subscribe(() => {
+export function removeToolExtensions(matches: (tab: ExtensionPaneContent) => boolean): void {
   const state = useGlobalToolsStore.getState()
   let tree = state.paneTree
   for (const tab of getLeafPanes(tree).flatMap((leaf) => leaf.tabs)) {
-    if (tab.type === 'extension' && !isAvailableExtensionPane(tab)) tree = removePaneContentFromTree(tree, tab.id)
+    if (tab.type === 'extension' && matches(tab)) tree = removePaneContentFromTree(tree, tab.id)
   }
   if (tree !== state.paneTree) useGlobalToolsStore.setState({
     ...treeState(tree, state.focusedPaneId, state.focusedTabId), ...(!tree ? { focused: false } : {}),
   })
-})
+}
+
+extensionRegistry.subscribe(() => removeToolExtensions(tab => !isAvailableExtensionPane(tab)))

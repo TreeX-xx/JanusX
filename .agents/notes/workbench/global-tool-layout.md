@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-18",
-  "updated": "2026-11-28T15:59:31Z",
+  "updated": "2026-12-02T08:21:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -22,7 +22,7 @@
 
 侧栏的工具箱在入口右侧展开，列表顶部与按钮对齐，距侧栏边缘 6 px。展开、折叠和浮动侧栏共用这一定位。窗口右侧容不下菜单时，列表改在按钮下方展开。工具箱按钮在菜单打开期间显示浅底。选择条目后收起菜单，按工具类型打开或定位已有视图。
 
-`stores/global-tools.ts` 拥有工具树、焦点、收起状态、外层比例、用户浏览器身份和 Markdown 选中归属。`GlobalToolsLayout` 的项目与工具容器保持稳定，`TerminalArea` 将工具只渲染一次，位于热工作区缓存之外。普通浏览器与 CPA 专用会话仍为不同 surface。无项目、空项目和删除活动项目均不关闭工具。
+`stores/global-tools.ts` 拥有工具树、焦点、收起状态、外层比例、用户浏览器身份和 Markdown 选中归属。`GlobalToolsLayout` 的项目与工具容器保持稳定，`TerminalArea` 将工具只渲染一次，位于热工作区缓存之外。普通浏览器与 CPA 专用会话仍为不同 surface。应用级工具在退出或删除活动项目后仍然可用。[Figma 参考页](service-integrations.md#figma-direction)也使用工具区，随当前项目和工作树切换，退出项目时关闭。
 
 工具之间可以排序、分屏和合并；项目内容在项目区内操作。指针会话限定在源区域，原生拖拽与 store 落点也校验所属区域，不支持工具与终端同 pane 混排。工具栏不提供创建或结束终端控件。外层分隔线支持指针、方向键、Home/End 和双击恢复默认比例，内层分隔线不受影响。
 

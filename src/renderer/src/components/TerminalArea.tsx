@@ -1245,12 +1245,14 @@ function LeafPane({
 
           if (tab.type === 'extension') {
             const isActive = tab.id === activeTabId
-            const workspace = useWorkspaceStore.getState().workspaces.find((item) => item.id === tab.projectId)
+            const state = useWorkspaceStore.getState()
+            const projectId = toolsRegion && tab.scope === 'project' ? state.activeWorkspaceId : tab.projectId
+            const workspace = state.workspaces.find((item) => item.id === projectId)
             return (
               <div key={tab.id} className="absolute inset-0" hidden={!isActive}
                 aria-hidden={!isActive} {...(!isActive ? { inert: '' } : {})}>
                 <ExtensionViewHost viewId={tab.viewId} instanceKey={tab.instanceKey} location="workspace" active={workspaceVisible && isActive}
-                  workspaceId={tab.projectId} workspacePath={workspace?.path ?? null} />
+                  workspaceId={projectId} workspacePath={workspace?.path ?? null} />
               </div>
             )
           }
@@ -1877,6 +1879,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           const workspaceVisible = projectVisible && (activeWorkspaceId === null
             ? surface.workspaceId === GLOBAL_PANE_SCOPE
             : surface.workspaceId === activeWorkspaceId)
+          const titlebarHost = visible && workspaceVisible && activeWorkspaceId && !toolsVisible
+            && surface.paneTree?.type === 'leaf' && surface.paneTree.tabs.every(tab => tab.type === 'terminal')
+            ? sessionActionsHost : null
           return (
             <div
               key={surface.workspaceId}
@@ -1890,10 +1895,8 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
               <PaneTreeView
                 menuScope={'project:' + surface.workspaceId}
                 node={surface.paneTree}
-                paneHeading={!!workbench && visible && workspaceVisible && (toolsVisible || surface.paneTree?.type === 'split')}
-                sessionActionsHost={visible && workspaceVisible && activeWorkspaceId && !toolsVisible
-                  && surface.paneTree?.type === 'leaf' && surface.paneTree.tabs.every(tab => tab.type === 'terminal')
-                  ? sessionActionsHost : null}
+                paneHeading={!!workbench && visible && workspaceVisible && !titlebarHost}
+                sessionActionsHost={titlebarHost}
                 workspaceVisible={workspaceVisible}
                 terminalsById={terminalsById}
                 focusedPaneId={globalTools.focused ? null : surface.focusedPaneId}

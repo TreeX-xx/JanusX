@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-10-04",
   "class": "feature",
-  "updated": "2026-11-28T09:15:38Z",
+  "updated": "2026-12-02T08:21:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -25,11 +25,11 @@ SuperAgent 在工具区内移动时由 `TerminalArea` 保留同一个组件实�
 
 `TerminalArea.tsx` delegates pointer gestures to `lib/pane-tab-drag.ts`. The controller captures the pointer on a primary press so it keeps the gesture if the first movement leaves the strip. A six-pixel movement hides the source label and moves an inert DOM clone using animation frames. Shorter movements retain ordinary tab selection. Close controls keep their own interaction. The source content stays mounted during the gesture. Siblings translate into their preview positions with a 160 ms transition, disabled when reduced motion is requested. Tabs retain a 144 px width and overflow horizontally. Holding the pointer near a strip edge scrolls it without requiring further pointer events.
 
-With a docked sidebar, a single terminal-only pane starts directly below the window titlebar. The sidebar selects sessions, and the titlebar shows the terminal preset icon next to the session name and actions. A foreground launch reveals its project and parent group. Single panes with mixed content, and single terminals with a compact or floating sidebar, retain their local tabs.
+With a docked sidebar, a single terminal-only pane starts directly below the window titlebar. The sidebar selects sessions, and the titlebar shows the terminal preset icon next to the session name and actions. A foreground launch reveals its project and parent group. A compact or floating sidebar moves session selection into the pane heading. A single pane with mixed content uses the same heading even with a docked sidebar. Its menu selects and reorders content, and dragging its title to an edge splits the pane.
 
 In a workbench split, each pane has a 28 px heading with its active content’s icon and name. This applies to nested splits and to project and global tool regions displayed side by side, at every sidebar width. The titlebar yields the session name to these headings. Clicking a heading opens that pane’s content picker and commands. Entries can be reordered by dragging or with Alt+Up and Alt+Down. Dragging the heading moves its active content within the same region. Edges split and the center combines. A launch from a terminal heading belongs to its pane and uses that terminal’s working directory. Holding “Merge panes” collapses the region’s layout and keeps its contents. Closing a session or tool is a separate hold action.
 
-In tabbed mode, the pane header contains a flexible, horizontally scrolling tab strip and a separate action area that does not shrink. Keeping browser, new-terminal, and end-terminal controls outside the scroll container prevents long tab lists from carrying those controls beyond the pane boundary. The strip retains its drag markers, slot, and spacer, so insertion and edge scrolling measure only the space available to tabs. Browser surfaces are ordinary pane contents: moving them between panes or into an edge split works even when the workspace contains no terminals.
+In a standalone pane host or a tools-only layout that uses tabs, the header contains a flexible, horizontally scrolling tab strip and a separate action area that does not shrink. Keeping browser, new-terminal, and end-terminal controls outside the scroll container prevents long tab lists from carrying those controls beyond the pane boundary. The strip retains its drag markers, slot, and spacer, so insertion and edge scrolling measure only the space available to tabs. Browser surfaces are ordinary pane contents: moving them between panes or into an edge split works even when the workspace contains no terminals.
 
 Each pane now has one selection backdrop that slides to its active tab over 160ms. Terminal, browser, Markdown and extension content selection remains immediate; only the presentation animates. The backdrop follows untransformed tab offsets and dimensions, scrolls with its strip, observes resize and recomputes after reordering. It has no tab ID and never participates in drag hit testing. Pointer and native insertion previews hide it until the gesture ends. All panes use the same neutral selection fill, including the focused split; tab keyboard focus uses a muted outline. Reduced motion disables sliding.
 

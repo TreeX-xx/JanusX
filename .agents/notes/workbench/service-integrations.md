@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-14",
-  "updated": "2026-12-02T02:57:15Z",
+  "updated": "2026-12-02T08:21:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
@@ -138,7 +138,7 @@ Windows OAuth 回调端口独立于管理端口。2026-10-16 本机 Codex 请求
 
 本机托管的 Codex 对话支持直接发送 Figma Design 文件、原型和画框链接。发送时从当前线程检查可用工具。已有可读的 Figma MCP 或 Codex 应用连接时，原消息进入会话；缺少连接时保留草稿并提供「为 Codex 连接 Figma」。用户点击后，Codex 按需在用户配置中登记官方远程端点，打开浏览器授权并重载工具。只有原线程、控制权和草稿仍匹配时才继续原发送。配置冲突、网络故障或取消授权时保留草稿，也可以选择直接发送消息。文件权限由工具读取结果报告。[会话连接](../../../src/main/terminal/codex-figma.ts) · [输入框](../../../src/renderer/src/components/useCodexFigma.tsx) · [官方 Codex 设置](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/#set-up-the-codex-cli)
 
-可信插件 `official.figma` 提供可选的项目参考页。用户可将链接交给当前工作树的 Codex 草稿，已有草稿会保留；也可选择新会话。点「记住此项目的链接」才更新项目关联。现有项目链接继续恢复。已保存个人令牌的用户可继续使用 JanusX 独立预览，查看图层和渲染图。令牌只在插件设置中管理，经系统加密存入插件私有目录。Codex 管理自己的 MCP 授权。[插件页面](../../../plugins/figma/src/view.tsx) · [草稿交接](../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost.tsx)
+从「工具箱 → Figma」打开项目参考页，页面与终端并排显示在[工具区](global-tool-layout.md)。再次点击定位到同一页面。切换项目或工作树时，插件重新读取当前授权范围内的设计链接。退出项目会关闭参考页。用户可将链接交给当前工作树的 Codex 草稿，已有草稿会保留；也可选择新会话。点「记住此项目的链接」才更新项目关联。现有项目链接继续恢复。已保存个人令牌的用户可继续使用 JanusX 独立预览，查看图层和渲染图。令牌只在插件设置中管理，经系统加密存入插件私有目录。Codex 管理自己的 MCP 授权。[插件页面](../../../plugins/figma/src/view.tsx) · [草稿交接](../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost.tsx)
 
 隔离开发入口为 `npm run dev:figma`。Figma 专项测试覆盖只读预览、MCP 注册与授权回调；浏览器测试覆盖原消息续发以及授权期间修改草稿。隔离的 Codex CLI 0.172.0 实测可在原线程重载官方端点并报告需要授权。真实账号授权后的私有画框读取待验证。[专项测试](../../../tests/unit/figma-plugin.test.ts) · [会话测试](../../../tests/e2e/codex-conversation.spec.ts)
 

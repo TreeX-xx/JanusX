@@ -17,7 +17,7 @@ import { useExtensionCommands, useToolbarWorkbenches } from '@/extensions/react'
 import { extensionCommands } from '@/extensions/commands'
 import { installExtensionShortcuts } from '@/extensions/command-shortcuts'
 import { openExtensionView } from '@/extensions/workbench'
-import { getLeafPanes } from '@/lib/workspace-pane'
+import { getLeafPanes, usesToolPane } from '@/lib/workspace-pane'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { openGlobalTool, resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
@@ -165,7 +165,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
         disabled: !extensionCommands.canExecute(entry.commandId, Boolean(workspaceId)),
         opened: workbench ? workbenchOpen : view.location === 'right'
           ? openRightTools.some((id) => id === canonicalRightToolId(view.id))
-          : getLeafPanes(view.scope === 'application' ? paneTree : projectTree).some((leaf) => leaf.tabs.some((tab) => tab.type === 'extension' && tab.viewId === view.id)),
+          : getLeafPanes(usesToolPane(view.id, view.scope) ? paneTree : projectTree).some((leaf) => leaf.tabs.some((tab) => tab.type === 'extension' && tab.viewId === view.id)),
         open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), openExtensionView) },
       }
     }),
