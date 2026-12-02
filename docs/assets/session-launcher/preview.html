@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>新建会话 · JanusX 交互预览</title>
+  <link rel="stylesheet" href="../../../src/renderer/src/styles/themes.generated.css">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <!-- Lucide icons, ISC license. -->
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></symbol>
+    <symbol id="square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></symbol>
+    <symbol id="grid-2x2" viewBox="0 0 24 24"><path d="M12 3v18"></path><path d="M3 12h18"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect></symbol>
+    <symbol id="square-terminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></symbol>
+    <symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></symbol>
+    <symbol id="git-branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></symbol>
+    <symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+    <symbol id="message-square" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"></polygon></symbol>
+    <symbol id="panels-top-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path><path d="M9 21V9"></path></symbol>
+    <symbol id="file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol>
+  </svg>
+  <div class="workbench">
+    <aside class="sidebar" aria-label="侧栏">
+      <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><svg><use href="#panel-left"/></svg></div>
+      <nav class="main-nav" aria-label="会话操作">
+        <button id="new-session" aria-controls="launcher"><svg><use href="#square-pen"/></svg><span>新建会话</span><kbd>⌘ N</kbd></button>
+        <div><svg><use href="#history"/></svg><span>会话历史</span></div>
+        <div><svg><use href="#grid-2x2"/></svg><span>工具箱</span></div>
+      </nav>
+      <div class="workspaces">
+        <h2>工作区</h2><div id="workspace-list"></div>
+      </div>
+      <div class="brand"><img src="../../../src/renderer/src/assets/superagent-wordmark.svg" alt="JanusX"><span>设计预览</span></div>
+    </aside>
+
+    <main class="terminal-region" aria-label="终端工作区">
+      <header class="titlebar"><svg><use href="#square-terminal"/></svg><strong id="active-title"></strong><span class="location-sep">/</span><span id="active-project"></span></header>
+      <div class="terminal-body">
+        <section class="session" id="session" aria-label="当前会话" hidden>
+          <div class="transcript" id="transcript" tabindex="0"></div>
+          <label class="command"><span aria-hidden="true">❯</span><input id="draft" autocomplete="off" aria-label="会话草稿" placeholder="输入命令…"></label>
+        </section>
+        <div class="launcher-host" id="launcher-host" hidden>
+          <section class="launcher" id="launcher" aria-labelledby="launcher-title">
+            <header class="form-heading"><h1 id="launcher-title">新建会话</h1><button id="dismiss" aria-label="关闭新建面板" title="关闭（Esc）"><svg><use href="#x"/></svg></button></header>
+            <form id="launch-form">
+              <div class="scope-fields">
+                <label>工作区<span class="select"><svg><use href="#folder"/></svg><select id="project"></select><svg><use href="#chevron-down"/></svg></span></label>
+                <label>分支<span class="select"><svg><use href="#git-branch"/></svg><select id="branch"></select><svg><use href="#chevron-down"/></svg></span></label>
+              </div>
+              <label>引擎<span class="select engine"><img id="engine-icon" alt=""><select id="engine"><option>Codex</option><option>Claude Code</option><option>Shell</option></select><svg><use href="#chevron-down"/></svg></span></label>
+              <fieldset id="view-field"><legend>启动视图</legend><div class="segment">
+                <label><input type="radio" name="view" value="conversation"><svg><use href="#message-square"/></svg>对话</label>
+                <label><input type="radio" name="view" value="terminal"><svg><use href="#square-terminal"/></svg>终端</label>
+              </div></fieldset>
+              <div class="form-footer"><button class="start" type="submit"><svg><use href="#play"/></svg>启动会话<kbd>↵</kbd></button></div>
+            </form>
+          </section>
+        </div>
+      </div>
+      <footer id="session-status" class="statusbar"><svg><use href="#git-branch"/></svg><span></span></footer>
+    </main>
+
+    <aside class="tools" aria-label="工具区">
+      <header class="titlebar"><svg><use href="#panels-top-left"/></svg><strong>文件预览</strong></header>
+      <nav class="file-tabs" aria-label="已打开文件">
+        <button data-file="readme" aria-pressed="true"><svg><use href="#file-text"/></svg>README.md</button>
+        <button data-file="changes" aria-pressed="false"><svg><use href="#file-text"/></svg>CHANGELOG.md</button>
+      </nav>
+      <article class="document" id="readme">
+        <img class="readme-brand" src="../readme/janus-header.svg" alt="JanusX">
+        <h2>JanusX</h2>
+        <p>面向 AI 编程的桌面工作台。</p>
+        <h3>工作区</h3><p>在左栏按项目和 Git 工作树组织会话。在终端运行 Codex、Claude Code 或 Shell，打开旁边的文件预览，对照查看改动。</p>
+        <h3>本地开发</h3><pre><code>npm install
+npm run dev</code></pre>
+      </article>
+      <article class="document" id="changes" hidden>
+        <h2>更新记录</h2><h3>工作台</h3><ul><li>从标题栏收起或恢复工具区。</li><li>在标签页之间切换打开的工具。</li></ul>
+        <h3>文件预览</h3><p>同一个工具窗格可以打开多份文档，点击文件名返回之前的内容。</p>
+      </article>
+    </aside>
+  </div>
+  <span id="announcement" class="sr-only" role="status"></span>
+</body>
+</html>

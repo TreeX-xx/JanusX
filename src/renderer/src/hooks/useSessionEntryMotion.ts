@@ -23,9 +23,9 @@ export function useSessionEntryMotion() {
   useLayoutEffect(() => {
     const previous = playing.current
     let content: HTMLElement | null = null
-    if (entry && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (entry && entry.page !== 'compose' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const selector = entry.page === 'workspace' ? `[data-session-terminal="${CSS.escape(entry.terminalId)}"]`
-        : entry.page === 'compose' ? '[data-session-launcher]' : '.workbench-history:not([hidden])'
+        : '.workbench-history:not([hidden])'
       const host = root.current?.querySelector<HTMLElement>(selector)
       content = host?.hasAttribute('data-refresh-content') ? host
         : host?.querySelector<HTMLElement>('[data-refresh-content]:not([data-refresh-content="inactive"])') ?? null

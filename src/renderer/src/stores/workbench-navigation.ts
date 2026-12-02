@@ -14,7 +14,7 @@ export interface RunConfigDestination {
   candidateConfig?: LaunchConfig
 }
 
-export type WorkbenchPage = 'workspace' | 'compose' | 'history'
+export type WorkbenchPage = 'workspace' | 'history'
 
 export interface SettingsDestination {
   tab: SettingsTab
@@ -23,7 +23,9 @@ export interface SettingsDestination {
   pluginAuthorization?: PluginAuthorizationTarget
 }
 
-type SessionEntry = { page: 'compose' | 'history' } | { page: 'workspace'; terminalId: string }
+export type LauncherTarget = { workspaceId: string; cwd: string }
+export type LauncherRequest = { page: 'compose'; workspaceId: string | null; compact: boolean; target?: LauncherTarget }
+type SessionEntry = LauncherRequest | { page: 'history' } | { page: 'workspace'; terminalId: string }
 interface SessionReaderDestination {
   session: AgentSessionSummary
   terminalId?: string
@@ -67,3 +69,10 @@ export const useWorkbenchNavigation = create<WorkbenchNavigation>(set => ({
   openSettings: (destination = { tab: 'usage' }) => set({ sessionEntry: null, settings: destination, runConfig: null, sessionReader: null }),
   closeSettings: () => set({ settings: null }),
 }))
+
+export function useSessionLauncherRequest(workspaceId: string | null) {
+  return useWorkbenchNavigation(state => {
+    const request = state.sessionEntry
+    return request?.page === 'compose' && request.workspaceId === workspaceId ? request : null
+  })
+}

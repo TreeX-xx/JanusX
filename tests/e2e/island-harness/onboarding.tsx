@@ -4,6 +4,7 @@ import App from '../../../src/renderer/src/App'
 import { StandaloneFileEditor } from '../../../src/renderer/src/components/StandaloneFileEditor'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
+import { CODEX_CONVERSATION_CAPABILITIES, type ConversationSnapshot } from '../../../src/shared/conversation-display'
 import { createShellProfileSeed } from '../../../src/shared/shellProfiles'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
@@ -26,6 +27,8 @@ if (params.has('appearance-preview')) {
   useWorkbenchNavigation.getState().openSettings({ tab: 'appearance' })
 }
 const workspace = { id: 'intro-project', name: 'Intro project', path: 'C:/intro-project', clis: [], layout: { mode: 'tabs' as const, positions: [] }, createdAt: new Date().toISOString() }
+const sandbox = { ...workspace, id: 'sandbox', name: 'Sandbox', path: 'C:/sandbox' }
+const projects = params.has('launcher') ? [workspace, sandbox] : [workspace]
 let hasWorkspace = params.has('existing') || localStorage.getItem('fixture:intro-project') === 'true'
 const state = { creates: 0, cancel: params.has('cancel'), failTerminal: params.has('failTerminal'), failRead: params.has('failRead') }
 const viewed = new Set<(payload: { filePath: string; workspacePath: string }) => void>()
@@ -33,12 +36,32 @@ Object.assign(window.electron.system, { getLanguage: async () => params.has('en'
 Object.assign(window.electron.theme, { get: async () => params.get('theme') ?? 'planche' })
 Object.assign(window.electron.experimental, { get: async () => ({ blueprint: false, persona: false, teamCollab: params.has('team') }) })
 Object.assign(window.electron.workspace, {
-  initialize: async () => ({ workspaces: hasWorkspace ? [workspace] : [], activeWorkspaceId: hasWorkspace ? workspace.id : null, loadState: hasWorkspace ? 'no-terminal' : 'no-workspace' }),
+  initialize: async () => ({ workspaces: hasWorkspace ? projects : [], activeWorkspaceId: hasWorkspace ? workspace.id : null, loadState: hasWorkspace ? 'no-terminal' : 'no-workspace' }),
   create: async () => { hasWorkspace = true; localStorage.setItem('fixture:intro-project', 'true'); return workspace },
   update: async () => workspace,
 })
 Object.assign(window.electron.dialog, { openDirectory: async () => ({ canceled: state.cancel, filePaths: state.cancel ? [] : [workspace.path] }) })
 Object.assign(window.electron.shellProfiles, { list: async () => ({ entries: [createShellProfileSeed('win32')], hiddenCliPresets: [] }) })
+if (params.has('launcher')) {
+  Object.assign(window, { activeLauncherTerminal: () => {
+    const { terminals, activeTerminalId } = useWorkspaceStore.getState()
+    return terminals.find(terminal => terminal.id === activeTerminalId)
+  } })
+  window.electron.externalCli.detect = async toolId => ({ toolId, installed: true, runnable: true, version: '1.0' })
+  window.electron.terminal.conversation = async (id): Promise<ConversationSnapshot> => ({
+    id, engine: 'codex', capabilities: CODEX_CONVERSATION_CAPABILITIES, revision: 1, mode: 'conversation',
+    controlEpoch: 0, connection: 'ready', threadId: id, turnId: null, submitting: false,
+    items: Array.from({ length: 40 }, (_, i) => ({
+      id: String(i), turnId: String(i), type: 'agentMessage', text: 'Conversation paragraph ' + i, status: 'completed',
+    })),
+    approvals: [], needsTerminal: false, truncated: false, model: null, effort: null, models: [], modelsLoading: false, settingsUpdating: false,
+  })
+  Object.assign(window.electron.worktree, {
+    list: async (workspaceId: string, path: string) => ['main', 'feature'].map((branch, i) => ({
+      workspaceId, id: path + ':' + branch, path: i ? path + '-feature' : path, branch, isMain: !i, external: true, detached: false,
+    })),
+  })
+}
 if (params.has('installCli')) {
   let installed = false
   Object.assign(window.electron.externalCli, {

@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-30T15:25:38Z",
+  "updated": "2026-12-02T16:41:52Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -38,7 +38,7 @@ Files, Git and Sessions retain the previous scope inside `WorkspaceTransition` w
 
 Run configuration and foreground session views soften the changing content to 2.5px over 90ms and return to full clarity over 180ms when the read or mode switch settles. Run configuration keeps the form mounted while reading. The conversation blurs the reading area independently of the composer. The titlebar, sidebar and neighboring panes stay sharp. Replies, typing and background process checks do not start this transition. Reduced motion shows the result immediately.
 
-Selecting New Session, Session History or a terminal from the sidebar gives the destination content a 240ms focus transition. The blur reaches 7px at about 34ms and starts clearing at 65ms. It plays on cached sessions and when reselecting a settled view. Rapid selections transfer the effect to the latest pane. This feedback starts with navigation, composes with any pending read and never delays input or waits for data. It honors the system reduced-motion preference.
+Selecting Session History or a terminal from the sidebar gives the destination content a 240ms focus transition. New Session focuses the inline form or opens its compact panel while the workspace stays sharp. The blur reaches 7px at about 34ms and starts clearing at 65ms. It plays on cached sessions and when reselecting a settled view. Rapid selections transfer the effect to the latest pane. This feedback starts with navigation, composes with any pending read and never delays input or waits for data. It honors the system reduced-motion preference.
 
 Only the visible panel waits for its own data. Files follow the full-tree load, Git follows status and history for the active worktree, and Sessions follows its selected filter. Global/all-session scopes keep their own identity. Hidden panels do not run motion. Returning to a hidden panel with unfinished data starts the same feedback; background updates in an already visible scope do not replay it. Reduced-motion mode removes blur and entry/exit delays while keeping loading feedback and interaction protection. The glass is disabled at rest, avoiding a permanent filtered surface.
 

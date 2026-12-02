@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/stores/app'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useTurnChangesStore } from '@/stores/turn-changes'
 
 export function useTerminalLifecycle(): void {
@@ -45,7 +45,7 @@ export function useTerminalLifecycle(): void {
 
   useEffect(() => window.electron.terminal.onCreated((event) => {
     const store = useWorkspaceStore.getState()
-    if (store.terminals.some((terminal) => terminal.id === event.id)) return
+    if (findTerminalInState(store, event.id)) return
     store.addTerminalForWorkspace({
       ...(event.conversationEnabled ? { conversationEnabled: true, conversationInitialView: event.initialView ?? 'terminal' } : {}),
       id: event.id, workspaceId: event.workspaceId, cwd: event.cwd, preset: event.preset,

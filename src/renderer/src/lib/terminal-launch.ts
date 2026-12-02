@@ -4,9 +4,10 @@ import { ensureRemoteAgent } from './remote-agent-setup'
 import { ensureLocalCli } from '@/stores/cli-readiness'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
 import { useAppStore } from '@/stores/app'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useConversationPreferences } from '@/stores/conversation-preferences'
 import {
+  getLastGoodTerminalGeometry,
   requestTerminalForceFit,
   waitForTerminalGeometry,
 } from '@/lib/terminal-geometry'
@@ -153,6 +154,8 @@ export interface LaunchTerminalPresetOptions {
   name?: string
   /** Defaults true — enter terminal UI immediately after addTerminal. */
   enterTerminalUi?: boolean
+  /** A launcher can keep the source pane visible until spawn or interactive remote setup. */
+  revealTerminal?: (terminalId: string) => boolean
   /**
    * Prefill the initial view's draft without submitting: the user reviews and
    * sends it manually. Blueprint "implement in terminal" passes Goal/AC here.
@@ -183,10 +186,8 @@ function resolveShellEntry(
 }
 
 /**
- * Optimistic terminal launch:
- * 1. Enter terminal UI with status `starting` immediately
- * 2. Micro-await mount so CLITerminal can register listeners
- * 3. Create PTY; on failure keep terminal with recoverable error state
+ * Pane actions open their terminal immediately so it can measure the PTY before spawn.
+ * A launcher keeps its draft visible until spawn succeeds or a remote installer needs input.
  */
 export async function launchTerminalPreset(
   options: LaunchTerminalPresetOptions
@@ -242,30 +243,40 @@ export async function launchTerminalPreset(
     telemetryStartedAt,
   }
 
-  useWorkspaceStore.getState().addTerminal(terminal, options.paneId)
+  let awaitingReveal = Boolean(options.revealTerminal)
+  if (awaitingReveal) useWorkspaceStore.getState().registerBackgroundTerminal(terminal)
+  else useWorkspaceStore.getState().addTerminal(terminal, options.paneId)
 
-  if (enterTerminalUi) {
+  if (enterTerminalUi && !awaitingReveal) {
     useAppStore.getState().setLoadState('terminal-active')
   }
 
-  // Parallel: mount listeners + resolve shell (no UI gate on either alone).
-  const [, resolvedShell, profiles] = await Promise.all([
-    waitForTerminalMount(),
-    shellPromise,
-    profilesPromise ?? Promise.resolve(null),
-  ])
-  // 普通终端的 shell 字段记完整启动行（命令 + 后缀）：retry 与冷恢复都靠它还原同一个 shell。
-  const shellEntry = resolveShellEntry(profiles, shellProfileId)
-  const shellLine = shellEntry ? describeShellEntry(shellEntry) : (shellCommand ?? resolvedShell)
-  if (shellLine !== shell) {
-    useWorkspaceStore.getState().updateTerminal(terminalId, { shell: shellLine })
-  }
-
-  // Measure pane via FitAddon before spawning so TUI first-paint matches the host.
-  const geometry = await waitForTerminalGeometry(terminalId)
-
   try {
-    if (remote && preset !== 'shell' && !options.attachOnly && !await ensureRemoteAgent(terminal)) return null
+    // Parallel: mount listeners + resolve shell (no UI gate on either alone).
+    const [, resolvedShell, profiles] = await Promise.all([
+      awaitingReveal ? undefined : waitForTerminalMount(),
+      shellPromise,
+      profilesPromise ?? Promise.resolve(null),
+    ])
+    // 普通终端的 shell 字段记完整启动行（命令 + 后缀）：retry 与冷恢复都靠它还原同一个 shell。
+    const shellEntry = resolveShellEntry(profiles, shellProfileId)
+    const shellLine = shellEntry ? describeShellEntry(shellEntry) : (shellCommand ?? resolvedShell)
+    if (shellLine !== shell) {
+      useWorkspaceStore.getState().updateTerminal(terminalId, { shell: shellLine })
+    }
+
+    // Measure pane via FitAddon before spawning so TUI first-paint matches the host.
+    const geometry = awaitingReveal ? getLastGoodTerminalGeometry() : await waitForTerminalGeometry(terminalId)
+
+    const showSetup = options.revealTerminal && (() => {
+      if (!options.revealTerminal?.(terminalId)) return false
+      awaitingReveal = false
+      return true
+    })
+    if (remote && preset !== 'shell' && !options.attachOnly && !await ensureRemoteAgent(terminal, showSetup)) {
+      if (awaitingReveal) useWorkspaceStore.getState().removeTerminal(terminalId)
+      return null
+    }
     if (nativeInput && !createdPromise) createdPromise = waitForTerminalCreated(terminalId)
     const launchProgram = resolveTerminalLaunchProgram(preset)
     const result = await window.electron.terminal.create({
@@ -290,6 +301,8 @@ export async function launchTerminalPreset(
       updatedAt: Date.now(),
     })
 
+    if (awaitingReveal && findTerminalInState(useWorkspaceStore.getState(), terminalId)) options.revealTerminal?.(terminalId)
+
     // Correct any residual mismatch after PTY spawn (TUI reflow via resize).
     requestTerminalForceFit(terminalId)
 
@@ -313,7 +326,8 @@ export async function launchTerminalPreset(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('Failed to create terminal:', err)
-    useWorkspaceStore.getState().updateTerminal(terminalId, {
+    if (awaitingReveal) useWorkspaceStore.getState().removeTerminal(terminalId)
+    else useWorkspaceStore.getState().updateTerminal(terminalId, {
       status: 'error',
       errorMessage: message,
       updatedAt: Date.now(),

@@ -167,9 +167,16 @@ test('the session launcher starts in the selected checkout and preserves it acro
     if (!original) throw new Error('Expected the running terminal screen')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const sessionTarget = `[data-session-terminal="${terminalId}"]`
+    const newSession = sidebar.getByRole('button', { name: '新建会话', exact: true })
+    expect(await clickAndSampleSessionEntry(newSession, '[data-session-launcher]')).toBeNull()
+    await expect(launcher).toHaveAttribute('data-session-launcher', 'compact')
+    await page.keyboard.press('Escape')
+    await expect(projectPane.locator('.xterm-helper-textarea')).toBeFocused()
+    const historyRow = sidebar.getByRole('button', { name: '会话历史', exact: true })
+    await historyRow.click()
+    await expect(page.locator('.workbench-history [data-refresh-content]')).toBeVisible()
     const entries = [
-      [sidebar.getByRole('button', { name: '新建会话', exact: true }), '[data-session-launcher] [data-refresh-content]'],
-      [sidebar.getByRole('button', { name: '会话历史', exact: true }), '.workbench-history [data-refresh-content]'],
+      [historyRow, '.workbench-history [data-refresh-content]'],
       [terminal, sessionTarget],
     ] as const
     for (const [row, target] of entries) {
@@ -284,7 +291,7 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await sidebar.locator('[id^="branch-terminals-"]').locator('..').screenshot({ path: info.outputPath('branch-hover.png') })
     await sidebar.getByRole('button', { name: '新建会话', exact: true }).click()
     await expect(launcher).toBeVisible()
-    await expect(terminal).not.toHaveAttribute('aria-current', 'true')
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
     await branch.click()
     await expect(page.getByRole('option', { name: 'dev', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('branches.png') })
@@ -537,8 +544,7 @@ test('terminal and conversation canvases share the wallpaper and independently a
     await sidebar.getByRole('button', { name: /^new session$/i }).click()
     await preset.click()
     await page.getByRole('option', { name: /Codex/i }).first().click()
-    await initialView.click()
-    await page.getByRole('option', { name: 'Terminal', exact: true }).click()
+    await launcher.getByRole('radio', { name: 'Terminal', exact: true }).check()
     await launcher.locator('button[type="submit"]').click()
     const terminal = page.locator('main [data-session-canvas="terminal"]')
     const coloredCell = terminal.locator('.xterm-bg-4').first()

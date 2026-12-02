@@ -103,6 +103,7 @@
     "dock": "右侧工具面板",
     "mode": "启动视图",
     "project": "选择工作区",
+    "engineLabel": "引擎",
     "engine": "选择终端",
     "branchTerminals": "{{name}} 的会话",
     "branchSession": "在其他分支新建会话",

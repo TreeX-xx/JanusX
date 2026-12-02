@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-02T13:46:12Z",
+  "updated": "2026-12-02T16:41:52Z",
   "moduleState": "partial"
 }
 ---
@@ -37,7 +37,9 @@
 
 工作台组织 pane、Island、侧边工具、对话和文件编辑窗口。`RightDock` 承载侧栏工具，`FileEditor` 与共享查看器负责文件阅读和编辑，`JanusIsland` 提供对话、动作和通知入口。会话持久化、Agent 执行和 Note 事务分别由所属模块管理。
 
-主侧栏提供新建会话、历史、工具箱、项目树与设置入口。用户可在「设置 → 外观 → 侧栏常驻工具」选择工具箱条目并调整顺序，常用工具显示在工具箱下方。项目树用暖灰底色标出正在分屏显示的终端，包括其他工作区的终端。新建页先选择工作区、分支和引擎，支持双视图的引擎可选终端或对话。点击「启动会话」才在选中目录打开会话，首条消息和文件引用在会话内输入。历史在主区提供搜索、归档和恢复。设置在主区展开，从设置返回时保留原有终端、草稿和编辑器。嵌入式分类、用量布局与控件尺寸见[设置布局](settings-layout.md)，分支选择和收起导航见[终端侧栏](../terminal/terminal-sidebar-states.md)。新建会话页的点阵从主区连续延伸至顶栏，表单保留在下方的独立滚动区域。点阵缓慢漂移并改变亮度；系统启用减少动态效果时显示静态纹理。历史页的标题栏留白，打开终端后显示会话名称。Island 位于标题栏右上角控件组的最左侧，鼠标靠近或键盘聚焦时从静默态唤醒。内嵌设置中也可打开快捷提问和完整对话。详见 [Janus 角色与对话面板](island-hifi-optimized-alignment.md)。
+主侧栏提供新建会话、历史、工具箱、项目树与设置入口。用户可在「设置 → 外观 → 侧栏常驻工具」选择工具箱条目并调整顺序，常用工具显示在工具箱下方。项目树用暖灰底色标出正在分屏显示的终端，包括其他工作区的终端。历史在主区提供搜索、归档和恢复。设置在主区展开，从设置返回时保留原有终端、草稿和编辑器。嵌入式分类、用量布局与控件尺寸见[设置布局](settings-layout.md)，分支选择和收起导航见[终端侧栏](../terminal/terminal-sidebar-states.md)。历史页的标题栏留白，打开终端后显示会话名称。Island 位于标题栏右上角控件组的最左侧，鼠标靠近或键盘聚焦时从静默态唤醒。内嵌设置中也可打开快捷提问和完整对话。详见 [Janus 角色与对话面板](island-hifi-optimized-alignment.md)。
+
+当前工作区尚无会话时，侧栏「新建会话」和快捷键聚焦终端区内的表单，点阵也限于该区域。已有会话时，同一入口在终端区左上角打开紧凑面板。用户选择工作区、分支、引擎及适用的启动视图后再启动，打开的工具仍可操作。[新建会话的呈现位置](requirements/session-launcher-placement.md)
 
 「设置 → 外观 → Janus 形象」可切换常用、圣诞树、怪盗基德和 EVA 明日香，并选择共用的背板颜色，重启后恢复。[Janus 桌宠与换装](ideas/janus-functional-character.md)记录四套形象的点击反馈、真实待办跳转、桌面大小和位置恢复。
 

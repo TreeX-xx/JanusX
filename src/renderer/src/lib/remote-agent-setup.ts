@@ -1,4 +1,4 @@
-import { useWorkspaceStore } from '@/stores/workspace'
+import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import type { Terminal } from '@/types'
 
 const waiting = new Map<string, (ready: boolean) => void>()
@@ -7,7 +7,7 @@ export function cancelRemoteAgentSetup(id: string): void {
   waiting.get(id)?.(false)
 }
 
-export async function ensureRemoteAgent(terminal: Terminal): Promise<boolean> {
+export async function ensureRemoteAgent(terminal: Terminal, showSetup?: () => boolean): Promise<boolean> {
   const api = window.electron.workspaceRuntime
   if (!api) throw new Error('Remote Agent support is unavailable. Restart JanusX.')
   const workspace = useWorkspaceStore.getState().workspaces.find(item => item.id === terminal.workspaceId)
@@ -16,10 +16,11 @@ export async function ensureRemoteAgent(terminal: Terminal): Promise<boolean> {
   let error: string | undefined
   try {
     const probe = await api.detectCli(terminal.workspaceId, terminal.preset)
-    if (!useWorkspaceStore.getState().terminals.some(item => item.id === terminal.id)) return false
+    if (!findTerminalInState(useWorkspaceStore.getState(), terminal.id)) return false
     if (probe.installed) return true
     environment += ` · ${probe.environment}`
   } catch (reason) { error = reason instanceof Error ? reason.message : String(reason) }
+  if (showSetup && !showSetup()) return false
   if (!useWorkspaceStore.getState().terminals.some(item => item.id === terminal.id)) return false
   return new Promise(resolve => {
     const unsubscribe = useWorkspaceStore.subscribe(state => {

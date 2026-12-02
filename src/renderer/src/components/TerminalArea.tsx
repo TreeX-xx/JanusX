@@ -11,6 +11,7 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { FileEditor } from './FileEditor'
 import { useEditorStore } from '@/stores/editor'
 import { GlobalToolsLayout } from './GlobalToolsLayout'
+import { useSessionLauncherRequest } from '@/stores/workbench-navigation'
 import { TerminalSelector } from './TerminalSelector'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
@@ -1905,7 +1906,8 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   const toolPanes = getLeafPanes(globalTools.paneTree)
   const hasFilePreview = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'file-preview'))
   const hasSuperAgent = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
-  const hasProject = paneTree !== null || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !hasSuperAgent))
+  const launcherRequest = useSessionLauncherRequest(activeWorkspaceId)
+  const hasProject = !!launcherRequest || paneTree !== null || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !hasSuperAgent))
   return (
       <div
         ref={terminalAreaRef}
@@ -1928,12 +1930,12 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           onClosePaneMenu={closePaneMenu} onCreateTerminal={handlePresetSelect} terminalMenuItems={terminalMenuItems}
         />}
         project={(projectVisible, toolsVisible) => <>
-      <div className={styles.paneHost} data-pane-host="">
-        {!paneTree && activeWorkspaceId && <TerminalSelector />}
+      <div className={styles.paneHost} data-pane-host="" data-launcher-boundary="">
+        {(launcherRequest || !paneTree && activeWorkspaceId) && <TerminalSelector key={activeWorkspaceId} compact={!!launcherRequest?.compact} />}
         {workspaceSurfaces.map((surface) => {
           // 无项目时活动 surface 的宿主是全局哨兵，可见性按哨兵判；
           // 有项目时仍按真实 workspaceId 判。
-          const workspaceVisible = projectVisible && (activeWorkspaceId === null
+          const workspaceVisible = projectVisible && !(launcherRequest && !launcherRequest.compact) && (activeWorkspaceId === null
             ? surface.workspaceId === GLOBAL_PANE_SCOPE
             : surface.workspaceId === activeWorkspaceId)
           const titlebarHost = visible && workspaceVisible && activeWorkspaceId && !toolsVisible

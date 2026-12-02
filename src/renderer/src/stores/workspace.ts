@@ -65,6 +65,7 @@ interface WorkspaceStore {
   removeWorkspace: (id: string) => void
   setActiveWorkspace: (id: string | null) => void
 
+  registerBackgroundTerminal: (terminal: Terminal) => void
   addTerminal: (terminal: Terminal, paneId?: string) => void
   addTerminalForWorkspace: (terminal: Terminal, paneId?: string) => void
   removeTerminal: (id: string) => void
@@ -197,13 +198,17 @@ function removeTerminalFromSnapshots(
     Object.entries(snapshots).map(([workspaceId, snapshot]) => {
       if (!snapshot.terminals.some((terminal) => terminal.id === terminalId)) return [workspaceId, snapshot]
 
+      const terminals = snapshot.terminals.filter(terminal => terminal.id !== terminalId)
+      changed = true
+      if (snapshot.activeTerminalId !== terminalId && !findTerminalPane(snapshot.paneTree, terminalId).paneId) {
+        return [workspaceId, { ...snapshot, terminals }]
+      }
       const paneTree = removeTerminalFromPaneTree(snapshot.paneTree, terminalId)
       const focus = resolvePaneFocus(paneTree, snapshot.focusedPaneId, snapshot.focusedTabId)
-      changed = true
       return [
         workspaceId,
         {
-          terminals: snapshot.terminals.filter((terminal) => terminal.id !== terminalId),
+          terminals,
           activeTerminalId: focus.terminalId,
           paneTree,
           focusedPaneId: focus.paneId,
@@ -297,6 +302,17 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
 
+  // A launcher draft can target another checkout. Register for lifecycle events
+  // while leaving both workspaces' pane trees and focused terminals untouched.
+  registerBackgroundTerminal: terminal => set(state => {
+    if (state.activeWorkspaceId === terminal.workspaceId) return { terminals: [...state.terminals, terminal] }
+    const snapshot = state.terminalSnapshots[terminal.workspaceId] ?? {
+      terminals: [], paneTree: null, activeTerminalId: null, focusedPaneId: null, focusedTabId: null,
+    }
+    return { terminalSnapshots: { ...state.terminalSnapshots, [terminal.workspaceId]: {
+      ...snapshot, terminals: [...snapshot.terminals, terminal],
+    } } }
+  }),
   addTerminal: (terminal, paneId) => {
     if (get().activeWorkspaceId !== terminal.workspaceId) {
       get().addTerminalForWorkspace(terminal, paneId)
@@ -347,6 +363,10 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     discardSideChat(id)
     set((s) => {
       const terminals = s.terminals.filter((t) => t.id !== id)
+      const terminalSnapshots = removeTerminalFromSnapshots(s.terminalSnapshots, id)
+      if (s.activeTerminalId !== id && !findTerminalPane(s.paneTree, id).paneId) {
+        return { terminals, terminalSnapshots }
+      }
       // Remove only the terminal view; non-terminal pane content such as Janus Chat
       // must survive when the terminal was the last terminal in the workspace.
       const paneTree = removeTerminalFromPaneTree(s.paneTree, id)
@@ -357,7 +377,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         paneTree,
         focusedPaneId: focus.paneId,
         focusedTabId: focus.tabId,
-        terminalSnapshots: removeTerminalFromSnapshots(s.terminalSnapshots, id),
+        terminalSnapshots,
       }
     })
   },

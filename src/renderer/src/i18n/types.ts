@@ -1298,6 +1298,7 @@ export type TypedI18nKey =
   | 'common:navigation.containsSplitTerminal'
   | 'common:navigation.dock'
   | 'common:navigation.engine'
+  | 'common:navigation.engineLabel'
   | 'common:navigation.history'
   | 'common:navigation.inSplit'
   | 'common:navigation.label'

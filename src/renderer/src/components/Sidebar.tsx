@@ -52,7 +52,8 @@ import {
   JANUS_PROJECT_CANDIDATE_EVENT,
   type JanusProjectCandidate,
 } from './janus/janusProjectCandidate'
-import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { openSessionLauncher } from '@/lib/session-launcher'
+import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
 import { SidebarRecentSessions } from './SidebarRecentSessions'
 import { TitlebarToolGroup } from './TitlebarToolGroup'
@@ -608,6 +609,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const page = useWorkbenchNavigation(s => s.page)
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { navigate, openSettings, closeSettings } = useWorkbenchNavigation.getState()
+  const compactLauncher = useSessionLauncherRequest(activeWorkspaceId)?.compact
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
   const splitTerminalIds = useWorkspaceStore(useShallow(s => getVisibleSplitTerminalIds(s.paneTree)))
   const splitWorkspaceIds = useMemo(() => new Set(
@@ -1208,8 +1210,10 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
         <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
-            aria-current={!detailOpen && (page === 'compose' || page === 'workspace' && !blueprintActive && !hasWorkspacePanes) ? 'page' : undefined}
-            onClick={() => { navigate('compose'); closeOverlay?.() }}>
+            data-new-session-entry="" aria-haspopup={terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
+            aria-expanded={compactLauncher || undefined}
+            aria-current={!detailOpen && page === 'workspace' && !blueprintActive && !hasWorkspacePanes ? 'page' : undefined}
+            onClick={() => { if (compactLauncher) navigate('workspace'); else openSessionLauncher(); closeOverlay?.() }}>
             <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
           </button>
         </ThemedTooltip>

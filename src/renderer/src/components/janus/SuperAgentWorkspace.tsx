@@ -4,6 +4,7 @@ import { History, TerminalSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
+import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import type { ProjectWorkflowSelection } from '../../../../shared/project-workflow'
 import { ProjectWorkflowMenu } from './ProjectWorkflowControls'
@@ -43,7 +44,8 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   }
   const workspacePath = useWorkspaceStore(state => state.workspaces.find(row => row.id === state.activeWorkspaceId)?.path)
   const hasProjectPanes = useWorkspaceStore(state => state.paneTree !== null)
-  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
+  const launcherRequest = useSessionLauncherRequest(workspaceId)
+  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher) || !!launcherRequest
   const root = useRef<HTMLDivElement>(null)
   const [workerToolbarHost, setWorkerToolbarHost] = useState<HTMLDivElement | null>(null)
   const focusComposer = () => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({ preventScroll: true }))
@@ -59,6 +61,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
       {!hasProjectPanes && <button className={styles.toolbarButton} type="button" disabled={!workspaceId} aria-label={t(terminalLauncher ? 'superagent.hideTerminal' : 'superagent.showTerminal')}
         title={t(terminalLauncher ? 'superagent.hideTerminal' : 'superagent.showTerminal')} aria-expanded={terminalLauncher}
         onClick={() => {
+          if (launcherRequest) useWorkbenchNavigation.getState().navigate('workspace')
           useSuperAgentUIStore.setState({ terminalLauncher: !terminalLauncher })
           useGlobalToolsStore.getState().setFocused(terminalLauncher)
           if (terminalLauncher) window.requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>('.janus-chat-input')?.focus({ preventScroll: true }))

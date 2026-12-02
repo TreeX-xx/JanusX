@@ -5,9 +5,9 @@ async function settings(page: Page) {
   if (await sidebar.isVisible()) await sidebar.click()
   await page.locator('[data-settings-trigger]').click()
   const dialog = page.locator('[data-workbench-settings]')
+  await expect(dialog).toBeVisible()
   if (await dialog.locator('[data-tab=general]').isVisible()) await dialog.locator('[data-tab=general]').click()
   else { await dialog.getByRole('combobox', { name: '设置分类' }).click(); await page.getByRole('option', { name: '通用', exact: true }).click() }
-  await expect(dialog).toBeVisible()
   return dialog
 }
 
@@ -157,8 +157,8 @@ for (const theme of ['dark', 'planche', 'white']) test(`mobile remote is enabled
   await remote.getByRole('button', { name: '在桌面查看' }).click()
   await expect(finalSettings).toHaveCount(0)
   await expect(remote).toHaveCount(0)
-  await expect(main.getByRole('button', { name: /Claude Code/, pressed: true })).toBeVisible()
-  await expect(main.locator('.cli-terminal .xterm')).toBeVisible()
+  await expect(main.getByRole('button', { name: /Claude Code/ })).toBeVisible()
+  await expect(main.locator('[data-session-terminal="remote-session"] .xterm')).toBeVisible()
   await settings(page)
   await openPairing.click()
   await remote.getByRole('button', { name: '撤销授权' }).click()

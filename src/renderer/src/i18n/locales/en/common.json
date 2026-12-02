@@ -103,6 +103,7 @@
     "dock": "Right tool panel",
     "mode": "Starting view",
     "project": "Choose workspace",
+    "engineLabel": "Engine",
     "engine": "Choose terminal",
     "branchTerminals": "Sessions on {{name}}",
     "branchSession": "Start a session on another branch",

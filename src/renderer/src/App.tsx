@@ -15,7 +15,7 @@ import { useRightToolStore } from '@/stores/right-tools'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { Titlebar } from '@/components/Titlebar'
-import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
 import { Sidebar } from '@/components/Sidebar'
@@ -27,7 +27,6 @@ import type { ExternalCliToolId } from '../../shared/ipc/external-cli'
 import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
-import launcherStyles from '@/components/TerminalSelector.module.css'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
 import { getWorkspaceDockLayout } from '@/lib/auxiliary-layout'
 import { connectEditorToolPane } from '@/lib/editor-tool-pane'
@@ -114,18 +113,18 @@ export default function App() {
   const activeWorkspace = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId))
   const activeWorkspacePath = activeWorkspace?.path
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
+  const launcher = useSessionLauncherRequest(activeWorkspaceId)
   const hasWorkspacePane = useWorkspaceStore((s) => s.paneTree !== null)
   const hasRetainedWorkspacePane = useWorkspaceStore((s) =>
     Object.values(s.terminalSnapshots).some((snapshot) => snapshot.paneTree !== null)
   )
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
-  const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
-  const composing = page === 'compose'
+  const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane || !!launcher?.compact
+    || (hasRetainedWorkspacePane && (!!activeWorkspaceId || !!launcher)))
   const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
-  const covered = detailOpen || page === 'history' || composing || blueprintOpen
-  const workspaceHidden = !showWorkspacePane || covered
+  const covered = detailOpen || page === 'history' || blueprintOpen
   useBrowserOcclusion(detailOpen || sidebar.floating)
-  useBrowserOcclusion(!detailOpen && (composing || page === 'history' || blueprintOpen), 'workspace')
+  useBrowserOcclusion(!detailOpen && (page === 'history' || blueprintOpen), 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
   const hasSuperAgent = useHasOpenSuperAgent()
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
@@ -145,8 +144,8 @@ export default function App() {
     availableWidth: appGridWidth - sidebarWidth,
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
     hasActiveTool: rightToolActiveId !== null,
-    hasProject: activeWorkspaceId !== null || projectTree !== null, projectTree,
-    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || (hasSuperAgent && (projectTree !== null || terminalLauncher))),
+    hasProject: !!launcher || activeWorkspaceId !== null || projectTree !== null, projectTree,
+    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || (hasSuperAgent && (!!launcher || projectTree !== null || terminalLauncher))),
   })
   useLayoutEffect(connectEditorToolPane, [])
 
@@ -244,8 +243,9 @@ export default function App() {
         <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
+        <main data-launcher-boundary="" data-workbench-covered={covered} aria-hidden={covered || undefined} {...(covered ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
           <div className="flex-1 min-w-0 min-h-0 relative">
+            {!showWorkspacePane && <TerminalSelector key={activeWorkspaceId} />}
             {mountWorkspacePane && (
               <div
                 className="absolute inset-0"
@@ -304,11 +304,6 @@ export default function App() {
         </div>}
         <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>
-      {(composing || (!showWorkspacePane && !blueprintOpen)) && (
-        <main className={`${launcherStyles.stage} ${appStyles.launcher}`} data-compose={composing || undefined} hidden={detailOpen || page === 'history'}>
-          <TerminalSelector />
-        </main>
-      )}
       </SuperAgentWorkbenchProvider>
       <AgentNotificationHost />
       <LocalCliSetup />
