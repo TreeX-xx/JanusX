@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { CLITerminal } from '../../../src/renderer/src/components/CLITerminal'
 import { LocalCliSetup } from '../../../src/renderer/src/components/LocalCliSetup'
+import { BackgroundCliInstall } from '../../../src/renderer/src/components/BackgroundCliInstall'
 import { TerminalInstallBadge } from '../../../src/renderer/src/components/ui/TerminalInstallBadge'
 import { TerminalPresetIcon } from '../../../src/renderer/src/components/ui/TerminalPresetIcon'
 import { TerminalSelector } from '../../../src/renderer/src/components/TerminalSelector'
@@ -11,13 +12,20 @@ import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { TerminalCreateRequest, TerminalDataEvent } from '../../../src/shared/ipc/terminal'
+import type { AgyInstallProgress } from '../../../src/shared/ipc/external-cli'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
 const remote = new URLSearchParams(location.search).get('remote')
 const detections: (() => void)[] = []
+const agyListeners = new Set<(progress: AgyInstallProgress | null) => void>()
+const emitAgyProgress = (progress: AgyInstallProgress | null) => {
+  for (const listener of agyListeners) listener(progress)
+}
+let cancelAgy: (() => void) | undefined
 const local = { installed: !new URLSearchParams(location.search).has('localCli'), installs: 0, fail: false, delayed: false, links: [] as string[], complete: () => {},
+  emitAgyProgress,
   detecting: new URLSearchParams(location.search).has('delayDetect'),
   completeDetection: () => { local.detecting = false; detections.splice(0).forEach(resolve => resolve()) },
 }
@@ -30,10 +38,26 @@ Object.assign(window.electron.externalCli, {
   },
   install: async (toolId: string) => {
     local.installs++
+    if (toolId === 'agy') {
+      emitAgyProgress({ phase: 'downloading', receivedBytes: 0, totalBytes: 50_000_000 })
+      await new Promise<void>(resolve => { cancelAgy = resolve })
+      cancelAgy = undefined
+      emitAgyProgress(null)
+      return { toolId, success: false, error: 'AGY_INSTALL_CANCELLED' }
+    }
     if (local.delayed) await new Promise<void>(resolve => { local.complete = resolve })
     if (local.fail) return { toolId, success: false, error: 'Fixture network failure' }
     local.installed = true
     return { toolId, success: true }
+  },
+  onAgyInstallProgress: (listener: (progress: AgyInstallProgress | null) => void) => {
+    agyListeners.add(listener)
+    return () => { agyListeners.delete(listener) }
+  },
+  cancelAgyInstall: async () => {
+    if (!cancelAgy) return false
+    cancelAgy()
+    return true
   },
 })
 const cliFixture = { installed: false, installs: 0, detectCalls: 0, state: 'running', fail: false, statusFail: false }
@@ -87,7 +111,7 @@ Object.assign(window, {
 function Harness() {
   const id = useWorkspaceStore(state => state.activeTerminalId)
   const [generation, setGeneration] = useState(0)
-  const start = (preset: 'shell' | 'codex') => {
+  const start = (preset: 'shell' | 'codex' | 'agy') => {
     ready = undefined
     replay = ''
     sequence = 0
@@ -96,7 +120,9 @@ function Harness() {
   return <>
     <button onClick={() => start('shell')}>New Shell</button>
     <button style={{ position: 'relative', paddingRight: 20 }} onClick={() => start('codex')}>{!remote && <><TerminalPresetIcon preset="codex" style={{ width: 22, height: 22 }} /><TerminalInstallBadge preset="codex" compact /></>}New Codex</button>
+    {new URLSearchParams(location.search).has('agy') && <button style={{ position: 'relative', paddingRight: 20 }} onClick={() => start('agy')}><TerminalInstallBadge preset="agy" compact />New Antigravity</button>}
     <LocalCliSetup />
+    <BackgroundCliInstall />
     <button onClick={() => setGeneration(value => value + 1)}>Remount</button>
     <button onClick={() => { if (id) void retryTerminalCreate(id) }}>Retry</button>
     <div style={{ position: 'relative', height: 'calc(100vh - 40px)' }}>

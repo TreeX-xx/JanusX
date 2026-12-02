@@ -2,9 +2,13 @@ import type { NativePluginService } from '../../plugins/native-service'
 import { SuperAgentService } from './service'
 import type { WorkerSettingsStore } from './worker-settings'
 import type { WorkerBackend } from '../../../shared/superagent'
+import { ProjectWorkflowLibrary } from './project-workflow-library'
+import { SerialQueue } from '../../lib/atomic-file'
 
 /** Desktop preference enforcement; scheduling and native delivery remain engine-owned. */
 export class DesktopSuperAgentService extends SuperAgentService {
+  readonly projectWorkflows = new ProjectWorkflowLibrary(this.store.directory)
+  readonly projectWorkflowStarts = new SerialQueue()
   activation?: Pick<NativePluginService, 'signal' | 'call' | 'active'>
   removal?: import('./removal').SuperAgentRemoval
   workerPolicy?: WorkerSettingsStore

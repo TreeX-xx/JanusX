@@ -1,4 +1,7 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { localPlatform } from '../platform/local-platform'
+import { computerActivities, endComputerTurn, updateComputerConfiguration } from '../computer/control'
+import type { ControlKind } from '../../shared/ipc/control'
+import { ipcMain, shell, type BrowserWindow } from 'electron'
 import { configService } from '../config/service'
 import { BROWSER_CLIENTS, CONTROL_CHANNELS } from '../../shared/ipc/control'
 import { browserTerminalClients } from '../browser/terminal-service'
@@ -6,6 +9,8 @@ import { controlStatus, stopBrowserControl, checkComputerRuntime } from '../brow
 import { remoteNotificationDispatcher } from '../remote-notifications/dispatcher'
 import { redactErrorText } from '../remote-notifications/secret-redaction'
 import type { KnowledgeSettings } from '../../shared/knowledge-settings'
+import { updateProfileSettings } from '../personal-profile/settings'
+import { activeProfilePlugin, callProfile } from '../personal-profile/port'
 import { KNOWLEDGE_CHANNELS } from '../../shared/ipc/knowledge'
 import {
   normalizeRemoteNotificationSettings,
@@ -16,33 +21,40 @@ import {
 } from '../../shared/notifications'
 import { AGENT_SETTINGS_CHANNELS, NOTIFICATION_SETTINGS_CHANNELS } from '../../shared/ipc/settings'
 import { EXPERIMENTAL_CHANNELS, type ExperimentalFeatures } from '../../shared/ipc/experimental'
-import { THEME_CHANNELS, type AppTheme } from '../../shared/ipc/theme'
 
 export function registerSettingsHandlers(getAllowedWindows: () => readonly BrowserWindow[] = () => []): void {
   const controlHandle = (channel: string, operation: (...args: any[]) => unknown) => ipcMain.handle(channel, (event, ...args) => {
     if (event.senderFrame !== event.sender.mainFrame || !getAllowedWindows().some(window => !window.isDestroyed() && window.webContents === event.sender)) throw new Error('Control settings request is not authorized')
     return operation(...args)
   })
-  controlHandle(CONTROL_CHANNELS.clients, () => browserTerminalClients().status())
-  controlHandle(CONTROL_CHANNELS.changeClient, async (input: unknown) => {
+  controlHandle(CONTROL_CHANNELS.clients, (kind?: ControlKind) => browserTerminalClients(kind).status())
+  controlHandle(CONTROL_CHANNELS.changeClient, async (input: unknown, kind?: ControlKind) => {
     const { z } = await import('zod')
     const parsed = z.object({ client: z.enum(BROWSER_CLIENTS), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['import', 'remove']) }).strict().parse(input)
-    await browserTerminalClients().change(parsed)
+    await browserTerminalClients(kind).change(parsed)
   })
-  controlHandle(CONTROL_CHANNELS.probeClient, async (client: unknown, revision: unknown) => {
+  controlHandle(CONTROL_CHANNELS.probeClient, async (client: unknown, revision: unknown, kind?: ControlKind) => {
     const { z } = await import('zod')
-    return browserTerminalClients().probe(z.enum(BROWSER_CLIENTS).parse(client), z.string().regex(/^[a-f0-9]{64}$/).parse(revision))
+    return browserTerminalClients(kind).probe(z.enum(BROWSER_CLIENTS).parse(client), z.string().regex(/^[a-f0-9]{64}$/).parse(revision))
   })
   controlHandle(CONTROL_CHANNELS.get, () => configService.getControlSettings())
   controlHandle(CONTROL_CHANNELS.status, () => controlStatus())
   controlHandle(CONTROL_CHANNELS.stop, () => stopBrowserControl())
+  controlHandle(CONTROL_CHANNELS.openComputerPermission, async (permission: unknown) => {
+    if (localPlatform() !== 'darwin' || (permission !== 'accessibility' && permission !== 'screenRecording')) throw new Error('Unsupported permission')
+    const pane = permission === 'accessibility' ? 'Privacy_Accessibility' : 'Privacy_ScreenCapture'
+    await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane)
+  })
+  controlHandle(CONTROL_CHANNELS.computerActivity, () => computerActivities())
+  controlHandle(CONTROL_CHANNELS.stopComputer, (id: string) => endComputerTurn(id))
   controlHandle(CONTROL_CHANNELS.checkComputer, () => checkComputerRuntime())
   controlHandle(CONTROL_CHANNELS.update, async (input: unknown) => {
     const { z } = await import('zod')
     const settings = z.object({ browser: z.object({ enabled: z.boolean(), timeoutMs: z.number().int().min(3000).max(60000) }).strict().optional(),
-      computer: z.object({ executable: z.string().max(4096) }).strict().optional() }).strict().parse(input)
-    const next = await configService.updateControlSettings(settings)
-    if (!next.browser.enabled) await stopBrowserControl()
+      computer: z.object({ enabled: z.boolean().optional(), executable: z.string().max(4096).optional() }).strict().optional() }).strict().parse(input)
+    const save = () => configService.updateControlSettings(settings)
+    const next = settings.computer ? await updateComputerConfiguration(save) : await save()
+    if (settings.browser && !next.browser.enabled) await stopBrowserControl()
     return next
   })
   ipcMain.handle(AGENT_SETTINGS_CHANNELS.get, async () => ({
@@ -104,12 +116,9 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
 
   ipcMain.handle(KNOWLEDGE_CHANNELS.getPersonalSettings, () => configService.getPersonalMemorySettings())
   ipcMain.handle(KNOWLEDGE_CHANNELS.updatePersonalSettings, async (_event, settings) => {
-    const { z } = await import('zod')
-    const input = z.object({ captureConversations: z.boolean().optional(), inferEngineeringHabits: z.boolean().optional(),
-      useInChat: z.boolean().optional(), episodeTtlDays: z.number().int().min(30).max(90).optional() }).strict().parse(settings)
-    const result = await configService.updatePersonalMemorySettings(input)
-    const { settleMemoryMutations } = await import('../knowledge/memory-domain-controls')
-    await settleMemoryMutations()
+    const result = await updateProfileSettings(settings)
+    const service = activeProfilePlugin()
+    if (service) await callProfile(service, 'host.settings-settle', null)
     return result
   })
 
@@ -137,23 +146,9 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
         const { stopMobileHost } = await import('../remote/mobile-host')
         await stopMobileHost()
       }
-      const { settleMemoryMutations } = await import('../knowledge/memory-domain-controls')
-      await settleMemoryMutations()
       return next
     },
   )
-
-  ipcMain.handle(THEME_CHANNELS.get, async () => {
-    return configService.getTheme()
-  })
-
-  ipcMain.handle(THEME_CHANNELS.update, async (_event, theme: AppTheme) => {
-    const normalized = await configService.updateTheme(theme)
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(THEME_CHANNELS.changed, normalized)
-    }
-    return normalized
-  })
 }
 
 function sanitizeSendResult(result: RemoteSendResult, secrets: string[]): RemoteSendResult {

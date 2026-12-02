@@ -1,27 +1,29 @@
-import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 // Note: .agents/notes/workbench/service-integrations.md — declared CPA launcher in the global tools menu.
-import { ChevronDown, Globe, Puzzle } from 'lucide-react'
-import { openSuperAgent } from '@/lib/superagent-navigation'
+import { createPortal } from 'react-dom'
+import { ScrollArea } from '@janusx/ui'
+import { ChevronDown, LayoutGrid, PanelRightClose, PanelRightOpen, Pin } from 'lucide-react'
 import { ThemedTooltip } from './ui/ThemedTooltip'
-import { MarkdownIcon } from './ui/MarkdownIcon'
-import { JanusIcon } from './ui/JanusIcon'
 import { ToolboxIcon } from './ui/ToolboxIcon'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { useWorkspaceStore } from '@/stores/workspace'
-import { useExperimentalStore } from '@/stores/experimental'
-import { useRightToolStore } from '@/stores/right-tools'
-import { canonicalRightToolId } from '@/right-tools/registry'
-import { useExtensionCommands, useToolbarWorkbenches } from '@/extensions/react'
-import { extensionCommands } from '@/extensions/commands'
+import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
+import { useToolbarWorkbenches } from '@/extensions/react'
 import { installExtensionShortcuts } from '@/extensions/command-shortcuts'
-import { openExtensionView } from '@/extensions/workbench'
-import { getLeafPanes } from '@/lib/workspace-pane'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
-import { openGlobalTool, resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
+import { useOutsidePress } from '@/hooks/useOutsidePress'
+import { openGlobalTool } from '@/lib/global-tool-entry'
 import { useI18n } from '@/i18n/useI18n'
 import { useAppStore } from '@/stores/app'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { orderedSidebarTools, useSidebarTools } from '@/stores/sidebar-tools'
+import { useToolboxEntries, type ToolboxEntry } from './useToolboxEntries'
+import sidebarStyles from './Sidebar.module.css'
 import styles from './TitlebarToolGroup.module.css'
+
+// Sidebar flyout placement: .agents/notes/workbench/global-tool-layout.md
+const MENU_WIDTH = 210
+const WINDOW_MARGIN = 8
 
 /**
  * 顶栏全局工具入口：一个可展开的工具菜单。
@@ -38,124 +40,80 @@ import styles from './TitlebarToolGroup.module.css'
  *
  * 全局工具只有一个实例；重复点击定位原工具，并展开已收起的工具区。
  */
-export function TitlebarToolGroup() {
-  const superAgentEnabled = useSuperAgentEnabled()
+export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden = false, onShortcutOpen }: { sidebar?: boolean; collapsed?: boolean; hidden?: boolean; onShortcutOpen?: () => void } = {}) {
+  const tools = useToolboxEntries()
+  const pinned = useSidebarTools(state => state.pinned)
+  const shortcuts = orderedSidebarTools(pinned, tools)
   const { t } = useI18n()
-  const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
-  const openMarkdownInWorkspace = useWorkspaceStore((s) => s.openMarkdownInWorkspace)
   const paneTree = useGlobalToolsStore((s) => s.paneTree)
-  const projectTree = useWorkspaceStore((s) => s.paneTree)
-  const browserSurfaceId = useGlobalToolsStore((s) => s.browserSurfaceId)
-  const workspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const openRightTools = useRightToolStore((s) => s.openToolIds)
+  const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
+  const toolsCompact = useAuxiliaryPanelsStore(s => s.toolsCompact)
   const activeWorkbench = useAppStore(s => s.activeWorkbench)
-  useExtensionCommands()
+  const workspaceVisible = useWorkbenchNavigation(s => s.page === 'workspace' && !s.settings && !s.runConfig)
+  const toolsVisible = workspaceVisible && !activeWorkbench && !toolsCollapsed && !toolsCompact
+  const PanelIcon = toolsVisible ? PanelRightClose : PanelRightOpen
   useEffect(() => installExtensionShortcuts(window), [])
   const [menuOpen, setMenuOpen] = useState(false)
   useBrowserOcclusion(menuOpen)
   const comboRef = useRef<HTMLDivElement | null>(null)
 
-  const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuPosition, setMenuPosition] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    if (!sidebar || !menuOpen) return
+    if (hidden) {
+      setMenuOpen(false)
+      return
+    }
+    const anchor = comboRef.current
+    if (!anchor) return
+    const rail = anchor.closest('aside')
+    const update = () => {
+      const rect = anchor.getBoundingClientRect()
+      const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * WINDOW_MARGIN)
+      const right = (rail?.getBoundingClientRect().right ?? rect.right) + 6
+      const maxLeft = window.innerWidth - WINDOW_MARGIN - width
+      const beside = right <= maxLeft
+      const left = beside ? right : Math.max(WINDOW_MARGIN, Math.min(rect.left, maxLeft))
+      const top = beside ? rect.top : rect.bottom + 4
+      setMenuPosition({ top, left, width, maxHeight: Math.max(0, window.innerHeight - top - WINDOW_MARGIN) })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(anchor)
+    if (rail) observer.observe(rail)
+    rail?.addEventListener('transitionend', update)
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      rail?.removeEventListener('transitionend', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [menuOpen, sidebar, hidden])
 
-  // 展开后点外面或按 Esc 收起（与 ShellCard 的菜单同一套收合规则）。
+  useOutsidePress(menuOpen, target => Boolean(comboRef.current?.contains(target) || menuRef.current?.contains(target)), () => setMenuOpen(false))
   useEffect(() => {
     if (!menuOpen) return
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!comboRef.current?.contains(event.target as Node)) setMenuOpen(false)
-    }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenuOpen(false)
+        comboRef.current?.querySelector('button')?.focus()
+      }
     }
-    document.addEventListener('pointerdown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
+    return () => document.removeEventListener('keydown', handleKeyDown)
   }, [menuOpen])
 
-  // Built-in tools and declared extension launchers share the same opening and reveal semantics.
-  const tools: Array<{
-    id: string
-    icon: ReactNode
-    label: string
-    actionLabel: string
-    opened: boolean
-    disabled?: boolean
-    workbench?: boolean
-    open: () => void | Promise<void>
-  }> = [
-    ...(superAgentEnabled ? [{
-      id: 'superagent', icon: <JanusIcon className={styles.menuIcon} size={16} />,
-      label: 'Janus SuperAgent', actionLabel: t('janus:superagent.open'),
-      opened: getLeafPanes(paneTree).some(leaf => leaf.tabs.some(tab => tab.type === 'superagent')),
-      open: openSuperAgent,
-    }] : []),
-    {
-      id: 'browser',
-      icon: <Globe className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />,
-      label: t('common:toolGroup.browser'),
-      actionLabel: openState.browser ? t('common:toolGroup.browserOpened') : t('common:toolGroup.browserAction'),
-      opened: openState.browser,
-      open: () => openBrowserInWorkspace(),
-    },
-    {
-      id: 'markdown',
-      icon: <MarkdownIcon className={`${styles.menuIcon} ${styles.markdownIcon}`} strokeWidth={1.75} aria-hidden="true" />,
-      label: t('common:toolGroup.markdown'),
-      actionLabel: openState.markdown ? t('common:toolGroup.markdownOpened') : t('common:toolGroup.markdownAction'),
-      opened: openState.markdown,
-      open: () => openMarkdownInWorkspace(),
-    },
-    ...extensionCommands.getMenus('toolbox', Boolean(workspaceId)).map((entry) => {
-      const view = entry.view
-      const Icon = view.icon ?? Puzzle
-      const title = extensionCommands.getSnapshot().commands.find((command) => command.id === entry.commandId)?.title ?? view.title
-      const workbench = view.location === 'workbench'
-      const workbenchOpen = workbench && activeWorkbench === view.id
-      const label = workbenchOpen ? t('common:toolGroup.returnToTool', { name: view.title }) : title
-      return {
-        id: entry.id,
-        icon: <Icon className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />,
-        label,
-        actionLabel: label,
-        workbench,
-        disabled: !extensionCommands.canExecute(entry.commandId, Boolean(workspaceId)),
-        opened: workbench ? workbenchOpen : view.location === 'right'
-          ? openRightTools.some((id) => id === canonicalRightToolId(view.id))
-          : getLeafPanes(view.scope === 'application' ? paneTree : projectTree).some((leaf) => leaf.tabs.some((tab) => tab.type === 'extension' && tab.viewId === view.id)),
-        open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), openExtensionView) },
-      }
-    }),
-  ]
-
-  const pick = (tool: typeof tools[number]) => {
+  const pick = (tool: ToolboxEntry) => {
     setMenuOpen(false)
     // Reopening the active workbench must preserve its page and return target.
     if (tool.workbench) void tool.open()
     else openGlobalTool(tool.open)
   }
 
-  return (
-    <div className={styles.group} aria-label={t('common:toolGroup.aria')}>
-      <div className={styles.combo} ref={comboRef}>
-        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen}>
-          <button
-            type="button"
-            className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
-            data-id="tool-menu"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={t('common:toolGroup.triggerAction')}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
-            <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </ThemedTooltip>
-
-        {menuOpen && (
-          <div className={styles.menu} role="menu" aria-label={t('common:toolGroup.aria')}>
+  const menu = menuOpen && <div ref={menuRef} className={styles.menu} data-sidebar-flyout={sidebar || undefined}
+    style={sidebar ? menuPosition : undefined} role="menu" aria-label={t('common:toolGroup.aria')}>
             {tools.map((tool) => (
               <button
                 key={tool.id}
@@ -166,32 +124,71 @@ export function TitlebarToolGroup() {
                 disabled={tool.disabled}
                 title={tool.actionLabel}
                 aria-label={tool.actionLabel}
+                aria-description={pinned.includes(tool.id) ? t('common:toolGroup.pinned') : undefined}
                 onClick={() => pick(tool)}
               >
                 {tool.icon}
-                <span className={styles.menuLabel}>{tool.label}</span>
+                <span className={styles.menuLabel}>{tool.workbench && tool.opened ? tool.actionLabel : tool.label}</span>
+                {pinned.includes(tool.id) && <Pin className={styles.pinMark} size={12} aria-hidden="true" />}
                 {tool.opened && <span className={styles.menuBadge}>{t('common:toolGroup.openedBadge')}</span>}
               </button>
             ))}
+            {sidebar && paneTree && <button type="button" role="menuitem" className={styles.menuItem}
+              onClick={() => {
+                setMenuOpen(false)
+                if (toolsVisible) useGlobalToolsStore.getState().setCollapsed(true)
+                else openGlobalTool(() => useGlobalToolsStore.getState().setCollapsed(false))
+              }}>
+              <PanelIcon className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className={styles.menuLabel}>{t(toolsVisible ? 'common:toolGroup.collapseTools' : 'common:toolGroup.expandTools')}</span>
+            </button>}
           </div>
-        )}
+
+  return (
+    <div className={styles.group} data-sidebar={sidebar || undefined} data-collapsed={collapsed || undefined} aria-label={t('common:toolGroup.aria')}>
+      <div className={styles.combo} ref={comboRef}>
+        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen} placement={collapsed ? 'left' : 'top'}>
+          <button
+            type="button"
+            className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
+            data-id="tool-menu"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t('common:toolGroup.triggerAction')}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown' || (event.key === 'Tab' && menuOpen && !event.shiftKey)) {
+                event.preventDefault()
+                setMenuOpen(true)
+                requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
+              }
+            }}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {sidebar ? <><LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.toolbox')}</span></> : <><ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
+            <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" /></>}
+          </button>
+        </ThemedTooltip>
+
+        {menuOpen && (sidebar ? createPortal(menu, document.body) : menu)}
       </div>
+      {sidebar && shortcuts.length > 0 && <ScrollArea axis="y" className={styles.shortcuts}>
+        {shortcuts.map(tool => (
+          <ThemedTooltip key={tool.id} label={tool.label} disabled={!collapsed} placement="left">
+            <button type="button" className={sidebarStyles.navRow} disabled={tool.disabled}
+              aria-label={tool.label} data-sidebar-tool={tool.id}
+              onClick={() => { pick(tool); onShortcutOpen?.() }}>
+              {tool.icon}<span data-sidebar-label>{tool.label}</span>
+            </button>
+          </ThemedTooltip>
+        ))}
+      </ScrollArea>}
     </div>
   )
 }
 
 /** 工具组与工作台分组之间的竖分隔线；没有可见工作台按钮时收起。 */
 export function TitlebarToolSeparator() {
-  const knowledge = useExperimentalStore((s) => s.persona)
-  const loadExperimental = useExperimentalStore((s) => s.load)
   const projectOpen = useWorkspaceStore(s => Boolean(s.activeWorkspaceId))
-  const pluginWorkbench = useToolbarWorkbenches(projectOpen).length > 0
-
-  useEffect(() => {
-    void loadExperimental()
-  }, [loadExperimental])
-
-  // 没有剩余工作台按钮时，分隔线也收起。
-  if (!knowledge && !pluginWorkbench) return null
+  if (!useToolbarWorkbenches(projectOpen).length) return null
   return <span className={styles.separator} aria-hidden="true" />
 }

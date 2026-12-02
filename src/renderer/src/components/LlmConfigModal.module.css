@@ -114,14 +114,10 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  overflow-y: auto;
 }
 
 .embeddedPanel .configBody {
-  gap: 20px;
-}
-
-.embeddedPanel .configBody {
+  gap: var(--jx-settings-section-gap);
   padding: 0;
   max-height: none;
   overflow: visible;
@@ -136,6 +132,16 @@
   padding-bottom: 14px;
   border-bottom: 1px solid var(--so-rule-soft);
 }
+
+.embeddedPanel .runtimeStatus {
+  margin: 0;
+  padding: 10px var(--jx-settings-inset);
+  border: 1px solid var(--shell-border);
+  border-radius: var(--jx-settings-radius);
+  background: var(--jx-settings-surface);
+}
+.embeddedPanel .runtimeStatus strong { font-size: 13px; }
+.embeddedPanel .runtimeStatus > div > span { font-size: 12px; }
 
 .runtimeIndicator {
   width: 6px;
@@ -156,19 +162,6 @@
 .spinning { animation: runtime-spin 0.8s linear infinite; }
 
 @keyframes runtime-spin { to { transform: rotate(360deg); } }
-
-.configBody::-webkit-scrollbar {
-  width: 6px;
-}
-
-.configBody::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.configBody::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--surface-tint) 10%, transparent);
-  border-radius: 3px;
-}
 
 /* 分组轮廓与通用页 generalRow 对齐，弱于输入控件和窗口外壳。 */
 .section {

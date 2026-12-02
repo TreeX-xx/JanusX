@@ -48,13 +48,14 @@ async function main() {
     previousCatalog = api.verifyPluginCatalog(await readJson(catalogPath), keys, 0, Date.now(), true)
   }
 
-  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'superagent'].map(async name => {
+  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma'].map(async name => {
     const directory = join(repository, 'plugins', name)
     const manifest = await readJson(join(directory, 'manifest.json'))
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
     if (!releaseTag) return { directory, manifest, metadata: {
-      ...metadata, publisher: 'Local macOS test build', platforms: macPlatforms, url: `https://local.invalid/${filename}`,
+      ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
+      publisher: 'Local macOS test build', platforms: macPlatforms, url: `https://local.invalid/${filename}`,
     } }
 
     const publishedUrl = new URL(metadata.url)
@@ -73,7 +74,7 @@ async function main() {
   let trust, privateKey
   if (releaseTag) {
     trust = await readJson(join(repository, 'plugins/catalog/trust.json'))
-    if (!releaseKey || !keyId || plugins.some(({ manifest }) => !trust.nativePlugins[manifest.id]?.includes(keyId))) {
+    if (!releaseKey || !keyId || plugins.some(({ manifest }) => manifest.native && !trust.nativePlugins[manifest.id]?.includes(keyId))) {
       throw new Error('Set JANUSX_PLUGIN_KEY_ID and JANUSX_PLUGIN_SIGNING_KEY for a trusted official plugin signer.')
     }
     privateKey = releaseKey
@@ -81,7 +82,7 @@ async function main() {
     const testKey = generateKeyPairSync('ed25519')
     privateKey = testKey.privateKey.export({ type: 'pkcs8', format: 'pem' })
     trust = { catalogUrl: '', keys: { [keyId]: testKey.publicKey.export({ type: 'spki', format: 'pem' }) },
-      nativePlugins: Object.fromEntries(plugins.map(({ manifest }) => [manifest.id, [keyId]])) }
+      nativePlugins: Object.fromEntries(plugins.filter(({ manifest }) => manifest.native).map(({ manifest }) => [manifest.id, [keyId]])) }
   }
 
   const outputRoot = resolve(positionals[0] ?? join(repository, 'artifacts/plugins/macos'))

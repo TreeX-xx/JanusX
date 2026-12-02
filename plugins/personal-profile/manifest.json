@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "official.personal-profile",
+  "name": "个人画像",
+  "description": "管理个人资料、审核记忆，并选择 Janus 在对话中可以使用的记忆。",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "agent.personal-memory.v1",
+      "runtime.native",
+      "models.generate",
+      "views.right",
+      "views.workbench",
+      "views.settings",
+      "commands.openView",
+      "menus.toolbox"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "memory.personal"
+    },
+    {
+      "name": "runtime.native"
+    },
+    {
+      "name": "models.generate"
+    },
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "native": {
+    "entry": "dist/service.cjs",
+    "dataVersion": 1,
+    "methods": [
+      "profile.overview",
+      "profile.context",
+      "profile.save",
+      "review.list",
+      "review.context",
+      "review.reject",
+      "review.apply",
+      "source.read",
+      "legacy.import",
+      "legacy.episodes",
+      "memory.forget",
+      "memory.correct",
+      "settings.read",
+      "settings.update"
+    ]
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "profile",
+        "title": "个人画像",
+        "location": "workbench",
+        "scope": "application",
+        "entry": "dist/ui/profile.html",
+        "instancePolicy": "single",
+        "icon": "book"
+      },
+      {
+        "id": "memories",
+        "title": "个人记忆",
+        "location": "right",
+        "scope": "application",
+        "entry": "dist/ui/memories.html",
+        "instancePolicy": "single",
+        "icon": "book"
+      },
+      {
+        "id": "settings",
+        "title": "个人画像设置",
+        "location": "settings",
+        "scope": "application",
+        "entry": "dist/ui/settings.html",
+        "instancePolicy": "single",
+        "icon": "book"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-profile",
+        "title": "打开个人画像",
+        "action": {
+          "type": "openView",
+          "view": "profile"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open-profile",
+        "when": "always"
+      }
+    ]
+  }
+}

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { RoundtableRuntime } from '../../src/main/roundtable/runtime'
-import { defaultRoundtableWorkflow } from '../../src/shared/roundtable/workflow-template'
+import workflow from '../../plugins/roundtable/src/workflow.json'
+import { parseRoundtableProgram } from '../../src/main/roundtable/program'
 import { harvestQuestionTexts, harvestAnsweredTexts } from '../../src/shared/roundtable/host-synthesis'
 import type { FixtureAgent, RoundtableEventEnvelope } from '../../src/shared/roundtable/events'
+
+const defaultRoundtableWorkflow = parseRoundtableProgram(JSON.stringify(workflow))
 
 function agents(seen: Array<{ agentId: string; stageId: string; hostMode?: string }>): Record<string, FixtureAgent> {
   const make = (id: string): FixtureAgent => ({
@@ -33,9 +36,8 @@ describe('default workflow host stages (§37.1)', () => {
       { agentId: 'challenger-1', stageId: 'challengers', hostMode: undefined },
       { agentId: 'janusx', stageId: 'host-synthesis', hostMode: 'synthesis' },
     ])
-    // Intermediate host cards share one id and collapse: the round still ends
-    // with exactly three result cards.
-    expect(state.cards.map((card) => card.agentId).sort()).toEqual(['challenger-1', 'janusx', 'refiner-1'])
+    expect(state.cards.map(card => card.stageId)).toEqual(defaultRoundtableWorkflow.stages.map(stage => stage.id))
+    expect(new Set(state.cards.map(card => card.id)).size).toBe(5)
     expect(state.phase).toBe('awaiting-user')
   })
 

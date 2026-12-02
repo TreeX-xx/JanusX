@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 
 type Fixture = {
   calls: { legacy: number; warmups: string[] }
+  selectWorkspace: (id: string) => void
+  selectWorktree: (id: string, path: string) => void
   noteChanged: () => void
   restoreLegacyLayout: () => void
   setTheme: (theme: 'planche' | 'dark') => void
@@ -15,6 +17,24 @@ test('startup and Note changes never project retired Blueprint', async ({ page }
   await page.evaluate(() => window.hostFixture.noteChanged())
   await expect.poll(() => page.evaluate(() => window.hostFixture.calls.warmups.length)).toBe(1)
   expect(await page.evaluate(() => window.hostFixture.calls.legacy)).toBe(0)
+})
+
+test('idle Note warmup follows the selected checkout and skips superseded workspaces', async ({ page }) => {
+  await page.goto('/host-boundary.html')
+  const warmups = () => page.evaluate(() => window.hostFixture.calls.warmups)
+  await expect.poll(warmups).toEqual(['C:/one'])
+  await page.evaluate(() => {
+    window.hostFixture.selectWorkspace('two')
+    window.hostFixture.selectWorkspace('three')
+  })
+  await expect.poll(warmups).toEqual(['C:/one', 'C:/three'])
+  await page.evaluate(() => window.hostFixture.selectWorktree('three', 'C:/feature'))
+  await expect.poll(warmups).toEqual(['C:/one', 'C:/three', 'C:/feature'])
+  await page.evaluate(() => {
+    window.hostFixture.selectWorkspace('one')
+    return new Promise<void>(resolve => requestIdleCallback(() => requestIdleCallback(() => resolve())))
+  })
+  expect(await warmups()).toEqual(['C:/one', 'C:/three', 'C:/feature'])
 })
 
 test('restored legacy workbench leads to plugin management', async ({ page }) => {

@@ -1,0 +1,91 @@
+{
+  "id": "roundtable-default",
+  "version": "1.2.0",
+  "compatibleVersions": ["1.1.0"],
+  "resultFormat": "json",
+  "directedReplies": {
+    "afterStage": "challengers",
+    "targetStage": "refiners",
+    "maxSeats": 2,
+    "instruction": "Answer the directed challenges concerning your own proposal. Address the named points and cite the proposal and challenges. Pass if you have nothing to add."
+  },
+  "participants": [
+    {
+      "role": "host",
+      "min": 1,
+      "max": 1,
+      "instances": [
+        {
+          "id": "janusx",
+          "role": "host",
+          "capabilities": [
+            "synthesis"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "refiner",
+      "min": 1,
+      "max": 20,
+      "instances": [
+        {
+          "id": "refiner-1",
+          "role": "refiner",
+          "capabilities": [
+            "improve"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "challenger",
+      "min": 1,
+      "max": 20,
+      "instances": [
+        {
+          "id": "challenger-1",
+          "role": "challenger",
+          "capabilities": [
+            "critique"
+          ]
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "host-intake",
+      "role": "host",
+      "hostMode": "intake",
+      "instruction": "Acknowledge the new user requirement in one short paragraph: restate the demand as the tracked requirement and note what the pool will build on. Do not propose solutions yet. If the user supplement answers any open pool question, list each answered question under an \"Answered:\" section, quoting its text exactly."
+    },
+    {
+      "id": "refiners",
+      "role": "refiner",
+      "fanOut": "refiner",
+      "join": "refiners-join",
+      "instruction": "Propose a concrete improvement and implementation path. Read the shared pool first and treat the tracked user requirement as the base. Reference pool ids (e.g. [pool-req-...]) when building on them. Output deltas only: limited new points plus implementation details plus boundary cases; never restate pool content. Put member questions under a trailing \"Questions:\" section, one per line."
+    },
+    {
+      "id": "host-merge-1",
+      "role": "host",
+      "hostMode": "merge",
+      "instruction": "Merge this round refiner increment into a short summary: start with the merged takeaway in one sentence, then list deduplicated points and open questions. Write deltas only, do not restate the shared pool."
+    },
+    {
+      "id": "challengers",
+      "role": "challenger",
+      "fanOut": "challenger",
+      "join": "challengers-join",
+      "instruction": "Identify gaps, risks, and assumptions that need validation. Read the shared pool plus this round refiner increment first. Output the Top risks with fixes or counter-questions; do not open competing proposals. Put questions under a trailing \"Questions:\" section, one per line."
+    },
+    {
+      "id": "host-synthesis",
+      "role": "host",
+      "hostMode": "synthesis",
+      "instruction": "Synthesize the discussion into a concise host summary. Start with a one-sentence conclusion, then list open points."
+    }
+  ],
+  "termination": "user-only"
+}

@@ -6,9 +6,13 @@ import { installElectronApiFallback } from '../../../src/renderer/src/lib/electr
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { createShellProfileSeed } from '../../../src/shared/shellProfiles'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useBrowserOcclusionStore } from '../../../src/renderer/src/stores/browser-occlusion'
 import { useOnboardingStore } from '../../../src/renderer/src/stores/onboarding'
+import { useAppStore } from '../../../src/renderer/src/stores/app'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
+import type { AgentSessionSummary, RecentSessionQuery, SessionContinueInput } from '../../../src/shared/ipc/session'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/components/janus/janus-island.css'
@@ -16,6 +20,11 @@ import '../../../src/renderer/src/components/janus/janus-island.css'
 // Real App, terminal layout, file tree, editor and learning components. Only IPC is replaced.
 installElectronApiFallback()
 const params = new URLSearchParams(location.search)
+if (params.has('appearance-preview')) {
+  document.documentElement.dataset.sidebarMaterial = 'native'
+  useAppStore.setState({ sidebarTransparency: 75, conversationTransparency: 75 })
+  useWorkbenchNavigation.getState().openSettings({ tab: 'appearance' })
+}
 const workspace = { id: 'intro-project', name: 'Intro project', path: 'C:/intro-project', clis: [], layout: { mode: 'tabs' as const, positions: [] }, createdAt: new Date().toISOString() }
 let hasWorkspace = params.has('existing') || localStorage.getItem('fixture:intro-project') === 'true'
 const state = { creates: 0, cancel: params.has('cancel'), failTerminal: params.has('failTerminal'), failRead: params.has('failRead') }
@@ -30,6 +39,94 @@ Object.assign(window.electron.workspace, {
 })
 Object.assign(window.electron.dialog, { openDirectory: async () => ({ canceled: state.cancel, filePaths: state.cancel ? [] : [workspace.path] }) })
 Object.assign(window.electron.shellProfiles, { list: async () => ({ entries: [createShellProfileSeed('win32')], hiddenCliPresets: [] }) })
+if (params.has('installCli')) {
+  let installed = false
+  Object.assign(window.electron.externalCli, {
+    detect: async (toolId: string) => ({ toolId, installed, runnable: installed }),
+    install: async (toolId: string) => {
+      await new Promise<void>(resolve => window.addEventListener('fixture:cli-installed', () => resolve(), { once: true }))
+      installed = true
+      return { toolId, success: true }
+    },
+  })
+}
+if (params.has('recentSessions')) {
+  const base: AgentSessionSummary = {
+    id: 'recent-closed', workspaceId: workspace.id, engine: 'claude', cwd: workspace.path, branch: 'main',
+    title: '补齐工作台使用说明', firstPrompt: '补一下窄窗用法。', conversationPreview: '已经补齐窄窗说明',
+    turnCount: 2, checkpointCount: 0, status: 'done', providerSessionId: 'verified-claude',
+    createdAt: '2026-11-25T02:00:00.000Z', updatedAt: '2026-11-25T03:00:00.000Z', archived: false,
+  }
+  const noResume: AgentSessionSummary = { ...base, id: 'recent-readonly', title: '整理安装问题', engine: 'codex', providerSessionId: undefined }
+  const live: AgentSessionSummary = { ...base, id: 'recent-live', title: undefined, engine: 'codex', status: 'active', providerSessionId: 'verified-codex' }
+  const rows = [base, noResume, live]
+  let providerTitle: string | undefined = '优化后台安装提示'
+  const sessionEvents = new Set<(event: { type: string; sessionId?: string }) => void>()
+  const state = {
+    opened: [] as string[],
+    resumed: [] as SessionContinueInput[],
+    setProviderTitle: (title?: string) => { providerTitle = title },
+    historyScans: 0,
+    addLive: () => {
+      const store = useWorkspaceStore.getState()
+      store.addTerminalForWorkspace({
+        id: 'live-agent', workspaceId: workspace.id, name: 'Codex', cwd: workspace.path, preset: 'codex',
+        shell: 'powershell.exe', pid: 203, status: 'running',
+      })
+      store.addTerminalForWorkspace({
+        id: 'live-shell', workspaceId: workspace.id, name: 'PowerShell', cwd: workspace.path, preset: 'shell',
+        shell: 'powershell.exe', pid: 204, status: 'wait',
+      })
+      store.setActiveTerminal('live-shell')
+    },
+    backgroundUpdate: () => useWorkspaceStore.getState().updateTerminal('live-agent', { status: 'needs-approval', updatedAt: Date.now() }),
+    closeLive: () => useWorkspaceStore.getState().removeTerminal('live-agent'),
+  }
+  Object.assign(window, { recentSessionFixture: state })
+  Object.assign(window.electron.externalCli, {
+    detect: async (toolId: string) => ({ toolId, installed: true, runnable: true, version: '1.0.0' }),
+  })
+  Object.assign(window.electron.session, {
+    list: async () => rows,
+    onEvent: (listener: (event: { type: string; sessionId?: string }) => void) => {
+      sessionEvents.add(listener)
+      return () => sessionEvents.delete(listener)
+    },
+    scanExternal: async () => { state.historyScans++; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
+    refreshLiveTitles: async (ids: string[]) => {
+      if (!ids.includes('live-agent') || providerTitle === live.title) return
+      live.title = providerTitle
+      for (const listener of sessionEvents) listener({ type: 'updated', sessionId: live.id })
+    },
+    recent: async (query: RecentSessionQuery) => {
+      const terminals = useWorkspaceStore.getState().terminals
+      const bindings = Object.fromEntries(query.terminalIds.flatMap(id => {
+        const item = terminals.find(terminal => terminal.id === id)
+        if (item?.preset === 'codex') return [[id, live.id]]
+        if (item?.preset === 'claude') return [[id, base.id]]
+        return []
+      }))
+      return { sessions: structuredClone(rows), bindings }
+    },
+    get: async (id: string) => {
+      state.opened.push(id)
+      const row = rows.find(item => item.id === id)
+      return row ? { ...row, terminalIds: [], turns: [
+        { id: 'first', kind: 'done', prompt: '初版说明是什么？', excerpt: '先列出主要入口。', startedAt: row.createdAt, endedAt: row.createdAt },
+        { id: 'last', kind: 'done', prompt: row.firstPrompt, excerpt: row.conversationPreview, startedAt: row.updatedAt, endedAt: row.updatedAt },
+      ] } : null
+    },
+    continue: async (input: SessionContinueInput) => {
+      state.resumed.push(input)
+      const terminalId = 'recent-restored'
+      useWorkspaceStore.getState().addTerminalForWorkspace({
+        id: terminalId, workspaceId: workspace.id, name: 'Claude Code', cwd: workspace.path, preset: 'claude',
+        shell: 'powershell.exe', pid: 201, status: 'wait',
+      })
+      return { terminalId, sessionId: input.sessionId }
+    },
+  })
+}
 Object.assign(window.electron.terminal, {
   create: async () => { state.creates++; if (state.failTerminal) throw new Error('Fixture terminal failure'); return { pid: 100 + state.creates } },
 })
@@ -57,6 +154,13 @@ Object.assign(window, {
     occlusion: () => useBrowserOcclusionStore.getState().count,
   },
 })
+if (params.get('inspector') === 'files') {
+  const unsubscribe = useWorkspaceStore.subscribe(state => {
+    if (!state.activeWorkspaceId) return
+    unsubscribe()
+    useRightToolStore.getState().openTool('files')
+  })
+}
 if (params.has('remote')) await import('./remote-control')
 await initI18n()
 await changeLanguage(params.has('en') ? 'en' : 'zh-CN')

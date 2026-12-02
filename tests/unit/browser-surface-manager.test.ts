@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { htmlPreviewServer, PreviewServiceUnavailable } from '../../src/main/preview/html-preview-server'
 import type { BrowserSurfaceState } from '../../src/shared/ipc/browser'
 
 const h = vi.hoisted(() => {
@@ -132,6 +135,17 @@ describe('BrowserSurfaceManager', () => {
     manager = new BrowserSurfaceManager({ getMainWindow: () => mainWindow as never })
     states = []
     manager.onStateChanged((_id, state) => states.push(state))
+  })
+
+  it('opens a local HTML file in the native tab when the preview service cannot listen', async () => {
+    const filePath = resolve('src/renderer/index.html')
+    const open = vi.spyOn(htmlPreviewServer, 'openFile').mockRejectedValueOnce(new PreviewServiceUnavailable())
+    try {
+      await manager.openHtmlFile(filePath, resolve('.'))
+      expect(h.MockWebContentsView.instances[0].webContents.loadURL).toHaveBeenCalledWith(pathToFileURL(filePath).href)
+    } finally {
+      open.mockRestore()
+    }
   })
 
   it('waits for layout bounds before attaching a new pane surface', () => {

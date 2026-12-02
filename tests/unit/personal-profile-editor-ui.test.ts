@@ -8,20 +8,21 @@ beforeAll(async () => {
   browser = await chromium.launch({ headless: true })
   const result = await build({
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
-      import React from 'react'
+      import {bindProfileView} from './src/renderer/src/services/personal-profile-api';
+    import React from 'react'
       import {createRoot} from 'react-dom/client'
       import i18n from 'i18next'
       import {initReactI18next} from 'react-i18next'
-      import knowledge from './src/renderer/src/i18n/locales/en/knowledge.json'
+      import knowledge from './plugins/personal-profile/locales/en.json'
       import {PersonalProfileEditor} from './src/renderer/src/components/knowledge/PersonalProfileEditor'
       import {LegacyEpisodeMigrationControl} from './src/renderer/src/components/knowledge/LegacyEpisodeMigrationControl'
       window.calls=[];window.saved=0;window.mode='ok';window.context={hash:'a'.repeat(64),overrides:{identity:'Tree',toolPrefs:['pnpm']}}
-      window.electron={knowledge:{
+      bindProfileView({
         personalProfileEditContext:async()=>{if(window.mode==='load-error')throw Error('unavailable');return window.context},
         forgetPersonalMemory:async input=>{window.calls.push(input);if(window.mode==='fail')throw Error('unavailable');window.context={hash:'b'.repeat(64),overrides:{identity:'Tree'}}},
         migrateLegacyEpisodes:async input=>{window.calls.push(input);if(window.mode==='fail')throw Error('changed');return {hash:'c'.repeat(64),files:input.expectedHash?0:1,episodes:input.expectedHash?0:2,migrated:input.expectedHash?2:0}},
         savePersonalProfile:async input=>{window.calls.push(input);if(window.mode==='stale')throw Error('Personal profile changed');if(window.mode==='fail')throw Error('unavailable');if(window.defer)await new Promise(resolve=>window.finish=resolve)}
-      }}
+      })
       const root=createRoot(document.getElementById('root'))
       window.unmount=()=>root.render(null)
       window.migration=()=>root.render(<LegacyEpisodeMigrationControl/>)

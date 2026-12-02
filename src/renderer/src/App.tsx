@@ -1,5 +1,7 @@
 import { useWorktreeStore } from '@/stores/worktree'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,25 +10,37 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { useAppStore } from '@/stores/app'
+import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
+import { surfaceTransparency, useAppStore } from '@/stores/app'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
+import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { Titlebar } from '@/components/Titlebar'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
+import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
 import { Sidebar } from '@/components/Sidebar'
-import { TerminalArea } from '@/components/TerminalArea'
+import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
+import { BackgroundCliInstall } from '@/components/BackgroundCliInstall'
+import appStyles from './App.module.css'
+import type { ExternalCliToolId } from '../../shared/ipc/external-cli'
+import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
+import launcherStyles from '@/components/TerminalSelector.module.css'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
 import { getAuxiliaryWorkspaceLayout, EDITOR_MIN_WIDTH } from '@/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { FileEditor } from '@/components/FileEditor'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
+import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
+import { useSuperAgentUIStore } from '@/stores/superagent-ui'
+import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
 import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
-import { warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
-import { preloadBuiltinRightTools } from '@/extensions/builtins'
+import { launchTerminalPreset, warmDefaultShellCache, warmTerminalCreatePath } from '@/lib/terminal-launch'
 import dockStyles from '@/components/right-tools/RightDock.module.css'
 import { useWorkspaceBootstrap } from '@/features/workspace/useWorkspaceBootstrap'
 // Terminal event subscriptions live at app level, not inside TerminalArea:
@@ -37,22 +51,23 @@ import { useWorkspaceBootstrap } from '@/features/workspace/useWorkspaceBootstra
 import { useTerminalLifecycle } from '@/features/terminal/useTerminalLifecycle'
 import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
-import { FolderOpen } from 'lucide-react'
-import { chooseAndCreateWorkspace, getActiveScopePath, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useDesignLauncher } from '@/design/launcher'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
-import { LearningButton } from '@/components/onboarding/LearningButton'
-import styles from './App.module.css'
 
+
+const ProjectLauncher = lazy(() => import('@/components/ProjectLauncher'))
+const AppSettingsModal = lazy(() => import('@/components/AppSettingsModal').then(m => ({ default: m.AppSettingsModal })))
+const SessionPanel = lazy(() => import('@/components/SessionPanel').then(m => ({ default: m.SessionPanel })))
+const RecentSessionReader = lazy(() => import('@/components/RecentSessionReader').then(m => ({ default: m.RecentSessionReader })))
+const TerminalArea = lazy(() => import('@/components/TerminalArea').then(m => ({ default: m.TerminalArea })))
 
 type IdleWindow = Window & {
   requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
   cancelIdleCallback?: (id: number) => void
 }
 
-const SIDE_PANEL_WIDTH = 'clamp(252px, 15vw, 288px)'
-const SIDE_PANEL_COLLAPSED_WIDTH = '52px'
 const EMBEDDED_EDITOR_MIN_WIDTH = EDITOR_MIN_WIDTH
 
 function clampEmbeddedEditorWidth(width: number, maxWidth: number): number {
@@ -68,6 +83,8 @@ interface EditorResizeSession {
 }
 
 export default function App() {
+  useDesignLauncher()
+  const { t } = useI18n()
   const workspaceReady = useWorkspaceBootstrap()
   useTerminalLifecycle()
   // ToB M2：启动即恢复团队会话（refresh 静默续期），失败即 guest 由挡板接管。
@@ -77,10 +94,42 @@ export default function App() {
     void import('@/stores/theme').then(({ useThemeStore }) => useThemeStore.getState().load())
   }, [])
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const sidebar = useWorkspaceSidebar()
+  const [sessionActionsHost, setSessionActionsHost] = useState<HTMLDivElement | null>(null)
+  const [installStatusHost, setInstallStatusHost] = useState<HTMLDivElement | null>(null)
+  const wallpaper = useConversationWallpaper(s => s.url)
+  useEffect(() => { void useConversationWallpaper.getState().load() }, [])
+  const sidebarSlotRef = useRef<HTMLDivElement>(null)
+  const transparency = useAppStore(s => surfaceTransparency(s.sidebarTransparency))
+  const conversationTransparency = useAppStore(s => surfaceTransparency(s.conversationTransparency))
+  useLayoutEffect(() => {
+    const slot = sidebarSlotRef.current
+    if (!slot || document.documentElement.dataset.sidebarMaterial !== 'native') return
+    // The native frost ends at the sidebar, including during its width animation.
+    const effects = matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)')
+    const sync = () => window.electron.theme.setSidebarTransparency?.(effects.matches ? transparency : 0, slot.getBoundingClientRect().right)
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(slot)
+    effects.addEventListener('change', sync)
+    window.addEventListener('resize', sync)
+    return () => {
+      observer.disconnect()
+      effects.removeEventListener('change', sync)
+      window.removeEventListener('resize', sync)
+    }
+  }, [transparency])
+  const workbenchRef = useSessionEntryMotion()
+  const page = useWorkbenchNavigation(s => s.page)
+  const settings = useWorkbenchNavigation(s => s.settings)
+  const runConfig = useWorkbenchNavigation(s => s.runConfig)
+  const sessionReader = useWorkbenchNavigation(s => s.sessionReader)
+  const historyAll = useWorkbenchNavigation(s => s.historyAll)
+  const detailOpen = !!(settings || runConfig || sessionReader)
   const panelCollapsed = useAppStore((s) => s.panelCollapsed)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const activeWorkspacePath = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId)?.path)
+  const activeWorkspace = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId))
+  const activeWorkspacePath = activeWorkspace?.path
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
   const hasWorkspacePane = useWorkspaceStore((s) => s.paneTree !== null)
   const hasRetainedWorkspacePane = useWorkspaceStore((s) =>
@@ -88,9 +137,17 @@ export default function App() {
   )
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane)
+  const composing = page === 'compose'
+  const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
+  const covered = detailOpen || page === 'history' || composing || blueprintOpen
+  const workspaceHidden = !showWorkspacePane || covered
+  useBrowserOcclusion(detailOpen || sidebar.floating)
+  useBrowserOcclusion(!detailOpen && (composing || page === 'history' || blueprintOpen), 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
-  const rightToolPanelWidth = useRightToolStore((s) => s.panelWidth)
-  const rightToolPanelWidths = useRightToolStore((s) => s.panelWidths)
+  const hasSuperAgent = useHasOpenSuperAgent()
+  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
+  const pinned = useRightToolStore(s => s.pinned)
+  const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
   const isEditorEmbedded = useEditorStore((s) => s.isEmbedded && s.isVisible)
   const hasEmbeddedFiles = useEditorStore((s) => s.isEmbedded && s.openFiles.length > 0)
@@ -107,16 +164,17 @@ export default function App() {
   const editorResizeSessionRef = useRef<EditorResizeSession | null>(null)
   const editorBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
-  const sidebarWidth = sidebarCollapsed
-    ? 52
-    : Math.min(288, Math.max(252, appGridWidth * 0.15))
+  // Docked sizing matches the CSS fallback. See .agents/notes/terminal/terminal-sidebar-states.md.
+  const expandedWidth = Math.round(Math.min(280, Math.max(216, appGridWidth * 0.1875)))
+  const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
   const { rightDockLayout, centerReserve, editorMaxWidth, editorVisible: showEmbeddedEditor, editorWidth: editorColumnWidth } = getAuxiliaryWorkspaceLayout({
     availableWidth: appGridWidth - sidebarWidth,
-    panelCollapsed, panelWidth: rightToolPanelWidth, panelWidths: rightToolPanelWidths,
-    activeToolId: rightToolActiveId, hasActiveTool: rightToolActiveId !== null,
+    panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
+    hasActiveTool: rightToolActiveId !== null,
     hasProject: activeWorkspaceId !== null || projectTree !== null, projectTree,
     toolsRequested: hasGlobalToolsPane && !toolsCollapsed,
     editorRequested: isEditorEmbedded, editorWidth: embeddedEditorWidth,
+    reserveToolsForDock: hasSuperAgent && (projectTree !== null || terminalLauncher),
     editorWasCompact: editorCompact, priority: auxiliaryPriority,
   })
   useLayoutEffect(() => {
@@ -230,7 +288,6 @@ export default function App() {
     const runWarmup = () => {
       warmDefaultShellCache()
       warmTerminalCreatePath()
-      preloadBuiltinRightTools()
     }
 
     if (idleWindow.requestIdleCallback) {
@@ -242,30 +299,55 @@ export default function App() {
     return () => window.clearTimeout(id)
   }, [])
 
+  const loading = <div role="status">{t('common:status.loading')}</div>
+  const openInstalledCli = async (preset: ExternalCliToolId) => {
+    if (!activeWorkspace || isExternalWorkspaceRuntime(activeWorkspace.runtime)) return false
+    const navigation = useWorkbenchNavigation.getState()
+    const result = await launchTerminalPreset({
+      preset, workspaceId: activeWorkspace.id, workspacePath: activeWorkspace.path, cwd: worktreePath,
+    })
+    if (result?.ok && useWorkbenchNavigation.getState() === navigation
+      && useWorkspaceStore.getState().activeWorkspaceId === activeWorkspace.id) {
+      if (useAppStore.getState().activeWorkbench === WORKSPACE_BLUEPRINT) useAppStore.getState().setActiveWorkbench(null)
+      navigation.navigate('workspace', result.terminalId)
+    }
+    return result?.ok ?? false
+  }
+
   return (
     <JanusChatProvider>
     <div
-      className="h-screen flex flex-col"
+      ref={workbenchRef}
+      className={`workbench-shell h-screen ${dockStyles.workbenchGrid} ${appStyles.shell}`}
+      data-platform={window.electron.platform}
+      data-resizing={rightDockResizing || editorResizing}
+      data-sidebar-glass={transparency > 0 || undefined}
+      data-conversation-wallpaper={wallpaper ? true : undefined}
+      data-conversation-glass={conversationTransparency > 0 || undefined}
+      data-sidebar-folded={sidebar.collapsed || undefined}
+      data-sidebar-narrow={sidebar.narrow || undefined}
       style={{
-        background: 'var(--bg-app)',
+        gridTemplateColumns: `auto minmax(0, 1fr) ${editorColumnWidth}px ${rightDockLayout.dockWidth}px`,
+        '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
+        '--workbench-expanded-width': expandedWidth + 'px',
+        '--conversation-image': wallpaper ? `url("${wallpaper}")` : undefined,
+        '--sidebar-transparency': transparency + '%',
+        '--conversation-transparency': conversationTransparency + '%',
+        background: 'var(--window-canvas, var(--bg-app))',
         color: 'var(--text)',
-      }}
+      } as React.CSSProperties}
     >
-      <Titlebar />
+      <Titlebar sidebar={sidebar} onSessionActionsHostChange={setSessionActionsHost} />
+      <SuperAgentWorkbenchProvider>
       <div
         ref={appGridRef}
-        className={`flex-1 min-h-0 grid grid-rows-1 overflow-hidden ${dockStyles.workbenchGrid}`}
-        data-resizing={rightDockResizing || editorResizing}
-        style={{
-          // 文件窗口轨道常驻（隐藏时 0px）：双击打开时 workbenchGrid 的 240ms 过渡才能平滑展开
-          gridTemplateColumns: `${sidebarCollapsed ? SIDE_PANEL_COLLAPSED_WIDTH : SIDE_PANEL_WIDTH} minmax(320px, 1fr) ${editorColumnWidth}px ${rightDockLayout.dockWidth}px`,
-        }}
+        className={`workbench-grid relative min-w-0 min-h-0 grid overflow-clip ${appStyles.workbench}`}
       >
-        <Sidebar />
+        <div ref={sidebarSlotRef} className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
 
         {/* perspective 保留给 pane 拖拽预览的 fixed 包含块语义。 */}
-        <main ref={centerWorkspaceRef} className="min-w-0 min-h-0 overflow-hidden relative flex flex-col" style={{ perspective: 1500, background: 'var(--bg-deep)' }}>
-          <div className="flex-1 min-h-0 relative">
+        <main ref={centerWorkspaceRef} data-workbench-covered={workspaceHidden} aria-hidden={workspaceHidden || undefined} {...(workspaceHidden ? { inert: '' } : {})} className="min-w-0 min-h-0 overflow-hidden relative flex" style={{ perspective: 1500, background: 'var(--workspace-layer, var(--bg-deep))' }}>
+          <div className="flex-1 min-w-0 min-h-0 relative">
             {mountWorkspacePane && (
               <div
                 className="absolute inset-0"
@@ -276,26 +358,28 @@ export default function App() {
                 aria-hidden={!showWorkspacePane}
               >
                 <WorkbenchErrorBoundary>
-                  <TerminalArea auxiliaryControls />
+                  <Suspense fallback={loading}>
+                    <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
+                      workbench={{
+                        sessionActionsHost: sidebar.docked ? sessionActionsHost : null,
+                        onInstallStatusHostChange: setInstallStatusHost,
+                      }} />
+                  </Suspense>
                 </WorkbenchErrorBoundary>
               </div>
-            )}
-            {!showWorkspacePane && (
-              <>
-                {activeWorkspaceId === null && <EmptyWorkspace />}
-                {activeWorkspaceId !== null && <TerminalSelector />}
-              </>
             )}
           </div>
         </main>
 
         {/*-- 槽位常驻：关闭时留 0px 空壳占位，网格自动排布才不会把右侧 Panel 挤错轨道 --*/}
         <section
+          data-workbench-covered={covered}
           ref={editorWorkspaceRef}
           className={`relative min-w-0 overflow-hidden${showEmbeddedEditor ? ' border-l border-[var(--shell-border)]' : ''}`}
+          style={{ background: 'var(--bg-app)' }}
           aria-label="Embedded file editor"
-          aria-hidden={!showEmbeddedEditor}
-          {...(showEmbeddedEditor ? {} : { inert: '' })}
+          aria-hidden={covered || !showEmbeddedEditor}
+          {...(showEmbeddedEditor && !covered ? {} : { inert: '' })}
         >
           {hasEmbeddedFiles && (
             <>
@@ -317,7 +401,7 @@ export default function App() {
                 onLostPointerCapture={handleEditorResizeEnd}
                 onKeyDown={handleEditorResizeKeyDown}
               />
-              <FileEditor active={showEmbeddedEditor} />
+              <FileEditor active={showEmbeddedEditor && !covered} />
             </>
           )}
         </section>
@@ -327,9 +411,41 @@ export default function App() {
           forcedCollapsed={rightDockLayout.responsiveAutoCollapsed}
           onResizingChange={setRightDockResizing}
         >
-          <Panel />
+          <div className="workbench-dock-slot" data-workbench-covered={detailOpen || blueprintOpen} aria-hidden={detailOpen || blueprintOpen || undefined} {...(detailOpen || blueprintOpen ? { inert: '' } : {})}>
+            <Panel visible={!detailOpen && !blueprintOpen} />
+          </div>
         </RightDockLayoutProvider>
+        {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
+          <Suspense fallback={loading}>
+            <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
+              active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+          </Suspense>
+        </section>}
+        {sessionReader && <div className="workbench-page">
+          <Suspense fallback={loading}>
+            <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
+          </Suspense>
+        </div>}
+        {runConfig && <div className="workbench-page workbench-run-config">
+          <Suspense fallback={loading}>
+            <ProjectLauncher key={JSON.stringify([runConfig.workspaceId, runConfig.projectPath])} {...runConfig} />
+          </Suspense>
+        </div>}
+        {settings && <div className="workbench-page workbench-settings">
+          <Suspense fallback={loading}>
+            <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
+              initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
+              pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
+          </Suspense>
+        </div>}
+        <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>
+      {(composing || (!showWorkspacePane && !blueprintOpen)) && (
+        <main className={`${launcherStyles.stage} ${appStyles.launcher}`} data-compose={composing || undefined} hidden={detailOpen || page === 'history'}>
+          <TerminalSelector />
+        </main>
+      )}
+      </SuperAgentWorkbenchProvider>
       <AgentNotificationHost />
       <LocalCliSetup />
       {/* ToB M2：未登录/无组织时全屏挡板 */}
@@ -337,46 +453,5 @@ export default function App() {
       <OnboardingHost workspaceReady={workspaceReady} />
     </div>
     </JanusChatProvider>
-  )
-}
-
-function EmptyWorkspace() {
-  const { t } = useI18n()
-  const addWorkspace = useWorkspaceStore((s) => s.addWorkspace)
-  const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace)
-  const setLoadState = useAppStore((s) => s.setLoadState)
-
-  const handleAdd = async () => {
-    try {
-      const workspace = await chooseAndCreateWorkspace()
-      if (!workspace) return
-      addWorkspace(workspace)
-      setActiveWorkspace(workspace.id)
-      setLoadState('no-terminal')
-      await loadWorkspaceFileTree(workspace.path, () => getActiveScopePath() === workspace.path, { visualTransition: true }).catch(() => {})
-    } catch (err) {
-      console.error('Failed to create workspace:', err)
-    }
-  }
-
-  return (
-    <section className={styles.emptyWorkspace} aria-labelledby="empty-workspace-title">
-      <div className={styles.emptyContent}>
-        <div className={styles.emptyIcon}>
-          <FolderOpen size={28} strokeWidth={1.1} aria-hidden="true" />
-        </div>
-        <h1 id="empty-workspace-title" className={styles.emptyTitle}>{t('common:emptyWorkspace.title')}</h1>
-        <button
-          data-onboarding="add-workspace"
-          onClick={handleAdd}
-          className={styles.emptyAction}
-        >
-          <FolderOpen size={12} strokeWidth={1.5} aria-hidden="true" />
-          {t('common:emptyWorkspace.chooseFolder')}
-        </button>
-        <p className={styles.emptyHint}>{t('common:emptyWorkspace.hint')}</p>
-        <LearningButton />
-      </div>
-    </section>
   )
 }

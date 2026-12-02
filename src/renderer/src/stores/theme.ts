@@ -1,59 +1,63 @@
 import { create } from 'zustand'
-import { DEFAULT_APP_THEME, normalizeAppTheme, type AppTheme } from '../../../shared/ipc/theme'
+import { DEFAULT_APPEARANCE, DEFAULT_APP_THEME, normalizeAppTheme, type AppearancePreferences, type AppearanceSnapshot, type AppTheme } from '../../../shared/ipc/theme'
 import { useSyncExternalStore } from 'react'
-import { getThemeDefinition, subscribeThemeRegistry, themeRegistryRevision } from '../../../shared/theme/registry'
+import { getThemeDefinition, resolveAppearanceTheme, subscribeThemeRegistry, themeRegistryRevision } from '../../../shared/theme/registry'
 import { useBrowserOcclusionStore } from './browser-occlusion'
-import { applyThemeToDocument, getAppTheme } from '@/services/theme'
+import { applyThemeToDocument } from '@/services/theme'
 
 interface ThemeStore {
   theme: AppTheme
+  preferences: AppearanceSnapshot
   loaded: boolean
   load: () => Promise<void>
-  setTheme: (theme: AppTheme) => Promise<void>
+  savePreferences: (patch: Partial<AppearancePreferences>) => Promise<void>
   applyExternal: (theme: AppTheme) => void
 }
 
 let loadPromise: Promise<void> | null = null
-let unsubscribeChanged: (() => void) | null = null
+const initialPreferences: AppearanceSnapshot = { ...DEFAULT_APPEARANCE, systemDark: false }
+let broadcasts = 0
 
-export const useThemeStore = create<ThemeStore>()((set, get) => ({
+function applyPreferences(preferences: AppearanceSnapshot): void {
+  const theme = resolveAppearanceTheme(preferences)
+  const previous = useThemeStore.getState()
+  const modeChanged = preferences.followSystemTheme !== previous.preferences.followSystemTheme
+  if (!previous.loaded || theme !== previous.theme || modeChanged) applyThemeToDocument(theme, modeChanged)
+  useThemeStore.setState({ preferences, theme, loaded: true })
+}
+
+export const useThemeStore = create<ThemeStore>()((_set, get) => ({
   theme: DEFAULT_APP_THEME,
+  preferences: initialPreferences,
   loaded: false,
   load: () => {
     if (get().loaded) return Promise.resolve()
     if (loadPromise) return loadPromise
-    loadPromise = (async () => {
-      try {
-        const theme = normalizeAppTheme(await getAppTheme())
-        set({ theme, loaded: true })
-        applyThemeToDocument(theme)
-      } catch {
-        set({ theme: DEFAULT_APP_THEME, loaded: true })
-        applyThemeToDocument(DEFAULT_APP_THEME)
-      }
-      if (!unsubscribeChanged && window.electron?.theme?.onChanged) {
-        unsubscribeChanged = window.electron.theme.onChanged((next) => {
-          get().applyExternal(next)
-        })
-      }
-    })()
+    const api = window.electron?.theme
+    const version = broadcasts
+    api?.onPreferencesChanged?.(snapshot => {
+      broadcasts++
+      applyPreferences(snapshot)
+    })
+    loadPromise = (api?.getPreferences?.() ?? Promise.resolve(initialPreferences))
+      .catch(() => initialPreferences)
+      .then(snapshot => { if (version === broadcasts) applyPreferences(snapshot) })
     return loadPromise
   },
-  setTheme: async (theme) => {
-    const { updateAppTheme } = await import('@/services/theme')
-    const next = await updateAppTheme(theme)
-    set({ theme: next, loaded: true })
+  savePreferences: async patch => {
+    const version = broadcasts
+    const snapshot = await window.electron.theme.updatePreferences(patch)
+    if (version === broadcasts) applyPreferences(snapshot)
   },
   applyExternal: (theme) => {
-    const next = normalizeAppTheme(theme)
-    if (next === get().theme) {
-      applyThemeToDocument(next)
-      return
-    }
-    set({ theme: next, loaded: true })
-    applyThemeToDocument(next)
+    applyPreferences({ ...get().preferences, theme: normalizeAppTheme(theme), followSystemTheme: false })
   },
 }))
+
+subscribeThemeRegistry(() => {
+  const { preferences, theme } = useThemeStore.getState()
+  if (preferences.followSystemTheme && resolveAppearanceTheme(preferences) !== theme) applyPreferences(preferences)
+})
 
 export function useThemeInit(): void {
   // 供 App 根调用：首屏即加载持久化主题，避免默认闪烁后再切实际主题。

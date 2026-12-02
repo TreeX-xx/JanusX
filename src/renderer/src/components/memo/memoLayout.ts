@@ -1,5 +1,4 @@
-/** Joint island geometry uses viewport space, never its own shifted DOM box. */
-import { layoutCompanionIslands } from '../island/islandLayout'
+import { ISLAND_ACTION_RAIL_WIDTH } from '../island/islandLayout'
 
 export const MEMO_PANEL_GAP = 12
 export const MEMO_PANEL_MIN_WIDTH = 260
@@ -17,7 +16,7 @@ export interface MemoPanelBox {
 
 export interface MemoPanelLayout {
   box: MemoPanelBox
-  /** How far the host may slide left to clear the panel, clamped so it stays on screen. */
+  /** How far the host may slide right to clear the panel, clamped so it stays on screen. */
   shift: number
 }
 
@@ -26,22 +25,40 @@ export type MemoIslandPane = 'chat' | 'memo'
 
 export interface MemoIslandLayout {
   mode: MemoIslandMode
-  main: MemoPanelBox
   memo: MemoPanelBox
-  compactFiles: boolean
-  switcher?: MemoPanelBox
+  constrainedFiles: boolean
 }
 
-export function layoutMemoIslands({ viewportWidth, viewportHeight, filesCollapsed = false, previousMode, topInset = MEMO_PANEL_MARGIN }: {
-  viewportWidth: number
+// Leave room for the 148px file list, frame padding and a 250px document.
+const INLINE_FILES_MIN_WIDTH = 430
+
+/** The dock owns the chat frame. Only place the memo around its visible bounds.
+ * Note: .agents/notes/knowledge/user-todo-janus.md */
+export function layoutMemoIslands({ main, viewportHeight, previousMode, allowStacked = true }: {
+  main: MemoPanelBox
   viewportHeight: number
-  filesCollapsed?: boolean
   previousMode?: MemoIslandMode
-  /** Reserve native titlebar controls before distributing the remaining height. */
-  topInset?: number
+  allowStacked?: boolean
 }): MemoIslandLayout {
-  const { companion, compact, ...layout } = layoutCompanionIslands({ viewportWidth, viewportHeight, previousMode, topInset, side: 'right', horizontalGap: 56, railWidth: 48 })
-  return { ...layout, memo: companion, compactFiles: filesCollapsed || compact }
+  const right = main.left - ISLAND_ACTION_RAIL_WIDTH - 8
+  const availableWidth = right - MEMO_PANEL_MARGIN
+  const recovery = previousMode === 'stacked' || previousMode === 'focus' ? 32 : 0
+  if (availableWidth >= 320 + recovery) {
+    const width = Math.min(MEMO_PANEL_MAX_WIDTH, availableWidth)
+    const constrainedFiles = width < INLINE_FILES_MIN_WIDTH
+    return { mode: constrainedFiles ? 'compact' : 'parallel', constrainedFiles,
+      memo: { left: right - width, top: main.top, width, height: main.height } }
+  }
+
+  const top = main.top + main.height + MEMO_PANEL_GAP
+  const below = viewportHeight - MEMO_PANEL_MARGIN - top
+  if (allowStacked && below >= 280 + (previousMode === 'focus' ? 32 : 0)) {
+    const width = Math.min(MEMO_PANEL_MAX_WIDTH, main.width)
+    return { mode: 'stacked', constrainedFiles: width < INLINE_FILES_MIN_WIDTH,
+      memo: { left: main.left, top, width, height: Math.min(main.height, below) } }
+  }
+
+  return { mode: 'focus', memo: main, constrainedFiles: main.width < INLINE_FILES_MIN_WIDTH }
 }
 
 /** Standalone chat fallback: dock against its visual (possibly scaled) box. */
@@ -56,18 +73,18 @@ export function layoutMemoPanel(host: {
   const { hostLeft, hostWidth, hostTop, hostHeight, viewportWidth, viewportHeight } = host
   const width = Math.min(
     MEMO_PANEL_MAX_WIDTH,
-    Math.max(MEMO_PANEL_MIN_WIDTH, viewportWidth - hostLeft - hostWidth - MEMO_PANEL_GAP - MEMO_PANEL_MARGIN),
+    Math.max(MEMO_PANEL_MIN_WIDTH, hostLeft - MEMO_PANEL_GAP - MEMO_PANEL_MARGIN),
     Math.max(1, viewportWidth - MEMO_PANEL_MARGIN * 2)
   )
   const left = Math.max(
     MEMO_PANEL_MARGIN,
-    Math.min(hostLeft + hostWidth + MEMO_PANEL_GAP, viewportWidth - MEMO_PANEL_MARGIN - width)
+    Math.min(hostLeft - MEMO_PANEL_GAP - width, viewportWidth - MEMO_PANEL_MARGIN - width)
   )
   const top = Math.max(MEMO_PANEL_MARGIN, Math.min(hostTop, viewportHeight - MEMO_PANEL_MARGIN - 1))
   const height = Math.max(1, Math.min(Math.max(MEMO_PANEL_MIN_HEIGHT, hostHeight), viewportHeight - top - MEMO_PANEL_MARGIN))
   const box: MemoPanelBox = { left, top, width, height }
   // Only slide the host when the panel actually reaches into it.
-  const overlap = hostLeft + hostWidth + MEMO_PANEL_GAP - box.left
-  const shiftRoom = Math.max(0, hostLeft - MEMO_PANEL_MARGIN)
-  return { box, shift: 0 - Math.min(Math.max(0, overlap), shiftRoom) }
+  const overlap = box.left + box.width + MEMO_PANEL_GAP - hostLeft
+  const shiftRoom = Math.max(0, viewportWidth - MEMO_PANEL_MARGIN - hostLeft - hostWidth)
+  return { box, shift: Math.min(Math.max(0, overlap), shiftRoom) }
 }

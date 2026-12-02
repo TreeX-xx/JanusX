@@ -9,47 +9,47 @@ import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, re
 import { collectShellRestore, restoreShells } from '@/lib/shell-restore'
 import { createWorkspaceRefreshQueue } from './refresh-queue'
 
-/**
- * Idle-time note-index warmup: fills the main-process index cache for every
- * known workspace checkout for shared Note consumers, including chat and MCP.
- * Sequential and best-effort; failures stay silent by design.
- */
-function scheduleIndexWarmup(paths: string[]): () => void {
-  const queue = [...new Set(paths.filter(Boolean))]
-  let disposed = false
-  const pump = (): void => {
-    if (disposed) return
-    const next = queue.shift()
-    if (!next) return
-    void warmupIndex(next).catch(() => {}).finally(() => {
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(() => pump(), { timeout: 5000 })
-      else setTimeout(pump, 800)
-    })
+function scheduleIndexWarmup(run: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(run, { timeout: 8000 })
+    return () => cancelIdleCallback(id)
   }
-  const kick = (): void => {
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => pump(), { timeout: 8000 })
-    else setTimeout(pump, 2500)
-  }
-  kick()
-  return () => { disposed = true }
+  const id = window.setTimeout(run, 2500)
+  return () => window.clearTimeout(id)
 }
 
 export function useWorkspaceBootstrap(): boolean {
   const [workspaceReady, setWorkspaceReady] = useState(false)
   useEffect(() => {
     let activeScopePath: string | null = null
+    const warmed = new Set<string>()
+    let pending = Promise.resolve()
+    let cancelWarmup: (() => void) | undefined
     const refreshActiveWorkspace = () => {
       const { activeWorkspaceId, workspaces } = useWorkspaceStore.getState()
       const workspace = workspaces.find((item) => item.id === activeWorkspaceId)
       const nextPath = workspace ? getScopePathForWorkspace(workspace.id, workspace.path) : null
       if (nextPath === activeScopePath) return
       activeScopePath = nextPath
-      if (nextPath) void useGitStore.getState().fetchStatus(nextPath)
+      cancelWarmup?.()
+      if (!nextPath) return
+      void useGitStore.getState().fetchStatus(nextPath)
+      if (warmed.has(nextPath)) return
+      cancelWarmup = scheduleIndexWarmup(() => {
+        // Finish an in-flight scan before warming the most recently selected checkout.
+        pending = pending.then(async () => {
+          if (activeScopePath !== nextPath || warmed.has(nextPath)) return
+          await warmupIndex(nextPath)
+          warmed.add(nextPath)
+        }).catch(() => {})
+      })
     }
     refreshActiveWorkspace()
     const unsubscribeWorkspace = useWorkspaceStore.subscribe(refreshActiveWorkspace)
     const unsubscribeWorktree = useWorktreeStore.subscribe(refreshActiveWorkspace)
     return () => {
+      activeScopePath = null
+      cancelWarmup?.()
       unsubscribeWorkspace()
       unsubscribeWorktree()
     }
@@ -57,7 +57,6 @@ export function useWorkspaceBootstrap(): boolean {
 
   useEffect(() => {
     let disposed = false
-    let stopWarmup: (() => void) | undefined
     void window.electron.workspace.initialize().then(async (state) => {
       if (disposed) return
       useWorkspaceStore.setState({ workspaces: state.workspaces, activeWorkspaceId: state.activeWorkspaceId })
@@ -69,14 +68,12 @@ export function useWorkspaceBootstrap(): boolean {
       }
       useAppStore.setState({ loadState: 'no-terminal' })
       const activeWorkspace = state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)
-      // Note: plugin activation owns projections — see .agents/notes/planning/blueprint-official-plugin.md
-      stopWarmup = scheduleIndexWarmup(state.workspaces.map(workspace => workspace.path))
       if (activeWorkspace) await loadWorkspaceFileTree(activeWorkspace.path).catch(() => {})
       if (disposed) return
       // One-shot cold restore of pre-quit shells; agents never auto-run.
       void restoreShells().catch(() => undefined)
     }).catch(() => { if (!disposed) useAppStore.setState({ loadState: 'no-workspace' }) })
-    return () => { disposed = true; stopWarmup?.() }
+    return () => { disposed = true }
   }, [])
 
   useEffect(() => window.electron.system.onPrepareQuit(async () => {

@@ -17,7 +17,7 @@ export const SUBAGENT_RUN_CHANNELS = {
   removed: 'subagent-run:removed',
 } as const
 
-export type AgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type AgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export type AgentEvent =
   | { type: 'text-delta'; delta: string; fullText: string }
@@ -26,7 +26,7 @@ export type AgentEvent =
   | { type: 'tool-end'; id: string }
   | { type: 'phase'; phase: 'thinking' | 'tool' | 'command'; label?: string }
   | { type: 'error'; message: string }
-  | { type: 'done'; exitCode?: number }
+  | { type: 'done'; exitCode?: number; outcome?: 'done' | 'failed' | 'cancelled'; detail?: string }
 
 export interface AgentSpawnOptions {
   engine: AgentEngine

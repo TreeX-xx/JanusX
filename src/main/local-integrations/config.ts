@@ -30,22 +30,23 @@ export function collection(data: Record<string, unknown>, keys: string[]): Recor
   return value === undefined ? {} : object(value)
 }
 export function mcpTransport(config: Record<string, unknown>): 'stdio' | 'http' | 'sse' {
-  if (typeof config.url === 'string') return config.type === 'sse' ? 'sse' : 'http'
+  if (typeof config.url === 'string' || typeof config.serverUrl === 'string') return config.type === 'sse' ? 'sse' : 'http'
   if (typeof config.command === 'string' || Array.isArray(config.command)) return 'stdio'
   throw new IntegrationError('invalid-server')
 }
 export function validateServer(value: unknown, client: LocalIntegrationClient): Record<string, unknown> {
   const config = object(value)
   const transport = mcpTransport(config)
+  if (client === 'agy' && transport === 'sse' || client !== 'agy' && config.serverUrl !== undefined && config.url === undefined) throw new IntegrationError('invalid-server')
   if (transport === 'stdio') {
     if (client === 'opencode') {
       if (config.type !== 'local' || !Array.isArray(config.command) || !config.command.length || config.command.some(item => typeof item !== 'string' || item.includes('\0')) || !config.command[0].trim()) throw new IntegrationError('invalid-server')
     } else if (typeof config.command !== 'string' || !config.command.trim() || config.command.includes('\0')) throw new IntegrationError('invalid-server')
     if (config.args !== undefined && (!Array.isArray(config.args) || config.args.some(item => typeof item !== 'string' || item.includes('\0')))) throw new IntegrationError('invalid-server')
   } else {
-    const templated = /\$\{[A-Za-z_][\w]*(?::-[^}]*)?\}|\{env:[A-Za-z_][\w]*\}/.test(String(config.url))
+    const templated = /\$\{[A-Za-z_][\w]*(?::-[^}]*)?\}|\{env:[A-Za-z_][\w]*\}/.test(String(config.url ?? config.serverUrl))
     if (!templated) {
-      try { if (!['http:', 'https:'].includes(new URL(String(config.url)).protocol)) throw new Error() } catch { throw new IntegrationError('invalid-server') }
+      try { if (!['http:', 'https:'].includes(new URL(String(config.url ?? config.serverUrl)).protocol)) throw new Error() } catch { throw new IntegrationError('invalid-server') }
     }
     if (client === 'opencode' && config.type !== 'remote') throw new IntegrationError('invalid-server')
   }

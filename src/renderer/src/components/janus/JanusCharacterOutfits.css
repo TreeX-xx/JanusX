@@ -1,0 +1,82 @@
+.janus-companion:not([data-outfit="original"]) {
+  --kid-outline: light-dark(#46556c, #53637c);
+  --kid-silver: light-dark(#93b4c9, #b7d8e5);
+  --pilot-edge: light-dark(#622e35, #783b3e);
+  --pilot-hair-edge: light-dark(#814738, #804d3a);
+}
+.janus-companion:not([data-outfit="original"]) svg {
+  overflow: visible;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.janus-companion:not([data-outfit="original"])[data-pose="listen"] .janus-companion-lids { animation: none; }
+.janus-outfit-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.janus-island[data-stage="expanded"] .janus-outfit-rear { visibility: hidden; }
+.janus-outfit-rear, .janus-outfit-front-detail { opacity: 0; }
+[data-outfit="kid"] .janus-outfit-rear { transform-origin: 23px 23px; transform: translate(-3px, 3px) rotate(-2deg) scale(.89); }
+[data-outfit="asuka"] .janus-outfit-rear { transform-origin: 22px 22px; transform: translate(-2.4px, 3px) scale(.90); }
+.janus-kid-letter { transform: translate(.4px,-.8px); }
+.janus-pilot-armor-left { transform: translate(1.8px,-.6px); }
+.janus-pilot-armor-right { transform: translate(-1.8px,-.6px); }
+.janus-pilot-sync-line { stroke-dasharray: 22; stroke-dashoffset: 22; }
+[data-presence="active"] {
+  & .janus-outfit-rear, & .janus-outfit-front-detail { opacity: 1; }
+  & [data-outfit="kid"] .janus-outfit-rear { transform: rotate(8deg); }
+  & [data-outfit="asuka"] .janus-outfit-rear, & .janus-kid-letter, & .janus-pilot-armor-left, & .janus-pilot-armor-right { transform: none; }
+  & .janus-pilot-sync-line { stroke-dashoffset: 0; }
+}
+[data-presence="active"] .janus-companion[data-outfit="kid"] .janus-outfit-front-surface {
+  d: path("M4.8 11.4 L33.8 10.3 Q35.5 10.25 36.9 10.2 L37 10.2 Q38.5 10.15 38.6 11.6 L39.4 33.3 Q39.5 34.8 38 34.9 L5.8 36.2 Q4.3 36.3 4.2 34.7 L3.2 13.1 Q3.1 11.5 4.8 11.4 Z");
+  fill: #faf4e4; stroke: #394771; stroke-width: 1.3;
+}
+[data-presence="active"] .janus-companion[data-outfit="asuka"] .janus-outfit-front-surface {
+  d: path("M7.7 10.7 L27 9.6 Q30.3 10.75 33.6 11.9 L38.5 18 Q38.6 20.5 38.7 22.6 L39.3 29.8 Q36.4 32.65 33.6 35.5 L11.2 36.1 Q7.7 33.2 4.2 30.3 L3.2 16.9 Q5.45 13.8 7.7 10.7 Z");
+  fill: #bd3d35; stroke: #512936; stroke-width: 1.35;
+}
+[data-presence="active"] .janus-companion[data-outfit="kid"] .janus-companion-lids { color: #283861; }
+[data-presence="active"] .janus-companion[data-outfit="asuka"] .janus-companion-lids { color: #c0f39c; }
+[data-presence="active"] .janus-companion[data-outfit="asuka"]:not([data-pose="done"]) .janus-companion-lids i {
+  width: 9.8%; height: 15.2%; border-radius: 0;
+  clip-path: polygon(0 17%, 18% 0, 100% 0, 100% 83%, 82% 100%, 0 100%);
+}
+
+[data-presence="quiet"] .janus-outfit-dress { filter: grayscale(.85); opacity: .65; }
+.janus-kid-glint { opacity: 0; transform-origin: 31.3px 17.95px; }
+.janus-kid-hat { transform-origin: 11px 12px; }
+.janus-kid-cape { transform-origin: 8px 27px; }
+.janus-pilot-clip { transform-origin: 10px 12px; }
+.janus-pilot-lamp { --lamp: #869187; }
+[data-presence="active"] .janus-pilot-lamp { --lamp: #c0ffc7; }
+[data-presence="active"] .janus-companion[data-outfit="asuka"] { --gaze-y: -2.5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .janus-companion:not([data-outfit="original"]) { --travel: cubic-bezier(.3,0,.2,1); }
+  .janus-companion:not([data-outfit="original"]) .janus-outfit-front-surface { transition: d 340ms var(--travel), fill 260ms ease, stroke 260ms ease; }
+  [data-presence="quiet"] .janus-outfit-front-surface { transition-delay: 60ms; }
+  .janus-outfit-rear { transition: transform 260ms var(--travel), opacity 170ms ease 70ms, translate 170ms ease; }
+  [data-presence="active"] .janus-outfit-rear { transition: transform 470ms var(--travel) 60ms, opacity 190ms ease 60ms, translate 170ms ease; }
+  .janus-outfit-front-detail { transition: opacity 190ms ease, transform 270ms var(--travel); }
+  [data-presence="active"] .janus-outfit-front-detail { transition-delay: 55ms; }
+  .janus-pilot-armor-left, .janus-pilot-armor-right { transition: transform 300ms var(--travel); }
+  .janus-pilot-sync-line { transition: stroke-dashoffset 320ms var(--travel); }
+  .janus-outfit-dress { transition: filter 270ms ease, opacity 230ms ease; }
+  .janus-companion:not([data-outfit="original"]) .janus-companion-lids { transition: color 220ms ease, gap 220ms ease; }
+  .janus-companion:not([data-outfit="original"]) .janus-companion-lids i { transition: width 200ms ease, height 240ms var(--travel), border-radius 200ms ease; }
+  .janus-kid-hat, .janus-kid-cape, .janus-pilot-clip { transition: transform 210ms ease-out; }
+  [data-presence="active"] .janus-kid-hat,
+  [data-presence="active"] .janus-kid-cape,
+  [data-presence="active"] .janus-pilot-clip {
+    transition: transform 680ms linear(0, .38 12%, 3.8 39%, 4 46%, .75 78%, 1);
+  }
+  [data-presence="active"] .janus-kid-hat { transform: translateY(-.65px) rotate(-3deg); }
+  [data-presence="active"] .janus-kid-cape { transform: rotate(-2.4deg); }
+  [data-presence="active"] .janus-pilot-clip { transform: translate(-.18px,-.25px) rotate(-3deg); }
+  [data-presence="active"] .janus-pilot-right { transition-delay: 65ms; }
+  [data-presence="active"] .janus-kid-glint { animation: janus-outfit-glint .78s ease-out; }
+  [data-presence="active"] .janus-pilot-lamp { animation: janus-outfit-signal .68s ease-out both; }
+  [data-presence="active"] .janus-pilot-right .janus-pilot-lamp { animation-delay: 100ms; }
+  @keyframes janus-outfit-glint {
+    0%, 27%, 88%, 100% { opacity: 0; transform: scale(.4); }
+    53% { opacity: 1; transform: scale(1.3); }
+  }
+  @keyframes janus-outfit-signal { 0% { fill: #68766e; } 42% { fill: #f1fff0; } 100% { fill: var(--lamp); } }
+}

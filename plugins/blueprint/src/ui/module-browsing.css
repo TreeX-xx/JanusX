@@ -1,13 +1,13 @@
 /* Note: container cards and scoped browsing — see .agents/notes/blueprint/navigation/requirements/module-browsing.md */
 .bp-browser-bar { padding: 8px 12px; border-bottom: 1px solid var(--shell-border); color: var(--shell-text); }
 .bp-browser-navigation, .bp-browser-crumb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.bp-browser-navigation [aria-current='page'] { font-weight: 650; background: var(--shell-hover); }
+.bp-browser-navigation [aria-current='page'] { font-weight: 600; color: var(--shell-text); border-color: var(--shell-border); background: var(--shell-hover); }
 .bp-browser-navigation button { display: inline-flex; align-items: center; gap: 5px; }
 .bp-browser-hint { margin: 6px 0 0; font-size: 12px; color: var(--shell-muted); }
 .bp-browser-results, .bp-browser-unassigned { margin-top: 8px; font-size: 12px; }
 .bp-browser-results__title, .bp-browser-unassigned summary { color: var(--shell-muted); padding: 4px 0; }
 .bp-browser-unassigned summary { cursor: pointer; }
-.bp-browser-document-list { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow: auto; }
+.bp-browser-document-list { list-style: none; margin: 0; padding: 0; max-height: 160px; }
 .bp-browser-document-list button { width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left; padding: 6px 8px; background: transparent; color: inherit; border: 0; border-radius: 4px; cursor: pointer; }
 .bp-browser-document-list button:hover, .bp-browser-document-list button:focus-visible { background: var(--shell-hover); }
 .bp-browser-document-list small { color: var(--shell-muted); white-space: nowrap; }

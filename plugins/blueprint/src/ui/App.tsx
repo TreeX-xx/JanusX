@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { t } from './i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { PluginApi, PluginContext } from '@janusx/plugin-sdk'
@@ -20,15 +21,14 @@ import { call, job, plugin } from './client'
 import { loadGraph } from './load-graph'
 import { blueprintText as bt } from './blueprint-text'
 import { Select } from './Select'
-import { cardIndexStyle, useAnimatedOpen, useReducedMotion, useWorkbenchPhase } from './CardFrame'
+import { cardIndexStyle, useReducedMotion, useWorkbenchPhase } from './CardFrame'
 import { WorkbenchLoading } from './WorkbenchLoading'
 import './note-wiki.css'
 import './workbench-surface.css'
-import { JanusIdentityCore } from './JanusIdentityCore'
 import { ToolbarMore } from './ToolbarMore'
 import { LegacyImport } from './LegacyImport'
 import { WorkbenchPopover } from './WorkbenchPopover'
-import { ChevronRight, FileText, RefreshCw, SettingsIcon } from './WorkbenchIcons'
+import { FileText, Filter, Folder, MessageSquare, RefreshCw, Search, SettingsIcon } from './WorkbenchIcons'
 import { blueprintStatusOptions } from './blueprintStatus'
 import { blueprintStatusFilter } from '../shared/blueprint-note-status'
 import { projectArchitecture } from './graph/architecture-view'
@@ -61,8 +61,11 @@ export function App({ context, transitioning = false }: { context: PluginContext
     if (context.workbenchFrame && !transitioning) void plugin().views.getFrame().then(frame => { if (!disposed) setFrameContext(frame) }).catch(error => { if (!disposed) setError(String(error)) })
     return () => { disposed = true }
   }, [context.workbenchFrame, scopeKey, transitioning])
-  const [detailOpen, setDetailOpen] = useState(true)
+  const [inspector, setInspector] = useState<'detail' | 'chat' | null>('detail')
+  const detailOpen = inspector === 'detail', discussion = inspector === 'chat'
   const [readerVisit, setReaderVisit] = useState<{ nodeId: string; visit: ReaderVisit }>()
+  const filters = useRef<HTMLDivElement>(null)
+  const filterContainer = () => filters.current?.closest<HTMLElement>('[popover]') ?? null
   const fitRef = useRef<(() => void) | null>(null)
   const [status, setStatus] = useState<HarnessWorkspaceStatus>(),
     [blueprint, setBlueprint] = useState<Blueprint>(),
@@ -72,8 +75,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
   const [selection, setSelection] = useState<NavigationHistory>({ entries: [], index: -1 }),
     [source, setSource] = useState<NoteSource>()
   const [query, setQuery] = useState(''),
-    [kind, setKind] = useState(''),
-    [discussion, setDiscussion] = useState(false)
+    [kind, setKind] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [undoLayout, setUndoLayout] = useState<Blueprint['canvasLayout']>()
   const [busy, setBusy] = useState(''),
@@ -99,30 +101,36 @@ export function App({ context, transitioning = false }: { context: PluginContext
   const readController = useRef<AbortController>()
   const reloadInFlight = useRef(false)
   const reloadAgain = useRef(false)
-  const janusAnim = useAnimatedOpen(discussion)
   const reducedMotion = useReducedMotion()
   const cardCount = 2 + Number(detailOpen) + Number(discussion)
   const closeFrame = useCallback(() => { void plugin().views.requestFrame({ action: 'close' }).catch(error => setError(String(error))) }, [])
   const { isClosing, requestClose } = useWorkbenchPhase(true, { exitMs: reducedMotion ? 0 : 260 + (cardCount - 1) * 60 + 60, onClose: closeFrame })
   const discussionOpened = useRef(false)
+  const scopeViews = useRef(new Map<string, { selection: NavigationHistory; inspector: typeof inspector }>())
+  const displayedScope = useRef<string>()
   if (discussion) discussionOpened.current = true
   useLayoutEffect(() => {
+    if (displayedScope.current && blueprint && selection.index >= 0) {
+      scopeViews.current.set(displayedScope.current, { selection, inspector })
+    }
+    displayedScope.current = transitioning ? undefined : scopeKey
+    const saved = transitioning ? undefined : scopeViews.current.get(scopeKey)
     scopeGeneration.current++
     generation.current++
     controller.current?.abort(); controller.current = undefined
     readController.current?.abort(); readController.current = undefined
     reloadInFlight.current = false; reloadAgain.current = false
     setStatus(undefined); setBlueprint(undefined); setReview(undefined); setSource(undefined)
-    setSelection({ entries: [], index: -1 }); setReaderVisit(undefined)
+    setSelection(saved?.selection ?? { entries: [], index: -1 }); setReaderVisit(undefined)
     setRepair(undefined); setInit(undefined); setInitDone(false); setConfirmForeign(false); setReadUndo(undefined); setUndoLayout(undefined)
-    setQuery(''); setKind(''); setStatusFilter(''); setDiscussion(false); discussionOpened.current = false
+    setQuery(''); setKind(''); setStatusFilter(''); setInspector(saved ? saved.inspector : 'detail'); discussionOpened.current = false
     setBusy(''); setError('')
   }, [scopeKey, transitioning])
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[popover]:popover-open, [data-select-dropdown]')) return
       event.preventDefault()
-      if (discussion) setDiscussion(false)
+      if (discussion) setInspector('detail')
       else if (context.workbenchFrame) requestClose()
     }
     window.addEventListener('keydown', handler)
@@ -332,30 +340,29 @@ export function App({ context, transitioning = false }: { context: PluginContext
     if (!blueprint) return
     const id = attentionNode(blueprint, row.root, row.noteId)
     if (!id) return
-    navigate(id); setDetailOpen(true); setQuery(''); setKind(''); setStatusFilter('')
+    navigate(id); setInspector('detail'); setQuery(''); setKind(''); setStatusFilter('')
     setReaderVisit(previous => ({ nodeId: id, visit: { ...rowDestination(row, mode), ...(findingId ? { intent: 'finding', findingId } : {}), sequence: (previous?.visit.sequence ?? 0) + 1 } }))
   }
   const reviewActivity = review?.activities.find(activity => activity.trigger !== 'automatic') ?? review?.activities[0]
   const automaticEnabled = review?.automatic && review.automatic.phase !== 'disabled'
   const reviewRunning = Boolean(reviewActivity || ['checking', 'reviewing'].includes(review?.automatic?.phase ?? ''))
+  const reviewTitle = reviewActivity && reviewActivity.trigger !== 'automatic' ? 'review.activity.manual'
+    : reviewRunning ? 'review.activity.running'
+    : review?.automatic?.phase === 'failed' ? 'review.auto_failed'
+    : automaticEnabled && review?.automatic?.phase !== 'unavailable' ? 'review.activity.enabled' : 'review.activity.results'
   const headerActions = <div className="blueprint-workbench-actions">
     <BlueprintAttention key={scopeKey} blueprint={blueprint} review={review} busy={Boolean(busy) || transitioning} select={visitAttention} repair={startRepair}
       refresh={async () => { await call('notes.rescan'); refresh() }} mark={versions => markVersions(versions, true)}
       undoRead={readUndo ? undoReading : undefined} openFile={openFile}
-      activityTrigger={review?.automatic && (review.automatic.phase !== 'disabled' || review.activities.length > 0 || review.automatic.lastRun) ? <><FileText /><span className="bp-review-heading"><span className="bp-review-title">{bt(reviewActivity?.trigger !== 'automatic' && reviewActivity ? 'review.activity.manual' : reviewRunning ? 'review.activity.running' : automaticEnabled ? 'review.activity.enabled' : 'review.activity.results')}</span><span className="bp-review-meta">{automaticEnabled ? bt('review.activity.commits', { count: review.automatic.commits, threshold: review.automatic.threshold }) : ''}</span></span>{reviewRunning && <span className="bp-review-track" aria-hidden="true"><span /></span>}</> : undefined} />
-                <button className="blueprint-janus-capsule" disabled={!blueprint} onClick={() => setDiscussion(value => !value)} aria-expanded={discussion} aria-label={bt('workbench.copilotName')}>
-                  <JanusIdentityCore identity="main" size="pod" showHalo={false} showScanline={false} className="blueprint-janus-capsule__identity" aria-label="Janus" />
-                  <span className="blueprint-janus-capsule__name">{bt('workbench.copilotName')}</span>
-                  <span className="blueprint-janus-capsule__status">{bt('workbench.statusIdle')}</span>
-                  <ChevronRight className="blueprint-janus-capsule__chevron" size={13} />
-                </button>
+      activityTrigger={blueprint ? <><FileText size={15} /><span className="bp-review-title">{bt(reviewTitle)}</span>
+        {reviewRunning && <span className="bp-review-track" aria-hidden="true"><span /></span>}</> : undefined} />
   </div>
   const diagnosticsControl = status?.diagnostics.length ? <WorkbenchPopover label={`${t('来源诊断 ·')} ${status.diagnostics.length}`} triggerContent={`${bt('detailPanel.source')} ${status.diagnostics.length}`}>
     {status.diagnostics.map((issue, index) => <p key={index} className="bp-note-diagnostic">{issue.path} · {issue.message}</p>)}
   </WorkbenchPopover> : null
-  if (!context.project) return <main className="blueprint-plugin settings-only"><div className="settings-surface"><Settings models={models} saved={() => {}} /></div></main>
+  if (!context.project) return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></ScrollArea></main>
   return (
-    <main className="blueprint-plugin blueprint-workbench-shell" data-reveal-ready={revealReady ? 'true' : undefined}
+    <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-reveal-ready={revealReady ? 'true' : undefined}
       data-closing={isClosing ? 'true' : undefined} data-card-count={cardCount}
       style={{ '--card-count': cardCount, '--card-enter-stagger': '180ms', '--card-enter-duration': '260ms', '--card-exit-stagger': '60ms' } as CSSProperties}>
       <header className="blueprint-workbench-topbar" style={cardIndexStyle(0)}>
@@ -365,17 +372,45 @@ export function App({ context, transitioning = false }: { context: PluginContext
             .then(frame => { if (scopeGeneration.current === version) setFrameContext(frame) })
             .catch(error => { if (scopeGeneration.current === version) setError(String(error)) })
         }}>
-          <Select className="blueprint-select blueprint-workbench-switch__select" ariaLabel={t('切换项目')}
-            value={context.project.projectId} options={frameContext?.projects.length ? frameContext.projects.map(project => ({ value: project.id, label: project.name })) : [{ value: context.project.projectId, label: context.project.name }]}
-            disabled={!context.workbenchFrame || isClosing || transitioning}
-            onChange={projectId => { void plugin().views.requestFrame({ action: 'selectProject', projectId }).catch(error => setError(String(error))) }} />
+          <span className="bp-workspace-project"><Folder size={16} /><strong>{context.project.name}</strong></span>
           {frameContext?.worktrees?.length ? <Select className="blueprint-select blueprint-workbench-switch__select" ariaLabel={t('切换工作树')}
             value={frameContext.worktreeId ?? ''} options={frameContext.worktrees.map(worktree => ({ value: worktree.id,
-              label: `${worktree.branch ?? t('分离 HEAD')} · ${worktree.name}${worktree.isMain ? ` · ${t('主工作树')}` : ''}` }))}
+              label: worktree.branch || `${t('分离 HEAD')} · ${worktree.name}` }))}
             disabled={isClosing || transitioning || frameContext.worktrees.length < 2}
             onChange={worktreeId => { void plugin().views.requestFrame({ action: 'selectWorktree', worktreeId }).catch(error => setError(String(error))) }} /> : null}
         </div>
         {headerActions}
+        {blueprint && (
+          <div className="blueprint-workbench-toolbar">
+            <label className="blueprint-toolbar__search-wrap">
+              <Search size={15} />
+              <input className="blueprint-toolbar__search" type="search" aria-label={t('搜索 Note')}
+                value={query} onChange={event => setQuery(event.target.value)} placeholder={t('搜索 Note…')} />
+            </label>
+            <WorkbenchPopover className="bp-filter-trigger" label={bt('workbench.filters')} triggerContent={<Filter size={16} aria-hidden="true" />}>
+              <div className="bp-map-filters" ref={filters}>
+                <Select getPortalContainer={filterContainer} ariaLabel={bt('detailPanel.status')} value={statusFilter} onChange={setStatusFilter}
+                  className="blueprint-select blueprint-select--status-filter"
+                  options={[{ value: '', label: bt('search.statusAll') }, ...blueprintStatusOptions(Object.values(blueprint.nodes), bt)]} />
+                <Select getPortalContainer={filterContainer} ariaLabel={t('文档类型')} value={kind} onChange={setKind}
+                  className="blueprint-select blueprint-select--kind-filter"
+                  options={[{ value: '', label: t('所有类型') }, ...[...new Set(blueprint.nodeIds.map(id => blueprint.nodes[id]?.kind).filter((value): value is string => Boolean(value)))].map(value => ({ value, label: bt('noteKind.' + value) }))]} />
+              </div>
+            </WorkbenchPopover>
+            {!inspector && <button className="blueprint-btn" onClick={() => setInspector('detail')}>{bt('action.nodeDetail')}</button>}
+            {diagnosticsControl}
+            <ToolbarMore>
+              <LegacyImport changed={refresh} />
+              <button className="blueprint-btn" disabled={selection.index <= 0} onClick={() => setSelection(value => ({ ...value, index: value.index - 1 }))}>{t('← 返回')}</button>
+              <button className="blueprint-btn" disabled={selection.index >= selection.entries.length - 1} onClick={() => setSelection(value => ({ ...value, index: value.index + 1 }))}>{t('前进 →')}</button>
+              <button className="blueprint-btn blueprint-workbench-icon" aria-label={t('设置')} title={t('设置')} onClick={() => void plugin().views.open({ view: 'settings' }).catch(error => setError(String(error)))}><SettingsIcon /></button>
+              <button className="blueprint-btn blueprint-workbench-icon" aria-label={bt('action.refresh')} title={bt('action.refresh')} disabled={Boolean(busy)} onClick={refresh}><RefreshCw /></button>
+              <button className="blueprint-btn" disabled={Object.keys(projectArchitecture(blueprint).roles).length > 0}
+                onClick={() => { setUndoLayout(blueprint.canvasLayout); saveLayout({ canvasLayout: {} }) }}>{bt('action.restoreDefaultLayout')}</button>
+              {undoLayout && <button className="blueprint-btn" onClick={() => { saveLayout({ canvasLayout: undoLayout }); setUndoLayout(undefined) }}>{bt('action.undoRestore')}</button>}
+            </ToolbarMore>
+          </div>
+        )}
         {context.workbenchFrame && <button type="button" className="blueprint-workbench-close" onClick={requestClose}
           aria-label={bt('workbench.closeAria')} title={bt('workbench.closeTitle')} />}
       </header>
@@ -403,7 +438,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
         <div className="workspace-page" key={scopeKey} data-worktree-scope={scopeKey}>
           {!blueprint && (!status || status.state === 'ok' || transitioning) && !error && <WorkbenchLoading detailOpen={detailOpen} diagnostics={diagnosticsControl} />}
           {!transitioning && status && status.state !== 'ok' && (
-            <section className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
+            <ScrollArea as="section" className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
               <h1>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '未检测到蓝图 Note' : '暂时无法读取蓝图 Note')}</h1>
               {diagnosticsControl}
               <p>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '当前工作区或工作树中未检测到蓝图 Note。可以切换到其他工作区或工作树。' : '请查看来源诊断，修复文档或访问问题后重试。')}</p>
@@ -421,15 +456,15 @@ export function App({ context, transitioning = false }: { context: PluginContext
                 {t('预览初始化')}
               </button>
               </>}
-            </section>
+            </ScrollArea>
           )}
           {init && (
-            <section className="init-preview">
+            <ScrollArea as="section" className="init-preview">
               <h2>{initDone ? t('初始化已完成') : t('确认初始化文件')}</h2>
               {init.files.map((file) => (
                 <details key={file.path}>
                   <summary>{file.path}</summary>
-                  <pre>{file.content}</pre>
+                  <ScrollArea as="pre">{file.content}</ScrollArea>
                 </details>
               ))}
               {init.foreign && !initDone && (
@@ -456,47 +491,21 @@ export function App({ context, transitioning = false }: { context: PluginContext
                 {initDone ? t('撤销本次初始化') : t('确认创建')}
               </button>
               <button onClick={() => setInit(undefined)}>{t('收起')}</button>
-            </section>
+            </ScrollArea>
           )}
           {blueprint && (
             <>
-              <div className="blueprint-workbench-toolbar">
-                <input className="blueprint-search"
-                  aria-label={t('搜索 Note')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t('搜索 Note…')}
-                />
-                <Select ariaLabel={bt('detailPanel.status')} value={statusFilter} onChange={setStatusFilter}
-                  className="blueprint-select blueprint-select--status-filter"
-                  options={[{ value: '', label: bt('search.statusAll') }, ...blueprintStatusOptions(Object.values(blueprint.nodes), bt)]} />
-                <Select ariaLabel={t('文档类型')} value={kind} onChange={setKind}
-                  className="blueprint-select blueprint-select--kind-filter"
-                  options={[{ value: '', label: t('所有类型') }, ...[...new Set(blueprint.nodeIds.map(id => blueprint.nodes[id]?.kind).filter((value): value is string => Boolean(value)))].map(value => ({ value, label: bt('noteKind.' + value) }))]} />
-                <button className="blueprint-btn" onClick={() => fitRef.current?.()}>{bt('action.fitCanvas')}</button>
-                <button className="blueprint-btn" onClick={() => setDetailOpen(value => !value)} aria-pressed={detailOpen}>{bt('action.nodeDetail')}</button>
-                <div className="blueprint-toolbar__spacer" />
-                {diagnosticsControl}
 
-                <LegacyImport changed={refresh} />
-                <ToolbarMore>
-                  <button className="blueprint-btn" disabled={selection.index <= 0} onClick={() => setSelection(value => ({ ...value, index: value.index - 1 }))}>{t('← 返回')}</button>
-                  <button className="blueprint-btn" disabled={selection.index >= selection.entries.length - 1} onClick={() => setSelection(value => ({ ...value, index: value.index + 1 }))}>{t('前进 →')}</button>
-                <button className="blueprint-btn blueprint-workbench-icon" aria-label={t('设置')} title={t('设置')} onClick={() => void plugin().views.open({ view: 'settings' }).catch(error => setError(String(error)))}><SettingsIcon /></button>
-                <button className="blueprint-btn blueprint-workbench-icon" aria-label={bt('action.refresh')} title={bt('action.refresh')} disabled={Boolean(busy)} onClick={refresh}><RefreshCw /></button>
-                  <button className="blueprint-btn" disabled={Object.keys(projectArchitecture(blueprint).roles).length > 0}
-                    onClick={() => { setUndoLayout(blueprint.canvasLayout); saveLayout({ canvasLayout: {} }) }}>{bt('action.restoreDefaultLayout')}</button>
-                  {undoLayout && <button className="blueprint-btn" onClick={() => { saveLayout({ canvasLayout: undoLayout }); setUndoLayout(undefined) }}>{bt('action.undoRestore')}</button>}
-                </ToolbarMore>
-
-
-              </div>
               <div className="blueprint-workbench-body" data-detail-open={detailOpen ? 'true' : 'false'} data-janus-open={discussion ? 'true' : 'false'}>
-                <div className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>{node && <NoteReader key={node.id} blueprint={blueprint} node={node} visible={detailOpen} source={source} review={review} busy={Boolean(busy)} visit={readerVisit?.nodeId === node.id ? readerVisit.visit : undefined}
+                {inspector && <div className="bp-inspector-switch">
+                  <button type="button" aria-pressed={detailOpen} onClick={() => setInspector('detail')}><FileText size={14} />{bt('action.nodeDetail')}</button>
+                  <button type="button" aria-pressed={discussion} onClick={() => setInspector('chat')}><MessageSquare size={14} />{bt('workbench.copilotName')}</button>
+                </div>}
+                <div hidden={!detailOpen} className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>{node && <NoteReader key={node.id} blueprint={blueprint} node={node} visible={detailOpen} source={source} review={review} busy={Boolean(busy)} visit={readerVisit?.nodeId === node.id ? readerVisit.visit : undefined}
                   select={(id, anchor) => {
                     navigate(id)
                     setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'body', anchor, sequence: (previous?.visit.sequence ?? 0) + 1 } }))
-                  }} close={() => setDetailOpen(false)} read={version => markVersions([version], false)} repair={startRepair}
+                  }} close={() => setInspector(null)} read={version => markVersions([version], false)} repair={startRepair}
                   runReview={async () => { await job('review.run', node.note!.id, new AbortController().signal); refresh() }}
                   cancelReview={async () => { await call('review.cancel', node.note!.id) }}
                   closeFindings={async findingIds => {
@@ -527,9 +536,9 @@ export function App({ context, transitioning = false }: { context: PluginContext
                         <details open>
                           <summary>{repair.diff.path}</summary>
                           <h4>{t('修改前')}</h4>
-                          <pre>{repair.diff.before}</pre>
+                          <ScrollArea as="pre">{repair.diff.before}</ScrollArea>
                           <h4>{t('修改后')}</h4>
-                          <pre>{repair.diff.after}</pre>
+                          <ScrollArea as="pre">{repair.diff.after}</ScrollArea>
                           <button
                             disabled={Boolean(busy) || repair.diff.reverted}
                             onClick={() =>
@@ -566,20 +575,20 @@ export function App({ context, transitioning = false }: { context: PluginContext
                     navigation={navigation}
                     navigationKey={selection.index}
                     select={id => {
-                      navigate(id); setDetailOpen(true)
+                      navigate(id); setInspector('detail')
                       setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'body', sequence: (previous?.visit.sequence ?? 0) + 1 } }))
                     }}
                     save={saveLayout}
                     enter={(scopeId, nodeId) => {
                       setSelection(previous => pushNavigation(previous, { scopeId, nodeId }))
                       if (nodeId) {
-                        setDetailOpen(true)
+                        setInspector('detail')
                         setReaderVisit(previous => ({ nodeId, visit: { intent: 'body', sequence: (previous?.visit.sequence ?? 0) + 1 } }))
                       }
                     }}
                     remember={viewport => setSelection(previous => rememberViewport(previous, viewport))}
                     suggestions={suggestionCounts}
-                    openSuggestions={id => { navigate(id); setDetailOpen(true); setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'suggestions', sequence: (previous?.visit.sequence ?? 0) + 1 } })) }}
+                    openSuggestions={id => { navigate(id); setInspector('detail'); setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'suggestions', sequence: (previous?.visit.sequence ?? 0) + 1 } })) }}
                     query={query}
                     matches={nodes.map(node => node.id)}
                     canGoBack={selection.index > 0}
@@ -588,13 +597,16 @@ export function App({ context, transitioning = false }: { context: PluginContext
                     reviews={Object.fromEntries(blueprint.nodeIds.map(id => {
                       const noteId = blueprint.nodes[id].note?.id
                       const item = review?.items.find(item => item.noteId === noteId)
-                      return [id, { suggestions: suggestionCounts[id] ?? 0, awaitingReview: Boolean(item?.awaitingReview),
+                      const target = review?.automatic?.targets?.find(target => target.noteId === noteId)
+                      const state = review?.activities.some(activity => activity.noteId === noteId) ? 'reviewing'
+                        : item?.awaitingReview && item.error ? 'failed' : target?.state
+                      return [id, { state, suggestions: suggestionCounts[id] ?? 0, awaitingReview: Boolean(item?.awaitingReview),
                         unread: review?.updates?.entries.some(entry => entry.noteId === noteId && entry.unread) }]
                     }))}
                   />
                 </section>
                 {discussionOpened.current && (
-                  <div className="blueprint-workbench-janus-slot" hidden={!janusAnim.rendered} data-visible={janusAnim.visible ? 'true' : 'false'}><aside className="blueprint-workbench-card blueprint-workbench-card--janus" style={cardIndexStyle(detailOpen ? 3 : 2)}>
+                  <div className="blueprint-workbench-janus-slot" hidden={!discussion} data-visible={discussion ? 'true' : 'false'}><aside className="blueprint-workbench-card blueprint-workbench-card--janus" style={cardIndexStyle(detailOpen ? 3 : 2)}>
                   <Maintenance
                     visible={discussion}
                     models={models}
@@ -603,7 +615,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
                     node={node}
                     nodes={blueprint.nodes}
                     refresh={refresh}
-                    close={() => setDiscussion(false)}
+                    close={() => setInspector('detail')}
                   /></aside></div>
                 )}
               </div>

@@ -24,12 +24,14 @@ function summarizeAgentEvent(event: AgentEvent): string {
     case 'error':
       return event.message
     case 'done':
+      if (event.detail) return event.detail
       return event.exitCode === 0 || event.exitCode === undefined ? 'Completed' : `Exited with code ${event.exitCode}`
   }
 }
 
-function statusFromAgentEvent(event: AgentEvent): 'running' | 'done' | 'failed' {
+function statusFromAgentEvent(event: AgentEvent): 'running' | 'done' | 'failed' | 'cancelled' {
   if (event.type === 'error') return 'failed'
+  if (event.type === 'done' && event.outcome) return event.outcome
   if (event.type === 'done') return event.exitCode === 0 || event.exitCode === undefined ? 'done' : 'failed'
   return 'running'
 }

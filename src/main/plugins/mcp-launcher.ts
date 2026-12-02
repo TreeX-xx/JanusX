@@ -1,10 +1,10 @@
-import { join, resolve, relative } from 'node:path'
+import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { PLUGIN_API_VERSION } from '@janusx/plugin-sdk'
 import { readPluginPackage } from './files'
 import { verifyPluginRelease, assertPluginCompatibility, type PluginTrustKeys } from './distribution/package'
 import { permissionFingerprint } from './permission-fingerprint'
-import { leasePluginPackage, withPluginPackageLock } from './package-leases'
+import { leasePluginPackage, ownedPluginPackage, withPluginPackageLock } from './package-leases'
 
 /** Resolve only a locally installed, verified, explicitly enabled native MCP contribution. Never download. */
 export async function resolveInstalledPluginMcp(options: { directory: string; pluginId: string; command: string;
@@ -16,17 +16,16 @@ export async function resolveInstalledPluginMcp(options: { directory: string; pl
     const record = candidates[0]
     if (!record.enabled) throw new Error('Enable the official Blueprint plugin before using Note MCP.')
     if (record.source?.kind !== 'official' || !record.release || !options.nativePlugins[options.pluginId]?.includes(record.release.keyId)) throw new Error('The plugin signing identity is not trusted.')
-    const packageId = relative(resolve(options.directory, 'packages'), resolve(record.packageDirectory))
-    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(packageId)) throw new Error('The installed package is not host-owned.')
+    const packageDirectory = await ownedPluginPackage(options.directory, record.packageDirectory)
     const release = verifyPluginRelease(record.release, options.keys)
     assertPluginCompatibility(release, options.hostVersion, PLUGIN_API_VERSION, options.platform)
-    const pkg = await readPluginPackage(record.packageDirectory)
+    const pkg = await readPluginPackage(packageDirectory, packageDirectory)
     if (release.id !== options.pluginId || pkg.manifest.id !== release.id || release.version !== pkg.manifest.version
       || release.pluginApi !== pkg.manifest.engines.pluginApi || release.contentDigest !== pkg.digest || permissionFingerprint(pkg.manifest) !== record.grant) throw new Error('The installed package changed; reinstall or confirm its permissions in Settings > Plugins.')
     const contribution = pkg.manifest.native?.mcp
     if (!contribution || contribution.command !== options.command) throw new Error('The installed plugin does not provide this MCP command.')
-    const releaseLease = await leasePluginPackage(options.directory, record.packageDirectory)
-    return { entry: join(record.packageDirectory, contribution.entry), release: releaseLease,
+    const releaseLease = await leasePluginPackage(options.directory, packageDirectory)
+    return { entry: join(packageDirectory, contribution.entry), release: releaseLease,
       stateDirectory: join(options.directory, 'data', options.pluginId, 'native') }
   })
 }

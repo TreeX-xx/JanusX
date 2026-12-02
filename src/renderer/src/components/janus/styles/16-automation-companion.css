@@ -4,7 +4,7 @@
   top: var(--tool-island-top);
   transform: none;
 }
-.janus-island-shell[data-stage='expanded'][data-view='chat'][data-tool-companion]:not([data-memo-layout]) {
+.janus-island-shell[data-stage='expanded'][data-view='chat'][data-tool-companion] {
   container: tool-island / inline-size;
   left: var(--tool-island-left);
   top: var(--tool-island-top);

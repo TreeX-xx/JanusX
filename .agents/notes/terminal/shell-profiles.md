@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-11",
-  "updated": "2026-11-15T14:43:24.875Z",
+  "updated": "2026-11-27T10:00:02Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
@@ -54,6 +54,8 @@ shell 的扩展设置与工作区上方的添加控件也要记得适配。工�
 无。原三条已于 2026-10-13 收敛，见 Decisions。
 
 ## Implementation
+
+终端首页、新建终端菜单、设置里的外部 CLI 列表与用量页共用工具顺序。前三个 AI 工具依次是 Claude、Codex、Agy，普通 Shell 单独排列。新建入口按已保存的显隐设置过滤。
 
 Janus CLI（用户所称 AgentX）暂时采用默认隐藏：首次使用、缺少合法显隐列表、renderer 首帧与加载失败回退均将 janus 放入默认隐藏列表，空白终端卡片与标签栏新建菜单共用既有过滤。设置 → 终端管理仍保留 Janus 管理项，用户可以开启显示，保存后跨启动保留。已有合法 hiddenCliPresets（包括空列表）继续尊重，不强行迁移覆盖用户偏好；已运行终端、会话恢复与内置聊天／Agent 底座不受影响。主进程默认配置、共享归一化及 renderer 回退共用 DEFAULT_HIDDEN_CLI_PRESETS。
 

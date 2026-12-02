@@ -1,5 +1,103 @@
 import { expect, test } from '@playwright/test'
 
+test('focusing a split pane crossfades the model and smoothly retargets the context ring', async ({ page }) => {
+  await page.goto('/pane-tabs.html?navigation&usage&theme=dark')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({
+    detectedModel: 'second-longer-model', contextTokens: 170_000, contextWindowTokens: 200_000,
+  }, 'c'))
+  const toolbar = page.locator('[data-runtime-drawer] > div').first()
+  const context = toolbar.locator('[data-context-indicator]')
+  const modelIdentity = toolbar.getByTitle('second-longer-model').locator('..')
+  const left = page.locator('[data-pane-id="left"] .xterm-screen').first()
+  const right = page.locator('[data-pane-id="right"] .xterm-screen').first()
+  await expect(context).toHaveText('2.0%')
+  const before = await context.boundingBox()
+  const recording = await toolbar.evaluateHandle(el => {
+    const model = el.querySelector('[title="second-longer-model"]')!.parentElement!
+    const indicator = el.querySelector('[data-context-indicator]')!
+    const arc = indicator.querySelector('circle[pathLength]')!
+    const samples = [] as Array<{ modelOpacity: number; percent: number; arc: number; color: string }>
+    return { done: new Promise<typeof samples>(resolve => {
+      document.addEventListener('pointerdown', () => {
+        const start = performance.now()
+        const sample = () => {
+          samples.push({ modelOpacity: Number(getComputedStyle(model).opacity),
+            percent: parseFloat(indicator.textContent!), arc: parseFloat(arc.getAttribute('stroke-dasharray')!),
+            color: getComputedStyle(arc).stroke })
+          if (performance.now() - start < 350) requestAnimationFrame(sample)
+          else resolve(samples)
+        }
+        sample()
+      }, { capture: true, once: true })
+    }) }
+  })
+  await right.click()
+  const frames = await recording.evaluate(({ done }) => done)
+  expect(frames.some(f => f.modelOpacity > 0 && f.modelOpacity < 1)).toBe(true)
+  expect(frames.some(f => f.arc > 2 && f.arc < 85 && Math.abs(f.arc - f.percent) <= 0.051)).toBe(true)
+  expect(new Set(frames.map(f => f.color)).size).toBeGreaterThan(2)
+  await expect(context).toHaveAccessibleName('Context · 85.0%')
+  await expect(context).toHaveText('85.0%')
+  await expect(context.locator('svg')).toHaveCSS('color', 'rgb(247, 139, 132)')
+  expect((await context.boundingBox())!.x).toBeCloseTo(before!.x)
+  await expect(modelIdentity).toHaveCSS('opacity', '1')
+
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
+  await left.click()
+  await page.clock.runFor(64)
+  const inFlight = parseFloat((await context.textContent())!)
+  expect(inFlight).toBeGreaterThan(2)
+  expect(inFlight).toBeLessThan(85)
+  await right.click()
+  expect(parseFloat((await context.textContent())!)).toBe(inFlight)
+  await page.clock.runFor(250)
+  await expect(context).toHaveText('85.0%')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await left.click()
+  await expect(context).toHaveText('2.0%')
+  await expect(modelIdentity).toHaveCSS('opacity', '0')
+  expect(await toolbar.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+})
+
+test('footer context ring follows live usage and the active theme', async ({ page }) => {
+  await page.goto('/pane-tabs.html?usage&theme=dark')
+  const indicator = page.locator('[data-context-indicator]')
+  const arc = indicator.locator('circle[pathLength]')
+  const track = indicator.locator('circle').first()
+  await expect(indicator).toHaveText('2.0%')
+  const samples = [
+    [100_000, 'rgb(98, 190, 199)'],
+    [140_000, 'rgb(102, 199, 176)'],
+    [148_000, 'rgb(214, 164, 150)'],
+    [150_000, 'rgb(242, 155, 143)'],
+    [180_000, 'rgb(250, 132, 127)'],
+    [190_000, 'rgb(252, 124, 121)'],
+    [200_000, 'rgb(255, 116, 116)'],
+  ] as const
+  for (const [tokens, color] of samples) {
+    await page.evaluate(tokens => (window as any).paneFixture.updateUsage({ contextTokens: tokens }), tokens)
+    await expect(arc).toHaveCSS('stroke', color)
+  }
+  await page.evaluate(() => (window as any).paneFixture.changeTheme('planche'))
+  await expect(arc).toHaveCSS('stroke', 'rgb(163, 40, 28)')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 150_000 }))
+  await expect(arc).toHaveCSS('stroke', 'rgb(163, 90, 72)')
+  await page.evaluate(() => (window as any).paneFixture.changeTheme('white'))
+  await expect(arc).toHaveCSS('stroke', 'rgb(172, 97, 86)')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 200_000 }))
+  await expect(arc).toHaveCSS('stroke', 'rgb(190, 52, 62)')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 0 }))
+  await expect(indicator).toHaveText('0.0%')
+  await expect(arc).toHaveCount(0)
+  const zeroStroke = await track.evaluate(el => getComputedStyle(el).stroke)
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: undefined }))
+  await expect(indicator).toHaveText('–')
+  await expect(arc).toHaveCount(0)
+  await expect(track).not.toHaveCSS('stroke', zeroStroke)
+})
+
 test('collapsed context badge shows exact values and distinguishes zero from unknown', async ({ page }) => {
   await page.goto('/pane-tabs.html?usage')
   await page.locator('[data-context-indicator]').hover()
@@ -75,6 +173,7 @@ test('one opening exposes usage, live runtime and unknown values without a detai
 test('Chinese usage labels remain readable at narrow widths', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 })
   await page.goto('/pane-tabs.html?usage')
+  await expect(page.getByRole('button', { name: 'Toggle usage panel' })).toBeVisible()
   await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   await page.getByRole('button', { name: '切换用量面板' }).click()
   const panel = page.getByRole('region', { name: '用量', exact: true })
@@ -97,4 +196,161 @@ test('Chinese usage labels remain readable at narrow widths', async ({ page }) =
   const tipBox = await tooltip.boundingBox()
   expect(tipBox && tipBox.x >= 0 && tipBox.x + tipBox.width <= 480).toBeTruthy()
   await page.screenshot({ path: 'artifacts/terminal-usage-narrow.png' })
+})
+
+test('subscription quota shows both windows, keeps the tightest on narrow screens and hides on sign-out', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota&nonofficial')
+  const indicator = page.locator('[data-codex-quota]')
+  await expect.poll(() => page.evaluate(() => (window as any).quotaFixture?.reads.length)).toBeGreaterThan(0)
+  await expect(indicator).toHaveCount(0)
+  await page.evaluate(() => (window as any).quotaFixture.signIn(true))
+  const button = indicator.getByRole('button', { name: /Quota left/ })
+  await expect(button).toHaveAccessibleName('Quota left 5h window 72% · resets in 3h 45m / 7d window 38% · resets in 2d 5h')
+  await page.setViewportSize({ width: 390, height: 720 })
+  await expect(button).toHaveAccessibleName('Quota left 38% · resets in 2d 5h')
+  await button.hover()
+  const panel = indicator.getByRole('region')
+  await expect(panel).toContainText('72% left')
+  await expect(panel).toContainText('38% left')
+  const bounds = (await panel.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 12 })
+  await panel.getByRole('button', { name: 'Refresh quota' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).quotaFixture.reads.at(-1))).toBe('manual')
+  await expect(page.getByRole('button', { name: 'Toggle usage panel' })).toHaveAttribute('aria-expanded', 'false')
+  await page.evaluate(() => (window as any).quotaFixture.signIn(false))
+  await expect(indicator).toHaveCount(0)
+})
+
+test('footer detail panels share a surface and switch on hover or keyboard focus', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&usage&quota')
+  const button = page.getByRole('button', { name: /Quota left/ })
+  const context = page.locator('[data-context-indicator]')
+  const tip = page.getByRole('tooltip')
+  await context.hover()
+  await expect(tip).toContainText('196,000')
+  const surface = (element: Element) => {
+    const { width, padding, border, borderRadius, backgroundColor, boxShadow, fontSize } = getComputedStyle(element)
+    return { width, padding, border, borderRadius, backgroundColor, boxShadow, fontSize }
+  }
+  const contextStyle = await tip.evaluate(surface)
+  await button.hover()
+  const panel = page.locator('[data-codex-quota]').getByRole('region')
+  await expect(tip).toHaveCount(0)
+  expect(await panel.evaluate(surface)).toEqual(contextStyle)
+  const triggerBox = (await button.boundingBox())!
+  const panelBox = (await panel.boundingBox())!
+  expect(panelBox.x + panelBox.width / 2).toBeCloseTo(triggerBox.x + triggerBox.width / 2, 0)
+  expect(panelBox.y + panelBox.height).toBeCloseTo(triggerBox.y, 0)
+  await panel.hover()
+  await expect(panel).toBeVisible()
+  await page.mouse.move(0, 0)
+  await expect(panel).toHaveCount(0)
+  await context.focus()
+  await context.press('Tab')
+  await expect(button).toBeFocused()
+  await expect(panel).toBeVisible()
+  await button.press('Tab')
+  const refresh = panel.getByRole('button', { name: 'Refresh quota' })
+  await expect(refresh).toBeFocused()
+  await refresh.press('Escape')
+  await expect(button).toBeFocused()
+  await expect(panel).toHaveCount(0)
+})
+
+test('a single reported window shows the real reset countdown in Chinese at wide and narrow widths', async ({ page }) => {
+  const noon = await page.evaluate(() => new Date(2026, 10, 25, 12).getTime())
+  await page.clock.setFixedTime(new Date(noon))
+  await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
+  await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
+  const indicator = page.locator('[data-codex-quota]')
+  const button = indicator.getByRole('button', { name: /额度剩余/ })
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  await page.setViewportSize({ width: 360, height: 720 })
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  const bar = page.locator('[data-runtime-drawer] > div').first()
+  expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button.hover()
+  const panel = indicator.getByRole('region', { name: '当前 Codex 会话上报的额度' })
+  await expect(panel).toContainText('7 天周期')
+  const field = (label: string) => panel.getByText(label, { exact: true }).locator('+ dd')
+  await expect(field('刷新日期')).toHaveText('2026年11月27日')
+  await expect(field('刷新时刻')).toHaveText('17:30')
+  await expect(field('距离刷新')).toHaveText('2 天 5 小时')
+  await page.evaluate(() => (window as any).quotaFixture.setSecondaryReset(null))
+  await expect(button).toHaveAccessibleName('额度剩余 38% · 刷新时间未知')
+  await expect(field('距离刷新')).toHaveText('刷新时间未知')
+  await expect(panel.getByText('刷新日期')).toHaveCount(0)
+})
+
+test('expanded quota counts full days, then hours and minutes below one day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota&localproxy')
+  await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
+  await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
+  await page.getByRole('button', { name: /额度剩余/ }).click()
+  const remaining = page.getByText('距离刷新', { exact: true }).locator('+ dd')
+  for (const [seconds, expected] of [
+    [27 * 3600 + 45 * 60, '1 天 3 小时'],
+    [24 * 3600, '1 天 0 小时'],
+    [24 * 3600 - 1, '23 小时 59 分钟'],
+    [3600, '1 小时 0 分钟'],
+    [3600 - 1, '59 分钟'],
+    [59, '不到 1 分钟'],
+    [0, '等待额度更新'],
+  ] as const) {
+    await page.evaluate(s => (window as any).quotaFixture.setSecondaryReset(Date.now() + s * 1000), seconds)
+    await expect(remaining).toHaveText(expected)
+  }
+})
+
+test('the collapsed footer does not poll and only visible quota details get a five minute check', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-25T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-11-25T12:00:01Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota')
+  const button = page.getByRole('button', { name: /Quota left/ })
+  await expect(button).toBeVisible()
+  const count = () => page.evaluate(() => (window as any).quotaFixture.reads.length)
+  const initial = await count()
+  await page.clock.fastForward(600_000)
+  expect(await count()).toBe(initial)
+  await expect(button).toHaveAccessibleName(/72% · resets in 3h 35m/)
+  await button.hover()
+  const opened = await count()
+  await page.clock.fastForward(300_001)
+  expect(await count()).toBe(opened + 1)
+  expect(await page.evaluate(() => (window as any).quotaFixture.reads.at(-1))).toBe('details')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.clock.fastForward(600_000)
+  expect(await count()).toBe(opened + 1)
+  await page.evaluate(() => {
+    delete (document as any).hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect.poll(count).toBe(opened + 2)
+  await button.press('Escape')
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await page.clock.fastForward(600_000)
+  expect(await count()).toBe(opened + 2)
+})
+
+test('a visible collapsed quota checks the first real reset only once', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-25T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-11-25T12:00:01Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota')
+  await expect(page.getByRole('button', { name: /Quota left/ })).toBeVisible()
+  const resets = () => page.evaluate(() => (window as any).quotaFixture.reads.filter((reason: string) => reason === 'reset').length)
+  await page.clock.fastForward(224 * 60_000)
+  await expect(page.getByRole('button', { name: /Quota left/ })).toHaveAccessibleName(/72% · resets in 1m/)
+  await page.clock.fastForward(60_000)
+  await expect.poll(resets).toBe(1)
+  await expect(page.getByRole('button', { name: /Quota left/ })).toHaveAccessibleName(/72% · awaiting quota update/)
+  await page.clock.fastForward(300_000)
+  expect(await resets()).toBe(1)
 })

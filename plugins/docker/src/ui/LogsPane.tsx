@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, ArrowDown, Pause } from 'lucide-react'
 import { api, call } from './bridge'
@@ -37,10 +38,10 @@ export function LogsPane({ container, view, update }: { container: string; view:
       <button className="icon" title={t('copy')} aria-label={t('copy')} onClick={() => { void call('logs.copy', { text: visible }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(cause => setError(errorText(cause))) }}><Copy size={14}/></button>
     </div>
     {(trimmed || ended || copied) && <p className="hint log-notice" role="status">{copied ? t('copied') : trimmed ? t('truncated') : t('logEnded')}</p>}
-    {error && <p className="error-text" role="alert">{error}</p>}
-    <pre ref={body} className="logs" onScroll={() => {
+    {error && <ScrollArea as="p" axis="layout" className="error-text" role="alert">{error}</ScrollArea>}
+    <ScrollArea as="pre" ref={body} className="logs" onScroll={() => {
       if (!state.current.paused || scrollTimer.current) return
       scrollTimer.current = setTimeout(() => { scrollTimer.current = undefined; if (body.current) update({ scroll: body.current.scrollTop }) }, 180)
-    }}>{visible || t('logWaiting')}</pre>
+    }}>{visible || t('logWaiting')}</ScrollArea>
   </div>
 }

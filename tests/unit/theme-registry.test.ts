@@ -8,12 +8,28 @@ import {
   isKnownTheme,
   listThemeDefinitions,
   removeTheme,
+  resolveAppearanceTheme,
 } from '../../src/shared/theme/registry'
+import { JANUS_OUTFITS, readAppearance, type JanusOutfit, type UiZoom } from '../../src/shared/ipc/theme'
 import { assertThemeCompleteness, getThemeTokens, SEMANTIC_TOKENS } from '../../src/shared/theme/tokens'
 import { renderThemeCss } from '../../src/shared/theme/css-codegen'
 import type { ThemeDefinition } from '../../src/shared/theme/definition'
 
 describe('theme registry (M1 unified structure)', () => {
+  it('restores valid wardrobe preferences and falls back for legacy or malformed settings', () => {
+    const defaults = { janusOutfit: 'original', janusBackplateColor: null }
+    expect(readAppearance()).toMatchObject(defaults)
+    expect(readAppearance({ janusOutfit: 'old' as JanusOutfit, janusBackplateColor: 'red' })).toMatchObject(defaults)
+    expect(JANUS_OUTFITS).toEqual(['original', 'tree', 'kid', 'asuka'])
+    for (const janusOutfit of JANUS_OUTFITS) {
+      expect(readAppearance({ janusOutfit, janusBackplateColor: '#A0bcEF' }))
+        .toMatchObject({ janusOutfit, janusBackplateColor: '#a0bcef' })
+    }
+    for (const retired of ['headset', 'bowtie', 'satchel', 'record', 'watchmaker']) {
+      expect(readAppearance({ janusOutfit: retired as JanusOutfit, janusBackplateColor: '#A0bcEF' }))
+        .toMatchObject({ janusOutfit: 'original', janusBackplateColor: '#a0bcef' })
+    }
+  })
   it('ships dark + planche + white builtins with classic black as default', () => {
     const ids = listThemeDefinitions().map((d) => d.id)
     expect(ids).toContain('planche')
@@ -32,6 +48,22 @@ describe('theme registry (M1 unified structure)', () => {
     expect(isKnownTheme('nope')).toBe(false)
     expect(getThemeBase('planche')).toBe('light')
     expect(getThemeBase('whatever')).toBe('dark')
+  })
+
+  it('keeps legacy manual choices and resolves paired palettes against the registry of each window', () => {
+    const legacy = readAppearance({ theme: 'planche', uiZoom: 123 as UiZoom })
+    expect(legacy).toMatchObject({ theme: 'planche', followSystemTheme: false, uiZoom: 100 })
+    expect(resolveAppearanceTheme({ ...legacy, systemDark: true })).toBe('planche')
+    const saved = { ...legacy, followSystemTheme: true, lightTheme: 'test-paper', systemDark: false }
+    expect(resolveAppearanceTheme(saved)).toBe('white')
+    defineTheme({ ...getThemeDefinition('planche'), id: 'test-paper' })
+    try {
+      expect(resolveAppearanceTheme(saved)).toBe('test-paper')
+      expect(resolveAppearanceTheme({ ...saved, systemDark: true })).toBe('dark')
+    } finally {
+      removeTheme('test-paper')
+    }
+    expect(resolveAppearanceTheme(saved)).toBe('white')
   })
 
   it('lets third parties register without touching components', () => {
@@ -71,16 +103,15 @@ describe('theme registry (M1 unified structure)', () => {
       }
       expect(definition.ctxScale.stops).toHaveLength(4)
     }
-    // dark 刻度与历史三段锚点一致（宽裕青蓝→正常橙→警告红→逼近深红）
-    expect(getThemeDefinition('dark').ctxScale.stops).toEqual(['#58a6ff', '#ff7830', '#ff5858', '#e02b2b'])
-    // planche 刻度走纸面三色（深绿→赭黄→朱红）
-    expect(getThemeDefinition('planche').ctxScale.stops).toEqual(['#2E6B5E', '#E5A422', '#D43D2A', '#A3281C'])
+    expect(getThemeDefinition('dark').ctxScale.stops).toEqual(['#58a6ff', '#66c7b0', '#f29b8f', '#ff7474'])
+    expect(getThemeDefinition('planche').ctxScale.stops).toEqual(['#2E6B5E', '#527044', '#A35A48', '#A3281C'])
   })
 
   it('exposes tokens per theme for JS-driven surfaces', () => {
-    expect(getThemeTokens('dark')['shell-canvas']).toBe('#151517')
+    const darkCanvas = getThemeTokens('dark')['shell-canvas']
+    expect(darkCanvas).toBe('#0f0f0f')
     expect(getThemeTokens('planche')['shell-canvas']).toBe('#EFE4C5')
-    expect(getThemeTokens('unknown')['shell-canvas']).toBe('#151517')
+    expect(getThemeTokens('unknown')['shell-canvas']).toBe(darkCanvas)
   })
 
   it('generates the checked-in CSS byte-identically (run npm run theme:css after editing definitions)', () => {

@@ -1,4 +1,24 @@
 {
+  "review": {
+    "ask": "问 Janus",
+    "close": "收起提问",
+    "atLine": "{{path}} · 第 {{line}} 行",
+    "placeholder": "有什么想问 Janus 的？",
+    "scopedPlaceholder": "问 Janus 关于这处改动…",
+    "send": "发送问题",
+    "explain": "解释改动",
+    "commit": "起草提交说明",
+    "chat": "完整对话",
+    "notifications": "通知中心",
+    "handoff": "递给 Janus",
+    "drag": "点击解释改动，或拖到标题栏的 Janus",
+    "answer": "Janus 对这处改动的回复",
+    "locate": "定位到差异行",
+    "partial": "本次仅引用了差异的前段。",
+    "reading": "正在阅读这处改动…",
+    "dismiss": "收起回复",
+    "emptyAnswer": "模型没有返回内容，请重试。"
+  },
   "noWorkspace": "未加载工作区",
   "notRepository": {
     "title": "当前目录不是 Git 仓库",
@@ -35,6 +55,25 @@
     "diff": "文件差异",
     "noDiff": "没有文本差异，可能仅修改了文件属性。",
     "truncated": "仅显示前 256 KiB 差异。打开文件查看完整内容。"
+  },
+  "reader": {
+    "back": "返回变更列表",
+    "mode": "文件视图",
+    "diff": "差异",
+    "source": "源码",
+    "edit": "在编辑器打开",
+    "close": "收起代码阅读区",
+    "stagedDiff": "HEAD → 暂存区",
+    "workingDiff": "暂存区 → 工作区",
+    "version": {
+      "index": "暂存区版本",
+      "head": "HEAD 版本",
+      "worktree": "工作区版本"
+    },
+    "loading": "正在读取文件…",
+    "binary": "二进制文件，无法显示文本。",
+    "empty": "文件内容为空。",
+    "truncated": "仅显示前 256 KiB。"
   },
   "filePreview": {
     "stats": "新增 {{additions}} 行，删除 {{deletions}} 行",

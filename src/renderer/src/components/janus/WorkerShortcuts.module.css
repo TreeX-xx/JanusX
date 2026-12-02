@@ -5,7 +5,7 @@
 .tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .selection small, .menu small { color: var(--shell-muted); font-size: 11px; }
 .selection button { border: 0; background: transparent; color: inherit; padding: 4px; cursor: pointer; }
-.menu { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 50; padding: 6px; max-height: 260px; overflow: auto; border: 1px solid var(--shell-border); border-radius: 10px; background: var(--shell-chrome-raised); color: var(--shell-text); font-size: 12px; box-shadow: 0 4px 16px var(--shell-border); }
+.menu { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 50; padding: 6px; max-height: 260px; border: 1px solid var(--shell-border); border-radius: 10px; background: var(--shell-chrome-raised); color: var(--shell-text); font-size: 12px; box-shadow: 0 4px 16px var(--shell-border); }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px; text-align: left; border: 0; border-radius: 6px; color: inherit; background: transparent; cursor: pointer; }
 .menu button[aria-selected=true] { background: var(--shell-chrome); }
 .menu button:disabled { opacity: .5; cursor: not-allowed; }

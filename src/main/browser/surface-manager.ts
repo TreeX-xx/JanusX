@@ -1,6 +1,12 @@
 // Note: native browsing and control targets — see .agents/notes/desktop/browser-surface.md
 import { BrowserWindow, WebContentsView, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { dirname, isAbsolute } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { htmlPreviewServer, OutsidePreviewWorkspace, PreviewServiceUnavailable } from '../preview/html-preview-server'
+import { parseRuntimeResource } from '../../shared/workspace-runtime'
+import type { BrowserTabState } from '../../shared/ipc/browser'
 import {
   type BrowserAgentControlEvent,
   type BrowserBounds,
@@ -15,6 +21,7 @@ interface BrowserTab {
   tabId: string
   view: WebContentsView
   requestedUrl: string
+  document?: { source: NonNullable<BrowserTabState['htmlFile']>; url: string; leaseId?: string }
   /** 最近一次主框架加载失败的错误描述；undefined 表示没有失败。 */
   loadError?: string
 }
@@ -77,17 +84,83 @@ export class BrowserSurfaceManager {
       })))
   }
 
-  automationNewTab(url: string): number {
+  private newUserTab(url?: string): { surfaceId: string; tab: BrowserTab; created?: boolean } {
     const existing = [...this.surfaces.values()].find(surface => !surface.options.partition && !surface.options.httpOnly && !surface.options.externalPopups)
     if (existing) {
       const result = this.openTab(existing.surfaceId, url)
       if (!result.success) throw new Error(result.error)
-      return this.getTab(existing.surfaceId, result.data.tabId)!.view.webContents.id
+      return { surfaceId: existing.surfaceId, tab: this.getTab(existing.surfaceId, result.data.tabId)! }
     }
     const surfaceId = randomUUID()
     const result = this.createSurface({ surfaceId, carrier: 'pane', url })
     if (!result.success) throw new Error(result.error)
-    return this.automationTabs().find(tab => tab.surfaceId === surfaceId)!.contents.id
+    const surface = this.surfaces.get(surfaceId)!
+    return { surfaceId, tab: surface.tabs.get(surface.activeTabId!)!, created: true }
+  }
+
+  automationNewTab(url: string): number {
+    return this.newUserTab(url).tab.view.webContents.id
+  }
+
+  private openingFiles = new Map<string, Promise<void>>()
+
+  openHtmlFile(filePath: string, scope?: string): Promise<void> {
+    const key = JSON.stringify([filePath, scope])
+    const pending = this.openingFiles.get(key)
+    if (pending) return pending
+    const result = this.openDocumentTab(filePath, scope).finally(() => this.openingFiles.delete(key))
+    this.openingFiles.set(key, result)
+    return result
+  }
+
+  private async openDocumentTab(filePath: string, scope?: string): Promise<void> {
+    const remote = parseRuntimeResource(filePath)
+    if (!/\.html?$/i.test(filePath) || (!isAbsolute(filePath) && !remote)) throw new Error('Invalid HTML file')
+    if (remote && !scope) throw new Error('Missing remote workspace')
+    const workspacePath = scope || dirname(filePath)
+    for (const surface of this.surfaces.values()) {
+      for (const tab of surface.tabs.values()) {
+        const source = this.currentHtmlFile(tab)
+        if (source?.filePath === filePath && source.workspacePath === workspacePath) {
+          this.automationShow(surface.surfaceId, tab.tabId)
+          return
+        }
+      }
+    }
+    const { surfaceId, tab, created } = this.newUserTab()
+    const owner = tab.view.webContents.id
+    try {
+      let url: string, leaseId: string | undefined, useDocumentDirectory = false
+      try {
+        const lease = await htmlPreviewServer.openFile(owner, { documentPath: filePath, workspacePath })
+        url = lease.url
+        leaseId = lease.id
+      } catch (error) {
+        useDocumentDirectory = error instanceof OutsidePreviewWorkspace
+        if ((!useDocumentDirectory && !(error instanceof PreviewServiceUnavailable)) || remote || !isAbsolute(filePath)) throw error
+        if (!(await stat(filePath)).isFile()) throw error
+        url = pathToFileURL(filePath).href
+      }
+      if (!this.getTab(surfaceId, tab.tabId)) {
+        if (leaseId) htmlPreviewServer.release(owner, leaseId)
+        return
+      }
+      tab.document = { source: { filePath, workspacePath, useDocumentDirectory }, url, leaseId }
+      this.navigate(surfaceId, tab.tabId, url)
+      this.automationShow(surfaceId, tab.tabId)
+    } catch (error) {
+      this.closeTab(surfaceId, tab.tabId)
+      if (created && !this.surfaces.get(surfaceId)?.tabs.size) this.destroySurface(surfaceId)
+      throw error
+    }
+  }
+
+  private currentHtmlFile(tab: BrowserTab): BrowserTabState['htmlFile'] {
+    const document = tab.document
+    if (!document) return undefined
+    const url = tab.view.webContents.getURL() || tab.requestedUrl
+    if (url.split(/[?#]/, 1)[0] === document.url) return document.source
+    return undefined
   }
 
   automationShow(surfaceId: string, tabId: string): void {
@@ -321,6 +394,10 @@ export class BrowserSurfaceManager {
     this.emitState(surface)
   }
 
+  isBrowserShell(contents: Electron.WebContents): boolean {
+    return [...this.surfaces.keys()].some(id => this.getStandaloneWebContents(id) === contents)
+  }
+
   getStandaloneWebContents(surfaceId: string): Electron.WebContents | null {
     const surface = this.surfaces.get(surfaceId)
     const win = surface?.standaloneWindow
@@ -425,6 +502,7 @@ export class BrowserSurfaceManager {
   }
 
   private destroyTabView(tab: BrowserTab): void {
+    if (tab.document?.leaseId) htmlPreviewServer.release(tab.view.webContents.id, tab.document.leaseId)
     try {
       tab.view.webContents.close()
     } catch {
@@ -469,6 +547,7 @@ export class BrowserSurfaceManager {
           tabId: tab.tabId,
           url: tab.loadError ? tab.requestedUrl : contents.getURL() || tab.requestedUrl,
           title: contents.getTitle(),
+          htmlFile: this.currentHtmlFile(tab),
           isLoading: contents.isLoading(),
           canGoBack: contents.navigationHistory.canGoBack(),
           canGoForward: contents.navigationHistory.canGoForward(),

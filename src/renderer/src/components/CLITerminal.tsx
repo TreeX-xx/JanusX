@@ -200,11 +200,7 @@ export const CLITerminal = memo(function CLITerminal({
     const reflowCursorLine = windowsPty?.backend === 'conpty'
 
     const term = new Terminal({
-      theme: {
-        /*-- 与 --shell-canvas 对齐：终端画布与中部工作台同色，避免 pane 内出现色阶断层 --*/
-        /*-- planche 下由 getXtermPalette 提供纸面 palette，切换时经下方 effect 热更新，无需重启 PTY --*/
-        ...getXtermPalette(useThemeStore.getState().theme),
-      },
+      theme: getXtermPalette(useThemeStore.getState().theme),
       fontFamily: '"SF Mono", "Cascadia Code", Consolas, monospace',
       fontSize: 14,
       fontWeight: '400',
@@ -633,20 +629,22 @@ export const CLITerminal = memo(function CLITerminal({
     <>
       <div
         ref={containerRef}
+        data-session-canvas={visible ? 'terminal' : undefined}
         className="cli-terminal w-full h-full transition-[box-shadow,background]"
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         style={{
-          // Opacity keeps xterm parsing, sizing and rendering, so capability
-          // replies and the first-render signal still work while its cursor is hidden.
+          // Keep the PTY's measured box and parser live. xterm pauses row rendering
+          // when its screen stops intersecting. See .agents/notes/workbench/long-session-performance.md
+          contentVisibility: visible ? undefined : 'hidden',
           opacity: hasRenderedOutput ? 1 : 0,
           boxShadow: fileDragOver ? 'inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent)' : 'none',
           background: fileDragOver ? 'color-mix(in srgb, var(--primary) 3.5%, transparent)' : 'transparent',
         }}
       />
       {agentSetup && <RemoteAgentSetup terminalId={terminalId} />}
-      {!hasRenderedOutput && !exited && !agentSetup && (
+      {visible && !hasRenderedOutput && !exited && !agentSetup && (
         <div
           role="status"
           className={startupStyles.panel}

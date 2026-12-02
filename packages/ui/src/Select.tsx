@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useId } from 'react'
+import { ScrollArea } from './ScrollArea.js'
 import './styles.css'
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -15,14 +16,21 @@ export interface SelectOption {
 }
 
 export interface SelectProps {
+  /** An unstyled trigger takes its appearance from className and keeps the shared listbox. */
+  appearance?: 'chip' | 'inline' | 'unstyled'
   id?: string
   emptyLabel?: string
   ariaDescribedBy?: string
   value: string
   onChange: (value: string) => void
+  onOpenChange?: (open: boolean) => void
   options: SelectOption[]
   placeholder?: string
   prefix?: ReactNode
+  /** A leading icon may convey the disclosure state itself. */
+  showArrow?: boolean
+  /** Show the full selected label on hover when the trigger has limited space. */
+  showValueTitle?: boolean
   disabled?: boolean
   /** 透传到触发按钮的 className，便于覆盖尺寸/布局 */
   className?: string
@@ -46,14 +54,18 @@ interface DropdownPos {
 }
 
 export function Select({
+  appearance,
   id,
   emptyLabel = '',
   ariaDescribedBy,
   value,
   onChange,
+  onOpenChange,
   options,
   placeholder,
   prefix,
+  showArrow = true,
+  showValueTitle,
   disabled,
   className,
   dropdownClassName,
@@ -68,6 +80,7 @@ export function Select({
   const [pos, setPos] = useState<DropdownPos | null>(null)
   const [activeIndex, setActiveIndex] = useState(-1)
   const listId = useId()
+  useIsomorphicLayoutEffect(() => { onOpenChange?.(open) }, [open, onOpenChange])
   const openList = () => {
     const selectedIndex = options.findIndex(option => option.value === value && !option.disabled)
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : options.findIndex(option => !option.disabled))
@@ -162,11 +175,13 @@ export function Select({
       <button
         ref={triggerRef}
         id={id}
-        data-jx-control="select"
+        data-jx-control={appearance === 'unstyled' ? undefined : 'select'}
+        data-jx-appearance={appearance}
         aria-describedby={ariaDescribedBy}
         type="button"
         className={className}
         style={style}
+        title={showValueTitle ? selected?.label ?? placeholder : undefined}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -196,7 +211,7 @@ export function Select({
         <span className="jx-select-label">
           {selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>}
         </span>
-        <svg
+        {showArrow && <svg
           className="jx-select-arrow"
           width="10"
           height="10"
@@ -209,14 +224,15 @@ export function Select({
           aria-hidden
         >
           <polyline points="6 9 12 15 18 9" />
-        </svg>
+        </svg>}
       </button>
 
       {open &&
         pos &&
         portalContainer &&
         createPortal(
-          <div
+          <ScrollArea
+            axis="y"
             ref={listRef}
             className={dropdownClassName}
             style={{
@@ -257,7 +273,7 @@ export function Select({
                 </div>
               )
             })}
-          </div>,
+          </ScrollArea>,
           portalContainer
         )}
     </>

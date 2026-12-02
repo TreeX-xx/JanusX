@@ -126,7 +126,9 @@ function validateFiles(files: ReadonlyMap<string, Buffer>): PluginManifest {
   for (const view of manifest!.contributes.views) if (!files.has(view.entry)) invalid()
   if (!manifest!.native && [...files.keys()].some(path => path.endsWith('.cjs'))) invalid()
   for (const entry of [manifest!.native?.entry, manifest!.native?.mcp?.entry]) if (entry && !files.has(entry)) invalid()
-  if (!manifest!.contributes.views.length && !manifest!.native && files.size !== 1) invalid()
+  const workflow = manifest!.contributes.roundtable
+  if (workflow && (!files.has(workflow.entry) || files.get(workflow.entry)!.length > 64 * 1024)) invalid()
+  if (!manifest!.contributes.views.length && !manifest!.native && files.size !== (workflow ? 2 : 1)) invalid()
   return manifest!
 }
 

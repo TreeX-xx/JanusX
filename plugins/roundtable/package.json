@@ -1,0 +1,9 @@
+{
+  "name": "@janusx/official-roundtable",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

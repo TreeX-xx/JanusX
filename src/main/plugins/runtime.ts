@@ -10,6 +10,8 @@ import { PluginError } from '@janusx/plugin-sdk'
 import type { PluginMount, PluginBounds } from '../../shared/ipc/plugins'
 import type { PluginService } from './service'
 import { PluginWindowLayout, fitPluginWindow } from './window-layout'
+import { registerWorkbenchZoom, workbenchZoomPreferences } from '../windows/appearance'
+import { toViewBounds } from '../windows/view-bounds'
 
 const mime: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon' }
@@ -151,12 +153,13 @@ export class PluginRuntime {
   async create(plugin: string, mount: PluginMount): Promise<void> {
     const isolated = await this.privateSession(plugin)
     this.service.inspect(mount.instanceId, mount.binding)
-    const view = new WebContentsView({ webPreferences: { session: isolated, sandbox: true, contextIsolation: true, nodeIntegration: false,
+    const view = new WebContentsView({ webPreferences: { session: isolated, ...workbenchZoomPreferences(), sandbox: true, contextIsolation: true, nodeIntegration: false,
       nodeIntegrationInSubFrames: false, webSecurity: true, webviewTag: false, spellcheck: false, preload: join(__dirname, '../../preload/plugin.cjs') } })
     const carrier: Carrier = { mount, view, plugin }
     this.carriers.set(mount.instanceId, carrier)
     view.setBackgroundColor('#00000000')
     const contents = view.webContents
+    registerWorkbenchZoom(contents)
     contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-navigate', event => { event.preventDefault(); this.service.log('NAVIGATION_DENIED', { pluginId: plugin, instanceId: mount.instanceId }) })
@@ -287,7 +290,8 @@ export class PluginRuntime {
   private layoutBrowser(carrier: Carrier): void {
     const browser = carrier.browser
     if (!browser || !carrier.attached) return
-    const parent = carrier.view.getBounds(), rect = browser.rect
+    const parent = carrier.view.getBounds()
+    const rect = browser.rect && toViewBounds(browser.rect, carrier.view.webContents.getZoomFactor())
     const x = Math.min(parent.width, Math.round(rect?.x ?? 0)), y = Math.min(parent.height, Math.round(rect?.y ?? 0))
     const width = Math.max(0, Math.min(parent.width - x, Math.round(rect?.width ?? 0)))
     const height = Math.max(0, Math.min(parent.height - y, Math.round(rect?.height ?? 0)))
@@ -295,10 +299,11 @@ export class PluginRuntime {
     browser.view.setBounds({ x: parent.x + x, y: parent.y + y, width, height })
     carrier.attached.contentView.addChildView(browser.view)
   }
-  setBounds(id: string, binding: string, bounds: PluginBounds): void {
+  setBounds(id: string, binding: string, rect: PluginBounds): void {
     this.service.inspect(id, binding)
     const carrier = this.carriers.get(id); const window = this.getWindow()
     if (!carrier || carrier.window || !window || window.isDestroyed()) return
+    const bounds = toViewBounds(rect, window.webContents.getZoomFactor())
     const [width, height] = window.getContentSize()
     const x = Math.max(0, Math.min(width, Math.round(bounds.x))); const y = Math.max(0, Math.min(height, Math.round(bounds.y)))
     const clipped = { x, y, width: Math.max(0, Math.min(width - x, Math.round(bounds.width))), height: Math.max(0, Math.min(height - y, Math.round(bounds.height))) }

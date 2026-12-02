@@ -1,18 +1,10 @@
 /* ════════════════════════════════════════════════════════════
    13 · Planche litho theme overrides for Janus Island
-   全态（collapsed / peek / expanded）纸墨化，原有几何/动效/神眼结构不动。
-   折叠态按 planche「墨底纸字」做墨胶囊 + 纸眼；peek/expanded 做纸面 + 墨线。
-   无渐变、无大模糊、无辉光；点睛只用朱红 + 硬偏移影。
-   选择器与 01/02/08 的 DOM 对齐：
-   折叠 JanusEye（.janus-eye-mini）、一级 capsule（.janus-capsule-*）、
-   二级 tray/banner（.janus-notify-*）、展开 shell（.janus-expanded-shell +
-   大眼 .janus-eye-lg）。
+   旧版监控、通知与辅助视图的纸面细节。胶囊与 Chat 共用工作台主题令牌。
    ════════════════════════════════════════════════════════════ */
 
 /* ── 令牌：纸面替换岛皮与面板 ── */
 [data-theme='planche'] {
-  --janus-skin-top: var(--shell-text);
-  --janus-skin-bottom: var(--shell-text);
   --janus-panel-bg: var(--shell-canvas);
   --janus-panel-bg-expanded: var(--shell-canvas);
   --janus-panel-inset: var(--shell-hover);
@@ -28,137 +20,6 @@
 [data-theme='planche'] body.is-running,
 body.is-running[data-theme='planche'] {
   --janus-hover-glow-soft: color-mix(in srgb, var(--status-success) 14%, transparent);
-}
-
-/* ── 折叠态 52×26：纸面扁平胶囊 + 墨眼，无阴影 ──
-   纸面标题栏上不再留黑块与眼影；神眼形状/动画全保留，只换墨色 */
-[data-theme='planche'] .janus-island {
-  background: var(--shell-canvas);
-  border: 1.5px solid var(--shell-text);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-mode='running'] {
-  background: var(--shell-canvas);
-  border-color: var(--shell-text);
-  box-shadow: none;
-}
-
-/* 运行态辉光环：深色祖母绿 conic 环在纸上是残留（常驻旋转，终端运行时一直存在），
-   直接隐藏，运行语义改由朱红边框 + 墨眼 EQ 表达 */
-[data-theme='planche'] .janus-island[data-mode='running'][data-stage='collapsed']::before {
-  opacity: 0;
-}
-
-[data-theme='planche'] .janus-island[data-mode='running'][data-stage='collapsed'] {
-  border-color: var(--shell-accent);
-}
-
-/* 兜底：折叠态子树任何常驻阴影/滤镜一律清零（主题皮肤层，防止深色规则以更高
-   特异性漏网；几何与动画不动） */
-[data-theme='planche'] .janus-island-shell[data-stage='collapsed'] .janus-island,
-[data-theme='planche'] .janus-island-shell[data-stage='collapsed'] .janus-island::before,
-[data-theme='planche'] .janus-island-shell[data-stage='collapsed'] .janus-island::after {
-  box-shadow: none !important;
-  filter: none !important;
-  text-shadow: none !important;
-}
-
-/* 瞬态闪光去白：工作区切换/按压的白光在纸上发脏，改墨红 */
-[data-theme='planche'] .janus-island.switching {
-  border-color: color-mix(in srgb, var(--shell-accent) 45%, transparent);
-  box-shadow: none;
-  transform: none;
-}
-
-[data-theme='planche'] .janus-island.pressing {
-  border-color: var(--shell-accent);
-}
-
-/* 神眼：墨眼 + 无辉光，形状/眨眼/扫描/EQ 动画全部保留 */
-[data-theme='planche'] .janus-island[data-mode='sleep'] .janus-eye-mini {
-  background: var(--shell-text);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-mode='order'] .janus-eye-mini {
-  background: var(--shell-text);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-mode='analytics'] .left-eye-mini {
-  background: var(--shell-text);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-mode='analytics'] .right-eye-mini {
-  background: repeating-linear-gradient(to bottom, var(--shell-text) 0, var(--shell-text) 2px, transparent 2px, transparent 4px);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-mode='running'] .janus-eye-mini {
-  background: var(--shell-text);
-  box-shadow: none;
-}
-
-/* 悬浮只换边框色，不缩放、不呼吸、不加光 */
-[data-theme='planche'] .janus-island-shell:not([data-speaking='true']):not([data-notif='true']) .janus-island[data-stage='collapsed']:hover:not(.is-dragging):not(.switching),
-[data-theme='planche'] .janus-island-shell:not([data-speaking='true']):not([data-notif='true']) .janus-island[data-mode='running'][data-stage='collapsed']:hover:not(.is-dragging):not(.switching) {
-  animation: none;
-  transform: none;
-  border-color: var(--shell-accent);
-  box-shadow: none;
-}
-
-[data-theme='planche'] .janus-island[data-stage='collapsed']:hover .janus-face-mini,
-[data-theme='planche'] .janus-island[data-stage='collapsed']:focus-visible .janus-face-mini {
-  transform: none;
-  filter: none;
-}
-
-[data-theme='planche'] .janus-island[data-stage='collapsed']:focus-visible {
-  outline: 2px solid var(--shell-accent);
-  outline-offset: 3px;
-}
-
-/* ── 一级 peek 胶囊：纸面 + 墨线，去毛玻璃 ── */
-[data-theme='planche'] .janus-island-shell[data-stage='peek'] .janus-island {
-  background: var(--shell-canvas);
-  border: 1px solid var(--shell-text);
-  box-shadow: 3px 3px 0 var(--shell-text);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-[data-theme='planche'] .janus-capsule-kicker {
-  color: var(--shell-accent);
-}
-
-[data-theme='planche'] .janus-capsule-title,
-[data-theme='planche'] .janus-capsule-cell-title {
-  color: var(--shell-text);
-}
-
-[data-theme='planche'] .janus-capsule-subtitle,
-[data-theme='planche'] .janus-capsule-meta {
-  color: color-mix(in srgb, var(--shell-text) 62%, transparent);
-}
-
-[data-theme='planche'] .janus-capsule-led.sev-info { background: color-mix(in srgb, var(--shell-text) 45%, transparent); }
-[data-theme='planche'] .janus-capsule-led.sev-success { background: var(--status-success); }
-[data-theme='planche'] .janus-capsule-led.sev-attention { background: var(--shell-accent); }
-[data-theme='planche'] .janus-capsule-led.sev-failed { background: var(--shell-accent); }
-
-[data-theme='planche'] .janus-capsule-cell + .janus-capsule-cell::before {
-  background: color-mix(in srgb, var(--shell-text) 22%, transparent);
-}
-
-[data-theme='planche'] .janus-capsule-cell:hover {
-  background: var(--shell-hover);
-}
-
-[data-theme='planche'] .janus-capsule-cell:active {
-  background: var(--shell-hover);
 }
 
 /* ── 二级展开：徽标 + 托盘纸面化 ── */
@@ -294,36 +155,6 @@ body.is-running[data-theme='planche'] {
 [data-theme='planche'] .janus-notify-banner-close:hover {
   color: var(--shell-accent);
   background: var(--shell-hover);
-}
-
-/* ── 展开态单框模型：外层彻底透明穿透（与 14 同值、(0,4,0) 压住），
-   内层独占纸面板；双框同尺寸重叠 + radius 差是圆框后灰圈的来源 ── */
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-island {
-  padding: 0;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;
-}
-
-[data-theme='planche'] .janus-island-shell.mode-running .janus-island,
-[data-theme='planche'] .janus-island-shell.mode-analytics .janus-island,
-[data-theme='planche'] .janus-island-shell.mode-order .janus-island {
-  border-color: var(--shell-text);
-  box-shadow: 3px 3px 0 var(--shell-text);
-}
-
-/* ── 展开态内容面：单纸面板（墨线 + 硬偏移影，去白边黑 blur）── */
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-expanded-shell {
-  background: var(--island-panel-background);
-  color: var(--shell-text);
-  border: 1px solid var(--island-panel-border);
-  border-radius: var(--island-panel-radius);
-  box-shadow: var(--island-panel-shadow);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 [data-theme='planche'] .janus-expanded-topbar,
@@ -663,36 +494,6 @@ body.is-running[data-theme='planche'] {
    实测仍是黑影与白字。本节全部用 shell+stage（+view）限定，
    特异性逐条压过深色规则；dark 原样不动。
    ════════════════════════════════════════════════════════════ */
-
-/* ── 外壳：单框模型，外层彻底透明穿透（(0,4,0)/(0,5,0) 压住 14 同值），
-   任何 mode 下都不再漏纸底墨线 + 硬阴影双框 ── */
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-island,
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'].mode-running .janus-island,
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'].mode-analytics .janus-island,
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'].mode-order .janus-island {
-  padding: 0;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;
-}
-
-/* ── 内层独占纸面板：(0,5,0) 压过 14 的 mode 变体 dark 边/影（13 先于 14 引入，
-   同 (0,4,0) 会输给后加载的 14），全 mode 统一纸 + 墨线 + 硬偏移影 ── */
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-expanded-shell,
-[data-theme='planche'] .janus-island-shell.mode-running[data-stage='expanded'] .janus-expanded-shell,
-[data-theme='planche'] .janus-island-shell.mode-analytics[data-stage='expanded'] .janus-expanded-shell,
-[data-theme='planche'] .janus-island-shell.mode-order[data-stage='expanded'] .janus-expanded-shell {
-  background: var(--island-panel-background);
-  color: var(--shell-text);
-  border: 1px solid var(--island-panel-border);
-  border-radius: var(--island-panel-radius);
-  box-shadow: var(--island-panel-shadow);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
 
 /* ── 顶栏：品牌 / tab / 说明 / 胶囊（压过 05 的 (0,3,0)/(0,4,0) 白字） ── */
 [data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-expanded-brand {
@@ -1071,10 +872,6 @@ body.is-running[data-theme='planche'] {
   outline: 0;
 }
 
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-chat:not([data-conversation-style]) .janus-chat-input::-webkit-scrollbar-thumb {
-  background: var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-}
-
 [data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-chat-prompt-prefix {
   border-right: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
   color: var(--planche-red, var(--shell-accent));
@@ -1341,11 +1138,6 @@ body.is-running[data-theme='planche'] {
   background: var(--paper, var(--shell-canvas));
 }
 
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-chat--with-sidebar .janus-chat-sidebar {
-  background: var(--paper-deep, var(--shell-hover));
-  border-right: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-}
-
 [data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-chat-sidebar-header {
   border-bottom: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
 }
@@ -1438,11 +1230,6 @@ body.is-running[data-theme='planche'] {
 [data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-resource-remove:hover {
   color: var(--planche-red, var(--shell-accent));
   background: var(--shell-accent-soft);
-}
-
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-resource-attach-select {
-  background: transparent;
-  color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
 }
 
 [data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-runtime-approval-header {
@@ -1730,7 +1517,6 @@ body.is-running[data-theme='planche'] {
 [data-theme='planche'] .janus-agent-result-detail {
   background: var(--paper, var(--shell-canvas));
   color: var(--ink, var(--shell-text));
-  scrollbar-color: var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent)) transparent;
 }
 
 [data-theme='planche'] .janus-agent-result-detail__eyebrow {

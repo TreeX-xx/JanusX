@@ -8,7 +8,9 @@ export type CapabilityTarget = Pick<RuntimeIdentity, 'kind' | 'platform'> & Part
 /** Availability policy only; real-device verification is recorded separately in Notes. */
 export function runtimeCapability(feature: RuntimeFeature, engine: string, target: CapabilityTarget, dependency?: 'ready' | 'missing' | 'failed'): CapabilityResult {
   const unavailable = (reason: string): CapabilityResult => ({ status: 'unsupported', reason, message: `This execution target does not support ${feature} for ${engine} in this version.` })
-  if (!['shell', 'claude', 'codex', 'opencode', 'pi', 'dsh', 'janus'].includes(engine)) return unavailable('unknown-engine')
+  if (!['shell', 'claude', 'codex', 'opencode', 'pi', 'dsh', 'agy', 'janus'].includes(engine)) return unavailable('unknown-engine')
+  if (engine === 'agy' && target.kind !== 'local') return unavailable('local-agy-only')
+  if (engine === 'agy' && feature === 'install' && target.architecture && !['arm64', 'x64'].includes(target.architecture)) return unavailable('installer-unavailable')
   if (target.kind !== 'local' && (feature === 'conversation' || feature === 'managed-worker')) return unavailable('remote-mode-unavailable')
   if (!target.platform) return { status: 'probe-error', reason: 'target-platform-unknown', message: 'The execution target could not be identified. Check the connection and retry.' }
   if (target.kind !== 'local' && target.platform !== 'linux') return unavailable('remote-platform-unavailable')

@@ -7,14 +7,17 @@ import { HISTORY_ENGINES, type HistoryEngine, type HistorySourceSettings, type H
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './HistorySourcesButton.module.css'
 
-const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi', opencode: 'OpenCode' }
+const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi', opencode: 'OpenCode', dsh: 'DSH', agy: 'Antigravity' }
 
 export function HistorySourcesButton({ compact = false, onChanged }: { compact?: boolean; onChanged?: () => void }) {
   const { t } = useI18n('settings')
   const [open, setOpen] = useState(false)
+  const label = t('historySources.title')
   return <>
-    <Button variant="ghost" className={styles.trigger} aria-label={t('historySources.title')} title={t('historySources.title')} onClick={() => setOpen(true)}>
-      <FolderOpen size={14} />{!compact && t('historySources.title')}
+    <Button variant="ghost" size={compact ? 'small' : 'default'} className={styles.trigger}
+      aria-label={label} aria-haspopup="dialog" title={label} onClick={() => setOpen(true)}>
+      <FolderOpen size={14} aria-hidden="true" />
+      <span className={compact ? styles.compactLabel : undefined}>{label}</span>
     </Button>
     {open && <HistorySourcesDialog onClose={() => setOpen(false)} onChanged={onChanged} />}
   </>
@@ -34,6 +37,11 @@ function HistorySourcesDialog({ onClose, onChanged }: { onClose: () => void; onC
       .catch(err => { if (mounted) setError(String(err)) }).finally(() => { if (mounted) setBusy(false) })
     return () => { mounted = false; dialog.close() }
   }, [])
+
+  function dismiss() {
+    ref.current?.close()
+    onClose()
+  }
 
   async function save(settings: HistorySourceSettings) {
     setBusy(true); setError('')
@@ -55,10 +63,10 @@ function HistorySourcesDialog({ onClose, onChanged }: { onClose: () => void; onC
     finally { setBusy(false) }
   }
   return createPortal(<dialog ref={ref} className={styles.dialog} aria-labelledby="history-sources-title" aria-busy={busy}
-    onKeyDown={event => event.stopPropagation()} onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
+    onKeyDown={event => event.stopPropagation()} onCancel={event => { event.preventDefault(); if (!busy) dismiss() }}>
     <header className={styles.header}>
       <div><h2 id="history-sources-title">{t('historySources.title')}</h2><p>{t('historySources.description')}</p></div>
-      <Button variant="ghost" disabled={busy} aria-label={t('historySources.close')} onClick={onClose}><X size={16} /></Button>
+      <Button variant="ghost" disabled={busy} aria-label={t('historySources.close')} onClick={dismiss}><X size={16} /></Button>
     </header>
     <div className={styles.body}>
       {HISTORY_ENGINES.map(engine => <section key={engine} className={styles.provider} aria-label={names[engine]}>
@@ -89,7 +97,7 @@ function HistorySourcesDialog({ onClose, onChanged }: { onClose: () => void; onC
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
         <Button variant="ghost" disabled={busy || !view} onClick={() => void save({ disabledAutomatic: [], locations: [] })}>{t('historySources.reset')}</Button>
-        <Button disabled={busy} onClick={onClose}>{t('historySources.done')}</Button>
+        <Button disabled={busy} onClick={dismiss}>{t('historySources.done')}</Button>
       </div>
     </footer>
   </dialog>, document.body)

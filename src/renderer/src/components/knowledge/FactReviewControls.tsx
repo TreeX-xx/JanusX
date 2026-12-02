@@ -1,3 +1,5 @@
+import { profileViewApi } from '@/services/personal-profile-api'
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import type { CandidateFact } from '../../../../shared/knowledge'
 import type { FactReviewContext, ReviewCandidateInput } from '../../../../shared/ipc/knowledge'
@@ -18,7 +20,7 @@ export function FactReviewControls({ candidate, disabled, onApprove, onReject, a
     let current = true
     setLoaded(undefined); setError(false); setConfirmed(false)
     if (disabled) return () => { current = false }
-    void reviewCandidateInput(candidate).then(input => window.electron.knowledge.factReviewContext(input))
+    void reviewCandidateInput(candidate).then(input => profileViewApi().factReviewContext(input))
       .then(context => { if (current) setLoaded({ snapshot, context }) })
       .catch(() => { if (current) setError(true) })
     return () => { current = false }
@@ -27,7 +29,7 @@ export function FactReviewControls({ candidate, disabled, onApprove, onReject, a
   const context = loaded?.snapshot === snapshot ? loaded.context : undefined
   const target = context?.targets[0]
   return <div className={styles.factReview}>
-    <div className={styles.replacementReview}>
+    <ScrollArea className={styles.replacementReview}>
     {error && <p role="alert">{t('knowledge:review.conflictLoadFailed')}</p>}
     {!context && !error && <p role="status">{t('knowledge:review.checkingConflicts')}</p>}
     {context?.factKey && <p>{t('knowledge:review.singleValue')}: {t(context.factKey === 'release.command' ? 'knowledge:review.slotRelease' : 'knowledge:review.slotLanguage')}</p>}
@@ -35,7 +37,7 @@ export function FactReviewControls({ candidate, disabled, onApprove, onReject, a
     {context?.targets.map(item => <blockquote key={item.id}><strong>{t('knowledge:review.currentValue', { version: item.version })}</strong><p>{item.content}</p></blockquote>)}
     {context?.blocked && <p role="alert">{t('knowledge:review.conflictBlocked')}</p>}
     {target && !context?.blocked && <label><input type="checkbox" checked={confirmed} disabled={disabled || approvalBlocked} onChange={event => setConfirmed(event.target.checked)} />{t('knowledge:review.confirmReplacement')}</label>}
-    </div>
+    </ScrollArea>
     <div className={styles.actionButtons}>
     <button className={styles.primaryAction} type="button" disabled={disabled || approvalBlocked || !context || !!context.blocked || !!target && !confirmed}
       onClick={() => onApprove(target ? { id: target.id, hash: target.hash } : undefined)}>{t(target ? 'knowledge:review.approveReplacement' : 'knowledge:action.approve')}</button>

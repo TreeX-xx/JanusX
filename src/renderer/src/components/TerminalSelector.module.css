@@ -1,394 +1,65 @@
-/**
- * TerminalSelector.module.css
- *
- * 空终端（无 pane / 无终端）下的 6 张类型卡片。
- * 规则：底色吃 --shell-card，与侧栏/TeamFooter 同阶梯；
- * 悬浮使用主题交互色微抬、细边与轻浮起，避免主强调色的橙色反馈。
- * 注意：边框/背景必须写在这里，内联 style 会盖掉 :hover（见 TeamFooter.module.css）。
- *
- * 布局：全部显示、不折叠，但列数只取 6 的约数（6 / 3 / 2），避免
- * auto-fit 在 880px 下算出 5 列、留下 5+1 孤儿卡片。
- * 外层 .root 是容器查询锚点，随中心工作区宽度（含窗口缩放、侧栏/Office/编辑器
- * 开合）自动切换列数；窗口大小变化无需 JS 参与。
- */
+.stage {
+  grid-area: 1 / 2 / -1 / 3;
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  background: var(--workbench-page, var(--shell-canvas));
+}
+.stage:not([hidden]) { display: grid; grid-template-rows: subgrid; }
+.stage[data-compose] { grid-column-end: 4; }
+.stage > .root { grid-row: 2; background: transparent; }
+.stage > .root::before { content: none; }
 
 .root {
-  width: 100%;
-  container-type: inline-size;
-  container-name: terminal-selector;
+  container-type: inline-size; position: relative; isolation: isolate; display: grid; align-items: safe center;
+  width: 100%; height: 100%; overflow: auto; padding: 18px 24px 44px; background: var(--workbench-page, var(--shell-canvas)); color: var(--shell-text);
 }
-
-/* 默认（480px ~ 799px）：3 列 x 2 行，最常见的居中宽度，上下均衡 */
-.grid {
-  display: grid;
-  width: 100%;
-  max-width: 640px;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* 窄（<480px）：2 列 x 3 行，避免单列过长滚动 */
-@container terminal-selector (max-width: 479px) {
-  .grid {
-    max-width: 400px;
-    gap: 10px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* 宽（>=800px）：6 列单行，一行放下不留孤儿卡 */
-@container terminal-selector (min-width: 800px) {
-  .grid {
-    max-width: 840px;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
-.card {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-  min-height: 108px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 16px 12px;
-  border: 1px solid var(--shell-border);
-  border-radius: 8px;
-  background: var(--shell-card);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 2%, transparent);
-  cursor: pointer;
-  font: inherit;
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 180ms ease,
-    background 180ms ease,
-    box-shadow 180ms ease;
-}
-
-.card:hover,
-.card:focus-visible {
-  border-color: color-mix(in srgb, var(--interaction-accent) 60%, transparent);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--interaction-accent) 7%, transparent), color-mix(in srgb, var(--interaction-accent) 2%, transparent)),
-    var(--shell-chrome-raised);
-  transform: translateY(-2px);
-  box-shadow:
-    0 8px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--interaction-accent) 8%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  outline: none;
-}
-
-.card:active {
-  transform: translateY(-1px);
-}
-
-.card:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--interaction-accent) 64%, transparent);
-  outline-offset: 2px;
-}
-
-.cardBusy {
-  cursor: wait;
-  opacity: 0.72;
-  border-color: color-mix(in srgb, var(--interaction-accent) 35%, transparent);
-}
-
-.cardBusy:hover,
-.cardBusy:focus-visible {
-  transform: none;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 2%, transparent);
-  background: var(--shell-card);
-}
-
-.iconWrap {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.card:hover .iconWrap,
-.card:focus-visible .iconWrap {
-  background: transparent;
-  transform: scale(1.05);
-}
-
-.icon {
-  width: 32px;
-  height: 32px;
-}
-
-.label {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.2;
-  text-align: center;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--shell-text);
-  transition: color 180ms ease;
-}
-
-/* 宽屏 6 列时卡片变窄：同步压紧内边距与图标，避免文字被挤换行 */
-@container terminal-selector (min-width: 800px) {
-  .card {
-    min-height: 96px;
-    padding: 14px 8px;
-  }
-
-  .iconWrap {
-    width: 40px;
-    height: 40px;
-  }
-
-  .icon {
-    width: 28px;
-    height: 28px;
-  }
-
-  .label {
-    font-size: 12px;
-  }
-}
-
-/* 窄屏 2 列时略降高度，避免 3 行过长 */
-@container terminal-selector (max-width: 479px) {
-  .card {
-    min-height: 100px;
-  }
-}
-
-.card:hover .label,
-.card:focus-visible .label {
-  color: var(--shell-text);
-}
-
-/* ── Shell 卡片：与其他 preset 卡片同构，只在右下角多一枚安静的临时选择箭头 ── */
-.shellCard {
-  position: relative;
-  min-width: 0;
-}
-
-/* 卡片本体就是通用 .card，不削圆角、不拼边框，轮廓与其余卡片一致 */
-/* 常驻但安静：默认低对比， hover 卡片时随之一并提亮，不抢图标与标签的视觉重心。
-   放右上角而非右下：图标居中且窄，右上不会与长名称蹭到；卡片 hover 会上移 2px，
-   箭头是 .card 的兄弟节点，必须同步位移才不脱节。 */
-.shellPick {
+/* One field spans the titlebar and form. Split-pane launchers keep the local still. */
+.stage::before, .root::before {
+  content: '';
   position: absolute;
-  right: 6px;
-  top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--shell-muted);
-  cursor: pointer;
-  transition: color 160ms ease, background-color 160ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: calc(.48 * var(--workbench-field-opacity));
+  background: radial-gradient(ellipse 42% 34% at center, transparent 28%, var(--startup-dot) 100%);
+  mask-image: url('../assets/session-dot-field.png'), linear-gradient(135deg, var(--startup-mask-solid) 20%, var(--startup-mask-soft) 55%, var(--startup-mask-faint));
+  mask-size: cover;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
 }
-
-.shellCard:hover .shellPick {
-  color: var(--shell-text);
-  transform: translateY(-2px);
-}
-
-.shellPick:hover,
-.shellPickOpen {
-  background: color-mix(in srgb, var(--surface-tint) 7%, transparent);
-  color: var(--interaction-accent);
-}
-
-.shellPick:disabled {
-  cursor: wait;
-  opacity: 0.5;
-}
-
-/* 定宽而不是被长启动行撑开：条目多、路径长时菜单仍是一枚紧凑的纸片 */
-.shellMenu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 60;
-  width: 252px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--interaction-accent) 28%, transparent);
-  border-radius: 10px;
-  background: var(--shell-chrome-raised);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--shadow-color) 34%, transparent), inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 8%, transparent);
-}
-
-/* 名称 + 默认标记一行，启动行单独一行：长路径不再和名字连成一串 */
-.shellMenuItem {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--shell-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.shellMenuItem:hover {
-  border-color: color-mix(in srgb, var(--interaction-accent) 30%, transparent);
-  background: color-mix(in srgb, var(--interaction-accent) 8%, transparent);
-}
-
-.shellMenuItemHead {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.shellMenuItemName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--shell-text);
-}
-
-.shellMenuItemCommand {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  line-height: 1.35;
-  color: var(--shell-dim);
-}
-
-.shellMenuBadge {
-  flex-shrink: 0;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--interaction-accent) 16%, transparent);
-  color: var(--interaction-accent);
-  font-size: 9px;
-}
-
-/* ── planche：纸卡 + 墨线，悬浮只换底 + 墨灰边 + 套印偏移影 ──
-   硬黑投影在纸面上发脏，改用风格文档的 misprint 偏移影 */
-:global([data-theme='planche']) .card {
-  border-radius: 6px;
-  box-shadow: none;
-}
-
-:global([data-theme='planche']) .card:hover,
-:global([data-theme='planche']) .card:focus-visible {
-  border-color: var(--interaction-accent);
-  background: var(--shell-hover);
-  transform: none;
-  box-shadow: 3px 3px 0 var(--interaction-accent);
-  outline: none;
-}
-
-/* 纸面主题 hover 用偏移影而非位移，箭头同步不动 */
-:global([data-theme='planche']) .shellCard:hover .shellPick {
-  transform: none;
-}
-
-:global([data-theme='planche']) .card:active {
-  transform: none;
-}
-
-:global([data-theme='planche']) .card:focus-visible {
-  outline: 2px solid var(--interaction-accent);
-  outline-offset: 2px;
-}
-
-:global([data-theme='planche']) .card:hover .iconWrap,
-:global([data-theme='planche']) .card:focus-visible .iconWrap {
-  transform: none;
-}
-
-:global([data-theme='planche']) .label {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .card:hover .label,
-:global([data-theme='planche']) .card:focus-visible .label {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .cardBusy:hover,
-:global([data-theme='planche']) .cardBusy:focus-visible {
-  transform: none;
-  box-shadow: none;
-  background: var(--shell-card);
-}
-
-:global([data-theme='planche']) .shellPick {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .shellCard:hover .shellPick {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .shellPick:hover,
-:global([data-theme='planche']) .shellPickOpen {
-  background: var(--shell-hover);
-  color: var(--interaction-accent);
-}
-
-:global([data-theme='planche']) .shellMenuItemCommand {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .shellMenu {
-  border-color: var(--shell-text);
-  background: var(--shell-canvas);
-  box-shadow: 3px 3px 0 var(--interaction-accent);
-}
-
-:global([data-theme='planche']) .shellMenuItem,
-:global([data-theme='planche']) .shellMenuItemName {
-  color: var(--shell-text);
-}
-
-:global([data-theme='planche']) .shellMenuItem:hover {
-  border-color: var(--interaction-accent);
-  background: var(--shell-hover);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .iconWrap,
-  .shellPick {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .stage:not([hidden])::before {
+    inset: -2%;
+    animation: session-field-drift 16s ease-in-out infinite alternate;
   }
-
-  /* 降低动效时箭头不跟随位移 */
-  .shellCard:hover .shellPick {
-    transform: none;
-  }
-
-  .card:hover,
-  .card:focus-visible {
-    transform: none;
+  /* The macOS titlebar already tracks native window focus, including focus in guest views. */
+  :global(#root:has(.window-controls[data-platform='mac'][data-focused='false'])) .stage::before {
+    animation: none;
+    inset: 0;
   }
 }
+@keyframes session-field-drift {
+  from { transform: translate(-0.9%, 0.7%); opacity: calc(.48 * var(--workbench-field-opacity)); }
+  to { transform: translate(0.9%, -0.7%); opacity: calc(.62 * var(--workbench-field-opacity)); }
+}
+.inner { width: fit-content; min-width: min(100%, 310px); max-width: min(100%, 440px); margin-inline: auto; }
+.inner h1 { margin: 0; font-size: clamp(23px, 2.4cqw, 29px); font-weight: 570; letter-spacing: -.04em; line-height: 1.3; }
+.inner > p { margin: 6px 0 0; color: var(--shell-muted); font-size: 13px; line-height: 1.6; }
+.inner > p[role=alert] { color: var(--status-danger); }
+.scope, .controls, .emptyActions { display: flex; align-items: center; min-width: 0; }
+.scope { gap: 2px; margin: 8px 0 18px -8px; }
+.scope > button { min-width: 0; max-width: 55%; }
+.controls { flex-wrap: wrap; gap: 8px; }
+.chip { min-width: 0; max-width: 100%; }
+.branch { max-width: min(240px, 48cqw); }
+.chip :global(.jx-select-prefix), .branch :global(.jx-select-prefix), .optionIcon { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; }
+.chip :global(.jx-select-prefix) > *, .branch :global(.jx-select-prefix) > *, .optionIcon > [data-preset] { width: 14px; height: 14px; }
+.start { margin-inline-start: 4px; flex: none; white-space: nowrap; }
+.start[aria-busy=true] svg { animation: spin .85s linear infinite; }
+.emptyActions { gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .start[aria-busy=true] svg { animation: none; } }

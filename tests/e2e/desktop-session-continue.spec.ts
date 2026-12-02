@@ -3,7 +3,7 @@
 // leaves no ghost, and external rows run provider resume — see
 // .agents/notes/sessions/records/session-identity-single-mint.md and
 // .agents/notes/sessions/requirements/workspace-session-checkpoint-continue.md
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { existsSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,7 +13,7 @@ import type { ExperimentalAPI } from '../../src/shared/ipc/experimental'
 import type { SessionAPI, AgentSessionSummary } from '../../src/shared/ipc/session'
 import type { TerminalAPI } from '../../src/shared/ipc/terminal'
 import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
-import { createDesktopTestEnv } from './desktop-test-env'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 interface DesktopAPI {
   system: { setLanguage(language: string): Promise<void> }
@@ -268,8 +268,7 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
       .poll(async () => (await readFakeAgentState(binDir)).inputs, { timeout: 20_000 })
       .toContain(HANDOFF_MARKER)
 
-    // Live UI drill: enable the gated sessions tool, then one click of 在新会话中继续
-    // grows the card list by exactly one.
+    // Continuing from the main history page creates exactly one additional card.
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
     await page.waitForFunction(() => {
@@ -280,7 +279,7 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     const workspaceRow = page.locator('.ws').filter({ hasText: 'Continue drill' }).first()
     await expect(workspaceRow).toBeVisible({ timeout: 10_000 })
     await workspaceRow.click()
-    await page.getByRole('button', { name: /打开会话工具/ }).click()
+    await page.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(page.getByRole('region', { name: /会话/ })).toBeVisible()
 
     // Count live cards, since actions are only rendered for the expanded card.
@@ -294,7 +293,7 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     await internalCard.getByRole('button', { name: '在新会话中继续', exact: true }).click()
     await expect(page.getByRole('button', { name: '开始新会话', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '开始新会话', exact: true }).click()
-    await expect(sessionCards).toHaveCount(4, { timeout: 15_000 })
+    await expect(page.locator('.workbench-history')).toHaveCount(0)
     // The workbench must mount the new terminal view, not just the ledger row:
     // the terminal:created subscription is app-level, so a main-side launch
     // bootstraps even when the pane tree was empty before it.
@@ -302,19 +301,14 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
       .poll(async () => page.locator('.xterm-rows').count(), { timeout: 15_000 })
       .toBeGreaterThan(xtermsBeforeUiContinue)
 
-    // Note: collapsing an extension view must leave its host-owned PTY alive — see
-    // .agents/notes/workbench/requirements/plugin-architecture-forms.md (AC-6).
-    await page.locator('#right-tool-rail-sessions').click()
-    await page.mouse.move(0, 0)
-    await expect(page.getByTestId('right-tool-panel-shell')).toHaveAttribute('aria-hidden', 'true')
-    await expect(page.getByTestId('right-tool-panel-shell')).toHaveAttribute('inert', '')
-    const liveMarker = 'extension-panel-closed-still-running'
+    // Returning from history leaves the continued PTY running.
+    const liveMarker = 'history-closed-still-running'
     await page.evaluate(({ terminalId, marker }) => {
       (window as DesktopWindow).electron.terminal.input(terminalId, `${marker}\r`)
     }, { terminalId: continued.terminalId, marker: liveMarker })
     await expect.poll(async () => (await readFakeAgentState(binDir)).inputs, { timeout: 10_000 }).toContain(liveMarker)
     expect((await listLive(page)).some((row) => row.id === continued.sessionId)).toBe(true)
-    await page.getByRole('button', { name: /打开会话工具/ }).click()
+    await page.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(sessionCards).toHaveCount(4, { timeout: 10_000 })
 
     // AC-8 machine side: an external row keeps Resume and 在新会话中继续 side by
@@ -345,6 +339,8 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     const resumesBefore = await resumeCount()
     const xtermsBeforeExtContinue = await page.locator('.xterm-rows').count()
     const rowsBeforeContinue = await listLive(page)
+    await page.getByRole('button', { name: '会话历史', exact: true }).click()
+    if (await externalFold.count()) await externalFold.click()
     await externalCard.getByRole('button', { name: '在新会话中继续', exact: true }).click()
     await expect(page.getByRole('button', { name: '恢复对话', exact: true })).toBeVisible()
     await expect(page.locator('div.fixed.inset-0').last()).not.toContainText('fix the login retry')
@@ -438,13 +434,14 @@ test('external Codex growth refreshes the open conversation without reopening or
       env: fixtureEnv(fixtureRoot, binDir),
     })
     const page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
+    await seedIntroducedLearning(page)
     await page.evaluate((path) => (window as DesktopWindow).electron.workspace.create({ name: 'Codex live drill', path }), cwd)
     await page.evaluate(() => (window as DesktopWindow).electron.system.setLanguage('zh-CN'))
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
     await page.locator('.ws').filter({ hasText: 'Codex live drill' }).first().click()
-    await page.getByRole('button', { name: /打开会话工具|Open Sessions tool/ }).click()
+    await page.getByRole('button', { name: /^(会话历史|Session history)$/ }).click()
     await expect.poll(async () => (await listLive(page)).find((row) => row.providerSessionId === 'external-live')).toBeTruthy()
     const source = (await listLive(page)).find((row) => row.providerSessionId === 'external-live')!
     const card = page.locator(`[data-session-id="${source.id}"]`)
@@ -525,7 +522,8 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
     const { binDir, manifest } = await seedRecoveryFixture(fixtureRoot, cwd)
     application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? process.env.JANUSX_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(fixtureRoot, 'user-data')}`], env: fixtureEnv(fixtureRoot, binDir) })
     page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
+    await seedIntroducedLearning(page)
     const workspace = await page.evaluate((path) => (window as DesktopWindow).electron.workspace.create({ name: 'Recovery drill', path }), cwd)
     // 中文必须在 reload 之前设好：reload 之后整套界面才是中文，后面一连串中文
     // locator（继续/恢复对话等）才不会因为语言切换的传播时序而间歇性失配。
@@ -533,7 +531,7 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
     await page.locator('.ws').filter({ hasText: 'Recovery drill' }).first().click()
-    await page.getByRole('button', { name: /打开会话工具|Open Sessions tool/ }).click()
+    await page.getByRole('button', { name: /^(会话历史|Session history)$/ }).click()
     for (const engine of ['claude', 'codex', 'opencode'] as const) {
       const sourceTerminal = 'source-' + engine
       terminalIds.push(sourceTerminal)
@@ -557,6 +555,7 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
       expect(bound?.transcriptPath).toBe(manifest[engine].transcriptPath)
       const argv = engine === 'claude' ? ['--resume', manifest[engine].id] : engine === 'codex' ? ['resume', manifest[engine].id] : ['--session', manifest[engine].id]
       for (const mode of ['continue', 'resume'] as const) {
+        await page.getByRole('button', { name: /^(会话历史|Session history)$/ }).click()
         const beforeRows = await listLive(page)
         const sourceCard = page.locator(`[data-session-id="${source.id}"]`)
         await expect(sourceCard).toBeVisible()

@@ -1,3 +1,5 @@
+import { profileViewApi } from '@/services/personal-profile-api'
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeProvenance } from '../../../../shared/knowledge'
 import type { InboxCandidate } from './inboxScope'
@@ -27,7 +29,7 @@ export function CandidateEvidence({ candidate, provenance, onBlocked }: {
     setReads(current => ({ ...current, [key]: { pending: true } }))
     try {
       if (!identity.workspaceId) throw new Error('unbound source')
-      const result = await window.electron.knowledge.observationRevocationContext(identity)
+      const result = await profileViewApi().observationRevocationContext(identity)
       if (mounted.current) setReads(current => ({ ...current, [key]: { content: result.content, revoked: result.revoked } }))
     } catch { if (mounted.current) setReads(current => ({ ...current, [key]: { failed: true } })) }
   }
@@ -43,7 +45,7 @@ export function CandidateEvidence({ candidate, provenance, onBlocked }: {
       {reads[key]?.pending && <p role="status">{t('knowledge:reviewContent.loadingSource')}</p>}
       {reads[key]?.failed && <div role="alert"><p>{t('knowledge:reviewContent.sourceUnavailable')}</p><button type="button" onClick={() => void read(key, identity, true)}>{t('knowledge:reviewContent.refreshSource')}</button></div>}
       {reads[key]?.revoked && <p role="alert">{t('knowledge:reviewContent.sourceRevoked')}</p>}
-      {reads[key]?.content !== undefined && <pre className={styles.sourceText} tabIndex={0}>{reads[key]?.content}</pre>}
+      {reads[key]?.content !== undefined && <ScrollArea as="pre" className={styles.sourceText} tabIndex={0}>{reads[key]?.content}</ScrollArea>}
     </details>)}
   </section>
 }

@@ -1,11 +1,13 @@
 import { runChecked, spawnProcess as spawn, stopOwnedProcess } from '../platform/process-host'
-import { lstat, readFile, rm } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open, readFile, readlink, rm } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep, posix } from 'node:path'
 import { createHash } from 'node:crypto'
-import type { GitFileChange, GitStatus, GitHistoryQuery, GitHistoryPage, GitRef } from '../../shared/ipc/git'
+import type { GitChangeSource, GitFileChange, GitStatus, GitHistoryQuery, GitHistoryPage, GitRef, RemoteGitVersions } from '../../shared/ipc/git'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { resolveRuntimeResource, runtimeRequest } from '../workspace/runtime'
 import { runWorkspaceProcess } from '../workspace/runtime-process'
+import remoteVersionsScript from './remote-versions.py?raw'
 
 const LOCAL_GIT_TIMEOUT_MS = 10000
 const REMOTE_GIT_TIMEOUT_MS = 120000
@@ -58,6 +60,17 @@ async function rawGit(cwd: string, ...args: string[]): Promise<string> {
 
 async function remoteGit(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return (await runGit(cwd, args, REMOTE_GIT_TIMEOUT_MS, DEFAULT_GIT_OUTPUT_BYTES, signal)).trim()
+}
+
+export async function getRemoteGitVersions(cwd: string): Promise<RemoteGitVersions> {
+  const result = await runWorkspaceProcess(cwd, ['python3', '-c', remoteVersionsScript], {
+    timeout: LOCAL_GIT_TIMEOUT_MS, maxBytes: 1024,
+  })
+  if (result.exitCode !== 0) {
+    if (NOT_A_REPOSITORY_PATTERN.test(result.stderr)) return { changes: 'no-repo', history: 'no-repo' }
+    throw new Error(result.stderr.trim() || 'Unable to check remote Git state')
+  }
+  return JSON.parse(result.stdout)
 }
 
 type StatusProbes = [string, string, string, string]
@@ -286,16 +299,78 @@ export async function getHistory(cwd: string, query: GitHistoryQuery): Promise<G
   return { commits: commits.slice(0, limit), cursor: commits.length > limit ? { offset: offset + limit, snapshot: snapshot.id } : null, snapshot: snapshot.id }
 }
 
-export async function getChangeDiff(cwd: string, path: string, staged: boolean) {
+const CHANGE_PREVIEW_BYTES = 256 * 1024
+
+async function getChangedFile(cwd: string, path: string, staged: boolean) {
   if (!path || path.includes('\0') || isAbsolute(path) || path.split(/[\\/]/).includes('..')) throw new Error('Invalid Git file path')
   // Hover previews only need this path's status, not every untracked file's line count.
   const changes = parsePorcelainStatus(await rawGit(cwd, '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--', path))
   const file = changes.find(change => change.path === path && change.staged === staged)
   if (!file) throw new Error('File is no longer changed. Refresh changes to continue.')
+  return file
+}
+
+export async function getChangeDiff(cwd: string, path: string, staged: boolean) {
+  const file = await getChangedFile(cwd, path, staged)
   const args = ['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--no-textconv']
   if (file.status === '??') args.push('--no-index', '--', '/dev/null', path)
-  else args.push(...(staged ? ['--cached'] : []), '--', path)
-  return runBoundedGit(cwd, args, 256 * 1024, undefined, file.status === '??')
+  else args.push(...(file.status === 'UU' ? ['--cc'] : staged ? ['--cached'] : []), '--', path)
+  return runBoundedGit(cwd, args, CHANGE_PREVIEW_BYTES, undefined, file.status === '??')
+}
+
+// Note: .agents/notes/workbench/git-workbench.md — each row reads its own Git layer.
+export async function getChangeSource(cwd: string, path: string, staged: boolean): Promise<GitChangeSource> {
+  const file = await getChangedFile(cwd, path, staged)
+  const version = file.status === 'UU' ? 'worktree'
+    : file.status === 'D' ? (staged ? 'head' : 'index') : (staged ? 'index' : 'worktree')
+  const result = version === 'worktree'
+    ? await readWorktreeSource(cwd, path)
+    : await runBoundedGit(cwd, ['cat-file', 'blob', `${version === 'head' ? 'HEAD' : ''}:${path}`], CHANGE_PREVIEW_BYTES)
+  const binary = result.content.slice(0, 8000).includes('\0')
+  return { version, binary, content: binary ? '' : result.content, truncated: result.truncated }
+}
+
+// Remote workspaces already run Python. The process transport also works with a host
+// that is keeping terminal sessions alive across a desktop update.
+const readRemoteFilePrefix = `from pathlib import Path
+import os, sys
+path = Path(sys.argv[1])
+limit = int(sys.argv[2])
+if not path.parent.resolve(strict=True).is_relative_to(Path.cwd()):
+    raise ValueError('Path is outside the workspace')
+if path.is_symlink():
+    data = os.fsencode(os.readlink(path))[:limit]
+elif path.is_file():
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as source:
+        data = source.read(limit)
+else:
+    raise ValueError('This change has no file source.')
+sys.stdout.buffer.write(data)`
+
+async function readWorktreeSource(cwd: string, path: string) {
+  const limit = CHANGE_PREVIEW_BYTES + 1
+  if (parseRuntimeResource(cwd)) {
+    const result = await runWorkspaceProcess(cwd, ['python3', '-c', readRemoteFilePrefix, path, String(limit)], {
+      timeout: LOCAL_GIT_TIMEOUT_MS, maxBytes: CHANGE_PREVIEW_BYTES, truncate: true,
+    })
+    if (result.exitCode !== 0) throw new Error(result.stderr.trim() || 'Unable to read file source.')
+    return { content: result.stdout, truncated: result.truncated }
+  }
+  const { absolutePath: target } = workspaceGitFile(cwd, path)
+  const info = await lstat(target)
+  if (info.isSymbolicLink()) return { content: await readlink(target), truncated: false }
+  if (!info.isFile()) throw new Error('This change has no file source.')
+  const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  try {
+    const buffer = Buffer.alloc(limit)
+    let length = 0
+    while (length < limit) {
+      const { bytesRead } = await handle.read(buffer, length, limit - length)
+      if (!bytesRead) break
+      length += bytesRead
+    }
+    return { content: buffer.toString('utf8', 0, Math.min(length, CHANGE_PREVIEW_BYTES)), truncated: length > CHANGE_PREVIEW_BYTES }
+  } finally { await handle.close() }
 }
 
 export async function getCommitFileDiff(cwd: string, hash: string, path: string) {
@@ -425,16 +500,21 @@ function runBoundedGit(cwd: string, args: string[], maxBytes: number, signal?: A
   })
 }
 
-export async function getFileBaseline(cwd: string, relativePath: string): Promise<{ content: string; tracked: boolean; available: boolean }> {
+function workspaceGitFile(cwd: string, relativePath: string) {
   if (!relativePath || relativePath.includes('\0') || isAbsolute(relativePath)) {
     throw new Error('Invalid Git file path')
   }
   const resource = parseRuntimeResource(cwd)
   const absolutePath = resource ? posix.resolve(resource.path, relativePath) : resolve(cwd, relativePath)
   const safePath = resource ? posix.relative(resource.path, absolutePath) : relative(resolve(cwd), absolutePath)
-  if (!safePath || safePath === '..' || safePath.startsWith('../') || safePath.startsWith(`..${sep}`)) {
+  if (!safePath || safePath === '..' || safePath.startsWith('..\\') || safePath.startsWith('../') || safePath.startsWith(`..${sep}`)) {
     throw new Error('Git file path is outside the workspace')
   }
+  return { absolutePath, safePath }
+}
+
+export async function getFileBaseline(cwd: string, relativePath: string): Promise<{ content: string; tracked: boolean; available: boolean }> {
+  const { safePath } = workspaceGitFile(cwd, relativePath)
   const available = await git(cwd, 'rev-parse', '--is-inside-work-tree').then(
     (value) => value === 'true',
     () => false,

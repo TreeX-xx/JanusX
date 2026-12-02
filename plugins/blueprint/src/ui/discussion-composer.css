@@ -1,98 +1,97 @@
-/* Original minimal Janus composer; transport/state are plugin-owned. */
-.janus-chat[data-minimal-composer] .janus-chat-input-wrapper {
+/* The plugin frame receives the workbench surfaces through the public theme. */
+.bp-maintenance-composer {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--shell-border);
-  border-radius: 4px;
-  background: var(--shell-pane);
-  box-shadow: none;
-  overflow: hidden;
-  flex: 0 0 auto;
+  flex: none;
+  gap: 8px;
+  min-height: 0;
+  max-height: 70%;
+  padding: 6px 12px 12px;
 }
-.janus-chat[data-minimal-composer] .janus-chat-input-wrapper:focus-within {
-  border-color: var(--shell-accent-border);
-  box-shadow: 0 0 0 2px var(--shell-accent-soft);
-}
-.janus-chat[data-minimal-composer] .janus-chat-composer-row {
-  order: 1;
-  display: flex;
-  align-items: flex-end;
-  gap: 0;
-  min-height: 46px;
-  padding: 0;
-}
-.janus-chat-prompt-prefix {
-  flex: 0 0 auto;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  min-height: 46px;
-  padding: 0 10px 0 12px;
-  border-right: 1px solid var(--shell-border-soft);
-  color: var(--shell-accent);
-  font-family: 'SF Mono', 'Cascadia Mono', Consolas, monospace;
-  font-size: 12px;
-  font-weight: 700;
-}
-.janus-chat[data-minimal-composer] .janus-chat-input {
-  flex: 1 1 auto;
+.bp-maintenance-composer > .actions { margin: 0; gap: 6px; }
+.bp-maintenance-composer > .actions > button { padding: 4px 8px; font-size: 12px; }
+.bp-maintenance-composer > .proposal { min-height: 0; overflow: auto; }
+
+.bp-maintenance-composer .janus-chat-input-wrapper {
+  anchor-name: --bp-discussion-card;
+  flex: none;
   min-width: 0;
-  box-sizing: border-box;
+  padding: 12px 12px 8px;
+  border: 1px solid var(--shell-border);
+  border-radius: 15px;
+  background: var(--workbench-input-surface, var(--shell-card));
+  box-shadow: var(--workbench-input-shadow);
+  transition: border-color 160ms, box-shadow 160ms;
+}
+.bp-maintenance-composer .janus-chat-input-wrapper:focus-within {
+  border-color: color-mix(in srgb, var(--shell-muted) 35%, var(--shell-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shell-text) 6%, transparent);
+}
+.bp-maintenance-composer textarea.janus-chat-input {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 44px;
+  max-height: min(150px, 20vh);
   resize: none;
-  min-height: 46px;
-  max-height: 150px;
-  padding: 14px 12px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
-  font-family: 'SF Mono', 'Cascadia Mono', Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.45;
+  color: var(--shell-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.75;
   outline: none;
-  box-shadow: none;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  overflow-y: auto;
 }
-.janus-chat[data-minimal-composer] .janus-chat-input:focus { outline: 0; border: 0; }
-.janus-chat[data-minimal-composer] .janus-chat-send {
-  flex: 0 0 auto;
-  width: 38px;
-  min-width: 38px;
-  height: 38px;
-  margin: 4px 6px 4px 0;
-  padding: 0;
-  border: 1px solid var(--shell-border);
-  border-radius: 4px;
-  background: var(--shell-hover);
-  color: var(--shell-muted);
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
+.bp-maintenance-composer .janus-chat-input::placeholder { color: var(--shell-muted); }
+.bp-composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.bp-composer-toolbar .bp-composer-scope {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shell-muted);
+  font: inherit;
+  font-size: 12px;
 }
-.janus-chat[data-minimal-composer] .janus-chat-send:not(:disabled) {
-  color: var(--on-accent);
-  background: var(--shell-accent);
-  border-color: var(--shell-accent-border);
+.bp-composer-scope svg { flex: none; }
+.bp-composer-scope svg:last-child { transform: rotate(-90deg); }
+.bp-composer-scope span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-composer-toolbar .bp-composer-scope:is(:hover, [aria-expanded='true']) { background: var(--shell-hover); color: var(--shell-text); }
+.bp-composer-toolbar .blueprint-workbench-popover[data-placement='above'] {
+  position-anchor: --bp-discussion-card;
+  bottom: calc(anchor(top) + 6px);
+  left: anchor(left);
+  width: anchor-size(width);
+  max-height: min(320px, 38vh);
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--popover-background);
+  box-shadow: var(--popover-shadow);
+  overscroll-behavior: contain;
 }
-.janus-chat[data-minimal-composer] .janus-chat-send:hover:not(:disabled) { background: var(--shell-accent-strong); }
-.janus-chat[data-minimal-composer] .janus-chat-send:disabled {
-  color: var(--shell-dim);
-  background: var(--shell-hover);
-  cursor: not-allowed;
+.bp-maintenance-composer .bp-maintenance-controls { max-height: none; padding: 0; border: 0; background: transparent; }
+.bp-maintenance-controls .muted { margin: 8px 0 0; line-height: 1.55; }
+.bp-composer-toolbar :is(.janus-chat-send, .janus-chat-stop) {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--bg-deep);
+  background: var(--shell-text);
 }
-.janus-chat[data-minimal-composer] .janus-chat-stop {
-  flex: 0 0 auto;
-  width: 38px;
-  min-width: 38px;
-  height: 38px;
-  margin: 4px 6px 4px 0;
-  border-radius: 4px;
+.bp-composer-toolbar :is(.janus-chat-send, .janus-chat-stop):hover:not(:disabled) { opacity: .85; }
+.bp-composer-toolbar .janus-chat-send:disabled { opacity: 1; color: var(--shell-dim); background: var(--shell-hover); }
+.bp-composer-toolbar button:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-maintenance-composer .janus-chat-input-wrapper { transition: none; }
 }

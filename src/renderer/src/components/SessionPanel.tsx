@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { HistorySourcesButton } from './HistorySourcesButton'
 import { ModalCloseButton } from './ModalCloseButton'
 import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
@@ -10,18 +11,12 @@ import { useI18n } from '@/i18n/useI18n'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import { buildContinueResumeArgs, buildProviderResumeCommand, canOfferSessionResume, isNativeResumeEngine, type TranscriptDetail } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
-import type { TerminalPreset } from '@/types'
+import { sessionEnginePreset } from '@/lib/session-engine-preset'
+import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
 import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
 import styles from './SessionPanel.module.css'
 import { WorkspaceTransition } from './shared/WorkspaceTransition'
-
-/** 会话 engine 与终端 preset 同名；未知 engine 落到 shell 字形（与旧 fallback 一致）。 */
-function sessionEnginePreset(engine: string): TerminalPreset {
-  return engine === 'claude' || engine === 'codex' || engine === 'opencode' || engine === 'janus' || engine === 'pi' || engine === 'dsh'
-    ? engine
-    : 'shell'
-}
 
 type Scope = 'workspace' | 'project' | 'all' | 'archived'
 
@@ -100,7 +95,11 @@ function CopyButton({ text, label, grow }: { text: string; label?: string; grow?
   )
 }
 
-export function SessionPanel({ active = true }: { active?: boolean }) {
+export function SessionPanel({ active = true, initialScope = 'workspace', onOpenTerminal }: {
+  active?: boolean
+  initialScope?: 'workspace' | 'all'
+  onOpenTerminal?: (terminalId: string) => void
+}) {
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
   const loading = useSessionStore((s) => s.loading)
@@ -123,17 +122,20 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
   const expandedId = useWorktreeStore((s) =>
     scopePath ? (s.uiByPath[scopePath]?.expandedSessionId ?? null) : null,
   )
-  const [scope, setScope] = useState<Scope>('workspace')
+  const [scope, setScope] = useState<Scope>(initialScope)
   const expectedScopeKey = scope === 'all' || scope === 'archived' ? scope
     : scopePath ? `cwd:${scopePath}` : activeWorkspaceId ? `ws:${activeWorkspaceId}` : null
   const [continueTarget, setContinueTarget] = useState<AgentSessionSummary | null>(null)
-  const [continuing, setContinuing] = useState(false)
   const [sourceError, setSourceError] = useState('')
   // Hooks can bind identity after the dialog opens. Explain the live record,
   // rather than keeping a stale no-id snapshot while main will resume it.
   const continueSource = continueTarget
     ? sessions.find((session) => session.id === continueTarget.id) ?? continueTarget : null
   const [detailTarget, setDetailTarget] = useState<AgentSessionSummary | null>(null)
+  const handleReadDetail = useCallback((session: AgentSessionSummary) => {
+    if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
+    setDetailTarget(session)
+  }, [])
   const [query, setQuery] = useState('')
   const [allCounts, setAllCounts] = useState<{ all: number; archived: number } | null>(null)
   // Note: open-card live refresh follows the same session:event — debounced
@@ -168,7 +170,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
         const scan = await window.electron.session.scanExternal()
         setSourceError(scan.remote?.errors.join('\n') ?? '')
       } catch (error) { setSourceError(String(error)) }
-    }, window, () => activeRef.current,
+    }, { isActive: () => activeRef.current },
   ), [])
 
   const handleToggle = useCallback((sessionId: string) => {
@@ -239,7 +241,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
   return (
     <div className={`flex flex-col h-full overflow-hidden ${styles.panelGround}`}>
       <div className={styles.toolbar}>
-        <div>
+        <div className={styles.searchRow}>
           <input
             className={styles.searchInput}
             value={query}
@@ -247,8 +249,8 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
             placeholder={t('terminal:agentSession.searchPlaceholder')}
             aria-label={t('terminal:agentSession.searchPlaceholder')}
           />
+          <HistorySourcesButton compact />
         </div>
-        <HistorySourcesButton compact />
         <div className={styles.scopeFilters}>
           {(Object.keys(SCOPE_KEYS) as Scope[]).map((key) => (
             <button
@@ -270,13 +272,13 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
         </div>
       </div>
 
-      <WorkspaceTransition
+      <WorkspaceTransition blurContent
         scopeKey={expectedScopeKey}
         pending={loading || (scopeKey !== null && scopeKey !== expectedScopeKey)}
         active={active}
         name={scope === 'all' || scope === 'archived' ? undefined : activeWorkspace?.name}
       >
-      <div
+      <ScrollArea
         ref={listRef}
         className={`flex-1 flex flex-col ${styles.sessionList}`}
         onScroll={(event) => {
@@ -294,7 +296,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
         {loading && sessions.length === 0 && (
           <div className="text-xs" style={{ color: 'var(--shell-dim)' }}>{t('terminal:agentSession.loading')}</div>
         )}
-        {error && (
+        {error && !continueSource && (
           <div className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>
         )}
         {sourceError && <div role="alert" className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{sourceError}</div>}
@@ -316,10 +318,11 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
             timelineTick={expandedId === session.id ? timelineTick : 0}
             onToggle={handleToggle}
             onContinue={setContinueTarget}
-            onDetail={setDetailTarget}
+            onDetail={handleReadDetail}
+            onOpenTerminal={onOpenTerminal}
           />
         ))}
-      </div>
+      </ScrollArea>
       </WorkspaceTransition>
 
       {detailTarget && createPortal(
@@ -332,7 +335,7 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
             // failures surface on the panel error line.
             const id = detailTarget.id
             setDetailTarget(null)
-            void continueSession(id, undefined, 'resume')
+            void continueSession(id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) })
           }}
           onContinue={() => {
             setDetailTarget(null)
@@ -343,79 +346,108 @@ export function SessionPanel({ active = true }: { active?: boolean }) {
       )}
 
       {continueSource && createPortal(
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
-        >
-            <div
-              className="overflow-hidden"
-              style={{
-                width: 460,
-                background: 'var(--shell-chrome)',
-                border: '1px solid var(--shell-border)',
-                borderRadius: 8,
-                boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
-              }}
-            >
-              <SessionDialogHeader
-                heading={t('terminal:agentSession.continueTitle')}
-                onClose={() => setContinueTarget(null)}
-              />
-            <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
-              {isNativeResumeEngine(continueSource.engine)
-                ? t(buildContinueResumeArgs(continueSource)
-                  ? 'terminal:agentSession.continueResumeBody'
-                  : 'terminal:agentSession.continueHandoffBody')
-                : t('terminal:agentSession.continueBody')}
-              {!buildContinueResumeArgs(continueSource) && <div
-                style={{
-                  marginTop: 10,
-                  padding: '8px 10px',
-                  background: SURFACE_INSET,
-                  border: '1px solid var(--shell-border-soft)',
-                  borderRadius: 6,
-                  color: 'var(--shell-text)',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                &ldquo;{continueSource.firstPrompt || continueSource.engine}&rdquo;
-              </div>}
-            </div>
-            <div
-              className="flex justify-end"
-              style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
-            >
-              <button
-                onClick={() => setContinueTarget(null)}
-                className="rounded cursor-pointer"
-                style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
-              >
-                {t('common:action.cancel')}
-              </button>
-              <button
-                onClick={async () => {
-                  if (continuing) return
-                  setContinuing(true)
-                  try {
-                    const result = await continueSession(continueSource.id, undefined, 'continue')
-                    if (result) setContinueTarget(null)
-                  } finally {
-                    setContinuing(false)
-                  }
-                }}
-                disabled={continuing}
-                className={`rounded cursor-pointer ${styles.cardAction}`}
-                style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
-              >
-                {t(buildContinueResumeArgs(continueSource)
-                  ? 'terminal:agentSession.continueResumeStart'
-                  : 'terminal:agentSession.continueStart')}
-              </button>
-            </div>
-          </div>
-        </div>,
+        <SessionContinueDialog key={continueSource.id} session={continueSource}
+          onClose={() => setContinueTarget(null)} onOpenTerminal={onOpenTerminal} />,
         document.body,
       )}
+    </div>
+  )
+}
+
+function SessionContinueDialog({ session, onClose, onOpenTerminal }: {
+  session: AgentSessionSummary
+  onClose: () => void
+  onOpenTerminal?: (terminalId: string) => void
+}) {
+  const { t } = useI18n('terminal')
+  const [continuing, setContinuing] = useState(false)
+  const [error, setError] = useState('')
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const resumeArgs = buildContinueResumeArgs(session)
+  const bodyKey = resumeArgs ? 'terminal:agentSession.continueResumeBody'
+    : isNativeResumeEngine(session.engine) ? 'terminal:agentSession.continueHandoffBody' : 'terminal:agentSession.continueBody'
+  async function confirm() {
+    if (continuing || session.identityConflict) return
+    setContinuing(true)
+    setError('')
+    const result = await useSessionStore.getState().continueSession(session.id, undefined, 'continue')
+    if (!mounted.current) return
+    setContinuing(false)
+    if ('error' in result) setError(result.error)
+    else { onClose(); onOpenTerminal?.(result.terminalId) }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 flex items-center justify-center"
+      style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('terminal:agentSession.continueTitle')}
+        className="overflow-hidden"
+        style={{
+          width: 460,
+          background: 'var(--shell-chrome)',
+          border: '1px solid var(--shell-border)',
+          borderRadius: 8,
+          boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
+        }}
+      >
+        <SessionDialogHeader
+          heading={t('terminal:agentSession.continueTitle')}
+          onClose={onClose}
+        />
+        <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
+          {session.identityConflict
+            ? <div role="alert">{t('terminal:agentSession.continueIdentityConflict')}</div>
+            : t(bodyKey)}
+          {!session.identityConflict && !resumeArgs && <div
+            style={{
+              marginTop: 10,
+              padding: '8px 10px',
+              background: SURFACE_INSET,
+              border: '1px solid var(--shell-border-soft)',
+              borderRadius: 6,
+              color: 'var(--shell-text)',
+              whiteSpace: 'pre-wrap',
+              maxHeight: '35vh',
+              overflowY: 'auto',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            &ldquo;{session.firstPrompt || session.engine}&rdquo;
+          </div>}
+          {error && <div role="alert" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>}
+        </div>
+        <div
+          className="flex justify-end"
+          style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
+        >
+          <button
+            onClick={onClose}
+            className="rounded cursor-pointer"
+            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
+          >
+            {t('common:action.cancel')}
+          </button>
+          <button
+            onClick={() => void confirm()}
+            disabled={continuing || session.identityConflict}
+            className={`rounded cursor-pointer ${styles.cardAction}`}
+            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
+          >
+            {t(resumeArgs
+              ? 'terminal:agentSession.continueResumeStart'
+              : 'terminal:agentSession.continueStart')}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -455,12 +487,14 @@ const SessionCard = memo(function SessionCard({
   timelineTick,
   onToggle,
   onContinue,
+  onOpenTerminal,
   onDetail,
 }: {
   session: AgentSessionSummary
   expanded: boolean
   timelineTick: number
   onToggle: (sessionId: string) => void
+  onOpenTerminal?: (terminalId: string) => void
   onContinue: (session: AgentSessionSummary) => void
   onDetail: (session: AgentSessionSummary) => void
 }) {
@@ -687,7 +721,7 @@ const SessionCard = memo(function SessionCard({
                         onClick={() => {
                           if (resuming) return
                           setResuming(true)
-                          void runContinue(session.id, undefined, 'resume').finally(() => setResuming(false))
+                          void runContinue(session.id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) }).finally(() => setResuming(false))
                         }}
                         disabled={resuming}
                         className={`${styles.sessionAction} ${styles.resumeAction}`}
@@ -956,7 +990,7 @@ function SessionDetailWindow({
           </div>
         )}
         <div className="flex" style={{ flex: 1, minHeight: 0 }}>
-          <div ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)', overflowY: 'auto', padding: '10px 8px', background: SURFACE_INSET }}>
+          <ScrollArea ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)',padding: '10px 8px', background: SURFACE_INSET }}>
             <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', padding: '0 6px 6px' }}>
               {t('terminal:agentSession.turns', { count: displayTurns.length })}
             </div>
@@ -967,14 +1001,15 @@ function SessionDetailWindow({
                 <ThemedTooltip key={turn.id} label={turn.prompt ?? turn.excerpt ?? `turn ${index + 1}`}>
                 <button
                   data-nav={turn.id}
+                  aria-current={active ? 'location' : undefined}
                   onClick={() => jumpToTurn(turn.id)}
                   className="cursor-pointer"
                   style={{
                     display: 'flex', alignItems: 'center', gap: 6, width: '100%',
                     padding: '5px 6px', borderRadius: 4, border: 0, cursor: 'pointer',
-                    background: active ? 'var(--shell-accent-soft)' : 'transparent',
+                    background: active ? 'var(--shell-active)' : 'transparent',
                     color: active ? 'var(--shell-text)' : 'var(--shell-muted)',
-                    fontFamily: "'SF Mono', monospace", fontSize: 10, lineHeight: 1.5, textAlign: 'left',
+                    fontFamily: "'SF Mono', monospace", fontSize: 10, fontWeight: active ? 600 : 400, lineHeight: 1.5, textAlign: 'left',
                   }}
                 >
                   <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: turn.kind === 'done' ? 'transparent' : turn.kind === 'failed' ? 'var(--shell-diff-del)' : 'var(--shell-accent)' }} />
@@ -984,8 +1019,8 @@ function SessionDetailWindow({
                 </ThemedTooltip>
               )
             })}
-          </div>
-          <div ref={turnsPaneRef} style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '12px 16px' }}>
+          </ScrollArea>
+          <ScrollArea ref={turnsPaneRef} style={{ flex: 1, minWidth: 0,padding: '12px 16px' }}>
             {!detail ? (
               <div style={{ fontSize: 11, color: 'var(--shell-dim)' }}>{detailLoading ? t('terminal:agentSession.loading') : t('terminal:agentSession.empty')}</div>
             ) : (
@@ -1003,7 +1038,7 @@ function SessionDetailWindow({
                       ref={(node) => { turnRefs.set(turn.id, node) }}
                       style={{
                         background: SURFACE_CARD,
-                        border: activeTurnId === turn.id ? '1px solid var(--shell-accent-border)' : CARD_BORDER,
+                        border: activeTurnId === turn.id ? '1px solid var(--shell-dim)' : CARD_BORDER,
                         borderRadius: 8, padding: '11px 12px', marginBottom: 10,
                       }}
                     >
@@ -1037,7 +1072,7 @@ function SessionDetailWindow({
                 )}
               </>
             )}
-          </div>
+          </ScrollArea>
         </div>
         <div
           className="flex items-center"

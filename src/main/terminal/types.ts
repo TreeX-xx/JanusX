@@ -1,7 +1,7 @@
 import type { IPty } from 'node-pty'
 import type { ResolvedLaunch } from '../platform/runtime-context'
 
-export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalPreset = 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 export interface TerminalConfig {
   id: string
@@ -13,6 +13,8 @@ export interface TerminalConfig {
   programArgs?: string[]
   /** Main-only launch snapshot; never accepted from a renderer DTO. */
   launch?: ResolvedLaunch
+  /** Set when the PTY output is captured without an xterm renderer. */
+  headless?: boolean
   providerStorePath?: string
   cols?: number
   rows?: number

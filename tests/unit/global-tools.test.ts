@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGlobalToolsStore, GLOBAL_MARKDOWN_PANEL } from '../../src/renderer/src/stores/global-tools'
 import { useWorkspaceStore } from '../../src/renderer/src/stores/workspace'
+import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
 import { useDraftCardStore } from '../../src/renderer/src/stores/draft-card'
 import { initBrowserEventSubscriptions, useBrowserStore } from '../../src/renderer/src/stores/browser'
 import { createTerminalPaneContent, getLeafPanes, type WorkspacePaneNode } from '../../src/renderer/src/lib/workspace-pane'
@@ -41,6 +42,41 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('independent global tool layout', () => {
+  it('keeps the Figma design tool beside the selected project and out of restored terminal panes', () => {
+    const view = 'extension:official.figma/design'
+    const unregister = extensionRegistry.register({ id: 'official.figma', views: [
+      { id: 'design', title: 'Figma', scope: 'project', location: 'workspace', component: () => null },
+    ] })
+    try {
+      const project = seedProject('A')
+      const terminalId = workspace().activeTerminalId
+      workspace().openExtensionView(view)
+      const [figma] = allTools()
+      expect(figma).toMatchObject({ type: 'extension', viewId: view, scope: 'project' })
+      expect(workspace().paneTree).toBe(project)
+      expect(workspace().activeTerminalId).toBe(terminalId)
+      tools().setCollapsed(true)
+      workspace().openExtensionView(view)
+      expect(allTools()).toEqual([figma])
+      expect(tools().collapsed).toBe(false)
+
+      const leaf = getLeafPanes(project)[0]
+      const legacy = { type: 'extension', viewId: view, scope: 'project', projectId: 'A',
+        id: 'extension-pane:extension:official.figma/design:project:A' } as const
+      useWorkspaceStore.setState({ paneTree: { ...leaf, tabs: [...leaf.tabs, legacy], activeTabId: legacy.id } })
+      workspace().setActiveWorkspace('B')
+      workspace().openExtensionView(view)
+      expect(allTools()).toEqual([figma])
+      workspace().setActiveWorkspace('A')
+      expect(getLeafPanes(workspace().paneTree)[0].tabs).toEqual(leaf.tabs)
+      tools().attachBrowser('other')
+      workspace().removeWorkspace('A')
+      expect(allTools().map(tab => tab.id)).toEqual(['browser:other'])
+      workspace().openExtensionView(view)
+      expect(allTools()).toHaveLength(1)
+    } finally { unregister() }
+  })
+
   it('preserves both project trees, global tree identity and outer ratio through A → B → A', () => {
     const b = seedProject('B')
     const a = seedProject('A')

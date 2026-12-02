@@ -39,6 +39,7 @@ export interface ChatWorkspaceResource {
 }
 export interface ChatRequest {
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
   inputEventId?: string
   memoBinding?: MemoBinding
@@ -74,7 +75,7 @@ export interface ChatRequest {
    */
   launchDraft?: { config: import('./project').LaunchConfig; projectPath: string }
 }
-export interface ChatStreamRequest extends ChatRequest { requestId: string; sideChat?: true }
+export interface ChatStreamRequest extends ChatRequest { requestId: string; sideChat?: true; islandChat?: true }
 export interface ChatStreamEvent { requestId: string; delta?: string; done?: boolean; error?: string }
 
 /** Tool-call status surfaced to the chat UI. Kept as a literal union so cards can branch on it. */
@@ -152,6 +153,7 @@ export type ChatAgentEvent =
 /** R6-full：流式中 steering 投递（主侧排队 + 抢占）与撤销。 */
 export interface ChatSteerInput {
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   /** Reject a late input instead of delivering it to a replacement turn. */
   expectedRequestId?: string
   workspaceId?: string

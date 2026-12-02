@@ -3,11 +3,7 @@ import { normalizeConversationTopic, type ConversationTopic, type TopicRouteRequ
 import { normalizeChatTimeline, type ChatTimelineSnapshot } from '../chat-timeline'
 import { normalizeMessageContext, type MessageContext } from '../conversation-context'
 
-export const JANUS_CHAT_CHANNELS = {
-  load: 'janus-chat:load',
-  save: 'janus-chat:save',
-  routeTopic: 'janus-chat:route-topic',
-} as const
+export { JANUS_CHAT_CHANNELS } from './janus-chat-channels'
 
 export interface JanusChatMessage {
   context?: MessageContext

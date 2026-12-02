@@ -1,4 +1,5 @@
 // Note: .agents/notes/workbench/first-run-learning.md owns first-run, progress and replay behavior.
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Check, FolderOpen, LayoutPanelLeft, SquareTerminal, Files, X, BookOpen } from 'lucide-react'
@@ -22,8 +23,8 @@ const STEP_ICONS = { workspace: FolderOpen, terminal: SquareTerminal, split: Lay
 const TARGETS: Record<IntroStep, string> = {
   workspace: '[data-onboarding="add-workspace"]',
   terminal: '[data-onboarding="shell"], [data-onboarding="new-terminal"]',
-  split: '[data-pane-region="project"] [data-tab-strip]',
-  files: '[data-onboarding="files"]',
+  split: '[data-sidebar-terminal][aria-current="true"], [data-pane-region="project"] [data-tab-strip], [data-pane-region="project"] [data-pane-id]:not(:has([data-tab-strip]))',
+  files: '.workbench-dock-trigger[aria-expanded="false"], [data-onboarding="files"]',
 }
 
 export function OnboardingHost({ workspaceReady }: { workspaceReady: boolean }) {
@@ -79,7 +80,7 @@ function LearningOverview() {
       panelClassName={styles.overview} zIndex={10020} focusPanelOnReveal>
       {({ requestClose }) => (
         <div ref={rootRef} className={styles.overviewBody}>
-          <div className={styles.overviewContent}>
+          <ScrollArea className={styles.overviewContent}>
           <header className={styles.header}>
             <span className={styles.eyebrow}>JanusX · {t('common:learning.introTitle')}</span>
             <button type="button" className={styles.iconButton} aria-label={t('common:action.close')} onClick={requestClose}><X size={17} /></button>
@@ -108,7 +109,7 @@ function LearningOverview() {
           </ol>
           {intro.started && <p className={styles.progressSummary}>{t('common:learning.summary', { completed, skipped })}</p>}
           <p className={styles.returnHint}><BookOpen size={14} />{t('common:learning.returnHint')}</p>
-          </div>
+          </ScrollArea>
           <footer className={`${styles.actions} ${styles.overviewFooter}`}>
             {(welcome || finished) && <button type="button" className={styles.secondary} onClick={requestClose}>
               {welcome ? t('common:learning.directUse') : t('common:learning.continueWorking')}
@@ -238,7 +239,7 @@ function IntroTour() {
   return createPortal(
     <>
       <TargetHighlight selector={target} enabled={!busy} />
-      <section role="region" aria-label={t('common:learning.introTitle')} className={styles.tour} data-onboarding-step={step}
+      <ScrollArea as="section" role="region" aria-label={t('common:learning.introTitle')} className={styles.tour} data-onboarding-step={step}
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); useOnboardingStore.getState().close() } }}>
         <header className={styles.header}>
           <span className={styles.eyebrow}>{t('common:learning.stepCount', { current: INTRO_STEPS.indexOf(step) + 1, total: INTRO_STEPS.length })}</span>
@@ -265,7 +266,7 @@ function IntroTour() {
             {step === 'files' ? t('common:learning.finish') : t('common:learning.next')}<ArrowRight size={14} />
           </button>
         </footer>
-      </section>
+      </ScrollArea>
     </>, document.body,
   )
 }

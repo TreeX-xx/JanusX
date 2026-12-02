@@ -6,15 +6,19 @@ import { SettingsSurface } from '@janusx/ui'
 import { getThemeDefinition } from '../../../src/shared/theme/registry'
 import { DEFAULT_BLUEPRINT_REVIEW_SETTINGS } from '../../../plugins/blueprint/src/shared/blueprint-review-settings'
 import { normalizeCpaSettings } from '../../../plugins/cpa/src/shared/cpa'
-import '../../../src/renderer/src/styles/globals.css'
-import '../../../src/renderer/src/styles/themes.generated.css'
 
 const params = new URLSearchParams(location.search)
 const kind = params.get('plugin') ?? 'blueprint'
+const locale = params.get('lang') === 'zh-CN' ? 'zh-CN' : 'en'
 const theme = getThemeDefinition(params.get('theme'))
 document.documentElement.dataset.theme = theme.id
 for (const [key, value] of Object.entries(theme.tokens)) document.documentElement.style.setProperty(`--${key}`, value)
-document.body.style.cssText = 'margin:0;background:var(--shell-canvas);color:var(--shell-text);font-family:system-ui'
+const pluginEntry = kind === 'superagent' || kind === 'figma'
+if (!params.has('frame') || !pluginEntry) {
+  await import('../../../src/renderer/src/styles/globals.css')
+  await import('../../../src/renderer/src/styles/themes.generated.css')
+  document.body.style.cssText = 'margin:0;background:var(--shell-canvas);color:var(--shell-text);font-family:system-ui'
+}
 
 if (!params.has('frame')) {
   const frame = document.createElement('iframe')
@@ -23,6 +27,7 @@ if (!params.has('frame')) {
   let settings = structuredClone(DEFAULT_BLUEPRINT_REVIEW_SETTINGS), revision = 0
   let cpa = normalizeCpaSettings({ mode: 'managed', enabled: false, port: 8317, autoUpdate: true })
   let mcpImported = false
+  let tokenConfigured = false
   const stored = new Map<string, { revision: number; value: unknown }>()
   const calls: Array<{ method: string; input?: unknown }> = []
   Object.assign(window, { settingsCalls: calls })
@@ -35,9 +40,24 @@ if (!params.has('frame')) {
       const native = request.method === 'native.call'
       const method = native ? request.params.method : request.method
       const input = native ? request.params.input : request.params
-      calls.push({ method, input })
+      calls.push(method === 'token.save' ? { method } : { method, input })
       let result: unknown = null
-      if (method === 'app.getInfo') result = { locale: 'en', theme: { id: theme.id, tokens: theme.tokens } }
+      if (method === 'app.getInfo') result = {
+        locale, pluginApiVersion: '1', capabilities: [],
+        theme: { id: theme.id, tokens: Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => [`--${key}`, value])) },
+      }
+      else if (method === 'context.subscribe') result = { subscriptionId: 'fixture-context' }
+      else if (kind === 'superagent' && method === 'settings.read') result = {
+        defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
+        profiles: { codex: { model: null, effort: null }, claude: { model: null, effort: null } },
+      }
+      else if (kind === 'superagent' && method === 'settings.models') result = []
+      else if (method === 'token.status') result = { configured: tokenConfigured }
+      else if (method === 'token.save' && input.token === 'invalid fixture') result = { error: 'invalid-token' }
+      else if (method === 'token.save' || method === 'token.remove') {
+        tokenConfigured = method === 'token.save'
+        result = { configured: tokenConfigured }
+      }
       else if (method === 'storage.get') result = stored.get(input.key) ?? { revision: 0, value: null }
       else if (method === 'storage.set') { result = { revision: (stored.get(input.key)?.revision ?? 0) + 1, value: input.value }; stored.set(input.key, result as { revision: number; value: unknown }) }
       else if (method === 'models.catalog') result = [{ id: 'local', name: 'Local provider', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] }]
@@ -61,6 +81,11 @@ if (!params.has('frame')) {
   })
   frame.src = location.pathname + location.search + '&frame=1'
   document.getElementById('root')!.append(frame)
+} else if (pluginEntry) {
+  document.body.dataset.view = 'settings'
+  if (kind === 'superagent') await import('../../../plugins/superagent/src/settings-entry')
+  else await import('../../../plugins/figma/src/view')
+  window.parent.postMessage('fixture-ready', location.origin)
 } else {
   let content: React.ReactNode
   if (kind === 'blueprint') {
@@ -70,15 +95,18 @@ if (!params.has('frame')) {
     ])
     const connection = connect()
     window.parent.postMessage('fixture-ready', location.origin)
-    await connection; setLocale('en')
-    content = <><Settings models={[]} saved={() => undefined} /><LegacyImport changed={() => { document.body.dataset.imported = 'true' }} /></>
+    await connection; setLocale(locale)
+    content = <>
+      <Settings models={[]} saved={() => undefined} />
+      {!params.has('settings-only') && <LegacyImport changed={() => { document.body.dataset.imported = 'true' }} />}
+    </>
   } else {
     const [{ setApi }, { CpaSettingsPanel }, { setLocale }] = await Promise.all([
       import('../../../plugins/cpa/src/ui/bridge'), import('../../../plugins/cpa/src/ui/CpaSettingsPanel'), import('../../../plugins/cpa/src/ui/i18n'),
     ])
     const connection = connectPlugin()
     window.parent.postMessage('fixture-ready', location.origin)
-    setApi(await connection); setLocale('en')
+    setApi(await connection); setLocale(locale)
     content = <CpaSettingsPanel />
   }
   createRoot(document.getElementById('root')!).render(<SettingsSurface style={{ padding: 24, minHeight: '100vh', boxSizing: 'border-box' }}>{content}</SettingsSurface>)

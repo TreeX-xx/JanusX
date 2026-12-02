@@ -6,7 +6,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/memo.html?island=1')
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await page.getByRole('button', { name: 'A', exact: true }).click()
   await page.evaluate(async () => {
     const memo = (window as any).memoFixture.memos[0]
@@ -111,7 +111,9 @@ for (const theme of ['dark', 'planche']) test(`record scrolling and themed node 
   await picker.click()
   const list = page.getByRole('listbox', { name: 'Move to node' })
   await expect(list).toBeVisible()
-  await expect(list.getByRole('option', { name: 'First', exact: true })).toHaveAttribute('aria-selected', 'true')
+  const selected = list.getByRole('option', { name: 'First', exact: true })
+  await expect(selected).toHaveAttribute('aria-selected', 'true')
+  await expect(selected).toHaveCSS('color', await page.locator('.memo-panel').evaluate(panel => getComputedStyle(panel).color))
   await page.screenshot({ path: `artifacts/memo-analysis/controls-${theme}.png` })
   await picker.press('Escape')
   await expect(list).toHaveCount(0)
@@ -130,10 +132,28 @@ for (const theme of ['dark', 'planche']) test(`record scrolling and themed node 
   expect(moved).toEqual(['Record 1: release planning and interface refinements', 'Record 2: release planning and interface refinements'])
 })
 
-test('document rows and composer fit both themes', async ({ page }) => {
+test('memo selection follows the theme and the Chinese workspace label fits a narrow island', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 820 })
   await page.goto('/memo.html?island=1&preview=1')
   await expect(page.locator('.memo-point')).toHaveCount(2)
-  await page.screenshot({ path: 'artifacts/memo-analysis/editor-v4-dark.png' })
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'planche' })
-  await page.screenshot({ path: 'artifacts/memo-analysis/editor-v4-planche.png' })
+  const panel = page.locator('.memo-panel')
+  const trigger = page.locator('.memo-trigger')
+  for (const theme of ['dark', 'white', 'planche']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    const textColor = await panel.evaluate(element => getComputedStyle(element).color)
+    await expect(trigger).toHaveCSS('color', textColor)
+    await expect(panel.getByRole('tab', { selected: true })).toHaveCSS('color', textColor)
+    await expect(panel.locator('.memo-file-row[data-active="true"]')).toHaveCSS('box-shadow', 'none')
+    expect(await panel.locator('textarea').first().evaluate(field => getComputedStyle(field, '::selection').color)).toBe(textColor)
+    if (theme !== 'white') await page.screenshot({ path: `artifacts/memo-analysis/editor-v4-${theme}.png` })
+  }
+  await trigger.click()
+  await page.setViewportSize({ width: 600, height: 650 })
+  const attach = page.getByRole('button', { name: '附加工作区' })
+  const label = attach.locator('.jx-select-label')
+  await expect(label).toBeVisible()
+  await expect(label).toHaveText('添加工作区')
+  expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await attach.press('Enter')
+  await expect(page.getByRole('option', { name: 'AgentX', exact: true })).toBeVisible()
 })

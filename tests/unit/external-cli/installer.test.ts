@@ -68,26 +68,37 @@ describe('CliInstaller', () => {
     expect(result.error).toContain('npm ERR! boom')
   })
 
-  it('blocks a second install while one is running', async () => {
-    const npmPath = 'C:\\Users\\test\\AppData\\Roaming\\npm\\npm.cmd'
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    const run = vi.fn(async () => {
-      await gate
-      return { exitCode: 0, stdout: '', stderr: '' }
-    })
+  it('keeps the lock and verifies Claude after an npm download lasting over five minutes', async () => {
+    const npmPath = '/tools/bin/npm'
+    const downloadMs = 6 * 60_000
+    const target = { path: '/tools/bin/claude', version: '2.1.332' }
+    const verifyInstall = vi.fn(async () => target)
     const installer = new CliInstaller({
-      platform: 'win32',
+      platform: 'darwin',
       env: { PATH: dirname(npmPath) },
-      homeDir: 'C:\\Users\\test',
-      isRegularFile: async candidate => resolve(candidate) === resolve(npmPath),
-      run,
+      homeDir: '/Users/test',
+      isRegularFile: async candidate => candidate === npmPath,
+      run: async (_file, _args, { timeout }) => {
+        const duration = Math.min(timeout ?? downloadMs, downloadMs)
+        await new Promise(resolve => setTimeout(resolve, duration))
+        return { exitCode: duration === downloadMs ? 0 : 1, stdout: '', stderr: '' }
+      },
+      verifyInstall,
     })
 
-    const first = installer.install(EXTERNAL_CLI_TOOLS.claude)
-    await expect(installer.install(EXTERNAL_CLI_TOOLS.claude)).resolves.toMatchObject({ success: false })
-    release()
-    await expect(first).resolves.toMatchObject({ success: true })
+    vi.useFakeTimers()
+    try {
+      const first = installer.install(EXTERNAL_CLI_TOOLS.claude)
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1)
+      expect(installer.isBusy()).toBe(true)
+      await expect(installer.install(EXTERNAL_CLI_TOOLS.claude)).resolves.toMatchObject({ success: false })
+      expect(verifyInstall).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(60_000)
+      await expect(first).resolves.toMatchObject({ success: true, target })
+      expect(installer.isBusy()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('removes the npm package on uninstall through the same silent shell', async () => {

@@ -37,6 +37,7 @@ interface ElectronAPI {
   localIntegrations?: import('../../../shared/local-integrations').LocalIntegrationsAPI
 
   automations?: import('../../../shared/automations').AutomationsAPI
+  design?: import('../../../shared/ipc/design').DesignAPI
   workspaceStorage?: import('../../../shared/ipc/workspace-storage').WorkspaceStorageAPI
   /*-- 同步平台信息，构造 xterm windowsPty 用 --*/
   platform: NodeJS.Platform
@@ -47,6 +48,7 @@ interface ElectronAPI {
   file: FileAPI
   terminal: TerminalAPI
   project: ProjectAPI
+  elementPicker?: import('../../../shared/element-picker').ElementPickerAPI
   browser: BrowserAPI
   controls: ControlAPI
   plugins?: PluginHostAPI
@@ -81,6 +83,7 @@ interface ElectronAPI {
   window: WindowAPI
   system: SystemAPI
   shellProfiles: ShellProfilesAPI
+  janusPet?: import('../../../shared/ipc/janus-pet').JanusPetAPI
   desktopToast: DesktopToastAPI
   janusPersona: string
 }

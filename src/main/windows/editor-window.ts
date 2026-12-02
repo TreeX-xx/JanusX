@@ -2,7 +2,8 @@ import { BrowserWindow, shell, type WebContents } from 'electron'
 import { join, normalize } from 'node:path'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 import { loadRendererWindow } from './renderer-loader'
-import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
+import { workbenchZoomPreferences } from './appearance'
+import { SYSTEM_CHANNELS, type MinimizedEditor } from '../../shared/ipc/system'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 
@@ -23,6 +24,27 @@ function identityPath(value: string): string {
 
 export class EditorWindowManager {
   private windows = new Map<string, EditorWindowEntry>()
+  constructor(private readonly mainWindow: () => BrowserWindow | null = () => null) {}
+
+  // The main rail restores the native window without opening a file or replacing its draft.
+  // Note: .agents/notes/workbench/unified-file-window.md
+  publishMinimized(): void {
+    const main = this.mainWindow()
+    if (!main || main.isDestroyed() || main.webContents.isDestroyed()) return
+    const editors: MinimizedEditor[] = []
+    for (const [workspacePath, { window }] of this.windows) {
+      if (!window.isDestroyed() && window.isMinimized()) editors.push({ id: window.id, title: window.getTitle(), workspacePath })
+    }
+    main.webContents.send(SYSTEM_CHANNELS.minimizedEditors, editors)
+  }
+
+  restoreMinimized(id: number): void {
+    const window = this.list().find(item => item.id === id)
+    if (!window?.isMinimized()) return
+    window.restore()
+    window.show()
+    window.focus()
+  }
 
   get(workspacePath: string): BrowserWindow | undefined {
     const window = this.windows.get(identityPath(workspacePath))?.window
@@ -96,9 +118,10 @@ export class EditorWindowManager {
       frame: false,
       autoHideMenuBar: true,
       webPreferences: {
-        preload: join(__dirname, '../../preload/index.mjs'),
-        sandbox: false,
+        preload: join(__dirname, '../../preload/index.cjs'),
+        sandbox: true,
         webSecurity: true,
+        ...workbenchZoomPreferences(),
         webviewTag: false,
       },
     })
@@ -111,8 +134,11 @@ export class EditorWindowManager {
       event.preventDefault()
       window.webContents.send(SYSTEM_CHANNELS.requestEditorClose)
     })
+    window.on('minimize', () => this.publishMinimized())
+    window.on('restore', () => this.publishMinimized())
     window.on('closed', () => {
       if (this.windows.get(workspaceKey)?.window === window) this.windows.delete(workspaceKey)
+      this.publishMinimized()
     })
     window.webContents.setWindowOpenHandler((details) => {
       void shell.openExternal(details.url)

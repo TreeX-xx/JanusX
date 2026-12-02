@@ -48,7 +48,7 @@
       }
     }
   },
-  "updated": "2026-10-11T14:45:04Z",
+  "updated": "2026-11-30T17:27:56Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -81,6 +81,10 @@
 
 `src/main/sessions/session-recovery.ts` 在建立新记录和 PTY 前校验 cwd。Claude/Codex 优先使用记录路径；无路径时只按精确 ID 搜索配置存储，最多遍历 10,000 项，不按目录或时间借用其他对话。文件必须存在、非空、可读、文件名匹配 ID 且位于原生存储布局。Codex 支持 sessions 和 archived_sessions。Claude 从 projects 祖先定位 CLAUDE_CONFIG_DIR；Codex 从 sessions/archived_sessions 定位原 CODEX_HOME。Hook 安装在选定配置目录，缓存按配置路径区分。Opencode 校验记录数据库等于活动存储（支持 XDG_DATA_HOME），要求 sqlite 精确 ID 探测为 present；absent/unknown 都报错，不悄悄打开新对话。
 
+Codex 的分页历史使用 `rollout-…-<线程 ID>_<分页 ID>.jsonl`。处于同一原生配置和工作目录的候选文件，须有相符的 `session_meta` 线程身份，并能按 `history_base.thread_id` 连成唯一一条链。该字段可以指向上一页的分页 ID。扫描、预览和详情按每个子页声明的 `end_byte_offset` 读取父页前缀，末页作为当前转录。多个候选出现分叉、重复分页 ID 或无法验证的连接时保留独立记录及冲突保护。发现范围沿用外部扫描的文件上限。
+
+下一次完整扫描会修复由同一条分页链造成的旧冲突。终端记录保留原 ID、回合和检查点。合并的外部页 ID 仍可查阅，已被续接引用的来源记录单独保留。恢复时重新校验已知页链，然后用逻辑线程 ID 启动 Codex。确认窗内显示身份冲突或本次启动错误，后台刷新不清除本次失败的原因。
+
 新终端使用原 cwd、对应 preset 和原 shell；外部记录缺少 shell 时用默认 shell，缺少 workspace 时用当前工作区。新 ledger 保留提供方 ID、转录路径和 continuedFrom，复制有限显示历史并为回合生成新 ID，不共享旧检查点。后续回合仍由 Hook 和 submit-line 跟踪。Hook 设置失败或创建失败释放绑定并归档失败记录；缺少历史的前置失败不会创建记录。
 
 `transcript-reader.ts` 保持有界正文读取：最多 100 对，每侧最多 200,000 字符，源文件另有窗口。详情按 registry session ID 读取记录路径，不接受前端任意路径；Opencode 按 sqlite 提供方 ID 读取。Codex 摘要优先精确路径，随后按 threadId/providerSessionId 匹配配置存储；仅没有身份时保留旧 cwd 回退。正文窗口规则归 [会话内容真值](../requirements/session-content-truth.md)。
@@ -98,6 +102,8 @@
 参考 [Orca 恢复命令](https://github.com/stablyai/orca/blob/08b65edc5c7d2fb07a00c9f22777344e5e365044/src/shared/ai-vault-resume-command.ts#L204) 与 [Codex 来源处理](https://github.com/stablyai/orca/blob/08b65edc5c7d2fb07a00c9f22777344e5e365044/src/main/codex/codex-session-resume-home.ts#L18)：恢复绑定提供方 ID，并定位历史所属配置来源。
 
 ## 验证
+
+macOS 隔离账本使用两页故障历史的副本复演。扫描将两条旧冲突记录还原为一条终端记录，详情读回七轮。桌面确认后创建一个终端，测试 CLI 收到原逻辑线程的 `resume <id>` 参数及副本的原生配置目录。
 
 2026-10-11：11 个相关单元套件 121/121 通过，覆盖 session-continue-resume、session-recovery、agent-session-registry、agent-hook-config、transcript-excerpt、continue-handoff、handoff-delivery、agent-engine-capabilities、transcript-reader、external-session-scanner、opencode-sessions。`npm run build`、`npm run i18n:check` 通过，源文件 ESLint 无错误。
 

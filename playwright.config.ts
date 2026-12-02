@@ -1,14 +1,18 @@
 import { defineConfig } from '@playwright/test'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 const islandPort = Number(process.env.JANUS_E2E_PORT ?? 41731)
 
 const desktopTestFiles = [
+  'desktop-independent-design.spec.ts', 'desktop-design-formats.spec.ts', 'desktop-design.spec.ts', 'desktop-janus-companion.spec.ts',
   'desktop-superagent.spec.ts',
   'desktop-superagent-live.spec.ts',
   'browser-control-desktop.spec.ts',
+  'element-picker-desktop.spec.ts',
   'pdf-preview-desktop.spec.ts',
+  'desktop-agy-conversation.spec.ts',
   'desktop-claude-conversation.spec.ts',
   'desktop-codex-conversation.spec.ts',
   'desktop-automations.spec.ts',
@@ -36,7 +40,7 @@ process.env.NO_PROXY = loopbackProxyBypass
 process.env.no_proxy = loopbackProxyBypass
 
 export default defineConfig({
-  testDir: './tests/e2e',
+  testDir: fileURLToPath(new URL('./tests/e2e/', import.meta.url)),
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   projects: [

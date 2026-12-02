@@ -25,7 +25,7 @@ interface SessionStore {
     sessionId: string,
     engine?: string,
     mode?: SessionContinueMode,
-  ) => Promise<{ sessionId: string; terminalId: string } | null>
+  ) => Promise<{ sessionId: string; terminalId: string } | { error: string }>
   clearWorkspaceScope: () => void
   setSelected: (session: AgentSessionDetail | null) => void
   subscribeToEvents: () => () => void
@@ -158,8 +158,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       await get().fetchSessions(get().lastFilter ?? {}, { silent: true })
       return result
     } catch (err) {
-      set({ error: (err as Error).message })
-      return null
+      const message = err instanceof Error ? err.message : String(err)
+      set({ error: message })
+      return { error: message }
     }
   },
 

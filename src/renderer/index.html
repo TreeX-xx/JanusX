@@ -17,12 +17,14 @@
         // Seed the window before styles/modules load; persisted theme is
         // still read before React mounts. See standalone-editor-initial-theme Note.
         const prefix = params.has('initialTheme') ? 'initial' : 'editor'
+        const material = params.get('sidebarMaterial')
+        if (material === 'native' || material === 'alpha') document.documentElement.dataset.sidebarMaterial = material
         if (params.has(`${prefix}Theme`)) {
           document.documentElement.dataset.theme = params.get(`${prefix}Theme`)
-          document.documentElement.style.backgroundColor = `var(--shell-canvas, ${params.get(`${prefix}Background`) || 'transparent'})`
+          document.documentElement.style.backgroundColor = `var(--window-canvas, var(--shell-canvas, ${params.get(`${prefix}Background`) || 'transparent'}))`
           document.documentElement.style.colorScheme = params.get(`${prefix}ColorScheme`) || ''
         }
-        if (params.get('desktopToast') === '1') {
+        if (params.get('desktopToast') === '1' || params.get('janusPet') === '1') {
           document.documentElement.classList.add('toast-prepaint')
         }
       } catch (e) {}

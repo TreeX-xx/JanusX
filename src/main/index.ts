@@ -1,11 +1,10 @@
 import { app, type BrowserWindow, crashReporter, dialog, ipcMain } from 'electron'
 import { isAgentHookClientInvocation, runAgentHookClient } from './notifications/agent-hook-client'
-import { configureApplicationProfile, configureChromiumSessionPaths } from './bootstrap/session'
+import { configureApplicationProfile, configureBrowserDebugging, configureChromiumSessionPaths } from './bootstrap/session'
 import { migrateLegacyPortableProfile } from './bootstrap/profile-migration'
 import { configureStartupDiagnostics, logStartupFailure } from './bootstrap/startup-diagnostics'
 import { join } from 'node:path'
 import { registerPluginScheme } from './plugins/scheme'
-import { configureBrowserDebugging } from './browser/devtools-runtime'
 import { isApplicationQuitting } from './shutdown/quit-state'
 import { logShutdown } from './shutdown/diagnostics'
 import { retryPendingProcessStops } from './shutdown/process-tree'
@@ -218,16 +217,18 @@ async function bootstrapApp(): Promise<void> {
   // Resolve persisted theme before any startup/second-instance window can be created.
   // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
   const { configService } = await import('./config/service')
-  await configService.getTheme()
+  const config = await configService.get()
 
   let mainWindow: BrowserWindow | null = null
+  const { registerJanusPet } = await import('./windows/janus-pet-window')
+  const pet = registerJanusPet(() => mainWindow, showMainWindow, config.janusDesktopPosition)
   let quitAck: (() => void) | null = null
   ipcMain.on('app:prepareQuitAck', () => { quitAck?.(); quitAck = null })
-  const editorWindows = new EditorWindowManager()
+  const editorWindows = new EditorWindowManager(() => mainWindow)
   // Application handlers survive macOS window closes; their getter follows each new main window.
   // Note: .agents/notes/desktop/macos-compatibility.md
-  registerWindowIpc(editorWindows, () => mainWindow)
   const browserSurfaces = new BrowserSurfaceManager({ getMainWindow: () => mainWindow })
+  registerWindowIpc(editorWindows, () => mainWindow, browserSurfaces)
   const getOfficeWindows = (): BrowserWindow[] => [
     ...(mainWindow && !mainWindow.isDestroyed() ? [mainWindow] : []),
     ...editorWindows.list(),
@@ -241,7 +242,7 @@ async function bootstrapApp(): Promise<void> {
     killTerminals: () => terminalManager.killAll(),
     killAgents: () => agentStreamManager.killAll(),
     stopProjects: async () => {
-      await Promise.all([stopAllProjects(), import('./ipc/agent-runtime-handlers').then(module => module.closeAgentMcp()),
+      await Promise.all([stopAllProjects(), import('./agent/runtime/configured-mcp').then(module => module.closeAgentMcp()),
         import('./browser/control-service').then(module => module.stopBrowserControl())])
     },
     stopOfficeWatches: () => officeWatchPool.stopAll(),
@@ -256,6 +257,7 @@ async function bootstrapApp(): Promise<void> {
   function createWindow(): void {
     if (appShutdown.isQuitting) return
     mainWindow = createMainWindow(() => {
+      pet.destroy()
       officeArtifactIndex.disposeAll()
       void feishuInboundRuntime.stop()
       mainWindow = null
@@ -271,6 +273,7 @@ async function bootstrapApp(): Promise<void> {
       officeArtifactIndex,
       browserSurfaces,
     })
+    pet.sync()
     feishuInboundRuntime.configure(mainWindow)
     // Win P0 自动更新：读持久化开关，延迟首检 + 6h 轮询；其余形态内部降级。
     void Promise.all([import('./updater/service'), import('./config/service')]).then(
@@ -345,8 +348,6 @@ async function bootstrapApp(): Promise<void> {
     resolveBundledOfficecliBinary({ resourcesPath: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources') }),
   )
   await initializeOfficecliProvider()
-  const { retireEngineeringAssets } = await import('./knowledge/retire-engineering-assets')
-  await retireEngineeringAssets().catch(() => console.warn('[memory] Some legacy engineering assets could not be retired; personal storage was retained'))
   createWindow()
   void refreshLlmRuntimeStatus()
 

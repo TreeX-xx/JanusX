@@ -1,14 +1,110 @@
 // Engine-owned implementation. See .agents/notes/agent/ideas/superagent-harness-reliability.md
+import { CodexFigmaConnection } from './codex-figma'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
-import type { CodexUpdatePrompt, CodexUpdateCommand, ConversationCommand, ConversationPlan, ConversationSnapshot } from '../../shared/conversation-display'
+import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
+import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
+import { readReportedQuota } from './codex-reported-quota'
+import type { CodexRpc } from './codex-managed-transport'
+import type { CodexQuotaEvent, QuotaReadReason } from '../../shared/codex-quota'
 
 export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 
+// Consume steers between model requests so an interrupted stream cannot discard
+// the call whose result Codex submits next. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
+
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
+    const { shell } = await import('electron')
+    await shell.openExternal(url)
+  })
+  onQuota?: (event: CodexQuotaEvent) => void
+  private quotaCwd?: string
+  private quotaThread?: string
+  private quotaProvider?: string
+  private quotaLaunch: ReturnType<typeof quotaLaunchRoute> = 'official'
+  private transcriptPath?: string
+  private reportSince = 0
+  private reportTimer?: ReturnType<typeof setTimeout>
+  private settingsProvider?: string
+  private readonly allowance = new CodexQuotaSession(this.id, (method, params) => this.call(method, params),
+    (quota, recheck) => this.onQuota?.({ id: this.id, quota, recheck }))
+
+  override start(options: Parameters<NativeCodexConversation['start']>[0]) {
+    this.quotaLaunch = quotaLaunchRoute(options.env)
+    this.quotaCwd = this.quotaLaunch === 'unsupported' ? undefined : options.cwd
+    return super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
+  }
+
+  syncQuotaThread(): void {
+    const provider = this.settingsProvider ?? this.modelProvider
+    const thread = this.state.connection === 'ready' && provider && this.quotaCwd
+      ? this.state.threadId ?? undefined : undefined
+    if (thread !== this.quotaThread || provider !== this.quotaProvider) {
+      this.reportSince = thread && thread === this.quotaThread ? Date.now() : 0
+      this.quotaThread = thread
+      this.quotaProvider = provider
+      this.allowance.invalidate(!!thread)
+    }
+  }
+
+  async readQuota(reason: QuotaReadReason): Promise<void> {
+    const thread = this.quotaThread
+    if (thread && this.quotaCwd && this.quotaProvider) await this.allowance.read(this.quotaCwd, reason, this.quotaProvider, this.quotaLaunch, async () => {
+      if (!this.transcriptPath) {
+        // A new rollout may acquire its path only after the first turn.
+        const result = await this.call('thread/read', { threadId: thread, includeTurns: false }).catch(() => null)
+        if (thread !== this.quotaThread || result?.thread?.id !== thread) return null
+        this.transcriptPath = result.thread.path
+      }
+      return this.transcriptPath ? readReportedQuota(this.transcriptPath, thread, this.reportSince) : null
+    })
+    else this.onQuota?.({ id: this.id, quota: null })
+  }
+
+  protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    this.figma.receive(message)
+    // The proxy has already forwarded these account callbacks to the TUI. Tracking their
+    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+    if (message.id !== undefined &&
+        (message.method === 'attestation/generate' || message.method === 'account/chatgptAuthTokens/refresh')) return
+    if (message.method === 'thread/settings/updated' && message.params?.threadId === this.state.threadId &&
+        typeof message.params?.threadSettings?.modelProvider === 'string') {
+      this.settingsProvider = message.params.threadSettings.modelProvider
+      this.syncQuotaThread()
+    } else if (message.method === 'account/updated' || message.method === 'account/gatewayOAuth/changed') {
+      this.reportSince = Date.now()
+      this.allowance.invalidate(!!this.quotaThread)
+    } else if (message.method === 'account/rateLimits/updated') {
+      this.allowance.push(message.params?.rateLimits)
+    } else if (this.allowance.usesReportedQuota && this.quotaThread && message.params?.threadId === this.quotaThread &&
+        (message.method === 'thread/tokenUsage/updated' || message.method === 'turn/completed')) {
+      // Give the native writer time to flush. Only a visible footer acts on the hint.
+      this.reportTimer ??= setTimeout(() => {
+        this.reportTimer = undefined
+        this.allowance.recheckReport()
+      }, 500)
+    }
+    const turn = message.params?.turn
+    if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
+      recordUnsuccessfulTurn(this.state, turn.id)
+    }
+    super.receive(message, requestThreadId)
+  }
+
+  override dispose(): Promise<void> {
+    this.figma.dispose()
+    clearTimeout(this.reportTimer)
+    this.quotaCwd = this.quotaThread = undefined
+    this.allowance.invalidate()
+    this.onQuota = undefined
+    return super.dispose()
+  }
+
   private readonly projectPlans: (snapshot: ConversationSnapshot) => ConversationSnapshot
   private readonly plansFor: (threadId: string, turnIds: Iterable<string>) => ConversationPlan[]
   private restoring: Promise<void> = Promise.resolve()
@@ -44,6 +140,8 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       return { ...snapshot, plans: plansFor(snapshot.threadId, visible) }
     }
     super(id, snapshot => publishSnapshot(project(snapshot)), (threadId, transcriptPath) => {
+      this.settingsProvider = undefined
+      this.transcriptPath = transcriptPath ?? (threadId === scope ? this.transcriptPath : undefined)
       bind?.(threadId, transcriptPath)
       if (scope !== threadId) {
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1

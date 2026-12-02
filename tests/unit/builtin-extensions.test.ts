@@ -6,6 +6,7 @@ import { getRightToolDefinitions, getRightToolView, isRightToolEnabled } from '.
 import { normalizeRightToolIds } from '../../src/renderer/src/right-tools/state'
 import { useRightToolStore } from '../../src/renderer/src/stores/right-tools'
 import { useExperimentalStore } from '../../src/renderer/src/stores/experimental'
+import { useWorkbenchNavigation } from '../../src/renderer/src/stores/workbench-navigation'
 import { useWorkspaceStore } from '../../src/renderer/src/stores/workspace'
 
 vi.hoisted(() => {
@@ -55,14 +56,13 @@ describe('built-in right-hand extensions', () => {
     expect(getRightToolView(id)).toBeDefined()
   })
 
-  it('opens session management through both entry points with experimental features off', () => {
+  it('opens old session links in the workbench history with the dock closed', () => {
     const viewId = 'extension:janusx.sessions/panel'
     useExperimentalStore.getState().apply({ knowledge: false, persona: false })
-    expect(isRightToolEnabled(viewId, { knowledge: false, persona: false })).toBe(true)
+    expect(isRightToolEnabled(viewId, { knowledge: false, persona: false })).toBe(false)
     expect(openExtensionView(viewId)).toBe(true)
-    useRightToolStore.getState().closeTool(viewId)
-    useRightToolStore.getState().openTool('sessions')
-    expect(useRightToolStore.getState().openToolIds).toEqual(['sessions'])
+    expect(useWorkbenchNavigation.getState().page).toBe('history')
+    expect(useRightToolStore.getState().openToolIds).toEqual([])
   })
 
   it('allows the existing empty-project shells and closes views without disabling their extensions', () => {

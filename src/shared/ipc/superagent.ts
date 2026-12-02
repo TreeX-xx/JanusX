@@ -9,10 +9,15 @@ import type { WorkerModelSettings, WorkerSettingsIdentity, WorkerSettingsState }
 import type { WorkerPolicy } from '../superagent-worker-settings'
 import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowSnapshot } from '../superagent-workflow'
 
+import type { ProjectWorkflowDefinition, ProjectWorkflowSummary } from '../project-workflow'
+
 export const SUPERAGENT_CHANNELS = {
   available: 'superagent:available',
   workerModels: 'superagent:worker-models',
   workflows: 'superagent:workflows',
+  projectWorkflows: 'superagent:project-workflows',
+  projectWorkflow: 'superagent:project-workflow',
+  projectWorkflowsChanged: 'superagent:project-workflows-changed',
   controlWorkflow: 'superagent:control-workflow',
   workflowsChanged: 'superagent:workflows-changed',
   workerPolicy: 'superagent:worker-policy',
@@ -52,6 +57,9 @@ export interface SuperAgentAPI {
   available(workspaceId?: string): Promise<boolean>
   workerModels(backend: 'codex' | 'claude'): Promise<import('../conversation-display').ConversationModelOption[]>
   workflows(workspaceId: string): Promise<SuperAgentWorkflowSnapshot>
+  projectWorkflows(workspaceId: string): Promise<ProjectWorkflowSummary[]>
+  projectWorkflow(workspaceId: string, id: string, version?: number): Promise<ProjectWorkflowDefinition>
+  onProjectWorkflowsChanged(callback: (change: { workspaceId: string }) => void): () => void
   controlWorkflow(control: SuperAgentWorkflowControl): Promise<SuperAgentWorkflow>
   onWorkflowsChanged(callback: (change: { workspaceId: string }) => void): () => void
   workerPolicy(): Promise<WorkerPolicy>

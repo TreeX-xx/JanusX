@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, FileText, LoaderCircle } from 'lucide-react'
@@ -103,9 +104,9 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
       {history?<button type="button" onClick={returnFromHistory}><ArrowLeft size={13}/>{t('topics.backToAnalysis')}</button>
         :<button type="button" onClick={showHistory}><FileText size={13}/>{t('topics.history')}</button>}
     </div>,toolbarHost)}
-    {narrow&&view==='panes'&&<nav className={styles.tabs} aria-label={t('topics.selectBranch')}>
+    {narrow&&view==='panes'&&<ScrollArea as="nav" className={styles.tabs} aria-label={t('topics.selectBranch')}>
       {branches.map((branch,index)=><button key={branch.id} type="button" aria-pressed={selected===index} aria-controls={'topic-'+branch.id} onClick={()=>{protect();setSelected(index)}}>{branch.title}</button>)}
-    </nav>}
+    </ScrollArea>}
     <div className={styles.grid} data-parallel-grid="" hidden={view==='history'} data-expanded={!['preparing','merging'].includes(phase)}
       style={{'--parallel-left':ratios.x+'fr','--parallel-right':1-ratios.x+'fr','--parallel-top':ratios.y+'fr','--parallel-bottom':1-ratios.y+'fr'} as CSSProperties}>
       {branches.map((branch,index)=><div className={styles.pane} key={branch.id} hidden={view==='panes'&&narrow&&selected!==index}

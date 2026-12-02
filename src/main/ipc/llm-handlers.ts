@@ -8,17 +8,21 @@
 import { ipcMain, BrowserWindow, net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
-import { containsMemoryDelivery, recordUserMemoryAccessBestEffort } from '../knowledge/memory-access'
+import { containsMemoryDelivery } from '../personal-profile/delivery'
+import {
+  captureEngineeringUserMemory,
+  capturePersonChatTurn,
+  capturePersonEpisodeFromTurn,
+  recordUserMemoryAccessBestEffort,
+} from '../personal-profile/port'
 import { llmService } from '../llm/LlmService'
 import type { ProviderSettings } from '@janusx/llm-core'
-import { captureEngineeringUserMemory } from '../knowledge/engineering-user-memory'
-import { knowledgeProcessingQueue } from '../knowledge/processing-queue'
-import { capturePersonChatTurn, capturePersonEpisodeFromTurn } from '../knowledge/user-turn-capture'
 import { getModelCatalogService } from '../llm/ModelCatalogService'
 import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAnswerQuestionPayload, ChatWorkspaceResource, LlmRuntimeStatus } from '../../shared/ipc/llm'
 import { getDevelopmentLlmSyncStatus } from '../llm/development-config-sync'
 import { generateText } from '../llm/ai-runtime'
+import { ensureAgentMcp } from '../agent/runtime/configured-mcp'
 import { configurationService } from '../llm/configuration-service'
 import { discoverProviderModels } from '../llm/discover-provider-models'
 import { nativeLoginService, startNativeLogin, stopNativeLogin } from '../llm/native-login'
@@ -41,6 +45,7 @@ interface ChatRequest {
   messages: ChatMessage[]
   providerId: string
   modelId?: string
+  domain?: 'personal' | 'project'
   sourceTag?: 'janus-chat' | 'launch-assistant'
   conversationId?: string
   workspaceId?: string
@@ -244,7 +249,7 @@ export function registerLlmHandlers(): void {
           'non-stream',
           formattedMessages,
           soleResource?.workspaceId ?? workspaceId,
-          soleResource?.workspacePath ?? workspacePath,
+          soleResource?.workspacePath ?? workspacePath, undefined, undefined, request.domain,
         )
         formattedMessages = recalled.messages
         userMemoryDelivery = recalled.userMemoryDelivery
@@ -265,7 +270,7 @@ export function registerLlmHandlers(): void {
         await recordUserMemoryAccessBestEffort(userMemoryDelivery, recallRequestId)
       }
 
-      if (sourceTag === 'janus-chat') {
+      if (sourceTag === 'janus-chat' && request.domain !== 'project') {
         const userMessage = [...formattedMessages].reverse().find((message) => message.role === 'user')
         // User memory closeout: the person timeline grows on every janus-chat
         // turn. Workspace-attached turns keep the project observations below
@@ -275,6 +280,7 @@ export function registerLlmHandlers(): void {
           const sessionId = request.conversationId
           await capturePersonChatTurn({
             userText: userMessage?.content,
+            correlationId: recallRequestId,
             assistantText: result.text || '',
             sessionId,
             providerId,
@@ -298,8 +304,7 @@ export function registerLlmHandlers(): void {
             sessionId,
           }, { speaker: 'user' })
         }
-        knowledgeProcessingQueue.scheduleImmediate(soleResource.workspaceId)
-        await capturePersonEpisodeFromTurn({ userText: userMessage?.content })
+        await capturePersonEpisodeFromTurn({ userText: userMessage?.content, sessionId, correlationId: recallRequestId })
       }
 
       return result.text || ''
@@ -311,7 +316,7 @@ export function registerLlmHandlers(): void {
 
   // 流式对话请求（单向 send/on 模式，确保事件可靠送达渲染端）
   // handleChatStream 内部全量捕获异常，不会产生 unhandled rejection
-  ipcMain.on(LLM_CHANNELS.chatStream, (event, request: ChatStreamRequest) => handleChatStream(event, request))
+  ipcMain.on(LLM_CHANNELS.chatStream, (event, request: ChatStreamRequest) => handleChatStream(event, request, ensureAgentMcp))
 
   // 中止流式请求
   ipcMain.handle(LLM_CHANNELS.abort, async (_, requestId: string) => {

@@ -1,10 +1,18 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function open(page: Page, theme = 'dark', width = 360) {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(`/git-workbench.html?theme=${theme}&panel=${width}`)
   const panel = page.locator('#right-tool-panel-git')
+  if (width === 0) {
+    await expect.poll(() => page.evaluate(() => Boolean((window as any).gitWorkbenchFixture))).toBe(true)
+    const shell = page.getByTestId('right-tool-panel-shell')
+    if (await shell.getAttribute('data-preview') !== 'true') {
+      await page.evaluate(() => (window as any).builtinExtensionFixture.collapse())
+      await page.locator('#right-tool-rail-git').hover()
+    }
+  }
   await expect(panel).toBeVisible()
   await expect(panel.locator('[data-workspace-transition]')).toHaveAttribute('aria-busy', 'false')
   await expect(panel.getByRole('tab', { name: /变更/ })).toContainText('500')
@@ -12,11 +20,38 @@ async function open(page: Page, theme = 'dark', width = 360) {
 }
 const operations = (page: Page) => page.evaluate(() => (window as any).gitWorkbenchFixture.operations())
 
+test('SSH Git picks up terminal edits while open and catches up on reopen', async ({ page }) => {
+  const { panel } = await open(page)
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.selectSsh())
+  const remoteCalls = async (action: string) => (await operations(page)).filter(
+    (op: { action: string; cwd: string }) => op.action === action && op.cwd.startsWith('janusx-workspace://')).length
+  await expect.poll(() => remoteCalls('status')).toBe(1)
+  const group = panel.getByRole('button', { name: /^工作区变更/ })
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.externalSshEdit('codex-edit.ts'))
+  await expect(group).toContainText('1', { timeout: 10_000 })
+  await group.click()
+  await expect(panel.getByRole('button', { name: 'codex-edit.ts', exact: true })).toBeVisible()
+  expect(await remoteCalls('status')).toBe(2)
+  expect(await remoteCalls('history')).toBe(1)
+
+  const probes = await remoteCalls('remoteVersions')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => remoteCalls('remoteVersions')).toBeGreaterThan(probes)
+  expect(await remoteCalls('status')).toBe(2)
+  await page.evaluate(() => (window as any).builtinExtensionFixture.close('git'))
+  await expect(panel).toHaveCount(0)
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.externalSshEdit('while-closed.ts'))
+  await page.locator('#right-tool-rail-git').click()
+  await expect(panel.getByRole('button', { name: 'while-closed.ts', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'codex-edit.ts', exact: true })).toHaveCount(0)
+})
+
 for (const theme of ['dark', 'planche', 'white']) for (const width of [340, 520]) {
   test(`500 changes keep history one click away in ${theme} at ${width}px`, async ({ page }) => {
     const { panel, errors } = await open(page, theme, width)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     if (theme === 'white') await expect(panel).toHaveCSS('color', 'rgb(32, 41, 54)')
+    await panel.getByRole('button', { name: /^工作区变更/ }).click()
     const changes = panel.getByTestId('git-scroll-region')
     await changes.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect(panel.getByRole('button', { name: 'src/stores/file-499.tsx', exact: true })).toBeVisible()
@@ -66,6 +101,7 @@ test('search, list/tree and staging keep an explicit staged-only commit', async 
   const file = panel.getByRole('button', { name: 'src/components/file-003.tsx', exact: true })
   await file.click()
   await expect(panel.getByTestId('git-diff-detail')).toContainText("+export const view = 'tabs'")
+  await panel.getByRole('button', { name: '返回变更列表' }).click()
   await file.locator('..').getByRole('button', { name: '暂存更改', exact: true }).click()
   await expect(panel.getByRole('button', { name: '提交已暂存 · 4', exact: true })).toBeDisabled()
   await panel.getByRole('textbox', { name: '提交标题…' }).fill('Commit only staged files')
@@ -81,6 +117,40 @@ test('search, list/tree and staging keep an explicit staged-only commit', async 
   await expect(panel.getByRole('button', { name: '提交已暂存 · 0', exact: true })).toBeDisabled()
   expect((await operations(page)).filter((op: any) => op.action === 'stage')).toHaveLength(1)
   expect((await operations(page)).filter((op: any) => op.action === 'commit').at(-1).value).toBe('Commit only staged files\n\nKeep unrelated changes')
+})
+
+test('working tree changes start collapsed and remember only manual toggles', async ({ page }) => {
+  const { panel } = await open(page)
+  const changes = panel.getByRole('button', { name: /^工作区变更/ })
+  const file = panel.getByRole('button', { name: 'src/components/file-003.tsx', exact: true })
+  const search = panel.getByRole('textbox', { name: '搜索文件…' })
+  await expect(changes).toHaveAttribute('aria-expanded', 'false')
+  await expect(changes).toContainText('497')
+  await expect(file).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: /^暂存区/ })).toHaveAttribute('aria-expanded', 'true')
+
+  await search.fill('file-003')
+  await expect(file).toBeVisible()
+  await search.clear()
+  await expect(changes).toHaveAttribute('aria-expanded', 'false')
+
+  await changes.click()
+  await expect(file).toBeVisible()
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.selectWorkspace('other'))
+  await expect(panel.locator('[data-workspace-transition]')).toHaveAttribute('aria-busy', 'false')
+  await expect(changes).toHaveAttribute('aria-expanded', 'false')
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.selectWorkspace('palette'))
+  await expect(panel.locator('[data-workspace-transition]')).toHaveAttribute('aria-busy', 'false')
+  await expect(changes).toHaveAttribute('aria-expanded', 'true')
+
+  await changes.click()
+  await search.fill('file-003')
+  await expect(changes).toHaveAttribute('aria-expanded', 'false')
+  await page.evaluate(() => (window as any).builtinExtensionFixture.close('git'))
+  await expect(panel).toHaveCount(0)
+  await page.locator('#right-tool-rail-git').click()
+  await expect(changes).toHaveAttribute('aria-expanded', 'false')
+  await expect(file).toHaveCount(0)
 })
 
 test('history pages, match navigation, filters, detail failure and keyboard tabs', async ({ page }) => {
@@ -243,5 +313,178 @@ test('file previews handle binary, empty, failed and late responses without open
   await page.waitForTimeout(900) // Let the old request settle after its workspace was removed.
   await expect(preview).toHaveCount(0)
   await expect(panel.getByTestId('git-diff-detail')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+function observeReaderTransitions(panel: Locator) {
+  return panel.evaluateHandle(panel => {
+    const directions: string[] = []
+    const shell = panel.closest<HTMLElement>('#right-tool-panel')!
+    shell.addEventListener('transitionstart', event => {
+      const reader = panel.querySelector<HTMLElement>('[data-git-reader-layout]')
+      if (!reader) return
+      const split = reader.dataset.gitReaderLayout === 'split'
+      if (event.target === (split ? shell : reader) && event.propertyName === (split ? '--git-reader-progress' : 'opacity')) {
+        directions.push(reader.inert ? 'close' : 'open')
+      }
+    })
+    return directions
+  })
+}
+
+test('floating Git opens a reader on the left without moving the list or the workbench', async ({ page }) => {
+  const { panel, errors } = await open(page, 'dark', 0)
+  const shell = page.getByTestId('right-tool-panel-shell')
+  await expect(shell).toHaveAttribute('data-preview', 'true')
+  const file = panel.getByRole('button', { name: 'src/components/file-001.tsx', exact: true })
+  const draft = panel.getByRole('textbox', { name: '提交标题…' })
+  await draft.fill('Review file viewer')
+  const list = panel.getByTestId('git-scroll-region')
+  const center = page.locator('#preview-underlay').locator('..')
+  await shell.evaluate(async el => {
+    const animations = [...el.getAnimations(), ...(el.closest('main')?.getAnimations() ?? [])]
+    await Promise.allSettled(animations.map(animation => animation.finished))
+  })
+  const before = await Promise.all([file.boundingBox(), list.boundingBox(), draft.boundingBox(), center.boundingBox()])
+  const transitions = await observeReaderTransitions(panel)
+  await file.dblclick()
+  const reader = panel.getByTestId('git-diff-detail')
+  await expect(reader).toHaveAttribute('data-git-reader-layout', 'split')
+  await expect(reader).toContainText('+  return renderSource(selected)')
+  await expect(reader.locator('[data-kind=add] > span')).toHaveText('74')
+  expect(await Promise.all([file.boundingBox(), list.boundingBox(), draft.boundingBox(), center.boundingBox()])).toEqual(before)
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  const bounds = (await reader.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeCloseTo(before[1]!.x, 0)
+  expect((await operations(page)).filter((op: any) => op.action === 'changeSource')).toHaveLength(0)
+  const frame = (await shell.boundingBox())!
+  await page.screenshot({ path: test.info().outputPath('git-floating-reader.png'),
+    clip: { x: bounds.x - 1, y: frame.y, width: frame.x + frame.width - bounds.x + 1, height: frame.height } })
+  await reader.getByRole('button', { name: '源码', exact: true }).click()
+  await expect(reader).toContainText("index:src/components/file-001.tsx")
+  await expect(reader.getByText('74', { exact: true })).toBeInViewport()
+  await expect(reader).toContainText('暂存区版本')
+  await reader.getByRole('button', { name: '差异', exact: true }).click()
+  await expect(reader).toContainText('+  return renderSource(selected)')
+  const next = panel.getByRole('button', { name: 'src/components/file-002.tsx', exact: true })
+  await next.click()
+  await expect(reader).toHaveCount(1)
+  await expect(reader).toContainText('src/components/file-002.tsx')
+  await expect(draft).toHaveValue('Review file viewer')
+  await page.keyboard.press('Escape')
+  await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual(['open', 'close'])
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(shell).toHaveAttribute('aria-hidden', 'true')
+  expect(errors).toEqual([])
+})
+
+test('narrow floating Git returns to the same file, scroll, search and draft', async ({ page }) => {
+  await page.setViewportSize({ width: 650, height: 720 })
+  const { panel, errors } = await open(page, 'dark', 0)
+  const draft = panel.getByRole('textbox', { name: '提交标题…' })
+  const search = panel.getByRole('textbox', { name: '搜索文件…' })
+  await draft.fill('Keep this draft')
+  await search.fill('file-')
+  const list = panel.getByTestId('git-scroll-region')
+  const file = panel.getByRole('button', { name: 'src/components/file-075.tsx', exact: true })
+  await file.scrollIntoViewIfNeeded()
+  const top = await list.evaluate(el => el.scrollTop)
+  expect(top).toBeGreaterThan(0)
+  const transitions = await observeReaderTransitions(panel)
+  await file.dblclick()
+  const reader = panel.getByTestId('git-diff-detail')
+  await expect(reader).toHaveAttribute('data-git-reader-layout', 'page')
+  await expect(draft).toHaveCount(0)
+  await reader.getByRole('button', { name: '源码', exact: true }).click()
+  await expect(reader).toContainText('工作区版本')
+  await expect(reader).toContainText('// source line 1')
+  await page.getByTestId('right-tool-panel-shell').screenshot({ path: test.info().outputPath('git-reader-narrow.png') })
+  await reader.getByRole('button', { name: '返回变更列表' }).click()
+  await expect(file).toBeFocused()
+  await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual(['open', 'close'])
+  await expect(search).toHaveValue('file-')
+  await expect(draft).toHaveValue('Keep this draft')
+  expect(await list.evaluate(el => el.scrollTop)).toBe(top)
+  expect(errors).toEqual([])
+})
+
+test('a closing reader can reopen on another file and respects reduced motion', async ({ page }) => {
+  const { panel } = await open(page, 'dark', 0)
+  const shell = page.getByTestId('right-tool-panel-shell')
+  const reader = panel.getByTestId('git-diff-detail')
+  const first = panel.getByRole('button', { name: 'src/components/file-001.tsx', exact: true })
+  const nextPath = 'src/components/file-002.tsx'
+  await first.dblclick()
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  const during = await reader.evaluate(async (reader, path) => {
+    const shell = reader.closest<HTMLElement>('#right-tool-panel')!
+    reader.querySelector<HTMLButtonElement>('button[aria-label="收起代码阅读区"]')!.click()
+    await new Promise(requestAnimationFrame)
+    const transition = shell.getAnimations().find(a => (a as CSSTransition).transitionProperty === '--git-reader-progress')!
+    transition.currentTime = Number(transition.effect!.getTiming().duration) / 2
+    const box = reader.getBoundingClientRect()
+    const extent = shell.querySelector('[data-git-list]')!.getBoundingClientRect().left - box.left
+    const frame = getComputedStyle(shell, '::before')
+    const frameLeft = shell.getBoundingClientRect().left + shell.clientLeft + parseFloat(frame.left) + parseFloat(frame.borderLeftWidth)
+    const header = shell.querySelector(':scope > header')
+    const frameAligned = Math.abs(box.left - frameLeft) <= 1 && (!header || Math.abs(box.left - header.getBoundingClientRect().left) < 1)
+    const inert = reader.hasAttribute('inert')
+    shell.querySelector<HTMLButtonElement>(`button[aria-label="${path}"]`)!.click()
+    return { extent, width: box.width, frameAligned, inert }
+  }, nextPath)
+  expect(during.extent).toBeGreaterThan(0)
+  expect(during.extent).toBeLessThan(during.width)
+  expect(during.frameAligned).toBe(true)
+  expect(during.inert).toBe(true)
+  await expect(reader).toHaveAttribute('aria-label', nextPath)
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  await expect(reader).not.toHaveAttribute('inert', '')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const transitions = await observeReaderTransitions(panel)
+  await page.keyboard.press('Escape')
+  await expect(reader).toHaveCount(0)
+  await first.dblclick()
+  await expect(reader).toContainText('+  return renderSource(selected)')
+  await expect(shell).toHaveCSS('--git-reader-progress', '1')
+  await page.keyboard.press('Escape')
+  await expect(reader).toHaveCount(0)
+  expect(await transitions.jsonValue()).toEqual([])
+})
+
+test('moving the open Git float adapts the reader and ignores a previous file response', async ({ page }) => {
+  const { panel, errors } = await open(page, 'dark', 0)
+  const reader = panel.getByTestId('git-diff-detail')
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.diffDelay(500))
+  await panel.getByRole('button', { name: 'src/components/file-001.tsx', exact: true }).click()
+  await expect(reader.getByRole('status').locator('svg')).toHaveCSS('animation-name', 'spin')
+  await reader.getByRole('button', { name: '源码', exact: true }).click()
+  await page.evaluate(() => (window as any).gitWorkbenchFixture.diffDelay(0))
+  const next = panel.getByRole('button', { name: 'src/components/file-002.tsx', exact: true })
+  await next.click()
+  await expect(reader).toContainText("+export const view = 'tabs'")
+  const grip = page.getByRole('button', { name: /移动浮动面板/ })
+  if (await grip.count()) {
+    const point = (await grip.boundingBox())!
+    await page.mouse.move(point.x + 8, point.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(point.x - 640, point.y + 12, { steps: 12 })
+    await page.mouse.up()
+  } else {
+    // A rail-hosted preview has no drag grip. Move its anchor to exercise the same space constraint.
+    await page.getByTestId('right-tool-panel-shell').evaluate(el => {
+      const right = parseFloat(getComputedStyle(el).right)
+      el.style.right = right + el.getBoundingClientRect().left - 160 + 'px'
+    })
+  }
+  await expect(reader).toHaveAttribute('data-git-reader-layout', 'page')
+  await expect(reader).toContainText('src/components/file-002.tsx')
+  await expect(reader).not.toContainText('renderSource(selected)')
+  await reader.getByRole('button', { name: '返回变更列表' }).click()
+  await expect(next).toBeFocused()
   expect(errors).toEqual([])
 })

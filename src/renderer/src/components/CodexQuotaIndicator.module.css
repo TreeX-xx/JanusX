@@ -1,0 +1,11 @@
+.refresh { display: inline-flex; align-items: center; justify-content: center; padding: 3px 5px; border: 0; border-radius: 4px; color: var(--shell-muted); background: transparent; cursor: pointer; }
+.refresh:hover { background: var(--shell-hover); color: var(--shell-text); }
+.refresh:focus-visible { outline: 1px solid var(--shell-muted); }
+.rowHeading { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.row { border-top: 1px solid var(--shell-border-soft); padding-top: 6px; }
+.resetDetails { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; }
+.resetDetails dt { color: var(--shell-muted); font-size: 10px; }
+.resetDetails dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.updated { color: var(--shell-muted); font-size: 10px; }
+.notice { color: var(--status-warning); font-size: 12px; }
+@container terminal-project (max-width: 760px) { .wide { display: none; } }

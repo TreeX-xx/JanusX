@@ -1,5 +1,5 @@
 import { InputGroup } from '@janusx/ui'
-import { Input as SettingsInput, SettingsSurface, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
+import { Input as SettingsInput, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
 import { t } from './i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -37,12 +37,14 @@ export function ModelSelect({
   disabled?: boolean
 }) {
   const list = useId()
+  const fields = useRef<HTMLDivElement>(null)
   return (
-    <div className="fields">
+    <div className="fields" ref={fields}>
       <label>
         {t('模型服务')}
         <Select
           ariaLabel={t('模型服务')}
+          getPortalContainer={() => fields.current?.closest<HTMLElement>('[popover]') ?? null}
           disabled={disabled}
           value={value.providerId}
           onChange={providerId => change({ providerId, modelId: '' })}
@@ -248,7 +250,7 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
     setNotice(t('已载入保存的设置'))
   })
   return (
-    <SettingsSurface className={`blueprint-settings ${settingsStyles.panel} ${styles.panel}`}>
+    <SettingsSurface layout="form" className={`blueprint-settings ${settingsStyles.panel} ${styles.panel}`}>
       <div className={styles.intro}>
         <h2 className="settings-heading">{t('蓝图设置')}</h2>
         <p className={settingsStyles.hint}>{reviewText('blueprint:review.settingsIntro')}</p>
@@ -259,96 +261,100 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
       {notice && <p className={settingsStyles.hint} role="status">{notice}</p>}
       <SettingsFieldset className={`${settingsStyles.section} ${styles.section}`} disabled={busy} aria-labelledby={`${id}-models`}>
         <h3 className={settingsStyles.sectionTitle} id={`${id}-models`}><Cpu size={14} aria-hidden="true" />{reviewText('blueprint:review.models')}</h3>
-        <p className={settingsStyles.hint}>{reviewText('blueprint:review.modelRoles')}</p>
-        <SettingsRow className={styles.fieldRow}>
-          <span className={settingsStyles.labelText}>{reviewText('blueprint:review.generationProvider')}</span>
-          <Select
-            ariaLabel={reviewText('blueprint:review.generationProvider')}
-            value={settings.generation.providerId}
-            disabled={busy}
-            onChange={providerId => change({ ...settings, generation: { providerId, modelId: '' } })}
-            options={[
-              { value: '', label: reviewText('blueprint:review.chooseProvider') },
-              ...(settings.generation.providerId && !selected ? [{ value: settings.generation.providerId, label: reviewText('blueprint:review.providerUnavailable') }] : []),
-              ...providers.map(provider => ({ value: provider.id, label: provider.name })),
-            ]}
-          />
-        </SettingsRow>
-        <SettingsRow className={styles.fieldRow}>
-          <span className={settingsStyles.labelText}>{reviewText('blueprint:review.generationModel')}</span>
-          <Select
-            ariaLabel={reviewText('blueprint:review.generationModel')}
-            value={settings.generation.modelId}
-            disabled={busy}
-            onChange={modelId => change({ ...settings, generation: { ...settings.generation, modelId } })}
-            options={[
-              { value: '', label: reviewText('blueprint:review.chooseModel') },
-              ...(settings.generation.modelId && !selected?.models.some(model => model.id === settings.generation.modelId) ? [{ value: settings.generation.modelId, label: `${settings.generation.modelId} ${reviewText('blueprint:review.modelUnavailable')}` }] : []),
-              ...(selected?.models.map(model => ({ value: model.id, label: model.name })) ?? []),
-            ]}
-          />
-        </SettingsRow>
-        <div className={styles.jev}>
-          <SettingsLabel className={settingsStyles.row}>
-            <span className={settingsStyles.labelText}>{reviewText('blueprint:review.enableJev')}</span>
-            <SettingsCheckbox checked={settings.jev.enabled} onChange={event => change({ ...settings, jev: { ...settings.jev, enabled: event.target.checked } })} />
-          </SettingsLabel>
-          {settings.jev.enabled && <>
-            <SettingsLabel className={styles.fieldRow}>
-              <span className={settingsStyles.labelText}>{reviewText('blueprint:review.jevEndpoint')}</span>
-              <SettingsInput className={styles.input} value={settings.jev.endpoint} spellCheck={false} onChange={event => change({ ...settings, jev: { ...settings.jev, endpoint: event.target.value } })} />
+        <SettingsGroup>
+          <p className={settingsStyles.hint}>{reviewText('blueprint:review.modelRoles')}</p>
+          <SettingsRow className={styles.fieldRow}>
+            <span className={settingsStyles.labelText}>{reviewText('blueprint:review.generationProvider')}</span>
+            <Select
+              ariaLabel={reviewText('blueprint:review.generationProvider')}
+              value={settings.generation.providerId}
+              disabled={busy}
+              onChange={providerId => change({ ...settings, generation: { providerId, modelId: '' } })}
+              options={[
+                { value: '', label: reviewText('blueprint:review.chooseProvider') },
+                ...(settings.generation.providerId && !selected ? [{ value: settings.generation.providerId, label: reviewText('blueprint:review.providerUnavailable') }] : []),
+                ...providers.map(provider => ({ value: provider.id, label: provider.name })),
+              ]}
+            />
+          </SettingsRow>
+          <SettingsRow className={styles.fieldRow}>
+            <span className={settingsStyles.labelText}>{reviewText('blueprint:review.generationModel')}</span>
+            <Select
+              ariaLabel={reviewText('blueprint:review.generationModel')}
+              value={settings.generation.modelId}
+              disabled={busy}
+              onChange={modelId => change({ ...settings, generation: { ...settings.generation, modelId } })}
+              options={[
+                { value: '', label: reviewText('blueprint:review.chooseModel') },
+                ...(settings.generation.modelId && !selected?.models.some(model => model.id === settings.generation.modelId) ? [{ value: settings.generation.modelId, label: `${settings.generation.modelId} ${reviewText('blueprint:review.modelUnavailable')}` }] : []),
+                ...(selected?.models.map(model => ({ value: model.id, label: model.name })) ?? []),
+              ]}
+            />
+          </SettingsRow>
+          <div className={styles.jev}>
+            <SettingsLabel className={settingsStyles.row}>
+              <span className={settingsStyles.labelText}>{reviewText('blueprint:review.enableJev')}</span>
+              <SettingsCheckbox checked={settings.jev.enabled} onChange={event => change({ ...settings, jev: { ...settings.jev, enabled: event.target.checked } })} />
             </SettingsLabel>
-            <SettingsLabel className={styles.fieldRow}>
-              <span className={settingsStyles.labelText}>{reviewText('blueprint:review.jevModel')}</span>
-              <SettingsInput className={styles.input} value={settings.jev.model} spellCheck={false} onChange={event => change({ ...settings, jev: { ...settings.jev, model: event.target.value } })} />
-            </SettingsLabel>
-            <SettingsRow className={styles.fieldRow}>
-              <label className={settingsStyles.labelText} htmlFor={`${id}-jev-key`}>{reviewText('blueprint:review.jevCredential')}</label>
-              <InputGroup className={styles.credentialInput}>
-                <SettingsInput id={`${id}-jev-key`} className={styles.input} type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={key} placeholder={reviewText(credentialConfigured ? 'blueprint:review.credentialConfigured' : 'blueprint:review.credentialPlaceholder')} onChange={event => credential(event.target.value)} />
-                <SettingsButton variant="ghost" size="icon" className={styles.eyeButton} type="button" disabled={saving || !key} aria-label={showKey ? reviewText('blueprint:review.hideCredential') : reviewText('blueprint:review.showCredential')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>
-                  {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                </SettingsButton>
-              </InputGroup>
-              {credentialConfigured && <SettingsButton className={`credential-clear`} type="button" disabled={credentialSaving} onClick={() => credential('')}>{t('清除凭据')}</SettingsButton>}
-            </SettingsRow>
-          </>}
-        </div>
-        <div className={styles.feedback}>
-          <div className={styles.feedbackText} role="status">
-            <p className={settingsStyles.hint}>{testing ? reviewText('blueprint:review.testing') : status ? reviewText('blueprint:review.configurationResult', { generation: label(status.generation.status), jev: label(status.jev.status) }) : reviewText('blueprint:review.waiting')}</p>
-            {status?.generation.message && <p className={settingsStyles.hint}>{status.generation.reason ? reviewText(`blueprint:review.connectionFailure.${status.generation.reason}`) : status.generation.message}{status.generation.httpStatus ? ` (HTTP ${status.generation.httpStatus})` : ''}</p>}
-            {status?.jev.message && <p className={settingsStyles.hint}>{status.jev.message}</p>}
+            {settings.jev.enabled && <>
+              <SettingsLabel className={styles.fieldRow}>
+                <span className={settingsStyles.labelText}>{reviewText('blueprint:review.jevEndpoint')}</span>
+                <SettingsInput className={styles.input} value={settings.jev.endpoint} spellCheck={false} onChange={event => change({ ...settings, jev: { ...settings.jev, endpoint: event.target.value } })} />
+              </SettingsLabel>
+              <SettingsLabel className={styles.fieldRow}>
+                <span className={settingsStyles.labelText}>{reviewText('blueprint:review.jevModel')}</span>
+                <SettingsInput className={styles.input} value={settings.jev.model} spellCheck={false} onChange={event => change({ ...settings, jev: { ...settings.jev, model: event.target.value } })} />
+              </SettingsLabel>
+              <SettingsRow className={styles.fieldRow}>
+                <label className={settingsStyles.labelText} htmlFor={`${id}-jev-key`}>{reviewText('blueprint:review.jevCredential')}</label>
+                <InputGroup className={styles.credentialInput}>
+                  <SettingsInput id={`${id}-jev-key`} className={styles.input} type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={key} placeholder={reviewText(credentialConfigured ? 'blueprint:review.credentialConfigured' : 'blueprint:review.credentialPlaceholder')} onChange={event => credential(event.target.value)} />
+                  <SettingsButton variant="ghost" size="icon" className={styles.eyeButton} type="button" disabled={saving || !key} aria-label={showKey ? reviewText('blueprint:review.hideCredential') : reviewText('blueprint:review.showCredential')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>
+                    {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                  </SettingsButton>
+                </InputGroup>
+                {credentialConfigured && <SettingsButton className={`credential-clear`} type="button" disabled={credentialSaving} onClick={() => credential('')}>{t('清除凭据')}</SettingsButton>}
+              </SettingsRow>
+            </>}
           </div>
-          <SettingsButton type="button" disabled={testing || saving || dirty} onClick={() => { setNotice(''); setCheckRevision(value => value + 1) }}>
-            <RefreshCw size={12} aria-hidden="true" />{reviewText('blueprint:review.retest')}
-          </SettingsButton>
-        </div>
+          <div className={styles.feedback}>
+            <div className={styles.feedbackText} role="status">
+              <p className={settingsStyles.hint}>{testing ? reviewText('blueprint:review.testing') : status ? reviewText('blueprint:review.configurationResult', { generation: label(status.generation.status), jev: label(status.jev.status) }) : reviewText('blueprint:review.waiting')}</p>
+              {status?.generation.message && <p className={settingsStyles.hint}>{status.generation.reason ? reviewText(`blueprint:review.connectionFailure.${status.generation.reason}`) : status.generation.message}{status.generation.httpStatus ? ` (HTTP ${status.generation.httpStatus})` : ''}</p>}
+              {status?.jev.message && <p className={settingsStyles.hint}>{status.jev.message}</p>}
+            </div>
+            <SettingsButton type="button" disabled={testing || saving || dirty} onClick={() => { setNotice(''); setCheckRevision(value => value + 1) }}>
+              <RefreshCw size={12} aria-hidden="true" />{reviewText('blueprint:review.retest')}
+            </SettingsButton>
+          </div>
+        </SettingsGroup>
       </SettingsFieldset>
       <SettingsFieldset className={`${settingsStyles.section} ${styles.section}`} disabled={busy} aria-labelledby={`${id}-automatic`}>
         <h3 className={settingsStyles.sectionTitle} id={`${id}-automatic`}><Timer size={14} aria-hidden="true" />{reviewText('blueprint:review.automatic')}</h3>
-        <SettingsLabel className={settingsStyles.row}>
-          <span className={settingsStyles.labelText}>{reviewText('blueprint:review.automaticEnable')}</span>
-          <SettingsCheckbox checked={settings.automatic.enabled} aria-describedby={`${id}-automatic-help`}
-              disabled={!settings.automatic.enabled && (saving || status?.generation.status !== 'ready')}
-              onChange={event => change({ ...settings, automatic: { ...settings.automatic, enabled: event.target.checked } })} />
-        </SettingsLabel>
-        <SettingsRow className={settingsStyles.row}>
-          <label className={settingsStyles.labelText} htmlFor={`${id}-commits`}>{reviewText('blueprint:review.automaticCommits')}</label>
-          <InputGroup className={styles.numberControl}>
-            <SettingsButton variant="ghost" size="icon" className={styles.stepButton} type="button" aria-label={reviewText('blueprint:review.decreaseAutomaticCommits')}
-              disabled={settings.automatic.commits <= 1} onClick={() => changeCommits(settings.automatic.commits - 1)}>
-              <Minus size={14} aria-hidden="true" />
-            </SettingsButton>
-            <SettingsInput id={`${id}-commits`} className={`${styles.input} ${styles.numberInput}`} type="number" inputMode="numeric" min={1} max={10000} step={1} value={settings.automatic.commits}
-              onChange={event => changeCommits(Number(event.target.value))} />
-            <SettingsButton variant="ghost" size="icon" className={styles.stepButton} type="button" aria-label={reviewText('blueprint:review.increaseAutomaticCommits')}
-              disabled={settings.automatic.commits >= 10000} onClick={() => changeCommits(settings.automatic.commits + 1)}>
-              <Plus size={14} aria-hidden="true" />
-            </SettingsButton>
-          </InputGroup>
-        </SettingsRow>
-        <p className={settingsStyles.hint} id={`${id}-automatic-help`}>{reviewText('blueprint:review.automaticHelp')}</p>
+        <SettingsGroup>
+          <SettingsLabel className={settingsStyles.row}>
+            <span className={settingsStyles.labelText}>{reviewText('blueprint:review.automaticEnable')}</span>
+            <SettingsCheckbox checked={settings.automatic.enabled} aria-describedby={`${id}-automatic-help`}
+                disabled={!settings.automatic.enabled && (saving || status?.generation.status !== 'ready')}
+                onChange={event => change({ ...settings, automatic: { ...settings.automatic, enabled: event.target.checked } })} />
+          </SettingsLabel>
+          <SettingsRow className={settingsStyles.row}>
+            <label className={settingsStyles.labelText} htmlFor={`${id}-commits`}>{reviewText('blueprint:review.automaticCommits')}</label>
+            <InputGroup className={styles.numberControl}>
+              <SettingsButton variant="ghost" size="icon" className={styles.stepButton} type="button" aria-label={reviewText('blueprint:review.decreaseAutomaticCommits')}
+                disabled={settings.automatic.commits <= 1} onClick={() => changeCommits(settings.automatic.commits - 1)}>
+                <Minus size={14} aria-hidden="true" />
+              </SettingsButton>
+              <SettingsInput id={`${id}-commits`} className={`${styles.input} ${styles.numberInput}`} type="number" inputMode="numeric" min={1} max={10000} step={1} value={settings.automatic.commits}
+                onChange={event => changeCommits(Number(event.target.value))} />
+              <SettingsButton variant="ghost" size="icon" className={styles.stepButton} type="button" aria-label={reviewText('blueprint:review.increaseAutomaticCommits')}
+                disabled={settings.automatic.commits >= 10000} onClick={() => changeCommits(settings.automatic.commits + 1)}>
+                <Plus size={14} aria-hidden="true" />
+              </SettingsButton>
+            </InputGroup>
+          </SettingsRow>
+          <p className={settingsStyles.hint} id={`${id}-automatic-help`}>{reviewText('blueprint:review.automaticHelp')}</p>
+        </SettingsGroup>
       </SettingsFieldset>
       {dirty && (saveState?.phase === 'failed' || draftStatus === 'failed' || notice) && <div className={settingsStyles.actions}>
         <SettingsButton type="button" disabled={busy || saving} onClick={reload}>{t('放弃草稿并重新载入')}</SettingsButton>

@@ -20,7 +20,8 @@ function applyConversationEmphasis(): void {
   else document.documentElement.style.removeProperty('--conversation-emphasis')
 }
 
-export function applyThemeToDocument(theme: AppTheme): void {
+export function applyThemeToDocument(theme: AppTheme, syncNative = false): void {
+  const changed = selectedTheme !== theme
   selectedTheme = theme
   if (typeof document === 'undefined') return
   const root = document.documentElement
@@ -43,6 +44,10 @@ export function applyThemeToDocument(theme: AppTheme): void {
   if (!protectedSurface || !resolved.pluginBase) for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--${key}`, value); ownedTokens.add(key)
   }
+  if (root.dataset.sidebarMaterial === 'native' && window.electron?.platform === 'darwin' &&
+      (changed || syncNative || root.style.colorScheme !== resolved.base)) {
+    window.electron.theme.setSidebarAppearance(resolved.base)
+  }
   root.style.colorScheme = resolved.base
   applyConversationEmphasis()
 }
@@ -55,16 +60,4 @@ export async function getAppTheme(): Promise<AppTheme> {
   } catch {
     return DEFAULT_APP_THEME
   }
-}
-
-export async function updateAppTheme(theme: AppTheme): Promise<AppTheme> {
-  const normalized = normalizeAppTheme(theme)
-  const api = window.electron?.theme
-  if (!api) {
-    applyThemeToDocument(normalized)
-    return normalized
-  }
-  const next = normalizeAppTheme(await api.update(normalized))
-  applyThemeToDocument(next)
-  return next
 }

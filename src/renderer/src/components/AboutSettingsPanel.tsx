@@ -1,4 +1,4 @@
-import { SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { SettingsSurface, SettingsSection, Button as SettingsButton } from '@janusx/ui'
 import { useState } from 'react'
 import { ArrowUpRight, Star } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -26,17 +26,16 @@ export function AboutSettingsPanel() {
   }
 
   return (
-    <SettingsSurface className={styles.panel}>
+    <SettingsSurface layout="form" className={styles.panel}>
       <section className={styles.identity} aria-label="JanusX">
         <img className={styles.productIcon} src={appIcon} alt="" width={80} height={80} />
         <h3 className={styles.productName}>JanusX</h3>
         <p className={styles.description}>{t('settings:about.description')}</p>
       </section>
 
-      <section className={styles.updates} aria-labelledby="about-updates-title">
-        <h3 id="about-updates-title" className={styles.sectionTitle}>{t('settings:updater.title')}</h3>
+      <SettingsSection heading={t('settings:updater.title')}>
         <UpdaterSettings />
-      </section>
+      </SettingsSection>
 
       <footer className={styles.support}>
         <div className={styles.supportCopy}>

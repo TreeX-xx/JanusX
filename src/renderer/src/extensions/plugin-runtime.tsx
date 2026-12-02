@@ -12,6 +12,7 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useRightToolStore } from '@/stores/right-tools'
 import { getLeafPanes } from '@/lib/workspace-pane'
 import { useThemeStore } from '@/stores/theme'
+import { useConversationPreferences } from '@/stores/conversation-preferences'
 import i18n from '@/i18n'
 import { useI18n } from '@/i18n/useI18n'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
@@ -42,7 +43,6 @@ export async function refreshPlugins(): Promise<void> {
   const sourceAllowed = (record: PluginHostSnapshot['plugins'][number]) => record.source.kind === 'official' || next.developmentMode
   syncPluginThemes(next.plugins.filter(record => record.enabled && sourceAllowed(record)
     && (['ready', 'loading', 'active'].includes(record.state) || record.state === 'error' && record.error === 'VIEW_LOAD_FAILED')).map(record => record.manifest))
-  useThemeStore.getState().applyExternal(useThemeStore.getState().theme)
   for (const [id, entry] of mounted) {
     const record = next.plugins.find(record => record.manifest.id === id)
     if (!record || !record.enabled || !sourceAllowed(record) || !['ready', 'loading', 'active', 'error'].includes(record.state)
@@ -62,7 +62,8 @@ export async function refreshPlugins(): Promise<void> {
 function publicTheme() {
   const tokens: Record<string, string> = {}
   const style = getComputedStyle(document.documentElement)
-  for (const token of SEMANTIC_TOKENS) {
+  // The editor's content accent is a resolved user preference, alongside the theme palette.
+  for (const token of [...SEMANTIC_TOKENS, 'conversation-emphasis']) {
     const value = style.getPropertyValue(`--${token}`).trim()
     if (value) tokens[`--${token}`] = value
   }
@@ -150,6 +151,9 @@ export function initializePluginRuntime(): void {
     void syncPluginContext().catch(console.error)
   }
   useWorkspaceStore.subscribe(sync); useWorktreeStore.subscribe(sync); useThemeStore.subscribe(() => requestAnimationFrame(sync)); i18n.on('languageChanged', sync)
+  useConversationPreferences.subscribe((state, previous) => {
+    if (state.emphasisColors !== previous.emphasisColors) requestAnimationFrame(sync)
+  })
   sync()
   void refreshPlugins().catch(console.error)
 }
@@ -165,7 +169,8 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   const projectGranted = Boolean(workspaceId && hasPluginProjectAccess(record, workspaceId))
   const body = useRef<HTMLDivElement>(null)
   // The settings dialog owns one cover lease; additional dialogs still cover its native page.
-  const covered = useBrowserOcclusionStore(state => state.count > (location === 'settings' ? 1 : 0))
+  const covered = useBrowserOcclusionStore(state => state.count > (location === 'settings' ? 1 : 0)
+    || (location === 'workspace' && state.workspaceCount > 0))
   const dragging = useWorkspaceStore(state => state.tabDragInFlight)
   const workbench = useAppStore(state => state.activeWorkbench)
   const islandStage = useIslandStore(state => state.stage)
@@ -176,6 +181,8 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   const selectedScope = useRef({ workspaceId, selectedProject, activeScope })
   selectedScope.current = { workspaceId, selectedProject, activeScope }
   const [mount, setMount] = useState<PluginMount | null>(null)
+  // A previous worktree can report invalidation while its replacement is mounting.
+  const currentInstance = useRef<string | null>(null)
   const [failure, setFailure] = useState('')
   const [retry, setRetry] = useState(0)
   const needsProjectGrant = Boolean(workspaceId && !projectGranted && (failure === 'PATH_NOT_GRANTED' || failure === 'CONTEXT_UNAVAILABLE'))
@@ -196,11 +203,15 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
       .then(result => {
         if (!result) return
         current = result
-        if (cancelled) void pluginRequest({ type: 'close', instanceId: result.instanceId, binding: result.binding })
-        else setMount(result)
+        if (cancelled) void pluginRequest({ type: 'close', instanceId: result.instanceId, binding: result.binding }).catch(() => {})
+        else {
+          currentInstance.current = result.instanceId
+          setMount(result)
+        }
       }).catch(cause => { if (!cancelled) setFailure(String(cause.message)) })
     return () => {
       cancelled = true
+      currentInstance.current = null
       if (current) void pluginRequest({ type: 'close', instanceId: current.instanceId, binding: current.binding }).catch(() => {})
     }
   }, [pluginId, localViewId, mountScope, retry, documentViewer, documentPath, instanceKey, projectGranted])
@@ -212,7 +223,7 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   useEffect(() => {
     if (!mount || !window.electron.plugins) return
     return window.electron.plugins.onEvent(event => {
-      if (event.instanceId !== mount.instanceId) return
+      if (event.instanceId !== mount.instanceId || event.instanceId !== currentInstance.current) return
       const packet = event.packet
       if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.event === 'scope'
         && packet.payload && typeof packet.payload === 'object' && !Array.isArray(packet.payload) && packet.payload.workspace) {
@@ -252,10 +263,14 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
     }
     if (!visible) void hide()
     const observer = new ResizeObserver(update); observer.observe(element)
+    // Moving a floating panel changes the native view's origin without resizing it.
+    const floatingHost = visible ? element.closest('#right-tool-panel') : null
+    const positionObserver = floatingHost ? new MutationObserver(update) : null
+    if (floatingHost) positionObserver?.observe(floatingHost, { attributes: true, attributeFilter: ['style'] })
     window.addEventListener('resize', update); window.addEventListener('scroll', update, true); document.addEventListener('transitionend', update); document.addEventListener('animationend', update)
     update()
     return () => {
-      observer.disconnect(); cancelAnimationFrame(animation)
+      positionObserver?.disconnect(); observer.disconnect(); cancelAnimationFrame(animation)
       window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); document.removeEventListener('transitionend', update); document.removeEventListener('animationend', update)
       void hide()
     }

@@ -1,4 +1,5 @@
 /** Janus tool data adapter. Tool rows and detail surfaces match native conversations. */
+import { ScrollArea } from '@janusx/ui'
 import { useState, useCallback } from 'react'
 import { useWorkDisclosure } from '../chat/WorkDisclosure'
 import { ToolDisclosure } from '../chat/ToolDisclosure'
@@ -33,11 +34,11 @@ export function ToolCallCard({ entry, workspaceNames, defaultExpanded = false }:
     bodyClassName="janus-tool-card-body" callId={entry.callId} turnId={entry.turnId}>
     {() => <>
       {entry.summary && <p>{entry.summary}</p>}
-      {(entry.argsDigest || entry.resultDigest) && <pre aria-label={t(entry.resultDigest ? 'janus:chat.tool.resultLabel' : 'janus:chat.tool.argsLabel')}>
+      {(entry.argsDigest || entry.resultDigest) && <ScrollArea as="pre" aria-label={t(entry.resultDigest ? 'janus:chat.tool.resultLabel' : 'janus:chat.tool.argsLabel')}>
         {[entry.argsDigest, entry.resultDigest].filter(Boolean).join('\n\n')}
-      </pre>}
+      </ScrollArea>}
       {entry.errorDetail && entry.status !== 'completed' && <div className="conversation-tool-error">
-        <pre aria-label={t('janus:chat.tool.errorLabel')}>{entry.errorDetail}</pre>
+        <ScrollArea as="pre" aria-label={t('janus:chat.tool.errorLabel')}>{entry.errorDetail}</ScrollArea>
       </div>}
       <div className="conversation-tool-meta">
         <span>{entry.toolName}</span>

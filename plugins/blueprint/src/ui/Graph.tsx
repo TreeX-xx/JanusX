@@ -1,5 +1,5 @@
 import { blueprintText as bt } from './blueprint-text'
-import { BlueprintNodeCard, BlueprintCardActionsContext, BlueprintCardReviewContext } from './BlueprintNodeCard'
+import { BlueprintNodeCard, BlueprintCardActionsContext, BlueprintCardReviewContext, type CardReview } from './BlueprintNodeCard'
 import { BlueprintBrowserBar } from './BlueprintBrowserBar'
 import { BlueprintAdaptiveEdge } from './BlueprintAdaptiveEdge'
 import { BlueprintHierarchyEdge } from './BlueprintHierarchyEdge'
@@ -60,7 +60,7 @@ export function Graph({
   back?: () => void
   canGoBack?: boolean
   fitRef?: { current: (() => void) | null }
-  reviews?: Record<string, { suggestions: number; unread?: boolean; awaitingReview?: boolean }>
+  reviews?: Record<string, CardReview>
 }) {
   const scope = navigation.scopeId
   const currentNavigation = useRef(navigation)
@@ -178,6 +178,10 @@ export function Graph({
     >
       <div className="graph blueprint-canvas-wrapper">
         <div className="blueprint-canvas-main">
+        <div className="bp-map-heading">
+          <h1 className="bp-canvas-title">{bt('workbench.projectBlueprint')}</h1>
+          <button type="button" onClick={() => fitRef?.current?.()}>{bt('action.fitCanvas')}</button>
+        </div>
         <BlueprintBrowserBar source={blueprint} trail={moduleTrail(projection, scope === UNASSIGNED_SCOPE ? browse.homeModuleId : browse.scopeId)}
           showOverview={!browse.homeModuleId} canGoBack={canGoBack} onBack={() => back?.()} onScope={id => enter(id, id ?? blueprint.rootNodeId)}
           searching={Boolean(query) || Boolean(matches && matches.length !== blueprint.nodeIds.length)} matches={matches ?? []}

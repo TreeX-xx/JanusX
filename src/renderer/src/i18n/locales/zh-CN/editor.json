@@ -152,6 +152,7 @@
     "addVariable": "+ 添加变量"
   },
   "launcher": {
+    "assistant": "配置助手",
     "greeting": "告诉我这个工作区实际怎样启动。我可以按你的说明覆盖自动识别结果、生成配置，并管理 JanusX 启动的进程。",
     "actionFailed": "运行助手动作执行失败",
     "requestFailed": "运行助手请求失败",
@@ -190,6 +191,7 @@
     "moreActions": "更多文件操作",
     "pathCopied": "已复制文件路径",
     "detachToFloat": "返回独立浮窗",
+    "restoreFloating": "恢复文件浮窗 · {{title}}",
     "save": "保存",
     "closeTab": "关闭 {{name}}",
     "windowTitle": "JanusX Editor",
@@ -201,6 +203,10 @@
     "missingFileInfo": "Missing file information"
   },
   "htmlViewer": {
+    "editPreview": "编辑预览",
+    "draftUnavailable": "草稿尚未同步，当前显示上一次成功预览的内容。刷新可重试。",
+    "outsideWorkspace": "此文件在工作区外。加载它的样式和脚本需要使用文件所在目录。",
+    "useDirectory": "使用文件所在目录",
     "options": "预览选项",
     "viewport": "预览视口",
     "responsive": "响应式（跟随面板）",

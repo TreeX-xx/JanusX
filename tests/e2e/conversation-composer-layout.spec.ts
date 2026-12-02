@@ -1,4 +1,53 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
+
+function triggerAppearance(trigger: Locator) {
+  return trigger.evaluate(element => {
+    element.getAnimations().forEach(animation => animation.finish())
+    const style = getComputedStyle(element)
+    return {
+      background: style.backgroundColor, color: style.color, border: style.borderTopWidth,
+      radius: style.borderRadius, padding: style.padding, shadow: style.boxShadow, transition: style.transition,
+    }
+  })
+}
+
+for (const theme of ['dark', 'white', 'planche']) test(`effort and branch match the model hover in ${theme}`, async ({ page }) => {
+  await page.goto(`/codex-conversation.html?initialView=conversation&worktree&theme=${theme}`)
+  const model = page.getByRole('button', { name: 'Choose model', exact: true })
+  const effort = page.getByRole('button', { name: 'Choose reasoning effort' })
+  const branch = page.getByRole('combobox', { name: 'Start a session on another branch' })
+  await expect(model).toBeEnabled()
+  await expect(effort).toHaveAttribute('title', 'Medium')
+  await expect(branch).toHaveAttribute('title', 'feature/long-branch-name-in-the-composer')
+  const idle = await triggerAppearance(model)
+  const effortColor = (await triggerAppearance(effort)).color
+  await model.hover()
+  const hover = await triggerAppearance(model)
+  expect(hover.background).not.toBe(idle.background)
+
+  for (const { trigger, active, rest } of [
+    { trigger: effort, active: { ...hover, color: effortColor }, rest: { ...idle, color: effortColor } },
+    { trigger: branch, active: hover, rest: idle },
+  ]) {
+    await trigger.hover()
+    expect(await triggerAppearance(trigger)).toEqual(active)
+    await trigger.click()
+    await page.mouse.move(0, 0)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(await triggerAppearance(trigger)).toEqual(active)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(await triggerAppearance(trigger)).toEqual(rest)
+  }
+
+  await page.setViewportSize({ width: 380, height: 720 })
+  await expect(branch.locator('.jx-select-label')).toBeHidden()
+  await branch.hover()
+  expect(await triggerAppearance(branch)).toEqual(hover)
+  await page.getByRole('combobox', { name: 'Message Codex' }).fill('/effort ')
+  await expect(effort).toHaveAttribute('aria-expanded', 'true')
+  expect(await triggerAppearance(effort)).toEqual({ ...hover, color: effortColor })
+})
 
 for (const engine of ['codex', 'claude', 'opencode']) test(`${engine} keeps one primary composer action and preserves a draft when stopping`, async ({ page }) => {
   await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
@@ -74,6 +123,14 @@ test('context control stays on the bottom toolbar and its popup does not move th
   await input.click({ position: { x: before!.width - 8, y: 8 } })
   await expect(menu).toHaveCount(0)
   await expect(input).toHaveText('Keep this draft')
+  await input.fill('Keep this draft @src')
+  const folder = page.getByRole('button', { name: 'src/', exact: true })
+  await expect(folder).toBeVisible()
+  await input.click()
+  await expect(folder).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await expect(input).toHaveText('Keep this draft @src')
+  await input.fill('Keep this draft')
   await add.click()
   await page.getByRole('button', { name: 'Reference files or folders (@)', exact: true }).click()
   const search = page.getByRole('textbox', { name: 'Search files or enter a path' })

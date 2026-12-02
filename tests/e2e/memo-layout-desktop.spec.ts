@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { electron, expect, test } from './fixtures/desktop-test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -13,6 +13,7 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
   })
   try {
     const page = await application.firstWindow({ timeout: 30000 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1400, 800))
     await expect.poll(async () => Math.abs(await page.evaluate(() => window.innerWidth) - 1400)).toBeLessThanOrEqual(1)
     await page.waitForFunction(() => Boolean(window.electron?.memo))
@@ -26,7 +27,14 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
       await window.electron.memo!.edit(memo.id, { expectedRevision: node.revision, operations: [{ op: 'addPoint', nodeId: node.nodes[0].id, text: 'Editable native record' }] })
     })
     await page.locator('.janus-island').dblclick()
-    await page.getByRole('button', { name: 'Open memo on the right' }).click()
+    const shell = page.locator('.janus-island-shell')
+    await expect(shell).toHaveAttribute('data-stage', 'expanded')
+    const initialFrame = await shell.boundingBox()
+    await page.getByRole('button', { name: 'Open memo on the left' }).click()
+    await expect(page.locator('.memo-panel')).toBeVisible()
+    expect(await shell.boundingBox()).toEqual(initialFrame)
+    const files = page.getByRole('button', { name: 'Expand memo files' })
+    if (await files.isVisible()) await files.click()
     await page.getByRole('button', { name: 'Native layout', exact: true }).click()
     await page.getByRole('tab', { name: 'Native milestone', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Point text' })).toHaveValue('Editable native record')
@@ -34,28 +42,38 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
       await application.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size, 600), width)
       // Windows may round native content bounds by one CSS pixel at fractional scaling.
       await expect.poll(async () => Math.abs(await page.evaluate(() => window.innerWidth) - width)).toBeLessThanOrEqual(1)
-      const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
-      await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', width === 1000 ? 'compact' : 'parallel')
-      await expect.poll(async () => {
-        const box = (await page.locator('.memo-panel').boundingBox())!
-        return box.y + box.height
-      }).toBeLessThanOrEqual(viewport.height - 12)
-      const geometry = await page.evaluate(() => {
-        const main = document.querySelector('.janus-island-shell')!.getBoundingClientRect()
-        const memo = document.querySelector('.memo-panel')!.getBoundingClientRect()
-        const actions = document.querySelector('.janus-island-actions')!.getBoundingClientRect()
-        return { gap: memo.left - main.right, mainRight: main.right, memoLeft: memo.left, actionsLeft: actions.left, actionsRight: actions.right,
-          left: main.left, right: memo.right, bottom: memo.bottom, content: document.querySelector('.memo-content')!.clientWidth }
-      })
-      expect(geometry.gap).toBeGreaterThanOrEqual(12)
-      expect(geometry.actionsLeft).toBeGreaterThanOrEqual(geometry.mainRight)
-      expect(geometry.actionsRight).toBeLessThanOrEqual(geometry.memoLeft)
-      expect(geometry.left).toBeGreaterThanOrEqual(12)
-      expect(geometry.right).toBeLessThanOrEqual(viewport.width - 12)
-      expect(geometry.bottom).toBeLessThanOrEqual(viewport.height - 12)
-      expect(geometry.content).toBeGreaterThanOrEqual(250)
-      const controls = page.locator('.titlebar-drag > .titlebar-no-drag').first()
-      for (const control of await controls.locator(':scope > div').all()) {
+      await expect(async () => {
+        const geometry = await page.evaluate(() => {
+          const panel = document.querySelector<HTMLElement>('.memo-panel')!
+          return {
+            main: document.querySelector('.janus-island-shell')!.getBoundingClientRect().toJSON(),
+            memo: panel.getBoundingClientRect().toJSON(), mode: panel.dataset.layout,
+            actions: document.querySelector('.janus-island-actions')!.getBoundingClientRect().toJSON(),
+            chatInert: document.querySelector<HTMLElement>('.janus-island')!.inert,
+            content: panel.querySelector('.memo-content')!.clientWidth, width: innerWidth, height: innerHeight,
+          }
+        })
+        const { main, memo, actions } = geometry
+        if (main.left >= 12 + 56 + 320) {
+          expect(geometry.mode).toMatch(/^(parallel|compact)$/)
+          expect(main.left - memo.right).toBe(56)
+          expect(actions.left).toBeGreaterThan(memo.right)
+          expect(memo.top).toBe(main.top)
+          expect(memo.height).toBe(main.height)
+        } else {
+          expect(geometry.mode).toBe('focus')
+          expect(memo).toEqual(main)
+          expect(geometry.chatInert).toBe(true)
+        }
+        expect(actions.right).toBeLessThan(main.left)
+        expect(memo.left).toBeGreaterThanOrEqual(12)
+        expect(main.right).toBeLessThanOrEqual(geometry.width - 12)
+        expect(memo.bottom).toBeLessThanOrEqual(geometry.height - 12)
+        expect(geometry.content).toBeGreaterThanOrEqual(250)
+      }).toPass({ timeout: 3000 })
+      const controls = page.locator('.workbench-titlebar .window-controls button')
+      await expect(controls).toHaveCount(3)
+      for (const control of await controls.all()) {
         const box = (await control.boundingBox())!
         expect(await control.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe(true)
       }
@@ -66,6 +84,7 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
     await title.fill('Native dirty title')
     await title.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 6))
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.25))
+    await expect.poll(async () => Math.abs(await page.evaluate(() => innerWidth) - 800)).toBeLessThanOrEqual(1)
     await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', 'focus')
     await expect(title).toBeFocused()
     await expect(title).toHaveValue('Native dirty title')
@@ -75,7 +94,20 @@ test('real Titlebar keeps memo usable at native minimum size and renderer zoom',
     await page.getByRole('group', { name: 'Chat and memo views' }).getByRole('button', { name: 'Memo', exact: true }).click()
     await expect(title).toHaveValue('Native dirty title')
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1))
-    await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', 'compact')
+    await expect.poll(async () => Math.abs(await page.evaluate(() => innerWidth) - 1000)).toBeLessThanOrEqual(1)
+    await expect(page.locator('.memo-panel')).toHaveAttribute('data-layout', 'focus')
+    const finalFrame = await shell.boundingBox()
+    await page.locator('.memo-panel').getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page.locator('.memo-panel')).toHaveCount(0)
+    expect(await shell.boundingBox()).toEqual(finalFrame)
+    for (const zoom of [1, 1.25]) {
+      await application.evaluate(({ BrowserWindow }, factor) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(factor), zoom)
+      await expect.poll(async () => Math.abs(await page.evaluate(() => innerWidth) - 1000 / zoom)).toBeLessThanOrEqual(1)
+      const actions = (await page.locator('.janus-island-actions').boundingBox())!
+      const main = (await page.locator('.janus-island-shell').boundingBox())!
+      expect(actions.x).toBeGreaterThanOrEqual(12)
+      expect(actions.x + actions.width).toBeLessThan(main.x)
+    }
   } finally {
     await application.close()
     if (dirname(root) !== resolve(tmpdir()) || !basename(root).startsWith('janus-memo-layout-')) throw new Error('Unexpected fixture directory')

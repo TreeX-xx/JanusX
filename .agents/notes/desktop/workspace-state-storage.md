@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-10-29",
-  "updated": "2026-11-16T05:51:24.403Z",
+  "updated": "2026-12-01T16:12:22Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "relations": [
@@ -36,6 +36,11 @@ P4 按 30 天维护已迁入的历史日志及解除最后关联的数据，旧�
 ## Decision
 
 由主进程在当前有效 `app.getPath('userData')` 下管理 `janusx/workspace-state/<storageId>/`，保存版本化 manifest、launch.json 和 logs；checkpoints 路径仅为旧数据兼容清除保留。新工作区直接使用新存储，不创建项目根 `.janusX`；已有旧数据的工作区在用户主动迁移前继续使用旧存储，成功后单向切换。读取不存在的数据不创建目录，首次真实写入才落盘。只迁移 JanusX 私有配置和日志；源文件、Git、工程 Notes、项目依赖和构建产物继续由项目及其工具拥有。团队共享运行配置通过显式导入／导出提供，现有配置继承语义保留。
+
+已保存的设计条目按工作树放在该身份下的 `designs/` 子目录。设计库首次登记时创建目录，旧项目可以继续使用原启动配置和日志，设计记录随同一个工作区身份保留。[设计库](../workbench/requirements/design-plugin-live-preview.md)
+
+
+存储路径校验遵循所在卷的大小写规则。在不区分大小写的 macOS 卷上，Electron 请求的 `janusx` 可以复用磁盘上的 `JanusX` 目录。校验会检查条目及其父目录的链接状态，避免把真实重定向当作拼写差异放行。区分大小写的卷仍可保存两个独立目录。
 
 storageId 是随机 UUID，不使用显示名称或单纯路径哈希。P2 的本地目录关联以 realpath 和 dev／ino／birthtimeNs 核实，同路径被替换得到新身份，同目录重复导入复用经验证的关联，不同 worktree 和 profile 隔离。无注册记录的工具调用也通过统一解析器持久关联。远程工作区在迁移页面明确标为不支持，不把远程路径当本地目录访问；远程私有状态迁移留待对应运行环境实现。
 
@@ -137,7 +142,7 @@ P2 时用户另行授权清理当前仓库 `.janusX/blueprints`、`design`、`sh
 
 `tests/e2e/desktop-workspace-storage.spec.ts` 使用真实 Electron／preload／IPC：从现有 0.9.4 Windows 解包实物建立旧配置，再切换当前 0.9.5 源码构建。原 P6 演练通过设置明确选择迁移；后续批量入口改为从提示确认两个工作区一起迁移，并验证两个目标日志。之后杀主进程、重启、重复迁移、切换 profile 并返回，目标配置及回执保持。同 profile 的第二个实际进程退出，未建立第二个写入者。重新打开旧 0.9.4 时原入口返回空配置，已迁入的 userData 内容不受损；这确认降级不可读，不能承诺旧版兼容或自动逆迁移。正式安装器覆盖升级与卸载流程未执行。
 
-复验时 PowerShell 设置 `JANUSX_DESKTOP_ENTRY=artifacts/build-check/main/index.js`，可选设置 `JANUSX_P6_OLD_EXE` 为旧实物绝对路径，再运行 `npx playwright test --config playwright.desktop.config.ts tests/e2e/desktop-workspace-storage.spec.ts --workers=1`。未提供旧实物时仅验当前桌面重启，不计跨版本通过。成功截图为 `artifacts/workspace-storage/p6-desktop-migrated.png`，本机报告 `p6-desktop.json` 记录各阶段载体；源码运行时的 app.getVersion 返回 Electron 35.7.5，源码 package 版本另记为 0.9.5，不能把它当正式 0.9.6／0.9.7 验收。
+复验时 PowerShell 设置 `JANUSX_DESKTOP_ENTRY=artifacts/build-check/main/index.js`，可选设置 `JANUSX_P6_OLD_EXE` 为旧实物绝对路径，再运行 `npm run test:e2e:desktop -- tests/e2e/desktop-workspace-storage.spec.ts --workers=1`。未提供旧实物时仅验当前桌面重启，不计跨版本通过。成功截图为 `artifacts/workspace-storage/p6-desktop-migrated.png`，本机报告 `p6-desktop.json` 记录各阶段载体；源码运行时的 app.getVersion 返回 Electron 35.7.5，源码 package 版本另记为 0.9.5，不能把它当正式 0.9.6／0.9.7 验收。
 
 同轮 15 文件存储／Hook／profile／UI 回归为 178 项通过、13 项跳过（包括未开启的真实远程套件），独立开启真实 WSL／SSH 后只选择断线 PTY 用例，一项通过、十项未选。远程 fixture 在结束后停止并清除其临时项目。主 Agent 自审，未委派独立审查；物理慢盘、正式安装器、多日资源观测及跨平台仍是 [P6 剩余出口](../planning/workspace-data-lifecycle-plan.md#p6-本机代表验收与剩余出口)。
 

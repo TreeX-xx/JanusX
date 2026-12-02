@@ -1,5 +1,6 @@
 import { syncTerminalScrollbar } from './terminal-scrollbar-sync'
 
+// Note: .agents/notes/terminal/terminal-scrollback-navigation.md
 export type TerminalScrollIntentKind = 'followOutput' | 'pinnedViewport'
 
 interface TerminalBufferState {
@@ -55,11 +56,17 @@ export function createTerminalScrollIntentController(
 
     if (snapshot.kind === 'followOutput') {
       target.scrollToBottom()
+      // After a resize xterm's DOM thumb may already be at its limit while the
+      // buffer still points at older rows. Resync it before retrying the tail.
+      if (target.buffer.active.viewportY < target.buffer.active.baseY) {
+        syncTerminalScrollbar(target)
+        target.scrollToBottom()
+      }
     } else {
       target.scrollToLine(clampLine(snapshot.viewportY, target.buffer.active.baseY))
     }
     normalIntent = intentFromBuffer(target.buffer.active, revision, snapshot.kind)
-    syncTerminalScrollbar(target)
+    if (normalIntent.kind === 'pinnedViewport') syncTerminalScrollbar(target)
   }
 
   const enforceCurrent = () => enforce({ ...normalIntent, revision })
@@ -107,13 +114,11 @@ function intentFromBuffer(
   revision: number,
   preferredKind?: TerminalScrollIntentKind,
 ): TerminalScrollIntentSnapshot {
-  const atBottom = buffer.viewportY >= buffer.baseY
+  // On a workspace resize, xterm can expose the new base before its viewport catches up.
+  // Only user input can turn a following viewport into a pinned one.
+  const follows = preferredKind === 'followOutput' || buffer.viewportY >= buffer.baseY
   return {
-    kind: preferredKind === 'pinnedViewport' && !atBottom
-      ? 'pinnedViewport'
-      : atBottom
-        ? 'followOutput'
-        : 'pinnedViewport',
+    kind: follows ? 'followOutput' : 'pinnedViewport',
     bufferType: 'normal',
     viewportY: buffer.viewportY,
     baseY: buffer.baseY,

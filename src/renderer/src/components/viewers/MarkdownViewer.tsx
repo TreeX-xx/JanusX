@@ -1,7 +1,9 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
+import { ScrollArea } from '@janusx/ui'
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { Button } from '@janusx/ui'
 import { ViewerToolbar } from './ViewerToolbar'
 import { Link2 } from 'lucide-react'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
@@ -10,7 +12,6 @@ import { FILE_MARKDOWN_COMPONENTS } from './markdown-components'
 import { MarkdownAssetContext } from './local-asset'
 import { dirnameOfAbsolutePath } from '@/lib/local-asset-resolver'
 import { MonacoViewer } from './MonacoViewer'
-import { PreviewScrollArea } from './PreviewScrollArea'
 import type { FindableEditor } from '@/lib/editor-find'
 import type { editor as MonacoEditor } from 'monaco-editor'
 import { scrollingMarkdownPlugins, previewUrlTransform } from '@/lib/markdown-preview'
@@ -83,10 +84,10 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
       <ViewerToolbar>
         <PreviewModeToggle value={previewMode} onChange={mode => { setPreviewMode(mode); saveFileViewState(modelPath, { previewMode: mode }) }} />
         {isSplit && <ThemedTooltip label={t('editor:fileEditor.syncScroll')}>
-          <button type="button" className="shell-icon-btn viewer-icon" aria-label={t('editor:fileEditor.syncScroll')}
+          <Button variant="tab" size="icon" aria-label={t('editor:fileEditor.syncScroll')}
             aria-pressed={syncScroll} data-on={syncScroll ? 'true' : undefined} onClick={() => setSyncScroll(value => !value)}>
             <Link2 size={15} aria-hidden="true" />
-          </button>
+          </Button>
         </ThemedTooltip>}
       </ViewerToolbar>
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -95,18 +96,12 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
             onChange={onChange} onEditorMount={handleEditorMount} />
         </div>}
         {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
-        {showPreview && <div aria-label={t('editor:previewMode.preview')} className="flex min-w-0 flex-col overflow-hidden" style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}>
-        <PreviewScrollArea>
-        <div
-          className="flex-1"
-          style={{
-            padding: 16,
-            background: 'var(--shell-canvas)',
-            color: 'var(--shell-text)',
-            minHeight: '100%',
-          }}
+        {showPreview && <ScrollArea
+          aria-label={t('editor:previewMode.preview')}
+          className="preview-scroll-viewport min-w-0"
+          style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}
         >
-          <div className="markdown-preview">
+          <div className="markdown-preview min-h-full p-4" style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
             <MarkdownAssetContext.Provider value={assetScope}>
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
@@ -118,9 +113,7 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
               </ReactMarkdown>
             </MarkdownAssetContext.Provider>
           </div>
-        </div>
-        </PreviewScrollArea>
-        </div>}
+        </ScrollArea>}
       </div>
     </div>
   )

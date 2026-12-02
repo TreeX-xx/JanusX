@@ -1,0 +1,14 @@
+.icon { display: block; flex: none; pointer-events: none; }
+
+.fork {
+  transform-box: view-box;
+  transform-origin: 6px 18px;
+  transition: transform 180ms cubic-bezier(.2, .75, .2, 1);
+}
+
+button[aria-expanded='false'] .fork { transform: rotate(-23deg); }
+button[aria-expanded='true'] .fork { transform: rotate(13deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fork { transition: none; }
+}

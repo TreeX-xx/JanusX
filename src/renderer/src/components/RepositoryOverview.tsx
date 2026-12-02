@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BookOpen, ExternalLink, GitBranch, Globe, Lock } from 'lucide-react'
-import { Button } from '@janusx/ui'
-import ReactMarkdown from 'react-markdown'
+import { ScrollArea, Button } from '@janusx/ui'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { HostedOverview, HostedTarget } from '../../../shared/ipc/hosted'
 import { useI18n } from '@/i18n/useI18n'
@@ -9,6 +9,11 @@ import styles from './RepositoryPanel.module.css'
 import { RepositoryImage } from './RepositoryImage'
 import { hostedKey, HOSTED_TTL } from '@/lib/hosted-cache'
 import { useHostedResource } from './useHostedResource'
+
+export const repositoryScrollBlocks = {
+  pre: ({ children }) => <ScrollArea as="pre" axis="x">{children}</ScrollArea>,
+  table: ({ children }) => <ScrollArea axis="x"><table>{children}</table></ScrollArea>,
+} satisfies Components
 
 export function RepositoryOverview({ target, refreshKey }: { target: HostedTarget; refreshKey: number }) {
   const { t } = useI18n('common')
@@ -23,7 +28,7 @@ export function RepositoryOverview({ target, refreshKey }: { target: HostedTarge
       return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined
     } catch { return undefined }
   }
-  return <div className={styles.scroll}>
+  return <ScrollArea className={styles.scroll}>
     {error && <div className={styles.error} role="alert">{error}<Button variant="ghost" onClick={() => { setOpenError(''); void refresh() }}>{t('common:repository.retryOverview')}</Button></div>}
     {data && loading && <p className={styles.hint} role="status">{t('common:repository.refreshing')}</p>}
     {!data && !error && <p className={styles.empty} role="status">{t('common:repository.loading')}</p>}
@@ -39,10 +44,11 @@ export function RepositoryOverview({ target, refreshKey }: { target: HostedTarge
         <div className={styles.readmeHeading}><span><BookOpen size={14} />README</span>{data.readme && <Button variant="ghost" aria-label={t('common:repository.openReadme')} onClick={() => open(data.readme!.url)}><ExternalLink size={14} /></Button>}</div>
         {data.readmeError ? <div className={styles.error} role="alert">{data.readmeError}<Button variant="ghost" onClick={() => void refresh()}>{t('common:repository.retryOverview')}</Button></div>
           : data.readme ? <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{
+            ...repositoryScrollBlocks,
             a: ({ href, children, node }) => { const url = resolveLink(href); return node?.children.some(child => child.type === 'element' && child.tagName === 'img') ? <span>{children}</span> : url ? <a href={url} onClick={event => { event.preventDefault(); open(url) }}>{children}</a> : <span>{children}</span> },
             img: ({ src, alt }) => <RepositoryImage key={String(src)} src={typeof src === 'string' ? src : ''} alt={alt ?? ''} readmeUrl={data.readme!.url} revision={data.defaultBranch!} target={target} />,
           }}>{data.readme.text}</ReactMarkdown></div> : <p className={styles.hint}>{t('common:repository.noReadme')}</p>}
       </section>
     </>}
-  </div>
+  </ScrollArea>
 }

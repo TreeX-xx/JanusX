@@ -6,14 +6,18 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { isNativeResumeEngine } from '../../shared/ipc/session'
 import { resolveSessionStorePath } from '../notifications/agent-engine-capabilities'
+import { agyTranscript, hasAgyNativeSession } from './agy-sessions'
 import { probeOpencodeSessionPresence } from './opencode-sessions'
 import { sameRuntimePath } from '../../shared/runtime/path-identity'
+import { codexRolloutChains, codexRolloutName, matchesCodexRollout, type CodexHistoryPrefix } from './codex-rollout'
+import { providerStoreFromTranscript } from '../external-cli/provider-paths'
 
 export interface SessionRecoverySource {
   engine: string
   cwd: string
   providerSessionId?: string
   transcriptPath?: string
+  codexHistoryPrefix?: CodexHistoryPrefix[]
 }
 
 export interface SessionRecoveryEnvironment {
@@ -26,14 +30,10 @@ export interface PreparedSessionRecovery {
   environment: SessionRecoveryEnvironment
 }
 
-function matchesSessionFile(path: string, engine: string, id: string): boolean {
-  const name = basename(path)
-  return engine === 'claude' ? name === `${id}.jsonl` : name.endsWith(`-${id}.jsonl`)
-}
-
 /** Exact identity only: a newer file in the same cwd cannot prove a conversation. */
 async function findSessionFile(root: string, engine: string, id: string): Promise<string | undefined> {
-  const pending = [root]
+  const pending = engine === 'codex' ? [join(dirname(root), 'archived_sessions'), root] : [root]
+  const matches: Array<{ path: string; size: number }> = []
   let visited = 0
   while (pending.length > 0 && visited < 10_000) {
     const directory = pending.pop()!
@@ -47,21 +47,19 @@ async function findSessionFile(root: string, engine: string, id: string): Promis
       if (++visited > 10_000) return undefined
       const path = join(directory, entry.name)
       if (entry.isDirectory()) pending.push(path)
-      else if (entry.isFile() && matchesSessionFile(path, engine, id)) return path
+      if (!entry.isFile()) continue
+      if (engine === 'claude' && entry.name === `${id}.jsonl`) return path
+      if (engine === 'codex' && (entry.name.endsWith(`-${id}.jsonl`) || codexRolloutName(path)?.threadId === id)) {
+        const info = await stat(path).catch(() => null)
+        if (info) matches.push({ path, size: info.size })
+      }
     }
   }
-  return undefined
-}
-
-function providerHome(path: string, storeDirectory: string): string | undefined {
-  let directory = dirname(resolve(path))
-  while (true) {
-    if (basename(directory) === storeDirectory
-      || (storeDirectory === 'sessions' && basename(directory) === 'archived_sessions')) return dirname(directory)
-    const parent = dirname(directory)
-    if (parent === directory) return undefined
-    directory = parent
-  }
+  if (pending.length || !matches.length) return undefined
+  if (matches.length === 1) return matches[0].path
+  const chains = await codexRolloutChains(matches)
+  for (const [head, prefix] of chains) if (prefix.length + 1 === matches.length) return head
+  throw new Error('Multiple history files match this Codex thread without an unambiguous page chain')
 }
 
 /** Refuse unavailable history before creating a ledger row or a PTY. */
@@ -75,12 +73,19 @@ export async function prepareSessionRecovery(
   if (!cwd?.isDirectory()) throw new Error(`Session working directory is unavailable: ${source.cwd}`)
 
   const store = resolveSessionStorePath(
-    source.engine as 'claude' | 'codex' | 'opencode', options.env ?? process.env, options.home ?? homedir(), source.cwd,
+    source.engine as 'claude' | 'codex' | 'opencode' | 'agy', options.env ?? process.env, options.home ?? homedir(), source.cwd,
   )
   if (!store) throw new Error('The active provider configuration has no persistent session store')
+  if (source.engine === 'agy') {
+    const path = agyTranscript(store, id)
+    if (source.transcriptPath && !sameRuntimePath(resolve(path), resolve(source.transcriptPath)))
+      throw new Error('Antigravity history is outside the active native store')
+    const native = await stat(join(store, 'conversations', id + '.db')).catch(() => null)
+    if (!native?.isFile() || !native.size || !hasAgyNativeSession(store, id)) throw new Error('Antigravity native conversation is unavailable: ' + id)
+    return { transcriptPath: path, environment: {} }
+  }
   const path = source.transcriptPath?.trim() || (source.engine === 'opencode'
-    ? store : await findSessionFile(store, source.engine, id)
-      ?? (source.engine === 'codex' ? await findSessionFile(join(dirname(store), 'archived_sessions'), source.engine, id) : undefined))
+    ? store : await findSessionFile(store, source.engine, id))
   if (!path) throw new Error(`Original ${source.engine} session history was not found: ${id}`)
   const file = await stat(path).catch(() => null)
   if (!file?.isFile() || file.size === 0) throw new Error(`Original session history is unavailable: ${path}`)
@@ -96,10 +101,12 @@ export async function prepareSessionRecovery(
     return { transcriptPath: path, environment: {} }
   }
 
-  if (!matchesSessionFile(path, source.engine, id)) throw new Error('Session history does not match the recorded provider identity')
+  const matches = source.engine === 'codex' ? await matchesCodexRollout(path, id, source.codexHistoryPrefix) : basename(path) === `${id}.jsonl`
+  if (!matches) throw new Error('Session history does not match the recorded provider identity')
   await access(path, constants.R_OK).catch(() => { throw new Error(`Original session history is unreadable: ${path}`) })
-  const home = providerHome(path, source.engine === 'claude' ? 'projects' : 'sessions')
-  if (!home) throw new Error('Session history is outside a native provider session store')
+  const nativeStore = providerStoreFromTranscript(path, source.engine === 'claude' ? 'projects' : 'sessions')
+  if (!nativeStore) throw new Error('Session history is outside a native provider session store')
+  const home = dirname(nativeStore)
   return {
     transcriptPath: path,
     environment: source.engine === 'claude' ? { claudeConfigDir: home } : { codexHome: home },

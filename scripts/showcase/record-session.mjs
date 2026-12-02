@@ -73,7 +73,7 @@ await runRecord(async ctx=>{
   const motion=snapper(page,rawDir,frames,null,{motion:4,hover:25,click:8,typing:7,settleMs:170,travelPixelsPerStep:40});
   async function point(stage,delay=200){await motion.rest(stage,delay);points.push({stage,frame:frames.length-1,text:await page.locator('body').innerText(),dialogs:await page.getByRole('dialog').count()});console.log(stage,frames.length-1);}
   await motion.snap({x:AW-80,y:AH-45},false,150,'scope');
-  await motion.clickSnap(page.getByRole('button',{name:/打开会话工具/}).first(),'scope');
+  await motion.clickSnap(page.getByRole('button',{name:/^会话历史$/}).first(),'scope');
   await expect(page.getByText(prompts[0],{exact:true}).first()).toBeVisible();await point('scope',160);
   await motion.clickSnap(page.getByRole('button',{name:'全部',exact:true}).first(),'scope');
   await motion.clickSnap(page.getByRole('button',{name:'工作区',exact:true}).first(),'search');

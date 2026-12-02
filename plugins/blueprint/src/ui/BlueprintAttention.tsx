@@ -1,4 +1,5 @@
 // Original attention panel DOM, styling and ordering; plugin-owned reads/writes.
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, Check, RefreshCw, X } from './WorkbenchIcons'
@@ -33,7 +34,7 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
   const trigger = useRef<HTMLElement | null>(null), panel = useRef<HTMLDivElement | null>(null)
   const awaitingRows = useRef(false)
   const updates = rows.filter(row => row.update?.unread).length
-  const suggestions = rows.filter(row => row.item?.report?.findings.length || row.structureIssues?.length).length
+  const suggestions = rows.reduce((total, row) => total + (row.item?.report?.findings.length ?? 0) + (row.structureIssues?.length ?? 0), 0)
   const updatesReady = Boolean(review?.updates?.ready)
   const suggestionsReady = Boolean(review && (!review.sourcesPending || review.revision > 0 || review.updates?.ready))
   const complete = Boolean(review?.updates?.ready && review.updates.complete && !review.updatesError)
@@ -126,13 +127,18 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
   }
   const selectedIndex = displayRows.findIndex(row => row.key === selected)
   return <div className="bp-attention">
-    {blueprint && <div className="bp-attention__triggers">
-      <button type="button" aria-expanded={mode === 'updates'} onClick={event => open('updates', event.currentTarget)}>{t('attention.updates')} <span>{updatesReady ? updates : t('attention.loading')}</span></button>
-      <button type="button" aria-expanded={mode === 'suggestions'} onClick={event => open('suggestions', event.currentTarget)}>{t('attention.suggestions')} <span>{suggestionsReady ? suggestions : t('attention.loading')}</span></button>
-    </div>}
-    {activityTrigger && <button type="button" className="blueprint-review-activity" aria-label={t('review.title')} aria-expanded={mode === 'automatic'} onClick={event => open('automatic', event.currentTarget)}>{activityTrigger}</button>}
+    {activityTrigger && <button type="button" className="blueprint-review-activity" aria-label={t('review.title')}
+      aria-expanded={Boolean(mode)} onClick={event => mode ? close() : open(suggestions ? 'suggestions' : 'automatic', event.currentTarget)}>
+      {activityTrigger}{suggestionsReady && suggestions > 0 && <span className="bp-audit-count">{suggestions}</span>}
+    </button>}
     {mode && createPortal(<div ref={panel} className="bp-attention-panel" style={position} role="dialog" aria-label={t('attention.' + mode)}>
       <header><strong>{t('attention.' + mode)}</strong><button type="button" onClick={close} aria-label={t('attention.close')}><X size={15} /></button></header>
+      <div className="bp-attention__triggers bp-audit-modes">
+        {(['automatic', 'suggestions', 'updates'] as const).map(tab => <button type="button" key={tab}
+          aria-pressed={mode === tab} onClick={() => { if (mode !== tab && trigger.current) open(tab, trigger.current) }}>
+          {t('attention.' + tab)}{tab !== 'automatic' && <span>{tab === 'suggestions' ? suggestionsReady ? suggestions : t('attention.loading') : updatesReady ? updates : t('attention.loading')}</span>}
+        </button>)}
+      </div>
       <div className="bp-attention-panel__filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('attention.search')} aria-label={t('attention.search')} />
         <select value={moduleFilter} onChange={event => setModuleFilter(event.target.value)} aria-label={t('attention.module')}><option value="">{t('attention.allModules')}</option>{[...new Set(orderedRows.map(row => row.module).filter(Boolean))].map(module => <option key={module}>{module}</option>)}</select></div>
       {mode === 'automatic' && <div className="bp-attention-panel__categories" role="group" aria-label={t('attention.automatic')}>
@@ -145,17 +151,17 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
           <RefreshCw size={13} className={refreshing ? 'bp-attention-panel__refreshing' : undefined} />{unseen ? t('attention.newItems', { count: unseen }) : ''}
         </button>
       </div>
-      {(syncError || mode === 'updates' && !complete || !reviewDetailsReady) && <p className="bp-attention-panel__notice" role="status">{syncError || t('attention.syncing')}</p>}
+      {(syncError || mode === 'updates' && !complete || !reviewDetailsReady) && <ScrollArea as="p" axis="layout" className="bp-attention-panel__notice" role="status">{syncError || t('attention.syncing')}</ScrollArea>}
       {mode === 'automatic' && selectedRoots.map(root => {
         const automatic = attentionViews[root]?.automatic
         const workspaceFailure = automatic?.reason && !['review-failed'].includes(automatic.reason)
-        return automatic?.lastRun || workspaceFailure ? <details key={root} className="bp-attention-panel__notice bp-attention-panel__history">
+        return automatic?.lastRun || workspaceFailure ? <ScrollArea as="details" axis="layout" key={root} className="bp-attention-panel__notice bp-attention-panel__history">
           <summary>{workspaceFailure ? t('review.activity.reason.' + automatic.reason) : t('attention.runDetails')}</summary>
           {automatic.lastRun && <p>{t('attention.lastRun', { findings: automatic.lastRun.findings, failed: automatic.lastRun.failed })}</p>}
           {workspaceFailure && automatic.error && <p>{automatic.error}</p>}
-        </details> : null
+        </ScrollArea> : null
       })}
-      <div className="bp-attention-panel__list">
+      <ScrollArea className="bp-attention-panel__list">
         {!displayRows.length && !groups.some(group => group.title) && !syncError && reviewDetailsReady && (mode === 'suggestions' || complete) && <p className="bp-attention-panel__empty">{t('attention.empty')}</p>}
         {groups.map(group => <section key={group.key ?? 'rows'} className="bp-attention-panel__group" data-group={automaticFilter}>
           {group.title && <h3 className="bp-attention-panel__round"><span>{group.title} · {group.rows.length}</span><small>{group.finishedAt ? new Date(group.finishedAt).toLocaleString(currentLanguage) : t('attention.round.timeUnknown')}</small></h3>}
@@ -182,13 +188,13 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
           })}
           </article>)}
         </section>)}
-      </div>
+      </ScrollArea>
       <footer>
         <div className="bp-attention-panel__sequence"><button type="button" aria-label={t('attention.previous')} disabled={selectedIndex <= 0} onClick={() => navigate(displayRows[selectedIndex - 1])}><ArrowUp size={14} /></button><button type="button" aria-label={t('attention.next')} disabled={!displayRows.length || selectedIndex >= displayRows.length - 1} onClick={() => navigate(displayRows[selectedIndex + 1])}><ArrowDown size={14} /></button></div>
         {mode === 'updates' && <details className="bp-attention-panel__menu"><summary>{t('attention.actions')}</summary><button type="button" disabled={busy || !markableUpdates.length} aria-busy={busy} onClick={() => void markAll()}>{t(busy ? 'attention.markingRead' : 'attention.markAll', { count: markableUpdates.length })}</button></details>}
         {!!undo.length && <button type="button" disabled={busy} onClick={() => void undoAll()}>{t('attention.undo')}</button>}
       </footer>
-      {error && <p className="bp-attention-panel__notice" role="alert">{error}</p>}
+      {error && <ScrollArea as="p" axis="layout" className="bp-attention-panel__notice" role="alert">{error}</ScrollArea>}
     </div>, document.body)}
   </div>
 }

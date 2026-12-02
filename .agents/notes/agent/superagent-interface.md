@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-11-06",
-  "updated": "2026-11-19T10:58:58Z",
+  "updated": "2026-11-29T12:36:54Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
@@ -19,12 +19,14 @@
     }
   ],
   "codeRefs": [
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentWorkersTool.tsx", "role": "implementation" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/WorkerDockRail.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentParallel.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/topicScheduler.ts", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentStartup.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/useWorkerShortcuts.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/WorkerReportCard.module.css", "role": "implementation" },
-    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/WorkerDefaultsSettings.tsx", "role": "implementation" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "plugins/superagent/src/WorkerSettings.tsx", "role": "implementation" },
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
       "path": "src/renderer/src/components/janus/SuperAgentWorkspace.tsx",
@@ -62,19 +64,23 @@ P6 的工作卡仍嵌在聊天消息中，完整执行能力尚无常驻工作�
 
 ## Decision
 
-终端选择页、工具菜单、Island 对话模式及面板恢复跟随官方 SuperAgent 插件的启用状态与工作区授权。停用或卸载后收起已开的 SuperAgent 标签，普通 Janus 对话仍可使用；已保存的视图偏好只在插件可用时生效。
+终端选择页、工具菜单、Island 内的 SuperAgent 启动按钮和标签恢复跟随官方插件的启用状态与工作区授权。Island 展开后使用[普通只读对话](../workbench/island-hifi-optimized-alignment.md#chat-单界面展开)。停用或卸载后收起已开的 SuperAgent 标签，已保存的恢复偏好在插件可用时生效。
 
 后续对话界面调整归[共用界面原型](../workbench/ideas/conversation-interface-prototype.md)：用户要求同时落实 dev 与 superAgent，保留现有执行计划、Janus 回复形象和数码加载结构，改进品牌、底部覆盖式统计与共用控件。2026-11-13 按用户要求分步落地，首批已接入 SuperAgent 全屏加载页的 JanusX 字标与扫描；项目区底部用量栏也已接入18px圆环、外置百分比和覆盖式统计；它读取已有终端会话数据，不新增 SuperAgent 独立用量来源。两种模式的输入框外观、弱灰分割线与发送／停止布局，以及共用新会话欢迎页也已接入；其余对话外壳仍待后续实施。Tab、终端选择及启动入口继续使用 Janus 双眼，不换成字标；回复形象保持。
 
-SuperAgent 启动界面参考 [CPA 登录页左侧点阵](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/tree/main/src/pages/login)：灰阶方块背景铺满整个工作区，右下品牌已按2026-11-13最新确认，采用与 CODEX 同家族的纯文字 JanusX 切角字标：64单位字高、12单位笔画、暖白主体 #eae7e2，X 从右上到左下的完整斜笔使用不透明浅杏橙 #e8b697，另一斜笔在交叉处留白。生产 superagent-wordmark.svg 与对话原型 assets/janusx-lockup.svg 逐字节一致，viewBox 为420×80，无字体依赖；现有等比图片和SVG遮罩直接适配新轮廓。取代原 17×17 中央矩阵；点阵随容器尺寸重建，以不超过 2 倍像素密度、约 30fps 和约 6,500 点的规模缓慢流动。底色仍为 #181818，文字区域渐隐背景以保持可读性，窄窗缩放字标，矮窗压缩留白。`design/superagent-startup/index.html` 保留为上一版原型，当前事实以生产组件为准。
+SuperAgent 启动界面参考 [CPA 登录页左侧点阵](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/tree/main/src/pages/login)：中性方块背景铺满整个工作区，右下品牌沿用2026-11-13确认的 JanusX 切角字标：64单位字高、12单位笔画，X 从右上到左下保留完整斜笔，另一斜笔在交叉处留白。生产 superagent-wordmark.svg 与对话原型 assets/janusx-lockup.svg 逐字节一致，viewBox 为420×80，无字体依赖；加载页复用欢迎页的字形与 X 斜笔遮罩，主体读取 startup-text，斜笔读取 shell-accent。取代原 17×17 中央矩阵；点阵随容器尺寸重建，以不超过 2 倍像素密度、约 30fps 和约 6,500 点的规模缓慢流动。背景、辅助文字、点阵、进度轨道和扫描由 startup 令牌派生当前主题的表面与文字色，适配经典黑、纯白、石板色及运行时配色。文字区域渐隐背景以保持可读性，窄窗缩放字标，矮窗压缩留白。`design/superagent-startup/index.html` 保留为上一版原型，当前事实以生产组件为准。
 
-字标先显示低亮底形，可见动画计时达到300ms后开始约1500ms的由左至右扫描，最后显现橙色 X；扫光通过同一SVG遮罩限制在字形内，遮罩URL兼容构建内联的SVG。字标与点阵共用可见动画时钟，隐藏时均暂停、恢复后接续，减少动态偏好直接显示完整字标；退出时确保字形完整。视觉进度不代表后端恢复百分比。
+字标先显示低亮底形，可见动画计时达到300ms后开始约1500ms的由左至右扫描，最后显现强调色 X；扫光通过同一SVG遮罩限制在字形内，遮罩URL兼容构建内联的SVG。字标与点阵共用可见动画时钟，隐藏时均暂停、恢复后接续，减少动态偏好直接显示完整字标；退出时确保字形完整。加载期间主题属性或根元素内联令牌变化时，Canvas 重新取色并重绘，静态点阵同样更新，不重置入场计时。卸载或隐藏时断开配色观察，恢复显示后重新读取当前颜色。视觉进度不代表后端恢复百分比。
 
 `SuperAgentWorkspace` 首次挂载仍等待共用对话 registry 的 `persistenceReady`。为避免快速恢复时一闪而过，可见入场至少 2,600ms，再用 420ms 淡出；实际恢复更慢时持续等待，不因计时结束进入未就绪界面，也不伪造百分比或执行阶段。状态文字直接反映真实 ready 值，不把视觉停留写成后端仍在加载。隐藏 pane 或文档进入后台时暂停展示计时及 canvas，恢复后接续可见时长；卸载清理计时器、帧循环和尺寸观察。减少动态偏好使用静态全屏点阵，恢复完成后跳过视觉等待。
 
-启动完成状态只属于当前挂载的 pane。切换可见性、项目或恢复终端不重播，原有草稿与会话保持；关闭后重新挂载会重新入场。就绪仅表示既有界面恢复流程结束，沿用其读取失败降级语义，不宣称历史读取或外部模型连接成功，不主动发送消息或启动 Worker。控制器恢复失败的提示与重试仍是独立改进范围。
+启动完成状态属于当前打开的 SuperAgent 标签。切换可见性、项目或恢复终端时保留原有草稿与会话。全局工具区内拖动标签分屏或合并时，宿主将同一组件容器接到目标 pane，草稿和启动状态随标签移动。关闭后重新打开会重新入场。就绪沿用既有界面恢复完成及读取失败降级语义，界面入场不主动发送消息或启动 Worker。控制器恢复失败的提示与重试仍是独立改进范围。
 
 全屏启动验证：`npx vitest run tests/unit/conversation-topics-ui.test.ts` 共 29 项通过。受控浏览器时钟验证快速恢复仍展示完整入场、pane 隐藏和文档后台时间均不计入可见时长；慢恢复超过 3.2 秒仍等待实际 ready，减少动态效果下静态展示并直接进入已就绪界面。真实 React 组件截图覆盖三主题、1100×850、1920×1080、800×280 和 320×420，已目视检查宽屏、矮窗及窄窗，无横向溢出。严格未用项类型检查、组件定向 ESLint 与 build:check 通过。截图和测试／构建日志位于 `artifacts/superagent-startup-fullscreen/`。本轮未改变语言键，未更新运行中安装版或进行真实模型验收。
+
+2026-11-20 主题适配验证：`conversation-topics-ui.test.ts` 定向浏览器5项通过，覆盖三种内置主题、内联运行时配色、扫描中切换、减少动态效果下静态点阵重绘，以及原有恢复和暂停时序。主题相关5个单测文件57项、主题生成与审计、TypeScript 和定向 ESLint 通过。已目视检查三主题、矮窗、窄窗及运行时配色截图，证据位于 `artifacts/superagent-startup-themes/`；未覆盖运行中的安装版。
+
+macOS Electron 回归使用隔离配置，从工具菜单打开 Markdown 后将 SuperAgent 标签拖到底部建立分屏。两个标签分别出现在目标 pane，原 SuperAgent 组件与未发送草稿保留，工作记录仍为空。使用真实插件和 renderer 指针输入验证，日志位于 `artifacts/macos-window-tab/verified-desktop.log`。
 
 右侧工作按运行中、排队、待处理、已结束／保留分组。队列显示全局名额与排队统计，当前工作区的卡片使用全局位置；优先级、等待晋级和暂停／恢复／取消由宿主执行，界面只提交带 queueVersion 的控制。排队、活跃及待处理卡片不受历史分页隐藏；跨组移动保留打开的控件和草稿。直投回执改为“调度已接收”，并从共享快照显示目标当前的排队位置或状态。具体排序、恢复语义和验证归[调度决策](superagent-scheduling.md)。
 
@@ -98,13 +104,17 @@ SuperAgent 使用现有全局工具树的单例 pane，复用 JanusChat 和应�
 
 当前项目没有打开的 pane 时，「显示终端」是终端启动界面的开关：首次点击展开，再次点击隐藏，提示与展开状态同步变化；隐藏后焦点回到 SuperAgent，聊天草稿保留。已有终端或编辑器等项目 pane 时隐藏此入口，避免把项目区域定位误认为可以收起正在使用的终端；关闭最后一个项目 pane 后恢复开关。未选中项目时按钮禁用。布局继续通过已有全局分屏计算可用空间。
 
-标签使用 Janus 的双眼图形，启动按钮与工具箱入口保持同一形象。首页与 Island 启动入口统一显示「Super Agent」，不再附加 Open／打开动作词。标签下方不再常驻重复的 Janus／JanusX 标题；仅新会话显示共用的 JanusX 图形字标欢迎页。终端入口保留在标签栏右侧，Worker 开合只在本 pane 内提供，避开标签栏的工具箱总开关。展开时按钮位于Workers标题栏右端，标题与占用徽标为它预留空间；收起后才显示窄条入口及状态预览，不在展开面板旁保留第二列。唯一按钮保持同一DOM与右上位置，32×32 px点击区内使用22 px专属SVG：两条细轨、右侧边界和沿轨移动的实心方块，展开时方块向左移动、收起时靠右，取代普通箭头。260 ms位移动画服从减少动态效果偏好。按钮不显示文字，保留随状态切换的悬停提示和无障碍名称；窄 pane 展开后提示「返回对话」，切回后恢复输入框焦点及草稿，宽窗开合偏好与调宽值仍保留。当前工作区通过已有项目导航与 Worker 列表识别。
+标签使用 Janus 的双眼图形，启动按钮与工具箱入口保持同一形象。首页与 Island 启动入口统一显示「Super Agent」，不再附加 Open／打开动作词。 Island 展开后的紧凑入口在悬停和键盘聚焦时改变底色并突出边框，按下时进一步提高底色对比度，减少动态效果偏好下直接切换样式。标签下方不再常驻重复的 Janus／JanusX 标题；仅新会话显示共用的 JanusX 图形字标欢迎页。终端入口位于标签栏右侧。
 
-2026-11-13 Worker 开合调整：展开为单栏，整体默认宽340 px，保留既有280–440 px调宽偏好；收起宽48 px，仅保留入口及其下方状态预览。分隔抓手仅在宽窗展开时显示：拖动、方向键及Home／End调宽，双击恢复340 px，单击及Enter／Space不再切换面板。唯一开合按钮支持原生Enter／Space。宽窗网格使用340 ms过渡，快速反向沿当前宽度返回；拖动及减少动态效果时不插值。宽度计算仅预留9 px分隔抓手与至少360 px对话空间，展开不再额外占用控制条宽度；窄窗Worker内容填满本 pane，直接切换完整视图以避免半幅留白。侧栏标题固定，内容单独滚动；卡片保持挂载，折叠状态与滚动位置保留，隐藏侧栏立即inert并将内部焦点交回独立按钮。收起后的窄条仍保留状态观察能力，展开后的观察与操作统一归入单栏。
+工具箱只提供 Janus SuperAgent 主对话入口。旧签名插件声明的独立 Workers 工具箱项由宿主在注册菜单时过滤，已打开的旧标签和已有快捷键仍可用。窗格标题栏右侧依次放置「已有记录」和 Workers 按钮，两者等大、同排居中。列表收起时对话使用窗格全宽。在对话或记录页点击 Workers，或聚焦后按 Enter／Space，均可展开任务列表。切换到其他标签或收起工具区会一并隐藏列表，后台通知仍可定位对应项目和任务。文件树与 Git 可在工作台右栏独立打开。
 
-2026-11-14 Worker 开合悬浮反馈：生产按钮与 Bubbles HTML 原型均采用6 px圆角、透明描边、闲置透明背景及150 ms颜色过渡；展开状态由图形表达，不再常驻填充或悬浮加深边框。悬浮／按下优先读取 `--interaction-hover`，抓手底色优先读取 `--surface-hover`；当前主题与 `@janusx/ui` 使用 `--shell-hover`，故两者均以它回退，保留 Planche 的主题色。抓手保持固定长度，仅以底色及透明度反馈悬浮、键盘聚焦和拖动，不加阴影。减少动态效果时关闭过渡。原型样式源为 `dock-preview.css`，生成入口为 `SuperAgent Bubbles.html`；本次只同步交互外观，不迁移原型已有布局行为。
+运行中的 Worker 以状态点提示，有待处理任务时显示数量，每个 Worker 计一次。右击 Workers 图标、聚焦后按方向键 ↓，或点击 Workers 顶栏的下拉按钮，可预览任务、状态、分支、耗时和未读汇报。待处理任务排在最前。选择任务时，有待决策卡则定位到对话内对应控件，其他任务展开 SuperAgent 内的 Worker 卡片。后台审批到达时只更新状态，保留当前工具和输入焦点。已读标记按项目、工作及成功加载的资源版本保存。
 
-监视轨只在收起时呈现，复用实际工作快照：运行状态点缓慢明暗变化，排队空心点、失败菱形点，耗时来自原生Worker计时，未知显示“—”。悬浮或聚焦显示任务概括、状态、分支及查看入口，不触发执行。未读标记按workspaceId／workId记录最新成功读取的resourceId，保存在现有本地视图偏好并限制200项；加载失败不清除，新资源重新提示。该标记只表示本机已打开资源，不代表宿主验收。窄窗在48 px监视轨与填满本 pane 的Worker单栏之间切换，打开汇报回到对话；长引用最大宽度扣除4 px外边距，避免进一步压缩输入区后横向溢出。
+点击「查看文件与改动」会选中 Worker 的工作树，并在工作台右栏打开 Git。Worker 列表保留展开的卡片和滚动位置。SuperAgent 界面宽度达到 649 px 时，对话与列表可并排，分隔线支持拖动和键盘调宽。列表默认 340 px，在可用空间内可调至 280–440 px。更窄时在同一窗格切换列表与对话，保留输入草稿、阅读位置及宽屏宽度偏好。
+
+2026-11-28，macOS arm64 的三项 Electron 回归通过，覆盖左侧工具箱恢复、Workers 与 Git 并排、窄窗返回草稿、通知定位与重启恢复。浏览器回归在 1100 px 和 480 px 验证从工作卡查看 Git 改动后保留原卡片、展开状态和滚动位置。
+
+2026-11-26 验证覆盖 1100 px 和 480 px 窗口中的 Worker → Git → Workers 往返，校验实际选中的工作树、卡片实例和滚动位置。三项 macOS Electron 用例通过，覆盖终端分屏、窄窗浮层、Worker 执行与重启恢复。浏览器截图位于 `artifacts/workers-shared-dock/verified/dock/`，桌面截图位于 `artifacts/superagent-controls/`。
 
 2026-11-13 单栏修订验证：`conversation-topics-ui.test.ts`的`live 48px|distinct Worker|centers the new conversation`三项通过，专属图标接入后复跑前两项通过。新增几何断言确认展开内容直达pane右缘、按钮区域只占标题高度、占用徽标不与按钮重叠；保留340／370 px实际宽度、窄窗全宽、快速反向、键盘、草稿和状态预览回归。已目视检查`artifacts/superagent-toolbar/`三主题、收起态及320 px中文截图。日志为`artifacts/worker-single-column-browser.log`和`artifacts/worker-single-column-icon-browser.log`；定向ESLint与diff检查通过。此次未重跑Electron桌面或构建安装包，下面的较早桌面验证对应上一版双列布局。
 
@@ -112,7 +122,7 @@ SuperAgent 使用现有全局工具树的单例 pane，复用 JanusChat 和应�
 
 2026-11-10 右上角开关验证：`conversation-topics-ui.test.ts` 新增两项浏览器回归，覆盖未选项目禁用、终端／Markdown pane 出现后隐藏入口、最后一个 pane 关闭后恢复、键盘开合、三主题选中态、窄窗返回及草稿／焦点／440 px 宽度保留。Main 已查看 `artifacts/superagent-toolbar/` 的深浅主题与窄窗截图。`npx vitest run tests/unit/conversation-topics-ui.test.ts tests/unit/superagent-work-ui.test.ts` 共 23 项中 20 项通过，包括新增两项和全部 13 项 Worker 回归；其余 3 项等待话题 merging／choice 状态超时，用修改前的按钮逻辑构建临时对照组件后同样复现，尚未修复话题调度回归。`npm run typecheck` 和组件定向 ESLint 通过。桌面 E2E 已同步终端入口隐藏断言及「返回对话」定位，本次未运行 Electron 实测。
 
-Island 与 SuperAgent 已统一采用现有原生对话模式的视觉风格：14 px 正文、右侧浅底圆角用户气泡、带 Janus 双眼图形的回复署名，以及底部集中放置模型、权限和发送控件的圆角输入框。消息与输入区分别限制阅读宽度，随 pane 宽度缩减留白；深色、浅色和 Planche 均使用现有主题变量。两处 JanusChat 开启同一呈现选项，共用 `18-janus-conversation.css`，工具过程继续使用共享对话组件，移除 SuperAgent 对消息和输入区的独立样式覆盖。底层会话、历史和执行能力继续共享，专属呈现集中于工作安排、真实状态、阶段结果和待确认事项。
+Island 与 SuperAgent 共用原生对话风格，采用 14 px 正文、右侧浅底圆角用户气泡、Janus 双眼回复署名，以及集中模型和发送控件的圆角输入框。消息与输入区分别限制阅读宽度，深色、浅色和 Planche 使用现有主题变量。两处 JanusChat 共用 `18-janus-conversation.css`、会话控制器和历史。Island 发送普通只读请求，SuperAgent 工作区承载 Worker 工作安排、阶段结果和待确认事项。
 
 模型、供应商、权限菜单与提问卡片也使用同一组中性对话主题变量，包含悬停、键盘高亮、选中、输入焦点与提交按钮；普通选项不再沿用橙色警告样式。Worker 容量输入框的尺寸规则仅作用于数字输入，避免影响共用问答组件的单选框与自定义回答。
 
@@ -132,13 +142,15 @@ Worker 侧栏属于聊天 pane 内部，支持独立收起、指针及键盘调�
 
 SuperAgent 与 Island 的对话风格输入框、内联编辑框使用跟随文字颜色的原生插入光标，流式尾标同样跟随正文颜色。消息上翻后显示与原生对话模式一致的圆形向下按钮，点击或键盘激活立即回到当前列表底部并恢复跟随。多话题共用外层滚动区；内容高度变化时，仅在读者已经位于底部时跟随，上翻阅读不被新输出拉回。内层话题不显示重复跳转按钮，也不滚动祖先容器。`conversation-topics-ui.test.ts` 的浏览器回归覆盖三主题光标、流式增长、历史位置保持、恢复跟随、窄窗及键盘跳转。
 
-Island／SuperAgent 对话及 Worker 侧栏直接复用原生对话模式的 `native-scrollbars.module.css`：12 px 拖动区域包住细灰色圆角滑块，悬停与拖动时加深、加宽，轨道透明。旧 Island 滚动条规则仅保留给非对话风格；消息与侧栏分别保留滚动槽，滚动和内容增减不挤动相邻区域。
+Island、SuperAgent 对话与 Worker 侧栏继承 `@janusx/ui/scrollbars.css` 的原生滚动条。12px 透明拖动区包住中性灰圆角滑块，悬停与拖动时滑块对比度提高、宽度增加。消息与侧栏分别保留滚动槽，滚动和内容增减不挤动相邻区域。
 
 状态侧栏展示当前驻留实例和排队安排，按集合扩展，历史仍通过对话查询。原生审批、问题和具体 Git 计划在聊天内回答，待决策项与明确定位的工作不受列表分页截断。状态与决策共用一份订阅和工作视图，卡片不决定下一条自然语言输入的归属。详情保留目录、分支、原生会话及结果来源，并通过已有 Git／Diff 工具查看实际工作目录，不计算虚构完成百分比。
 
 2026-11-12 按 HTML 设计统一独立 Worker、编排节点和父流程的标题结构：14 px 任务标题，下行 12 px 角色／实际引擎与状态，详情默认折叠。分支、耗时、日志、模型设置、停止和关闭随节点展开；报告入口仍在标题右侧。失败与待审批保持可见，不因简化卡片隐藏决策。父流程直接包含同款节点卡片，底部保留 Janus 交付进度、流程详情、暂停与停止；依赖等待和全局排队位置分别显示。左侧计划显示角色进度并可定位对应节点，具体执行规则归[编排决策](ideas/superagent-workflow-orchestration.md)。关闭工作和停止编排均先行内确认；回执不冒充原生停止确认。
 
 文件输入复用 dev 对话模式的 ConversationInput／ConversationContext：文件落在光标位置，以行内引用保存；异步导入保持原插入点，多行引用插入同步 dev 的原生撤销与 Range 重定位修复。SuperAgent 不额外显示整块拖入遮罩。发送后的用户消息用 ConversationPrompt 将原始路径语法还原为行内文件标签，不再重复显示附件条；正文和原始路径仍完整保留用于投递、编辑与复制。
+
+“已有记录”按当前工作区读取已保存的工作。面板内居中显示空态及返回对话入口，加载提示与空态使用同一布局。有记录时就在所选工作下展开目标、原始指令或 Worker 报告。返回对话保留草稿并将焦点移回输入区。
 
 ### Worker 监视窗开合
 
@@ -150,19 +162,19 @@ Island／SuperAgent 对话及 Worker 侧栏直接复用原生对话模式的 `na
 
 2026-11-12 原生默认模型目录验证：`worker-model-catalog.test.ts` 5 项与 `superagent-ipc.test.ts` 12 项通过，覆盖原生协议、分页、能力过滤、失败清理、并发合并、刷新、主窗口授权和 preload 转发；设置浏览器定向 4 项通过，并断言无 LLM 渠道调用。TypeScript、定向 ESLint、双语键检查通过。本轮未连接真实终端账号验证目录返回值。
 
-Agent 设置页提供独立 Worker 配置区、原生模型选择和推理强度，沿用 @janusx/ui 的设置区域、选择器与按钮；终端使用已有引擎图标。展开右侧节点卡片后，通过模型按钮的非模态 Popover 打开设置，模型／强度来自此 Worker 的原生能力目录，保留当前配置、下轮待生效状态、恢复默认、刷新目录及可见错误。默认值与覆盖的持久范围、生效时机及失败处理见[Worker 决策](superagent-workers.md)。
+SuperAgent 插件设置页使用 @janusx/ui 的设置区域、选择器和按钮，按引擎配置默认模型与推理强度。展开右侧节点卡片后，通过模型按钮的非模态 Popover 打开设置，模型／强度来自此 Worker 的原生能力目录，保留当前配置、下轮待生效状态、恢复默认、刷新目录及可见错误。默认值与覆盖的持久范围、生效时机及失败处理见[Worker 决策](superagent-workers.md)。
 
-两个入口共用 worker-settings-text 的双语文案；xhigh 显示“极高／Extra high”，max 显示“最大（max）／Maximum (max)”，ultra 显示“超强（ultra）／Ultra”。界面选项及当前／下轮摘要使用翻译，提交值仍为原生 token。全局默认的推理强度选项是建议而非能力白名单，并保留已保存的未知值；右侧只展示当前模型实际支持的值。已知配置错误显示本地化修复提示，未知诊断保持原文。相关格式与能力校验归 Worker 决策。
+全局设置与单个 Worker 的设置采用相同的双语强度名称；xhigh 显示“极高／Extra high”，max 显示“最大（max）／Maximum (max)”，ultra 显示“超强（ultra）／Ultra”。界面选项及当前／下轮摘要使用翻译，提交值仍为原生 token。全局默认的推理强度选项是建议而非能力白名单，并保留已保存的未知值；右侧只展示当前模型实际支持的值。已知配置错误显示本地化修复提示，未知诊断保持原文。相关格式与能力校验归 Worker 决策。
 
 Popover 首次展示前测量触发按钮和表单，优先贴近按钮，空间不足时向上翻转并限制在视口内；滚动、窗口缩放和按钮尺寸变化后重新定位，避免落在左上角或固定居中。点击外部关闭，Escape 先关闭模型下拉再关闭设置，明确关闭后恢复入口焦点。布局与模型操作回归使用执行专属的 artifacts/superagent-settings-7328330f/ 目录，不覆盖其他执行的截图。
 
-设置页同时显示默认终端、默认模型、推理强度和空闲自动关闭时间。空闲时间经可信 IPC 读取实际引擎常量，目前为 30 分钟并保持只读；不会把只能保存的偏好描述为已经改变回收策略。用户已确认希望配置完成并停止后的空闲回收，真实可编辑能力仍待引擎接口，边界见[生命周期决策](superagent-lifecycle.md)。本轮按 xdo 直接实施，不新增正式 Task。
+空闲自动关闭时间默认为 30 分钟，可在插件设置页修改。回收条件与生效时机见[生命周期决策](superagent-lifecycle.md)。
 
 ## 并发配置归设置页（输入84，2026-11-13）
 
 2026-11-13 控件精简验证：Worker栏移除设置入口、独立开合改为纯箭头图标后，`npm run test:browser -- tests/unit/conversation-topics-ui.test.ts tests/unit/superagent-work-ui.test.ts -t "live 48px|distinct Worker|shows occupancy|validates capacity|renders global queue"` 5项通过，涵盖入口移除、设置页容量编辑、状态预览、键盘开合、草稿保留和窄窗返回。严格未用项类型检查、定向ESLint与diff检查通过，已查看三主题及320 px中文截图；日志为`artifacts/worker-dock-icons-browser.log`。此次小改未重新构建安装包或运行Electron测试，上一轮桌面验证记录对应带文字的旧按钮。
 
-右侧 Worker 顶部由固定的信息标题区统一呈现：第一行左侧Workers标题、右侧中性占用徽标，第二行显示当前项目名。标题区与工作卡片采用相同的14 px左右内缩；项目名独占一行、单行截断，悬停可读完整名称，避免窄栏挤压占用数。占用数来自既有全局调度快照，悬停说明跨工作区含义；没有快照时不伪造数值。标题区不随卡片列表滚动。按2026-11-13要求移除“前往设置”控件，并发配置仍从软件设置的Agent页进入。WorkerCapacitySettings 独立读取、校验和保存并发上限，沿用原 configureCapacity IPC；不改模型默认值或调度机制。正整数校验在提交前完成，保存失败保留草稿，读取失败可重试，异步旧结果不覆盖切换后的设置。
+右侧 Worker 顶部由固定的信息标题区统一呈现：第一行左侧Workers标题、右侧中性占用徽标，第二行显示当前项目名。标题区与工作卡片采用相同的14 px左右内缩；项目名独占一行、单行截断，悬停可读完整名称，避免窄栏挤压占用数。占用数来自既有全局调度快照，悬停说明跨工作区含义；没有快照时不伪造数值。标题区不随卡片列表滚动。通过「设置 → SuperAgent → Worker 调度」修改并发上限，插件沿用宿主的 configureCapacity 接口。正整数校验在提交前完成，保存失败保留草稿，读取失败可重试，异步旧结果不覆盖切换后的设置。
 
 Worker卡片的启动／运行状态使用10 px旋转加载环配合状态文字，替代静态圆点。动画由真实实例、调度分组和工作流节点状态共同约束，等待用户、排队、暂停、空闲或完成状态不持续旋转；运行中的工作流父卡采用同样的指示。只用CSS动画，不增加状态轮询或模拟进度；隐藏侧栏暂停动画，减少动态效果时保留静态环。原有状态文字、语义色及执行操作保持。
 
@@ -206,7 +218,7 @@ Worker卡片的启动／运行状态使用10 px旋转加载环配合状态文字
 
 2026-11-11 原始输入 47：右侧卡片的汇报入口改为顶部 28×28 px 清单图标，与停止／关闭同排，去掉额外的按钮行；无报告不显示入口。保留“查看汇报”的 title、无障碍名称、键盘打开与焦点返回。WorkerReportCard 的图标模式复用原资源阅读弹窗，问题回答区与对话汇报继续使用文字入口。原型同步；同样例卡片高度减少 40 px。汇报阅读器、结构化汇报与窄窗模型工具 3 项相关组件回归通过，覆盖 320 px、三主题、同排尺寸、无额外高度、原资源关联和焦点；截图在 `artifacts/superagent-report-icon-17e4b5ba/reports/`，类型检查与定向 ESLint 通过。
 
-输入90取代输入79的侧栏抽屉：点击对话卡片、Worker图标或监视轨的汇报入口，均在对应对话报告后就地展开，侧栏不挂载阅读器。按实际resourceId关联；目标处于历史折叠中时先展开，消息尚未挂载时在当前对话流末尾提供唯一备用阅读器。空对话打开汇报时让出欢迎页，草稿继续可用。仅显式“独立查看”使用居中原生dialog：外壳不滚动，顶栏及辅助工具栏固定，正文独立滚动；右侧操作区、滚动条统一中性灰阶。Escape先返回对话，再关闭并归还可见入口或输入框焦点；原文与格式化结果共用已读内容，加载失败支持重试。待决策区不重复挂载阅读器。模型设置继续采用独立吸附Popover，真实容量、审批、问题回答、变更、重试、停止及关闭确认保持。
+输入90取代输入79的侧栏抽屉：点击对话卡片、Worker图标或右栏预览的汇报入口，均在对应对话报告后就地展开，侧栏不挂载阅读器。按实际resourceId关联；目标处于历史折叠中时先展开，消息尚未挂载时在当前对话流末尾提供唯一备用阅读器。空对话打开汇报时让出欢迎页，草稿继续可用。仅显式“独立查看”使用居中原生dialog：外壳不滚动，顶栏及辅助工具栏固定，正文独立滚动；右侧操作区、滚动条统一中性灰阶。Escape先返回对话，再关闭并归还可见入口或输入框焦点；原文与格式化结果共用已读内容，加载失败支持重试。待决策区不重复挂载阅读器。模型设置继续采用独立吸附Popover，真实容量、审批、问题回答、变更、重试、停止及关闭确认保持。
 
 回复与对话内汇报的开合共用220 ms高度过渡、短淡入及箭头反馈。回复标题始终保留最新／历史身份，折叠时显示单行摘要，右端明确显示展开／收起；最新回复默认展开，手动选择仍由既有历史状态保存。汇报卡片展开后入口改为“收起汇报”，阅读区延迟至退出结束再卸载，快速反向时保留当前文档、原文模式与正文滚动位置；尚未打开的阅读区不读取资源。收起立即inert并从辅助技术隐藏，独立查看的dialog立即关闭，避免退出动画阻挡焦点返回。Enter／Space操作及Escape归焦保留，减少动态效果时直接切换。浏览器与Electron验证边界见[开合验证](superagent-verification.md#回复与汇报开合2026-11-14)。
 
@@ -240,7 +252,7 @@ SuperAgent 工作界面固定使用 SuperAgent 模式。公共输入遵循上文
 
 卡片以现有 `data-phase` 决定状态圆点与文字颜色，不新增推算状态：启动／运行用绿色，等待审批／回答、停止中与中断用琥珀色，失败用红色，已汇报完成用蓝色，其余状态用中性灰。颜色仅辅助文字状态，不承担整项装饰；使用既有语义主题变量适配深色、浅色和 Planche。
 
-应用级通知订阅独立于 pane。正式报告、原生决策和失败按稳定身份进入 Island 通知历史，普通输出只刷新状态。通知包含来源项目，打开阅读器不导航；用户选择定位后才切到来源项目与原对话。启动 SuperAgent 后，Island 手势只操作通知；其他软件发起的 Janus 对话请求定位同一工作界面。重开应用恢复呈现偏好和历史，不自动启动执行。
+应用级通知订阅独立于 pane。正式报告、原生决策和失败按稳定身份进入 Island 通知历史，普通输出只刷新状态。Island 单击打开通知，双击展开普通对话。选择 Worker 通知的定位动作会切到来源项目和 SuperAgent 工作区。旧模式偏好用于兼容已有 Worker 通知。重开应用恢复呈现偏好和历史。
 
 P8 联调补齐 `work_git`：同一 Janus 只能根据当前宿主输入和已读工作卡提出受控合并／删除计划，具体审批仍由用户完成。持久操作身份防止相同输入重复生成计划；未知结果不重放。删除保留分支，审批显示实际工作目录、目标分支、未合并状态及忽略内容。
 
@@ -266,7 +278,7 @@ P8 联调补齐 `work_git`：同一 Janus 只能根据当前宿主输入和已�
 
 右侧最近输出与当前命令各用 WorkerDisclosure 原生按钮，默认收起，鼠标／Enter／空格独立开合；CSS Grid 提供180ms高度过渡，同步 aria-expanded、aria-hidden 和 inert，减少动态效果时取消过渡。展开后输出限高112px、命令220px并可独立滚动。没有问题／审批／失败／Git决定的 idle／ready 或已确认关闭卡片排序沉降并折叠记录；沉降只改变呈现，不回收执行或删除工作。分支、轮次时间与业务标题继续使用可信的原有数据源。
 
-输入区复用 ConversationContext 和 ConversationInput：加号打开附件导入／工作区文件与目录选择，支持键盘检索、原生文件拖入及工作区资源（可带代码摘录）拖入；拖拽目标显示中性高亮，引用以可移除的内联条目吸附到插入位置。导入沿用已有 IPC 与8项／单项10MB边界；异步导入期间禁止发送，编辑和引用位置继续保留。发送失败恢复草稿及引用；成功发送将令牌展开为实际路径与摘录，消息另存经过校验的 context 元数据用于紧凑引用展示和重启恢复，不持久化文件字节。草稿按根会话和工作区隔离。
+输入区复用 ConversationContext 和 ConversationInput。加号提供附件导入、工作区文件和目录选择，文件也可拖入到正文光标处。引用按正文位置展开，大小预算用于缩略图和自动读取。磁盘文件登记路径，剪贴板内容分块保存，批量导入时可继续编辑草稿。发送失败可恢复草稿及引用，消息另存经过校验的 context 元数据用于展示和重启恢复。草稿按根会话和工作区隔离。文件能力与验收归[终端／对话双模式](../workbench/terminal-dialog-dual-mode.md)。
 
 共享引用条目的删除按钮使用线性 SVG 与显式无边框样式，所有新增控件沿用中性主题变量。输入71／72的意图检测仍仅为[设计备忘](ideas/superagent-conversation-cards.md)，未增加正则派发或自动执行。生产与离线证据分别位于 artifacts/superagent-ui-c16f1987 和 artifacts/archive/design-review-20261114/superagent-bubbles/review-c16f1987，结果归[验收记录](superagent-verification.md)。
 
@@ -294,7 +306,7 @@ SuperAgent 底栏的加号与编辑区左边缘对齐，模型字号为 12px，�
 
 右侧订阅链路仍为原生会话快照 → SuperAgentWorkers.observe/publish → superagent:worker-changed → useWorkState → workerStream。记录与环境／调度变化触发重新读取，30 秒轮询补读快照；轮询不能补回适配器未消费的事件。最近输出只读取 agentMessage；当前命令只选择 running／starting Worker 当前 turn 中最后一个 inProgress 命令或带 activity 的事件，完成、等待、停止、恢复和断连时清空，两区默认折叠。
 
-原生适配器曾遗漏 item/commandExecution/outputDelta，导致执行期间正文不增长，完成事件写入完整输出时又被前端过滤。引擎现按 threadId／turnId／itemId 将有效增量追加到当前执行命令，复用 32ms 快照合并发布和 32,000 字符显示上限；已完成、旧轮次、其他线程、未知条目与非法增量均不会恢复活动显示。完成事件的 aggregatedOutput 替换流式正文，避免重复拼接；缺少最终汇总时保留已收正文及截断标记。工具输出不作为模型重试恢复证据。具体适配实现归 [SuperAgent 引擎](note://62b44166-82f0-41ff-838d-e2b02388ed06/648b9641-22d5-4804-b141-0929c93d0c70)。
+原生适配器曾遗漏 item/commandExecution/outputDelta，导致执行期间正文不增长，完成事件写入完整输出时又被前端过滤。引擎现按 threadId／turnId／itemId 将有效增量追加到当前执行命令，复用 32ms 快照合并发布和 32,000 字符显示上限；已完成、旧轮次、其他线程、未知条目与非法增量均不会恢复活动显示。完成事件的 aggregatedOutput 替换流式正文，避免重复拼接；缺少最终汇总时保留已收正文及截断标记。工具输出不作为模型重试恢复证据。桌面通过[Codex 原生适配入口](../../../src/main/terminal/codex-conversation.ts)消费固定引擎实现。
 
 桌面固定包为 5b830e07d355e7ea，锁文件及六包安装字节一致；相对前一构建，除包版本元数据外仅 Codex 适配器实现和声明映射变化。新增浏览器回归直接接收真实适配器发布的快照，再送入 Worker 订阅与 React 卡片，不再以直接修改文本代替原生增量。该用例在旧包上因无新快照失败，更新后与当前命令交互、光标检查共 3 项通过；引擎命令输出及受管请求测试 17 项、桌面 Codex／重试／呈现／固定包／Worker 回归 72 项通过，共 92 项。严格桌面类型检查、build:check、固定包及桌面 Notes 校验通过。命令与证据范围见 `artifacts/command-output-fix/verification.json`；引擎 Notes 全量检查仍有两项既有错误，本次修改的模块无错误。命令完成后仍清空活动区，最后一条已完成命令的保留展示尚未引入。此次未替换运行中安装版或进行真实 CLI 验收。
 

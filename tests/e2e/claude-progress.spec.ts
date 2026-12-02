@@ -6,7 +6,7 @@ for (const theme of ['dark', 'light']) {
   test(`Claude activity changes while collapsed and preserves interleaved prose (${theme})`, async ({ page }) => {
     await page.clock.install()
     await page.goto(`/codex-conversation.html?initialView=conversation&engine=claude&theme=${theme}`)
-    await expect(page.getByRole('button', { name: 'Conversation', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeEnabled()
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000))
     const startedAt = await page.evaluate(() => Date.now())
     const items: ConversationItem[] = [

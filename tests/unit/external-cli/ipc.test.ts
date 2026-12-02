@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 import { EXTERNAL_CLI_CHANNELS, type ExternalCliAPI } from '../../../src/shared/ipc/external-cli'
 import type { RegisterExternalCliHandlersOptions } from '../../../src/main/ipc/external-cli-handlers'
 
@@ -61,5 +62,31 @@ describe('external CLI update IPC', () => {
     const { service, call } = harness()
     service.install.mockRejectedValue(new Error('probe failed'))
     expect(await call({ toolId: 'opencode', channel: 'v2', version: '2.1.4' })).toMatchObject({ success: false, error: 'probe failed' })
+  })
+
+  it('sends progress to the initiating window and only accepts cancellation from that window', async () => {
+    const sender = () => Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn() })
+    const owner = sender(), other = sender()
+    const service = { install: vi.fn((_tool, _options, control) => {
+      control.report({ phase: 'downloading', receivedBytes: 1, totalBytes: 5 })
+      return new Promise(resolve => control.signal.addEventListener('abort',
+        () => resolve({ toolId: 'agy', success: false, error: 'AGY_INSTALL_CANCELLED' }), { once: true }))
+    }) }
+    const dispose = registerExternalCliHandlers({
+      getAllowedWindows: () => [owner, other].map(webContents => ({ isDestroyed: () => false, webContents })),
+      service,
+    } as unknown as RegisterExternalCliHandlersOptions)
+    const install = mocks.handlers.get(EXTERNAL_CLI_CHANNELS.install)({ sender: owner }, 'agy')
+    const cancel = mocks.handlers.get(EXTERNAL_CLI_CHANNELS.cancelAgyInstall)
+    expect(await cancel({ sender: other })).toBe(false)
+    expect(owner.send).toHaveBeenCalledWith(EXTERNAL_CLI_CHANNELS.agyInstallProgress, {
+      phase: 'downloading', receivedBytes: 1, totalBytes: 5,
+    })
+    expect(other.send).not.toHaveBeenCalled()
+    expect(await cancel({ sender: owner })).toBe(true)
+    expect(await install).toMatchObject({ success: false, error: 'AGY_INSTALL_CANCELLED' })
+    expect(owner.send).toHaveBeenLastCalledWith(EXTERNAL_CLI_CHANNELS.agyInstallProgress, null)
+    expect(await cancel({ sender: owner })).toBe(false)
+    dispose()
   })
 })

@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import { toViewBounds } from '../windows/view-bounds'
 import {
   BROWSER_EVENT_CHANNELS,
   BROWSER_INVOKE_CHANNELS,
@@ -40,8 +41,8 @@ export function registerBrowserHandlers(
   )
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.popOut, (_event, surfaceId: string) => surfaces.popOut(surfaceId))
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.embed, (_event, surfaceId: string) => surfaces.embed(surfaceId))
-  ipcMain.handle(BROWSER_INVOKE_CHANNELS.setBounds, (_event, surfaceId: string, bounds: BrowserBounds) =>
-    surfaces.setBounds(surfaceId, bounds),
+  ipcMain.handle(BROWSER_INVOKE_CHANNELS.setBounds, (event, surfaceId: string, bounds: BrowserBounds) =>
+    surfaces.setBounds(surfaceId, toViewBounds(bounds, event.sender.getZoomFactor())),
   )
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.getState, (_event, surfaceId: string) => surfaces.getState(surfaceId))
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.getHiddenFrame, (_event, surfaceId: string) => surfaces.getHiddenFrame(surfaceId))

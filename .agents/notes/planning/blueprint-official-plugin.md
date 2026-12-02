@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-11-14T06:09:01.216Z",
+  "updated": "2026-11-28T17:56:12Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
@@ -23,6 +23,10 @@
 SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendor 下的固定tgz。独立构建先核验引擎清单哈希，再直接复制已有归档，保留其原始字节、版本和完整性；源码目录依赖继续使用原发布文件缓存。不能把tgz当目录读取，也不能从安装目录重打包替代固定制品。Blueprint 的依赖声明、构建锁和安装锁同步更新至42cab7549f5deefd及当前公开SDK。归档直通／完整性拒绝与缓存回归2项通过，严格锁模式的仓库外独立类型检查、双端构建和签名Electron综合回归通过。证据见 artifacts/merge-superagent-20261114/blueprint-update.log 与 verify-3.log；未发布插件。
 
 ## 目标与当前状态
+
+蓝图当前的桌面入口位于项目行，打开后在中部工作区显示。工作树在插件内切换，节点详情、内容审核与 Janus 对话共用右侧区域。下方版本记录中的全屏卡片布局属于迁移阶段，当前布局和切换语义见[模块投影与导航](../blueprint/navigation/module.md)。
+
+当前仓库的 `plugins/blueprint/manifest.json` 和 [0.9.10 发布说明](../../../docs/releases/v0.9.10.md) 均列出 Blueprint 1.0.9。下文的生产目录、依赖归档和功能矩阵按对应日期或候选版本理解。
 
 2026-10-30 本地交付：蓝图 `1.0.8`、CPA `1.0.0`、Docker `1.0.0` 统一以现有 `janusx-blueprint-20261026` 密钥签名，宿主保留蓝图信任并增加另两个插件的 native signer 白名单。配套安装器及三个自包含 `.jxp` 输出到 `release/10-30`，不上传 Release、不变更发现目录。蓝图公开依赖归档与旧锁存在差异，按当前相邻公开包和宿主包重新锁定，并通过仓库外独立类型检查与构建；构建记录在 `artifacts/plugins/blueprint-build.json`。相邻仓库现有修改纳入其公开包构建，未修改相邻源码。此轮不将包导入验证等同于全部业务功能验收。
 
@@ -52,7 +56,7 @@ SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendo
 
 完整桌面还复现宿主预热与插件冷扫描争用同一 Notes 文件锁：单次 BUSY 立即转为 RATE_LIMITED，导致初始空白。插件的索引读取／重扫仅对 BUSY 每 100ms 等待重试，单层上限 10 秒，普通索引读取仍受原 12 秒超时约束。事务提交后的重扫也使用该入口，避免短暂扫描竞争被误报为文件写入失败。没有重试提交的写操作、抢占文件锁或修改共享包；持续占锁与非 BUSY 错误仍明确失败。页面刷新合并减少同一进程里的重复扫描，但不能替代跨进程锁。
 
-工作台按原设计覆盖整个主窗口，包括主界面顶栏；插件绘制原两栏：第一栏项目选择、更新／建议、可选审核活动、Janus 和关闭，第二栏搜索、状态／类型筛选及画布操作，下面为左阅读／中画布／右 Janus 卡片。设置、刷新和前进／后退收进“更多”，浏览条保留返回。来源诊断在第二栏原生弹层，更新／建议／审核详情在第一栏固定弹层，Escape 或外部点击关闭，不额外占行、不推动画布。左侧标题固定、正文独立滚动，右侧固定标题和底部输入区，中间滚动呈现讨论与修改预览；画布恢复原内层圆角卡片，外壳透明。窄宽度工具栏横向滚动，不换行挤占卡片；初始化读取显示原加载卡片及阅读骨架屏；卡片以 180ms 间隔、260ms 时长入场，节点使用原索引 CSS 延迟（320ms + capped index × 70ms，最多 8），分支边随子节点显现，刷新不重挂相同节点。关闭按 60ms 反向错峰后通知宿主，减少动画模式直接完成。右侧恢复原最简输入框、安静问候与固定底部输入区，模型与维护范围可折叠。
+工作台按原设计覆盖整个主窗口，包括主界面顶栏；插件绘制原两栏：第一栏项目选择、更新／建议、可选审核活动、Janus 和关闭，第二栏搜索、状态／类型筛选及画布操作，下面为左阅读／中画布／右 Janus 卡片。设置、刷新和前进／后退收进“更多”，浏览条保留返回。来源诊断在第二栏原生弹层，更新／建议／审核详情在第一栏固定弹层，Escape 或外部点击关闭，不额外占行、不推动画布。左侧标题固定、正文独立滚动，右侧固定标题和底部输入区，中间滚动呈现讨论与修改预览；画布恢复原内层圆角卡片，外壳透明。窄宽度工具栏横向滚动，不换行挤占卡片；初始化读取显示原加载卡片及阅读骨架屏；卡片以 180ms 间隔、260ms 时长入场，节点使用原索引 CSS 延迟（320ms + capped index × 70ms，最多 8），分支边随子节点显现，刷新不重挂相同节点。关闭按 60ms 反向错峰后通知宿主，减少动画模式直接完成。右侧输入区固定在底部，输入卡片使用宿主主题令牌。模型与维护范围从卡片底栏展开。
 
 主 Island 入口被全屏工作台覆盖，若 Island 经宿主操作展开，则暂隐整个工作台及 native 内容，收起后恢复同一实例。右侧讨论首次打开后保持挂载，收起不取消运行中任务或清空草稿。工作台和 Island 仍是不同会话，不宣称已合并。为避免 native 子视图与宿主标题控件不能正常重叠，新增通用 frame=plugin 工作台声明及必需能力 views.workbench.frame，宿主省略自己的标题及内边距。views.getFrame 只读已授权项目的名称／ID，views.requestFrame 只请求关闭或切到已授权项目；上下文、当前工作台、根与撤销状态由宿主复核，不暴露任意根／窗口控制。切项目沿用原工作台作用域变化关闭行为。代价是旧宿主不识别必需能力时拒绝加载，包声明变化需重新授权。该契约用于保持原布局，不含蓝图 ID 特判；原文操作与聊天呈现仍有下述插件边界。测试在隔离目录／profile 执行，未改动运行中的开发 profile 或重启用户应用。插件完整功能及生产发布仍未验收。
 
@@ -457,4 +461,4 @@ src/main/harness/service.ts 直接继承共享 NoteService，保留冷读合并�
 
 ## Discovery card artwork
 
-Discovery and installed cards share PluginIcon and use bundled artwork keyed by exact official plugin ID: CPA uses its management UI logo, Docker uses its documentation whale icon, and Blueprint uses an original engineering-sheet and connected-node SVG. Asset provenance is recorded in `src/renderer/src/assets/plugins/SOURCES.md`. Unknown IDs and failed loads fall back to the name initial. This keeps offline discovery independent of plugin installation and remote image services; adding official artwork requires a host update. The signed catalog and plugin manifest remain unchanged.
+Discovery and installed cards share PluginIcon, which maps the official IDs for CPA, Docker, Blueprint and SuperAgent to artwork bundled with the host. The designs and their sources are recorded in `src/renderer/src/assets/plugins/SOURCES.md`. Unknown IDs and failed loads fall back to the name initial. This keeps offline discovery independent of plugin installation and remote image services. Adding official artwork requires a host update.

@@ -1,11 +1,16 @@
 // Note: host entry migration — see .agents/notes/planning/blueprint-official-plugin.md
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
+import { AppSettingsModal } from '../../../src/renderer/src/components/AppSettingsModal'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { JanusChatProvider } from '../../../src/renderer/src/components/janus/JanusChatProvider'
 import { NoteTimelineDetails } from '../../../src/renderer/src/components/note/NoteTimelineDetails'
 import type { ChatToolBlock } from '../../../src/shared/chat-timeline'
 import { useWorkspaceBootstrap } from '../../../src/renderer/src/features/workspace/useWorkspaceBootstrap'
+import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { useNoteChatStore } from '../../../src/renderer/src/stores/note-chat'
 import { useEditorStore } from '../../../src/renderer/src/stores/editor'
@@ -23,7 +28,8 @@ const calls = { legacy: 0, warmups: [] as string[] }
 for (const method of ['listBlueprints', 'listBlueprintSummaries', 'loadBlueprint', 'maintenanceList']) {
   Object.assign(window.electron.janus, { [method]: async () => { calls.legacy++; throw new Error('Retired Blueprint called') } })
 }
-Object.assign(window.electron.workspace, { initialize: async () => ({ workspaces: [workspace], activeWorkspaceId: workspace.id }) })
+const workspaces = [workspace, ...['two', 'three'].map(id => ({ ...workspace, id, name: id, path: 'C:/' + id }))]
+Object.assign(window.electron.workspace, { initialize: async () => ({ workspaces, activeWorkspaceId: workspace.id }) })
 Object.assign(window.electron.harness, {
   projectGraph: async () => { calls.legacy++; throw new Error('Retired Blueprint projection called') },
   warmup: async (path: string) => { calls.warmups.push(path); return { rev: 1, ms: 1 } },
@@ -36,6 +42,8 @@ Object.assign(window.electron.system, { getLanguage: async () => 'en', setLangua
 Object.assign(window.electron.subAgentRun, { list: async () => [] })
 const fixtures = {
   calls,
+  selectWorkspace: (id: string) => useWorkspaceStore.setState({ activeWorkspaceId: id }),
+  selectWorktree: (id: string, path: string) => useWorktreeStore.getState().setActivePath(id, path),
   sourceFailure: false,
   setTheme: (theme: 'planche' | 'dark') => useThemeStore.getState().applyExternal(theme),
   openedFiles: () => useEditorStore.getState().openFiles.map(file => file.absolutePath),
@@ -53,9 +61,12 @@ const noteBlock: ChatToolBlock = {
 }
 
 function Harness() {
+  const sidebar = useWorkspaceSidebar()
+  const settings = useWorkbenchNavigation(state => state.settings)
   useWorkspaceBootstrap()
   return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-    <Titlebar />
+    <Titlebar sidebar={sidebar} />
+    {settings && <AppSettingsModal isOpen initialTab={settings.tab} onClose={useWorkbenchNavigation.getState().closeSettings} />}
     {new URLSearchParams(location.search).has('timeline') && <NoteTimelineDetails block={noteBlock} />}
     <div style={{ flex: 1 }}>Workspace remains available</div>
   </div>

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export async function claudeConversationFixture() {
+export async function claudeConversationFixture(firstStageGate?: Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'janusx-claude-managed-'))
   const cwd = join(root, 'workspace')
   const config = join(root, 'config')
@@ -38,7 +38,8 @@ export async function claudeConversationFixture() {
       event('message_start', { message: { id: `msg_${n}`, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 8, output_tokens: 1 } } })
       event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
       event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: parts[0] } })
-      await new Promise(resolve => setTimeout(resolve, 700))
+      if (stage === 0 && firstStageGate) await firstStageGate
+      else await new Promise(resolve => setTimeout(resolve, 700))
       event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: parts[1] } })
       event('content_block_stop', { index: 0 })
       if (stage < 2) {

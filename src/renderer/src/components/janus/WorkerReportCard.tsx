@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -45,7 +46,9 @@ export function WorkerReportCard({ title, summary, content, workspaceId, resourc
         <small>{t('superagent.report')}</small><h2>{title}</h2>
         {cardReport ? <><p>{isUserFacingReportSummary(cardReport.summary) ? cardReport.summary : t('superagent.reportLegacyCard')}</p><ReportCardChecks document={cardReport} /></>
           : <p>{content || !isUserFacingReportSummary(summary) ? t('superagent.reportLegacyCard') : summary}</p>}
-        <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button></footer>
+        <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button>
+          {workId && presentation && <button type="button" onClick={() => presentation.focusWork(workId)}>{t('superagent.expandWorker')}</button>}
+        </footer>
       </article>}
     {localReader && <WorkerReportDisclosure id={bodyId} report={report} onClose={workId && presentation ? presentation.closeReport
       : () => { setOpen(false); requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true })) }} />}
@@ -105,9 +108,9 @@ export function WorkerReportReader({ title, content, workspaceId, resourceId, wo
         <button type="button" aria-label={t('superagent.closeReport')} onClick={onClose}><X size={16} /></button></div></header>
       <div className={styles.toolbar}><span>{t('superagent.reportDetails')}</span>
         <button type="button" aria-pressed={original} onClick={() => setOriginal(value => !value)}>{t(original ? 'superagent.reportBack' : 'superagent.reportOriginal')}</button></div>
-      <div className={styles.body} data-worker-report-body="">{loading ? <p role="status">{t('superagent.loadingContent')}</p> : error ? <><p role="alert">{error}</p><button onClick={() => setRetry(value => value + 1)}>{t('superagent.retryContent')}</button></>
+      <ScrollArea className={styles.body} data-worker-report-body="">{loading ? <p role="status">{t('superagent.loadingContent')}</p> : error ? <><p role="alert">{error}</p><button onClick={() => setRetry(value => value + 1)}>{t('superagent.retryContent')}</button></>
         : original ? <pre className={styles.original}>{body}</pre> : structured ? <WorkerReportContent document={structured} />
-          : <><p className={styles.caption}>{t('superagent.reportLegacy')}</p><MarkdownContent content={body} variant="conversation" /></>}</div>
+          : <><p className={styles.caption}>{t('superagent.reportLegacy')}</p><MarkdownContent content={body} variant="conversation" /></>}</ScrollArea>
   </>
   return enlarged ? createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={event => { event.preventDefault(); setEnlarged(false) }} onClose={() => setEnlarged(false)}>{contents}</dialog>, document.body)
     : <section ref={reader} className={styles.drawer} role="region" aria-label={t('superagent.reportDetails')} tabIndex={-1} data-worker-report-drawer="" data-worker-report-inline=""

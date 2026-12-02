@@ -1,0 +1,162 @@
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { stripVTControlCharacters } from 'node:util'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+
+test('design files and project routes stay live and attach the selected element to the active terminal', async () => {
+  test.setTimeout(120_000)
+  const temp = await mkdtemp(join(await realpath(tmpdir()), 'janus-formats-'))
+  const root = join(temp, 'project')
+  await mkdir(root)
+  const icon = '<svg aria-label="Menu" width="48" height="48"><path id="stroke" d="M2 22h44v5H2z"/></svg>'
+  const html = (label: string) => '<link rel="stylesheet" href="./look.css"><script src="./boot.js"></script><h1>' + label + '</h1><img src="./badge.svg">' + icon
+  const vue = (label: string) => '<script setup>import { labelClass } from "@/theme.js"</script><template><h1 :class="labelClass">' + label + '</h1>' + icon + '</template><style scoped>h1{color:teal}</style>'
+  const react = (label: string) => 'import React from "react"; export default function Settings(){return <main><h1>' + label + '</h1>' + icon + '</main>}'
+  await writeFile(join(root, 'demo.htm'), html('Static page'))
+  await writeFile(join(root, 'boot.js'), 'document.documentElement.dataset.script = "loaded"')
+  await writeFile(join(root, 'badge.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="5"/></svg>')
+  await writeFile(join(root, 'look.css'), 'h1{color:rgb(1, 2, 3)}')
+  let app: ElectronApplication | undefined
+  try {
+    app = await electron.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(temp, 'profile')], env: createDesktopTestEnv(temp) })
+    await seedIntroducedLearning(app.context())
+    const page = await app.firstWindow()
+    await page.getByRole('button', { name: /^(设置|Settings)$/i }).first().waitFor()
+    const workspace = await page.evaluate(async path => {
+      await window.electron.system.setLanguage('en')
+      return window.electron.workspace.create({ name: 'Design formats', path })
+    }, root)
+    await page.reload()
+    await page.locator('.ws').filter({ hasText: 'Design formats' }).first().click()
+    const scope = { workspaceId: workspace.id, worktree: root }
+    await page.evaluate(scope => window.electron.terminal.create({ id: 'format-demo', preset: 'shell', shell: '/bin/sh', cwd: scope.worktree, workspaceId: scope.workspaceId }), scope)
+    await page.locator('[data-sidebar-terminal="format-demo"]').click()
+    const showTool = async () => {
+      await page.locator('button[data-id="tool-menu"]').click()
+      await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
+    }
+    await showTool()
+    const panel = page.getByRole('complementary', { name: 'Design', exact: true })
+    const frame = panel.frameLocator('iframe')
+    async function importFile(path: string) {
+      await app!.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, join(root, path))
+      await panel.getByRole('button', { name: /Import file/ }).click()
+      await panel.getByRole('button', { name: 'Choose file and preview' }).click()
+    }
+    const goHome = () => panel.getByRole('button', { name: 'Design home', exact: true }).click()
+    async function inspect() {
+      await panel.getByRole('group').getByRole('button', { name: 'Design', exact: true }).click()
+      const precise = panel.getByRole('button', { name: 'Precise selection' })
+      await expect(precise).toBeEnabled()
+      await precise.click()
+      await frame.locator('#stroke').click()
+      await frame.locator('#stroke').click()
+      await expect(panel.getByRole('status')).toHaveAttribute('title', '#stroke')
+      await panel.getByRole('button', { name: 'Attach to session' }).click()
+    }
+    await importFile('demo.htm')
+    await expect(frame.getByRole('heading')).toHaveText('Static page')
+    await expect(frame.locator('html')).toHaveAttribute('data-script', 'loaded')
+    await expect.poll(() => frame.locator('img').evaluate(img => img.naturalWidth)).toBe(12)
+    await expect(frame.getByRole('heading')).toHaveCSS('color', 'rgb(1, 2, 3)')
+    await writeFile(join(root, 'look.css'), 'h1{color:rgb(4, 5, 6)}')
+    await expect(frame.getByRole('heading')).toHaveCSS('color', 'rgb(4, 5, 6)')
+    await writeFile(join(root, 'demo.htm'), html('Updated HTML'))
+    await expect(frame.getByRole('heading')).toHaveText('Updated HTML')
+    await inspect()
+    const replay = async () => stripVTControlCharacters(await page.evaluate(async () => (await window.electron.terminal.replay('format-demo')).data)).replace(/\s/g, '')
+    await expect.poll(replay).toContain('demo.htm')
+    await expect.poll(replay).toContain('#stroke')
+    await goHome()
+
+    await symlink(resolve('node_modules'), join(root, 'node_modules'), 'junction')
+    await writeFile(join(root, 'package.json'), '{"type":"module"}')
+    await writeFile(join(root, 'Settings.vue'), vue('Vue settings'))
+    await writeFile(join(root, 'Settings.jsx'), react('React settings'))
+    await writeFile(join(root, 'theme.js'), 'export const labelClass = "settings-title"')
+    await writeFile(join(root, 'vite.config.mjs'), "import vue from '@vitejs/plugin-vue'; import {fileURLToPath} from 'node:url'; export default {plugins:[vue()],resolve:{alias:{'@':fileURLToPath(new URL('.', import.meta.url))}}}")
+    await writeFile(join(root, 'index.html'), '<main id="app"></main><script type="module" src="/app.js"></script>')
+    await writeFile(join(root, 'app.js'), [
+      'if(location.pathname.startsWith("/vue")) { const {createApp}=await import("vue"); createApp((await import("./Settings.vue")).default).mount("#app") }',
+      'else { const {createRoot}=await import("react-dom/client"); const React=await import("react"); const root=createRoot(document.querySelector("#app"));',
+      'const render=m=>root.render(React.createElement(m.default)); render(await import("./Settings.jsx")); if(import.meta.hot) import.meta.hot.accept("./Settings.jsx",render) }',
+    ].join('\n'))
+    await importFile('Settings.vue')
+    await expect(frame.getByRole('heading')).toHaveText('Vue settings', { timeout: 30000 })
+    await expect(frame.getByRole('heading')).toHaveClass('settings-title')
+    await writeFile(join(root, 'Settings.vue'), vue('Updated component'))
+    await expect(frame.getByRole('heading')).toHaveText('Updated component')
+    await inspect()
+    await expect.poll(replay).toContain('Settings.vue')
+    await goHome()
+
+    // Use JanusX's real project runner so library restoration must resolve the new port.
+    await writeFile(join(root, 'serve.mjs'), [
+      "import {createServer} from 'vite'; import {createServer as freePort} from 'node:net';",
+      "const slot=freePort(); await new Promise(ok=>slot.listen(0,'127.0.0.1',ok)); const port=slot.address().port; await new Promise(ok=>slot.close(ok));",
+      "const server=await createServer({server:{host:'127.0.0.1',port,strictPort:true}}); await server.listen(); server.printUrls()",
+    ].join('\n'))
+    const config = await page.evaluate(async ({ root, node }) => window.electron.project.writeConfig(root, {
+      version: '0.1.0', projectName: 'Design formats', projectType: 'custom',
+      configurations: [{ name: 'web', type: 'custom', request: 'launch', program: node, args: ['serve.mjs'] }],
+    } as Parameters<typeof window.electron.project.writeConfig>[1]), { root, node: process.execPath })
+    expect(config).toMatchObject({ success: true })
+    async function run() {
+      const started = await page.evaluate(({ root, workspaceId }) => window.electron.project.run(root, 'web', { identity: { workspaceId, scopePath: root } }), { root, workspaceId: workspace.id })
+      expect(started).toMatchObject({ success: true })
+      await expect.poll(() => page.evaluate(scope => window.electron.design!.services(scope), scope)).toHaveLength(1)
+      return (await page.evaluate(scope => window.electron.design!.services(scope), scope))[0].origin
+    }
+    const origin = await run()
+    await panel.getByRole('button', { name: /Open project page/ }).click()
+    await panel.getByLabel('Project service').selectOption({ index: 1 })
+    await panel.getByLabel('Page route').fill('/react/settings?tab=tools#icon')
+    await panel.getByRole('button', { name: 'Open project page', exact: true }).click()
+    await expect(frame.getByRole('heading')).toHaveText('React settings')
+    expect(await frame.locator('body').evaluate(() => location.search + location.hash)).toBe('?tab=tools#icon')
+    await writeFile(join(root, 'Settings.jsx'), react('Updated route'))
+    await expect(frame.getByRole('heading')).toHaveText('Updated route')
+    await frame.locator('body').evaluate(() => history.pushState(null, '', '/react/settings?tab=colors#icon'))
+    await inspect()
+    await expect.poll(replay).toContain('/react/settings?tab=colors#icon')
+    await panel.getByRole('button', { name: 'Save to library' }).click()
+    await panel.getByRole('textbox', { name: 'Design name' }).fill('Saved route')
+    await panel.getByRole('textbox', { name: 'Design name' }).press('Enter')
+    await expect(panel.locator('header strong')).toHaveText('Saved route')
+    await page.locator('[data-pane-region="tools"] [data-pane-drag-handle*="janusx.design/preview"]').click()
+    await page.locator('[role="menu"]:visible [data-tab-close]').press('Space', { delay: 1100 })
+    await expect(panel).toHaveCount(0)
+    expect((await fetch(origin + '/react/settings')).ok).toBe(true)
+    await page.evaluate(async () => {
+      const runs = await window.electron.project.list()
+      if (runs.success) await window.electron.project.stop(runs.data[0].id)
+    })
+    const newOrigin = await run()
+    expect(newOrigin).not.toBe(origin)
+    await showTool()
+    await expect(frame.getByRole('heading')).toHaveText('Updated route')
+    await goHome()
+    await panel.locator('section').filter({ has: page.getByRole('heading', { name: 'Design library' }) }).getByRole('button', { name: /^Saved route/ }).click()
+    await expect(frame.locator('body')).toBeVisible()
+    await expect.poll(() => frame.locator('body').evaluate(() => location.origin)).toBe(newOrigin)
+    expect(await frame.locator('body').evaluate(() => location.search + location.hash)).toBe('?tab=colors#icon')
+    await goHome()
+    await panel.getByRole('button', { name: /Open project page/ }).click()
+    await panel.getByLabel('Local page address').fill(newOrigin + '/vue/settings')
+    await panel.getByRole('button', { name: 'Open project page', exact: true }).click()
+    await expect(frame.getByRole('heading')).toHaveText('Updated component')
+    await writeFile(join(root, 'Settings.vue'), vue('Updated Vue route'))
+    await expect(frame.getByRole('heading')).toHaveText('Updated Vue route')
+    await inspect()
+    await expect.poll(replay).toContain('/vue/settings')
+  } catch (error) {
+    const page = app?.windows()[0]
+    if (page) console.error(await page.locator('aside[aria-label="Design"]').allTextContents(), page.frames().map(frame => frame.url()))
+    throw error
+  } finally {
+    await app?.close()
+    await rm(temp, { recursive: true, force: true, maxRetries: 3 })
+  }
+})

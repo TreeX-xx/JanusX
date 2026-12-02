@@ -1,32 +1,22 @@
-.panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 28px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 16px 0 24px;
-  color: var(--shell-text);
-  text-align: center;
-}
+.panel { color: var(--shell-text); }
 
 .identity {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-content: center;
+  align-items: end;
+  gap: 2px var(--jx-settings-inset);
 }
 
 .productIcon {
   display: block;
-  width: 80px;
-  height: 80px;
-  margin-bottom: 18px;
+  width: 64px;
+  height: 64px;
+  grid-row: span 2;
 }
 
 .productName {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 26px;
   line-height: 1.3;
   font-weight: 600;
@@ -40,19 +30,12 @@
   line-height: 1.65;
 }
 
-.updates {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  padding: 24px 0;
-  border-block: 1px solid var(--shell-border-soft);
-}
+.identity .description { align-self: start; }
 
 .updaterContent {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 12px;
   width: 100%;
   font-size: 12px;
@@ -68,7 +51,7 @@
 }
 
 .updaterActions {
-  justify-content: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
 }
 
@@ -92,20 +75,14 @@
 .downloadProgress::-webkit-progress-bar { background: var(--shell-border-soft); }
 .downloadProgress::-webkit-progress-value { background: var(--shell-accent); }
 
-.sectionTitle {
-  margin: 0;
-  color: var(--shell-muted);
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 600;
-}
-
 .support {
+  composes: jx-settings-card from global;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  width: 100%;
+  justify-content: space-between;
+  gap: 12px var(--jx-settings-inset);
+  padding: 10px var(--jx-settings-inset);
 }
 
 .supportCopy {

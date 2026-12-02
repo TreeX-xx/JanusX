@@ -1,5 +1,5 @@
 import { enableSuperAgentPlugin } from './superagent-plugin'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { randomUUID } from 'node:crypto'
 import { fixtureWorkerReport } from '../helpers/worker-report'
 import { execFile } from 'node:child_process'
@@ -11,6 +11,26 @@ import { controlledGit } from '../../src/main/git/controlled-worktree'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { seedIntroducedLearning } from './desktop-test-env'
 
+async function openPinnedGit(page: Page) {
+  const toggle = page.locator('.workbench-dock-trigger')
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+  const entry = page.locator('#right-tool-rail-git')
+  if (await entry.getAttribute('aria-expanded') !== 'true') await entry.click()
+  const pin = page.getByRole('button', { name: 'Pin to the right' })
+  if (await pin.isVisible()) await pin.click()
+}
+
+async function openWorkers(page: Page) {
+  const toggle = page.locator('#superagent-workers-toggle')
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+}
+
+function releaseDesktopPipes(application: ElectronApplication) {
+  // macOS Crashpad can inherit the output pipes after the isolated Electron process exits.
+  const child = application.process()
+  child.once('exit', () => { child.stderr?.destroy(); child.stdout?.destroy() })
+}
+
 test.skip(!process.env.JANUS_SUPERAGENT_CODEX_BINARY || !(process.platform === 'win32' || process.platform === 'darwin' && process.arch === 'arm64'), 'Requires the explicitly selected local Codex binary')
 
 test('Island starts the shared workspace in the light theme without starting work', async () => {
@@ -20,6 +40,7 @@ test('Island starts the shared workspace in the light theme without starting wor
   try {
     application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(cli.root, 'profile')}`],
       env: { ...cli.env, NODE_ENV: 'production', ELECTRON_RENDERER_URL: '', JANUSX_KNOWLEDGE_ROOT: join(cli.root, 'knowledge') } })
+    releaseDesktopPipes(application)
     application.process().stderr?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
     application.process().stdout?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
     await seedIntroducedLearning(application.context())
@@ -46,57 +67,102 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(page.locator('.janus-island-shell')).not.toBeVisible()
     const prompt = surface.locator('[data-conversation-input]')
     await prompt.fill('Keep this draft while toggling the terminal launcher')
+    const git = page.locator('[data-rail-tool="git"]')
+    await openPinnedGit(page)
+    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
+    const workerToggle = toolbar.locator('#superagent-workers-toggle')
+    const workers = surface.locator('#superagent-workers')
+    await workerToggle.click()
+    await expect(workers).toBeVisible()
+    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
+    await expect(surface.locator('[data-worker-panel-header]')).toBeVisible()
+    await expect(page.locator('#right-tool-panel [data-rail-tool="workers"]')).toHaveCount(0)
+    await git.click()
+    await expect(workers).toBeVisible()
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
-    await expect(page.locator('[data-pane-region="project"] [data-onboarding="shell"]')).toBeVisible()
+    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
     await toolbar.getByRole('button', { name: 'Hide terminal launcher', exact: true }).click()
     await expect(page.locator('[data-pane-region="project"]')).not.toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     await expect(prompt).toBeFocused()
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
-    await expect(page.locator('[data-pane-region="project"] [data-onboarding="shell"]')).toBeVisible()
-    // The one Worker control lives inside its pane, below the outer toolbox chrome.
-    await expect(toolbar.locator('button[aria-controls="superagent-workers"]')).toHaveCount(0)
-    await expect(page.locator('button[aria-controls="superagent-workers"]')).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveCount(1)
-    await expect(surface.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveText('')
-    const workerToggle = surface.locator('[data-dock-toggle]')
-    const toolboxToggle = page.locator('[data-pane-region="tools"]').getByRole('button', { name: 'Collapse tools', exact: true })
-    const workerBounds = await workerToggle.boundingBox(), toolboxBounds = await toolboxToggle.boundingBox()
-    expect(workerBounds!.y).toBeGreaterThanOrEqual(toolboxBounds!.y + toolboxBounds!.height)
-    await surface.getByRole('button', { name: 'Hide Workers', exact: true }).click()
+    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
+    const toolbox = page.locator('.workspace-sidebar [data-id="tool-menu"]:visible')
+    await expect(page.locator('.workbench-titlebar [data-tools-toggle]')).toHaveCount(0)
+    await expect(workerToggle).toHaveAccessibleName('Hide Workers')
+    await expect(workerToggle).toHaveCount(1)
+    await workerToggle.click()
     await expect(surface).toBeVisible()
-    await expect(page.locator('#superagent-workers')).not.toBeVisible()
-    await surface.getByRole('button', { name: 'Show Workers', exact: true }).click()
-    await page.locator('[data-pane-region="tools"]').getByRole('button', { name: 'Collapse tools', exact: true }).click()
+    await expect(workers).not.toBeVisible()
+    await openWorkers(page)
+    await toolbox.click()
+    await page.getByRole('menuitem', { name: 'Collapse tools', exact: true }).click()
     await expect(surface).not.toBeVisible()
-    await expect(page.locator('[data-pane-region="project"] [data-onboarding="shell"]')).toBeVisible()
-    await page.locator('[data-tools-toggle]').click()
+    await expect(workerToggle).toBeHidden()
+    await expect(workers).toBeHidden()
+    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
+    await toolbox.click()
+    await page.getByRole('menuitem', { name: 'Super Agent', exact: true }).click()
     await expect(surface).toBeVisible()
-    await expect(surface.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 850))
-    await expect(surface).toHaveAttribute('data-compact', 'true')
-    await surface.getByRole('button', { name: 'Show Workers', exact: true }).click()
-    await expect(surface.getByRole('button', { name: 'Back to chat', exact: true })).toBeVisible()
-    const projectBounds = await page.locator('[data-pane-region="project"]').boundingBox()
-    const sidebarBounds = await page.locator('#superagent-workers').boundingBox()
-    expect(sidebarBounds!.x).toBeGreaterThanOrEqual(projectBounds!.x + projectBounds!.width)
-    await surface.getByRole('button', { name: 'Back to chat', exact: true }).click()
-    await expect(prompt).toBeFocused()
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
+    await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 850))
+    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'true')
+    await openWorkers(page)
+    await expect(workers).toBeVisible()
+    await expect(prompt).toBeHidden()
+    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
+    await workerToggle.click()
+    await expect(workers).toBeHidden()
+    await expect(prompt).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1800, 1000))
-    await expect(surface.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'false')
+    await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    const mountedSurface = await surface.elementHandle()
+    const tools = page.locator('[data-pane-region="tools"]')
+    await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
+    await expect(workers).toBeHidden()
+    const markdown = tools.locator('[data-tab-id="markdown:global-markdown"], [data-pane-drag-handle="markdown:global-markdown"]')
+    await expect(markdown).toBeVisible()
+    if (await markdown.getAttribute('data-pane-drag-handle')) {
+      await markdown.click()
+      await page.getByRole('menuitemradio', { name: 'Janus', exact: true }).click()
+    }
+    const janus = tools.locator('[data-tab-id="superagent"], [data-pane-drag-handle="superagent"]')
+    const source = (await janus.boundingBox())!
+    const destination = (await tools.locator('[data-pane-id]').boundingBox())!
+    const startX = source.x + source.width / 3
+    const startY = source.y + source.height / 2
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(startX + 12, startY)
+      await page.mouse.move(destination.x + destination.width / 2, destination.y + destination.height - 35, { steps: 8 })
+      await expect(page.locator('[data-tab-drag-hint]')).toHaveAttribute('data-zone', 'bottom')
+    } finally {
+      await page.mouse.up()
+    }
+    const panes = tools.locator('[data-pane-id]')
+    await expect(panes).toHaveCount(2)
+    await expect(panes.first().locator('[data-pane-drag-handle="markdown:global-markdown"]')).toBeVisible()
+    await expect(panes.last().locator('[data-pane-drag-handle="superagent"]')).toBeVisible()
+    await expect(panes.last().locator('[data-superagent-toolbar] #superagent-workers-toggle')).toBeVisible()
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
+    expect(await mountedSurface?.evaluate(element => element.isConnected)).toBe(true)
     const snapshot = await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)
     expect(snapshot.works).toHaveLength(0)
     await mkdir('artifacts/superagent-p7', { recursive: true })
     await page.screenshot({ path: 'artifacts/superagent-p7/desktop-light.png' })
     await mkdir('artifacts/superagent-controls', { recursive: true })
-    await page.screenshot({ path: 'artifacts/superagent-controls/light-expanded.png' })
+    await panes.last().screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/light-expanded.png' })
   } finally {
     await mkdir('artifacts/superagent-migration', { recursive: true })
     await writeFile('artifacts/superagent-migration/desktop-startup.log', startup)
     if (application?.process().pid && application.process().exitCode === null) {
       if (process.platform === 'win32') await promisify(execFile)('taskkill', ['/PID', String(application.process().pid), '/T', '/F'], { windowsHide: true }).catch(() => undefined)
-      else await application.close().catch(() => { application?.process().kill('SIGTERM') })
+      else await application.close()
     }
     await cli.close()
   }
@@ -266,6 +332,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
     env[pathKey] = `${dirname(process.env.JANUS_SUPERAGENT_CODEX_BINARY!)}${delimiter}${env[pathKey] ?? ''}`
     application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(cli.root, 'profile')}`], env })
+    releaseDesktopPipes(application)
     application.process().stderr?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
     application.process().stdout?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
     await seedIntroducedLearning(application.context())
@@ -292,6 +359,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await enableSuperAgentPlugin(application, page)
     if (!await page.getByRole('button', { name: 'Super Agent', exact: true }).isVisible()) await page.locator('.janus-island').dblclick()
     await page.getByRole('button', { name: 'Super Agent', exact: true }).click()
+    await openWorkers(page)
     let work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
     await expect(work).toBeVisible()
     const surface = page.locator('[data-superagent-workspace]')
@@ -300,14 +368,14 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     // Keep navigation/draft acceptance independent of the context/dispatch protocol regression.
     if (checkNavigation) {
     await draft.fill('P7 draft remains while panels change')
-    await surface.getByRole('button', { name: 'Hide Workers', exact: true }).click()
+    await page.getByRole('button', { name: 'Hide Workers', exact: true }).click()
     await expect(work).not.toBeVisible()
     await expect(draft).toHaveText('P7 draft remains while panels change')
     await mkdir('artifacts/superagent-controls', { recursive: true })
-    await page.screenshot({ path: 'artifacts/superagent-controls/dark-collapsed.png' })
-    await surface.getByRole('button', { name: 'Show Workers', exact: true }).click()
+    await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/dark-collapsed.png' })
+    await openWorkers(page)
     await expect(work).toBeVisible()
-    await page.locator('.janus-island').dblclick()
+    await page.locator('.janus-island').click()
     await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-notif', 'true')
     await expect(surface).toBeVisible()
     await expect(page.locator('[data-superagent-workspace]')).toHaveCount(1)
@@ -315,7 +383,10 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     expect(nativeRequests).toHaveLength(0)
     expect(janusRequests).toHaveLength(0)
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
-    await page.locator('[data-pane-region="project"] [data-onboarding="shell"]').click()
+    const launcher = page.locator('[data-pane-region="project"] [data-session-launcher]')
+    await launcher.getByRole('combobox', { name: /Choose terminal|选择终端/ }).click()
+    await page.getByRole('option', { name: /Zsh|PowerShell|Bash/i }).first().click()
+    await launcher.locator('button[type="submit"]').click()
     const terminalInput = page.locator('[data-pane-region="project"] .xterm-helper-textarea').first()
     await expect(terminalInput).toBeVisible({ timeout: 20000 })
     await expect(toolbar.getByRole('button', { name: /terminal/i })).toHaveCount(0)
@@ -325,26 +396,25 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await expect(page.locator('[data-pane-region="project"] .xterm-rows').first()).toContainText('P7_TERMINAL_ALIVE', { timeout: 15000 })
     await expect(draft).toHaveText('P7 draft remains while panels change')
     expect(janusRequests).toHaveLength(0)
-    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 850))
-    // A narrow tool pane offers its own Worker view without covering the terminal region.
-    await expect(surface).toHaveAttribute('data-compact', 'true')
-    await surface.getByRole('button', { name: 'Show Workers', exact: true }).click()
+    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 850))
+    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'true')
+    await openWorkers(page)
     await expect(work).toBeVisible()
-    const terminalBounds = await page.locator('[data-pane-region="project"]').boundingBox()
-    const workBounds = await surface.boundingBox()
-    expect(terminalBounds!.x + terminalBounds!.width).toBeLessThanOrEqual(workBounds!.x + 1)
-    await page.screenshot({ path: 'artifacts/superagent-controls/narrow-workers.png' })
-    await surface.getByRole('button', { name: 'Back to chat', exact: true }).click()
-    await expect(draft).toBeFocused()
+    await expect(draft).toBeHidden()
+    await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-workers.png' })
+    await page.getByRole('button', { name: 'Back to chat', exact: true }).click()
+    await expect(work).toBeHidden()
     await expect(draft).toHaveText('P7 draft remains while panels change')
-    await page.screenshot({ path: 'artifacts/superagent-controls/narrow-chat.png' })
+    await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-chat.png' })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1800, 1000))
+    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'false')
+    await openWorkers(page)
     await expect(work).toBeVisible()
-    await surface.getByRole('separator', { name: 'Resize Worker panel' }).focus()
+    await page.getByRole('separator', { name: 'Resize Worker panel' }).focus()
     await page.keyboard.press('End')
-    await expect(surface.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '440')
+    await expect(page.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '440')
     await page.keyboard.press('Home')
-    await expect(surface.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '280')
+    await expect(page.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '280')
     }
     const send = async (text: string) => {
       const input = page.locator('[data-superagent-workspace] [data-conversation-input]:visible')
@@ -434,11 +504,13 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await Promise.all([application.waitForEvent('close'), application.evaluate(({ app }) => app.quit()).catch(() => undefined)])
     const nativeBeforeRestore = nativeRequests.length, janusBeforeRestore = janusRequests.length
     application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(cli.root, 'profile')}`], env })
+    releaseDesktopPipes(application)
     page = await application.firstWindow({ timeout: 45000 })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 1000))
     await page.waitForFunction(() => Boolean(window.electron?.superAgent))
     await page.locator('.ws').filter({ hasText: 'SuperAgent P4 fixture' }).first().click()
     await expect(page.locator('[data-superagent-workspace]')).toBeVisible()
+    await openWorkers(page)
     work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
     await expect(work.getByRole('status')).toHaveText('Not running after restart')
     const restored = (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0]

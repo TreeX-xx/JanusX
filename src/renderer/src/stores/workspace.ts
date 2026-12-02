@@ -1,3 +1,4 @@
+import { discardDesignSessions } from '../design/session-state'
 import { discardSideChat, useSideChats } from './conversation-side-chat'
 import { create } from 'zustand'
 import type { Workspace, Terminal, FileNode } from '@/types'
@@ -23,12 +24,13 @@ import {
   resolvePaneFocus,
   splitPaneTree,
   unsplitPaneTree,
+  usesToolPane,
   type PaneDropEdge,
   type ExtensionPaneContent,
   type PaneSplitDirection,
   type WorkspacePaneNode,
 } from '@/lib/workspace-pane'
-import { useGlobalToolsStore } from './global-tools'
+import { removeToolExtensions, useGlobalToolsStore } from './global-tools'
 import { useAppStore } from './app'
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId } from '@/extensions/types'
@@ -63,8 +65,8 @@ interface WorkspaceStore {
   removeWorkspace: (id: string) => void
   setActiveWorkspace: (id: string | null) => void
 
-  addTerminal: (terminal: Terminal) => void
-  addTerminalForWorkspace: (terminal: Terminal) => void
+  addTerminal: (terminal: Terminal, paneId?: string) => void
+  addTerminalForWorkspace: (terminal: Terminal, paneId?: string) => void
   removeTerminal: (id: string) => void
   setActiveTerminal: (id: string) => void
   updateTerminal: (id: string, patch: Partial<Terminal>) => void
@@ -236,6 +238,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   addWorkspace: (workspace) =>
     set((s) => ({ workspaces: [...s.workspaces, workspace] })),
   removeWorkspace: (id) => {
+    discardDesignSessions({ workspaceId: id })
     for (const chat of Object.values(useSideChats.getState().chats)) {
       if (chat.owner.workspaceId === id) discardSideChat(chat.owner.terminalId)
     }
@@ -294,9 +297,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
 
-  addTerminal: (terminal) => {
+  addTerminal: (terminal, paneId) => {
     if (get().activeWorkspaceId !== terminal.workspaceId) {
-      get().addTerminalForWorkspace(terminal)
+      get().addTerminalForWorkspace(terminal, paneId)
       return
     }
     useGlobalToolsStore.getState().setFocused(false)
@@ -309,7 +312,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }
       const result = addTerminalToPaneTree(
         s.paneTree,
-        s.focusedPaneId,
+        paneId ?? s.focusedPaneId,
         createTerminalPaneContent(nextTerminal.id, nextTerminal.workspaceId),
         createPaneId()
       )
@@ -322,9 +325,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }
     })
   },
-  addTerminalForWorkspace: (terminal) => {
+  addTerminalForWorkspace: (terminal, paneId) => {
     if (get().activeWorkspaceId === terminal.workspaceId) {
-      get().addTerminal(terminal)
+      get().addTerminal(terminal, paneId)
       return
     }
     set((s) => {
@@ -332,7 +335,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         terminals: [], activeTerminalId: null, paneTree: null, focusedPaneId: null, focusedTabId: null,
       }
       if (snapshot.terminals.some((item) => item.id === terminal.id)) return {}
-      const result = addTerminalToPaneTree(snapshot.paneTree, snapshot.focusedPaneId, createTerminalPaneContent(terminal.id, terminal.workspaceId), createPaneId())
+      const result = addTerminalToPaneTree(snapshot.paneTree, paneId ?? snapshot.focusedPaneId, createTerminalPaneContent(terminal.id, terminal.workspaceId), createPaneId())
       return { terminalSnapshots: { ...s.terminalSnapshots, [terminal.workspaceId]: {
         ...snapshot, terminals: [...snapshot.terminals, terminal], activeTerminalId: terminal.id,
         paneTree: result.tree, focusedPaneId: result.focus.paneId, focusedTabId: result.focus.tabId,
@@ -340,6 +343,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
   removeTerminal: (id) => {
+    discardDesignSessions({ terminalId: id })
     discardSideChat(id)
     set((s) => {
       const terminals = s.terminals.filter((t) => t.id !== id)
@@ -428,7 +432,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   openExtensionView: (viewId, instanceKey) => {
     const content = createExtensionPaneContent(viewId, get().activeWorkspaceId, instanceKey)
     if (!content) return
-    if (content.scope === 'application') { useGlobalToolsStore.getState().openContent(content); return }
+    if (usesToolPane(content.viewId, content.scope)) { useGlobalToolsStore.getState().openContent(content); return }
     useGlobalToolsStore.getState().setFocused(false)
     set((state) => {
       const result = addPaneContentToTree(state.paneTree, state.focusedPaneId, content, createPaneId())
@@ -652,6 +656,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   updateFileTree: (fileTree) => set({ fileTree }),
   setActiveFilePath: (path) => set({ activeFilePath: path }),
 }))
+
+// Project-bound tools can follow a project switch, but have no content without a project.
+useWorkspaceStore.subscribe((state, previous) => {
+  if (!state.activeWorkspaceId && previous.activeWorkspaceId) removeToolExtensions(tab => tab.scope === 'project')
+})
 
 // Unregistration clears both the visible tree and inactive project snapshots.
 extensionRegistry.subscribe(() => {

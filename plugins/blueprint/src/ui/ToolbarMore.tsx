@@ -2,7 +2,7 @@ import { useId, useRef, useState, useEffect, type ReactNode } from 'react'
 import { Ellipsis } from './WorkbenchIcons'
 import { blueprintText as t } from './blueprint-text'
 
-export function ToolbarMore({ children }: { children: ReactNode }) {
+export function ToolbarMore({ children, label = t('blueprint:action.more') }: { children: ReactNode; label?: string }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -18,7 +18,7 @@ export function ToolbarMore({ children }: { children: ReactNode }) {
     return () => { menu.removeEventListener('toggle', update); window.removeEventListener('resize', close) }
   }, [id])
   return <>
-    <button ref={button} type="button" className="blueprint-btn blueprint-toolbar__more" aria-label={t('blueprint:action.more')}
+    <button ref={button} type="button" className="blueprint-btn blueprint-toolbar__more" aria-label={label} title={label}
       onKeyDown={event => {
         if (panel.current?.matches(':popover-open') && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); panel.current.hidePopover() }
       }}
@@ -28,12 +28,13 @@ export function ToolbarMore({ children }: { children: ReactNode }) {
         menu.style.top = `${rect.bottom + 6}px`
         menu.style.left = `${Math.max(8, Math.min(rect.right - 240, window.innerWidth - 248))}px`
       }}><Ellipsis size={17} aria-hidden="true" /></button>
-    <div id={id} ref={panel} className="blueprint-toolbar-menu" aria-label={t('blueprint:action.more')}
+    <div id={id} ref={panel} className="blueprint-toolbar-menu" aria-label={label}
       onKeyDown={event => {
         event.stopPropagation()
         if (event.key === 'Escape') { event.preventDefault(); panel.current?.hidePopover(); button.current?.focus() }
       }}
-      onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) { panel.current?.hidePopover(); button.current?.focus() } }}>
+      onClick={event => { const target = event.target as HTMLElement
+        if (target.closest('[popover]') === panel.current && target.closest('button:not(:disabled):not([popovertarget])')) { panel.current?.hidePopover(); button.current?.focus() } }}>
       {children}
     </div>
   </>

@@ -29,18 +29,21 @@ test('new changes auto-expand, expire after six seconds, and outside clicks dism
 })
 
 test('manual expansion also expires after interaction leaves the island', async ({ page }) => {
-  await page.clock.install()
+  test.slow()
   await page.goto('/turn-changes.html')
   const island = page.locator('[data-turn-island][data-terminal-id="a"]')
   await page.getByRole('button', { name: 'Change two files' }).click()
   await island.locator('.turn-change-dock').click()
-  await page.clock.runFor(300)
   await expect(island).toHaveAttribute('data-stage', 'expanded')
-  await page.clock.runFor(6500)
-  await expect(island).toHaveAttribute('data-stage', 'expanded')
+  const tab = island.locator('.turn-change-tabs button').first()
+  await tab.focus()
   await page.mouse.move(0, 0)
-  await page.clock.runFor(6100)
-  await expect(island).toHaveAttribute('data-stage', 'collapsed')
+  // Native pointer/focus events and the React effect that arms the timer must
+  // settle together. Keep keyboard focus past one full inactivity interval.
+  await page.waitForTimeout(6200)
+  await expect(island).toHaveAttribute('data-stage', 'expanded')
+  await page.getByRole('button', { name: 'Change two files' }).focus()
+  await expect(island).toHaveAttribute('data-stage', 'collapsed', { timeout: 8500 })
 })
 
 for (const theme of ['dark', 'planche']) {
@@ -49,7 +52,7 @@ for (const theme of ['dark', 'planche']) {
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(`/turn-changes.html?theme=${theme}&zh=1`)
     const island = page.locator('[data-turn-island][data-terminal-id="a"]')
-    await expect(island).toBeVisible()
+    await expect(island).toBeHidden()
     await page.getByRole('button', { name: 'Change two files' }).click()
     await expect(island.locator('.turn-change-count')).toHaveText('2')
     await island.locator('.turn-change-dock').click()
@@ -77,7 +80,7 @@ for (const theme of ['dark', 'planche']) {
 test('large counts fit the dock and keyboard access opens the current view', async ({ page }) => {
   await page.goto('/turn-changes.html')
   const island = page.locator('[data-turn-island][data-terminal-id="a"]')
-  await expect(island).toBeVisible()
+  await expect(island).toBeHidden()
   await page.getByRole('button', { name: 'Many files' }).click()
   await expect(island.locator('.turn-change-count')).toHaveText('99+')
   await island.locator('.turn-change-dock').focus()

@@ -12,7 +12,7 @@ import { userProfileService } from '../../../src/main/knowledge/user-profile-ser
 import { searchUserMemory } from '../../../src/main/knowledge/user-recall-service'
 import { forgetPersonalMemory } from '../../../src/main/knowledge/personal-memory-forgetting'
 import * as atomic from '../../../src/main/lib/atomic-file'
-import { userMemorySearchTool } from '../../../src/main/agent/runtime/tools/user-memory-tools'
+import { userMemorySearchTool } from '../agent/user-memory-registry.fixture'
 import { KnowledgeContextService } from '../../../src/main/knowledge/context-service'
 
 const originalRoot = process.env.JANUSX_KNOWLEDGE_ROOT

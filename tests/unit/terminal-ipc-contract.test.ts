@@ -41,6 +41,7 @@ vi.mock('electron', () => ({
   },
 }))
 
+vi.mock('../../src/main/design/preview', () => ({ designSource: vi.fn() }))
 vi.mock('../../src/main/terminal/manager', () => ({
   terminalManager: { appendOutput: vi.fn(), create: vi.fn(() => ({ pty: { pid: 42, onData: vi.fn(), onExit: vi.fn() } })), getInstance: vi.fn(), endRemote: vi.fn(async () => false), getOutputReplay: vi.fn(), kill: vi.fn(), killAll: vi.fn(), resize: vi.fn(), write: vi.fn() },
 }))
@@ -67,6 +68,13 @@ beforeAll(async () => {
 })
 
 describe('overlapping launch preparation', () => {
+  it('routes Figma actions to the original Codex thread and rejects a foreign frame', async () => {
+    await terminalApi.codexFigma!('terminal-1', 'thread-1', 3, 'check')
+    expect(mocks.invoke).toHaveBeenCalledWith(TERMINAL_INVOKE_CHANNELS.codexFigma,
+      { id: 'terminal-1', threadId: 'thread-1', epoch: 3, action: 'check' })
+    const handle = mocks.handle.mock.calls.find(([channel]) => channel === TERMINAL_INVOKE_CHANNELS.codexFigma)![1]
+    await expect(handle({ sender: {}, senderFrame: {} }, { action: 'connect' })).rejects.toThrow('Invalid Figma request')
+  })
   it('starts capture during CLI resolution and waits for both before spawning', async () => {
     const { TerminalTurnChangeTracker } = await import('../../src/main/terminal/turn-change-tracker')
     const { resolveCLIPath } = await import('../../src/main/janus-runner/cli-resolver')
@@ -78,7 +86,7 @@ describe('overlapping launch preparation', () => {
     const spawn = vi.mocked(terminalManager.create).mockImplementationOnce(() => { throw new Error('probe spawn boundary') })
     const previous = spawn.mock.calls.length
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const result = create({}, { id: 'parallel-prepare', cwd: process.cwd(), preset: 'codex' }).then(() => null, (error: Error) => error)
+    const result = create({}, { id: 'parallel-prepare', cwd: process.cwd(), preset: 'codex', extraArgs: ['resume', 'session-id'] }).then(() => null, (error: Error) => error)
     try {
       expect(capture).toHaveBeenCalledWith('parallel-prepare', process.cwd())
       expect(finishResolve).toBeTypeOf('function')
@@ -88,6 +96,7 @@ describe('overlapping launch preparation', () => {
       finishCapture()
       expect((await result)?.message).toBe('probe spawn boundary')
       expect(spawn.mock.calls.length).toBe(previous + 1)
+      expect(spawn.mock.calls[previous][0].programArgs).toEqual(['-c', 'features.instant_interrupt=false', 'resume', 'session-id'])
     } finally { finishResolve(null); finishCapture(); await result; capture.mockRestore(); errors.mockRestore() }
   })
 
@@ -128,6 +137,20 @@ describe('overlapping launch preparation', () => {
 })
 
 describe('Terminal IPC contract', () => {
+  it('routes quota reads and scoped updates through the preload bridge', async () => {
+    await terminalApi.readCodexQuota!('terminal-1', 'manual')
+    expect(mocks.invoke).toHaveBeenCalledWith(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id: 'terminal-1', reason: 'manual' })
+    const callback = vi.fn()
+    const unsubscribe = terminalApi.onCodexQuota!(callback)
+    const [channel, handler] = mocks.onRenderer.mock.calls.at(-1)!
+    expect(channel).toBe(TERMINAL_EVENT_CHANNELS.codexQuota)
+    const payload = { id: 'terminal-1', quota: null }
+    handler({}, payload)
+    expect(callback).toHaveBeenCalledWith(payload)
+    unsubscribe()
+    expect(mocks.removeListener).toHaveBeenCalledWith(channel, handler)
+  })
+
   it('blocks local terminal creation while explicit legacy Hook cleanup owns the gate', async () => {
     const { retireLegacyHooks } = await import('../../src/main/notifications/retire-legacy-hooks')
     const create = mocks.handle.mock.calls.find(([channel]) => channel === TERMINAL_INVOKE_CHANNELS.create)![1]

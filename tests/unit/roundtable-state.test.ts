@@ -74,7 +74,7 @@ describe('roundtable shared state', () => {
   })
 
   it('migrates legacy snapshots missing newer fields', () => {
-    expect(ROUNDTABLE_CHECKPOINT_VERSION).toBe(1)
+    expect(ROUNDTABLE_CHECKPOINT_VERSION).toBe(2)
     const migrated = migrateRoundtableState({ phase: 'awaiting-user', sessionId: 's', roundNumber: 2 })
     expect(migrated).toMatchObject({ phase: 'awaiting-user', sessionId: 's', roundNumber: 2 })
     expect(migrated.userMessages).toEqual([])
@@ -86,7 +86,7 @@ describe('roundtable shared state', () => {
   it('demotes interrupted running snapshots without fabricating history', () => {
     const running = { ...EMPTY_ROUNDTABLE_STATE, phase: 'running' as const, sessionId: 's', roundNumber: 2 }
     const resumed = markInterrupted(running)
-    expect(resumed.phase).toBe('awaiting-user')
+    expect(resumed.phase).toBe('interrupted')
     expect(resumed.roundNumber).toBe(2)
     expect(resumed.errors).toHaveLength(1)
     expect(markInterrupted({ ...running, phase: 'awaiting-user' }).errors).toEqual([])

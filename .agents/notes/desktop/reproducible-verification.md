@@ -7,7 +7,7 @@
   "created": "2026-09-20",
   "class": "testing",
   "tags": ["ci","windows","electron","build-isolation"],
-  "updated": "2026-11-16T17:48:14Z",
+  "updated": "2026-12-01T15:58:58Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -48,6 +48,10 @@ The first remote v0.9.6 verification passes 4,101 tests and exposes two fixture 
 
 The subsequent remote run passes 4,102 tests but times out waiting for the native page-release fixture's first host request. That wait now uses the same 15-second startup budget as other native reviews and includes the current job state in failure output; cancellation and the other page's filesystem-watch assertions remain intact. The complete native fixture passes all 19 cases locally in CI mode with Node 24.20.0. A complete remote run is still required before merging.
 
+Windows 上，JanusX 0.9.10 的工作区存储、快照、插件和引擎目录枚举使用异步 `readdir({ withFileTypes: true })`。11 月 23、24 日的两份转储均显示 Electron 45.3.3 从 `AfterOpenDir` 进入 `DirHandle::New` 后通过空指针写入地址 0x8。Windows 调用方改走另一条系统调用路径，保留目录项类型和文件系统错误码，每次读取会在内存中保留一个目录的全部条目。其他平台继续流式枚举。
+
+安装依赖与打包准备都会核验并调整固定版本引擎中的 WorkflowX 探测和检查点遍历。更新引擎时应复核这两处调用与文件摘要。上游修复经 Windows 运行时验证后可恢复流式读取。
+
 Electron 45 的 npm 包在首次调用时安装运行时。JanusX 的 postinstall 在依赖安装阶段显式准备 Electron，macOS 同时为 node-pty 的预编译启动助手恢复执行权限。依赖安装若使用 `--ignore-scripts`，通过 `npm run postinstall` 恢复同一准备步骤。无法联网时使用已核对版本、平台和架构的 Electron 运行目录。2026-10-29 当前 checkout 恢复匹配的 Windows x64 Electron 35.7.5 后，普通 `npm run dev` 与 `npm run dev:cpa` 均实际打开响应正常的 JanusX 主窗口；运行日志位于 `.cache/dev-startup-fix.log` 和 `.cache/cpa-startup-fix.log`，开发环境检查四项单测通过。CPA 入口复用相同前置检查，签名包 prepare-only 保持无需启动 Electron。
 
 插件独立构建按 npm 发布文件清单及其内容、权限和 Node 版本缓存归档，并在复用前验证归档摘要；npm 枚举和未命中打包分别批量执行。构建锁失配在安装前列出具体包及新旧摘要，不再只给笼统错误。Windows 草稿上传保存本地运行验证收据，以提交、工具环境、检查脚本、发布附件和解包文件全量摘要决定能否复用；源码或任一产物变化均重跑。签名、包校验、远端附件核对和受保护分支要求不变。
@@ -56,7 +60,9 @@ Windows 完整和便携打包在应用构建前检查 OfficeCLI 1.0.135 x64 文�
 
 Vitest retains all discovered tests in disjoint `unit`, `integration` and `browser` projects. New files enter `unit` unless explicitly assigned in `tests/helpers/test-suites.ts`; 15 observed slow integration files and 14 real Chromium files have separate commands. `test:related` uses Vitest's source dependency graph for local selection, while `test:unit` and the PR verification chain always run every project. Local workers are capped at four, CI remains serial, and every file retains isolation. The [testing guide](../../../docs/testing.md) defines preparation and the limits of quick feedback.
 
-Full verification runs the plugin platform and distribution-tool checks separately, then runs all plugin Vitest files once in the unified unit stage. Standalone plugin checks retain their complete coverage. Playwright browser and Electron file selections are disjoint; the desktop command uses its server-free configuration. No desktop, packaging or native integration check is removed from the full chain. Playwright appends loopback hosts to inherited NO_PROXY exclusions within the test process, so proxy responses cannot make an unused local fixture port appear occupied.
+Full verification runs the plugin platform and distribution-tool checks separately, then runs all plugin Vitest files once in the unified unit stage. Standalone plugin checks retain their complete coverage. Playwright browser and Electron file selections are disjoint; the root `playwright.config.ts` defines both projects for automatic discovery. Desktop and plugin commands select server-free configurations under `tests/playwright/`. No desktop, packaging or native integration check is removed from the full chain. Playwright appends loopback hosts to inherited NO_PROXY exclusions within the test process, so proxy responses cannot make an unused local fixture port appear occupied.
+
+Local Playwright Electron tests use a shared launcher that keeps the developer’s desktop available. On macOS and Windows, test windows are transparent, pass pointer input through and cannot take keyboard focus. Electron still paints their contents for interaction and screenshots. Linux uses Chromium’s headless display. Native focus and desktop compositing steps run with `npm run test:e2e:desktop -- --headed` or on CI. A packaged binary selected for PDF preview or upgrade testing also needs this mode on macOS and Windows because it owns its startup entry. The default local run marks those steps as skipped and still exercises renderer input, window state and persistence.
 
 Component layout tests use bounded fixtures rather than the developer's growing repository corpus; the interface-label test projects four fixed modules with a matching provider and consumer. The Note validator's unit test scans an isolated two-Note checkout, while `check:notes` remains the authoritative repository scan. Retired JSX wiring assertions, cosmetic radius locks and stateless reset smoke cases are replaced by existing behavioral coverage or removed when they assert no useful contract. Protocol, migration, permission and stateful reset regressions remain required. Theme status mapping uses a registered fixture theme, and native-title checks cover interactive DOM controls while allowing passive endpoint metadata. The document-save link guard uses the existing filesystem injection seam without Windows file-symlink privileges; real directory-link boundary regressions remain in the plugin suites.
 

@@ -2,6 +2,14 @@
 
 主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.agents/notes/workbench/theme-system.md)。
 
+## 工作台交互配色
+
+侧栏、工具栏和内置工具面板共用中性交互色。导航文字和箭头使用 `shell-text` 或 `shell-muted`。悬停使用 `shell-hover`，选中使用 `shell-active`，键盘焦点使用 `interaction-accent`。主按钮以 `shell-text` 填充，按钮文字使用 `shell-canvas`。[共享控件](../../../packages/ui/README.md)
+
+`shell-accent` 在经典黑中是品牌橙，适用于 Janus 字标等品牌图形。功能图标可以用少量色彩区分入口，例如设计面板用淡紫标识新建、青色标识导入。颜色只画在图标内，同一入口的悬停、选中和焦点仍遵循工作台规则。错误、警告和成功反馈分别读取对应的状态色。
+
+设计预览的模式切换使用 `shell-active` 表示当前模式。画板边界使用 `shell-border`，元素选框使用 `interaction-accent`，悬停用虚线，选中用实线。
+
 ## 加一个新主题（3 步）
 
 1. 在 `definition.ts` 仿 `PLANCHE_THEME_DEFINITION` 写一份 `ThemeDefinition`
@@ -11,15 +19,14 @@
    运行时 `defineTheme()` 注册的主题由 `applyThemeToDocument()` 应用完整变量，不需要生成 CSS。
 3. 跑 `npm run theme:css`，提交应用 `themes.generated.css` 和公开 SDK 的 `theme.css`。两份生成物同源，不手工维护副本；更新 SDK 后按官方插件构建流程更新相关归档锁。
 
-完成后主题选择自动出现：设置通用页读 `listThemeDefinitions()`，
-未知 id 经 `getThemeDefinition()` 回落默认（经典黑），永不白屏。
+「设置 → 外观」从 `listThemeDefinitions()` 读取主题。「主题跟随系统」按定义的 `base` 筛选浅色或深色候选。手动模式中的未知 ID 回退经典黑，跟随模式回退对应的纯白或经典黑，设置保留所选 ID。
 
 ## 约定
 
 - 组件文字/背景/边框只用 `var(--shell-*)` 等语义令牌（CSS）或
   `useThemeTokens()`（JS 动态色，如 Canvas 绘制）。
 - `onMouseEnter` 改色迁到 CSS `:hover`；迁不掉的走 hook，不要写死 hex。
-- 展开主岛与备忘录外壳共用 `island-panel-background/border/radius/shadow` 四个令牌，新增主题一并提供；备忘录内容分隔仍走弱边框，主岛运行态保留状态反馈。
+- 展开主岛与备忘录外壳共用 `island-panel-background/border/radius/shadow`。聊天展开时在主岛背景上绘制 `island-chat-gradient`，输入框取 `island-chat-input-surface`。深色主题在面板左上角保留 `workbench-sidebar-skin` 的梅紫色，向右、向下淡入石墨灰，输入框沿用工作台输入底色。纯白与纸面沿用各自的画布和输入面。
 - 右侧工具区使用 `tool-canvas/card/chrome/hover`，分别承载底板、卡片、控件与悬停色；RightDock 内映射到现有 shell 令牌。石板色主题底板与中央暖纸面同色，卡片和浮层只略提亮，避免右侧形成大块白色分区。
 - 工作区菜单、文件右键菜单、终端预设菜单及通用下拉浮层共用 `popover-background/hover/shadow`，描边用 `control-border`。新增主题需同时提供这些令牌，避免在组件中按主题 id 写死颜色。
 - 状态、diff、身份、图表分别使用 `status-*`、`shell-diff-*`、`role-*`、`usage-*`；不要把深色主题的亮色复制到组件。实色强调背景上的文字用 `on-accent`。

@@ -15,18 +15,13 @@ const { handle, on, search, capture, streamText, getSession, executeFunctionCall
 }))
 
 vi.mock('electron', () => ({ ipcMain: { handle, on }, app: { getPath: () => '/tmp/janusx-test' } }))
-vi.mock('../../../src/main/knowledge/context-service', () => ({
-  knowledgeContextService: { search },
-}))
-vi.mock('../../../src/main/knowledge/observation-service', () => ({
-  knowledgeObservationService: { capture },
-}))
-vi.mock('../../../src/main/knowledge/processing-queue', () => ({
-  knowledgeProcessingQueue: { scheduleImmediate },
-}))
-vi.mock('../../../src/main/knowledge/user-turn-capture', () => ({
+vi.mock('../../../src/main/agent/runtime/configured-mcp', () => ({ ensureAgentMcp: async () => {} }))
+vi.mock('../../../src/main/personal-profile/port', () => ({
+  profileChatContext: { search },
+  captureEngineeringUserMemory: vi.fn(),
   capturePersonChatTurn: capturePersonTurn,
   capturePersonEpisodeFromTurn: capturePersonEpisode,
+  recordUserMemoryAccessBestEffort: vi.fn(),
 }))
 vi.mock('../../../src/main/llm/ModelCatalogService', () => ({
   getModelCatalogService: () => ({ getCatalog: vi.fn(), refresh: vi.fn() }),

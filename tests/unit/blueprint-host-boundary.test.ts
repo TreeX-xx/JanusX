@@ -85,3 +85,13 @@ describe('residual Blueprint sources compiled into host entries only shrink', ()
     }, 30_000)
   }
 })
+
+// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+it('keeps personal memory engines and views out of every desktop entry', async () => {
+  for (const entry of [MAIN, BACKEND, RENDERER, { entryPoints: ['src/preload/index.ts'], platform: 'node' } as BuildOptions]) {
+    const inputs = await bundleInputs(entry)
+    expect(inputs.filter(path => path.startsWith('plugins/personal-profile/')
+      || /src\/renderer\/src\/components\/(?:knowledge\/|PersonalMemorySettingsPanel)/.test(path)
+      || (path.startsWith('src/main/knowledge/') && !path.endsWith('/constants.ts')))).toEqual([])
+  }
+}, 30000)

@@ -105,8 +105,8 @@ try { await runRecord(async ctx => {
   await row.hover();
   await motion.clickSnap(row.getByRole('button', { name: '更多操作' }), 'ready');
   await motion.clickSnap(page.getByRole('button', { name: '运行配置…', exact: true }), 'ready');
-  const modal = page.locator('.ws-config-modal');
-  const assistant = modal.getByRole('complementary', { name: 'Janus workspace launch assistant' });
+  const modal = page.locator('[data-run-config-page]');
+  const assistant = modal.getByRole('complementary', { name: /配置助手|Configuration assistant/ });
   const composer = assistant.locator('textarea');
   await expect(composer).toBeEnabled();
   async function checkpoint(stage, delay = 150) {
@@ -142,8 +142,8 @@ try { await runRecord(async ctx => {
     throw new Error(`Launch UI did not settle: ${stage}`);
   }
   await captureUntil('draft', () => modal.getByText('Janus 请求写入运行配置', { exact: true }).isVisible());
-  const configPath = join(repoPath, '.janusX/janusX.launch.json');
-  expect(await readFile(configPath, 'utf8').catch(() => null)).toBeNull();
+  const readConfig = () => page.evaluate(async path => (await window.electron.project.readConfig(path)).data, repoPath);
+  expect(await readConfig()).toBeNull();
   await expect(modal.locator('[aria-label="Project configuration changes"]')).toContainText('npm');
   await checkpoint('approval', 240);
   await motion.clickSnap(modal.getByRole('button', { name: '快速配置', exact: true }), 'approval');
@@ -155,7 +155,7 @@ try { await runRecord(async ctx => {
   await expect(modal.getByText('Janus 请求写入运行配置', { exact: true })).toBeHidden();
   await captureUntil('saved', async () => (await assistant.innerText()).includes('运行开发服务。')
     && await assistant.locator('[data-mode="stop"]').count() === 0);
-  const landed = JSON.parse(await readFile(configPath, 'utf8'));
+  const landed = await readConfig();
   expect(landed.configurations).toEqual(config.configurations);
   await expect(assistant.locator('[data-config-state="applied"]')).toHaveCount(1);
   await checkpoint('saved', 180);

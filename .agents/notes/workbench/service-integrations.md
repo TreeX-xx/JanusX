@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-14",
-  "updated": "2026-11-18T16:07:35Z",
+  "updated": "2026-12-02T08:21:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
@@ -78,7 +78,7 @@ CPA 是官方集成，待市场建立后可作为推荐项。主要用途为查�
 
 工作区扩展可声明 `launcher: 'tool-menu'`，宿主据此将入口放入顶栏工具箱，默认仍为中部新增菜单；该字段不改变页面的中部承载位置。顶栏按注册状态及作用域生成入口，打开后显示“已打开”，再次点击定位同一页面并展开工具区，未选项目或尚无终端时仍可打开应用级 CPA。打开走全局工具的回到工作区正面逻辑；展开工具箱时暂时隐藏原生网页，关闭菜单后恢复，避免网页遮住菜单。2026-10-17 起让位状态以冻结帧呈现（见[原生网页承载](../desktop/browser-surface.md)），不再露出空场黑块；同一规则补到中部"新建终端"菜单——它的浮层原先压在 CPA 原生页之下被遮挡，现按对话框/工具箱同一套遮挡租约在菜单挂载期间让位。禁用或注销扩展后入口随注册快照移除。
 
-中部标签栏的关闭由宿主统一使用 `HoldToConfirm`：终端、浏览器、Markdown、CPA 及所有工作区扩展均需连续按住一秒，支持鼠标与 Enter／空格键并显示进度。短按、提前松开、移出控件或失去焦点取消本次确认，不开始标签拖拽；关闭控件可通过键盘聚焦。入口来自工具箱或中部新增菜单均遵循同一规则，后续导入的工作区视图沿用宿主控件，无需插件逐个实现。浏览器仍释放对应网页，Markdown 只关闭呈现，扩展不因此停用，托管 CPA 服务及账号保留。禁用、注销或应用退出的生命周期清理不要求用户长按。
+中部标签栏的关闭由宿主统一使用 `HoldToConfirm`：终端、浏览器、Markdown、CPA 及所有工作区扩展均需连续按住一秒，支持鼠标与 Enter／空格键。长按菜单项或关闭图标时，控件底边的细线显示按住的时间，文字与图标保持原有对比度。启用减弱动态效果时，进度分四步显示。短按、提前松开、移出控件或失去焦点取消本次确认，不开始标签拖拽；关闭控件可通过键盘聚焦。入口来自工具箱或中部新增菜单均遵循同一规则，后续导入的工作区视图沿用宿主控件，无需插件逐个实现。浏览器仍释放对应网页，Markdown 只关闭呈现，扩展不因此停用，托管 CPA 服务及账号保留。禁用、注销或应用退出的生命周期清理不要求用户长按。
 
 统一关闭验证：`npx vitest run tests/unit/hold-to-confirm.test.ts tests/unit/extensions.test.ts tests/unit/global-tool-entry.test.ts` 通过 38 项；`npx playwright test tests/e2e/extensions.spec.ts tests/e2e/pane-tab-drag.spec.ts --project=island --workers=1` 通过 27 项。桌面 `desktop-cpa.spec.ts` 的 Browser／Markdown 关闭重开与 `desktop-smoke.spec.ts` 的原生浏览器释放通过；CPA 登录保留用例最终以 `--grep 'CPA native page' --repeat-each=2` 连续两次通过，验证短按保留原生网页、长按释放、跨项目及重启登录复用。桌面 CPA 关闭测试持续按住直至标签移除再松手，避免固定松手时间与原生事件调度竞争。严格类型检查、局部 ESLint、应用构建及 Notes 检查通过。日志和桌面截图位于 `artifacts/tool-close*`；本轮未重跑真实托管 OAuth／供应商查询，未打包 exe。
 
@@ -136,7 +136,11 @@ Windows OAuth 回调端口独立于管理端口。2026-10-16 本机 Codex 请求
 
 ## Figma direction
 
-Figma 候选方案分为服务连接、项目关联和 Agent 工具三部分：设置管理授权及连接状态，项目保存设计文件关联，中部打开设计内容，右侧按需展示关联文件或选中内容。Agent 通过所选 API/MCP 获取设计上下文或执行受支持的操作，并适配各 CLI 的工具配置。打开网页、通过 MCP 访问设计、运行 Figma 插件是不同能力；Figma 插件依赖 Figma 自身宿主，不能当作 JanusX 插件直接导入。网页嵌入、OAuth、读写能力和文件访问范围均未验证，不能由“已连接”推导出完整编辑能力。
+本机托管的 Codex 对话支持直接发送 Figma Design 文件、原型和画框链接。发送时从当前线程检查可用工具。已有可读的 Figma MCP 或 Codex 应用连接时，原消息进入会话；缺少连接时保留草稿并提供「为 Codex 连接 Figma」。用户点击后，Codex 按需在用户配置中登记官方远程端点，打开浏览器授权并重载工具。只有原线程、控制权和草稿仍匹配时才继续原发送。配置冲突、网络故障或取消授权时保留草稿，也可以选择直接发送消息。文件权限由工具读取结果报告。[会话连接](../../../src/main/terminal/codex-figma.ts) · [输入框](../../../src/renderer/src/components/useCodexFigma.tsx) · [官方 Codex 设置](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/#set-up-the-codex-cli)
+
+从「工具箱 → Figma」打开项目参考页，页面与终端并排显示在[工具区](global-tool-layout.md)。再次点击定位到同一页面。切换项目或工作树时，插件重新读取当前授权范围内的设计链接。退出项目会关闭参考页。用户可将链接交给当前工作树的 Codex 草稿，已有草稿会保留；也可选择新会话。点「记住此项目的链接」才更新项目关联。现有项目链接继续恢复。已保存个人令牌的用户可继续使用 JanusX 独立预览，查看图层和渲染图。令牌只在插件设置中管理，经系统加密存入插件私有目录。Codex 管理自己的 MCP 授权。[插件页面](../../../plugins/figma/src/view.tsx) · [草稿交接](../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost.tsx)
+
+隔离开发入口为 `npm run dev:figma`。Figma 专项测试覆盖只读预览、MCP 注册与授权回调；浏览器测试覆盖原消息续发以及授权期间修改草稿。隔离的 Codex CLI 0.172.0 实测可在原线程重载官方端点并报告需要授权。真实账号授权后的私有画框读取待验证。[专项测试](../../../tests/unit/figma-plugin.test.ts) · [会话测试](../../../tests/e2e/codex-conversation.spec.ts)
 
 ## Plugin format and import direction
 
@@ -159,7 +163,6 @@ S3 原前端验证使用模拟管理 API；后续托管验证使用校验后的�
 - 实际部署的 CPA 前端／后端组合能否完成所需供应商查询和 OAuth？哪些流程需要系统浏览器？
 - 本地托管的自动登录、组件离线导入和管理员权限隔离如何实现？
 - 何时需要独立的原生额度摘要、连接状态探测或模型 API 配置？
-- Figma 第一批工作流是什么，所选 API/MCP 如何与用户的 CLI 配置配合？
-- Figma 网页嵌入、授权与项目设计关联如何保存和恢复？
+- 哪些工作流需要嵌入可操作的 Figma 网页，或从个人访问令牌扩展到 OAuth？
 - 首批工作流需要哪些插件贡献入口和宿主权限，何时扩展到 ZIP 或市场分发？
 

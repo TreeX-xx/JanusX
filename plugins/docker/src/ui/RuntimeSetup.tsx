@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { call } from './bridge'
@@ -46,7 +47,7 @@ export function RuntimeSetup({ environment, onState, onSelect, onReady, locked }
       <p role="status">{status.busy && <LoaderCircle size={13} className="spin"/>}{phase}{status.progress !== undefined && ` · ${status.progress}%`}</p>
       {status.busy && <progress aria-label={phase} max={100} value={status.progress}/>}
       {status.phase === 'restart-required' && <p>{t('runtimeRestartHelp')}</p>}
-      {status.phase === 'error' && <p className="error-text" role="alert">{errorText(status.error ?? '')}</p>}
+      {status.phase === 'error' && <ScrollArea as="p" axis="layout" className="error-text" role="alert">{errorText(status.error ?? '')}</ScrollArea>}
       {status.phase === 'unsupported' && <p>{t('ubuntuOnly')}</p>}
       {canPrepare && !confirm && <button className="primary" disabled={locked} onClick={() => {
         if (target.kind === 'wsl' && status.phase !== 'stopped') setConfirm(true); else void prepare()
@@ -54,6 +55,6 @@ export function RuntimeSetup({ environment, onState, onSelect, onReady, locked }
       {confirm && <div className="install-confirm"><p>{t('installInUbuntuConfirm').replace('{name}', target.kind === 'wsl' ? target.distribution : '')}</p><div><button className="primary" onClick={() => { void prepare(true) }}>{t('confirmInstall')}</button><button onClick={() => setConfirm(false)}>{t('cancel')}</button></div></div>}
       <small>{t(target.kind === 'wsl' ? 'existingWslDataHelp' : 'runtimeDataHelp')}</small>
     </>}
-    {error && <p className="error-text" role="alert">{error}</p>}
+    {error && <ScrollArea as="p" axis="layout" className="error-text" role="alert">{error}</ScrollArea>}
   </section>
 }

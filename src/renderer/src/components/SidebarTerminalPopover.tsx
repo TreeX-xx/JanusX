@@ -1,4 +1,5 @@
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -97,9 +98,9 @@ export function SidebarTerminalPopover({ workspace, terminals, activeTerminalId,
       <strong>{workspace.name}</strong>
       <button type="button" className={styles.railAction} aria-label={t('common:workspace.closeQuickTerminals')} onClick={() => dismiss()}><X size={14} aria-hidden="true" /></button>
     </div>
-    <p className={styles.popoverPath}>{workspace.path}</p>
+    <ScrollArea as="p" className={styles.popoverPath}>{workspace.path}</ScrollArea>
     <p className={styles.popoverSummary}>{t('common:workspace.activitySummary', summarizeTerminalActivity(terminals))}</p>
-    <div className={styles.popoverList}>
+    <ScrollArea className={styles.popoverList}>
       {sorted.length ? sorted.map(terminal => <button
         key={terminal.id}
         type="button"
@@ -116,6 +117,6 @@ export function SidebarTerminalPopover({ workspace, terminals, activeTerminalId,
         </span>
         <TerminalStatusLight status={terminal.status} />
       </button>) : <p className={styles.popoverSummary}>{t('common:workspace.terminal.empty')}</p>}
-    </div>
+    </ScrollArea>
   </div>, document.body)
 }

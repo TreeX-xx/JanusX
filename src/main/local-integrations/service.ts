@@ -113,7 +113,7 @@ export class LocalIntegrationService {
               if (config.enabled === false || config.disabled === true) view.state = 'disabled'
               if (view.transport === 'stdio') view.description = typeof config.command === 'string' ? config.command : String((config.command as string[])[0])
               else {
-                try { const url = new URL(String(config.url)); view.description = url.origin + url.pathname }
+                try { const url = new URL(String(config.url ?? config.serverUrl)); view.description = url.origin + url.pathname }
                 catch { view.description = view.transport.toUpperCase() }
               }
             } catch (error) { view.state = 'invalid'; view.issue = issue(error) }
@@ -159,6 +159,12 @@ export class LocalIntegrationService {
       await pair('.agents/skills', home, 'skill')
       await pair('skills', codex, 'skill', [], '.codex/skills')
       await pair('config.toml', codex, 'mcp', ['mcp_servers'], '.codex/config.toml')
+    } else if (query.client === 'agy') {
+      const config = join(home, '.gemini', 'config')
+      await pair('skills', config, 'skill', [], '.agents/skills')
+      await source(join(home, '.gemini', 'antigravity-cli', 'skills'), 'skill', 'user', home, [])
+      await source(join(home, '.gemini', 'skills'), 'skill', 'user', home, [])
+      await pair('mcp_config.json', config, 'mcp', ['mcpServers'], '.agents/mcp_config.json')
     } else if (query.client === 'claude') {
       await pair('skills', claude, 'skill', [], '.claude/skills')
       const claudeJson = env.CLAUDE_CONFIG_DIR ? join(claude, '.claude.json') : join(home, '.claude.json')

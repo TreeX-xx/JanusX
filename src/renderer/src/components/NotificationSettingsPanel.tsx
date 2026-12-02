@@ -195,9 +195,8 @@ export function NotificationSettingsPanel() {
         : styles.status
 
   return (
-    <SettingsSurface className={styles.panel}>
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.desktop')}</h3>
+    <SettingsSurface layout="form" className={styles.panel}>
+      <SettingsSection heading={t('settings:notification.section.desktop')}>
         <SettingSwitch
           label={t('settings:notification.toggle.desktop.label')}
           hint={t('settings:notification.toggle.desktop.hint')}
@@ -221,8 +220,7 @@ export function NotificationSettingsPanel() {
         />
       </SettingsSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.runtime')}</h3>
+      <SettingsSection heading={t('settings:notification.section.runtime')}>
         <SettingsRow className={styles.row}>
           <div className={styles.label}>
             <span className={styles.labelText}>{t('settings:notification.row.completeThreshold.label')}</span>
@@ -244,8 +242,7 @@ export function NotificationSettingsPanel() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.failure')}</h3>
+      <SettingsSection heading={t('settings:notification.section.failure')}>
         <SettingSwitch
           label={t('settings:notification.toggle.includeErrorMessage.label')}
           hint={t('settings:notification.toggle.includeErrorMessage.hint')}
@@ -279,8 +276,7 @@ export function NotificationSettingsPanel() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('settings:notification.section.remote')}</h3>
+      <SettingsSection heading={t('settings:notification.section.remote')}>
         <SettingSwitch
           label={t('settings:notification.toggle.remote.label')}
           hint={t('settings:notification.toggle.remote.hint')}
@@ -385,8 +381,7 @@ export function NotificationSettingsPanel() {
       </SettingsSection>
 
       {draft.remote.enabled && (
-        <SettingsSection className={styles.section}>
-          <h3 className={styles.sectionTitle}>{t('settings:notification.section.feishu')}</h3>
+        <SettingsSection heading={t('settings:notification.section.feishu')}>
           <SettingSwitch
             label={t('settings:notification.toggle.feishu.label')}
             hint={t('settings:notification.toggle.feishu.hint')}

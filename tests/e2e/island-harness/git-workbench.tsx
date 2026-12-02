@@ -1,5 +1,6 @@
 import './tool-palette'
 import { useGitStore } from '@/stores/git'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
 import type { GitFileChange, GitHistoryCommit } from '../../../src/shared/ipc/git'
 
@@ -20,12 +21,21 @@ const getFiles = (cwd: string) => {
   return files.get(cwd)!
 }
 const operations: Array<{ action: string; cwd: string; value?: unknown }> = []
+const sshCwd = 'janusx-workspace://ssh-fixture/home/dev/project'
+let sshChangeVersion = 0
 let failCommit = false
 let failDetail = false
 let failDiff = false
 let diffDelay = 0
 Object.assign(window.electron.git, {
-  status: async (cwd: string) => ({ isRepo: true, branch: { name: cwd.endsWith('other') ? 'feature/other' : 'main', upstream: 'origin/main', ahead: 3, behind: 2 }, clean: !getFiles(cwd).length, changes: getFiles(cwd) }),
+  status: async (cwd: string) => {
+    operations.push({ action: 'status', cwd })
+    return { isRepo: true, branch: { name: cwd.endsWith('other') ? 'feature/other' : 'main', upstream: 'origin/main', ahead: 3, behind: 2 }, clean: !getFiles(cwd).length, changes: getFiles(cwd) }
+  },
+  remoteVersions: async (cwd: string) => {
+    operations.push({ action: 'remoteVersions', cwd })
+    return { changes: String(sshChangeVersion), history: 'main' }
+  },
   history: async (cwd, query) => {
     operations.push({ action: 'history', cwd, value: query })
     const offset = query.cursor?.offset ?? 0
@@ -60,7 +70,23 @@ Object.assign(window.electron.git, {
     if (failDiff) throw new Error('Diff unavailable')
     if (path.endsWith('file-004.tsx')) return { content: 'Binary files /dev/null and image differ', truncated: false }
     if (path.endsWith('file-005.tsx')) return { content: '', truncated: false }
+    if (path.endsWith('file-001.tsx')) return { content: `diff --git a/${path} b/${path}
+@@ -71,6 +71,6 @@ function resolveView()
+   const current = readWorkspace()
+   const selected = current.activeFile
+   if (!selected) return null
+-  return renderPreview(selected)
++  return renderSource(selected)
+ }
+ export function closeView() {`, truncated: false }
     return { content: `diff --git a/${path} b/${path}\n@@ -1,2 +1,3 @@\n-export const view = 'stacked'\n+export const view = 'tabs'\n+// ${staged ? 'staged' : 'working'} changes\n keepContext()`, truncated: false }
+  },
+  changeSource: async (cwd, path, staged) => {
+    operations.push({ action: 'changeSource', cwd, value: { path, staged } })
+    if (diffDelay) await new Promise(resolve => setTimeout(resolve, diffDelay))
+    const version = staged ? 'index' : 'worktree'
+    return { version, binary: false, truncated: false, content: Array.from({ length: 180 }, (_, i) =>
+      i === 73 ? `export const reviewed = '${version}:${path}'` : `// source line ${i + 1}`).join('\n') }
   },
   commitFileDiff: async (cwd, hash, path) => {
     operations.push({ action: 'commitFileDiff', cwd, value: { hash, path } })
@@ -75,6 +101,16 @@ Object.assign(window.electron.git, {
 })
 Object.assign(window, { gitWorkbenchFixture: {
   operations: () => operations,
+  selectSsh: () => {
+    files.set(sshCwd, [])
+    const workspace = { ...useWorkspaceStore.getState().workspaces[0], id: 'ssh-fixture', path: sshCwd,
+      runtime: { kind: 'ssh' as const, host: 'fixture', root: '/home/dev/project' } }
+    useWorkspaceStore.setState({ activeWorkspaceId: workspace.id, workspaces: [workspace] })
+  },
+  externalSshEdit: (path: string) => {
+    files.set(sshCwd, [{ path, status: '??', staged: false, additions: 1, deletions: 0 }])
+    sshChangeVersion++
+  },
   failCommit: (value: boolean) => { failCommit = value },
   failDetail: (value: boolean) => { failDetail = value },
   failDiff: (value: boolean) => { failDiff = value },

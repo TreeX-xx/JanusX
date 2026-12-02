@@ -9,22 +9,23 @@ beforeAll(async () => {
   browser = await chromium.launch({ headless: true })
   const result = await build({
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
-      import React from 'react'
+      import {bindProfileView} from './src/renderer/src/services/personal-profile-api';
+    import React from 'react'
       import {createRoot} from 'react-dom/client'
       import {flushSync} from 'react-dom'
       import i18n from 'i18next'
       import {initReactI18next} from 'react-i18next'
-      import knowledge from './src/renderer/src/i18n/locales/en/knowledge.json'
+      import knowledge from './plugins/personal-profile/locales/en.json'
       import {UserPersonaTool} from './src/renderer/src/components/knowledge/UserPersonaTool'
       window.calls=[];window.opens=[];window.reads=0;window.mode='proposed'
       window.memory={id:'old',content:'Use pnpm',contentHash:'a'.repeat(64),confirmed:true,observationIds:[]}
-      window.electron={knowledge:{
+      bindProfileView({
         userMemoryOverview:async()=>{window.reads++;return {profile:{version:1,updatedAt:'2026-09-28'},habits:window.forgotten?[]:[window.memory],recent:window.events??[],pendingHabitCount:0}},
         forgetPersonalMemory:async input=>{window.calls.push(input);if(window.mode==='stale')throw Error('stale');if(window.defer)await new Promise(resolve=>window.finish=resolve);if(input.kind==='episode')window.events=[];else window.forgotten=true},
         proposePersonalMemoryCorrection:async input=>{window.calls.push(input);if(window.mode==='stale')throw Error('Personal correction target changed');if(window.defer)await new Promise(resolve=>window.finish=resolve);return {candidateId:'correction',status:window.mode}}
-      }}
+      })
       const root=createRoot(document.getElementById('root'))
-      window.renderActive=active=>flushSync(()=>root.render(<UserPersonaTool active={active}/>))
+      window.renderActive=active=>flushSync(()=>root.render(<UserPersonaTool active={active} onOpenReview={()=>window.opens.push('review')}/>))
       window.unmount=()=>root.render(null)
       i18n.use(initReactI18next).init({lng:'en',resources:{en:{knowledge}},interpolation:{escapeValue:false}}).then(()=>window.renderActive(true))
     ` },

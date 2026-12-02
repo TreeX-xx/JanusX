@@ -1,9 +1,10 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 import type { UserMemoryOverview } from '../../../shared/knowledge'
 import type { ReviewCandidateInput as KnowledgeReviewCandidateInput } from '../../../shared/ipc/knowledge'
 
 export async function getUserMemoryOverview(): Promise<UserMemoryOverview | null> {
   try {
-    return await window.electron.knowledge.userMemoryOverview()
+    return await profileViewApi().userMemoryOverview()
   } catch {
     return null
   }
@@ -12,7 +13,7 @@ export async function getUserMemoryOverview(): Promise<UserMemoryOverview | null
 export async function rejectKnowledgeCandidate(
   input: KnowledgeReviewCandidateInput,
 ): Promise<unknown> {
-  const result = await window.electron.knowledge.rejectCandidate(input)
+  const result = await profileViewApi().rejectCandidate(input)
   window.dispatchEvent(new Event('janusx-memory-changed'))
   return result
 }
@@ -20,7 +21,7 @@ export async function rejectKnowledgeCandidate(
 export async function applyKnowledgeCandidate(
   input: KnowledgeReviewCandidateInput,
 ): Promise<unknown> {
-  const result = await window.electron.knowledge.applyCandidate(input)
+  const result = await profileViewApi().applyCandidate(input)
   window.dispatchEvent(new Event('janusx-memory-changed'))
   return result
 }

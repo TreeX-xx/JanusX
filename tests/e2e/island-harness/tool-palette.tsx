@@ -1,5 +1,8 @@
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { SessionPanel } from '../../../src/renderer/src/components/SessionPanel'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { ThemedTooltip } from '../../../src/renderer/src/components/ui/ThemedTooltip'
@@ -19,14 +22,16 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 installElectronApiFallback()
 Object.assign(window.electron.system, { getLanguage: async () => 'zh-CN', setLanguage: async () => undefined })
 const sessionListeners = new Set<unknown>()
+const continuedSessions: string[] = []
 const sessionFilters: unknown[] = []
 let sessionScans = 0
 const stagedPaths: string[][] = []
 let terminalKills = 0
 const killTerminal = window.electron.terminal.kill
 window.electron.terminal.kill = async (...args) => { terminalKills++; return killTerminal(...args) }
-const theme = new URLSearchParams(location.search).get('theme') ?? 'planche'
-const previewWidth = Number(new URLSearchParams(location.search).get('panel')) || null
+const params = new URLSearchParams(location.search)
+const theme = params.get('theme') ?? 'planche'
+const previewWidth = Number(params.get('panel')) || null
 useThemeStore.getState().applyExternal(theme)
 Object.assign(window.electron.worktree, { list: async () => [] })
 Object.assign(window.electron.git, {
@@ -41,6 +46,10 @@ Object.assign(window.electron.git, {
   stage: async (cwd: string, paths: string[]) => { stagedPaths.push(paths); return window.electron.git.status(cwd) },
 })
 Object.assign(window.electron.session, {
+  continue: async ({ sessionId }: { sessionId: string }) => {
+    continuedSessions.push(sessionId)
+    return { sessionId, terminalId: 'continued-terminal' }
+  },
   scanExternal: async () => { sessionScans++; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
   onEvent: (listener: unknown) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener) } },
   list: async (filter: unknown) => { sessionFilters.push(filter); return [{
@@ -55,7 +64,7 @@ Object.assign(window.electron.session, {
   id: 'session-worktree', workspaceId: 'palette', engine: 'codex', cwd: 'C:/palette',
   firstPrompt: '修复工作树切换后的文件列表刷新', turnCount: 5, checkpointCount: 0,
   status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date(Date.now() - 7200000).toISOString(), archived: false,
-}] }, get: async (id: string) => ({ id, engine: 'codex', cwd: 'C:/palette', firstPrompt: '优化文件管理和工作区菜单的视觉层级', turns: [], status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }) })
+}].map(session => ({ ...session, title: session.firstPrompt })) }, get: async (id: string) => ({ id, engine: 'codex', cwd: 'C:/palette', firstPrompt: '优化文件管理和工作区菜单的视觉层级', turns: [], status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }) })
 useWorkspaceStore.setState({
   workspaces: [{ id: 'palette', name: 'JanusX', path: 'C:/palette', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' }],
   activeWorkspaceId: 'palette', terminals: [],
@@ -63,7 +72,7 @@ useWorkspaceStore.setState({
   fileTreeLoadState: 'idle',
 })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.setState({ openToolIds: ['files', 'sessions', 'git'], activeToolId: 'files', ...(previewWidth ? { panelWidths: { sessions: previewWidth, git: previewWidth } } : {}) })
+useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
 useAppStore.setState({ panelCollapsed: false })
 const toolActivations: Array<string | null> = []
 useRightToolStore.subscribe((state, previous) => {
@@ -86,32 +95,36 @@ Object.assign(window, { builtinExtensionFixture: {
     workspaces: ['palette', 'other'].map((projectId) => ({ id: projectId, name: projectId, path: `C:/${projectId}`,
       clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '' })),
   }),
-  state: () => ({ listeners: sessionListeners.size, sessionFilters, sessionScans, terminalKills, stagedPaths,
+  state: () => ({ listeners: sessionListeners.size, sessionFilters, sessionScans, continuedSessions, terminalKills, stagedPaths,
     active: useRightToolStore.getState().activeToolId, toolActivations,
-    open: useRightToolStore.getState().openToolIds, widths: useRightToolStore.getState().panelWidths }),
+    open: useRightToolStore.getState().openToolIds, inspectorWidth: useRightToolStore.getState().inspectorWidth }),
 } })
 await initI18n()
 await changeLanguage('zh-CN')
 function ToolPalette() {
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const history = useWorkbenchNavigation(s => s.page === 'history')
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const panelCollapsed = useAppStore((state) => state.panelCollapsed)
   const [resizing, setResizing] = useState(false)
   const layout = getRightDockLayout({
     availableWidth: window.innerWidth - 220,
-    panelWidth, panelWidths, activeToolId, panelCollapsed,
+    pinned, inspectorWidth, panelCollapsed,
     hasActiveTool: activeToolId !== null,
   })
   return (
   <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: '100vh', background: 'var(--shell-canvas)' }}>
     <Sidebar />
-    <section style={{ padding: 32, color: 'var(--shell-text)', position: 'relative' }}>
-      <h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
+    <section hidden={history} style={{ padding: 32, color: 'var(--shell-text)', position: 'relative' }}>
+      <RightDockToggle /><h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
       <button id="preview-underlay" style={{ position: 'absolute', right: 0, top: 80, bottom: 0, width: 288 }} onClick={(event) => { event.currentTarget.textContent = 'Underlay clicked' }}>Preview underlay</button>
       <div style={{ position: 'fixed', left: 0, bottom: 0 }}>
         <ThemedTooltip label={'Long edge tooltip '.repeat(30)} placement="bottom"><button id="edge-tooltip">Edge tooltip</button></ThemedTooltip>
       </div>
     </section>
-    <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={setResizing} />
+    <div style={{ display: history ? 'none' : 'contents' }}><RightDock visible={!history} effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={setResizing} /></div>
+    {history && <section className="workbench-history" aria-label="会话历史" style={{ gridArea: '1 / 2 / 2 / -1', minHeight: 0 }}>
+      <SessionPanel onOpenTerminal={() => useWorkbenchNavigation.getState().navigate('workspace')} />
+    </section>}
   </main>
   )
 }

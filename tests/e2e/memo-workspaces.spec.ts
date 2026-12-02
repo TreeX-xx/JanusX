@@ -8,7 +8,7 @@ async function attach(page: Page, name: string) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/memo.html?island=1&workspaces=1')
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await page.getByRole('button', { name: 'A', exact: true }).click()
 })
 
@@ -16,6 +16,9 @@ test('Chat resources change without memo writes or interrupting the bound conver
   const before = await page.evaluate(() => ({ memo: structuredClone((window as any).memoFixture.memos[0]), id: (window as any).memoFixture.activeId }))
   await page.evaluate(() => (window as any).memoFixture.send('Keep running'))
   await attach(page, 'JanusX')
+  const label = page.getByRole('button', { name: 'Attach workspace' }).locator('.jx-select-label')
+  await expect(label).toHaveText('Add workspace')
+  expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await attach(page, 'AgentX')
   await page.getByRole('button', { name: 'Remove JanusX', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Remove JanusX', exact: true })).toHaveCount(0)

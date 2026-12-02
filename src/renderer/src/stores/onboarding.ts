@@ -30,14 +30,13 @@ export const useOnboardingStore = create<OnboardingStore>((set, get) => {
     view: 'closed',
     initialize: (hasWorkspaces) => {
       const { record, view } = get()
-      if (record.introduced || view !== 'closed') return
-      save({ ...record, introduced: true })
-      // Introducing the feature to existing users must not interrupt restored work.
-      if (!hasWorkspaces) set({ view: 'welcome' })
+      if (hasWorkspaces && !record.introduced && view === 'closed') save({ ...record, introduced: true })
     },
     openCenter: () => {
-      save({ ...get().record, introduced: true })
-      set({ view: 'center' })
+      const { record } = get()
+      // The empty workbench offers Help inline. Only a deliberate click opens the course.
+      if (!record.introduced) save({ ...record, introduced: true })
+      set({ view: record.introduced ? 'center' : 'welcome' })
     },
     close: () => set({ view: 'closed' }),
     start: (restart = false) => {

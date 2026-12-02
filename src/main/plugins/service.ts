@@ -1,3 +1,4 @@
+import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
@@ -7,8 +8,10 @@ import { join, resolve, relative, isAbsolute, sep } from 'node:path'
 import { z } from 'zod'
 import semver from 'semver'
 import { PluginError, PLUGIN_API_VERSION, PLUGIN_CAPABILITIES, parsePluginManifest, validatePluginCall,
-  isSensitivePluginPath, matchesPluginViewer, type PluginDocument, type JsonValue, type PluginContext, type PluginStoredValue, type PluginIslandStatus, type PluginSettingValue } from '@janusx/plugin-sdk'
+  isSensitivePluginPath, matchesPluginViewer, type PluginDocument, type JsonValue, type PluginContext, type PluginStoredValue, type PluginIslandStatus, type PluginPermission, type PluginSettingValue } from '@janusx/plugin-sdk'
 import type { InstalledPlugin, PluginHostSnapshot, PluginLog, PluginMount, PluginIslandEntry } from '../../shared/ipc/plugins'
+import { isStandaloneRoundtable, RoundtablePlugin, type RoundtableAccess } from './roundtable-workflow'
+import { ROUNDTABLE_PLUGIN_ID } from '../../shared/roundtable/plugin'
 import { hasPluginProjectAccess } from '../../shared/plugin-project-access'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 import { readPluginFile, readPluginPackage, listPluginDirectory, type PluginPackage } from './files'
@@ -28,7 +31,7 @@ import { NativeServiceError, nativeValueSchema, PLUGIN_ERROR_CODES, type PluginE
 import type { NativeModelCredentials } from './native-models'
 import { permissionFingerprint } from './permission-fingerprint'
 import { allowLegacyImport, markPluginDataReset } from './data-reset'
-import { collectPluginPackages, pluginDataInUse, PLUGIN_PACKAGE_STORAGE_LIMIT, withPluginPackageLock } from './package-leases'
+import { collectPluginPackages, ownedPluginPackage, pluginDataInUse, PLUGIN_PACKAGE_STORAGE_LIMIT, withPluginPackageLock } from './package-leases'
 
 interface RecordData extends InstalledPlugin {
   packageDirectory: string; grant: string; release?: SignedPluginPayload
@@ -69,6 +72,8 @@ const nativeEventSchema = z.object({ scope: z.object({ projectId: z.string().min
 const error = (code: ConstructorParameters<typeof PluginError>[0], message: string): never => { throw new PluginError(code, message) }
 
 export class PluginService {
+  private readonly roundtable = new RoundtablePlugin()
+  private disposing = false
   private workspaceHandoffs = new Map<string, number>()
   private records = new Map<string, RecordData>()
   private activations = new WeakMap<RecordData, number>()
@@ -130,12 +135,21 @@ export class PluginService {
         const record: RecordData = { ...raw, manifest, projectScope: 'all', failures: 0, state: 'disabled' }
         this.records.set(manifest.id, record)
         try {
+          if (isStandaloneRoundtable(manifest)) {
+            // The registry can advertise availability. Execution always rechecks the package and grant.
+            if (record.enabled) {
+              record.state = this.sourceAllowed(record) && record.grant === permissionFingerprint(manifest) ? 'ready' : 'blocked'
+              record.error = record.state === 'ready' ? undefined : this.sourceAllowed(record) ? 'PERMISSION_RECONFIRM_REQUIRED' : 'DEVELOPMENT_MODE_REQUIRED'
+            }
+            this.watchSource(record)
+            continue
+          }
           const pkg = await this.readPackage(record)
           if (pkg.manifest.id !== manifest.id) error('MANIFEST_INVALID', 'Plugin identity changed.')
           record.manifest = pkg.manifest
           record.digest = pkg.digest
-          this.packages.set(manifest.id, pkg)
-          if (record.enabled && this.sourceAllowed(record) && record.grant === permissionFingerprint(pkg.manifest)) record.state = 'ready'
+          this.rememberPackage(pkg)
+          if (record.enabled && this.sourceAllowed(record) && record.grant === permissionFingerprint(pkg.manifest)) { record.state = 'ready'; delete record.error }
           else if (record.enabled) { record.state = 'blocked'; record.error = this.sourceAllowed(record) ? 'PERMISSION_RECONFIRM_REQUIRED' : 'DEVELOPMENT_MODE_REQUIRED' }
           this.watchSource(record)
         } catch { record.state = 'error'; record.error = 'SOURCE_UNAVAILABLE' }
@@ -194,22 +208,45 @@ export class PluginService {
         if (kind === 'copied') await rm(packageDirectory, { recursive: true, force: true })
         throw cause
       }
-      this.packages.set(pkg.manifest.id, pkg)
+      this.rememberPackage(pkg)
       this.watchSource(record)
       this.log('IMPORTED', { pluginId: pkg.manifest.id })
       this.publish()
     })
   }
+  private rememberPackage(pkg: PluginPackage): void {
+    if (isStandaloneRoundtable(pkg.manifest)) this.packages.delete(pkg.manifest.id)
+    else this.packages.set(pkg.manifest.id, pkg)
+  }
+  async acquireRoundtable(): Promise<RoundtableAccess> {
+    await this.initialize()
+    return this.queue.run(async () => {
+      if (this.disposing) throw new PluginError('DEPENDENCY_UNAVAILABLE', 'The plugin host is shutting down.')
+      const record = this.record(ROUNDTABLE_PLUGIN_ID)
+      this.authorized(record)
+      try {
+        return await this.roundtable.acquire(record, () => this.readPackage(record))
+      } catch (cause) {
+        record.state = 'error'
+        record.error = cause instanceof PluginError ? cause.code : 'SOURCE_UNAVAILABLE'
+        this.publish()
+        throw cause
+      }
+    })
+  }
   private sourceAllowed(record: InstalledPlugin): boolean { return record.source.kind === 'official' || this.developmentMode }
   private async readPackage(record: RecordData): Promise<PluginPackage> {
-    const pkg = await readPluginPackage(record.packageDirectory, record.source.kind === 'linked' ? record.source.directory : undefined)
+    const directory = record.source.kind === 'official'
+      ? await ownedPluginPackage(this.deps.directory, record.packageDirectory)
+      : record.packageDirectory
+    const expectedRoot = record.source.kind === 'official' ? directory : record.source.kind === 'linked' ? record.source.directory : undefined
+    const pkg = await readPluginPackage(directory, expectedRoot)
     if (record.source.kind === 'official') {
       const official = this.deps.official
       if (!official || !record.release) error('SOURCE_UNAVAILABLE', 'Official release verification is unavailable.')
       const release = verifyPluginRelease(record.release, official!.keys)
       assertPluginCompatibility(release, official!.hostVersion, PLUGIN_API_VERSION, official!.platform)
-      const owned = relative(resolve(this.deps.directory, 'packages'), resolve(record.packageDirectory))
-      if (!/^[a-f0-9-]{36}$/.test(owned) || release.id !== pkg.manifest.id || release.version !== pkg.manifest.version
+      if (release.id !== pkg.manifest.id || release.version !== pkg.manifest.version
         || release.pluginApi !== pkg.manifest.engines.pluginApi || release.contentDigest !== pkg.digest) error('RESOURCE_CHANGED', 'Official package no longer matches its signed release.')
       record.source.publisher = release.publisher
     }
@@ -269,10 +306,10 @@ export class PluginService {
           source: { kind: 'official', directory: packageDirectory, publisher: release.publisher }, release: structuredClone(envelope),
           enabled: false, projectScope: 'all', projects: old?.projects ?? [], grant: old?.grant ?? '', state: 'disabled', failures: 0,
           ...(old ? { previous } : {}) }
-        await this.readPackage(record)
+        const verified = await this.readPackage(record)
         this.records.set(release.id, record)
         try { await this.persist() } catch (cause) { if (old) this.records.set(release.id, old); else this.records.delete(release.id); throw cause }
-        this.packages.set(release.id, { ...pkg, digest: release.contentDigest, directory: packageDirectory })
+        this.rememberPackage(verified)
       } catch (cause) { await rm(packageDirectory, { recursive: true, force: true }).catch(() => {}); throw cause }
       await this.collectPackages()
       this.log('INSTALLED_OFFICIAL', { pluginId: release.id }); this.publish()
@@ -290,7 +327,7 @@ export class PluginService {
       if (pkg.manifest.id !== id) error('MANIFEST_INVALID', 'Rollback identity mismatch.')
       this.records.set(id, restored)
       try { await this.persist() } catch (cause) { this.records.set(id, record); throw cause }
-      this.packages.set(id, pkg); await this.collectPackages(); this.log('ROLLED_BACK', { pluginId: id }); this.publish()
+      this.rememberPackage(pkg); await this.collectPackages(); this.log('ROLLED_BACK', { pluginId: id }); this.publish()
     }))
   }
   private async registeredProjects(record: RecordData): Promise<Array<{ id: string; root: string; name: string }>> {
@@ -301,10 +338,14 @@ export class PluginService {
     }))
     return projects.filter((project): project is NonNullable<typeof project> => project !== null)
   }
-  private async startNative(record: RecordData): Promise<void> {
+  private async startNative(record: RecordData, selectedLegacyRoot?: string): Promise<void> {
     if (!record.manifest.native) return
     if (!this.deps.createNativeService) error('SOURCE_UNAVAILABLE', 'Native service runtime is unavailable.')
     const id = record.manifest.id
+    if (id === PERSONAL_PROFILE_PLUGIN && !record.manifest.permissions.some(item => item.name === 'memory.personal')) {
+      error('PERMISSION_DENIED', 'The personal profile service requires memory access.')
+    }
+    const legacyRoot = id === PERSONAL_PROFILE_PLUGIN ? process.env.JANUSX_KNOWLEDGE_ROOT?.trim() || selectedLegacyRoot : undefined
     await this.nativeStops.get(id)
     const directory = join(this.deps.directory, 'data', id, 'native')
     await mkdir(directory, { recursive: true })
@@ -315,7 +356,7 @@ export class PluginService {
       await this.credentials.importLegacy(id, source.slot, source.origin, source.path, () => this.allowed(record))
     }
     const projects = await this.registeredProjects(record)
-    const native = this.deps.createNativeService!(structuredClone(record), record.packageDirectory, code => {
+    const native = this.deps.createNativeService!(structuredClone(record), this.packages.get(id)!.directory, code => {
       if (this.nativeServices.get(id) !== native) return
       this.disableRecord(record, code)
       record.state = 'error'
@@ -334,7 +375,8 @@ export class PluginService {
     this.nativeServices.set(id, native)
     try {
       await native.start({ apiVersion: 1, pluginId: id, dataVersion: record.manifest.native.dataVersion, directory,
-        applicationDataDirectory: resolve(this.deps.directory, '../..'), allowLegacyImport: importLegacy, projects })
+        applicationDataDirectory: resolve(this.deps.directory, '../..'), allowLegacyImport: importLegacy, projects,
+        ...(legacyRoot ? { legacyMemoryDirectory: resolve(legacyRoot) } : {}) }, id === PERSONAL_PROFILE_PLUGIN ? 300_000 : undefined)
       native.onEvent((name, value) => {
         if (this.nativeServices.get(id) !== native || !record.enabled) return
         const event = nativeEventSchema.safeParse(value)
@@ -350,10 +392,12 @@ export class PluginService {
       this.nativeServices.delete(id); native.stop(); throw cause
     }
   }
-  officialNative(id: string, projectId?: string): NativePluginService | undefined {
+  officialNative(id: string, projectId?: string, permission?: PluginPermission['name']): NativePluginService | undefined {
     const record = this.records.get(id)
     const native = this.nativeServices.get(id)
-    if (record?.source.kind !== 'official' || !native?.active || (projectId && !hasPluginProjectAccess(record, projectId))) return
+    if (record?.source.kind !== 'official' || !native?.active) return
+    if (permission && !record.manifest.permissions.some(item => item.name === permission)) return
+    if (projectId && !hasPluginProjectAccess(record, projectId)) return
     try { this.allowed(record) } catch { return }
     return native
   }
@@ -375,7 +419,7 @@ export class PluginService {
       throw cause
     }
   }
-  enable(id: string, projects: string[] = []): Promise<void> {
+  enable(id: string, projects: string[] = [], selectedLegacyRoot?: string): Promise<void> {
     return this.queue.run(async () => {
       const record = this.record(id)
       if (!this.sourceAllowed(record)) error('DEVELOPMENT_MODE_REQUIRED', 'Enable local development mode first.')
@@ -387,15 +431,22 @@ export class PluginService {
       record.grant = permissionFingerprint(pkg.manifest); record.enabled = true; record.failures = 0; record.state = 'ready'; delete record.error
       this.revokePlugin(id)
       try { await this.persist() } catch (cause) { Object.assign(record, old); record.enabled = false; record.state = 'disabled'; this.publish(); throw cause }
-      this.packages.set(id, pkg)
-      try { await this.startNative(record) } catch (cause) {
+      this.rememberPackage(pkg)
+      try { await this.startNative(record, selectedLegacyRoot) } catch (cause) {
         this.disableRecord(record, 'SOURCE_UNAVAILABLE'); await this.persist(); this.publish(); throw cause
       }
       this.log('ENABLED', { pluginId: id }); this.publish()
     })
   }
   disable(id: string): Promise<void> {
-    return this.queue.run(async () => { this.disableRecord(this.record(id)); try { await this.persist(); await this.nativeStops.get(id) } finally { this.publish() } })
+    return this.queue.run(async () => {
+      this.disableRecord(this.record(id))
+      try {
+        await this.persist()
+        await this.nativeStops.get(id)
+        if (id === ROUNDTABLE_PLUGIN_ID) await this.roundtable.drained
+      } finally { this.publish() }
+    })
   }
   private disableRecord(record: RecordData, reason?: string): void {
     this.revokePlugin(record.manifest.id)
@@ -411,7 +462,7 @@ export class PluginService {
         if (unchanged && record.state !== 'error' && !force) { this.watchSource(record); return }
         this.revokePlugin(id, unchanged && force ? 'reload' : undefined)
         record.manifest = pkg.manifest; record.digest = pkg.digest
-        this.packages.set(id, pkg)
+        this.rememberPackage(pkg)
         if (record.grant !== permissionFingerprint(pkg.manifest)) { record.state = 'blocked'; record.error = 'PERMISSION_RECONFIRM_REQUIRED' }
         else { record.state = record.enabled && this.sourceAllowed(record) ? 'ready' : 'disabled'; delete record.error }
         await this.persist()
@@ -625,6 +676,7 @@ export class PluginService {
   }
   private clearRecovery(id: string): void { clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id) }
   private revokePlugin(id: string, reason?: string): void {
+    if (id === ROUNDTABLE_PLUGIN_ID) this.roundtable.revoke()
     const native = this.nativeServices.get(id)
     this.nativeServices.delete(id)
     if (native) {
@@ -667,13 +719,16 @@ export class PluginService {
     return instance!
   }
   private record(id: string): RecordData { const record = this.records.get(id); if (!record) error('INVALID_REQUEST', 'Plugin is unavailable.'); return record! }
-  private allowed(record: RecordData): void {
+  private authorized(record: RecordData): void {
     if (!this.sourceAllowed(record)) error('DEVELOPMENT_MODE_REQUIRED', 'Local development mode is off.')
     if (!record.enabled) error('PLUGIN_DISABLED', 'Plugin is disabled.')
     if (record.state === 'error' && record.error !== 'VIEW_LOAD_FAILED') error('SOURCE_UNAVAILABLE', 'Plugin source must be revalidated.')
     if (record.state === 'blocked' || record.grant !== permissionFingerprint(record.manifest)) error('PERMISSION_RECONFIRM_REQUIRED', 'Plugin permissions require confirmation.')
-    if (!this.packages.has(record.manifest.id)) error('SOURCE_UNAVAILABLE', 'Plugin source is unavailable.')
     this.requiredDependencies(record.manifest)
+  }
+  private allowed(record: RecordData): void {
+    this.authorized(record)
+    if (!this.packages.has(record.manifest.id)) error('SOURCE_UNAVAILABLE', 'Plugin source is unavailable.')
   }
   private requiredDependencies(manifest: InstalledPlugin['manifest']): void {
     for (const kind of ['events', 'services'] as const) for (const consumer of manifest.contributes.consumes?.[kind] ?? []) if (!consumer.optional && consumer.plugin !== manifest.id) {
@@ -1063,7 +1118,7 @@ export class PluginService {
     }
     try {
       state.watchers.push(watch(record.packageDirectory, (_event, name) => { if (!name || String(name) === 'manifest.json' || String(name) === 'dist') schedule() }))
-      if (record.manifest.contributes.views.length) state.watchers.push(watch(join(record.packageDirectory, 'dist'), { recursive: true }, schedule))
+      if (record.manifest.contributes.views.length || record.manifest.contributes.roundtable) state.watchers.push(watch(join(record.packageDirectory, 'dist'), { recursive: true }, schedule))
       for (const watcher of state.watchers) watcher.on('error', schedule)
       this.watchers.set(record.manifest.id, state)
     } catch { for (const watcher of state.watchers) watcher.close(); this.log('SOURCE_UNAVAILABLE', { pluginId: record.manifest.id }) }
@@ -1335,6 +1390,8 @@ export class PluginService {
     identity.valid(); this.publish(); return { configured: request.value !== null }
   }
   async dispose(): Promise<void> {
+    this.disposing = true
+    this.revokePlugin(ROUNDTABLE_PLUGIN_ID)
     for (const id of [...this.nativeServices.keys()]) this.revokePlugin(id)
     this.background.revoke(); this.network.close()
     if (this.eventTimer) clearTimeout(this.eventTimer)
@@ -1343,6 +1400,10 @@ export class PluginService {
     for (const id of this.watchers.keys()) this.stopWatch(id)
     for (const id of [...this.instances.keys()]) this.close(id)
     for (const id of this.recoveryTimers.keys()) this.clearRecovery(id)
-    await Promise.all(this.nativeStops.values())
+    // Finish queued registry writes and revoke any activation that was still verifying its package.
+    await this.queue.run(async () => {
+      this.roundtable.revoke()
+      await Promise.all([this.roundtable.drained, ...this.nativeStops.values()])
+    })
   }
 }

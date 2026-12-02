@@ -6,7 +6,9 @@ import type { ChatStreamEvent, ChatStreamRequest } from '../../../src/shared/ipc
 import { DEFAULT_APP_THEME } from '../../../src/shared/ipc/theme'
 import { JanusIsland } from '../../../src/renderer/src/components/janus'
 import { JanusRunOrbs } from '../../../src/renderer/src/components/janus/JanusRunOrbs'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { TitlebarRunButton } from '../../../src/renderer/src/components/TitlebarRunButton'
+import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
@@ -220,9 +222,11 @@ function runOrbRunningSnapshot() {
 
 /** 运行球挂载位：快速轮询（200ms）+ 球簇，仅 ?runOrbs=1 渲染 */
 function RunOrbHarnessMount() {
+  const runConfig = useWorkbenchNavigation(s => s.runConfig)
   useGlobalRunning(200)
   return <>
     <div style={{ position: 'fixed', top: 6, right: 160 }}><TitlebarRunButton /></div>
+    {runConfig && <output data-run-config-target>{runConfig.projectPath}</output>}
     <JanusRunOrbs />
   </>
 }
@@ -295,6 +299,11 @@ const approvalFixture: ApprovalRequest = {
   createdAt: '2026-07-31T00:00:00.000Z',
 }
 
+function StandaloneTitlebar() {
+  const sidebar = useWorkspaceSidebar()
+  return <Titlebar sidebar={sidebar} />
+}
+
 function Harness() {
   useWorkflowXDetection()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -309,6 +318,7 @@ function Harness() {
   const [callbackVersion, setCallbackVersion] = useState(1)
   const [calledVersion, setCalledVersion] = useState(0)
   const [activeModel, setActiveModel] = useState(controllerData.modelOptions[0])
+  const [attachments, setAttachments] = useState([workspaceOne, workspaceTwo])
   const [clearCount, setClearCount] = useState(0)
   const [lastSentPrompt, setLastSentPrompt] = useState('')
   const [lastRewrite, setLastRewrite] = useState({ messageId: '', content: '' })
@@ -352,14 +362,15 @@ function Harness() {
     onClear: () => setClearCount((count) => count + 1),
     onOpenLlmConfig: () => undefined,
   }
+  const availableWorkspaces = [workspaceOne, workspaceTwo, workspaceThree]
   const resourceController = {
-    resources: [
-      { workspaceId: 'workspace-1', workspaceName: 'Workspace One', workspacePath: workspaceOne.path },
-      { workspaceId: 'workspace-2', workspaceName: 'Workspace Two', workspacePath: workspaceTwo.path },
-    ],
-    availableWorkspaces: [workspaceOne, workspaceTwo, workspaceThree],
-    attachWorkspace: () => undefined,
-    detachWorkspace: () => undefined,
+    resources: attachments.map(({ id, name, path }) => ({ workspaceId: id, workspaceName: name, workspacePath: path })),
+    availableWorkspaces,
+    attachWorkspace: (id: string) => {
+      const workspace = availableWorkspaces.find(item => item.id === id)
+      if (workspace) setAttachments(current => current.includes(workspace) ? current : [...current, workspace])
+    },
+    detachWorkspace: (id: string) => setAttachments(current => current.filter(item => item.id !== id)),
     activities: [],
     pendingApprovals: approvalPending ? [approvalFixture] : [],
     resolveApproval: (_approvalId: string, approved: boolean) => {
@@ -413,7 +424,9 @@ function Harness() {
       <button data-testid="reopen-island" onClick={() => dispatch({ type: 'double-activate' })}>Reopen Island</button>
       <button data-testid="open-peek" onClick={() => dispatch({ type: 'plugin-peek' })}>Open peek</button>
       <button data-testid="open-general-settings" onClick={() => setSettingsOpen(true)}>Open general settings</button>
-      {settingsOpen && <React.Suspense fallback={null}><SettingsModal isOpen onClose={() => setSettingsOpen(false)} /></React.Suspense>}
+      {settingsOpen && <div style={{ position: 'fixed', inset: '40px 0 0', zIndex: 9999 }}>
+        <React.Suspense fallback={null}><SettingsModal isOpen onClose={() => setSettingsOpen(false)} /></React.Suspense>
+      </div>}
       <button data-testid="toggle-streaming" onClick={() => setIsStreaming((value) => !value)}>Toggle streaming</button>
       <button data-testid="start-provider-stream" onClick={() => streamingConversation.send('Keep provider stream pending')}>Start provider stream</button>
       <button data-testid="fail-provider-thread" onClick={() => errorConversation.send('Create error status')}>Fail provider thread</button>
@@ -451,14 +464,34 @@ function Harness() {
 }
 
 async function boot() {
+  if (new URLSearchParams(location.search).has('roundtablePlugin')) {
+    const { installRoundtableFixture } = await import('./roundtable')
+    installRoundtableFixture()
+    const { default: manifest } = await import('../../../plugins/roundtable/manifest.json')
+    const { refreshPlugins } = await import('../../../src/renderer/src/extensions/plugin-runtime')
+    const record = { manifest, source: { kind: 'official' }, enabled: true, state: 'ready', projectScope: 'all', projects: [] }
+    Object.assign(window.electron, { plugins: { request: async () => ({ ok: true, data: { developmentMode: false, logs: [], plugins: [record] } }) } })
+    await refreshPlugins()
+  }
   if (new URLSearchParams(location.search).has('superAgentPlugin')) {
     const { default: manifest } = await import('../../../plugins/superagent/manifest.json')
     const { refreshPlugins } = await import('../../../src/renderer/src/extensions/plugin-runtime')
+    const { openSuperAgent } = await import('../../../src/renderer/src/lib/superagent-navigation')
+    const { useGlobalToolsStore } = await import('../../../src/renderer/src/stores/global-tools')
     const record = { manifest, source: { kind: 'official' }, enabled: true, state: 'ready', projectScope: 'all', projects: [] }
     Object.assign(window.electron, { plugins: { request: async () => ({
       ok: true, data: { developmentMode: false, logs: [], plugins: [record] },
     }) } })
     await refreshPlugins()
+    Object.assign(window, { superAgentFixture: {
+      open: openSuperAgent,
+      close: () => {
+        const tools = useGlobalToolsStore.getState()
+        const pane = getLeafPanes(tools.paneTree).find(leaf => leaf.tabs.some(tab => tab.id === 'superagent'))
+        if (!pane) throw new Error('SuperAgent tab is not open')
+        tools.closePaneTab(pane.id, 'superagent')
+      },
+    } })
   }
   const workflowxMode = new URLSearchParams(location.search).get('workflowx')
   if (workflowxMode) {
@@ -487,7 +520,7 @@ async function boot() {
   await changeLanguage('en')
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <JanusChatProvider>
-      {new URLSearchParams(location.search).has('titlebar') ? <Titlebar /> : <Harness />}
+      {new URLSearchParams(location.search).has('titlebar') ? <StandaloneTitlebar /> : <Harness />}
     </JanusChatProvider>,
   )
 }

@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-20",
-  "updated": "2026-11-03T10:08:43Z",
+  "updated": "2026-11-29T17:09:09Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
   "tags": ["remote", "android", "pairing", "verification"]
 }
@@ -78,17 +78,15 @@ Android 离线终端此前没有启动超时、资源错误或脚本失败反馈
 
 ### 桌面配对面板视觉层级
 
-桌面彻底移除底栏，工作区、编辑器和工具区始终使用窗口底部空间。手机远程通过「设置 → 通用 → 手机远程」独立开关持久化到原 `remoteControl` 字段；保存成功后更新界面，失败保持原开关状态并提供重试，保存期间防止重复请求。开启只显示右侧工具栏底部固定的手机图标，用户仍需点击「开启并生成二维码」启动服务；关闭沿用主进程停止服务、断开设备并保留电脑终端的语义。配置未加载或关闭时不显示入口。
+「设置 → 通用 → 手机远程」的开关持久化到 `remoteControl`。保存成功后，设置页显示「打开配对面板」，工作区标题栏显示手机图标。保存失败时保留原开关状态。用户选择授权工作区并点击「开启并生成二维码」后才启动服务。关闭开关会断开设备、停止服务并保留电脑上的终端。
 
-`MobileRemoteControl` 独立于工作区工具导航，右栏展开、折叠和切换工具时保持底部位置。图标以中性标记表示运行、待审批及已连接终端数量，悬浮提示和无障碍名称提供完整状态。点击在工具栏左侧打开固定浮层，portal 到 body 避免被面板裁剪；打开时遮蔽原生浏览器视图，关闭时释放。面板保持原配对、授权和远程终端操作，Escape 关闭并将焦点归还图标。终端名称和本地运行状态继续由工作区侧栏展示。
+标题栏图标显示待审批标记或连接终端数量，位置独立于右侧工具栏。两个入口共用桌面浮层，打开期间遮蔽内嵌浏览器。面板随配对进度展示扫码、审批或设备管理，详见[桌面手机远程面板](ideas/mobile-remote-panel.md)。
 
 移除本地终端提示时的浏览器检查保存在 `artifacts/status-bar-removal/`；其中远控开启时仍占 28px 是迁入右栏前的历史行为，不再作为当前布局依据。
 
-右栏迁移通过类型检查、修改组件的 ESLint、双语和 Notes 检查。设置入口回归 `mobile-remote-rail.spec.ts` 与既有 `right-tool-tooltips.spec.ts` 在 `JANUS_E2E_PORT=41743`、`--project=island --workers=1` 下共四项通过：从通用设置启用、保存失败保持原状态、刷新恢复、展开和收起工具时保持底部位置、不自动启动服务、二维码入口、审批标记与连接数量、Escape/外部点击关闭、原生浏览器遮蔽释放、关闭后刷新保持隐藏及 900×650 边界。深色／纸色截图位于 `artifacts/mobile-remote-rail-final/`，已复核。测试挂载真实 App，IPC、配对图片和设备响应为夹具；本轮未重复验证真实手机网络链路。
+早期右栏版本通过类型检查、修改组件的 ESLint、双语和 Notes 检查。设置入口回归 `mobile-remote-rail.spec.ts` 与既有 `right-tool-tooltips.spec.ts` 在 `JANUS_E2E_PORT=41743`、`--project=island --workers=1` 下共四项通过：从通用设置启用、保存失败保持原状态、刷新恢复、展开和收起工具时保持底部位置、不自动启动服务、二维码入口、审批标记与连接数量、Escape/外部点击关闭、原生浏览器遮蔽释放、关闭后刷新保持隐藏及 900×650 边界。深色／纸色截图位于 `artifacts/mobile-remote-rail-final/`，已复核。测试挂载真实 App，IPC、配对图片和设备响应为夹具；本轮未重复验证真实手机网络链路。
 
-远程入口采用现有主题的中性色、细线图标与单一实心主操作，移除启动、批准和拒绝的大面积橙/绿/红背景；异常保留语义错误色。初始面板展示工作区、连接环境和生成二维码，信令、STUN 与 LAN 网卡位于可展开的「连接设置」；已运行时用一行摘要替代不可修改的工作区/环境控件。二维码保留最大 320px、白底和原留白，倒计时使用等宽数字。待审批请求优先于二维码，设备和终端分别分组；面板正文独立滚动，关闭远程留在固定页脚，小窗口仍可访问。Esc 关闭后焦点回到入口，点击面板外部也可关闭。风格以用户指定的 Codex 简约方向为参考，实际颜色复用 JanusX 主题变量，深浅主题均适配。
-
-验证：TypeScript、StatusBar ESLint、i18n 检查与桌面构建通过。真实 Electron 的 UI 检查覆盖深浅主题、默认折叠、非法地址、从按钮启动生成二维码、Esc 焦点返回、外部点击关闭及 900×650 小窗口边界，截图与报告在 `artifacts/android-lab/remote-ui-Xz33io/`。既有 Android 联调适配连接设置展开步骤后通过 19 项，证据 `artifacts/android-lab/desktop-smoke-yDJrwz/`，包括真实审批、新终端输出、本地 `/help` 返回、显示页同步、同终端重连及停用保活；没有以界面修改替代真机输出故障验收。
+早期桌面面板验证：TypeScript、StatusBar ESLint、i18n 检查与桌面构建通过。真实 Electron 的 UI 检查覆盖深浅主题、默认折叠、非法地址、从按钮启动生成二维码、Esc 焦点返回、外部点击关闭及 900×650 小窗口边界，截图与报告在 `artifacts/android-lab/remote-ui-Xz33io/`。既有 Android 联调适配连接设置展开步骤后通过 19 项，证据 `artifacts/android-lab/desktop-smoke-yDJrwz/`，包括真实审批、新终端输出、本地 `/help` 返回、显示页同步、同终端重连及停用保活；没有以界面修改替代真机输出故障验收。
 
 当前免费入口已调整为 `wss://janusx-signal-entry.pages.dev/signal`。用户复制的 0.1.10 日志表明：App 系统 VPN 标记为 true，原 workers.dev 入口解析一个 IPv4，在 TLS 阶段超时；同一 App 对百度 TLS 成功并收到 HTTP 响应。证据指向该域名的 App 访问路径，未确定 DNS/VPN 的具体原因；本次不是已拿到证书后验证失败。Pages 高级模式通过 `SIGNAL_SERVICE` 服务绑定调用原 Worker，复用同一 Durable Object 和消息验证，不转发终端业务、不引入 TURN。2026-10-21 UTC 部署到已授权免费账号，稳定项目域名经电脑直连和代理分别通过八项 HTTPS/WSS 信令验证；本地九项 workerd 测试含服务绑定后真实握手/入房，桌面设置与信令十一项 Vitest 通过。证据 `artifacts/android-lab/pages-signaling-{direct,proxy}.json`。默认 JSON 及桌面旧官方完整地址迁移已更新，保留 LAN、自建地址/路径；现有 Android 0.1.10 默认包内仍是旧入口，电脑新二维码会覆盖，因此无需新 APK。手机新入口 WSS 与真实异网 UDP 尚待验证，不把电脑直连成功作为真机验收。
 

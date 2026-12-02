@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-05T17:51:55Z",
+  "updated": "2026-12-02T02:07:08Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -48,7 +48,7 @@ The workspace embeds a real browsing panel on isolated per-tab views with a pers
 - **Gains**: Dev servers, local previews, and documentation resolve inside the workspace beside the code that serves them.
 - **Costs and limits**: Each tab carries a full view process, so tab count needs bounding. Agent control has separate settings, target ownership and approval rules maintained by its adapter.
 
-Implemented agent control and its real Electron verification belong to [browser control](./browser-control.md). Broader desktop control, external CLI/MCP access and runtime delivery remain in [browser and computer use](./browser-computer-use.md). The [user-driven element picker](./requirements/element-picker-ai-edit.md) remains a separate requirement.
+Implemented agent control and its real Electron verification belong to [browser control](./browser-control.md). Broader desktop control, external CLI/MCP access and runtime delivery remain in [browser and computer use](./browser-computer-use.md). Picking an element in an ordinary tab adds its DOM description and screenshot to the selected conversation draft. Selection and delivery rules are maintained in the [element picker requirement](./requirements/element-picker-ai-edit.md).
 
 ## Global tool ownership
 
@@ -63,6 +63,8 @@ New blank tabs and surfaces with all tabs closed show a host-rendered start page
 Verification: `npx vitest run tests/unit/browser-surface-manager.test.ts tests/unit/browser-ipc-contract.test.ts tests/unit/browser-occlusion.test.ts tests/unit/hold-to-confirm.test.ts` passes 40 cases. `npx playwright test tests/e2e/browser-surface.spec.ts tests/e2e/pane-tab-drag.spec.ts --project=island --workers=1` passes 31 cases, covering both themes and carriers at 480/1280 px, blank and zero-tab states, hold closing, failure display and tab dragging; the empty-tab case passes again after making the fixture honor submitted URLs. `npx playwright test tests/e2e/desktop-smoke.spec.ts tests/e2e/desktop-cpa.spec.ts --project=desktop --workers=1 --grep 'Browser start page|Browser load failure|Browser global page|CPA native page'` passes four real Electron cases, including detached native children on blank pages, standalone start-page interaction, restored loaded tabs, error retry, workspace closing and preserved CPA login. Strict-unused typecheck, scoped ESLint, i18n validation, `npm run build:app` and Notes checks pass. Screenshots were inspected for both themes, narrow panes and the real standalone window; evidence lives under `artifacts/browser-refresh*`. No exe was packaged.
 
 The final tab-width refinement sets both intrinsic width and flex basis to 160 px so the standalone strip cannot clip its close control. After this refinement, `browser-surface.spec.ts` passes all ten cases again, and the rebuilt desktop `--grep 'Browser start page'` case passes with an explicit close-control visibility assertion. Final screenshots are under `artifacts/browser-refresh/visual-final` and `artifacts/browser-refresh/standalone-final`.
+
+File-tree and conversation HTML opens use the ordinary browser surface. A filesystem-backed tab serves workspace HTML from disk, including its relative assets and edits saved before reload. A local HTML file opened from outside that workspace, or while the local server cannot start, uses a native file URL. The toolbar offers Edit preview for the opened document. The tab owns its resource lease through pop-out and releases it on close. The editor owns draft state. See [file editor experience](../workbench/file-editor-experience.md).
 
 ## Native view visibility and load failures
 

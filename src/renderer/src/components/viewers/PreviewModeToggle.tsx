@@ -1,4 +1,5 @@
 import { useI18n } from '@/i18n/useI18n'
+import { Button } from '@janusx/ui'
 import { useRef } from 'react'
 import { CodeXml, Columns2, Eye } from 'lucide-react'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
@@ -36,7 +37,7 @@ export function PreviewModeToggle({ value, onChange }: PreviewModeToggleProps) {
         const Icon = mode.icon
         return (
           <ThemedTooltip key={mode.value} label={mode.label}>
-          <button
+          <Button variant="tab" size="icon"
             type="button"
             role="radio"
             data-preview-mode={mode.value}
@@ -45,10 +46,10 @@ export function PreviewModeToggle({ value, onChange }: PreviewModeToggleProps) {
             data-on={active ? 'true' : undefined}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(mode.value)}
-            className="shell-icon-btn viewer-icon"
+            className="viewer-mode"
           >
             <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+          </Button>
           </ThemedTooltip>
         )
       })}

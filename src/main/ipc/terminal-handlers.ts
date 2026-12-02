@@ -1,9 +1,19 @@
+import { observePetHook, observePetRequests, clearPetRequests } from '../terminal/pet-requests'
 import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
+import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
+import { isProjectPage, localPageUrl } from '../../shared/design/targets'
+import { designSource } from '../design/preview'
 import { terminalManager } from '../terminal/manager'
+import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
-import { DesktopCodexConversation } from '../terminal/codex-conversation'
+import { CODEX_INPUT_CONFIG, DesktopCodexConversation } from '../terminal/codex-conversation'
+import type { QuotaReadReason } from '../../shared/codex-quota'
+import { openCodexSideChat } from '../terminal/codex-side-chat'
+import { NativeSideChats, validateSideChatCommand } from '../terminal/native-side-chat'
 import { ClaudeConversation } from '../terminal/claude-conversation'
 import { PiConversation, DshConversation } from '../terminal/extension-conversation'
 import { OpenCodeConversation } from '../terminal/opencode-conversation'
@@ -47,11 +57,11 @@ import {
 } from '../notifications/agent-hook-diagnostics'
 import { logTerminalDiagnostic } from '../terminal/diagnostics'
 import { getDefaultShellCommand, resolveShellProfileLaunch } from '../terminal/shell-profiles'
-import { agentTurnRecorder } from '../knowledge/agent-turn-recorder'
+import { profileTerminalRecorder as agentTurnRecorder } from '../personal-profile/terminal'
 import { readAssistantExcerpt } from '../sessions/transcript-excerpt'
 import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
-import { isAbsolute, resolve, win32 } from 'node:path'
+import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
 import {
   TERMINAL_EVENT_CHANNELS,
@@ -70,14 +80,11 @@ import { rollbackTerminalCreation } from '../companion/terminal-creation-rollbac
 import { terminalContextCoordinator } from '../runtime-telemetry/coordinator'
 import { createTerminalColorQueryResponder } from '../../shared/terminalColorQuery'
 import { configService } from '../config/service'
-import {
-  createTerminalServiceErrorDetector,
-  isTerminalInterrupt,
-  type TerminalServiceErrorDetector,
-} from '../notifications/terminal-turn-signals'
+import { CodexTerminalSignals, isTerminalInterrupt } from '../notifications/terminal-turn-signals'
 
 // Track lifecycle state per terminal
 interface TerminalState {
+  designToken?: string
   cwd: string
   workspaceId: string
   engine: CheckpointEngine
@@ -89,7 +96,8 @@ interface TerminalState {
   flowStatus: 'wait' | 'running'
   flowTimer: ReturnType<typeof setTimeout> | null
   lastDataAt: number
-  // Hook lifecycle is authoritative once observed; ignore prompt echoes.
+  codexSignals?: CodexTerminalSignals
+  // Last status accepted by the hook coordinator.
   hookStatus?: 'running' | 'wait' | 'needs-input' | 'needs-approval' | 'degraded' | 'error'
   // Set when JanusX itself initiated the kill (kill IPC / same-id replace) so
   // pty exit with an open turn reads as a silent user interrupt, not a crash.
@@ -275,6 +283,13 @@ export function createCompanionTerminal(config: TerminalCreateRequest): Promise<
   return companionTerminalCreator(config)
 }
 
+const nativeSideChats = new NativeSideChats()
+
+async function disposeConversation(conversation: ConversationController): Promise<void> {
+  try { await nativeSideChats.dispose(conversation) }
+  finally { await conversation.dispose() }
+}
+
 function sendToRenderer(mainWindow: BrowserWindow | null, channel: string, payload: unknown): void {
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
   try {
@@ -308,13 +323,14 @@ export function submitCompanionTerminalLine(id: string, text: string): void {
 
 const terminalStorageReleases = new Map<string, () => void>()
 function forgetTerminalState(id: string): void {
+  clearPetRequests(id)
   terminalStates.delete(id)
   terminalStorageReleases.get(id)?.()
   terminalStorageReleases.delete(id)
   requestWorkspaceMaintenance()
 }
 
-const AGENT_CLI_COMMANDS = ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh'] as const
+const AGENT_CLI_COMMANDS = ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh', 'agy'] as const
 type WarmupEngine = (typeof AGENT_CLI_COMMANDS)[number]
 
 function isWarmupEngine(value: string): value is WarmupEngine {
@@ -340,7 +356,6 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
   const turnChangeTracker = new TerminalTurnChangeTracker(event => {
     sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.turnChanges, event)
   })
-  const serviceErrorDetectors = new Map<string, TerminalServiceErrorDetector>()
   agentTurnRecorder.setEventSink((event) => {
     hookDiagnostics.record({
       stage: `knowledge-${event.type}`,
@@ -356,14 +371,17 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
   // Single ingest point for CLI-origin (bridge) and main-process synthetic
   // (sentinel / pty-exit) hook payloads: identical diagnostics + coordinator path.
   function ingestHookPayload(payload: AgentHookPayload): void {
+    const parent = payload.terminalId && conversations.get(payload.terminalId)
+    // The managed OpenCode server reports events for all of its sessions.
+    // Only the TUI-selected session owns this terminal's lifecycle and ledger.
+    if (payload.source === 'opencode' && parent instanceof OpenCodeConversation &&
+      payload.sessionId && payload.sessionId !== parent.state.threadId) return
     hookDiagnostics.record(summarizeHookPayload(payload))
     hookCoordinator.handleHookPayload(payload)
   }
 
-  // Secondary deterministic turn-end source: Claude's Stop hook does not fire
-  // when a turn aborts on an API error or user interrupt, which used to leave
-  // the sidebar on "running" forever with no notification. The sentinel tails
-  // the session transcript (event-driven, no timeouts) and reports those ends.
+  // Confirm abnormal ends from the provider's transcript. Terminal output
+  // also contains user prompts and redraws of earlier errors.
   const turnSentinel = new AgentTurnSentinel({
     onSignal: (signal) => {
       ingestHookPayload({
@@ -394,19 +412,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     onTurnStarted: (turn) => {
       turnChangeTracker.start(turn.terminalId)
       agentSessionRegistry.noteProviderSession(turn.terminalId, turn.sessionId, turn.transcriptPath)
-      // Transcript sentinel watches engines with a tail-readable transcript
-      // contract; today only claude. Others rely on their own failure hooks
-      // (opencode session.error, codex service-error) plus pty-exit.
       if (!AGENT_ENGINE_CAPABILITIES[turn.source].sentinel) return
       turnSentinel.beginTurn({
         terminalId: turn.terminalId,
         engine: turn.engine,
         transcriptPath: turn.transcriptPath,
+        providerTurnId: turn.providerTurnId,
         sessionId: turn.sessionId,
       })
     },
     onTurnEnded: (terminalId) => {
       turnSentinel.endTurn(terminalId)
+      terminalStates.get(terminalId)?.codexSignals?.endTurn()
     },
     onResolvedPayload: async (payload, terminal, semantic) => {
       const state = terminalStates.get(terminal.terminalId)
@@ -418,18 +435,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const needsInput = semantic.type === 'waiting-user' && semantic.kind === 'input'
       if (payload.sessionId) agentSessionRegistry.noteProviderSession(terminal.terminalId, payload.sessionId,
         getRawString(payload.raw, ['transcript_path', 'transcriptPath']))
+      if (!conversations.has(terminal.terminalId)) observePetHook(payload, terminal, semantic)
       companionSessionState.handleLifecycle(terminal.terminalId, semantic)
       // Keep habit content out of the capture branch entirely while disabled.
       void (async () => {
-        if (!await agentTurnRecorder.isCaptureEnabled()) return
-        await agentTurnRecorder.handleHookPayload({ ...payload, raw: {
+        if (!await agentTurnRecorder.isCaptureEnabled(terminal.terminalId)) return
+        await agentTurnRecorder.handleHookPayload({ ...payload, terminalId: terminal.terminalId, raw: {
           ...(payload.raw && typeof payload.raw === 'object' ? payload.raw : {}),
           transcriptPath: getRawString(payload.raw, ['transcript_path', 'transcriptPath'])
             ?? agentSessionRegistry.transcriptPathForTerminal(terminal.terminalId),
         } }, semantic)
       })().catch(error => console.warn('[hook] habit capture failed:', error))
       if (state && (startsTurn || completesTurn || failsTurn || needsApproval || needsInput)) {
-        if (startsTurn) serviceErrorDetectors.get(terminal.terminalId)?.reset()
         // Turn 级失败（429 限流 / 5xx 过载 / StopFailure / session.error）时 CLI
         // 进程仍活着：上报 'degraded' 保持终端可用且可见，失败通知仍由
         // hookCoordinator.deliverCompletion 独立下发，不受影响。
@@ -485,6 +502,17 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
+    openDesign: async (id, token, source) => {
+      const state = terminalStates.get(id)
+      if (!state || state.designToken !== token || state.userKillRequested) return false
+      const selected = source === null ? null : isProjectPage(source) ? localPageUrl(source).href : await designSource(await realpath(state.cwd), source)
+      const window = getMainWindow()
+      if (terminalStates.get(id) !== state || state.userKillRequested || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+      window.webContents.send(DESIGN_CHANNELS.requested, {
+        terminalId: id, workspaceId: state.workspaceId, worktree: state.cwd, source: selected,
+      } satisfies DesignRequest)
+      return true
+    },
     onPayload: (payload) => {
       ingestHookPayload(payload)
     },
@@ -522,11 +550,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     flushAgentSessions: () => agentSessionRegistry.flush(),
     stopHookBridge: () => hookBridge.stop(),
     disposeTerminalSession: async () => {
-      await Promise.all([...conversations.values()].map(conversation => conversation.dispose()))
+      await Promise.all([...conversations.values()].map(disposeConversation))
       conversations.clear()
       for (const id of [...pendingTerminalData.keys()]) dropPendingTerminalData(id)
       terminalStates.clear()
-      serviceErrorDetectors.clear()
       hooksInstalledThisSession.clear()
       hookCoordinator.dispose()
       turnSentinel.dispose()
@@ -557,7 +584,6 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     void Promise.resolve().then(() => {
         void terminalManager.killAll()
         terminalStates.clear()
-        serviceErrorDetectors.clear()
         hooksInstalledThisSession.clear()
         hookCoordinator.dispose()
         turnSentinel.dispose()
@@ -707,7 +733,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     })
 
     let instance
+    let designToken: string | undefined
     let conversation: ConversationController | undefined
+    let nativeBinding: { providerSessionId: string; transcriptPath?: string } | undefined
     let baselinePromise: Promise<void> | undefined
     let baselineMs = 0
     try {
@@ -766,7 +794,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
               engine,
               openCodeMajor,
             },
-            hookBridge.getEnv(),
+            { ...hookBridge.getEnv(), JANUSX_HOOK_DESIGN_TOKEN: randomUUID() },
           )
         } catch (err) {
           hookLaunchArgs = []
@@ -792,6 +820,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         hookEnvPromise,
       ])
 
+      designToken = hookEnvBase?.JANUSX_HOOK_DESIGN_TOKEN
       const launchProgramError = resolvedProgram && 'error' in resolvedProgram ? resolvedProgram.error : undefined
       const launchProgramResolved = resolvedProgram && 'command' in resolvedProgram ? resolvedProgram : undefined
 
@@ -831,32 +860,57 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = providerLaunch.args
       const runtimeStartedAt = performance.now()
-      if (config.conversationEnabled) {
-        if (!runtimeProgram || !hookEnvBase || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
+      if (config.conversationEnabled || engine === 'agy') {
+        if (!runtimeProgram || (!hookEnvBase && engine !== 'agy') || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
         if (!supportsConversation(engine, runtimeContext.identity.platform ?? 'unknown')) throw new Error('Conversation mode is unavailable for this engine on this platform. Open a terminal session instead.')
-        const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation }[engine]
+        const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation, agy: AgyConversation }[engine]
         let readyRecorded = false
         const managed = new adapter(id,
           snapshot => {
+            if (managed instanceof DesktopCodexConversation) managed.syncQuotaThread()
             if (!readyRecorded && snapshot.connection === 'ready') {
               readyRecorded = true
               logTerminalDiagnostic('terminal conversation ready', { id, engine, totalMs: Math.round(performance.now() - launchStartedAt) })
             }
+            void nativeSideChats.reconcile(managed, snapshot.threadId).catch(error => console.error('[terminal] side chat cleanup failed:', error))
+            if (conversations.get(id) === managed) observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
             sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.conversation, snapshot)
           },
           (threadId, transcriptPath) => {
+            nativeBinding = { providerSessionId: threadId, transcriptPath }
             agentSessionRegistry.noteProviderSession(id, threadId, transcriptPath)
             // The owned Codex connection identifies its visible thread exactly;
             // hooks remain outside telemetry. See usage-telemetry-hook-decoupling.md.
-            if (engine === 'codex') terminalContextCoordinator.bindNativeSession(id, threadId)
+            if (engine === 'codex' || engine === 'agy') terminalContextCoordinator.bindNativeSession(id, threadId)
           })
+        if (managed instanceof AgyConversation) {
+          managed.onEvent = (event, sessionId, message, prompt) => {
+            if (conversations.get(id) !== managed) return
+            ingestHookPayload({ source: 'agy', terminalId: id, workspaceId, cwd, event, sessionId, message,
+              timestamp: new Date().toISOString(), raw: { prompt, transcript_path: sessionId && managed.transcriptPath(sessionId) } })
+          }
+          managed.onTelemetry = telemetry => terminalContextCoordinator.observeAgy(id, telemetry)
+        }
         conversation = managed
+        if (managed instanceof DesktopCodexConversation) {
+          managed.onQuota = event => {
+            if (conversations.get(id) === managed) sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.codexQuota, event)
+          }
+        }
         conversations.set(id, conversation)
         if (config.initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
-        const remote = await managed.start({ command: runtimeProgram, args: runtimeArgs, cwd,
-          env: { ...process.env, ...launchEnv }, pathDir: office.pathDir, assetsDir: resolve(app.getPath('userData'), 'janusx', 'conversations') })
+        const managedLaunch = { command: runtimeProgram, args: runtimeArgs, cwd,
+          env: { ...process.env, ...launchEnv }, pathDir: office.pathDir, assetsDir: resolve(app.getPath('userData'), 'janusx', 'conversations') }
+        const remote = await managed.start(managedLaunch)
+        if (!(managed instanceof AgyConversation)) nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
+          ? openCodexSideChat({ ...managedLaunch,
+            env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))),
+          }, managed.snapshot(), signal)
+          : managed.openSideChat(threadId, signal))
         runtimeProgram = remote.command; runtimeArgs = remote.args
         if ('env' in remote) Object.assign(launchEnv, remote.env)
+      } else if (engine === 'codex') {
+        runtimeArgs = ['-c', CODEX_INPUT_CONFIG, ...runtimeArgs]
       }
       if (terminalStates.get(id)?.userKillRequested || appShutdown.isQuitting) throw new Error('Terminal launch cancelled')
       const runtimeMs = Math.round(performance.now() - runtimeStartedAt)
@@ -882,8 +936,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         const nativePty = instance.pty
         owned.setNativeInput(text => nativePty.write(text))
         instance.disposeRuntime = () => {
-          const stopped = owned.dispose()
-          if (conversations.get(id) === owned) conversations.delete(id)
+          const stopped = disposeConversation(owned)
+          if (conversations.get(id) === owned) { conversations.delete(id); clearPetRequests(id) }
           return stopped
         }
       }
@@ -891,16 +945,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         id, engine, preparationMs, baselineMs, runtimeMs, ptyMs,
         totalMs: Math.round(performance.now() - launchStartedAt),
       })
-      if (engine === 'codex') {
-        serviceErrorDetectors.set(id, createTerminalServiceErrorDetector())
-      } else {
-        serviceErrorDetectors.delete(id)
-      }
     } catch (err) {
       turnChangeTracker.unregister(id)
       await baselinePromise?.catch(() => {})
-      await conversation?.dispose()
-      if (conversations.get(id) === conversation) conversations.delete(id)
+      if (conversation) await disposeConversation(conversation)
+      if (conversations.get(id) === conversation) { conversations.delete(id); clearPetRequests(id) }
       logTerminalDiagnostic('terminal create failed', {
         id,
         workspaceId,
@@ -955,10 +1004,13 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       })
     }
 
+    const codexSignals = engine === 'codex' ? new CodexTerminalSignals() : undefined
     terminalStates.set(id, {
       cwd,
       workspaceId,
       engine,
+      codexSignals,
+      designToken,
       creationLocked: false,
       flowStatus: 'wait',
       flowTimer: null,
@@ -979,6 +1031,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         args,
         providerStorePath: instance.config.providerStorePath,
       })
+      if (nativeBinding) agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
     }
 
     // AC5/AC6: capture the pid of the pty we are about to register callbacks
@@ -1010,23 +1063,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           })
         }
 
+        codexSignals?.push(data, kind => {
+          if (!hookCoordinator.hasActiveTurn(id) || terminalStates.get(id)?.codexSignals !== codexSignals) return
+          ingestHookPayload({
+            terminalId: id, source: 'codex',
+            event: kind === 'api-error' ? JANUSX_SYNTHETIC_HOOK_EVENTS.apiError : JANUSX_SYNTHETIC_HOOK_EVENTS.interrupted,
+            timestamp: new Date().toISOString(),
+          })
+        })
         if (conversation instanceof DesktopCodexConversation) conversation.observeStartupOutput(data)
         const colorQueryResponse = colorQueryResponder?.push(data)
         if (colorQueryResponse) {
           terminalManager.write(id, colorQueryResponse)
-        }
-
-        if (hookCoordinator.hasActiveTurn(id)) {
-          const serviceError = serviceErrorDetectors.get(id)?.push(data)
-          if (serviceError) {
-            ingestHookPayload({
-              source: 'codex',
-              event: JANUSX_SYNTHETIC_HOOK_EVENTS.apiError,
-              terminalId: id,
-              message: serviceError,
-              timestamp: new Date().toISOString(),
-            })
-          }
         }
 
         const seq = terminalManager.appendOutput(id, data)
@@ -1109,10 +1157,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         }
         forgetTerminalState(id)
         turnChangeTracker.unregister(id)
-        serviceErrorDetectors.delete(id)
         clearHandoffDeliveryForTerminal(id)
         companionSessionState.unregisterTerminal(id)
         hookCoordinator.unregisterTerminal(id)
+        clearPetRequests(id)
         agentTurnRecorder.unregisterTerminal(id)
         agentSessionRegistry.detachTerminal(id)
         void terminalContextCoordinator.releaseTerminal(id)
@@ -1121,10 +1169,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         // Best-effort cleanup so a partial failure does not leak state.
         try { forgetTerminalState(id) } catch {}
         turnChangeTracker.unregister(id)
-        try { serviceErrorDetectors.delete(id) } catch {}
         try { clearHandoffDeliveryForTerminal(id) } catch {}
         try { companionSessionState.unregisterTerminal(id) } catch {}
         try { hookCoordinator.unregisterTerminal(id) } catch {}
+        clearPetRequests(id)
         try { agentTurnRecorder.unregisterTerminal(id) } catch {}
         try { agentSessionRegistry.detachTerminal(id) } catch {}
         void terminalContextCoordinator.releaseTerminal(id)
@@ -1134,16 +1182,19 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
 
     terminalContextCoordinator.trackTerminal(id, engine, cwd, telemetry => {
       sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.telemetry, { id, telemetry })
-    }, recoveryEnv?.codexHome, engine === 'codex' && Boolean(conversation))
+    }, recoveryEnv?.codexHome, (engine === 'codex' || engine === 'agy') && Boolean(conversation))
     // Native selection may finish before PTY registration. Reconcile it once
     // tracking exists; subsequent /new and /resume selections use the callback.
     const nativeThreadId = conversation?.snapshot().threadId
-    if (engine === 'codex' && nativeThreadId) terminalContextCoordinator.bindNativeSession(id, nativeThreadId)
+    if (nativeThreadId && (engine === 'codex' || engine === 'agy')) {
+      terminalContextCoordinator.bindNativeSession(id, nativeThreadId)
+      if (conversation instanceof AgyConversation) agentSessionRegistry.noteProviderSession(id, nativeThreadId, conversation.transcriptPath(nativeThreadId))
+    }
     // Hook-free attribution: bind this terminal to its native session as soon
     // as its first pty output lands, without waiting for the poll cadence.
     void terminalContextCoordinator.runAttributionPass().catch(() => undefined)
     sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.created, {
-      ...(config.conversationEnabled ? { conversationEnabled: true, initialView: conversation?.snapshot().mode } : {}),
+      ...(conversation ? { conversationEnabled: true, initialView: conversation.snapshot().mode } : {}),
       id, workspaceId, cwd, preset: engine, shell, pid: instance.pty.pid,
     })
     return { pid: instance.pty.pid }
@@ -1152,7 +1203,6 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         clearState: () => {
           turnChangeTracker.unregister(id)
           forgetTerminalState(id)
-          serviceErrorDetectors.delete(id)
           clearHandoffDeliveryForTerminal(id)
           // Discard, not detach: a create that never came up must not leave a
           // live-looking session card pointing at a terminal that does not exist.
@@ -1327,6 +1377,33 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     createTerminalLifecycle(config)
   ))
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversation, (_event, { id }: { id: string }) => conversations.get(id)?.snapshot() ?? null)
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.codexFigma, async (event, { id, threadId, epoch, action }) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame ||
+        !['check', 'retry', 'connect'].includes(action) || typeof threadId !== 'string') throw new Error('Invalid Figma request')
+    const session = conversations.get(id)
+    const cwd = terminalStates.get(id)?.cwd
+    if (!(session instanceof DesktopCodexConversation) || !cwd) return 'unavailable'
+    const current = () => conversations.get(id) === session && session.state.connection === 'ready' &&
+      session.state.mode === 'conversation' && session.state.controlEpoch === epoch && session.state.threadId === threadId
+    return current() ? session.figma.run(action, threadId, cwd, current) : 'unavailable'
+  })
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.readCodexQuota, async (event, { id, reason }: { id: string; reason: QuotaReadReason }) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid quota frame')
+    if (!['visible', 'details', 'manual', 'reset'].includes(reason)) throw new Error('Invalid quota read')
+    const conversation = conversations.get(id)
+    if (conversation instanceof DesktopCodexConversation) await conversation.readQuota(reason)
+  })
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.sideChat, (event, value: unknown) => {
+    const window = getMainWindow()
+    if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid side chat frame')
+    const command = validateSideChatCommand(value)
+    const conversation = conversations.get(command.owner.terminalId)
+    if (!conversation) {
+      if (command.type === 'ask') throw new Error('The parent terminal conversation is unavailable.')
+      return
+    }
+    return nativeSideChats.command(conversation, command, update => sendToRenderer(window, TERMINAL_EVENT_CHANNELS.sideChat, update))
+  })
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationHistory, (event, { id, request }: { id: string; request: ConversationHistoryRequest }) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid history frame')
     const conversation = conversations.get(id)
@@ -1344,13 +1421,34 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     if (!terminal || terminal.remote || !state) return []
     return readNativeInputHistory(state.engine, terminal.config.cwd, { ...process.env, ...terminal.config.env })
   })
-  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationCommand, (_event, { id, command }: { id: string; command: DesktopConversationCommand }) => {
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationCommand, async (event, { id, command }: { id: string; command: DesktopConversationCommand }) => {
     const conversation = conversations.get(id)
     if (!conversation) throw new Error('No managed conversation for this terminal')
+    if (command.type === 'agyAuth') {
+      if (event.senderFrame !== event.sender.mainFrame || !(conversation instanceof AgyConversation)) throw new Error('Antigravity sign-in is unavailable for this session')
+      return conversation.manageAuth(command)
+    }
+    if (command.type === 'agyMode') {
+      if (!(conversation instanceof AgyConversation)) throw new Error('Antigravity session unavailable')
+      return conversation.setModeOption(command)
+    }
     if (command.type === 'codexUpdate') {
       const instance = terminalManager.getInstance(id)
       if (!(conversation instanceof DesktopCodexConversation) || !instance) throw new Error('No live Codex update prompt')
       return conversation.chooseUpdate(command, key => instance.pty.write(key))
+    }
+    if (command.type === 'send' && (conversation instanceof DesktopCodexConversation || conversation instanceof AgyConversation) && Array.isArray(command.imagePaths)) {
+      const imagePaths = await selectNativeConversationImages(command.imagePaths)
+      return conversation.command({ ...command, imagePaths })
+    }
+    if (command.type === 'interrupt' && conversation instanceof DesktopCodexConversation &&
+        conversation.state.turnId && command.controlEpoch === conversation.state.controlEpoch) {
+      const signals = terminalStates.get(id)?.codexSignals
+      if (signals) {
+        signals.interruptRequested = true
+        try { return await conversation.command(command) }
+        catch (error) { signals.interruptRequested = false; throw error }
+      }
     }
     return conversation.command(command)
   })
@@ -1359,6 +1457,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
   ipcMain.on(TERMINAL_SEND_CHANNELS.input, (_event, { id, data }: TerminalInputPayload) => {
     if (conversations.get(id)?.acceptsTerminalInput(data) === false) return
     const state = terminalStates.get(id)
+    if (state?.codexSignals && data === '\x1b' && hookCoordinator.hasActiveTurn(id)) state.codexSignals.interruptRequested = true
     if (state && state.engine !== 'shell' && isTerminalInterrupt(data) && hookCoordinator.hasActiveTurn(id)) {
       ingestHookPayload({
         source: state.engine as AgentHookSource,
@@ -1400,8 +1499,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       }
     }
     if (!terminalManager.getInstance(id)) {
-      await conversations.get(id)?.dispose()
+      const conversation = conversations.get(id)
+      if (conversation) await disposeConversation(conversation)
       conversations.delete(id)
+      clearPetRequests(id)
     }
     dropPendingTerminalData(id)
     clearHandoffDeliveryForTerminal(id)

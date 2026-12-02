@@ -29,13 +29,14 @@ const TOAST_WIDTH = 380
 const TOAST_HEIGHT = 112
 const TOAST_MARGIN = 18
 const DEFAULT_TIMEOUT_MS = 8_000
+const HIDDEN_WINDOW_RETENTION_MS = 30_000
 
 class DesktopToastWindow {
   private toastWindow: BrowserWindow | null = null
   private rendererReady = false
   private currentPayload: DesktopToastPayload | null = null
   private currentOptions: DesktopToastOptions | null = null
-  private hideTimer: ReturnType<typeof setTimeout> | null = null
+  private windowTimer: ReturnType<typeof setTimeout> | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private deliverySequence = 0
   private pendingDelivery: number | null = null
@@ -52,13 +53,9 @@ class DesktopToastWindow {
       return false
     }
 
+    this.clearDelivery()
     this.currentPayload = payload
     this.currentOptions = options
-    this.clearReadyTimer()
-    if (this.hideTimer) {
-      clearTimeout(this.hideTimer)
-      this.hideTimer = null
-    }
 
     try {
       const win = this.ensureWindow()
@@ -69,13 +66,14 @@ class DesktopToastWindow {
         this.readyTimer = setTimeout(() => {
           this.readyTimer = null
           if (this.currentPayload !== expectedPayload) return
-          this.currentOptions?.onError?.('desktop-toast-renderer-not-ready')
+          this.failWindow(win, 'desktop-toast-renderer-not-ready')
         }, 1500)
         this.readyTimer.unref?.()
       }
       return true
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      this.destroy()
       options.onError?.(message)
       return false
     }
@@ -110,8 +108,8 @@ class DesktopToastWindow {
       webPreferences: {
         // This module is emitted under out/main/chunks in production and
         // development builds; the preload bundle is emitted under out/preload.
-        preload: join(__dirname, '../../preload/index.mjs'),
-        sandbox: false,
+        preload: join(__dirname, '../../preload/index.cjs'),
+        sandbox: true,
         // Hidden toasts must paint before the window is shown.
         backgroundThrottling: false,
       },
@@ -120,6 +118,7 @@ class DesktopToastWindow {
     win.setAlwaysOnTop(true, 'screen-saver')
     win.on('closed', () => {
       if (this.toastWindow === win) {
+        this.clearDelivery()
         this.toastWindow = null
         this.rendererReady = false
       }
@@ -127,18 +126,18 @@ class DesktopToastWindow {
     win.webContents.on('did-fail-load', (_event, _code, description) => {
       const reason = description || 'desktop-toast-load-failed'
       console.error(`[desktop-toast] renderer failed to load: ${reason}`)
-      this.currentOptions?.onError?.(reason)
+      this.failWindow(win, reason)
     })
     win.webContents.on('render-process-gone', (_event, details) => {
       const reason = `desktop-toast-renderer-gone:${details.reason || 'unknown'}`
       console.error(`[desktop-toast] ${reason}`)
-      this.currentOptions?.onError?.(reason)
+      this.failWindow(win, reason)
     })
 
     this.toastWindow = win
     void this.loadToastApp(win).catch((error) => {
       const message = error instanceof Error ? error.message : String(error)
-      this.currentOptions?.onError?.(message)
+      this.failWindow(win, message)
     })
 
     return win
@@ -167,11 +166,7 @@ class DesktopToastWindow {
     const win = this.toastWindow
     if (!win || win.isDestroyed() || !this.rendererReady || !this.currentPayload) return
 
-    if (this.hideTimer) {
-      clearTimeout(this.hideTimer)
-      this.hideTimer = null
-    }
-
+    this.clearWindowTimer()
     this.pushTheme(win)
     this.positionWindow(win)
     this.pendingDelivery = ++this.deliverySequence
@@ -191,11 +186,10 @@ class DesktopToastWindow {
     // Keep native composition settings stable; changing material around show
     // rebuilds the Windows backdrop while the rounded card is visible.
     if (!win.isVisible()) win.showInactive()
-    this.currentOptions?.onShown?.()
-
     const timeoutMs = this.currentOptions?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    this.hideTimer = setTimeout(() => this.hide(), timeoutMs)
-    this.hideTimer.unref?.()
+    this.windowTimer = setTimeout(() => this.hide(), timeoutMs)
+    this.windowTimer.unref?.()
+    this.currentOptions?.onShown?.()
   }
 
   /**
@@ -212,20 +206,37 @@ class DesktopToastWindow {
   }
 
   private hide(): void {
-    this.pendingDelivery = null
-    this.clearReadyTimer()
-    if (this.hideTimer) {
-      clearTimeout(this.hideTimer)
-      this.hideTimer = null
-    }
-
+    this.clearDelivery()
     const win = this.toastWindow
     if (win && !win.isDestroyed()) {
       if (!win.webContents.isDestroyed()) win.webContents.send(SYSTEM_CHANNELS.toastHide)
       win.hide()
+      // Reuse the painted renderer during a burst, then release its private working set.
+      this.windowTimer = setTimeout(() => this.destroy(), HIDDEN_WINDOW_RETENTION_MS)
+      this.windowTimer.unref?.()
     }
+  }
+
+  private clearWindowTimer(): void {
+    if (this.windowTimer) {
+      clearTimeout(this.windowTimer)
+      this.windowTimer = null
+    }
+  }
+
+  private clearDelivery(): void {
+    this.clearWindowTimer()
+    this.clearReadyTimer()
+    this.pendingDelivery = null
     this.currentPayload = null
     this.currentOptions = null
+  }
+
+  private failWindow(win: BrowserWindow, reason: string): void {
+    if (this.toastWindow !== win) return
+    const onError = this.currentOptions?.onError
+    this.destroy()
+    onError?.(reason)
   }
 
   private clearReadyTimer(): void {
@@ -236,7 +247,7 @@ class DesktopToastWindow {
 
   /** Destroy the toast window so it cannot keep the app alive on quit. */
   destroy(): void {
-    this.hide()
+    this.clearDelivery()
     const win = this.toastWindow
     this.toastWindow = null
     this.rendererReady = false
@@ -258,11 +269,10 @@ class DesktopToastWindow {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return
 
     const action = payload?.action
-    if (action === 'activate') {
-      this.currentOptions?.onClick?.()
-    }
     if (action === 'activate' || action === 'dismiss') {
+      const onClick = this.currentOptions?.onClick
       this.hide()
+      if (action === 'activate') onClick?.()
     }
   }
 }

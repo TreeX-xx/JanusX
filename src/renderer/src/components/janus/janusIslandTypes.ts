@@ -10,10 +10,12 @@ export type JanusIslandStage = 'collapsed' | 'peek' | 'expanded'
 export type JanusExpandedView = 'monitor' | 'chat' | 'roundtable' | `extension:${string}/${string}`
 
 export interface JanusIslandProps {
+  /** Stationary titlebar slot outside the animated chat cluster. */
+  dockHost?: HTMLElement | null
   stage?: JanusIslandStage
   onSingleActivate: () => void
   onDoubleActivate: () => void
-  onDismiss: () => void
+  onDismiss: (reason?: 'outside') => void
   messages: Message[]
   pendingContent: string
   isStreaming: boolean

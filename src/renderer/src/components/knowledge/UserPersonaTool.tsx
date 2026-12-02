@@ -1,11 +1,10 @@
+import { ScrollArea } from '@janusx/ui'
 import { PersonalMemoryBoard } from './PersonalMemoryBoard'
 import { CardSkeleton } from '../shared/CardFrame'
 import surface from './MemorySurface.module.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { UserMemoryOverview, UserMemoryOverviewHabit } from '../../../../shared/knowledge'
 import { getUserMemoryOverview } from '../../services/knowledge'
-import { useRightToolStore } from '../../stores/right-tools'
-import { useExperimentalStore } from '../../stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './KnowledgeAssist.module.css'
 import { UserPersonaCards } from './UserPersonaCards'
@@ -22,8 +21,6 @@ type LoadState = 'loading' | 'ready' | 'error'
  */
 export function UserPersonaTool({ active = true, onOpenReview, expanded = false }: { active?: boolean; onOpenReview?: () => void; expanded?: boolean }) {
   const { t } = useI18n('knowledge')
-  const openTool = useRightToolStore((s) => s.openTool)
-  const reviewEnabled = useExperimentalStore((s) => s.persona)
   const [overview, setOverview] = useState<UserMemoryOverview | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const generation = useRef(0)
@@ -54,12 +51,9 @@ export function UserPersonaTool({ active = true, onOpenReview, expanded = false 
   }, [active, refresh])
 
   const Cards = expanded ? PersonalMemoryBoard : UserPersonaCards
-  const openInbox = useCallback(() => {
-    openTool('review')
-  }, [openTool])
 
   return (
-    <section key={editingProfile ? 'edit' : correcting ? 'correct' : forgetting ? 'forget' : 'overview'} className={`${styles.root} ${surface.enter}`} data-persona="true" data-expanded={expanded || undefined} aria-busy={loadState === 'loading'} aria-label={t('knowledge:persona.toolAria')}>
+    <ScrollArea as="section" axis="layout" key={editingProfile ? 'edit' : correcting ? 'correct' : forgetting ? 'forget' : 'overview'} className={`${styles.root} ${surface.enter}`} data-persona="true" data-expanded={expanded || undefined} aria-busy={loadState === 'loading'} aria-label={t('knowledge:persona.toolAria')}>
       {loadState === 'loading' && !correcting && !forgetting && !editingProfile && (
         <CardSkeleton lines={4} label={t('knowledge:state.loading.title')} />
       )}
@@ -71,7 +65,7 @@ export function UserPersonaTool({ active = true, onOpenReview, expanded = false 
         </div>
       )}
       {loadState === 'ready' && overview && !correcting && !forgetting && !editingProfile && (
-        <Cards overview={overview} onEditProfile={() => setEditingProfile(true)} onOpenInbox={reviewEnabled ? onOpenReview ?? openInbox : undefined} onForgetEpisode={episode => setForgetting({ ...episode, kind: 'episode' })} onForget={setForgetting} onCorrect={setCorrecting} onRefresh={() => void refresh()} />
+        <Cards overview={overview} onEditProfile={() => setEditingProfile(true)} onOpenInbox={onOpenReview} onForgetEpisode={episode => setForgetting({ ...episode, kind: 'episode' })} onForget={setForgetting} onCorrect={setCorrecting} onRefresh={() => void refresh()} />
       )}
       {editingProfile && <PersonalProfileEditor onClose={() => { setEditingProfile(false); void refresh() }}
         onSaved={() => { setEditingProfile(false); void refresh() }} />}
@@ -80,7 +74,7 @@ export function UserPersonaTool({ active = true, onOpenReview, expanded = false 
         onForgotten={() => { setForgetting(null); void refresh() }} />}
       {correcting && <PersonalMemoryCorrectionForm memory={correcting}
         onClose={() => { setCorrecting(null); void refresh() }}
-        onSubmitted={status => { setCorrecting(null); void refresh(); if (status === 'proposed') (onOpenReview ?? openInbox)() }} />}
-    </section>
+        onSubmitted={status => { setCorrecting(null); void refresh(); if (status === 'proposed') onOpenReview?.() }} />}
+    </ScrollArea>
   )
 }

@@ -28,19 +28,16 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
+  transition: color 150ms ease;
 }
 
-.row:hover {
-  background: var(--shell-hover);
+.row:is(:hover, :focus-visible) {
   color: var(--shell-text);
 }
 
 .row:focus-visible {
   outline: 1px solid var(--shell-accent-border);
   outline-offset: -1px;
-  background: var(--shell-hover);
-  color: var(--shell-text);
 }
 
 .avatar {
@@ -168,7 +165,6 @@
   max-height: 208px;
   flex-direction: column;
   gap: 1px;
-  overflow-y: auto;
 }
 
 .popItem {

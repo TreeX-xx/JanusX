@@ -24,8 +24,7 @@
 }
 
 .tabRow { min-width: 0; gap: 4px; margin-bottom: 6px; }
-.tabs { min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
+.tabs { min-width: 0; gap: 4px; }
 
 .tabItem {
   display: flex;
@@ -163,7 +162,7 @@
   color: var(--shell-muted);
   text-align: center;
 }
-.empty, .loadError { position: absolute; inset: 0; overflow: auto; }
+.empty, .loadError { position: absolute; inset: 0; }
 .emptyIcon { flex-shrink: 0; margin-bottom: 4px; color: var(--shell-dim); }
 .empty h2, .loadError h2 { margin: 0; color: var(--shell-text); font-size: 20px; font-weight: 500; letter-spacing: -.4px; line-height: 1.3; }
 .empty p { max-width: 40ch; margin: 0; font-size: 13px; line-height: 1.7; }
@@ -203,3 +202,6 @@
   .empty, .loadError { padding: 20px 16px; }
   .empty h2, .loadError h2 { font-size: 18px; }
 }
+
+.editPreview { flex-shrink: 0; white-space: nowrap; }
+@container (max-width: 560px) { .editPreview span { display: none; } }

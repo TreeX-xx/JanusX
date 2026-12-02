@@ -20,7 +20,6 @@
 .intro { display: flex; flex-direction: column; gap: 6px; }
 .intro h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 14px; font-weight: 600; }
 .intro h3 span { color: var(--shell-muted); font-size: 12px; font-weight: 400; }
-.group { display: flex; flex-direction: column; gap: 18px; padding: 0 0 20px; border-bottom: 1px solid var(--shell-border-soft); }
 .fieldRow, .keyRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); align-items: start; gap: 24px; }
 .fieldRow { align-items: center; }
 .panel .select { width: 100%; }

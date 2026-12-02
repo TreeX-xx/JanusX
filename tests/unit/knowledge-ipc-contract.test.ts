@@ -59,6 +59,14 @@ vi.mock('../../src/main/config/service', () => ({
 }))
 vi.mock('../../src/main/remote-notifications/dispatcher', () => ({ remoteNotificationDispatcher: {} }))
 
+vi.mock('../../src/main/personal-profile/port', () => ({
+  activeProfilePlugin: () => ({}),
+  callProfile: async (_plugin: unknown, method: string, query: unknown) => {
+    if (method === 'host.legacy.auditPage') return mocks.auditPage(query)
+    throw new Error('Unexpected profile method')
+  },
+}))
+
 beforeAll(async () => {
   await import('../../src/preload/index')
   const { registerKnowledgeHandlers } = await import('../../src/main/ipc/knowledge-handlers')

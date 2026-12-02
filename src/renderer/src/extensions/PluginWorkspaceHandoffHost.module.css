@@ -1,4 +1,4 @@
-.panel { width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 72px); overflow: auto; padding: 24px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-card); color: var(--shell-text); }
+.panel { width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 72px); padding: 24px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-card); color: var(--shell-text); }
 .panel h2 { margin: 0 0 12px; }
 .panel p { overflow-wrap: anywhere; }
 .panel label { display: flex; gap: 12px; align-items: center; margin: 16px 0; }

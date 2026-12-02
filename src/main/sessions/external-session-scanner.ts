@@ -3,8 +3,8 @@
 // Provider titles and first-prompt separation:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
 import { readdir, stat } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
-import { createInterface } from 'node:readline'
+import { codexTitleIndexPath, readCodexThreadTitles } from './codex-thread-titles'
+import { codexRolloutChains, codexRolloutName, type CodexHistoryPrefix } from './codex-rollout'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -12,12 +12,14 @@ import {
 } from '../notifications/agent-engine-capabilities'
 import type { AgentHookSource } from '../notifications/agent-hook-types'
 import type { ImportExternalSessionInput } from './session-registry'
+import { agyTranscript, listAgySessions } from './agy-sessions'
 import { listOpencodeSessions } from './opencode-sessions'
 import { readTranscriptSnapshot } from './transcript-snapshot'
 import type { TranscriptTurn } from '../../shared/ipc/session'
 import { providerPathContext, resolveProviderPaths } from '../external-cli/provider-paths'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 import { sessionReadFailure, type SessionReadIssue } from './read-issue'
+import { sourceVersion } from '../runtime-telemetry/source-version'
 // One per-engine record classification shared with the detail reader; the
 // session pipeline and the knowledge pipeline read the same shapes.
 import {
@@ -46,6 +48,7 @@ export interface ExternalScanOptions {
   sources?: import('../../shared/history-sources').HistorySource[]
   env?: NodeJS.ProcessEnv
   home?: string
+  remote?: boolean
   maxFilesPerEngine?: number
   cwdRoots?: string[]
   additionalStores?: Partial<Record<AgentHookSource, string[]>>
@@ -79,8 +82,10 @@ const EXCERPT_MAX_CHARS = 500
 
 interface FileCandidate {
   path: string
+  store: string
   mtimeMs: number
   size: number
+  version: string
 }
 
 interface ParsedTranscript {
@@ -100,6 +105,8 @@ function truncate(text: string): string {
 }
 
 function codexThreadFromFilename(path: string): string | undefined {
+  const rollout = codexRolloutName(path)
+  if (rollout) return rollout.threadId
   const base = basename(path)
   const match = base.match(/-([0-9a-f]{8}[0-9a-f-]*)\.jsonl$/i)
   if (match?.[1]) return match[1]
@@ -131,7 +138,7 @@ async function collectCandidates(root: string, maxFiles: number, issue: (path: s
     try {
       const info = await stat(path)
       if (!info.isFile() || info.size <= 0) continue
-      candidates.push({ path, mtimeMs: info.mtimeMs, size: info.size })
+      candidates.push({ path, store: root, mtimeMs: info.mtimeMs, size: info.size, version: sourceVersion(info) })
     } catch (error) {
       issue(path, sessionReadFailure(error))
       continue
@@ -158,31 +165,20 @@ function piSessionIdFromFilename(path: string): string | undefined {
 }
 
 // Per-registry cache: unchanged polling passes avoid re-reading tool-heavy files.
-const parsedFiles = new WeakMap<ExternalSessionSink, Map<string, { mtimeMs: number; size: number; parsed: ParsedTranscript | null; issues: SessionReadIssue['reason'][] }>>()
+const parsedFiles = new WeakMap<ExternalSessionSink, Map<string, { version: string; parsed: ParsedTranscript | null; issues: SessionReadIssue['reason'][] }>>()
+const pageChains = new WeakMap<ExternalSessionSink, { version: string; chains: Map<string, CodexHistoryPrefix[]> }>()
 
-/** Read on each scan: Codex can rename a thread without changing its rollout. */
-async function codexThreadTitles(store: string): Promise<Map<string, string>> {
-  const titles = new Map<string, string>()
-  const source = createReadStream(join(dirname(store), 'session_index.jsonl'), { encoding: 'utf8' })
-  const lines = createInterface({ input: source, crlfDelay: Infinity })
-  try {
-    for await (const line of lines) {
-      const row = parseJsonLine(line)
-      if (typeof row?.id !== 'string' || typeof row.thread_name !== 'string') continue
-      const title = row.thread_name.trim()
-      if (title) titles.set(row.id, title)
-    }
-  } catch {
-    // Older CLIs have no index; rollout content remains available.
-  } finally {
-    lines.close()
-    source.destroy()
-  }
-  return titles
+async function scanCodexPages(registry: ExternalSessionSink, candidates: FileCandidate[]) {
+  const version = JSON.stringify(candidates.map(file => [file.path, file.version]))
+  const cached = pageChains.get(registry)
+  if (cached?.version === version) return cached.chains
+  const chains = await codexRolloutChains(candidates)
+  pageChains.set(registry, { version, chains })
+  return chains
 }
 
-async function parseFile(candidate: FileCandidate, engine: 'claude' | 'codex' | 'pi', onIssue: (reason: SessionReadIssue['reason']) => void): Promise<ParsedTranscript | null> {
-  const snapshot = await readTranscriptSnapshot(candidate.path, engine, 2, onIssue)
+async function parseFile(candidate: FileCandidate, engine: 'claude' | 'codex' | 'pi', onIssue: (reason: SessionReadIssue['reason']) => void, prefix?: CodexHistoryPrefix[]): Promise<ParsedTranscript | null> {
+  const snapshot = await readTranscriptSnapshot(candidate.path, engine, 2, onIssue, prefix)
   if (!snapshot) return null
   const providerSessionId = snapshot.providerSessionId ?? (engine === 'codex'
     ? codexThreadFromFilename(candidate.path)
@@ -274,6 +270,7 @@ export async function scanExternalSessions(
   registry.beginBatch()
   try {
     for (const engine of SCAN_ENGINES) {
+      if (options.remote && engine === 'agy') continue
       const stores = new Map<string, string>()
       const issue = (path: string, reason: SessionReadIssue['reason']) => {
         if (summary.issues.length < 200 && !summary.issues.some(item => item.engine === engine && item.path === path && item.reason === reason)) summary.issues.push({ engine, path, reason })
@@ -302,19 +299,57 @@ export async function scanExternalSessions(
         }
         continue
       }
+      if (engine === 'agy') {
+        let remaining = maxFiles
+        for (const store of stores.values()) {
+          if (remaining <= 0) break
+          const database = join(store, 'conversation_summaries.db')
+          try {
+            await stat(database)
+            for (const row of listAgySessions(store, remaining)) {
+              remaining--; summary.scanned++
+              const path = agyTranscript(store, row.id)
+              const snapshot = await readTranscriptSnapshot(path, 'agy', 4, reason => issue(path, reason))
+              if (!row.cwd || !snapshot?.totalTurns) { summary.skipped++; continue }
+              registry.importExternalSession({ engine, cwd: row.cwd, providerSessionId: row.id, transcriptPath: path,
+                title: row.title, firstPrompt: snapshot.firstPrompt, lastExcerpt: snapshot.lastExcerpt && truncate(snapshot.lastExcerpt),
+                turnCount: snapshot.totalTurns, preview: snapshot.turns.map(turn => ({ prompt: turn.prompt && truncate(turn.prompt), excerpt: turn.excerpt && truncate(turn.excerpt) })),
+                createdAt: snapshot.createdAt, updatedAt: row.updatedAt ?? snapshot.updatedAt })
+              const key = 'agy::' + row.id
+              if (known.has(key)) summary.updated++
+              else { known.add(key); summary.imported++ }
+            }
+          } catch (error) { if (sessionReadFailure(error) !== 'missing') issue(database, sessionReadFailure(error)) }
+        }
+        continue
+      }
       const unique = new Map<string, FileCandidate>()
       for (const store of stores.values()) for (const candidate of await collectCandidates(store, maxFiles, issue)) unique.set(runtimePathKey(candidate.path), candidate)
       const candidates = [...unique.values()].sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, maxFiles)
-      const titles = engine === 'codex' ? new Map((await Promise.all([...stores.values()].map(codexThreadTitles))).flatMap(map => [...map])) : undefined
+      const chains = engine === 'codex' ? await scanCodexPages(registry, candidates) : new Map<string, CodexHistoryPrefix[]>()
+      const parents = new Set([...chains.values()].flat().map(part => part.path))
+      const titlesByIndex = new Map<string, Map<string, string>>()
+      if (engine === 'codex') {
+        const indexes = new Set(candidates.map(candidate => codexTitleIndexPath(candidate.store)))
+        await Promise.all([...indexes].map(async path => {
+          // Older CLIs have no title index. Their rollout content is still usable.
+          const titles = await readCodexThreadTitles(path).catch(() => undefined)
+          if (titles) titlesByIndex.set(path, titles)
+        }))
+      }
       for (const candidate of candidates) {
         summary.scanned += 1
+        if (parents.has(candidate.path)) continue
         visited.add(candidate.path)
         const cached = cache.get(candidate.path)
-        const unchanged = cached && cached.mtimeMs === candidate.mtimeMs && cached.size === candidate.size
+        const prefix = chains.get(candidate.path)
+        const version = prefix ? JSON.stringify([candidate.version, prefix.map(part =>
+          [part.path, part.endByteOffset, unique.get(runtimePathKey(part.path))!.version])]) : candidate.version
+        const unchanged = cached && cached.version === version
         const issues: SessionReadIssue['reason'][] = unchanged ? cached.issues : []
-        const parsed = unchanged ? cached.parsed : await parseFile(candidate, engine as 'claude' | 'codex' | 'pi', reason => issues.push(reason))
+        const parsed = unchanged ? cached.parsed : await parseFile(candidate, engine as 'claude' | 'codex' | 'pi', reason => issues.push(reason), prefix)
         for (const reason of issues) issue(candidate.path, reason)
-        cache.set(candidate.path, { mtimeMs: candidate.mtimeMs, size: candidate.size, parsed, issues })
+        cache.set(candidate.path, { version, parsed, issues })
         if (!parsed) {
           summary.skipped += 1
           continue
@@ -324,8 +359,9 @@ export async function scanExternalSessions(
           cwd: parsed.cwd,
           providerSessionId: parsed.providerSessionId,
           transcriptPath: candidate.path,
+          ...(prefix ? { codexHistoryPrefix: prefix } : {}),
           firstPrompt: parsed.firstPrompt,
-          title: titles?.get(parsed.providerSessionId) ?? parsed.title,
+          title: titlesByIndex.get(codexTitleIndexPath(candidate.store))?.get(parsed.providerSessionId) ?? parsed.title,
           ...(parsed.lastExcerpt ? { lastExcerpt: parsed.lastExcerpt } : {}),
           turnCount: parsed.turnCount,
           preview: parsed.preview,

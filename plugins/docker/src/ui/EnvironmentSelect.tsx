@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Layers, Monitor, TerminalSquare } from 'lucide-react'
@@ -64,7 +65,7 @@ export function EnvironmentSelect({ environment, disabled, onSelect }: {
     <button ref={trigger} className="environment-trigger" type="button" role="combobox" aria-label={t('environment')} aria-haspopup="listbox" aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-activedescendant={expanded ? `${id}-${active}` : undefined} disabled={disabled} onKeyDown={keyboard} onBlur={() => setOpen(false)} onClick={() => { if (expanded) setOpen(false); else show() }}>
       <Icon size={17}/><span className="environment-option-copy"><strong title={selected.label}>{selected.label}</strong><small>{selected.description}</small></span><ChevronDown size={14} className="environment-chevron"/>
     </button>
-    {expanded && createPortal(<div ref={menu} id={id} role="listbox" aria-label={t('environment')} className="environment-menu" style={position} onPointerDown={event => event.preventDefault()}>
+    {expanded && createPortal(<ScrollArea ref={menu} id={id} role="listbox" aria-label={t('environment')} className="environment-menu" style={position} onPointerDown={event => event.preventDefault()}>
       {options.map((item, index) => {
         const ItemIcon = item.icon
         return <div key={item.value}>
@@ -75,6 +76,6 @@ export function EnvironmentSelect({ environment, disabled, onSelect }: {
           </div>
         </div>
       })}
-    </div>, document.body)}
+    </ScrollArea>, document.body)}
   </>
 }

@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -6,7 +6,7 @@ import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env
 async function boot(root: string, env: NodeJS.ProcessEnv = {}): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({ args: [resolve(process.env.JANUS_E2E_MAIN_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'profile')}`], env: { ...createDesktopTestEnv(root), ...env } })
   const page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
+  await expect(page.locator('.workspace-sidebar')).toBeVisible()
   await page.evaluate(() => (window as any).electron.system.setLanguage('en'))
   await seedIntroducedLearning(page)
   await page.reload()

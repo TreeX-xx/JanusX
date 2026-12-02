@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -52,5 +53,5 @@ export function TerminalPane({ container, session, onEnded }: { container: strin
     const timer = setInterval(() => { void poll() }, 200); void poll(); terminal.focus()
     return () => { disposed = true; clearInterval(timer); if (inputTimer) clearTimeout(inputTimer); if (input) flushInput(); observer.disconnect(); theme.disconnect(); terminal.dispose() }
   }, [container, session])
-  return <div className="terminal-pane"><div className="xterm-body" ref={body}/>{ended && <p className="hint" role="status">{t('ended')} · {t('shellMissing')}</p>}{error && <p role="alert" className="error-text">{error}</p>}</div>
+  return <div className="terminal-pane"><div className="xterm-body" ref={body}/>{ended && <p className="hint" role="status">{t('ended')} · {t('shellMissing')}</p>}{error && <ScrollArea as="p" axis="layout" role="alert" className="error-text">{error}</ScrollArea>}</div>
 }

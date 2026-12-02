@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useI18n } from '@/i18n/useI18n'
+import { sessionEnginePreset } from '@/lib/session-engine-preset'
+import { startExternalSessionSync } from '@/lib/external-session-sync'
+import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
+import { boundRecentKey, sessionRecentKey, terminalRecentKey, useRecentSessions, type RecentKey } from '@/stores/recent-sessions'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import type { Terminal, Workspace } from '@/types'
+import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
+import { RECENT_SESSION_COUNT, hasLiveSessionTitle, type AgentSessionSummary, type RecentSessionQuery, type RecentSessionResult } from '../../../shared/ipc/session'
+import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
+import { ThemedTooltip } from './ui/ThemedTooltip'
+import { SidebarActionMenu } from './SidebarActionMenu'
+import styles from './SidebarRecentSessions.module.css'
+
+const EMPTY: RecentSessionResult = { sessions: [], bindings: {} }
+const sessionId = (key: RecentKey) => key.slice('session:'.length)
+const sortedIds = (ids: string[]) => [...new Set(ids)].sort()
+
+interface RecentRow {
+  key: RecentKey
+  terminal?: Terminal
+  session?: AgentSessionSummary
+}
+
+function useRecentSummaries(queryKey: string, visible: boolean): RecentSessionResult {
+  const [result, setResult] = useState(EMPTY)
+
+  useEffect(() => {
+    if (!visible || !window.electron.session?.recent) return
+    const query: RecentSessionQuery = JSON.parse(queryKey)
+    let disposed = false
+    let pending = false
+    let again = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = async () => {
+      if (pending) { again = true; return }
+      pending = true
+      try {
+        const received = await window.electron.session.recent(query)
+        if (disposed) return
+        setResult(received)
+        useRecentSessions.getState().reconcile(received.bindings)
+      } catch {
+        // Live terminals remain usable if the registry is temporarily unavailable.
+      } finally {
+        pending = false
+        if (again && !disposed) { again = false; schedule() }
+      }
+    }
+    const schedule = () => {
+      timer ??= setTimeout(() => { timer = undefined; void refresh() }, 140)
+    }
+    const unsubscribe = window.electron.session.onEvent(schedule)
+    void refresh()
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [queryKey, visible])
+
+  return result
+}
+
+interface SidebarRecentSessionsProps {
+  visible: boolean
+  terminals: Terminal[]
+  workspaces: Workspace[]
+  visibleTerminalId: string | null
+  branchOf: (terminal: Terminal) => string | undefined
+  onSelectTerminal: (terminal: Terminal) => void
+  onCloseSidebar?: () => void
+}
+
+// Note: .agents/notes/terminal/terminal-sidebar-states.md
+export function SidebarRecentSessions({
+  visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
+}: SidebarRecentSessionsProps) {
+  const { t } = useI18n()
+  const visited = useRecentSessions(s => s.visited)
+  const pinned = useRecentSessions(s => s.pinned)
+  const hidden = useRecentSessions(s => s.hidden)
+  const readingId = useWorkbenchNavigation(s => s.sessionReader?.session.id)
+  const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces])
+  const knownTerminals = new Set(terminals.map(terminal => terminal.id))
+  const query: RecentSessionQuery = {
+    workspaceIds: sortedIds([...workspaceNames.keys()]),
+    terminalIds: sortedIds([...knownTerminals]),
+    historicalTerminalIds: sortedIds([...visited, ...pinned, ...hidden]
+      .filter(key => key.startsWith('terminal:'))
+      .map(key => key.slice('terminal:'.length)).filter(id => !knownTerminals.has(id))),
+    sessionIds: sortedIds([...visited, ...pinned].filter(key => key.startsWith('session:')).map(sessionId)),
+    hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
+  }
+  const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
+  const rows = useMemo(() => {
+    const byKey = new Map<RecentKey, RecentRow>()
+    const canonical = (key: RecentKey) => boundRecentKey(key, bindings)
+    for (const session of sessions) {
+      if (session.workspaceId && !workspaceNames.has(session.workspaceId)) continue
+      const key = sessionRecentKey(session.id)
+      byKey.set(key, { key, session })
+    }
+    const liveOrder: RecentKey[] = []
+    for (const terminal of [...terminals].reverse()) {
+      const key = canonical(terminalRecentKey(terminal.id))
+      const prior = byKey.get(key)
+      if (!prior?.terminal || terminal.id === visibleTerminalId) byKey.set(key, { ...prior, key, terminal })
+      liveOrder.push(key)
+    }
+    const suppressed = new Set(hidden.map(canonical))
+    const order = new Set([
+      ...pinned.map(canonical), ...visited.map(canonical),
+      ...sessions.map(session => sessionRecentKey(session.id)), ...liveOrder,
+    ])
+    return [...order].flatMap(key => {
+      const row = byKey.get(key)
+      return row && !suppressed.has(key) ? [row] : []
+    }).slice(0, RECENT_SESSION_COUNT)
+  }, [bindings, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
+
+  const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
+    terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))
+  useEffect(() => {
+    if (!visible || titleTerminalIds === '[]') return
+    const ids: string[] = JSON.parse(titleTerminalIds)
+    return startExternalSessionSync(() => window.electron.session.refreshLiveTitles(ids), { intervalMs: 2000 })
+  }, [visible, titleTerminalIds])
+
+  if (rows.length === 0) return null
+  const openReader = (row: RecentRow, lastTurnOnly: boolean) => {
+    if (!row.session) return
+    useRecentSessions.getState().visit(row.key, true)
+    useWorkbenchNavigation.getState().openSessionReader({
+      session: row.session, terminalId: row.terminal?.id, lastTurnOnly,
+    })
+    onCloseSidebar?.()
+  }
+
+  return (
+    <section className={styles.recent} aria-label={t('common:navigation.recent')}>
+      <header className={styles.heading}>
+        <h3>{t('common:navigation.recent')}</h3>
+        <button type="button" className={styles.all} onClick={() => {
+          useWorkbenchNavigation.getState().openAllSessions()
+          onCloseSidebar?.()
+        }}>
+          {t('common:recentSessions.viewAll')}<ChevronRight aria-hidden="true" />
+        </button>
+      </header>
+      <ul className={styles.list}>
+        {rows.map(row => {
+          const { key, session, terminal } = row
+          const isPinned = pinned.includes(key)
+          const preset = terminal?.preset ?? sessionEnginePreset(session!.engine)
+          const engine = preset === 'shell' && session ? session.engine : getTerminalPresetMeta(preset).label
+          const name = session?.title || terminal?.name || engine
+          const status = terminal ? t(getTerminalStatusVisual(terminal.status).labelKey) : t('common:recentSessions.closed')
+          const workspaceId = terminal?.workspaceId ?? session?.workspaceId
+          const project = workspaceNames.get(workspaceId ?? '')
+          const branch = session?.branch ?? (terminal ? branchOf(terminal) : undefined)
+          const excerpt = session?.conversationPreview || session?.firstPrompt
+          const details = [
+            engine !== name && engine, status, project || terminal?.cwd || session?.cwd, branch,
+            isPinned && t('common:recentSessions.pinned'),
+          ].filter(Boolean).join(' · ')
+          const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
+          return (
+            <li key={key} className={styles.row} data-sidebar-action-row="" data-recent-session={key} data-current={current || undefined}>
+              <ThemedTooltip placement="left" variant="panel" disabled={!visible} label={
+                <div className={styles.preview}>
+                  <strong>{name}</strong>
+                  {excerpt && <span className={styles.excerpt}>{excerpt}</span>}
+                  <span className={styles.metadata}>{details}</span>
+                </div>
+              }>
+                <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
+                  aria-description={[excerpt, details].filter(Boolean).join('\n')}
+                  onClick={() => {
+                    if (terminal) {
+                      useRecentSessions.getState().visit(key, true)
+                      onSelectTerminal(terminal)
+                    } else openReader(row, false)
+                  }}>
+                  <span className={styles.typeIcon}><TerminalPresetIcon preset={preset} /></span>
+                  <span className={styles.name}>{name}</span>
+                </button>
+              </ThemedTooltip>
+              <div className={styles.menu}>
+                <SidebarActionMenu label={t('common:recentSessions.actions', { name })}>
+                  {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}
+                  <button type="button" disabled={!isPinned && pinned.length >= RECENT_SESSION_COUNT}
+                    onClick={() => useRecentSessions.getState().togglePin(key)}>
+                    {t(isPinned ? 'common:recentSessions.unpin' : 'common:recentSessions.pin')}
+                  </button>
+                  <button type="button" onClick={() => useRecentSessions.getState().hide(key)}>{t('common:recentSessions.remove')}</button>
+                </SidebarActionMenu>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

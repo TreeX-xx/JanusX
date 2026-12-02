@@ -1,6 +1,7 @@
 // Note: renderer copy pipeline with gated keys — see .agents/notes/desktop/i18n-pipeline.md
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en'] as const
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
+export type LanguagePreference = SupportedLanguage | 'system'
 
 export const DEFAULT_LANGUAGE: SupportedLanguage = 'zh-CN'
 export const FALLBACK_LANGUAGE: SupportedLanguage = 'zh-CN'
@@ -11,7 +12,6 @@ export const NAMESPACE_LIST = [
   'settings',
   'terminal',
   'blueprint',
-  'knowledge',
   'janus',
   'git',
   'editor',

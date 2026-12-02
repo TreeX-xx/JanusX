@@ -1,32 +1,23 @@
 import { realpath, stat } from 'node:fs/promises'
-import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
-import type { AgentResultCard, FixtureAgent, RoundtableEvent, RoundtableEventEnvelope, RoundtableFact, RoundtableState, RoundtableWorkspaceResource, RoundtableEvidenceRef } from '../../shared/roundtable/events'
-import { EMPTY_ROUNDTABLE_STATE, reduceRoundtableEvent } from '../../shared/roundtable/state'
-import { synthesizeHostDraft, harvestQuestionTexts, harvestAnsweredTexts } from '../../shared/roundtable/host-synthesis'
-import { defaultRoundtableWorkflow, participantsForRole, validateWorkflowTemplate, type ParticipantInstance, type WorkflowStage, type WorkflowTemplate } from '../../shared/roundtable/workflow-template'
+import { randomUUID } from 'node:crypto'
+import type { AgentResultCard, RoundtableAdvanceOptions, RoundtableModelRef, RoundtableSeat, RoundtableSeatOutcome, RoundtableEvent, RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource, RoundtableEvidenceRef } from '../../shared/roundtable/events'
+import { EMPTY_ROUNDTABLE_STATE, migrateRoundtableState, normalizeRoundtableText, reduceRoundtableEvent } from '../../shared/roundtable/state'
+import { meetingTopic, minutesNeedRevision, projectRoundtableMinutes, splitMinutes } from '../../shared/roundtable/minutes'
+import { synthesizeHostDraft } from '../../shared/roundtable/host-synthesis'
+import { participantsForRole, validateWorkflowTemplate, type ParticipantInstance, type WorkflowStage, type WorkflowTemplate } from '../../shared/roundtable/workflow-template'
+import { hostPoolUpdates } from './host-pool'
 import { AgentRegistry } from './agent-registry'
 import { janusWorkspaceFs } from '@janus-agent/agent-core'
 import { executeRoundtableWorkspaceTool } from './workspace-tools'
+import { directedTurns, dispatchSeats, type SeatTurn } from './scheduler'
 
-type GraphState = {
+type RoundContext = {
   sessionId: string
   roundId: string
   roundNumber: number
   userInput?: string
   cards: AgentResultCard[]
-  errors: string[]
-  workspaceResources: RoundtableWorkspaceResource[]
-  workspaceContext: string
 }
-
-const GraphAnnotation = Annotation.Root({
-  sessionId: Annotation<string>(), roundId: Annotation<string>(), roundNumber: Annotation<number>(),
-  userInput: Annotation<string | undefined>(),
-  cards: Annotation<AgentResultCard[]>({ reducer: (left, right) => left.concat(right), default: () => [] }),
-  errors: Annotation<string[]>({ reducer: (left, right) => left.concat(right), default: () => [] }),
-  workspaceResources: Annotation<RoundtableWorkspaceResource[]>({ reducer: (_left, right) => right, default: () => [] }),
-  workspaceContext: Annotation<string>({ reducer: (_left, right) => right, default: () => '' }),
-})
 
 const WORKSPACE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
 
@@ -36,6 +27,9 @@ export interface RoundtableRuntimeOptions {
   resolveWorkspace?: (workspaceId: string) => Promise<{ path: string; name?: string }>
   /** Per-tool timeout in milliseconds (default 30s). */
   toolTimeoutMs?: number
+  seatTimeoutMs?: number
+  persisted?: () => Promise<void> | undefined
+  selectModel?: () => Promise<RoundtableModelRef | null>
 }
 
 function workspaceToolError(code: string, message: string): Error {
@@ -51,16 +45,28 @@ export function withTimeout<T>(task: Promise<T>, ms: number, code: string, messa
   return Promise.race([task.finally(() => { if (timer) clearTimeout(timer) }), timeout])
 }
 
+async function interruptible<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  let abort!: () => void
+  const cancellation = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason)
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+  })
+  try { return await Promise.race([operation, cancellation]) }
+  finally { signal.removeEventListener('abort', abort) }
+}
+
 export class RoundtableRuntime {
-  private readonly agents: Map<string, FixtureAgent>
+  private readonly agents: Map<string, RoundtableSeat>
   private readonly template: WorkflowTemplate
   private readonly listeners = new Set<(event: RoundtableEventEnvelope) => void>()
   private readonly controller = new AbortController()
+  private finalizing?: Promise<RoundtableState>
   private readonly resolveWorkspace?: (workspaceId: string) => Promise<{ path: string; name?: string }>
-  private readonly toolTimeoutMs: number
+  private toolTimeoutMs: number
   private state: RoundtableState = { ...EMPTY_ROUNDTABLE_STATE }
 
-  constructor(agents: Record<string, FixtureAgent> | AgentRegistry, template: WorkflowTemplate = defaultRoundtableWorkflow, options: RoundtableRuntimeOptions = {}) {
+  constructor(agents: Record<string, RoundtableSeat> | AgentRegistry, template: WorkflowTemplate, private readonly options: RoundtableRuntimeOptions = {}) {
     validateWorkflowTemplate(template)
     this.agents = agents instanceof AgentRegistry
       ? new Map(agents.list().map((agent) => [agent.id, agent]))
@@ -71,21 +77,20 @@ export class RoundtableRuntime {
   }
 
   onEvent(listener: (event: RoundtableEventEnvelope) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
-  /** Abort pending workspace tool calls. In-flight tools observe cancellation
-   * and emit workspace:tool-cancelled instead of hanging. */
+  /** Revocation stops the active model, workspace reads and all later stages. */
   cancel(): void { this.controller.abort() }
-  getState(): RoundtableState { return { ...this.state, participants: [...this.state.participants], cards: [...this.state.cards], errors: [...this.state.errors], facts: [...this.state.facts], eventIds: [...this.state.eventIds], workspaceResources: [...this.state.workspaceResources], workspaceContextFiles: [...(this.state.workspaceContextFiles ?? [])], workspaceEvidenceRefs: [...(this.state.workspaceEvidenceRefs ?? [])], hostDrafts: (this.state.hostDrafts ?? []).map((draft) => ({ ...draft, questions: [...(draft.questions ?? [])] })), userMessages: [...this.state.userMessages], advanceKeys: this.state.advanceKeys ? { ...this.state.advanceKeys } : undefined } }
+  getState(): RoundtableState { return migrateRoundtableState(this.state) }
   hydrate(state: RoundtableState): void {
-    this.state = {
-      ...state,
-      participants: [...(state.participants ?? [])], cards: [...(state.cards ?? [])], errors: [...(state.errors ?? [])],
-      facts: [...(state.facts ?? [])], eventIds: [...(state.eventIds ?? [])], workspaceResources: [...(state.workspaceResources ?? [])],
-      workspaceContextFiles: [...(state.workspaceContextFiles ?? [])], workspaceContext: state.workspaceContext ?? '',
-      workspaceEvidenceRefs: [...(state.workspaceEvidenceRefs ?? [])], hostDrafts: [...(state.hostDrafts ?? []).map((draft) => ({ ...draft, questions: [...(draft.questions ?? [])] }))],
-      userMessages: [...(state.userMessages ?? [])], advanceKeys: state.advanceKeys ? { ...state.advanceKeys } : undefined,
-    }
+    if (state.toolTimeoutMs !== undefined) this.toolTimeoutMs = state.toolTimeoutMs
+    this.state = migrateRoundtableState(state)
   }
-  addFact(fact: RoundtableFact): void { this.state = { ...this.state, facts: [...this.state.facts.filter((item) => item.id !== fact.id), fact], version: this.state.version + 1 } }
+
+  recoverInterruption(): void {
+    if (this.state.phase !== 'running') return
+    for (const { outcome } of [...(this.state.pendingSeats ?? [])].sort((a, b) => a.slot - b.slot)) this.emit(outcome)
+    const { sessionId, roundNumber } = this.state
+    this.emit({ type: 'round:interrupted', sessionId: sessionId!, roundId: `${sessionId}-round-${roundNumber}`, roundNumber, cause: 'restart' })
+  }
 
   private async resolveStartResources(resources: RoundtableWorkspaceResource[]): Promise<RoundtableWorkspaceResource[]> {
     const resolved: RoundtableWorkspaceResource[] = []
@@ -126,17 +131,18 @@ export class RoundtableRuntime {
     return canonical
   }
 
-  async start(input: string | { prompt: string; workspaceResources?: RoundtableWorkspaceResource[] }): Promise<RoundtableState> {
+  async start(input: string | { prompt: string; workspaceResources?: RoundtableWorkspaceResource[] }, identity?: { sessionId: string; fingerprint: string }): Promise<RoundtableState> {
     const value = (typeof input === 'string' ? input : input.prompt).trim()
     const requestedResources = typeof input === 'string' ? [] : (input.workspaceResources ?? []).map((resource) => ({ ...resource }))
     if (!value || this.state.phase !== 'idle') throw new Error('A non-empty input is required to start an idle roundtable')
     const workspaceResources = await this.resolveStartResources(requestedResources)
-    const sessionId = `session-${Date.now()}`
+    this.controller.signal.throwIfAborted()
+    const sessionId = identity?.sessionId ?? 'session-' + randomUUID()
     const contextParts: string[] = []
     const contextFiles: string[] = []
     const evidenceRefs: Extract<RoundtableEvidenceRef, { kind: 'workspace-file' }>[] = []
     for (const resource of workspaceResources) {
-      const result = await janusWorkspaceFs.collectTextEvidence(resource.workspacePath, resource.workspaceId, new AbortController().signal, { maxFiles: 40, maxFileBytes: 12 * 1024, maxContextBytes: 96 * 1024 })
+      const result = await janusWorkspaceFs.collectTextEvidence(resource.workspacePath, resource.workspaceId, this.controller.signal, { maxFiles: 40, maxFileBytes: 12 * 1024, maxContextBytes: 96 * 1024 })
       if (result.ok) {
         contextParts.push(`\n### Workspace: ${resource.workspaceName} (${resource.workspacePath})\n${result.value.context}`)
         for (const file of result.value.manifest.files) {
@@ -145,60 +151,151 @@ export class RoundtableRuntime {
         }
       }
     }
-    this.state = { ...EMPTY_ROUNDTABLE_STATE, phase: 'running', sessionId, roundNumber: 1, userInput: value, participants: this.allParticipants(), workspaceResources, workspaceContext: contextParts.join('\n'), workspaceContextFiles: contextFiles, workspaceEvidenceRefs: [], facts: [] }
-    this.emit({ type: 'session:created', sessionId, workflowId: this.template.id, workflowVersion: this.template.version })
-    this.emit({ type: 'user:message', sessionId, message: { id: `user-${Date.now()}-${Math.random().toString(36).slice(2)}`, text: value, roundNumber: 1, createdAt: new Date().toISOString() } })
+    this.controller.signal.throwIfAborted()
+    const initialMessage = { id: randomUUID(), text: value, roundNumber: 1, createdAt: new Date().toISOString() }
+    if (this.state.phase !== 'idle') throw new Error('Roundtable has already started')
+    this.emit({ type: 'session:created', sessionId, workflowId: this.template.id, workflowVersion: this.template.version, toolTimeoutMs: this.toolTimeoutMs,
+      startFingerprint: identity?.fingerprint, directedReplies: this.template.directedReplies, initialMessage,
+      resultFormat: this.template.resultFormat ?? (this.template.directedReplies ? 'json' : 'markdown'),
+      participants: this.allParticipants(), workspaceResources, workspaceContext: contextParts.join('\n'), workspaceContextFiles: contextFiles })
+    this.emit({ type: 'user:message', sessionId, message: initialMessage })
     if (evidenceRefs.length) this.emit({ type: 'workspace:evidence-captured', sessionId, refs: evidenceRefs })
-    this.state = { ...this.state, facts: contextFiles.map((path, index) => ({ id: `workspace-${sessionId}-${path}`, kind: 'evidence', status: 'confirmed', title: 'Workspace file', content: path, sourceEventIds: [this.state.workspaceEvidenceRefs?.[index]?.sourceEventId].filter((id): id is string => Boolean(id)), updatedAt: new Date().toISOString() })) }
-    this.state = { ...this.state, roundNumber: 1, userInput: value, participants: this.allParticipants() }
     return this.runRound(value, 'initial-input')
   }
 
-  async advance(input = '', requestId?: string): Promise<RoundtableState> {
-    if (this.state.phase !== 'awaiting-user' || !this.state.sessionId) {
-      // Transport retries reuse the requestId: if this exact advance already
-      // created its round, return the current state instead of throwing.
-      if (requestId && this.state.sessionId && this.state.advanceKeys?.[requestId] !== undefined) return this.getState()
-      throw new Error('Roundtable is not waiting for user advance')
-    }
+  async advance(input = '', requestId?: string, options?: RoundtableAdvanceOptions): Promise<RoundtableState> {
     const trimmed = input.trim()
-    const sessionId = this.state.sessionId
-    const roundNumber = this.state.roundNumber + 1
-    this.state = {
-      ...this.state,
-      phase: 'running',
-      roundNumber,
-      userInput: trimmed || undefined,
-      errors: [],
-      advanceKeys: requestId ? { ...(this.state.advanceKeys ?? {}), [requestId]: roundNumber } : this.state.advanceKeys,
+    const { sessionId, advanceKeys } = this.state
+    if (requestId && advanceKeys && Object.hasOwn(advanceKeys, requestId)) {
+      const previous = this.state.userMessages.find(message => message.roundNumber === advanceKeys[requestId])?.text ?? ''
+      const original = this.state.advanceOptions?.[requestId]
+      if (previous !== trimmed || original?.expectedRound !== options?.expectedRound || original?.questionId !== options?.questionId) {
+        throw new Error('Roundtable request ID was already used for different input')
+      }
+      return this.getState()
     }
-    // Non-empty supplements join the event log; empty advances intentionally
-    // leave no blank user message behind.
-    if (trimmed) this.emit({ type: 'user:message', sessionId, message: { id: `user-${Date.now()}-${Math.random().toString(36).slice(2)}`, text: trimmed, roundNumber, createdAt: new Date().toISOString() } })
-    return this.runRound(this.state.userInput, 'user-advance')
+    if (this.finalizing) throw new Error('The meeting is being finalized')
+    if (!sessionId || !['awaiting-user', 'failed', 'interrupted'].includes(this.state.phase)) throw new Error('Roundtable is not waiting for user advance')
+    if (options?.expectedRound !== undefined && options.expectedRound !== this.state.roundNumber) throw new Error('Roundtable round has changed')
+    if (options?.questionId && (!trimmed || !this.state.facts.some(fact => fact.kind === 'question'
+      && 'q-' + fact.id === options.questionId && fact.status !== 'resolved' && fact.status !== 'rejected'))) throw new Error('Answer requires an open question and non-empty input')
+    this.controller.signal.throwIfAborted()
+    return this.runRound(trimmed || undefined, 'user-advance', requestId, options)
   }
 
-  end(): RoundtableState {
-    if (!this.state.sessionId || this.state.phase === 'idle') throw new Error('Roundtable has not started')
-    if (this.state.phase === 'running') throw new Error('A running round cannot be ended')
-    const sessionId = this.state.sessionId
-    try {
-      this.emit({ type: 'host:synthesis', sessionId, roundId: `${sessionId}-round-${this.state.roundNumber}`, synthesis: synthesizeHostDraft(this.getState(), { final: true }) })
-    } catch { /* final draft is best-effort; facts remain the source of truth */ }
-    this.emit({ type: 'session:ended', sessionId })
+  async adopt(factId: string): Promise<RoundtableState> {
+    if (this.finalizing) { await this.finalizing; return this.adopt(factId) }
+    const { sessionId, roundNumber, adoptions } = this.state
+    if (adoptions?.some(item => item.factId === factId)) return this.state.phase === 'ended' ? this.end() : this.getState()
+    if (!sessionId || !['awaiting-user', 'failed', 'interrupted', 'ended'].includes(this.state.phase)) throw new Error('Wait for a settled round before adopting a proposal')
+    const fact = this.state.facts.find(item => item.id === factId)
+    const actionable = fact && (['decision', 'solution', 'action'].includes(fact.kind) || (fact.kind === 'evidence' && fact.status === 'proposal'))
+    if (!fact || !actionable || !['proposal', 'pending-validation', 'confirmed'].includes(fact.status) || !fact.sourceEventIds.length) {
+      throw new Error('Adoption requires a recorded proposal, decision or action')
+    }
+    this.emit({ type: 'user:adopted', sessionId, adoption: { factId, roundNumber, kind: fact.kind, content: fact.content, sourceEventIds: [...fact.sourceEventIds] } })
+    return this.state.phase === 'ended' ? this.end() : this.getState()
+  }
+
+  async end(): Promise<RoundtableState> {
+    if (this.finalizing) return this.finalizing
+    const state = this.getState()
+    if (!state.sessionId || state.phase === 'idle') throw new Error('Roundtable has not started')
+    if (state.phase === 'running') throw new Error('A running round cannot be ended')
+    const revise = minutesNeedRevision(state)
+    if (state.phase === 'ended' && !revise) return state
+    const sessionId = state.sessionId
+    this.finalizing = Promise.resolve().then(() => this.finalize(state, sessionId, revise))
+      .finally(() => { this.finalizing = undefined })
+    return this.finalizing
+  }
+
+  private async finalize(state: RoundtableState, sessionId: string, revise: boolean): Promise<RoundtableState> {
+    this.controller.signal.throwIfAborted()
+    if (!revise && state.hostDrafts?.some(draft => draft.final && draft.roundNumber === state.roundNumber)) {
+      // A journal can end between publishing the final draft and closing the session.
+      this.emit({ type: 'session:ended', sessionId })
+      return this.getState()
+    }
+    const roundId = sessionId + '-round-' + state.roundNumber
+    const synthesis = synthesizeHostDraft(state, { final: true })
+    const closing = this.template.stages.at(-1)!
+    const editor = closing.role === 'host' && this.agents.get(participantsForRole(this.template, 'host')[0].id)
+    if (revise && editor) {
+      const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(this.options.seatTimeoutMs ?? 120_000)])
+      const previous = projectRoundtableMinutes(state)
+      const topic = meetingTopic(state)
+      try {
+        const result = await interruptible(editor.run({
+          signal, sessionId, roundId, roundNumber: state.roundNumber, topic, userInput: state.userInput,
+          stageId: closing.id, hostMode: 'synthesis', model: state.model, resultFormat: state.resultFormat,
+          priorCards: state.cards.filter(card => card.roundId === roundId), priorFacts: state.facts, adoptions: state.adoptions,
+          minutesContext: { previous, userMessages: state.userMessages },
+        }), signal)
+        signal.throwIfAborted()
+        const text = typeof result === 'string' ? result : 'summary' in result ? result.summary : ''
+        if (!text.trim()) throw new Error('The host returned an empty final document')
+        synthesis.document = splitMinutes(text, previous?.title || topic)
+      } catch (error) {
+        // Ending the meeting still takes effect. A later end retries the unpublished revision.
+        if (!this.controller.signal.aborted && state.phase !== 'ended') this.emit({ type: 'session:ended', sessionId })
+        throw error
+      }
+    }
+    this.controller.signal.throwIfAborted()
+    this.emit({ type: 'host:synthesis', sessionId, roundId, synthesis })
+    if (state.phase !== 'ended') this.emit({ type: 'session:ended', sessionId })
     return this.getState()
   }
 
-  private async runRound(userInput: string | undefined, trigger: 'initial-input' | 'user-advance'): Promise<RoundtableState> {
+  private async runRound(userInput: string | undefined, trigger: 'initial-input' | 'user-advance', requestId?: string, options?: RoundtableAdvanceOptions): Promise<RoundtableState> {
     const sessionId = this.state.sessionId!
-    const roundNumber = this.state.roundNumber
+    const roundNumber = trigger === 'initial-input' ? 1 : this.state.roundNumber + 1
     const roundId = `${sessionId}-round-${roundNumber}`
-    this.emit({ type: 'round:started', sessionId, roundId, roundNumber, trigger, userInput })
-    const graph = this.buildGraph(roundId)
-    const result = await graph.invoke({ sessionId, roundId, roundNumber: this.state.roundNumber, userInput, cards: [], errors: [], workspaceResources: this.state.workspaceResources, workspaceContext: this.state.workspaceContext ?? '' })
-    // Agent events have already been reduced into state; only the lifecycle event changes phase.
-    void result
-    this.state = { ...this.state, roundNumber, userInput }
+    const message = trigger === 'user-advance' && userInput ? { id: randomUUID(), text: userInput, questionId: options?.questionId, roundNumber, createdAt: new Date().toISOString() } : undefined
+    this.emit({ type: 'round:started', sessionId, roundId, roundNumber, trigger, userInput, requestId, options, message })
+    // The command and its supplement are in the same durable event. Keep the notification for existing clients.
+    if (message) this.emit({ type: 'user:message', sessionId, message })
+    await this.options.persisted?.()
+    if (this.options.selectModel && !this.state.model && !this.controller.signal.aborted) {
+      const model = await interruptible(this.options.selectModel(), this.controller.signal).catch(() => null)
+      if (model && !this.controller.signal.aborted) {
+        this.emit({ type: 'model:selected', sessionId, model })
+        await this.options.persisted?.()
+      }
+    }
+    const cards: AgentResultCard[] = []
+    const policy = this.state.directedReplies
+    const wave = async (stage: WorkflowStage, turns: SeatTurn[]) => {
+      const state = { sessionId, roundId, roundNumber, userInput, cards: [...cards] }
+      const stageEvent = { sessionId, roundId, stageId: stage.id, seatIds: turns.map(turn => turn.participant.id) }
+      this.emit({ type: 'stage:started', ...stageEvent })
+      for (const { participant } of turns) this.emit({ type: 'agent:queued', sessionId, roundId, stageId: stage.id, agentId: participant.id, role: participant.role })
+      await dispatchSeats(turns, this.controller.signal, turn => this.runAgent(state, turn, stage),
+        (outcome, slot) => this.emit({ type: 'agent:prepared', sessionId, roundId, outcome, slot }),
+        outcome => {
+          const published = this.emit(outcome)
+          if (published.type === 'agent:result') cards.push(published.card)
+        })
+      if (!this.controller.signal.aborted) this.emit({ type: 'stage:completed', ...stageEvent })
+      await this.options.persisted?.()
+    }
+    for (const stage of this.template.stages) {
+      if (this.controller.signal.aborted) break
+      if (stage.hostMode === 'intake' && !userInput) continue
+      await wave(stage, participantsForRole(this.template, stage.role).map(participant => ({ participant })))
+      if (policy?.afterStage === stage.id && !this.controller.signal.aborted) {
+        const target = this.template.stages.find(item => item.id === policy.targetStage)!
+        const turns = directedTurns(policy, participantsForRole(this.template, target.role), cards)
+        if (turns.length) await wave({ id: 'directed-replies', role: target.role }, turns)
+      }
+    }
+    const closing = this.template.stages.at(-1)!
+    const missingSynthesis = closing.role === 'host' && (closing.hostMode ?? 'synthesis') === 'synthesis' && !cards.some(card => card.stageId === closing.id)
+    if (this.controller.signal.aborted || !cards.length || missingSynthesis) {
+      this.emit({ type: this.controller.signal.aborted ? 'round:interrupted' : 'round:failed', sessionId, roundId, roundNumber })
+      return this.getState()
+    }
     this.emit({ type: 'round:awaiting-user', sessionId, roundId, roundNumber })
     try {
       this.emit({ type: 'host:synthesis', sessionId, roundId, synthesis: synthesizeHostDraft(this.getState()) })
@@ -206,131 +303,78 @@ export class RoundtableRuntime {
     return this.getState()
   }
 
-  private buildGraph(roundId: string) {
-    return new StateGraph(GraphAnnotation)
-      .addNode('run-template', async (state: GraphState) => this.runTemplate(state, roundId))
-      .addEdge(START, 'run-template')
-      .addEdge('run-template', END)
-      .compile()
-  }
-
-  private async runTemplate(state: GraphState, roundId: string) {
-    const cards: AgentResultCard[] = []
-    const errors: string[] = []
-    for (const stage of this.template.stages) {
-      const participants = participantsForRole(this.template, stage.role)
-      const stageState = { ...state, cards: state.cards.concat(cards), errors: state.errors.concat(errors) }
-      const results = await Promise.all(participants.map((participant) => this.runAgent(stageState, participant, roundId, stage, cards)))
-      for (const result of results) {
-        cards.push(...(result.cards ?? []))
-        errors.push(...(result.errors ?? []))
-      }
-    }
-    return { cards, errors }
-  }
-
-  private async runAgent(state: GraphState, participant: ParticipantInstance, roundId: string, stage: WorkflowStage, roundCards: AgentResultCard[]) {
-    const { sessionId } = state
-    // §37: hostMode defaults to synthesis so templates without the field keep
-    // the legacy single-host behavior byte for byte.
+  private async runAgent(state: RoundContext, { participant, challenges }: SeatTurn, stage: WorkflowStage): Promise<RoundtableSeatOutcome | undefined> {
+    const { sessionId, roundId } = state
     const hostMode = participant.role === 'host' ? (stage.hostMode ?? 'synthesis') : undefined
-    // §37.3: an intake with no fresh user text leaves the pool untouched —
-    // skip silently instead of emitting phantom host activity.
-    if (hostMode === 'intake' && !state.userInput) return {}
-    this.emit({ type: 'agent:queued', sessionId, roundId, agentId: participant.id, role: participant.role })
-    this.emit({ type: 'agent:working', sessionId, roundId, agentId: participant.id, role: participant.role })
-    // §37.3: user demand enters the pool deterministically ahead of any model
-    // call, so the requirement survives even a host model failure.
-    if (hostMode === 'intake' && state.userInput) {
-      this.emit({
-        type: 'host:pool-update', sessionId, roundId,
-        ops: [{
-          opId: `intake-${roundId}`, action: 'add',
-          fact: {
-            id: `pool-req-${roundId}`, kind: 'requirement', status: 'proposal',
-            title: '用户需求', content: state.userInput,
-            sourceEventIds: [], updatedAt: new Date().toISOString(),
-          },
-        }],
-      })
-    }
-    // §37.6 deterministic merge (P0-3): harvest member questions from this
-    // round's refiner (merge) / challenger (synthesis) prose ahead of the
-    // model call, so questions reach the pool even when the host model fails.
-    // Re-asked questions are skipped by normalized comparison with the pool.
-    if ((hostMode === 'merge' || hostMode === 'synthesis') && roundCards.length) {
-      const wantedRole = hostMode === 'merge' ? 'refiner' : 'challenger'
-      const known = new Set(this.state.facts.filter((fact) => fact.kind === 'question').map((fact) => fact.content.trim().toLowerCase().replace(/\s+/g, ' ')))
-      const fresh = harvestQuestionTexts(roundCards.filter((card) => card.role === wantedRole))
-        .filter((text) => !known.has(text.trim().toLowerCase().replace(/\s+/g, ' ')))
-      if (fresh.length) {
-        const now = new Date().toISOString()
-        this.emit({
-          type: 'host:pool-update', sessionId, roundId,
-          ops: fresh.map((text, index) => ({
-            opId: `harvest-${roundId}-${hostMode}-${index}`, action: 'add' as const,
-            fact: {
-              id: `pool-q-${roundId}-${hostMode}-${index}`, kind: 'question' as const,
-              status: 'pending-validation' as const, title: '成员提问', content: text,
-              sourceEventIds: [], updatedAt: now,
-            },
-          })),
-        })
-      }
-    }
-    // P1a answer resolution: the intake host quotes settled questions under an
-    // `Answered:` section. Each line must normalize-match an OPEN pool
-    // question; unmatched lines are ignored so hallucinations resolve nothing.
-    // Ops stay idempotent: re-emitting set-status on an already-resolved fact
-    // only merges source ids.
-    if ((hostMode === 'merge' || hostMode === 'synthesis') && roundCards.length) {
-      const norm = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ')
-      const openByNorm = new Map(this.state.facts
-        .filter((fact) => fact.kind === 'question' && fact.status !== 'resolved' && fact.status !== 'rejected')
-        .map((fact) => [norm(fact.content), fact]))
-      const seenResolve = new Set<string>()
-      const matched = harvestAnsweredTexts(roundCards.filter((card) => card.role === 'host'))
-        .map((text) => openByNorm.get(norm(text)))
-        .filter((fact): fact is RoundtableFact => Boolean(fact))
-        .filter((fact) => {
-          if (seenResolve.has(fact.id)) return false
-          seenResolve.add(fact.id)
-          return true
-        })
-      if (matched.length) {
-        const now = new Date().toISOString()
-        this.emit({
-          type: 'host:pool-update', sessionId, roundId,
-          ops: matched.map((fact, index) => ({
-            opId: `resolve-${roundId}-${hostMode}-${index}`, action: 'set-status' as const,
-            fact: { ...fact, status: 'resolved' as const, updatedAt: now },
-          })),
-        })
-      }
-    }
+    const turn = { sessionId, roundId, stageId: stage.id, agentId: participant.id, role: participant.role }
+    this.emit({ type: 'agent:working', ...turn })
+    const seat = new AbortController()
+    const signal = AbortSignal.any([this.controller.signal, seat.signal])
+    const timeout = setTimeout(() => seat.abort(new Error('Roundtable seat timed out')), this.options.seatTimeoutMs ?? 120_000)
     try {
-      const summary = await this.agents.get(participant.id)?.run({ sessionId, roundId, roundNumber: state.roundNumber, userInput: state.userInput, priorCards: state.cards, priorFacts: this.state.facts, workspaceResources: this.state.workspaceResources, workspaceContext: this.state.workspaceContext, stageId: stage.id, hostMode, workspaceTools: { execute: (name, input) => this.executeWorkspaceTool(name, input, participant.id, roundId) } })
-        ?? `Fixture result for ${participant.id}`
+      signal.throwIfAborted()
+      if (hostMode) {
+        for (const ops of hostPoolUpdates(this.state, roundId, hostMode, state.cards)) this.emit({ type: 'host:pool-update', sessionId, roundId, ops })
+      }
+      const agent = this.agents.get(participant.id)
+      if (!agent) throw new Error('No agent for seat ' + participant.id)
+      const evidence: RoundtableEvidenceRef[] = []
+      const policy = this.state.directedReplies
+      const replyTargets = stage.id === policy?.afterStage ? state.cards.filter(card => card.stageId === policy.targetStage).map(card => card.id) : undefined
+      const questionId = this.state.userMessages.find(item => item.roundNumber === state.roundNumber)?.questionId
+      const question = questionId && this.state.facts.find(fact => 'q-' + fact.id === questionId)
+      const writesMinutes = hostMode === 'synthesis' && stage.id === this.template.stages.at(-1)?.id
+      const topic = meetingTopic(this.state)
+      const result = agent.run({
+        signal, topic, sessionId, roundId, roundNumber: state.roundNumber,
+        userInput: state.userInput, priorCards: state.cards, priorFacts: this.state.facts,
+        ...(writesMinutes ? { minutesContext: { previous: projectRoundtableMinutes(this.state), userMessages: this.state.userMessages } } : {}),
+        workspaceResources: this.state.workspaceResources, workspaceContext: this.state.workspaceContext,
+        stageId: stage.id, hostMode, model: this.state.model, resultFormat: this.state.resultFormat,
+        replyTargets, directedChallenges: challenges, replyInstruction: challenges && policy?.instruction,
+        answering: questionId && question ? { questionId, text: question.content } : undefined, adoptions: this.state.adoptions,
+        workspaceTools: { execute: (name, input) => this.executeWorkspaceTool(name, input, participant.id, roundId, evidence, signal) },
+      })
+      const output = await interruptible(result, signal)
+      signal.throwIfAborted()
+      if (typeof output !== 'string' && 'pass' in output) {
+        if (!challenges?.length || !output.pass.trim()) throw new Error('A pass requires a directed challenge and a reason')
+        return { type: 'agent:passed', ...turn, reason: output.pass.trim(), repliesTo: challenges }
+      }
+      const summary = (typeof output === 'string' ? output : output.summary).trim()
+      if (!summary) throw new Error('Empty roundtable seat result')
+      const questions = typeof output === 'string' ? undefined : [...new Set((output.questions ?? []).map(text => text.trim()).filter(Boolean))].slice(0, 4)
+      const requested = typeof output === 'string' ? undefined : output.requestReply
+      const replyRequest = requested && replyTargets?.includes(requested.targetCardId) && requested.question.trim()
+        ? { targetCardId: requested.targetCardId, question: requested.question.trim() } : undefined
+      const cited = new Set(challenges?.flatMap(item => [item.targetCardId, item.challengeCardId]))
+      if (replyRequest) cited.add(replyRequest.targetCardId)
       const now = new Date().toISOString()
+      const document = writesMinutes ? splitMinutes(summary, topic) : undefined
       const card: AgentResultCard = {
-        id: `${roundId}-${participant.id}`, sessionId, roundId, agentId: participant.id,
-        role: participant.role, title: `${participant.role} result`, status: 'completed', summary,
-        sections: [{ id: 'summary', title: 'Summary', markdown: summary }],
-        evidenceRefs: [...(this.state.workspaceEvidenceRefs ?? []), ...state.cards.map((item) => ({ kind: 'agent-card' as const, cardId: item.id }))],
-        requiresUserAction: participant.role === 'host' && summary.includes('?'),
+        id: `${roundId}/${stage.id}/${participant.id}`, sessionId, roundId, agentId: participant.id,
+        stageId: stage.id, role: participant.role, title: document?.title ?? `${participant.role} result`, status: 'completed', summary: document?.body ?? summary,
+        sections: [{ id: 'summary', title: 'Summary', markdown: document?.body ?? summary }],
+        ...(document ? { minutes: { roundNumber: state.roundNumber, adoptedFactIds: (this.state.adoptions ?? []).map(item => item.factId) } } : {}),
+        questions, proposals: typeof output === 'string' ? undefined : output.proposals?.slice(0, 4), replyRequest, repliesTo: challenges,
+        evidenceRefs: [...evidence, ...state.cards.filter(item => cited.has(item.id) || summary.includes('[' + item.id + ']'))
+          .map(item => ({ kind: 'agent-card' as const, cardId: item.id, sourceEventId: item.sourceEventIds[0] }))],
         createdAt: now, updatedAt: now, sourceEventIds: [],
       }
-      this.emit({ type: 'agent:result', sessionId, roundId, card })
-      return { cards: [card] }
+      return { type: 'agent:result', sessionId, roundId, card }
     } catch (error) {
+      if (this.controller.signal.aborted) return
       const message = error instanceof Error ? error.message : String(error)
-      this.emit({ type: 'agent:error', sessionId, roundId, agentId: participant.id, role: participant.role, error: message })
-      return { errors: [`${participant.id}: ${message}`] }
+      return { type: 'agent:error', ...turn, error: message, code: seat.signal.aborted ? 'timeout' : 'failed', repliesTo: challenges }
+    } finally {
+      clearTimeout(timeout)
+      seat.abort()
     }
   }
 
   private allParticipants(): ParticipantInstance[] { return this.template.participants.flatMap((item) => item.instances) }
-  private async executeWorkspaceTool(name: 'workspace.list' | 'workspace.read' | 'workspace.readRange', input: Record<string, unknown>, agentId: string, roundId: string): Promise<unknown> {
+  private async executeWorkspaceTool(name: 'workspace.list' | 'workspace.read' | 'workspace.readRange', input: Record<string, unknown>, agentId: string, roundId: string, evidence: RoundtableEvidenceRef[], signal: AbortSignal): Promise<unknown> {
+    if (signal.aborted) throw workspaceToolError('WORKSPACE_TOOL_CANCELLED', 'Roundtable workspace tool cancelled')
     const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : ''
     const resource = this.state.workspaceResources.find((item) => item.workspaceId === workspaceId)
     // This throw becomes a tool-result error (not a fatal run error), so name
@@ -338,48 +382,49 @@ export class RoundtableRuntime {
     if (!resource) throw workspaceToolError('WORKSPACE_TOOL_NOT_ATTACHED', `Workspace "${workspaceId || '(empty)'}" is not attached to this roundtable. Attached ids: ${this.state.workspaceResources.map((item) => item.workspaceId).join(', ') || '(none)'}. Copy one exactly.`)
     const toolCallId = `tool-${Date.now()}-${Math.random().toString(36).slice(2)}`
     this.emit({ type: 'workspace:tool-started', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId })
-    if (this.controller.signal.aborted) {
+    if (signal.aborted) {
       this.emit({ type: 'workspace:tool-cancelled', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId })
       throw workspaceToolError('WORKSPACE_TOOL_CANCELLED', 'Roundtable workspace tool cancelled')
     }
+    const tool = new AbortController()
+    const toolSignal = AbortSignal.any([signal, tool.signal])
     try {
-      const task = executeRoundtableWorkspaceTool(name, input, { workspaceId, workspaceRoot: resource.workspacePath, signal: this.controller.signal })
+      const task = interruptible(executeRoundtableWorkspaceTool(name, input, { workspaceId, workspaceRoot: resource.workspacePath, signal: toolSignal }), toolSignal)
       const result = this.toolTimeoutMs > 0
         ? await withTimeout(task, this.toolTimeoutMs, 'WORKSPACE_TOOL_TIMEOUT', `Workspace tool timed out: ${name}`)
         : await task
+      signal.throwIfAborted()
       const value = result as { path?: string; sha256?: string; lineStart?: number; lineEnd?: number }
       const evidenceRef = value.sha256 && value.path ? { kind: 'workspace-file' as const, workspaceId, relativePath: value.path, sha256: value.sha256, capturedAt: new Date().toISOString(), lineStart: value.lineStart, lineEnd: value.lineEnd, origin: 'tool' as const } : undefined
-      this.emit({ type: 'workspace:tool-completed', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId, evidenceRef })
+      const logged = this.emit({ type: 'workspace:tool-completed', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId, evidenceRef })
+      if (logged.type === 'workspace:tool-completed' && logged.evidenceRef) evidence.push(logged.evidenceRef)
       return result
     } catch (error) {
-      if (this.controller.signal.aborted) this.emit({ type: 'workspace:tool-cancelled', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId })
+      if (this.state.phase !== 'running') throw error
+      if (signal.aborted) this.emit({ type: 'workspace:tool-cancelled', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId })
       else this.emit({ type: 'workspace:tool-failed', sessionId: this.state.sessionId!, roundId, agentId, toolCallId, toolName: name, workspaceId, errorCode: error && typeof error === 'object' && 'code' in error ? String(error.code) : 'WORKSPACE_TOOL_FAILED', error: error instanceof Error ? error.message : String(error) })
       throw error
+    } finally {
+      tool.abort()
     }
   }
-  private emit(event: RoundtableEvent): void {
-    const eventId = `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  private emit(event: RoundtableEvent): RoundtableEventEnvelope {
+    const eventId = `${event.type}-${randomUUID()}`
     let normalizedEvent: RoundtableEvent = event
-    if (event.type === 'workspace:evidence-captured') {
+    if (event.type === 'agent:result') {
+      const knownQuestions = new Set(this.state.facts.filter(fact => fact.kind === 'question').map(fact => normalizeRoundtableText(fact.content)))
+      const requiresUserAction = event.card.questions?.some(text => !knownQuestions.has(normalizeRoundtableText(text))) ?? false
+      normalizedEvent = { ...event, card: { ...event.card, requiresUserAction, sourceEventIds: [eventId] } }
+    } else if (event.type === 'workspace:evidence-captured') {
       normalizedEvent = { ...event, refs: event.refs.map((ref) => ({ ...ref, sourceEventId: eventId })) }
     } else if (event.type === 'host:pool-update') {
       normalizedEvent = { ...event, ops: event.ops.map((op) => ({ ...op, fact: { ...op.fact, sourceEventIds: [...new Set([...op.fact.sourceEventIds, eventId])] } })) }
     } else if (event.type === 'workspace:tool-completed' && event.evidenceRef) {
       normalizedEvent = { ...event, evidenceRef: { ...event.evidenceRef, sourceEventId: eventId } }
     }
-    const envelope: RoundtableEventEnvelope = { ...normalizedEvent, eventId, occurredAt: new Date().toISOString() }
+    const envelope: RoundtableEventEnvelope = { ...normalizedEvent, eventId, occurredAt: new Date().toISOString(), seq: this.state.version + 1 }
     this.state = reduceRoundtableEvent(this.state, envelope)
-    if (event.type === 'agent:result') {
-      const kind = event.card.role === 'challenger' ? 'risk' : event.card.role === 'host' ? 'decision' : 'evidence'
-      // Stage B gate: host synthesis must not self-confirm. Only cards that
-      // cite tool-derived file evidence (origin 'tool' + sha256) may land as
-      // confirmed; everything else stays pending-validation for stage C.
-      const hasToolEvidence = (event.card.evidenceRefs ?? []).some((ref) => ref.kind === 'workspace-file' && ref.origin === 'tool' && Boolean(ref.sha256))
-      const status = event.card.role === 'host'
-        ? (hasToolEvidence ? 'confirmed' : 'pending-validation')
-        : event.card.role === 'challenger' ? 'concern' : 'proposal'
-      this.addFact({ id: `fact-${event.card.id}`, kind, status, title: event.card.title, content: event.card.summary, sourceEventIds: [envelope.eventId], updatedAt: envelope.occurredAt })
-    }
     this.listeners.forEach((listener) => listener(envelope))
+    return envelope
   }
 }

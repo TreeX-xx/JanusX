@@ -31,7 +31,7 @@ await runRecord(async ctx => {
   const scan = await page.evaluate(() => window.electron.session.scanExternal());
   const session = (await page.evaluate(cwd => window.electron.session.list({ cwd }), repoPath)).find(s => s.providerSessionId === providerSessionId);
   expect(session?.external).toBe(true); expect(session.turnCount).toBe(2); expect(session.engine).toBe('claude');
-  await page.getByRole('button', { name: /打开会话工具/ }).first().click();
+  await page.getByRole('button', { name: /^会话历史$/ }).first().click();
   await page.getByPlaceholder('按标题 / 目录 / 分支 / 模型过滤').fill('大小写');
   const card = page.locator(`[data-session-id="${session.id}"]`); await expect(card).toContainText('外部');
   await card.getByRole('button', { name: '展开', exact: true }).click();

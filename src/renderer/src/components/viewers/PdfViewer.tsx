@@ -1,5 +1,6 @@
 // Note: .agents/notes/workbench/file-editor-experience.md — read-only PDF preview.
 import { useEffect, useRef, useState } from 'react'
+import { Input, ScrollArea, Select } from '@janusx/ui'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 // Keep the core, viewer, and worker on the same compatibility build.
@@ -8,7 +9,8 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFViewer as Viewer } from 'pdfjs-dist/types/web/pdf_viewer'
 import type { OpenFile } from '../../../../shared/editor'
 import { useEditorStore } from '@/stores/editor'
-import { ViewerToolbar } from './ViewerToolbar'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
+import { ViewerAction, ViewerToolbar } from './ViewerToolbar'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import './pdf-viewer.css'
 
@@ -26,6 +28,8 @@ export default function PdfViewer({ file }: { file: OpenFile }) {
   const pages = useRef<HTMLDivElement>(null)
   const viewer = useRef<Viewer>()
   const initial = useRef(file.viewState)
+  const [zoomOpen, setZoomOpen] = useState(false)
+  useBrowserOcclusion(zoomOpen)
   const [page, setPage] = useState(1)
   const [count, setCount] = useState(0)
   const [scale, setScale] = useState('page-width')
@@ -97,20 +101,21 @@ export default function PdfViewer({ file }: { file: OpenFile }) {
   return <div className="pdf-preview">
     <ViewerToolbar>
       <div className="pdf-controls">
-      <button type="button" title={t('pdf.previous')} aria-label={t('pdf.previous')} disabled={!count || page <= 1} onClick={() => go(page - 1)}><ChevronLeft size={16} /></button>
-      <input className="pdf-page-number" aria-label={t('pdf.page')} type="number" min={1} max={count || 1} value={page} disabled={!count} onChange={event => go(Number(event.target.value))} />
+      <ViewerAction label={t('pdf.previous')} disabled={!count || page <= 1} onClick={() => go(page - 1)}><ChevronLeft size={16} /></ViewerAction>
+      <Input className="pdf-page-number" aria-label={t('pdf.page')} type="number" min={1} max={count || 1} value={page} disabled={!count} onChange={event => go(Number(event.target.value))} />
       <span>/ {count}</span>
-      <button type="button" title={t('pdf.next')} aria-label={t('pdf.next')} disabled={!count || page >= count} onClick={() => go(page + 1)}><ChevronRight size={16} /></button>
-      <button type="button" title={t('pdf.zoomOut')} aria-label={t('pdf.zoomOut')} disabled={!count} onClick={() => zoom(String(Math.max(.25, (viewer.current?.currentScale ?? 1) / 1.2)))}><Minus size={16} /></button>
-      <select aria-label={t('pdf.zoom')} value={scale} disabled={!count} onChange={event => zoom(event.target.value)}>
-        <option value="page-width">{t('pdf.fitWidth')}</option><option value="page-fit">{t('pdf.fitPage')}</option>
-        {['0.5', '1', '1.5', '2', ...(Number.isFinite(Number(scale)) && !['0.5', '1', '1.5', '2'].includes(scale) ? [scale] : [])].map(value => <option key={value} value={value}>{Math.round(Number(value) * 100)}%</option>)}
-      </select>
-      <button type="button" title={t('pdf.zoomIn')} aria-label={t('pdf.zoomIn')} disabled={!count} onClick={() => zoom(String(Math.min(4, (viewer.current?.currentScale ?? 1) * 1.2)))}><Plus size={16} /></button>
+      <ViewerAction label={t('pdf.next')} disabled={!count || page >= count} onClick={() => go(page + 1)}><ChevronRight size={16} /></ViewerAction>
+      <ViewerAction label={t('pdf.zoomOut')} disabled={!count} onClick={() => zoom(String(Math.max(.25, (viewer.current?.currentScale ?? 1) / 1.2)))}><Minus size={16} /></ViewerAction>
+      <Select role="combobox" appearance="inline" className="pdf-zoom" ariaLabel={t('pdf.zoom')}
+        value={scale} disabled={!count} onChange={zoom} onOpenChange={setZoomOpen}
+        options={[{ value: 'page-width', label: t('pdf.fitWidth') }, { value: 'page-fit', label: t('pdf.fitPage') },
+          ...[...new Set(['0.5', '1', '1.5', '2', ...(Number.isFinite(Number(scale)) ? [scale] : [])])]
+            .map(value => ({ value, label: Math.round(Number(value) * 100) + '%' }))]} />
+      <ViewerAction label={t('pdf.zoomIn')} disabled={!count} onClick={() => zoom(String(Math.min(4, (viewer.current?.currentScale ?? 1) * 1.2)))}><Plus size={16} /></ViewerAction>
       </div>
     </ViewerToolbar>
     <div className="pdf-stage">
-      <div ref={container} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}><div ref={pages} className="pdfViewer" /></div>
+      <ScrollArea ref={container} className="pdf-scroll" tabIndex={0} aria-label={t('pdf.document')}><div ref={pages} className="pdfViewer" /></ScrollArea>
       {error ? <div className="pdf-message" role="alert">{t('pdf.error')}</div> : passwordState ? <form className="pdf-message" onSubmit={event => {
         event.preventDefault(); unlock.current?.(password); setPassword(''); setPasswordState(null)
       }}>

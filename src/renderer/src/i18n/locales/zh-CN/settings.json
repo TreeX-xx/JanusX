@@ -15,6 +15,8 @@
       "claude": "选择 .claude 下的 projects 历史目录",
       "codex": "选择 .codex 下的 sessions 或 archived_sessions 目录",
       "pi": "选择 sessions 目录或自定义历史目录",
+      "agy": "选择 .gemini/antigravity-cli 目录，读取会话历史和用量",
+      "dsh": "选择 DSH_HOME 或 .dsh 下的 sessions 目录以统计用量",
       "opencode": "选择 opencode.db 数据库文件"
     },
     "status": {
@@ -31,31 +33,7 @@
     }
   },
   "workerDefaults": {
-    "isDefault": "默认执行",
-    "makeDefault": "设为默认",
-    "enableWorker": "启用 {{name}}",
-    "refreshModels": "刷新模型",
-    "catalog": {"loading":"正在读取模型…","empty":"终端未返回可选模型，可使用原生默认","error":"终端模型读取失败，请刷新"},
-    "defaultBackend": "默认 Worker",
-    "defaultHint": "未指定引擎时使用。",
-    "enabledBackends": "允许使用的 Worker",
-    "enabledHint": "默认 Worker 必须启用。禁用后拦截新的派发，已运行的工作继续。",
-    "claudePermissions": "Claude Code 在 Windows 原生运行，沿用原生权限与用户审批，不使用 Codex MXC 沙箱。",
-    "idleTimeout": "空闲自动关闭时间",
-    "idleHint": "仅在工作完成且已确认停止后计时；运行中或待确认的 Worker 不自动关闭。可设置 1–10080 的整数分钟；保存后在下一次检查生效，已有空闲时间继续累计。",
-    "minutes": "分钟",
-    "title": "SuperAgent Worker",
-    "terminal": "配置引擎",
-    "supported": "编辑引擎配置不会改变默认 Worker。",
-    "model": "默认模型",
-    "modelHint": "输入所选引擎的模型 ID，留空使用原生默认；启动时通过原生模型目录校验。",
-    "effort": "推理强度",
-    "effortHint": "此处提供常见值；Worker 启动时会按原生模型目录校验模型与强度组合。",
     "native": "原生默认",
-    "timing": "两种引擎分别保存默认配置。修改默认引擎只影响新工作；已有工作和后续继续仍使用原引擎。",
-    "restore": "恢复原生默认",
-    "error": "Worker 设置加载或保存失败",
-    "unavailable": "SuperAgent 当前不可用。",
     "efforts": {
       "none": "无",
       "minimal": "最低",
@@ -143,20 +121,27 @@
       "navMeta": "Models"
     }
   },
-  "workerCapacity": {
-    "title": "Worker 并发",
-    "limit": "并发上限",
-    "help": "所有工作区共用的 Worker 名额，超出上限的任务排队等待。",
-    "workspaceRequired": "请先打开一个工作区以读取当前上限。",
-    "invalid": "请输入大于或等于 1 的整数。",
-    "retry": "重新读取"
-  },
   "general": {
+    "sidebarTools": {
+      "heading": "侧栏常驻工具",
+      "help": "选择要常驻在左侧工具箱下方的工具。",
+      "add": "添加工具",
+      "allPinned": "已添加全部工具",
+      "up": "上移「{{name}}」",
+      "down": "下移「{{name}}」",
+      "unpin": "取消常驻「{{name}}」"
+    },
+    "preferenceSaveError": "未能保存此设置，请重试。",
+    "uiZoom": {
+      "label": "界面大小",
+      "help": "调整整个工作台的大小。按 {{modifier}} 加号或减号缩放，按 {{modifier}} 0 恢复默认。",
+      "default": "100%（默认）"
+    },
     "emphasis": {
-      "label": "行内代码颜色",
-      "help": "设置字段名、命令等行内代码的颜色。普通对话与 SuperAgent 共用，按主题分别保存。",
-      "picker": "选择行内代码颜色",
-      "hex": "行内代码色值",
+      "label": "内容强调色",
+      "help": "用于对话中的行内代码，以及文件预览和蓝图节点详情中的强调文字、链接和选中控件。按主题分别保存。",
+      "picker": "选择内容强调色",
+      "hex": "内容强调色的十六进制值",
       "reset": "恢复默认",
       "automatic": "跟随主题",
       "custom": "自定义颜色",
@@ -170,7 +155,7 @@
     "remote": {
       "label": "手机远程",
       "enable": "启用手机远程",
-      "help": "开启后在右侧栏底部显示手机入口，点击后生成二维码并批准连接。关闭会断开手机并停止远程服务，电脑终端继续运行。",
+      "help": "可在这里配对，也可从工作区右上角的手机图标管理连接。关闭会断开手机并停止远程服务，电脑终端继续运行。",
       "saveError": "手机远程设置保存失败，请重试。"
     },
     "session": {
@@ -182,6 +167,8 @@
     },
     "section": {
       "preferences": "语言偏好",
+      "display": "显示与主题",
+      "workspaceAppearance": "工作区外观",
       "environment": "开发环境",
       "application": "应用维护"
     },
@@ -191,7 +178,35 @@
       "help": "切换后立即生效，重启后保持上次选择",
       "followSystem": "跟随系统"
     },
+    "wallpaper": {
+      "label": "终端与对话背景",
+      "help": "支持 PNG、JPEG 和 WebP，图片仅保存在本机。",
+      "import": "导入图片",
+      "replace": "更换图片",
+      "remove": "移除图片",
+      "error": "未能保存更改，请重试或选择其他图片。",
+      "themeColor": "主题底色",
+      "imported": "已导入的图片",
+      "sampleMessage": "看看对话效果",
+      "sampleReply": "回复正文会这样显示。"
+    },
+    "transparencyPreview": "效果预览",
+    "conversationTransparency": {
+      "label": "背景透明度",
+      "help": "调高透明度，图片和底色会一起淡出，露出窗后内容。",
+      "systemOverride": "当前辅助功能设置使背景保持纯色。"
+    },
+    "sidebarTransparency": {
+      "label": "侧栏透明度",
+      "help": "0% 显示主题底色，中间档位带有轻微磨砂，100% 透出窗口背后的内容。",
+      "alphaHelp": "调高透明度，侧栏底色会逐渐淡出，露出窗后内容。",
+      "systemOverride": "当前辅助功能设置使侧栏保持纯色。"
+    },
     "theme": {
+      "followSystem": "主题跟随系统",
+      "followHelp": "系统切换浅色或深色外观时，自动使用对应的主题。",
+      "lightTheme": "系统浅色时",
+      "darkTheme": "系统深色时",
       "label": "外观主题",
       "help": "选择界面外观。已运行的终端应用可能需要重绘或重启后生效。",
       "dark": "经典黑（默认）",
@@ -546,6 +561,35 @@
     }
   },
   "cliTools": {
+    "backgroundInstall": {
+      "installing": "安装中…",
+      "ready": "已就绪",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "status": "{{tool}}，{{status}}",
+      "details": "{{tool}} 安装详情",
+      "complete": "安装完成。",
+      "open": "打开终端",
+      "retry": "重试",
+      "dismiss": "关闭提示"
+    },
+    "agyInstall": {
+      "checking": "正在获取 Antigravity 版本…",
+      "connecting": "正在连接下载服务器…",
+      "downloading": "正在下载 Antigravity CLI…",
+      "verifying": "正在校验安装包…",
+      "extracting": "正在准备可执行文件…",
+      "detecting": "正在检测已安装版本…",
+      "stalled": "等待下载恢复…",
+      "receivedOfTotal": "{{received}} / {{total}}",
+      "speed": "{{size}}/秒",
+      "eta": "预计还需 {{duration}}",
+      "cancel": "取消下载",
+      "cancelling": "正在取消…",
+      "cancelled": "已取消下载。",
+      "manifestTimeout": "获取 Antigravity 版本信息超时。",
+      "downloadTimeout": "等待 Antigravity 下载服务器响应超时。"
+    },
     "title": "外部终端",
     "subtitle": "检测外部 AI 命令行工具的版本，一键安装与升级",
     "loading": "加载中...",
@@ -565,6 +609,7 @@
       "janus": {
         "desc": "自有 Janus CLI。通过 npm 全局安装与升级，安装后重启终端生效。"
       },
+      "agy": { "desc": "Google Antigravity CLI，支持本地终端和对话。" },
       "dsh": {
         "desc": "DeepSeek Harness CLI，终端内运行 dsh --profile dsh-tui 启动 TUI。先装 TUI 启动器并运行一次：npm i -g @deepseek-harness-tui/dsh-tui && dsh-tui。"
       }
@@ -591,7 +636,8 @@
       "refreshing": "检测中...",
       "working": "处理中..."
     },
-    "notice": {      "existingTerminal": "已打开的终端需重启，新版本与 PATH 才会生效。",
+    "notice": {
+      "existingTerminal": "已打开的终端需重启，新版本与 PATH 才会生效。",
       "installed": "安装完成，重启终端后生效。"
     },
     "visibility": {
@@ -616,23 +662,29 @@
     "heatmapLoading": "正在加载用量…",
     "heatmapActiveDays": "{{count}} 个活跃日",
     "heatmapError": "热力图刷新失败，已加载的数据继续保留。",
+    "peak": "峰值",
+    "partial": "部分已知",
+    "ongoing": "进行中",
     "timeRange": "时间范围",
     "terminalType": "终端类型",
     "ledgerCoverage": "已记录的覆盖起点：",
-    "ledgerUnavailable": "Janus / DSH 暂无可读取的会话用量；已有累计会话首次接入仅建立基线。",
+    "ledgerBaseline": "已有累计会话首次接入时建立基线，之后按增量统计。",
+    "noAgyHistory": "尚无可核实的 Antigravity 用量，可在「历史数据位置」查看原生会话目录。",
+    "noDshHistory": "尚无 DSH 用量记录。可在「历史数据位置」检查 DSH 会话目录。",
+    "ledgerUnavailable": "Janus 暂无可读取的会话用量。",
     "ledgerPaused": "部分会话的来源缺失或计数异常，用量尚不完整。已确认的历史记录保留。",
     "ledgerError": "用量账本读取或保存失败，请检查应用数据目录与可用磁盘空间。",
     "breakdown": "模型使用明细",
     "model": "模型 / 终端",
     "totalTokens": "总 Tokens",
-    "freshInput": "新鲜输入",
+    "freshInput": "非缓存输入",
     "cacheRead": "缓存读取",
     "cacheWrite": "缓存写入",
     "sortedByUsage": "按总用量降序 · 展开查看详情",
     "expandModel": "展开 {{engine}} · {{model}} 的用量详情",
     "collapseModel": "收起 {{engine}} · {{model}} 的用量详情",
-    "cacheFormula": "命中率 = 缓存读取 ÷（缓存读取 + 新鲜输入 + 缓存写入），不含输出。",
-    "tokenComposition": "总 Tokens 包含新鲜输入、输出、缓存读取和缓存写入；缺失分项显示为 –。",
+    "cacheFormula": "命中率 = 缓存读取 ÷（缓存读取 + 非缓存输入 + 缓存写入），不含输出。",
+    "tokenComposition": "总 Tokens 包含非缓存输入、缓存读取、缓存写入和输出。缺失分项显示为 –。",
     "incompleteCacheData": "缓存数据不完整，暂不计算命中率。",
     "missingCacheWrite": "部分记录未报告缓存写入；命中率沿用已记录的输入侧计数。",
     "unknownModel": "未报告模型",

@@ -14,6 +14,8 @@ beforeEach(() => {
 describe('learning progress and re-entry', () => {
   it('introduces empty installs once and leaves existing workspaces undisturbed', () => {
     store.getState().initialize(false)
+    expect(store.getState().view).toBe('closed')
+    store.getState().openCenter()
     expect(store.getState().view).toBe('welcome')
     store.getState().close()
     store.getState().initialize(false)

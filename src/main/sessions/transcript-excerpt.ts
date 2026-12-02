@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { AGENT_ENGINE_CAPABILITIES, resolveSessionStorePath } from '../notifications/agent-engine-capabilities'
 import type { AgentHookSource } from '../notifications/agent-hook-types'
+import { readCodexMetaHead } from './codex-rollout'
 import { readTranscriptSnapshot } from './transcript-snapshot'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 
@@ -13,7 +14,6 @@ const TRANSCRIPT_TAIL_BYTES = 64 * 1024
 const EXCERPT_MAX_CHARS = 500
 /** Single-doc histories (janus) parse whole with a size cap instead. */
 const SINGLE_DOC_MAX_BYTES = 2 * 1024 * 1024
-const META_HEAD_BYTES = 2 * 1024 * 1024
 
 export interface ExcerptContext {
   transcriptPath?: string
@@ -116,30 +116,6 @@ async function claudeExcerpt(transcriptPath: string): Promise<string | undefined
   return text ? truncate(text) : undefined
 }
 
-async function codexMetaHead(path: string): Promise<Record<string, unknown> | null> {
-  const handle = await open(path, 'r').catch(() => null)
-  if (!handle) return null
-  try {
-    const chunks: Buffer[] = []
-    let position = 0
-    while (position < META_HEAD_BYTES) {
-      const buffer = Buffer.alloc(64 * 1024)
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
-      if (!bytesRead) break
-      const part = buffer.subarray(0, bytesRead)
-      const newline = part.indexOf(10)
-      chunks.push(newline < 0 ? part : part.subarray(0, newline))
-      position += bytesRead
-      if (newline >= 0) return parseJsonLine(Buffer.concat(chunks).toString('utf8'))
-    }
-    return position < META_HEAD_BYTES ? parseJsonLine(Buffer.concat(chunks).toString('utf8')) : null
-  } catch {
-    return null
-  } finally {
-    await handle.close().catch(() => undefined)
-  }
-}
-
 async function* walkJsonlFiles(root: string): AsyncGenerator<string> {
   let entries
   try {
@@ -174,7 +150,7 @@ async function resolveCodexRollout(
       return path
     }
     if (!wantedThread && wantedCwd) {
-      const meta = await codexMetaHead(path)
+      const meta = await readCodexMetaHead(path)
       const metaCwd =
         meta && meta.type === 'session_meta'
           ? normalizePath(

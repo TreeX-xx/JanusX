@@ -84,7 +84,7 @@ describe('roundtable acceptance chain', () => {
 
     const restored = new RoundtableRuntime(agents, template)
     restored.hydrate(loaded!.state)
-    const ended = restored.end()
+    const ended = await restored.end()
     expect(ended.phase).toBe('ended')
     expect(ended.hostDrafts?.[2]).toMatchObject({ final: true })
 

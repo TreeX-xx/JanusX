@@ -1,6 +1,7 @@
+import { profileViewApi } from '@/services/personal-profile-api'
 // Note: personal candidate review survives engineering knowledge retirement — see .agents/notes/knowledge/personal-memory-workspace.md
+import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
 import { reviewCandidateInput, reviewCandidateSnapshot } from '../../../../shared/review-candidate-snapshot'
 import type { CandidateFact } from '../../../../shared/knowledge'
@@ -15,10 +16,9 @@ import surface from './MemorySurface.module.css'
 import styles from './MemoryReviewTool.module.css'
 
 export async function loadReviewCandidates(): Promise<CandidateFact[]> {
-  return (await window.electron.knowledge.listCandidates()).filter(candidate => candidate.status === 'proposed' && isUserScopeCandidate(candidate))
+  return (await profileViewApi().listCandidates()).filter(candidate => candidate.status === 'proposed' && isUserScopeCandidate(candidate))
 }
 export function MemoryReviewTool({ active, expanded = false }: { active: boolean; domain?: 'user' | 'engineering'; expanded?: boolean; showAutomation?: boolean }) {
-  const personal = useExperimentalStore(s => s.persona)
   const { t } = useI18n('knowledge')
   const [candidates, setCandidates] = useState<CandidateFact[]>([])
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false)
@@ -26,10 +26,10 @@ export function MemoryReviewTool({ active, expanded = false }: { active: boolean
   const generation = useRef(0), actionLock = useRef(false)
   const refresh = useCallback(async () => {
     const request = ++generation.current; setLoading(true); setError('')
-    try { const next = personal ? await loadReviewCandidates() : []; if (request === generation.current) setCandidates(next) }
+    try { const next = await loadReviewCandidates(); if (request === generation.current) setCandidates(next) }
     catch { if (request === generation.current) setError(t('knowledge:error.loadFailed')) }
     finally { if (request === generation.current) setLoading(false) }
-  }, [t, personal])
+  }, [t])
   useEffect(() => {
     if (active) void refresh()
     const changed = () => { if (active) void refresh() }
@@ -56,12 +56,12 @@ export function MemoryReviewTool({ active, expanded = false }: { active: boolean
   const importLegacy = async () => {
     if (actionLock.current) return
     actionLock.current = true; setBusy(true); setError(''); setNotice('')
-    try { setNotice(t('knowledge:review.legacyImported', await window.electron.knowledge.importLegacyPersonalMemory())); await refresh() }
+    try { setNotice(t('knowledge:review.legacyImported', await profileViewApi().importLegacyPersonalMemory())); await refresh() }
     catch { setError(t('knowledge:review.legacyFailed')) }
     finally { actionLock.current = false; setBusy(false) }
   }
   return <section className={styles.root} data-expanded={expanded || undefined} aria-label={t('knowledge:review.title')}>
-    <div className={styles.body} aria-busy={loading || busy}>
+    <ScrollArea className={styles.body} aria-busy={loading || busy}>
       <p className={styles.personalHint}>{t('knowledge:review.personalManual')}</p>
       {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
       {loading ? <CardSkeleton lines={4} label={t('knowledge:state.loading.title')} /> : <>
@@ -70,11 +70,11 @@ export function MemoryReviewTool({ active, expanded = false }: { active: boolean
         <div className={expanded ? `${surface.grid} ${surface.enter}` : styles.reviewList}>{candidates.map(candidate => <MemoryReviewCard
           key={reviewCandidateSnapshot(candidate)} candidate={candidate} competing={competingCorrections(candidates, candidate)} disabled={busy || Boolean(error)} onReview={(approve, replacement) => void review(candidate, approve, replacement)} />)}</div>
       </>}
-    </div>
+    </ScrollArea>
     <footer className={styles.filters}><button type="button" disabled={busy || loading} onClick={() => void refresh()}>{t('knowledge:personalBoard.refresh')}</button>
-      {personal && <details className={styles.moreActions}><summary>{t('knowledge:review.moreActions')}</summary><div className={styles.filters}>
+      <details className={styles.moreActions}><summary>{t('knowledge:review.moreActions')}</summary><div className={styles.filters}>
         <LegacyEpisodeMigrationControl /><button type="button" disabled={busy || loading} onClick={() => void importLegacy()}>{t('knowledge:review.importLegacy')}</button>
-      </div></details>}
+      </div></details>
     </footer>
   </section>
 }
@@ -84,8 +84,8 @@ export function MemoryReviewCard({ candidate, disabled, onReview, competing = 0 
   const { t } = useI18n('knowledge'), [blocked, setBlocked] = useState(false)
   const provenance = candidate.fact.provenance
   return <article className={`${styles.card} ${surface.card}`} data-review-type="fact">
-    <header className={styles.cardHeader}><div className={styles.cardMeta}>{t('knowledge:inbox.scope.personal')}</div><h3>{candidate.fact.content.split('\n')[0]?.slice(0, 90)}</h3><span>{t('knowledge:review.currentState.manual')}</span></header>
-    <div className={styles.cardContent} tabIndex={0} aria-label={t('knowledge:reviewContent.reading')}>
+    <ScrollArea as="header" className={styles.cardHeader}><div className={styles.cardMeta}>{t('knowledge:inbox.scope.personal')}</div><h3>{candidate.fact.content.split('\n')[0]?.slice(0, 90)}</h3><span>{t('knowledge:review.currentState.manual')}</span></ScrollArea>
+    <ScrollArea className={styles.cardContent} tabIndex={0} aria-label={t('knowledge:reviewContent.reading')}>
       {candidate.legacySource && <p>{t('knowledge:review.legacySource')}</p>}
       {candidate.personalCorrection && <section className={styles.section}><h4>{t('knowledge:review.correctionTitle')}</h4><p>{candidate.personalCorrection.previousContent}</p>{competing > 0 && <p>{t('knowledge:review.correctionCompeting', { count: competing })}</p>}</section>}
       {candidate.id.startsWith('remember-candidate:') && <p>{t('knowledge:review.explicitMemory')}</p>}
@@ -99,7 +99,7 @@ export function MemoryReviewCard({ candidate, disabled, onReview, competing = 0 
         <ul>{candidate.decision.answers.map(answer => <li key={answer.question}>{answer.question}: {String(answer.answer)} ({Math.round(answer.answer_confidence * 100)}%)</li>)}</ul>
         {candidate.decision.chunks?.map((chunk, index) => <details key={index}><summary>{chunk.evidenceRanges.map(range => `${range.observationId} [${range.start}, ${range.end})`).join(', ')}</summary><ul>{chunk.answers.map(answer => <li key={answer.question}>{answer.question}: {String(answer.answer)} ({Math.round(answer.answer_confidence * 100)}%)</li>)}</ul></details>)}
       </details>}
-    </div>
+    </ScrollArea>
     <footer className={styles.reviewFooter}>{blocked && <p role="alert">{t('knowledge:reviewContent.checkSources')}</p>}<FactReviewControls candidate={candidate} disabled={disabled} approvalBlocked={blocked} onApprove={replacement => onReview(true, replacement)} onReject={() => onReview(false)} /></footer>
   </article>
 }

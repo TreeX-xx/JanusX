@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { AppLoadState } from '@/types'
+import { DEFAULT_SURFACE_TRANSPARENCY } from '../../../shared/ipc/theme'
 import { useExperimentalStore } from './experimental'
 
 export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/${string}` | null
@@ -8,8 +9,21 @@ export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/$
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
 interface SidebarPreferences {
   sidebarCollapsed: boolean
+  sidebarTransparency: number
+  conversationTransparency: number
   expandedWorkspaceIds: string[]
   collapsedGroupIds: string[]
+}
+
+// Keep the saved slider scale linear while giving the first few steps a gentler reveal.
+export function surfaceTransparency(sliderPercent: number): number {
+  return 100 * (sliderPercent / 100) ** 1.5
+}
+
+function normalizeTransparency(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value)))
+    : DEFAULT_SURFACE_TRANSPARENCY
 }
 
 const sidebarStorage = createJSONStorage<SidebarPreferences>(() => ({
@@ -32,6 +46,8 @@ interface AppStore extends SidebarPreferences {
   runningProjects: any[]
   setLoadState: (state: AppLoadState) => void
   toggleSidebar: () => void
+  setSidebarTransparency: (percent: number) => void
+  setConversationTransparency: (percent: number) => void
   setExpandedWorkspaceIds: (update: (ids: string[]) => string[]) => void
   setCollapsedGroupIds: (update: (ids: string[]) => string[]) => void
   pruneSidebarPreferences: (workspaces: { id: string; sidebarGroup?: { id: string } }[]) => void
@@ -48,6 +64,8 @@ interface AppStore extends SidebarPreferences {
 export const useAppStore = create<AppStore>()(persist((set) => ({
   loadState: 'no-workspace',
   sidebarCollapsed: false,
+  sidebarTransparency: DEFAULT_SURFACE_TRANSPARENCY,
+  conversationTransparency: DEFAULT_SURFACE_TRANSPARENCY,
   expandedWorkspaceIds: [],
   collapsedGroupIds: [],
   // Start with the tool rail visible and the content panel folded. A tool
@@ -59,6 +77,8 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
   runningProjects: [],
   setLoadState: (loadState) => set({ loadState }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  setSidebarTransparency: percent => set({ sidebarTransparency: normalizeTransparency(percent) }),
+  setConversationTransparency: percent => set({ conversationTransparency: normalizeTransparency(percent) }),
   setExpandedWorkspaceIds: update => set(s => ({ expandedWorkspaceIds: update(s.expandedWorkspaceIds) })),
   setCollapsedGroupIds: update => set(s => ({ collapsedGroupIds: update(s.collapsedGroupIds) })),
   pruneSidebarPreferences: workspaces => set(s => {
@@ -86,11 +106,13 @@ export const useAppStore = create<AppStore>()(persist((set) => ({
 }), {
   name: 'janusx-workspace-sidebar',
   storage: sidebarStorage,
-  partialize: ({ sidebarCollapsed, expandedWorkspaceIds, collapsedGroupIds }) => ({ sidebarCollapsed, expandedWorkspaceIds, collapsedGroupIds }),
+  partialize: ({ sidebarCollapsed, sidebarTransparency, conversationTransparency, expandedWorkspaceIds, collapsedGroupIds }) => ({ sidebarCollapsed, sidebarTransparency, conversationTransparency, expandedWorkspaceIds, collapsedGroupIds }),
   merge: (persisted, current) => {
     const saved = persisted && typeof persisted === 'object' ? persisted as Partial<SidebarPreferences> : {}
     return { ...current,
       sidebarCollapsed: typeof saved.sidebarCollapsed === 'boolean' ? saved.sidebarCollapsed : false,
+      sidebarTransparency: normalizeTransparency(saved.sidebarTransparency),
+      conversationTransparency: normalizeTransparency(saved.conversationTransparency),
       expandedWorkspaceIds: preferenceIds(saved.expandedWorkspaceIds),
       collapsedGroupIds: preferenceIds(saved.collapsedGroupIds),
     }

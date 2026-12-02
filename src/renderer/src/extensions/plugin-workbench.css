@@ -8,3 +8,8 @@
 .plugin-workbench-close { width: 28px; height: 28px; font-size: 22px; line-height: 1; border-radius: 6px; color: var(--shell-muted); }
 .plugin-workbench-close:hover { background: var(--shell-hover); color: var(--shell-text); }
 .plugin-workbench-topbar select { max-width: min(40vw,360px); background: transparent; color: inherit; border: 0; font-size: 13px; }
+/* Note: .agents/notes/blueprint/navigation/module.md — the native guest fits the workspace grid, keeping the project rail interactive. */
+.plugin-workbench.project-blueprint-surface {
+  position: absolute; grid-area: 1 / 2 / 2 / -1; inset: 0; z-index: 3;
+  padding: 0; gap: 0; min-width: 0; min-height: 0; background: var(--workbench-canvas); backdrop-filter: none;
+}

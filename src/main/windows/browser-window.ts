@@ -1,6 +1,7 @@
 import { BrowserWindow, shell } from 'electron'
 import { join } from 'node:path'
 import { loadRendererWindow } from './renderer-loader'
+import { workbenchZoomPreferences } from './appearance'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 
@@ -21,9 +22,10 @@ export function createStandaloneBrowserWindow(surfaceId: string): BrowserWindow 
     frame: false,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, '../../preload/index.mjs'),
-      sandbox: false,
+      preload: join(__dirname, '../../preload/index.cjs'),
+      sandbox: true,
       webSecurity: true,
+      ...workbenchZoomPreferences(),
       webviewTag: false,
     },
   })

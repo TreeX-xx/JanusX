@@ -1,12 +1,15 @@
 // Note: .agents/notes/workbench/git-workbench.md
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { ScrollArea } from '@janusx/ui'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, GitBranch, RefreshCw } from 'lucide-react'
 import { normalizeGitCwd, useGitStore } from '@/stores/git'
+import { getActiveScopePath } from '@/features/workspace/actions'
+import { startExternalSessionSync } from '@/lib/external-session-sync'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useEditorStore } from '@/stores/editor'
 import { useI18n } from '@/i18n/useI18n'
-import type { GitFileChange, GitHistoryScope } from '../../../shared/ipc/git'
+import type { GitFileChange, GitHistoryScope, RemoteGitVersions } from '../../../shared/ipc/git'
 import { WorkspaceTransition } from './shared/WorkspaceTransition'
 import { PromptDialog } from './common/PromptDialog'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
@@ -16,6 +19,8 @@ import { GitHistory } from './git/GitHistory'
 import { getGitViewState, useGitViewState } from './git/view-state'
 import styles from './GitPanel.module.css'
 
+// A background refresh may disable tooltips while the same file remains open for reading.
+const GitReaderScope = createContext<string | null>(null)
 type RemoteAction = 'push' | 'pull'
 type GitState = ReturnType<typeof useGitStore.getState>
 
@@ -25,6 +30,7 @@ export function GitPanel({ active = true }: { active?: boolean }) {
   const workspace = useWorkspaceStore(s => s.workspaces.find(item => item.id === activeWorkspaceId))
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
   const cwd = worktreePath ?? workspace?.path
+  const ssh = workspace?.runtime?.kind === 'ssh'
   const scope = cwd ? `${activeWorkspaceId}:${normalizeGitCwd(cwd)}` : ''
   const { t } = useI18n('git')
   const [remoteAction, setRemoteAction] = useState<RemoteAction | null>(null)
@@ -37,11 +43,43 @@ export function GitPanel({ active = true }: { active?: boolean }) {
     void useGitStore.getState().fetchLog(cwd, getGitViewState(scope)?.historyScope)
   }, [cwd, scope])
   useEffect(() => {
-    if (!cwd) return
+    if (!cwd || ssh) return
     const current = useGitStore.getState()
     if (current.statusCwd !== normalizeGitCwd(cwd)) void current.fetchStatus(cwd)
     void current.fetchLog(cwd, getGitViewState(scope)?.historyScope)
-  }, [cwd, scope])
+  }, [cwd, scope, ssh])
+  useEffect(() => {
+    if (!cwd || !ssh || !active) return
+    let disposed = false
+    const seen: Partial<RemoteGitVersions> = {}
+    let displayedStatus: GitState['status']
+    let displayedCommits: GitState['commits']
+    const stop = startExternalSessionSync(async () => {
+      // Sample before reading so a write during the refresh is seen on the next pass.
+      const versions = await window.electron.git.remoteVersions(cwd).catch(() => null)
+      const git = useGitStore.getState()
+      if (disposed || document.hidden || getActiveScopePath() !== cwd || git.loading) return
+      // Fall back to the regular reads on a probe failure. These also report
+      // connection errors through the panel's existing retry UI.
+      // A manual refresh or Git action can display an intermediate state even
+      // if the terminal restores the previous version between two checks.
+      const readStatus = !versions || seen.changes !== versions.changes || git.status !== displayedStatus
+      const readHistory = !versions || seen.history !== versions.history || git.commits !== displayedCommits
+      await Promise.all([
+        readStatus && git.fetchStatus(cwd).then(() => {
+          const current = useGitStore.getState()
+          seen.changes = current.error ? undefined : versions?.changes
+          displayedStatus = current.status
+        }),
+        readHistory && git.fetchLog(cwd, getGitViewState(scope)?.historyScope).then(() => {
+          const current = useGitStore.getState()
+          seen.history = current.logError ? undefined : versions?.history
+          displayedCommits = current.commits
+        }),
+      ])
+    })
+    return () => { disposed = true; stop() }
+  }, [active, cwd, scope, ssh])
   useEffect(() => { setRemoteAction(null); setDiscardTarget(null) }, [scope, active])
   const stageFile = useCallback((file: GitFileChange) => {
     if (!cwd || useGitStore.getState().loading) return
@@ -72,7 +110,7 @@ export function GitPanel({ active = true }: { active?: boolean }) {
     }
   }
   return <ViewerActive.Provider value={active && !scopePending}>
-    <div className={styles.panel} aria-busy={git.loading}>
+    <div className={styles.panel} data-git-list="" aria-busy={git.loading}>
       <header className={styles.repositoryHeader}>
         <div className={styles.branchInfo}><GitBranch size={15} /><div><strong title={currentStatus?.branch.name}>{currentStatus?.branch.name ?? '…'}</strong><span title={currentStatus?.branch.upstream ?? ''}>{currentStatus?.branch.upstream ?? t('branch.upstreamUnset')}</span></div></div>
         <div className={styles.syncActions}>
@@ -81,9 +119,11 @@ export function GitPanel({ active = true }: { active?: boolean }) {
           <ToolbarMenu label={t('more')}><button type="button" disabled={scopePending || git.loading} onClick={refresh}><RefreshCw size={13} />{t('refresh')}</button></ToolbarMenu>
         </div>
       </header>
-      <WorkspaceTransition scopeKey={scope} pending={scopePending} active={active} name={workspace?.name}>
-        <GitWorkspace key={scope} scope={scope} cwd={cwd} git={git} active={active} refresh={refresh} onStage={stageFile} onOpen={openFile} onDiscard={discardFile} onCommit={commit} />
-      </WorkspaceTransition>
+      <GitReaderScope.Provider value={active ? scope : null}>
+        <WorkspaceTransition scopeKey={scope} pending={scopePending} active={active} name={workspace?.name}>
+          <GitWorkspace key={scope} scope={scope} cwd={cwd} git={git} active={active} refresh={refresh} onStage={stageFile} onOpen={openFile} onDiscard={discardFile} onCommit={commit} />
+        </WorkspaceTransition>
+      </GitReaderScope.Provider>
     </div>
     {discardTarget && active && <PromptDialog open confirmOnly className={styles.confirmDialog} tone="danger" title={t('discard.title')} description={<>{t('discard.description', { path: discardTarget.path })}{git.error && <p className={styles.danger}>{git.error}</p>}</>}
       confirmText={git.loading ? t('remote.executing') : t('discard.confirm')} onCancel={() => setDiscardTarget(null)} onConfirm={() => {
@@ -103,6 +143,7 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
   const { t } = useI18n('git')
   const { state, update, saveScroll } = useGitViewState(scope)
   const hostActive = useContext(ViewerActive)
+  const readerActive = useContext(GitReaderScope) === scope
   const changes = git.status?.changes ?? []
   const uniqueChanges = new Set(changes.map(file => file.path)).size
   const bulkStage = (staged: boolean) => {
@@ -124,9 +165,9 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
           }
         }}>{t(`tabs.${tab}`)}{tab === 'changes' && <span className={styles.count}>{uniqueChanges}</span>}</button>)}
     </div>
-    {git.error && <div className={styles.error} role="alert">{git.error}<button type="button" onClick={refresh}>{t('retry')}</button></div>}
+    {git.error && <ScrollArea className={styles.error} role="alert">{git.error}<button type="button" onClick={refresh}>{t('retry')}</button></ScrollArea>}
     <ViewerActive.Provider value={hostActive && state.tab === 'changes'}>
-      <GitChanges cwd={cwd} files={changes} loading={git.loading} visible={state.tab === 'changes'} state={state} update={update} saveScroll={saveScroll} onStage={onStage} onBulk={bulkStage} onDiscard={onDiscard} onOpen={onOpen} onCommit={onCommit} />
+      <GitChanges active={readerActive} cwd={cwd} files={changes} loading={git.loading} visible={state.tab === 'changes'} state={state} update={update} saveScroll={saveScroll} onStage={onStage} onBulk={bulkStage} onDiscard={onDiscard} onOpen={onOpen} onCommit={onCommit} />
     </ViewerActive.Provider>
     <GitHistory cwd={cwd} commits={git.commits} loading={git.logLoading} moreLoading={git.logLoadingMore} hasMore={!!git.logCursor} error={git.logError} visible={state.tab === 'history'} active={active && hostActive}
       state={state} update={update} saveScroll={saveScroll} onScope={filterHistory} onMore={() => void git.loadMoreLog(cwd)} onRefresh={refresh} />

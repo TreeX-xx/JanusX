@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { UsageLedgerPage, UsageEngine } from '../../../shared/usage'
 import { useI18n } from '@/i18n/useI18n'
@@ -48,7 +49,9 @@ export function UsageHeatmap({ engine }: { engine?: UsageEngine }) {
   const selected = days.find(day => day.key === active) ?? [...days].reverse().find(day => !day.future)!
   const total = days.reduce((sum, day) => sum + day.totalTokens, 0)
   const activeDays = days.filter(day => day.totalTokens > 0).length
-  const unavailable = (snapshot?.engine === 'janus' || snapshot?.engine === 'dsh') && snapshot.page.records.length === 0
+  const missingDsh = snapshot?.engine === 'dsh' && !snapshot.page.sessions.some(session => session.engine === 'dsh')
+  const missingAgy = snapshot?.engine === 'agy' && !snapshot.page.sessions.some(session => session.engine === 'agy' && !session.issue)
+  const unavailable = (snapshot?.engine === 'janus' || missingDsh || missingAgy) && snapshot.page.records.length === 0
   const dateFormat = new Intl.DateTimeFormat(currentLanguage, { year: 'numeric', month: 'short', day: 'numeric' })
   const describe = (day: typeof selected) => `${dateFormat.format(day.at)} · ${unavailable ? '–' : !snapshot ? (loading ? t('settings:usageStats.heatmapLoading') : '–') : day.totalTokens.toLocaleString(currentLanguage) + ' tokens'}`
   return (
@@ -58,7 +61,7 @@ export function UsageHeatmap({ engine }: { engine?: UsageEngine }) {
         <span className={styles.heatmapTotal} data-testid="usage-heatmap-total">{snapshot && !unavailable ? total.toLocaleString(currentLanguage) : '–'} <small>tokens</small></span>
       </div>
       <div className={loading ? styles.dimmed : undefined}>
-        <div className={styles.heatmapScroll} ref={scrollRef}>
+        <ScrollArea className={styles.heatmapScroll} ref={scrollRef}>
           <div className={styles.heatmapCalendar}>
             <div className={styles.heatmapMonths} aria-hidden="true">
               {Array.from({ length: 53 }, (_, week) => {
@@ -87,13 +90,13 @@ export function UsageHeatmap({ engine }: { engine?: UsageEngine }) {
               </div>
             </div>
           </div>
-        </div>
+        </ScrollArea>
         <div className={styles.heatmapFooter}>
           <span aria-live="polite" data-testid="usage-heatmap-detail">{describe(selected)}</span>
           <span className={styles.heatmapScale}>{t('settings:usageStats.heatmapLess')}{[0, 1, 2, 3, 4].map(level => <i key={level} className={styles.heatmapDay} data-level={level} aria-hidden="true" />)}{t('settings:usageStats.heatmapMore')}</span>
         </div>
       </div>
-      <p className={styles.subtitle}>{unavailable ? t('settings:usageStats.ledgerUnavailable') : snapshot ? t('settings:usageStats.heatmapActiveDays', { count: activeDays }) : loading ? t('settings:usageStats.heatmapLoading') : '–'}</p>
+      <p className={styles.subtitle}>{unavailable ? t(missingAgy ? 'settings:usageStats.noAgyHistory' : missingDsh ? 'settings:usageStats.noDshHistory' : 'settings:usageStats.ledgerUnavailable') : snapshot ? t('settings:usageStats.heatmapActiveDays', { count: activeDays }) : loading ? t('settings:usageStats.heatmapLoading') : '–'}</p>
       {error && <p className={styles.error} role="status">{t('settings:usageStats.heatmapError')}</p>}
     </section>
   )

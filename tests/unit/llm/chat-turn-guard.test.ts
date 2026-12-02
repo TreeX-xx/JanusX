@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KnowledgeContextResult } from '../../../src/shared/knowledge'
 
-const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, scheduleImmediate, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
+const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, scheduleImmediate, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
   search: vi.fn(),
   searchWithUser: vi.fn(),
   recordAccess: vi.fn(),
@@ -10,40 +10,21 @@ const { search, searchWithUser, recordAccess, recordProjectAccess, capture, stre
   streamText: vi.fn(),
   getSession: vi.fn(),
   executeFunctionCall: vi.fn(),
+  listTools: vi.fn(),
   scheduleImmediate: vi.fn(),
   capturePersonTurn: vi.fn(),
   capturePersonEpisode: vi.fn(),
 }))
 const { readMemo, createMemo } = vi.hoisted(() => ({ readMemo: vi.fn(), createMemo: vi.fn() }))
-vi.mock('../../../src/main/memo/service', () => ({ memoStore: () => ({ get: readMemo, create: createMemo }) }))
+vi.mock('../../../src/main/memo/service', () => ({ memoStore: () => ({ get: readMemo, getReadOnly: readMemo, create: createMemo }) }))
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/janusx-test' } }))
-vi.mock('../../../src/main/knowledge/context-service', () => ({
-  knowledgeContextService: { search, searchWithUser },
-}))
-vi.mock('../../../src/main/knowledge/memory-access', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../src/main/knowledge/memory-access')>(),
-  recordUserMemoryAccessBestEffort: recordAccess,
-  recordProjectMemoryAccessBestEffort: recordProjectAccess,
-}))
-vi.mock('../../../src/main/knowledge/observation-service', () => ({
-  knowledgeObservationService: { capture },
-}))
-// Engineering capture now passes through captureEngineeringUserMemory, which gates on
-// memoryDomainPolicy().inferEngineeringHabits (default false). Opt in so the gate is not
-// what the assertions are actually about.
-vi.mock('../../../src/main/knowledge/memory-domain-policy', () => ({
-  memoryDomainPolicy: async () => ({
-    project: false, personal: true, capturePersonal: true,
-    inferEngineeringHabits: true, recallPersonal: true, episodeTtlDays: 30,
-  }),
-}))
-vi.mock('../../../src/main/knowledge/processing-queue', () => ({
-  knowledgeProcessingQueue: { scheduleImmediate },
-}))
-vi.mock('../../../src/main/knowledge/user-turn-capture', () => ({
+vi.mock('../../../src/main/personal-profile/port', () => ({
+  profileChatContext: { search, searchWithUser },
+  captureEngineeringUserMemory: (input, context) => context.speaker === 'user' ? capture(input, context) : undefined,
   capturePersonChatTurn: capturePersonTurn,
   capturePersonEpisodeFromTurn: capturePersonEpisode,
+  recordUserMemoryAccessBestEffort: recordAccess,
 }))
 vi.mock('../../../src/main/llm/LlmService', () => ({
   llmService: {
@@ -62,7 +43,7 @@ vi.mock('../../../src/main/agent/runtime/shell-runtime', () => ({
   workspaceAgentRuntime: {
     getSession,
     executeFunctionCall,
-    registry: { list: () => [] },
+    registry: { list: listTools },
   },
 }))
 
@@ -98,7 +79,9 @@ describe('chat turn guard (S6-a)', () => {
     })() })
     const reply = vi.fn()
     const messages = [{ role: 'user' as const, content: 'xdo' }]
-    await handleChatStream({ reply } as never, { requestId: 'side-question', sideChat: true, providerId: 'p', modelId: 'side-model', messages })
+    const prepareTools = vi.fn()
+    await handleChatStream({ reply } as never, { requestId: 'side-question', sideChat: true, providerId: 'p', modelId: 'side-model', messages }, prepareTools)
+    expect(prepareTools).not.toHaveBeenCalled()
     expect(streamText).toHaveBeenCalledWith({ model: {}, messages, abortSignal: expect.any(AbortSignal) })
     expect(reply).toHaveBeenCalledWith('llm:chat:delta', { requestId: 'side-question', delta: 'Side answer', done: false })
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'side-question' })
@@ -167,6 +150,42 @@ describe('chat turn guard (S6-a)', () => {
     })
     expect(streamText).not.toHaveBeenCalled()
     expect(reply).toHaveBeenCalledWith('llm:chat:error', expect.objectContaining({ error: 'SuperAgent is unavailable' }))
+  })
+  it('forces Island into ordinary chat and blocks unoffered writes even when the model attempts them', async () => {
+    const workspaceId = 'island-workspace', workspacePath = '/fixture/island', agentSessionId = 'island-session'
+    const memoId = '00000000-0000-4000-8000-000000000501'
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
+    readMemo.mockResolvedValue({ id: memoId, title: 'Existing memo', revision: 1, nodes: [] })
+    listTools.mockReturnValue([
+      { name: 'workspace.read', actionRisk: 'read', description: 'Read a file', inputSchema: { type: 'object' } },
+      { name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } },
+    ])
+    executeFunctionCall.mockResolvedValue({ toolName: 'workspace.read', status: 'completed', output: { content: 'Read-only evidence' } })
+    immediateStream('Island can explain the proposed changes.')
+    streamText.mockImplementationOnce(async () => ({
+      textStream: (async function* () {})(),
+      fullStream: (async function* () {
+        for (const name of ['workspace_read', 'workspace_edit', 'memo_create', 'memo_edit', 'automation_run', 'workflow_execute']) {
+          yield { type: 'tool-call', toolCallId: name, toolName: name, args: { path: 'README.md', workspaceId } }
+        }
+        yield { type: 'finish', finishReason: 'tool-calls' }
+      })(),
+    }))
+    const reply = vi.fn()
+    await handleChatStream({ reply } as never, {
+      requestId: 'island-read-only', conversationId: 'island-read-only', providerId: 'p', sourceTag: 'janus-chat',
+      islandChat: true, agentMode: 'superagent', inputEventId: 'legacy-mode', workspaceId,
+      workspaceResources: [{ workspaceId, workspaceName: 'Fixture', workspacePath, agentSessionId }],
+      memoBinding: { memoId, messageId: 'legacy-mode', selectedNodeId: null },
+      messages: [{ role: 'user', content: '/xflow delegate this and edit README.md' }],
+    })
+    const options = streamText.mock.calls[0][0]
+    expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['workspace_read', 'memo_read', 'automation_reminder']))
+    for (const name of ['workspace_edit', 'memo_create', 'memo_edit', 'automation_run', 'workflow_execute']) expect(options.tools).not.toHaveProperty(name)
+    expect(executeFunctionCall).toHaveBeenCalledTimes(1)
+    expect(executeFunctionCall).toHaveBeenCalledWith(expect.objectContaining({ call: expect.objectContaining({ toolName: 'workspace.read' }) }), expect.any(String), expect.any(AbortSignal))
+    expect(createMemo).not.toHaveBeenCalled()
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'island-read-only' })
   })
   it('offers unbound memo creation and emits a binding for the originating message', async () => {
     const memo = { id: '00000000-0000-4000-8000-000000000300', title: '工程排期', revision: 0, nodes: [] }
@@ -270,6 +289,7 @@ describe('chat turn guard (S6-a)', () => {
     capture.mockReset().mockResolvedValue(undefined)
     streamText.mockReset()
     getSession.mockReset()
+    listTools.mockReset().mockReturnValue([])
     executeFunctionCall.mockReset()
     capturePersonTurn.mockReset().mockResolvedValue(undefined)
     capturePersonEpisode.mockReset().mockResolvedValue(undefined)
@@ -284,6 +304,20 @@ describe('chat turn guard (S6-a)', () => {
     expect(streamText).toHaveBeenCalledOnce()
     expect(streamText.mock.calls[0][0]).toMatchObject({ maxTokens: 65536 })
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'automatic-output' })
+  })
+
+  it('waits for configured tools before the first model turn', async () => {
+    immediateStream('Ready.')
+    let ready!: () => void
+    const prepareTools = vi.fn(() => new Promise<void>(resolve => { ready = resolve }))
+    const reply = vi.fn()
+    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', messages: userMessages }, prepareTools)
+    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal))
+    expect(streamText).not.toHaveBeenCalled()
+    ready()
+    await running
+    expect(streamText).toHaveBeenCalledOnce()
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'first-tools' })
   })
 
   it('delivers provider reasoning through the real SDK and agent loop into ordered IPC', async () => {

@@ -16,6 +16,7 @@ directories:
 beforeBuild: ./scripts/electron-before-pack.cjs
 # Note: .agents/notes/desktop/officecli-bundled.md
 beforePack: ./scripts/officecli-before-pack.cjs
+afterSign: ./scripts/verify-macos-signature.cjs
 
 files:
   # Everything npm installed, minus what cannot reach a packaged runtime.
@@ -27,6 +28,7 @@ files:
   - "**/node_modules/**/*"
   - package.json
   - "!resources/officecli{,/**/*}"
+  - "!resources/macos{,/**/*}"
   - "!.cache{,/**/*}"
   - "!.claude{,/**/*}"
   - "!.codex{,/**/*}"
@@ -62,7 +64,6 @@ files:
   - "!tests{,/**/*}"
   - "!wiki{,/**/*}"
   - "!playwright.config.ts"
-  - "!playwright.blueprint.config.ts"
   - "!packaging-issues.md"
   - "!.tmp-*"
   - "!*.tmp.*"
@@ -151,6 +152,7 @@ files:
   - "!node_modules/@types/esrecurse{,/**/*}"
   - "!node_modules/@types/fs-extra{,/**/*}"
   - "!node_modules/@types/http-cache-semantics{,/**/*}"
+  - "!node_modules/@types/json-schema{,/**/*}"
   - "!node_modules/@types/keyv{,/**/*}"
   - "!node_modules/@types/minimatch{,/**/*}"
   - "!node_modules/@types/qrcode{,/**/*}"
@@ -206,6 +208,7 @@ files:
   - "!node_modules/camelcase-css{,/**/*}"
   - "!node_modules/caniuse-lite{,/**/*}"
   - "!node_modules/chai{,/**/*}"
+  - "!node_modules/check-error{,/**/*}"
   - "!node_modules/cheerio-select{,/**/*}"
   - "!node_modules/cheerio{,/**/*}"
   - "!node_modules/chokidar{,/**/*}"
@@ -234,6 +237,7 @@ files:
   - "!node_modules/d3-transition{,/**/*}"
   - "!node_modules/d3-zoom{,/**/*}"
   - "!node_modules/decompress-response{,/**/*}"
+  - "!node_modules/deep-eql{,/**/*}"
   - "!node_modules/deep-is{,/**/*}"
   - "!node_modules/defer-to-connect{,/**/*}"
   - "!node_modules/define-data-property{,/**/*}"
@@ -339,6 +343,7 @@ files:
   - "!node_modules/lilconfig{,/**/*}"
   - "!node_modules/lines-and-columns{,/**/*}"
   - "!node_modules/lodash{,/**/*}"
+  - "!node_modules/loupe{,/**/*}"
   - "!node_modules/lowercase-keys{,/**/*}"
   - "!node_modules/matcher-collection{,/**/*}"
   - "!node_modules/matcher{,/**/*}"
@@ -377,6 +382,7 @@ files:
   - "!node_modules/path-posix{,/**/*}"
   - "!node_modules/path-scurry{,/**/*}"
   - "!node_modules/pathe{,/**/*}"
+  - "!node_modules/pathval{,/**/*}"
   - "!node_modules/pe-library{,/**/*}"
   - "!node_modules/picomatch{,/**/*}"
   - "!node_modules/pify{,/**/*}"
@@ -437,6 +443,7 @@ files:
   - "!node_modules/string-width-cjs{,/**/*}"
   - "!node_modules/string_decoder{,/**/*}"
   - "!node_modules/strip-ansi-cjs{,/**/*}"
+  - "!node_modules/strip-literal{,/**/*}"
   - "!node_modules/sucrase{,/**/*}"
   - "!node_modules/supports-color{,/**/*}"
   - "!node_modules/supports-preserve-symlinks-flag{,/**/*}"
@@ -454,7 +461,9 @@ files:
   - "!node_modules/tinybench{,/**/*}"
   - "!node_modules/tinyexec{,/**/*}"
   - "!node_modules/tinyglobby{,/**/*}"
+  - "!node_modules/tinypool{,/**/*}"
   - "!node_modules/tinyrainbow{,/**/*}"
+  - "!node_modules/tinyspy{,/**/*}"
   - "!node_modules/tmp-promise{,/**/*}"
   - "!node_modules/tmp{,/**/*}"
   - "!node_modules/to-regex-range{,/**/*}"
@@ -476,6 +485,7 @@ files:
   - "!node_modules/vinyl-fs{,/**/*}"
   - "!node_modules/vinyl-sourcemap{,/**/*}"
   - "!node_modules/vinyl{,/**/*}"
+  - "!node_modules/vite-node{,/**/*}"
   - "!node_modules/vitest{,/**/*}"
   - "!node_modules/vite{,/**/*}"
   - "!node_modules/walk-sync{,/**/*}"
@@ -494,6 +504,7 @@ files:
 
 asarUnpack:
   - node_modules/node-pty/**/*
+  - out/main/workbench-glass.node
 
 publish:
   provider: github
@@ -530,10 +541,15 @@ portable:
   requestExecutionLevel: user
 
 mac:
+  forceCodeSigning: true
   # Distribution policy includes OfficeCLI's .NET 10 support range, not only Electron.
   # Note: .agents/notes/desktop/macos-compatibility.md (MAC-11; native acceptance pending)
   minimumSystemVersion: '15.0'
+  extendInfo:
+    CFBundleIconName: JanusX
   extraResources:
+    - from: resources/macos/Assets.car
+      to: Assets.car
     - from: resources/officecli/darwin-${arch}/officecli
       to: officecli/darwin-${arch}/officecli
   # Preserve the upstream signature: re-signing changes the broker's pinned hash.

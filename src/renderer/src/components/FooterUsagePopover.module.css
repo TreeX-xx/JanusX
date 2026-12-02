@@ -1,0 +1,56 @@
+.root {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  height: 28px;
+  anchor-scope: --footer-usage;
+}
+.root[data-codex-quota] { flex-shrink: 1; }
+.trigger {
+  anchor-name: --footer-usage;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--shell-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.trigger:hover, .trigger[aria-expanded='true'] { color: var(--shell-text); background: var(--shell-hover); }
+.trigger:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: -1px; }
+
+/* The panel meets the trigger at the top of the footer so the pointer can cross directly. */
+.panel {
+  --panel-width: min(288px, calc(100% - 16px));
+  position: absolute;
+  z-index: 2;
+  bottom: 100%;
+  left: clamp(8px, calc(anchor(--footer-usage center, 50%) - var(--panel-width) / 2), calc(100% - var(--panel-width) - 8px));
+  display: grid;
+  gap: 6px;
+  box-sizing: border-box;
+  width: var(--panel-width);
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border: 1px solid var(--shell-border);
+  border-radius: 8px;
+  background: var(--popover-background);
+  box-shadow: var(--popover-shadow);
+  color: var(--shell-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-align: start;
+  white-space: normal;
+  user-select: text;
+  cursor: default;
+}
+.panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel header strong { min-width: 0; font-size: 12px; font-weight: 600; }

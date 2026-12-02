@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -65,6 +65,20 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
     await floating.locator('[data-editor-tab]').filter({ hasText: 'first.ts' }).click()
     await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    if (process.platform === 'darwin') {
+      const restore = main.getByRole('button', { name: /恢复文件浮窗.*first\.ts/ })
+      const native = await app.browserWindow(floating)
+      await floating.getByRole('button', { name: '最小化', exact: true }).click()
+      await expect.poll(() => native.evaluate(win => win.isMinimized())).toBe(true)
+      await restore.click()
+      await expect.poll(() => native.evaluate(win => win.isMinimized())).toBe(false)
+      await visibleDesktopStep('The restored editor takes native focus', async () => {
+        await expect.poll(() => native.evaluate(win => win.isFocused())).toBe(true)
+      })
+      await expect(restore).toHaveCount(0)
+      await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
+      await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    }
     await open(third)
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(3)
     await open(first)
@@ -87,6 +101,11 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
     await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
   } finally {
+    if (app && process.platform === 'darwin') {
+      // The macOS crash reporter inherits the pipes and can outlive the Electron process.
+      const child = app.process()
+      child.once('exit', () => { child.stdout?.destroy(); child.stderr?.destroy() })
+    }
     if (app) await app.close()
     await rm(root, { recursive: true, force: true })
   }
@@ -138,9 +157,11 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
     await main.getByRole('button', { name: 'Disable scripts', exact: true }).click()
     await expect(frame.locator('#page')).not.toHaveAttribute('data-ready', 'yes')
     await expect.poll(nativeViews).toHaveLength(1)
-    await main.locator('[data-tools-toggle]').click()
+    await main.locator('[data-id="tool-menu"]').click()
+    await main.getByRole('menuitem', { name: 'Collapse tools' }).click()
     await expect.poll(nativeViews).toHaveLength(0)
-    await main.locator('[data-tools-toggle]').click()
+    await main.locator('[data-id="tool-menu"]').click()
+    await main.getByRole('menuitem', { name: 'Show tools' }).click()
     await expect.poll(nativeViews).toHaveLength(1)
     expect(await main.evaluate(id => (window as any).electron.browser.getState(id).then((state: any) => state.surfaceId), surfaceId)).toBe(surfaceId)
     await editor.getByRole('button', { name: 'Collapse file panel' }).click()
@@ -152,6 +173,125 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
   } finally {
     if (app) await app.close()
     await new Promise<void>(done => server.close(() => done()))
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('clicking the HTML preview dismisses Island and the toolbox, then restores preview input', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-dismiss-preview-'))
+  let app: ElectronApplication | undefined
+  try {
+    const workspacePath = join(root, 'project')
+    const filePath = join(workspacePath, 'preview.html')
+    await mkdir(workspacePath)
+    await writeFile(filePath, '<!doctype html><body style="margin:0;height:100vh"><main>Preview</main></body>')
+    app = await electron.launch({ args: [resolve('out/main/index.js'), `--user-data-dir=${join(root, 'data')}`], env: createDesktopTestEnv(root) })
+    const main = await app.firstWindow()
+    await main.waitForFunction(() => Boolean(window.electron?.window?.openEditor))
+    await seedIntroducedLearning(main)
+    await main.reload()
+    await main.evaluate(async ({ workspacePath, filePath }) => {
+      await window.electron.workspace.create({ path: workspacePath, name: 'Preview' })
+      await window.electron.window.openEditor({ filePath, workspacePath })
+    }, { workspacePath, filePath })
+    const preview = main.locator('[data-editor-host="embedded"] iframe')
+    const body = preview.contentFrame().locator('body')
+    await expect(body).toHaveText('Preview')
+    await body.evaluate(el => el.addEventListener('pointerdown', () => { el.dataset.pressed = 'true' }))
+    const previewPoint = async (horizontal: number, vertical: number) => {
+      const bounds = (await preview.boundingBox())!
+      return [Math.floor(bounds.x + bounds.width * horizontal), Math.floor(bounds.y + bounds.height * vertical)] as const
+    }
+    // Let the embedded renderer finish attaching before testing either dismissal.
+    await expect(async () => {
+      await main.mouse.click(...await previewPoint(.5, .8))
+      await expect(body).toHaveAttribute('data-pressed', 'true', { timeout: 200 })
+    }).toPass({ timeout: 5000 })
+    await body.evaluate(el => { delete el.dataset.pressed })
+    const toolbox = main.locator('button[data-id="tool-menu"]')
+    const island = main.locator('.janus-island-shell')
+    for (const [trigger, surface, attribute, open, closed] of [
+      [() => toolbox.click(), toolbox, 'aria-expanded', 'true', 'false'],
+      [() => island.locator('.janus-island').dblclick(), island, 'data-stage', 'expanded', 'collapsed'],
+    ] as const) {
+      await trigger()
+      await expect(surface).toHaveAttribute(attribute, open)
+      await expect(preview).toHaveCSS('pointer-events', 'none')
+      const point = await previewPoint(.8, .9)
+      await expect.poll(() => main.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-html-preview]')), point)).toBe(true)
+      await main.mouse.click(...point)
+      await expect(surface).toHaveAttribute(attribute, closed)
+      await expect(preview).toHaveCSS('pointer-events', 'auto')
+    }
+    await expect(body).not.toHaveAttribute('data-pressed', 'true')
+    const point = await previewPoint(.5, .8)
+    await main.mouse.move(...point)
+    // Wait for the restored iframe hit region to reach the compositor.
+    await main.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await main.mouse.click(...point)
+    await expect(body).toHaveAttribute('data-pressed', 'true')
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('a single HTML file click opens the native browser and edit preview keeps the draft', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-html-reading-'))
+  const workspacePath = join(root, 'site')
+  const filePath = join(workspacePath, 'page.html')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(workspacePath)
+    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main>')
+    await writeFile(join(workspacePath, 'theme.css'), 'main { color: rgb(18, 52, 86) }')
+    app = await electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
+    const page = await app.firstWindow()
+    await page.waitForFunction(() => !!window.electron?.workspace)
+    await seedIntroducedLearning(page)
+    await page.evaluate(async path => {
+      await window.electron.system.setLanguage('en')
+      await window.electron.workspace.create({ name: 'HTML site', path })
+    }, workspacePath)
+    await page.reload()
+    const row = page.locator('[data-file-path="page.html"]')
+    const dock = page.locator('button[aria-controls="right-tool-panel"]')
+    await expect(dock).toBeVisible()
+    if (await dock.getAttribute('aria-expanded') !== 'true') await dock.click()
+    const files = page.locator('[data-rail-tool="files"]')
+    if (await files.getAttribute('aria-pressed') !== 'true') await files.click()
+    await row.click()
+    const edit = page.getByRole('button', { name: 'Edit preview', exact: true })
+    await expect(edit).toBeVisible()
+    await expect(page.locator('.monaco-editor')).toHaveCount(0)
+    const read = () => page.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath, intent: 'read' as const })
+    await read()
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+    const state = await page.locator('[data-browser-surface]').evaluate(element =>
+      window.electron.browser.getState(element.getAttribute('data-browser-surface')!))
+    const tab = state!.tabs[0]
+    expect(tab.htmlFile?.filePath).toBe(filePath)
+    expect(new URL(tab.url).hostname).toBe('127.0.0.1')
+    await expect.poll(() => app!.evaluate(async ({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
+      return guest?.executeJavaScript("document.querySelector('main') && getComputedStyle(document.querySelector('main')).color")
+    }, tab.url)).toBe('rgb(18, 52, 86)')
+    await edit.click()
+    const editor = page.locator('[data-editor-host="embedded"]')
+    await expect(editor.getByRole('radio', { name: 'Split', exact: true })).toBeChecked()
+    const preview = editor.frameLocator('[data-preview-frame]').locator('main')
+    await expect(preview).toHaveCSS('color', 'rgb(18, 52, 86)')
+    await editor.locator('.monaco-editor').click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
+    await page.keyboard.insertText('<main>Unsaved</main>')
+    await expect(preview).toHaveText('Unsaved')
+    await read()
+    await edit.click()
+    await expect(preview).toHaveText('Unsaved')
+    await page.evaluate(({ surface, tab }) => window.electron.browser.closeTab(surface, tab), { surface: state!.surfaceId, tab: tab.tabId })
+    expect((await fetch(tab.url)).status).toBe(404)
+  } finally {
+    await app?.close()
     await rm(root, { recursive: true, force: true })
   }
 })

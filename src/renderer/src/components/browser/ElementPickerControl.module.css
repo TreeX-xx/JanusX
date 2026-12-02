@@ -1,0 +1,23 @@
+.control {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 1px;
+  color: var(--shell-text);
+}
+.target { min-width: 0; max-width: 112px; }
+.feedback {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--shell-text);
+  background: var(--shell-pane-chrome);
+  border: 1px solid var(--shell-border-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+}

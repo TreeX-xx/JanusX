@@ -1,11 +1,15 @@
 import type { Page } from '@playwright/test'
 
 /** Browser tests use deterministic assets; desktop and unit tests use the real server. */
-export async function installHtmlPreviewFixture(page: Page) {
+export async function installHtmlPreviewFixture(page: Page, failOnce?: 'open' | 'update') {
   const documents = new Map<string, { path: string; content: string }>()
   const state = { opened: 0, updated: 0, closed: 0 }
   const origin = 'http://127.0.0.1:41999'
   await page.exposeFunction('previewBridge', (action: string, payload: any) => {
+    if (action === failOnce) {
+      failOnce = undefined
+      throw new Error('Temporary preview failure')
+    }
     if (action === 'open') {
       const id = `fixture-${++state.opened}`
       const path = payload.documentPath.replace('C:/fixture/', '')

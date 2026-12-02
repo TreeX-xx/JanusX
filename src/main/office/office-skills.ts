@@ -4,7 +4,7 @@ import { OFFICE_SKILL_IDS } from '../../shared/office'
 import { officecliManager, type OfficecliManager } from './officecli-manager'
 
 export interface BuildOfficePromptInput {
-  terminalPreset: 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+  terminalPreset: 'shell' | 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
   workspaceId: string
   skillId?: OfficeSkillId
 }

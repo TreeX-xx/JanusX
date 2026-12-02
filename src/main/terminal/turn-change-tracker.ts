@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
 import { workspaceIo } from '@janus-agent/agent-core'
 import type { TerminalTurnChangesEvent, TurnChangeKind } from '../../shared/ipc/terminal'
 import { captureTurnFiles, compareTurnFiles, type TurnFileSnapshot } from './turn-file-snapshot'
@@ -25,14 +26,26 @@ export class TerminalTurnChangeTracker {
 
   register(id: string, cwd: string): Promise<void> {
     this.unregister(id)
-    const state: TerminalTracking = { cwd, sequence: 0, baselineSequence: 0, queue: Promise.resolve(), abort: new AbortController() }
+    const state: TerminalTracking = { cwd: resolve(cwd), sequence: 0, baselineSequence: 0, queue: Promise.resolve(), abort: new AbortController() }
     this.terminals.set(id, state)
     // Launch waits for this boundary: yield cooperatively without the background
     // batch rest. Completed-turn captures below retain background scheduling.
-    state.queue = this.capture(cwd, state.abort.signal, { background: false }).then(snapshot => {
+    state.queue = this.captureBoundary(state, false).then(snapshot => {
       if (this.terminals.get(id) === state) state.baseline = snapshot
     }).catch(error => { if (!state.abort.signal.aborted) this.reportError(error) })
     return state.queue
+  }
+
+  private captureBoundary(state: TerminalTracking, background: boolean): Promise<TurnFileSnapshot> {
+    return this.capture(state.cwd, state.abort.signal, {
+      background,
+      reusableBaseline: () => {
+        if (state.baseline) return state.baseline
+        for (const other of this.terminals.values()) {
+          if (other.cwd === state.cwd && other.baseline) return other.baseline
+        }
+      },
+    })
   }
 
   start(id: string): void {
@@ -54,7 +67,7 @@ export class TerminalTurnChangeTracker {
     const endedAt = new Date().toISOString()
     state.queue = workspaceIo.run(state.cwd, async () => {
       if (this.terminals.get(id) !== state) return
-      const current = await this.capture(state.cwd, state.abort.signal)
+      const current = await this.captureBoundary(state, true)
       if (this.terminals.get(id) !== state) return
       const available = state.baseline !== undefined && state.baselineSequence === sequence - 1
       const files = available ? compareTurnFiles(state.baseline!, current) : []

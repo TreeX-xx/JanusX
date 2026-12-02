@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import { writeFile, mkdir, readFile } from 'node:fs/promises'
+import { writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
+import { once } from 'node:events'
+import WebSocket, { WebSocketServer } from 'ws'
 import pty from 'node-pty'
-import { CodexConversation } from '../../src/main/terminal/codex-conversation'
+import { CodexConversation, DesktopCodexConversation } from '../../src/main/terminal/codex-conversation'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { AgentHookBridge } from '../../src/main/notifications/agent-hook-bridge'
 import type { AgentHookPayload } from '../../src/main/notifications/agent-hook-types'
@@ -12,6 +14,100 @@ vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => '/unused' }
 const { AgentHookConfigManager } = await import('../../src/main/notifications/agent-hook-config')
 
 const bin = process.env.JANUSX_TEST_CODEX_BIN
+
+it.skipIf(!bin)('retains a streamed tool call across live inputs and can continue the same thread after a 400', async () => {
+  const fixture = await hookCliFixture()
+  const model = new WebSocketServer({ server: fixture.server, path: '/v1/responses' })
+  const desktop = new DesktopCodexConversation('live-input', () => {})
+  const call = { type: 'custom_tool_call', name: 'exec', id: 'ctc_fixture', call_id: 'call_fixture',
+    status: 'completed', input: 'text(await tools.exec_command({cmd:"echo STEER_TOOL", login:false}))' }
+  let native: WebSocket | undefined
+  let finishToolResponse: (() => void) | undefined, toolResponseId: string | undefined
+  let responseCount = 0, interrupts = 0
+  type InputItem = { type: string; call_id?: string; role?: string; content?: { text?: string }[] }
+  const requests: { previous_response_id?: string; input: InputItem[] }[] = []
+  model.on('connection', socket => socket.on('message', bytes => {
+    const frame = JSON.parse(bytes.toString())
+    const send = (type: string, fields: object) => socket.send(JSON.stringify({ type, ...fields }))
+    if (frame.type === 'response.interrupt') {
+      interrupts++
+      send('response.interrupt.accepted', { response_id: frame.response_id })
+      return
+    }
+    if (frame.input?.at(-1)?.content?.[0]?.text === 'SIMULATE_400') {
+      send('error', { status: 400, error: { type: 'invalid_request_error', param: 'input',
+        message: `No tool call found for custom tool call output with call_id ${call.call_id}.` } })
+      return
+    }
+    const id = 'resp_' + ++responseCount
+    const response = { id, model: frame.model, status: 'completed' }
+    send('response.created', { response: { ...response, status: 'in_progress', output: [] } })
+    if (frame.generate === false) {
+      send('response.completed', { response: { ...response, output: [] } })
+      return
+    }
+    requests.push(frame)
+    const first = requests.length === 1
+    const item = first ? call : { type: 'message', id: 'msg_' + id, role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: 'ACK' }] }
+    send('response.output_item.added', { output_index: 0, item })
+    send('response.output_item.done', { output_index: 0, item })
+    const finish = () => send('response.completed', { response: { ...response, output: [item] } })
+    if (first) {
+      toolResponseId = id
+      finishToolResponse = finish
+    } else finish()
+  }))
+  try {
+    await writeFile(join(fixture.env.CODEX_HOME!, 'config.toml'), [
+      'model="gpt-6.2-astra"', 'model_provider="local"', '[features]', 'instant_interrupt=true',
+      '[model_providers.local]', 'name="Fixture"', `base_url="${fixture.url}/v1"`,
+      'wire_api="responses"', 'supports_websockets=true', 'requires_openai_auth=false',
+    ].join('\n'))
+    const launch = await desktop.start({ command: bin!, args: [], cwd: fixture.cwd, env: fixture.env })
+    native = new WebSocket(launch.args.at(-1)!)
+    await once(native, 'open')
+    native.send(JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'janusx_test', version: '1' } } }))
+    await once(native, 'message')
+    native.send(JSON.stringify({ method: 'initialized' }))
+    native.send(JSON.stringify({ id: 2, method: 'thread/start', params: { cwd: fixture.cwd, approvalPolicy: 'never' } }))
+    await expect.poll(() => desktop.state.connection, { timeout: 10000 }).toBe('ready')
+    const { controlEpoch, threadId } = await desktop.command({ type: 'mode', mode: 'conversation' })
+    const submit = (text: string) => desktop.command({ type: 'send', commandId: text, text, controlEpoch })
+    const { turnId } = await submit('FIRST')
+    // The call has executed locally while its originating model response is still open.
+    await expect.poll(() => desktop.state.items.some(item => item.type === 'commandExecution' && item.status === 'completed'), { timeout: 10000 }).toBe(true)
+    await submit('STEER_A')
+    await submit('STEER_B')
+    finishToolResponse!()
+    await expect.poll(() => desktop.state.turnId, { timeout: 10000 }).toBeNull()
+    expect(interrupts).toBe(0)
+    expect(requests).toHaveLength(2)
+    const { input, previous_response_id } = requests[1]
+    const pair = input.filter(item => item.call_id === call.call_id).map(item => item.type)
+    expect(pair).toEqual(previous_response_id === toolResponseId
+      ? ['custom_tool_call_output'] : ['custom_tool_call', 'custom_tool_call_output'])
+    const userText = input.filter(item => item.role === 'user').flatMap(item => item.content?.map(part => part.text) ?? [])
+    expect(userText.filter(text => text === 'STEER_A' || text === 'STEER_B')).toEqual(['STEER_A', 'STEER_B'])
+    expect(desktop.state.items.filter(item => item.type === 'userMessage').map(item => item.turnId)).toEqual([turnId, turnId, turnId])
+    await submit('SIMULATE_400')
+    await expect.poll(() => desktop.state.turnId, { timeout: 10000 }).toBeNull()
+    expect(desktop.state.items.find(item => item.type === 'turnError')?.text).toContain(call.call_id)
+    await submit('NEXT')
+    await expect.poll(() => desktop.state.turnId, { timeout: 10000 }).toBeNull()
+    expect(desktop.state.threadId).toBe(threadId)
+    expect(desktop.state.items.filter(item => item.type === 'agentMessage').map(item => item.text)).toEqual(['ACK', 'ACK'])
+    expect(desktop.state.items.filter(item => item.type === 'commandExecution')).toHaveLength(1)
+  } finally {
+    native?.terminate()
+    await desktop.dispose()
+    for (const socket of model.clients) socket.terminate()
+    await new Promise<void>(resolve => model.close(() => resolve()))
+    await fixture.close()
+    await rm(fixture.root, { recursive: true, force: true })
+  }
+})
+
 describe.skipIf(!bin || process.platform !== 'win32')('managed Codex native TUI integration (local model only)', () => {
   it('pages native originals read-only and reads a truncated first item in bounded chunks', async () => {
     const fixture = await hookCliFixture()

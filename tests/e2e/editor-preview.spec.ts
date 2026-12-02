@@ -1,9 +1,60 @@
 import { expect, test } from '@playwright/test'
 
+// Exercise Chromium's real scrollbar in the Markdown pane.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/editor-preview.html')
   await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('file tabs keep the terminal dimensions, selection and close target in a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 640 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const filename = 'a-long-filename-for-the-preview-editor.ts'
+  await page.evaluate(async name => {
+    const harness = (window as any).previewHarness
+    await harness.open('code.ts')
+    await harness.open(name, 'export const preview = true')
+  }, filename)
+  const strip = page.locator('.filetab-strip')
+  const tab = strip.locator('[data-editor-tab]').filter({ hasText: filename })
+  const name = tab.getByRole('button', { name: filename, exact: true })
+  const close = tab.getByRole('button', { name: `关闭 ${filename}`, exact: true })
+  const foreground = await strip.evaluate(node => getComputedStyle(node).color)
+  await expect(name).toHaveCSS('color', foreground)
+  await expect(tab.locator('[data-file-kind]')).toHaveCSS('color', foreground)
+  await expect(tab).toHaveCSS('width', '144px')
+  await expect(tab).toHaveCSS('height', '32px')
+  await expect(tab).toHaveCSS('border-radius', '7px')
+  await expect(strip).toHaveCSS('column-gap', '4px')
+  await expect(tab).toBeInViewport({ ratio: 1 })
+  await expect(name).toHaveAttribute('title', filename)
+  await expect(close).toHaveCSS('opacity', '0')
+  await tab.hover()
+  await expect(close).not.toHaveCSS('opacity', '0')
+  const muted = await close.evaluate(node => getComputedStyle(node).color)
+  await close.hover()
+  await expect(close).toHaveCSS('color', foreground)
+  await page.mouse.move(0, 100)
+
+  const first = strip.getByRole('button', { name: 'notes.md', exact: true })
+  await first.press('Enter')
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await name.press('Space')
+  await expect(name).toHaveAttribute('aria-pressed', 'true')
+  await expect(close).not.toHaveCSS('opacity', '0')
+  const indicator = strip.getByTestId('editor-tab-indicator')
+  await expect(indicator).toHaveCSS('transition-duration', '0s')
+  await expect.poll(() => indicator.boundingBox()).toEqual(await tab.boundingBox())
+  await name.press('Tab')
+  await expect(close).toBeFocused()
+  await expect(close).toHaveCSS('color', foreground)
+  await expect(close).toHaveCSS('outline-color', muted)
+  await close.press('Enter')
+  await expect(tab).toHaveCount(0)
+  await expect(strip.getByRole('button', { name: 'code.ts', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 for (const embedded of [false, true]) {
@@ -108,23 +159,37 @@ test('narrow diff has one gutter, numbered deletions and persistent layout contr
     parseFloat((nodes[1] as HTMLElement).style.top) - parseFloat((nodes[0] as HTMLElement).style.top),
   )).toBeGreaterThan(24)
   await expect(diff.locator('.editor.modified .view-lines[data-mprt]')).toContainText('const value = 2')
+  const addedText = diff.locator('.editor.modified .diff-code-add').first()
+  const inlineDeletion = diff.locator('.view-lines.line-delete .view-line span span').first()
+  await expect(addedText).toHaveCSS('color', 'rgb(78, 201, 176)')
+  await expect(inlineDeletion).toHaveCSS('color', 'rgb(224, 108, 117)')
+  await expect(diff.locator('.diff-code-add').filter({ hasText: 'keep' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下一处变更' })).toBeEnabled()
   await page.getByRole('button', { name: '下一处变更' }).click()
   await page.screenshot({ path: testInfo.outputPath('diff-unified-dark.png') })
   await split.click()
   await expect(split).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => page.evaluate(() => (window as any).previewHarness.diffEditors()[0].getOriginalEditor().getLayoutInfo().width)).toBeGreaterThan(100)
+  for (const pane of ['original', 'modified']) {
+    const slider = diff.locator(`.editor.${pane} .editor-scrollable > .scrollbar.vertical > .slider`)
+    await expect(slider).toHaveCSS('border-left-width', '4px')
+  }
   await page.setViewportSize({ width: 1100, height: 720 })
   await expect(split).toHaveAttribute('aria-pressed', 'true')
+  await expect(diff.locator('.editor.original .diff-code-del').first()).toHaveCSS('color', 'rgb(224, 108, 117)')
+  await expect(addedText).toHaveCSS('color', 'rgb(78, 201, 176)')
   await inline.click()
   await page.setViewportSize({ width: 560, height: 720 })
   await page.setViewportSize({ width: 1100, height: 720 })
   await expect(inline).toHaveAttribute('aria-pressed', 'true')
   await page.evaluate(() => (window as any).previewHarness.setTheme('planche'))
   await expect(diff.locator('.diff-deleted-line-number')).toHaveText(['2', '3', '4'])
+  await expect(inlineDeletion).toHaveCSS('color', 'rgb(212, 61, 42)')
+  await expect(addedText).toHaveCSS('color', 'rgb(46, 107, 94)')
   await page.screenshot({ path: testInfo.outputPath('diff-unified-planche.png') })
   await page.getByRole('button', { name: '与 HEAD 比较' }).click()
   await expect(page.locator('.diff-deleted-line-number')).toHaveCount(0)
+  await expect(page.locator('.diff-code-add, .diff-code-del')).toHaveCount(0)
   await page.getByRole('button', { name: '与 HEAD 比较' }).click()
   await expect(inline).toHaveAttribute('aria-pressed', 'true')
 })
@@ -221,6 +286,7 @@ test('Markdown follows source blocks, resizes, reaches the end and can disable s
   await page.setViewportSize({ width: 960, height: 640 })
   await page.evaluate(() => {
     const editor = (window as any).previewHarness.editors()[0]
+    editor.layout()
     editor.setScrollTop(editor.getScrollHeight())
   })
   await expect.poll(() => viewport.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(3)
@@ -230,6 +296,52 @@ test('Markdown follows source blocks, resizes, reaches the end and can disable s
   await page.evaluate(() => (window as any).previewHarness.editors()[0].setScrollTop(0))
   await expect(page.locator('.monaco-editor .view-lines')).toContainText('Section 0')
   expect(await viewport.evaluate(el => el.scrollTop)).toBeCloseTo(before, 0)
+})
+
+test('file preview and editor share the workbench scrollbar and both thumbs drag', async ({ page }) => {
+  const preview = page.locator('.preview-scroll-viewport')
+  await expect(preview).toHaveCSS('overflow', 'auto')
+  await expect(page.locator('.filetab-strip')).toHaveCSS('scrollbar-width', 'none')
+  const editor = page.locator('[data-jx-scrollbar="monaco"]')
+  const track = editor.locator('.editor-scrollable > .scrollbar.vertical')
+  const thumb = track.locator('> .slider')
+  await page.getByRole('button', { name: '同步滚动' }).click()
+  await page.mouse.move(0, 0)
+  for (const theme of ['dark', 'planche', 'white']) {
+    await page.evaluate(theme => (window as any).previewHarness.setTheme(theme), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const native = await preview.evaluate(node => ({
+      size: getComputedStyle(node, '::-webkit-scrollbar').width,
+      color: getComputedStyle(node, '::-webkit-scrollbar-thumb').backgroundColor,
+      inset: getComputedStyle(node, '::-webkit-scrollbar-thumb').borderLeftWidth,
+    }))
+    expect(native).toMatchObject({ size: '12px', inset: '4px' })
+    await expect(track).toHaveCSS('width', native.size)
+    await expect(thumb).toHaveCSS('border-left-width', native.inset)
+    await expect(thumb).toHaveCSS('background-color', native.color)
+  }
+
+  const rect = (await preview.boundingBox())!
+  const x = rect.x + rect.width - 6
+  await page.mouse.move(x, rect.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(x, rect.y + 140, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+
+  await thumb.hover()
+  await expect(thumb).toHaveCSS('border-left-width', '3px')
+  await page.mouse.down()
+  await expect(thumb).toHaveCSS('border-left-width', '2px')
+  const start = (await thumb.boundingBox())!
+  await page.mouse.move(start.x + start.width / 2, start.y + 140, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => page.evaluate(() => (window as any).previewHarness.editors()[0].getScrollTop())).toBeGreaterThan(0)
+
+  await editor.evaluate(node => node.style.setProperty('--jx-scrollbar-size', '16px'))
+  await expect(track).toHaveCSS('width', '16px')
+  await expect(editor.locator('.editor-scrollable > .scrollbar.horizontal')).toHaveCSS('height', '16px')
+  expect(await preview.evaluate(node => getComputedStyle(node, '::-webkit-scrollbar').width)).toBe('12px')
 })
 
 for (const theme of ['planche', 'dark']) {

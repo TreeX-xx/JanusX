@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function open(page: Page) {
   await page.goto('/memo.html?island=1')
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await page.getByRole('button', { name: 'A', exact: true }).click()
 }
 async function seed(page: Page, records = false) {
@@ -391,9 +391,9 @@ test('star captions and leaders select without creating and layout survives hide
   await page.getByRole('button', { name: 'B', exact: true }).click()
   await page.getByRole('button', { name: 'A', exact: true }).click()
   await checkPositions()
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await expect(page.locator('.memo-panel')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await checkPositions()
 })
 
@@ -410,57 +410,54 @@ test('closing during creation clears provisional overlays before the delayed sav
   await page.getByRole('button', { name: 'Add star', exact: true }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Late star')
   await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click()
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await page.evaluate(() => (window as any).releaseMemoSave())
   await expect(page.locator('.memo-panel')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open memo on the right' }).click()
+  await page.getByRole('button', { name: 'Open memo on the left' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.memo-star-ghost[data-pending="true"]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).memoFixture.memos[0].nodes.map((node: any) => node.title))).toContain('Late star')
 })
 
-test('parchment shares cancelable motion and keeps both islands bounded in small windows', async ({ page }) => {
+test('minutes and the bound memo share one left rail and preserve the live discussion', async ({ page }) => {
+  await page.setViewportSize({ width: 1480, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/memo.html?island=1&roundtable=1')
-  await page.locator('.janus-expanded-view-button[data-view="roundtable"]').click()
-  const parchment = (await page.locator('.janus-roundtable-scroll').boundingBox())!
-  // The center scroll continuously floats; click its current physical position.
-  await page.mouse.click(parchment.x + parchment.width / 2, parchment.y + parchment.height / 2)
-  const auxiliary = page.locator('.janus-auxiliary-island')
-  await expect(auxiliary).toHaveAttribute('data-phase', 'open')
-  await expect(auxiliary).toHaveClass(/island-surface/)
-  await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>('.janus-auxiliary-close')!.click()
-    setTimeout(() => document.querySelector<HTMLButtonElement>('.janus-roundtable-scroll')!.click(), 30)
-    await new Promise(resolve => setTimeout(resolve, 320))
-  })
-  await expect(auxiliary).toHaveAttribute('data-phase', 'open')
-  const main = page.locator('.janus-island-shell')
-  for (const [width, height] of [[1280, 720], [1000, 600], [800, 900], [800, 600]]) {
-    await page.setViewportSize({ width, height })
-    await expect.poll(async () => { const box = (await auxiliary.boundingBox())!; return box.x + box.width }).toBeLessThanOrEqual(width - 12)
-    const box = (await auxiliary.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(12)
-    expect(box.y).toBeGreaterThanOrEqual(12)
-    expect(box.y + box.height).toBeLessThanOrEqual(height - 12)
-    const mode = await auxiliary.getAttribute('data-layout')
-    if (mode === 'focus') {
-      await expect(main).toBeHidden()
-      expect(await main.evaluate(element => element.inert)).toBe(true)
-    } else {
-      await expect(main).toBeVisible()
-      const mainBox = (await main.boundingBox())!
-      expect(mainBox.x).toBeGreaterThanOrEqual(12)
-      expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(width - 12)
-      expect(mainBox.y).toBeGreaterThanOrEqual(12)
-      expect(mainBox.y + mainBox.height).toBeLessThanOrEqual(height - 12)
-      if (mode === 'stacked') expect(box.y - mainBox.y - mainBox.height).toBeCloseTo(12)
-      else expect(box.x - mainBox.x - mainBox.width).toBeCloseTo(12)
-    }
-  }
-  await page.getByRole('button', { name: 'Collapse parchment', exact: true }).click()
-  await expect(auxiliary).toHaveCount(0)
-  await expect(main).not.toHaveAttribute('data-auxiliary-layout', /.+/)
-  await expect(main).toBeVisible()
-  expect(await main.evaluate(element => element.inert)).toBe(false)
-  await expect(page.locator('.janus-roundtable-scroll')).toBeFocused()
+  const rail = page.locator('.janus-island-shell > .janus-island-actions')
+  const memoButton = rail.getByRole('button', { name: 'Open memo on the left' })
+  const minutesButton = rail.getByRole('button', { name: 'Minutes', exact: true })
+  await memoButton.click()
+  const memo = page.locator('.memo-panel')
+  await memo.getByRole('button', { name: 'A', exact: true }).click()
+  await page.getByRole('button', { name: 'Start a roundtable' }).click()
+  await page.getByRole('textbox', { name: 'Roundtable topic' }).fill('Read minutes beside the discussion')
+  await page.getByRole('button', { name: 'Start discussion' }).click()
+  await expect(page.locator('.rt-room')).toBeVisible()
+  await page.evaluate(() => window.__room.settle())
+  const answer = page.getByRole('textbox', { name: 'Answer the host' })
+  await answer.fill('Keep my answer.')
+  await expect(memo).toHaveAttribute('data-phase', 'open')
+  const memoBox = await memo.boundingBox()
+  await minutesButton.click()
+  const minutes = page.getByRole('complementary', { name: 'Meeting minutes' })
+  await expect(minutes.getByRole('heading', { name: 'Plugin loading plan' })).toBeVisible()
+  await expect(minutes).toHaveAttribute('data-phase', 'open')
+  await expect(memo).toBeHidden()
+  await expect.poll(() => minutes.boundingBox()).toEqual(memoBox)
+  const main = (await page.locator('.janus-island-shell').boundingBox())!
+  expect(memoBox!.x + memoBox!.width).toBeLessThan(main.x)
+  await expect(answer).toHaveValue('Keep my answer.')
+  await memoButton.click()
+  await expect(minutes).toBeHidden()
+  await expect(memo.getByRole('button', { name: 'A', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(minutesButton).toHaveAttribute('aria-expanded', 'false')
+  await expect(answer).toHaveValue('Keep my answer.')
+  await expect(rail).toHaveCount(1)
+  await minutesButton.click()
+  await page.setViewportSize({ width: 820, height: 1040 })
+  await expect(minutes).toHaveAttribute('data-layout', 'stacked')
+  const stackedBox = (await minutes.boundingBox())!
+  const discussionBox = (await page.locator('.janus-island-shell').boundingBox())!
+  expect(stackedBox.y).toBeGreaterThan(discussionBox.y + discussionBox.height)
+  await expect(answer).toBeInViewport()
 })

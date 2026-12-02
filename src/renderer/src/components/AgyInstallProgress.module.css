@@ -1,0 +1,19 @@
+.download {
+  display: grid;
+  gap: 6px;
+  color: var(--shell-muted);
+  font-size: 12px;
+}
+
+.downloadTrack {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--interaction-accent);
+}
+
+.downloadDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}

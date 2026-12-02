@@ -1,85 +1,14 @@
-/**
- * src/renderer/src/components/ProjectLauncher.module.css
- * 项目启动器主容器样式
- *
- * 容器只做排布，不画任何窗面：.ws-config-modal 壳透明，卡片直接浮在
- * 共享遮罩上，这里再垫底色就又造出一块"窗"。
- */
-
-.container {
-  display: flex;
-  flex-direction: column;
+.page {
+  container: run-config / inline-size;
   height: 100%;
-  background: transparent;
-}
-
-/* 加载/错误态也是浮岛卡：壳透明后它们直接浮在遮罩上，裸文字读不清 */
-.loadingState,
-.errorState {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  gap: 16px;
-  margin: auto;
-  width: fit-content;
-  padding: 28px 40px;
-  background: var(--shell-card);
-  border: 1px solid var(--shell-border);
-  border-radius: 6px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 40%, transparent);
+  overflow: hidden;
+  outline: none;
+  background: var(--shell-canvas);
+  color: var(--shell-text);
 }
-
-:global([data-theme='planche']) .loadingState,
-:global([data-theme='planche']) .errorState {
-  border-color: var(--line, var(--shell-text));
-  box-shadow: none;
-}
-
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid color-mix(in srgb, var(--shell-accent) 20%, transparent);
-  border-top: 3px solid var(--shell-accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.loadingState p,
-.errorState p {
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
-.errorText {
-  color: var(--shell-diff-del);
-  text-align: center;
-  max-width: 300px;
-}
-
-.retryBtn {
-  padding: 8px 16px;
-  background: transparent;
-  color: var(--shell-accent);
-  border: 1px solid var(--shell-accent-border);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 13px;
-  transition: background 0.2s, border-color 0.2s;
-}
-
-.retryBtn:hover {
-  background: var(--shell-accent-soft);
-  border-color: var(--shell-accent);
-}
-
-.retryBtn:active {
-  background: var(--shell-accent-soft);
-}
+.header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding: 12px 20px; border-bottom: 1px solid var(--shell-border); }
+.header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--shell-muted); font-size: 12px; }

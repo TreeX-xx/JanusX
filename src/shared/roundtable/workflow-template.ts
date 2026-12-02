@@ -32,6 +32,16 @@ export interface WorkflowTemplate {
   participants: ParticipantSpec[]
   stages: WorkflowStage[]
   termination: 'user-only' | string
+  compatibleVersions?: string[]
+  resultFormat?: 'json' | 'markdown'
+  directedReplies?: DirectedReplyPolicy
+}
+
+export interface DirectedReplyPolicy {
+  afterStage: string
+  targetStage: string
+  maxSeats: number
+  instruction: string
 }
 
 export function validateWorkflowTemplate(template: WorkflowTemplate): void {
@@ -51,24 +61,18 @@ export function validateWorkflowTemplate(template: WorkflowTemplate): void {
   for (const stage of template.stages) {
     if (stage.hostMode && stage.role !== 'host') throw new Error(`Stage ${stage.id} declares hostMode for non-host role`)
   }
-}
-
-export const defaultRoundtableWorkflow: WorkflowTemplate = {
-  id: 'roundtable-default',
-  version: '1.1.0',
-  participants: [
-    { role: 'host', min: 1, max: 1, instances: [{ id: 'janusx', role: 'host', capabilities: ['synthesis'] }] },
-    { role: 'refiner', min: 1, max: 20, instances: [{ id: 'refiner-1', role: 'refiner', capabilities: ['improve'] }] },
-    { role: 'challenger', min: 1, max: 20, instances: [{ id: 'challenger-1', role: 'challenger', capabilities: ['critique'] }] },
-  ],
-  stages: [
-    { id: 'host-intake', role: 'host', hostMode: 'intake' },
-    { id: 'refiners', role: 'refiner', fanOut: 'refiner', join: 'refiners-join' },
-    { id: 'host-merge-1', role: 'host', hostMode: 'merge' },
-    { id: 'challengers', role: 'challenger', fanOut: 'challenger', join: 'challengers-join' },
-    { id: 'host-synthesis', role: 'host', hostMode: 'synthesis' },
-  ],
-  termination: 'user-only',
+  const turns = template.stages.reduce((sum, stage) => sum + participantsForRole(template, stage.role).length, 0)
+  if (turns + (template.directedReplies?.maxSeats ?? 0) > 64) throw new Error('Roundtable exceeds the 64 seat-turn budget per round')
+  const policy = template.directedReplies
+  if (policy) {
+    const source = template.stages.findIndex(stage => stage.id === policy.afterStage)
+    const target = template.stages.findIndex(stage => stage.id === policy.targetStage)
+    if (template.resultFormat === 'markdown' || target < 0 || source <= target || template.stages[target].role === 'host'
+      || template.stages.some(stage => stage.id === 'directed-replies')
+      || !Number.isInteger(policy.maxSeats) || policy.maxSeats < 1 || policy.maxSeats > 4) {
+      throw new Error('Directed replies need an earlier member stage and a budget of one to four seats')
+    }
+  }
 }
 
 export function participantsForRole(template: WorkflowTemplate, role: WorkflowRole): ParticipantInstance[] {

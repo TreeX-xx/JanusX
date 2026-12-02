@@ -1,4 +1,5 @@
-import { resolve } from 'path'
+import { win32 } from 'node:path'
+const resolve = win32.resolve
 import { describe, expect, it, vi } from 'vitest'
 import { CliDetector } from '../../../src/main/external-cli/cli-detector'
 import { CliInstaller } from '../../../src/main/external-cli/installer'
@@ -12,6 +13,7 @@ const VERSIONS: Record<ExternalCliToolId, string> = {
   opencode: '0.5.5',
   pi: '0.9.1',
   dsh: '0.1.0',
+  agy: '1.5.18',
 }
 
 function detectorFor(toolId: ExternalCliToolId, files: string[], version: string, exitCode = 0) {
@@ -33,14 +35,14 @@ describe('external CLI tool matrix', () => {
       expect(tool.displayName.trim().length).toBeGreaterThan(0)
       expect(tool.binaryNames.length).toBeGreaterThan(0)
       expect(tool.manualInstallCommand.trim().length).toBeGreaterThan(0)
-      // Active external tools use their npm distribution.
+      if (tool.id === 'agy') { expect(tool.latestStrategy).toBe('agy-manifest'); continue }
       expect(tool.npmPackage).toMatch(/^(@[^/]+\/[^/]+|[^/]+)$/)
     }
     expect(getExternalCliTool('janus')).toBeUndefined()
   })
 
   it.each(EXTERNAL_CLI_TOOL_ORDER)('detects %s on PATH with a parsed version', async (toolId) => {
-    const binary = resolve(`C:\\tools\\${toolId}.cmd`)
+    const binary = resolve(`C:\\tools\\${toolId}.${toolId === 'agy' ? 'exe' : 'cmd'}`)
     const detector = detectorFor(toolId, [binary], VERSIONS[toolId])
     await expect(detector.detect()).resolves.toMatchObject({
       toolId,
@@ -53,7 +55,7 @@ describe('external CLI tool matrix', () => {
   })
 
   it.each(EXTERNAL_CLI_TOOL_ORDER)('marks %s installed-but-broken instead of guessing', async (toolId) => {
-    const binary = resolve(`C:\\tools\\${toolId}.cmd`)
+    const binary = resolve(`C:\\tools\\${toolId}.${toolId === 'agy' ? 'exe' : 'cmd'}`)
     const detector = detectorFor(toolId, [binary], VERSIONS[toolId], 1)
     await expect(detector.detect()).resolves.toMatchObject({
       toolId,
@@ -70,7 +72,7 @@ describe('external CLI tool matrix', () => {
       isRegularFile: async () => false,
       run: vi.fn(async () => ({ exitCode: 0, stdout: '', stderr: '' })),
     })
-    for (const toolId of EXTERNAL_CLI_TOOL_ORDER) {
+    for (const toolId of EXTERNAL_CLI_TOOL_ORDER.filter(id => EXTERNAL_CLI_TOOLS[id].npmPackage)) {
       const command = installer.buildCommand('C:\\npm\\npm.cmd', EXTERNAL_CLI_TOOLS[toolId])
       expect(command.display).toContain(`i -g ${EXTERNAL_CLI_TOOLS[toolId].npmPackage}`)
     }

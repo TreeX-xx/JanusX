@@ -22,7 +22,7 @@
 .bp-attention-panel__refreshing { animation: bp-attention-refresh 800ms linear infinite; }
 @keyframes bp-attention-refresh { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .bp-attention-panel__refreshing { animation: none; } }
-.bp-attention-panel__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.bp-attention-panel__list { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
 .bp-attention-panel > .bp-attention-panel__notice { flex: 0 1 auto; max-height: 100px; overflow-y: auto; }
 .bp-attention-panel__group > h3 { display: flex; justify-content: space-between; margin: 0; padding: 9px 7px 5px; border-top: 1px solid var(--shell-border-soft, color-mix(in srgb, var(--shell-muted) 13.333%, transparent)); color: var(--shell-text); font-size: 11px; font-weight: 600; }
 .bp-attention-panel__group > h3 span { color: var(--shell-muted); font-variant-numeric: tabular-nums; }

@@ -131,7 +131,7 @@ test('fullscreen uses the native mouse protocol and falls back to page keys with
 
 for (const theme of ['dark', 'planche']) {
   test(`fullscreen island meets the pane edge and collapses back to the input in ${theme}`, async ({ page }) => {
-    await ready(page, `single&theme=${theme}`)
+    await ready(page, `single&turnHistory&theme=${theme}`)
     const tools = page.locator('[data-terminal-tools="a"]')
     const inset = () => tools.evaluate(element => getComputedStyle(element).right)
     await expect.poll(inset).toBe('22px')
@@ -177,7 +177,7 @@ for (const theme of ['dark', 'planche']) {
 for (const layout of ['narrow', 'short'] as const) {
   test(`controls stay above the island in ${layout} splits and scroll only their own pane`, async ({ page }) => {
     await page.setViewportSize(layout === 'narrow' ? { width: 460, height: 720 } : { width: 500, height: 570 })
-    await ready(page, layout === 'short' ? 'vertical&theme=dark' : '')
+    await ready(page, layout === 'short' ? 'turnHistory&vertical&theme=dark' : 'turnHistory')
     await page.evaluate(() => (window as FixtureWindow).paneFixture.changeLanguage('zh-CN'))
     const beforeA = await state(page)
     const beforeC = await state(page, 'c')

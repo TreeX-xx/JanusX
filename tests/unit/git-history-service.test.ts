@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getChangeDiff, getCommitChanges, getCommitFileDiff, getHistory, getStatus } from '../../src/main/git/service'
+import { getChangeDiff, getChangeSource, getCommitChanges, getCommitFileDiff, getHistory, getStatus } from '../../src/main/git/service'
 const exec = promisify(execFile)
 let cwd = ''
 async function git(...args: string[]) { return (await exec('git', args, { cwd })).stdout.trim() }
@@ -81,13 +81,25 @@ describe('real Git history and diffs', () => {
     await writeFile(join(cwd, 'tracked.txt'), 'working\n')
     expect((await getChangeDiff(cwd, 'tracked.txt', true)).content).toContain('+staged')
     expect((await getChangeDiff(cwd, 'tracked.txt', false)).content).toContain('-staged\n+working')
+    expect(await getChangeSource(cwd, 'tracked.txt', true)).toMatchObject({ content: 'staged\n', version: 'index', binary: false })
+    expect(await getChangeSource(cwd, 'tracked.txt', false)).toMatchObject({ content: 'working\n', version: 'worktree' })
     await writeFile(join(cwd, 'new.txt'), 'untracked\n')
     expect((await getChangeDiff(cwd, 'new.txt', false)).content).toContain('+untracked')
     await rm(join(cwd, 'tracked.txt'))
     expect((await getChangeDiff(cwd, 'tracked.txt', false)).content).toContain('-staged')
+    expect(await getChangeSource(cwd, 'tracked.txt', false)).toMatchObject({ content: 'staged\n', version: 'index' })
+    await git('add', '-u')
+    expect(await getChangeSource(cwd, 'tracked.txt', true)).toMatchObject({ content: 'baseline\n', version: 'head' })
+    const binaryPath = '[new].bin'
+    await writeFile(join(cwd, binaryPath), Buffer.from([0, 255, 13, 10]))
+    expect(await getChangeSource(cwd, binaryPath, false)).toMatchObject({ content: '', binary: true })
+    await expect(getChangeSource(cwd, '../outside', false)).rejects.toThrow('Invalid Git file path')
     await expect(getChangeDiff(cwd, '../outside', false)).rejects.toThrow('Invalid Git file path')
     await writeFile(join(cwd, 'large.txt'), 'line\n'.repeat(60000))
     const large = await getChangeDiff(cwd, 'large.txt', false)
+    const largeSource = await getChangeSource(cwd, 'large.txt', false)
+    expect(largeSource.truncated).toBe(true)
+    expect(largeSource.content).toHaveLength(256 * 1024)
     expect(large.truncated).toBe(true)
     expect(Buffer.byteLength(large.content)).toBeLessThanOrEqual(256 * 1024)
   }, 30000)

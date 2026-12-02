@@ -333,7 +333,6 @@
 
 .janus-chat-thread-list {
   max-height: 284px;
-  overflow-y: auto;
   padding: 4px;
 }
 
@@ -457,7 +456,12 @@
   min-height: 32px;
   padding: 5px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 5.5%, transparent);
-  font-family: 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+}
+
+.janus-resource-caption {
+  flex: none;
+  color: var(--shell-muted);
+  font-size: 12px;
 }
 
 .janus-resource-list {
@@ -466,11 +470,8 @@
   flex: 1;
   align-items: center;
   gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.janus-resource-list::-webkit-scrollbar { display: none; }
 
 .janus-resource-chip {
   display: flex;
@@ -516,40 +517,16 @@
 
 .janus-resource-attach {
   display: flex;
-  height: 23px;
   flex: 0 0 auto;
-  align-items: center;
-  color: var(--shell-muted);
 }
 
-.janus-resource-attach-select {
-  width: 112px;
-  height: 23px;
-  gap: 5px;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent);
-  color: var(--shell-muted);
-  font-family: 'Cascadia Mono', 'SF Mono', Consolas, monospace;
-  font-size: 9px;
-}
-.janus-island-shell .janus-resource-attach-select {
-  border: none;
-}
-
-.janus-island-shell .janus-resource-attach-select:hover:not(:disabled),
-.janus-island-shell .janus-resource-attach-select:focus-visible,
-.janus-island-shell .janus-resource-attach-select[aria-expanded="true"] {
-  border: none;
-  box-shadow: none;
-  background: color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  color: color-mix(in srgb, var(--shell-text) 82%, transparent);
+.janus-resource-attach .jx-select-placeholder {
+  color: inherit;
 }
 
 .janus-resource-attach-dropdown {
   z-index: 10050 !important;
   max-width: 240px;
-  font-family: 'Cascadia Mono', 'SF Mono', Consolas, monospace;
 }
 
 .janus-resource-attach-dropdown [role='option'][aria-selected='false'] {
@@ -660,7 +637,6 @@
 .janus-runtime-approval-preview {
   max-height: 210px;
   flex: 1 1 auto;
-  overflow: auto;
   padding: 11px 12px 12px;
   color: color-mix(in srgb, var(--shell-text) 76%, transparent);
   font-size: 10px;

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The workbench wordmark's letter-x-5, centered at 576 units on the unmasked icon. -->
+  <g transform="translate(224 224) scale(9) translate(-2 -8)">
+    <path fill="#fafafa" d="M18 8H2L24 37.333L32 26.667Z M44 42.667L36 53.333L50 72H66Z"/>
+    <path fill="#f47d43" d="M50 8H66L18 72H2Z"/>
+  </g>
+</svg>

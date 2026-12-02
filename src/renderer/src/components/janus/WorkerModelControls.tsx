@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Settings2, X } from 'lucide-react'
-import { Button } from '@janusx/ui'
+import { ScrollArea, Button } from '@janusx/ui'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 import type { WorkerModelSettings, WorkerSettingsState } from '../../../../shared/superagent-worker-settings'
 import { Select } from '../ui/Select'
@@ -102,7 +102,7 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
     {open && createPortal(<div ref={dialog} id={panelId} role="dialog" aria-modal="false" className={styles.dialog} aria-labelledby={heading}
       style={{ left: position?.left, top: position?.top, maxHeight: position?.maxHeight, visibility: position ? 'visible' : 'hidden' }}>
     <header><h2 id={heading}>{t('workerModel.title')}</h2><button type="button" aria-label={t('workerModel.close')} onClick={() => close()}><X size={16} aria-hidden="true" /></button></header>
-    <div className={styles.body} data-worker-model-body="">
+    <ScrollArea className={styles.body} data-worker-model-body="">
       <p>{t('workerModel.current', { model: conversation.model ?? t('workerModel.unknown'), effort: effortLabel(conversation.effort) })}</p>
       <label>{t('workerModel.model')}<Select value={model} disabled={disabled || !conversation.models.length}
         options={conversation.models.map(row => ({ value: row.model, label: row.displayName }))} onChange={chooseModel} ariaLabel={t('workerModel.model')} getPortalContainer={() => dialog.current} /></label>
@@ -117,7 +117,7 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
         <Button variant="ghost" type="button" disabled={!available || busy || !api?.refreshWorkerModels} onClick={() => void perform(() => api!.refreshWorkerModels(identity))}>{t('workerModel.refresh')}</Button>
       </div>
       {(error || settings?.error || conversation.modelsError) && <p role="alert">{t('workerModel.error')}: {errorText(error || settings?.error || conversation.modelsError)}</p>}
-    </div>
+    </ScrollArea>
     </div>, document.body)}
   </>
 }

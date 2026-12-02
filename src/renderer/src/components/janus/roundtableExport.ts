@@ -37,7 +37,7 @@ export function withDraftWatermark(markdown: string, roundNumber: number, now: D
 /** Fetch the traceable Markdown record for a session (DRAFT or FINAL by phase). */
 export async function fetchRoundtableMarkdown(sessionId: string): Promise<string> {
   if (!window.electron.roundtable) throw new Error('Roundtable export is unavailable')
-  return window.electron.roundtable.export(sessionId)
+  return window.electron.roundtable.export(sessionId, 'record')
 }
 
 /** Save dialog + write, following the quick-note export pattern. Throws on write errors. */

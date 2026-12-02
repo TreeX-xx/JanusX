@@ -1,3 +1,4 @@
+import { openClaudeSideChat } from './claude-side-chat'
 import { localPlatform } from '../platform/local-platform'
 import { claudeDarwinControlEndpoint } from './claude-darwin-control'
 import { confirmDarwinGroupExit, darwinGroupLeader } from '../janus/superagent/darwin-process'
@@ -14,7 +15,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, extname, join } from 'node:path'
-import type { ConversationCommand, ConversationSnapshot, ConversationItem } from '../../shared/conversation-display'
+import { CLAUDE_CLEAR_COMMANDS, recordUnsuccessfulTurn, type ConversationCommand, type ConversationSnapshot, type ConversationItem } from '../../shared/conversation-display'
 import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion } from '../../shared/conversation-questions'
 import modSource from './claude-mod.js?raw'
 import { readClaudeCatalog } from './claude-models'
@@ -47,6 +48,7 @@ export class ClaudeConversation {
   private cwd = ''
   private configDir = ''
   private short?: string
+  private workerSessionId: string | null = null
   private disposed = false
   private stopping?: Promise<void>
   private startup?: Promise<{ command: string; args: string[] }>
@@ -70,6 +72,7 @@ export class ClaudeConversation {
   private lastTurnInputs: string[] = []
   private lastTurn?: string
   private lastTurnSequence = 0
+  private pendingDialogEcho?: { text: string; afterSequence: number; observed: boolean }
   private changingSession = false
   private trustSequence = 0
   private trustWaiter?: { resolve(): void; reject(error: Error): void }
@@ -82,27 +85,32 @@ export class ClaudeConversation {
     this.catalog = new ConversationCatalog(this.session, async () => {
       await this.loadModels()
       if (this.state.modelsError) throw new Error(this.state.modelsError)
-      const commands = [...(this.nativeCommands ?? [])]
-      if (!commands.some(entry => entry.name === 'clear')) commands.push({ id: 'command:clear', name: 'clear', label: 'clear', description: 'Clear the native conversation', kind: 'command', source: 'claude', execution: 'native' })
-      return commands.map(entry => entry.name !== 'clear' ? entry : { ...entry, execution: 'native' as const,
-        invoke: async (args: string) => {
-          if (args.trim()) throw new Error('/clear does not accept arguments')
-          const previous = this.state.threadId
-          this.changingSession = true
-          try {
-            await this.call({ type: 'invoke', name: 'clear', arguments: '' })
-            for (let i = 0; i < 100 && this.state.threadId === previous; i++) await pause(100)
-            if (this.state.threadId === previous) {
-              this.fail('Native session reset was not confirmed; check the terminal before retrying')
-              throw new Error(this.state.error)
-            }
-          } finally { this.changingSession = false }
-        } })
+      const commands = this.nativeCommands ?? []
+      const resets = CLAUDE_CLEAR_COMMANDS.map(name => ({
+        id: 'command:' + name, name, label: name, kind: 'command' as const, source: 'claude', execution: 'native' as const,
+        description: commands.find(entry => entry.name === name)?.description ?? (name === 'new' ? 'Alias for /clear' : 'Clear the native conversation'),
+        invoke: (args: string) => this.clearConversation(name, args),
+      }))
+      return [...resets, ...commands.filter(entry => !CLAUDE_CLEAR_COMMANDS.includes(entry.name))]
     })
   }
   snapshot(): ConversationSnapshot { return this.session.snapshot() }
   setNativeInput(write: (text: string) => void): void { this.session.setNativeInput(write) }
   private changed(immediate = true): void { this.session.changed(immediate) }
+
+  private async clearConversation(name: string, args: string): Promise<void> {
+    if (args.trim()) throw new Error(`/${name} does not accept arguments`)
+    const previous = this.state.threadId
+    this.changingSession = true
+    try {
+      await this.call({ type: 'invoke', name: 'clear', arguments: '' })
+      for (let i = 0; i < 100 && this.state.threadId === previous; i++) await pause(100)
+      if (this.state.threadId === previous) {
+        this.fail('Native session reset was not confirmed; check the terminal before retrying')
+        throw new Error(this.state.error)
+      }
+    } finally { this.changingSession = false }
+  }
 
   private fail(message: string): void {
     if (this.disposed) return
@@ -219,7 +227,11 @@ export class ClaudeConversation {
     const job = jobs.find(value => value.id === this.short)
     if (!job?.pid || job.sessionId !== this.state.threadId) throw new Error('Claude background identity did not match its bridge')
     if (this.disposed) throw new Error('Claude launch cancelled')
-    if (localPlatform() === 'darwin') this.ownedTree = await darwinGroupLeader(job.pid)
+    if (localPlatform() === 'darwin') {
+      this.ownedTree = await darwinGroupLeader(job.pid)
+      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+      this.workerSessionId = job.sessionId
+    }
     if (this.managed) {
       this.ownedTree ??= await captureWindowsProcessTree(job.pid)
       await this.managed.onProcessTree(this.ownedTree)
@@ -232,6 +244,12 @@ export class ClaudeConversation {
     return { command: this.binary, args: ['attach', this.short] }
   }
   /** Native queue acceptance is delivery, never proof that a supplement was incorporated. */
+  openSideChat(threadId: string, signal: AbortSignal) {
+    if (this.state.threadId !== threadId) throw new Error('Claude parent session changed.')
+    return openClaudeSideChat({ binary: this.binary, cwd: this.cwd, env: this.env, configDir: this.configDir, settings: this.catalogSettings },
+      this.snapshot(), signal)
+  }
+
   async managedInput(text: string, expectedTurnId: string | null): Promise<{ turnId: string }> {
     if (!this.managed || this.disposed || this.broken || this.state.connection !== 'ready') throw new Error('Claude worker is unavailable')
     if (this.state.turnId !== expectedTurnId) throw new ManagedInputDeferred('turn-changed')
@@ -267,7 +285,7 @@ export class ClaudeConversation {
   private reply(message: Json): Promise<Json> {
     return (async () => {
       const endpoint = localPlatform() === 'darwin'
-        ? await claudeDarwinControlEndpoint(this.configDir, this.state.threadId, this.ownedTree?.[0]?.pid)
+        ? await claudeDarwinControlEndpoint(this.configDir, this.workerSessionId, this.ownedTree?.[0]?.pid)
         : `\\\\.\\pipe\\cc-daemon-${(await readFile(join(this.configDir, 'daemon/pipe.key'), 'utf8')).trim()}-control`
       const auth = (await readFile(join(this.configDir, 'daemon/control.key'), 'utf8')).trim()
       return new Promise<Json>((resolve, reject) => {
@@ -366,8 +384,21 @@ export class ClaudeConversation {
     }
     return item
   }
+  private recordUserMessage(id: string, turnId: string, text: string, sequence: number): void {
+    // Latch the native receipt even if a later turn overtakes the daemon reply.
+    const pending = this.pendingDialogEcho
+    if (pending && sequence > pending.afterSequence && text === pending.text) pending.observed = true
+    Object.assign(this.item(id, turnId, 'userMessage'), { text: text.slice(0, MAX_TEXT), status: 'completed' })
+  }
   private receive(event: Json): void {
     const e = event.data ?? {}
+    if (event.type === 'turn.inactive') {
+      // The native abort reply confirms inactivity, even if the final outcome was lost.
+      if (typeof e.turnId === 'string' && e.turnId === this.state.turnId) {
+        this.receive({ type: 'turn.complete', data: { turnId: e.turnId, reason: 'aborted' } })
+      }
+      return
+    }
     if (event.type === 'question' && Array.isArray(e.questions)) {
       const questions: ConversationQuestion[] = e.questions.map((q: Json, index: number) => ({ id: String(index), header: q.header, text: q.question,
         options: q.options.map((option: Json, n: number) => ({ id: String(n), label: option.label, description: option.description })), multiple: q.multiSelect === true, allowText: true }))
@@ -404,9 +435,12 @@ export class ClaudeConversation {
         inputs.forEach((text: unknown, index: number) => {
           if (typeof text !== 'string') return
           const id = index === inputs.length - 1 ? `user:${e.turnId}` : `user:${e.turnId}:${index}`
-          Object.assign(this.item(id, e.turnId, 'userMessage'), { text: text.slice(0, MAX_TEXT), status: 'completed' })
+          this.recordUserMessage(id, e.turnId, text, event.seq)
         })
       }
+    } else if (event.type === 'turn.input') {
+      if (typeof e.turnId !== 'string' || e.turnId !== this.state.turnId || typeof e.text !== 'string' || typeof e.id !== 'string' || !e.id) return
+      this.recordUserMessage(`user:${e.turnId}:input:${e.id}`, e.turnId, e.text, event.seq)
     } else if (event.type === 'plan.updated') {
       if (typeof e.turnId !== 'string' || e.turnId !== this.state.turnId || !Array.isArray(e.plan) || e.plan.length > 100 ||
         !e.plan.every((step: Json) => step && typeof step.step === 'string' && step.step.length <= 2000 && ['pending', 'inProgress', 'completed'].includes(step.status))) return
@@ -468,6 +502,7 @@ export class ClaudeConversation {
     } else if (event.type === 'turn.complete') {
       for (const request of this.state.questions ?? []) if (request.turnId === e.turnId) this.session.questions.resolve(request.id)
       const outcome = e.reason === 'aborted' ? 'interrupted' : e.reason === 'error' ? 'failed' : 'completed'
+      if (outcome !== 'completed') recordUnsuccessfulTurn(this.state, e.turnId)
       this.state.plans = this.state.plans?.map(plan => plan.turnId === e.turnId ? { ...plan, outcome } : plan)
       if (this.state.turnId === e.turnId) {
         if (this.state.turnStartedAt !== undefined) {
@@ -568,6 +603,14 @@ export class ClaudeConversation {
       return this.snapshot()
     }
     this.session.guard(command, this.disposed || this.broken)
+    // A typed reset can arrive before the menu has discovered native commands.
+    if (command.type === 'terminal-command' && CLAUDE_CLEAR_COMMANDS.includes(command.name)) {
+      if (!this.state.commands || this.state.commandsLoading) {
+        await this.catalog.command({ type: 'commands', controlEpoch: command.controlEpoch })
+        this.session.guard(command, this.disposed || this.broken)
+      }
+      command = { ...command, type: 'invoke', entryId: 'command:' + command.name, catalogRevision: this.state.commandsRevision ?? 0 }
+    }
     if (command.type === 'terminal-command') { await this.session.terminalCommand(command); return this.snapshot() }
     if (command.type === 'answer') { await this.session.questions.answer(command.requestId, command.version, command.answer); return this.snapshot() }
     if (command.type === 'commands' || command.type === 'invoke') { await this.catalog.command(command); return this.snapshot() }
@@ -592,25 +635,21 @@ export class ClaudeConversation {
     } else if (command.type === 'send') {
       await this.session.submit(command, async () => {
         this.state.error = undefined
-        const before = this.sequence
         const liveInput = Boolean(this.state.turnId)
-        let ack: Json
-        try { ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput }) } catch (error) {
-          this.broken = true; this.fail('Claude delivery is unknown. Check the terminal; this message will not be resent.')
-          throw error
+        const echo = liveInput ? undefined : { text: command.text, afterSequence: this.sequence, observed: false }
+        this.pendingDialogEcho = echo
+        try {
+          const ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput })
+          if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+          // The native queue accepts live input before the user message is echoed.
+          if (!echo) return
+          for (let i = 0; i < 100 && !echo.observed && !this.disposed && !this.broken; i++) await pause(100)
+          // Unknown delivery leaves this command failed in the ledger. The event bridge
+          // independently detects disconnects and can still confirm a late echo.
+          if (!echo.observed) throw new Error('Claude delivery unknown; check the terminal before sending again')
+        } finally {
+          this.pendingDialogEcho = undefined
         }
-        if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
-        // The native input queue owns live input now. Consumption may wait for
-        // a model/tool boundary; keep the UI receipt pending its native echo.
-        if (liveInput) return
-        // Daemon ack alone is not delivery. Wait for the observed native user turn.
-        for (let i = 0; i < 100; i++) {
-          if (this.disposed || this.broken) break
-          if (this.lastTurnSequence > before && this.state.items.some(item => item.type === 'userMessage' && item.id === `user:${this.lastTurn}` && item.text === command.text)) return
-          await pause(100)
-        }
-        this.broken = true; this.fail('Claude delivery is unknown. Check the terminal; this message will not be resent.')
-        throw new Error('Claude delivery unknown; check the terminal before sending again')
       })
     } else if (command.type === 'interrupt') {
       if (this.state.submitting || this.state.settingsUpdating) throw new Error('Claude control is busy')

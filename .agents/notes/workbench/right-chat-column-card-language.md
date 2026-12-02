@@ -6,12 +6,16 @@
   "lifecycle": "implemented",
   "created": "2026-10-07",
   "class": "architecture",
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-11-28T08:45:38Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
 
 # 右侧对话栏互认卡片语言与开场引导
+
+## Current design
+
+运行配置助手采用工作台侧聊的中性消息气泡、输入框和发送按钮，详见[工作台内的运行配置](run-config-island-cards.md)。蓝图保留自己的开场引导与输入布局。以下记录早期统一两种浮岛面板的设计背景。
 
 ## Problem
 

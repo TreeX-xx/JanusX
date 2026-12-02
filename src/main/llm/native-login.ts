@@ -135,6 +135,7 @@ export async function startNativeLogin(consumer: LlmConsumer): Promise<{ success
     const instance = terminalManager.create({
       id,
       workspaceId: '__native_login__',
+      headless: true,
       // Claude's TUI blocks on a folder-trust dialog in an untrusted cwd,
       // which would swallow /login; run it in a directory the user already
       // trusted instead.

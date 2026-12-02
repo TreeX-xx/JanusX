@@ -1,4 +1,4 @@
-.overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; overflow: auto; background: var(--shell-canvas); color: var(--shell-text); }
+.overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: var(--shell-canvas); color: var(--shell-text); }
 .panel { width: 380px; max-width: 100%; }
 .icon { color: var(--shell-muted); margin-bottom: 16px; }
 .panel h2 { font-size: 18px; font-weight: 600; margin: 0 0 10px; }

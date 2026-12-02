@@ -5,8 +5,6 @@
 
 /* 鈹€鈹€ CSS 鍙橀噺 鈹€鈹€ */
 :root {
-  --janus-sleep: var(--primary);
-  --janus-sleep-glow: color-mix(in srgb, var(--primary) 60%, transparent);
   --janus-order: var(--primary);
   --janus-order-glow: color-mix(in srgb, var(--primary) 60%, transparent);
   --janus-analytics: var(--primary);
@@ -33,8 +31,6 @@
   --janus-role-subagent-glow: color-mix(in srgb, var(--role-subagent) 55%, transparent);
   --janus-hover-glow-soft: color-mix(in srgb, var(--primary) 12%, transparent);
   /* 鈹€鈹€ 宀涗綋澶栧３锛氫互杩戦粦涓轰富浣擄紝鍙繚鐣欒冻澶熻鲸璁よ疆寤撶殑琛ㄩ潰灞傛銆?*/
-  --janus-skin-top: var(--shell-pane);
-  --janus-skin-bottom: var(--shell-void);
   --janus-panel-bg: color-mix(in srgb, var(--shell-void) 97%, transparent);
   --janus-panel-bg-expanded: color-mix(in srgb, var(--shell-void) 98.5%, transparent);
   --janus-panel-inset: var(--shell-canvas);
@@ -363,15 +359,12 @@ body.is-running {
    鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲鈺愨晲 */
 
 .janus-island {
+  --janus-capsule-fill: color-mix(in srgb, var(--shell-text) 7%, var(--shell-canvas));
   width: 52px;
   height: 26px;
   border-radius: 13px;
-  background: linear-gradient(180deg, var(--janus-skin-top) 0%, var(--janus-skin-bottom) 100%);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 6%, transparent),
-    0 4px 14px color-mix(in srgb, var(--shadow-color) 42%, transparent),
-    0 0 12px color-mix(in srgb, var(--surface-tint) 2%, transparent);
+  background: var(--janus-capsule-fill);
+  border: 1px solid var(--shell-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -407,115 +400,23 @@ body.is-running {
   cursor: grabbing;
 }
 
-/* 绌洪棽鎮仠鍛煎惛锛氱缉鏀?+ 杈规鎻愪寒 + 鏌斿厜 */
-@keyframes island-hover-breathe {
-  0%, 100% {
-    transform: translateY(-0.5px) scale(1.018);
-    border-color: color-mix(in srgb, var(--surface-tint) 12%, transparent);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 4.5%, transparent),
-      0 7px 16px color-mix(in srgb, var(--shadow-color) 52%, transparent),
-      0 0 6px color-mix(in srgb, var(--surface-tint) 2.8%, transparent),
-      0 0 7px var(--janus-hover-glow-soft, transparent);
-  }
-  50% {
-    transform: translateY(-0.5px) scale(1.032);
-    border-color: color-mix(in srgb, var(--surface-tint) 18%, transparent);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 5.5%, transparent),
-      0 8px 18px color-mix(in srgb, var(--shadow-color) 54%, transparent),
-      0 0 8px color-mix(in srgb, var(--surface-tint) 3.5%, transparent),
-      0 0 10px var(--janus-hover-glow-soft, transparent);
-  }
+.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:hover:not(.is-dragging):not([data-workspace-glance]) {
+  background: var(--shell-hover);
 }
 
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:hover:not(.is-dragging):not(.switching),
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:focus-visible:not(.is-dragging):not(.switching) {
-  animation: island-hover-breathe 1.6s ease-in-out infinite;
-}
-
-/* hifi: running-state hover - centripetal lift + brighter border */
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-mode="running"][data-stage="collapsed"]:hover:not(.is-dragging):not(.switching) {
-  animation: none;
-  transform: translateY(-1px) scale(1.03);
-  border-color: color-mix(in srgb, var(--surface-tint) 20%, transparent);
-}
-
-.janus-island[data-stage="collapsed"]:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--surface-tint) 28%, transparent);
-  outline-offset: 3px;
-}
-
-.janus-island[data-stage="collapsed"]:hover .janus-face-mini,
-.janus-island[data-stage="collapsed"]:focus-visible .janus-face-mini {
-  transform: scale(1.06);
-  filter: drop-shadow(0 0 4px var(--janus-hover-glow-soft, color-mix(in srgb, var(--surface-tint) 16%, transparent)));
-}
-
-/* 杩愯浆鎬?鈥?缁胯壊杈规 */
-.janus-island[data-mode="running"] {
-  border-color: color-mix(in srgb, var(--surface-tint) 9%, transparent);
-  /*-- 缁垮厜鍙犲湪宀涗綋鐨偆涔嬩笂锛岃€屼笉鏄妸鐨偆鏁村眰鏇挎崲鎺夛紙background 绠€鍐欎細娓呮帀搴曡壊锛夈€?--*/
-  background:
-    radial-gradient(ellipse at center, color-mix(in srgb, var(--status-success) 12%, transparent) 0%, transparent 60%),
-    linear-gradient(180deg, var(--janus-skin-top) 0%, var(--janus-skin-bottom) 100%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 5%, transparent),
-    0 4px 14px color-mix(in srgb, var(--shadow-color) 42%, transparent),
-    0 0 14px color-mix(in srgb, var(--status-success) 8%, transparent);
-}
-
-/* 钃勫姏鏃舵殏鍋?CSS 寰呮満鍔ㄧ敾 */
-/* hifi S1: emerald conic-gradient glow ring, collapsed pill only */
-.janus-island::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: conic-gradient(from 0deg, transparent, transparent, transparent);
-  -webkit-mask: linear-gradient(var(--shell-text) 0 0) content-box, linear-gradient(var(--shell-text) 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(var(--shell-text) 0 0) content-box, linear-gradient(var(--shell-text) 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-
-.janus-island[data-mode="running"][data-stage="collapsed"] {
-  border-color: color-mix(in srgb, var(--status-success) 25%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 8%, transparent),
-    0 0 12px color-mix(in srgb, var(--status-success) 15%, transparent),
-    0 4px 16px color-mix(in srgb, var(--shadow-color) 50%, transparent);
-}
-
-.janus-island[data-mode="running"][data-stage="collapsed"]::before {
-  opacity: 1;
-  background: conic-gradient(from 0deg, transparent, var(--status-success), transparent 40%, transparent);
-  animation: janus-run-glow 2.8s linear infinite;
-}
-
-@keyframes janus-run-glow {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-/* 宸ヤ綔鍖哄垏鎹㈤棯鐑?*/
-.janus-island.switching {
-  border-color: color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--surface-tint) 12%, transparent), 0 0 20px color-mix(in srgb, var(--surface-tint) 6%, transparent);
-  transform: scale(1.05);
-  transition: box-shadow 0.3s ease-out, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+.janus-island[data-stage="collapsed"]:focus-visible,
+.janus-island[data-stage="peek"]:focus-visible {
+  outline: 2px solid var(--shell-muted);
+  outline-offset: 2px;
 }
 
 /* Pull hint */
 .pull-hint {
   position: absolute;
-  top: 40px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 44px;
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   font-size: 11px;
   color: var(--shell-muted);
   opacity: 0;
@@ -547,14 +448,9 @@ body.is-running {
   transition: opacity 0.22s ease, filter 0.22s ease;
 }
 
-/* Janus behavior system output channel (useJanusGaze, P1):
-   CSS vars are written onto .janus-face-mini (custom props inherit);
-   transform lives on the eye group so face-mini's inline scale (workspace
-   switch flash) and hover scale(1.06) stay outer multipliers. Gaze shift
-   (eye tracking) + face shift (head micro-move) + head rotation (idle
-   acts) compose before the squash/lid scale so reaction offsets stay
-   unscaled and gaze rotates with the head. Lid folds into scaleY so mode
-   keyframe transforms never conflict. */
+/* The gaze scheduler writes custom properties on .janus-face-mini.
+   The eye group applies movement and rotation before lid scaling so gaze
+   follows the head and reaction offsets keep their size. */
 .janus-eye-group {
   transform:
     translate(var(--face-x, 0px), var(--face-y, 0px))
@@ -564,8 +460,7 @@ body.is-running {
 }
 
 /* Idle breath (act system baseline): a barely-there swell on the face core
-   while collapsed in order mode. Kept off .janus-island so the hover breathe
-   keyframes and switching flash stay untouched. Reduced-motion kills it. */
+   while collapsed in order mode. Kept on the face so the capsule stays still. Reduced-motion kills it. */
 @keyframes janus-idle-breath {
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.012); }
@@ -579,8 +474,7 @@ body.is-running {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--janus-sleep);
-  box-shadow: 0 0 3px var(--janus-sleep-glow);
+  background: var(--shell-muted);
   animation: janus-breathe 3s ease-in-out infinite;
 }
 
@@ -588,17 +482,15 @@ body.is-running {
 .janus-island[data-mode="order"] .janus-eye-mini {
   width: 8px;
   height: 10px;
-  border-radius: 0;
+  border-radius: 2px;
   background: var(--shell-text);
-  box-shadow: 0 0 4px var(--glow-core), 0 0 8px color-mix(in srgb, var(--janus-order) calc(100% * var(--glow-strength)), transparent), 0 0 16px color-mix(in srgb, var(--janus-order-glow) calc(100% * var(--glow-strength)), transparent);
 }
 
 /* 瑙ｆ瀽锛氭壂鎻忕嚎 + 鏁版嵁鏍兼爡 */
 .janus-island[data-mode="analytics"] .left-eye-mini {
   width: 10px;
   height: 2px;
-  background: var(--janus-analytics);
-  box-shadow: 0 0 4px var(--janus-analytics), 0 0 8px var(--janus-analytics-glow);
+  background: var(--workbench-neutral, var(--shell-text));
   animation: data-scan-mini 1s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
 }
 
@@ -607,7 +499,6 @@ body.is-running {
   height: 10px;
   background: repeating-linear-gradient(to bottom, var(--shell-text) 0, var(--shell-text) 2px, transparent 2px, transparent 4px);
   background-size: 100% 200%;
-  box-shadow: 0 0 10px var(--janus-analytics);
   animation: data-crunching 0.3s linear infinite;
 }
 
@@ -616,7 +507,6 @@ body.is-running {
   width: 4.5px;
   border-radius: 2px;
   background: var(--status-success);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--status-success) 90%, transparent), 0 0 8px color-mix(in srgb, var(--status-success) 35%, transparent);
 }
 
 .janus-island[data-mode="running"] .left-eye-mini {

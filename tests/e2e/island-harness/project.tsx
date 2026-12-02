@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { JanusChatProvider, useJanusChatController, useOptionalJanusChatController, useJanusChatRegistry } from '../../../src/renderer/src/components/janus/JanusChatProvider'
 import { JanusChat } from '../../../src/renderer/src/components/janus/JanusChat'
+import ProjectSettings from '../../../src/renderer/src/components/ProjectSettings'
 import { ProjectLaunchAssistant } from '../../../src/renderer/src/components/ProjectLaunchAssistant'
 import { ProjectType } from '../../../src/shared/ipc/project'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
@@ -164,8 +165,26 @@ function LaunchFixture() {
     }} />
   </div>
 }
+const saved = { version: '0.1.0', projectType: ProjectType.Custom, projectName: 'Saved project',
+  configurations: [{ name: 'dev', type: ProjectType.Custom, request: 'launch' as const, program: 'start' }] }
+function RunConfigFixture() {
+  const [candidate, setCandidate] = useState<typeof saved | null>(null)
+  return <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <button onClick={() => setCandidate({ ...saved, projectName: 'Proposed config' })}>Review proposal</button>
+    <ProjectSettings projectPath={workspace.path} candidateConfig={candidate} />
+  </div>
+}
 async function boot() {
   await initI18n(); await changeLanguage('en')
+  if (new URLSearchParams(location.search).has('run-config')) {
+    Object.assign(window.electron.project, {
+      schemas: async () => ({ success: true, data: [] }),
+      detectWithDetails: async () => ({ success: true, data: { type: ProjectType.Custom, confidence: 1, detectedFeatures: [] } }),
+      readConfig: async () => ({ success: true, data: saved }),
+    })
+    ReactDOM.createRoot(document.getElementById('root')!).render(<JanusChatProvider><RunConfigFixture /></JanusChatProvider>)
+    return
+  }
   ReactDOM.createRoot(document.getElementById('root')!).render(<JanusChatProvider>{new URLSearchParams(location.search).has('launch-assistant') ? <LaunchFixture /> : workbench ? <ProjectPanel /> : <App />}</JanusChatProvider>)
 }
 void boot()

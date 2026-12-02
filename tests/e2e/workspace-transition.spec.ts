@@ -1,15 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const panel = (page: Page, tool: string) => page.locator(`#right-tool-panel-${tool}`)
+const panel = (page: Page, tool: string) => tool === 'sessions'
+  ? page.getByRole('region', { name: '会话历史', exact: true })
+  : page.locator(`#right-tool-panel-${tool}`)
 const surface = (page: Page, tool: string) => panel(page, tool).locator('[data-workspace-transition]')
 async function control(page: Page, action: string, ...args: unknown[]) {
   return page.evaluate(({ action, args }) => (window as any).workspaceTransitionFixture[action](...args), { action, args })
 }
 async function select(page: Page, id: string) {
-  await page.getByRole('button', { name: `${id}，拖动可排序或分组`, exact: true }).click()
+  if (await panel(page, 'sessions').isVisible()) await control(page, 'selectScope', id)
+  else await page.getByRole('button', { name: `${id}，拖动可排序或分组`, exact: true }).click()
 }
 async function openTool(page: Page, tool: string) {
-  await page.locator(`#right-tool-rail-${tool}`).click()
+  if (tool === 'sessions') await page.getByRole('button', { name: '会话历史', exact: true }).click()
+  else {
+    if (await panel(page, 'sessions').isVisible()) await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    if (!await panel(page, tool).isVisible()) await page.locator(`#right-tool-rail-${tool}`).click()
+  }
   await expect(panel(page, tool)).toBeVisible()
   await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
 }
@@ -132,4 +139,37 @@ test('global session filters stay usable after clearing the active workspace', a
   await panel(page, 'sessions').getByRole('button', { name: '归档', exact: true }).click()
   await expect(surface(page, 'sessions')).toHaveAttribute('data-workspace-transition', 'idle')
   await expect(surface(page, 'sessions').locator('[inert]')).toHaveCount(0)
+})
+
+test('run configuration retains its form while refreshing and accepts the loaded proposal', async ({ page }) => {
+  await page.goto('/project.html?run-config')
+  const form = page.locator('[data-refresh-content][aria-busy]')
+  await expect(form).toContainText('Saved project')
+  await expect(form).toHaveCSS('filter', 'none')
+  const original = await form.elementHandle()
+  await page.evaluate(() => {
+    const read = window.electron.project.readConfig
+    window.electron.project.readConfig = async path => {
+      await new Promise<void>(resolve => { Object.assign(window, { releaseConfig: resolve }) })
+      return read(path)
+    }
+  })
+  await page.getByRole('button', { name: 'Review proposal' }).click()
+  await expect(form).toHaveAttribute('inert', '')
+  await expect(form).toContainText('Saved project')
+  await expect(form).toHaveCSS('filter', 'blur(2.5px)')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(form).toHaveCSS('filter', 'none')
+  await page.evaluate(() => (window as Window & { releaseConfig?: () => void }).releaseConfig!())
+  await expect(form).toHaveAttribute('aria-busy', 'false')
+  await expect(form).not.toHaveAttribute('inert', '')
+  await expect(form).toContainText('Proposed config')
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true)
+  await page.evaluate(() => {
+    window.electron.project.readConfig = async () => ({ success: false, error: 'Config read failed' })
+  })
+  await page.getByRole('button', { name: 'Review proposal' }).click()
+  await expect(form).toContainText('Config read failed')
+  await expect(form).not.toHaveAttribute('inert', '')
+  await expect(form).toHaveCSS('filter', 'none')
 })

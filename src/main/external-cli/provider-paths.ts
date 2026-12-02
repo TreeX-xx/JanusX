@@ -3,6 +3,7 @@
 // Node-only: the existing Linux backend uses this same provider policy.
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { targetPath } from '../platform/environment'
 
@@ -12,6 +13,17 @@ export interface ProviderPathContext {
   env: NodeJS.ProcessEnv
   cwd?: string
   args?: readonly string[]
+}
+
+export function providerStoreFromTranscript(path: string, storeDirectory: string): string | undefined {
+  let directory = dirname(resolve(path))
+  while (true) {
+    if (basename(directory) === storeDirectory
+      || (storeDirectory === 'sessions' && basename(directory) === 'archived_sessions')) return directory
+    const parent = dirname(directory)
+    if (parent === directory) return undefined
+    directory = parent
+  }
 }
 export type ProviderPathSource = 'default' | 'environment' | 'argument' | 'global-settings' | 'project-settings'
 export interface ProviderPaths {
@@ -69,6 +81,14 @@ export function resolveProviderPaths(engine: string, context: ProviderPathContex
     result.configHome = configured(override || path.join(context.home, engine === 'claude' ? '.claude' : '.codex'))
     result.source = override ? 'environment' : 'default'
     if (result.configHome) result.store = path.join(result.configHome, engine === 'claude' ? 'projects' : 'sessions')
+  } else if (engine === 'agy') {
+    result.configHome = path.join(context.home, '.gemini', 'antigravity-cli')
+    result.store = result.configHome
+  } else if (engine === 'dsh') {
+    const override = env.DSH_HOME?.trim()
+    result.configHome = configured(override || path.join(context.home, '.dsh'))
+    result.source = override ? 'environment' : 'default'
+    if (result.configHome) result.store = path.join(result.configHome, 'sessions')
   } else if (engine === 'opencode') {
     const base = configured(env.XDG_DATA_HOME?.trim() || path.join(context.home, '.local', 'share'))
     result.configHome = base ? path.join(base, 'opencode') : null

@@ -4,7 +4,7 @@ import type { KnowledgeSettings } from '../../shared/knowledge-settings'
 import type { UpdaterSettings } from '../../shared/ipc/updater'
 import type { AgentApprovalMode } from '../../shared/ipc/agent-runtime'
 import type { ExperimentalFeatures } from '../../shared/ipc/experimental'
-import type { AppTheme } from '../../shared/ipc/theme'
+import type { AppTheme, AppearancePreferences } from '../../shared/ipc/theme'
 import type { ShellProfilesSettings } from '../../shared/shellProfiles'
 
 export interface Workspace {
@@ -53,7 +53,8 @@ export interface UpdateWorkspaceDto {
   lastTerminalType?: string
 }
 
-export interface GlobalConfig {
+export interface GlobalConfig extends Partial<AppearancePreferences> {
+  janusDesktopPosition?: { x: number; y: number }
   controlSettings?: import('../../shared/ipc/control').ControlSettings
   cpaSettings?: unknown // Only read by the official CPA plugin's one-time legacy migration.
   theme: AppTheme

@@ -12,10 +12,14 @@ export const RIGHT_TOOL_SCHEMA_VERSION = 1 as const
 export const RIGHT_TOOL_PANEL_MIN_WIDTH = 240
 export const RIGHT_TOOL_PANEL_DEFAULT_WIDTH = 280
 export const RIGHT_TOOL_PANEL_MAX_WIDTH = 420
-export const FILES_PANEL_DEFAULT_WIDTH = 260
-export const SESSION_PANEL_MIN_WIDTH = 340
-export const SESSION_PANEL_DEFAULT_WIDTH = 360
-export const SESSION_PANEL_MAX_WIDTH = 520
+export const FILES_PANEL_DEFAULT_WIDTH = 320
+
+export const INSPECTOR_MIN_WIDTH = 360
+export const INSPECTOR_MAX_WIDTH = 620
+
+export function clampInspectorWidth(width: number, maximum = INSPECTOR_MAX_WIDTH): number {
+  return Math.max(INSPECTOR_MIN_WIDTH, Math.min(Math.round(width), INSPECTOR_MAX_WIDTH, maximum))
+}
 
 export function createDefaultRightToolPreferences(): RightToolPreferencesV1 {
   return {
@@ -111,6 +115,8 @@ export function reconcileRightToolPreferences(value: unknown): RightToolPreferen
     openToolIds,
     activeToolId,
     panelWidth: clampRightToolPanelWidth(value.panelWidth),
+    ...(typeof value.inspectorWidth === 'number' && Number.isFinite(value.inspectorWidth)
+      ? { inspectorWidth: clampInspectorWidth(value.inspectorWidth) } : {}),
     ...(panelWidths ? { panelWidths } : {}),
   }
 }

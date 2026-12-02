@@ -24,6 +24,7 @@ export async function scanRemoteSessions(): Promise<{ imported: number; errors: 
         try {
           for (const record of records) {
             agentSessionRegistry.importExternalSession({ ...record, workspaceId: workspace.id,
+              codexHistoryPrefix: record.codexHistoryPrefix?.map(part => ({ ...part, path: runtimeResource(workspace.id, part.path) })),
               cwd: runtimeResource(workspace.id, record.cwd), transcriptPath: runtimeResource(workspace.id, record.transcriptPath) })
             imported++
           }

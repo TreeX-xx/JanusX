@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { DesktopSuperAgentService } from '../../src/main/janus/superagent/desktop-service'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../../src/shared/ipc/superagent'
@@ -52,12 +54,29 @@ describe('SuperAgent host admission and IPC', () => {
     const contents = { id: 10, mainFrame: frame, isDestroyed: () => false, send }
     const window = { isDestroyed: () => false, webContents: contents }
     const closedWindow = { isDestroyed: () => true, webContents: { ...contents, id: 11, send: vi.fn() } }
-    const options = { getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async () => workspace.workspacePath, workerSettings }
+    const options = { getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
     registerSuperAgentHandlers(options, service)
     const handlers = new Map(mocks.handle.mock.calls.map(([channel, callback]) => [channel, callback]))
     const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent
     return { handlers, event, send, closedWindow }
   }
+
+  it('reads and invalidates only the requested project library through authorized IPC', async () => {
+    const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
+    service = desktop
+    const { handlers, event, send } = register()
+    const list = handlers.get(SUPERAGENT_CHANNELS.projectWorkflows), read = handlers.get(SUPERAGENT_CHANNELS.projectWorkflow)
+    await expect(list({ ...event, senderFrame: {} }, scope)).rejects.toThrow('main frames')
+    await expect(list(event, 'missing')).rejects.toThrow('unavailable')
+    expect(await list(event, scope)).toEqual([])
+    const definition = await desktop.projectWorkflows.save(scope, { inputId: randomUUID(), name: 'Release checks',
+      nodes: [{ key: 'code', role: 'develop', label: 'Implement', title: 'Implement', goal: 'Implement the feature.', dependencies: [] },
+        { key: 'qa', role: 'test', label: 'Test', title: 'Test', goal: 'Run independent checks.', dependencies: ['code'] }] }, () => {})
+    expect(send).toHaveBeenCalledWith(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId: scope })
+    expect(await list(event, scope)).toEqual([{ id: definition.id, name: definition.name, version: 1 }])
+    expect(await read(event, scope, definition.id, 1)).toEqual(definition)
+    await expect(read(event, otherWorkspace.workspaceId, definition.id)).rejects.toThrow('not found')
+  })
 
   it('registers IPC and closes an unused host without constructing an execution service', async () => {
     // This fixture supplies no app data path. Constructing the default service would fail.
@@ -95,7 +114,7 @@ describe('SuperAgent host admission and IPC', () => {
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
       SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
-      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
+      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow, SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
     ])
   })
 
@@ -221,8 +240,9 @@ describe('SuperAgent preload contract', () => {
   })
   it('preserves scoped workflow identities, revisions and event unsubscribe through preload', async () => {
     const control = { workspaceId: 'scope', workflowId: 'flow', expectedRevision: 4, action: 'pause' as const }
+    await api.projectWorkflows('scope'); await api.projectWorkflow('scope', 'rules', 2)
     await api.workflows('scope'); await api.controlWorkflow(control)
-    expect(mocks.invoke.mock.calls).toEqual([[SUPERAGENT_CHANNELS.workflows, 'scope'], [SUPERAGENT_CHANNELS.controlWorkflow, control]])
+    expect(mocks.invoke.mock.calls).toEqual([[SUPERAGENT_CHANNELS.projectWorkflows, 'scope'], [SUPERAGENT_CHANNELS.projectWorkflow, 'scope', 'rules', 2], [SUPERAGENT_CHANNELS.workflows, 'scope'], [SUPERAGENT_CHANNELS.controlWorkflow, control]])
     const listener = vi.fn(), off = api.onWorkflowsChanged(listener), [channel, callback] = mocks.on.mock.calls[0]
     callback({}, { workspaceId: 'scope' }); expect(listener).toHaveBeenCalledWith({ workspaceId: 'scope' })
     off(); expect(mocks.removeListener).toHaveBeenCalledWith(channel, callback)

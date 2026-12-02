@@ -36,10 +36,12 @@ function isApplyModelRequest(value: unknown): value is TerminalApplyModelRequest
 
 export function registerExternalCliHandlers(options: RegisterExternalCliHandlersOptions): () => void {
   const service = options.service ?? externalCliService
+  let agyInstall: { sender: IpcMainInvokeEvent['sender']; controller: AbortController; cancellable: boolean } | undefined
   const channels = [
     EXTERNAL_CLI_CHANNELS.detect,
     EXTERNAL_CLI_CHANNELS.latest,
     EXTERNAL_CLI_CHANNELS.install,
+    EXTERNAL_CLI_CHANNELS.cancelAgyInstall,
     EXTERNAL_CLI_CHANNELS.applyProvider,
     EXTERNAL_CLI_CHANNELS.syncState,
     EXTERNAL_CLI_CHANNELS.rollbackProfile,
@@ -52,6 +54,7 @@ export function registerExternalCliHandlers(options: RegisterExternalCliHandlers
     ipcMain.handle(channel, async (event, payload: unknown) => {
       const fallbackTool: ExternalCliToolId = 'claude'
       if (!isAuthorizedSender(event, options.getAllowedWindows)) {
+        if (channel === EXTERNAL_CLI_CHANNELS.cancelAgyInstall) return false
         if (channel === EXTERNAL_CLI_CHANNELS.latest) return { toolId: fallbackTool }
         if (channel === EXTERNAL_CLI_CHANNELS.syncState) return { claude: null }
         if (channel === EXTERNAL_CLI_CHANNELS.rollbackProfile) return { success: false, error: 'Unauthorized' }
@@ -64,6 +67,11 @@ export function registerExternalCliHandlers(options: RegisterExternalCliHandlers
         return { toolId: fallbackTool, success: false, error: 'Unauthorized' }
       }
       try {
+        if (channel === EXTERNAL_CLI_CHANNELS.cancelAgyInstall) {
+          if (agyInstall?.sender !== event.sender || !agyInstall.cancellable || agyInstall.controller.signal.aborted) return false
+          agyInstall.controller.abort()
+          return true
+        }
         if (channel === EXTERNAL_CLI_CHANNELS.latest) {
           if (!isSupportedToolId(payload)) return { toolId: fallbackTool }
           return service.latest(payload)
@@ -97,6 +105,28 @@ export function registerExternalCliHandlers(options: RegisterExternalCliHandlers
         }
         if (!isSupportedToolId(payload)) return { toolId: fallbackTool, success: false, error: 'Unsupported tool.' }
         if (channel === EXTERNAL_CLI_CHANNELS.detect) return service.detect(payload)
+        if (payload === 'agy') {
+          if (agyInstall) return { toolId: payload, success: false, error: 'Another install is already running.' }
+          const sender = event.sender
+          const job = { sender, controller: new AbortController(), cancellable: false }
+          agyInstall = job
+          const close = () => { if (job.cancellable) job.controller.abort() }
+          sender.once('destroyed', close)
+          try {
+            return await service.install(payload, undefined, {
+              signal: job.controller.signal,
+              report: progress => {
+                job.cancellable = ['checking', 'connecting', 'downloading'].includes(progress.phase)
+                if (sender.isDestroyed()) close()
+                else sender.send(EXTERNAL_CLI_CHANNELS.agyInstallProgress, progress)
+              },
+            })
+          } finally {
+            agyInstall = undefined
+            sender.removeListener('destroyed', close)
+            if (!sender.isDestroyed()) sender.send(EXTERNAL_CLI_CHANNELS.agyInstallProgress, null)
+          }
+        }
         return service.install(payload)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
@@ -121,5 +151,8 @@ export function registerExternalCliHandlers(options: RegisterExternalCliHandlers
     })
   }
 
-  return () => channels.forEach((channel) => ipcMain.removeHandler(channel))
+  return () => {
+    if (agyInstall?.cancellable) agyInstall.controller.abort()
+    channels.forEach(channel => ipcMain.removeHandler(channel))
+  }
 }

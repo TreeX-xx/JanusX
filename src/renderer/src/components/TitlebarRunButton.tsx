@@ -6,10 +6,9 @@ import { groupByWorkspace, isScopeRunning, nudgeRunOrb, useRunningStore } from '
 import { projectService } from '@/services/project'
 import { useI18n } from '@/i18n/useI18n'
 import { resolveScopeBranch, startScope } from './janus/useProjectRunning'
-import { ModalFrame } from './shared/ModalFrame'
-import { ModalCloseButton } from './ModalCloseButton'
+import { runWorktreeId } from '../../../shared/run-config-target'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { ThemedTooltip } from './ui/ThemedTooltip'
-import { ProjectLauncher } from './ProjectLauncher'
 import styles from './TitlebarRunButton.module.css'
 
 // Note: .agents/notes/workbench/run-orb-budding.md — one launcher, per-workspace run indicators.
@@ -22,7 +21,6 @@ export function TitlebarRunButton() {
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [feedback, setFeedback] = useState<string | null>(null)
-  const [configTarget, setConfigTarget] = useState<{ workspaceId: string; root: string; path: string } | null>(null)
   const label = workspace
     ? t('janus:island.runOrb.runTarget', { name: workspace.name, target: branch || scopePath })
     : t('janus:island.runOrb.selectWorkspace')
@@ -43,7 +41,10 @@ export function TitlebarRunButton() {
       const config = await projectService.readConfig(target.scopePath)
         ?? (target.scopePath === target.workspacePath ? null : await projectService.readConfig(target.workspacePath))
       if (!config?.configurations.length) {
-        setConfigTarget({ workspaceId: target.workspaceId, root: target.workspacePath, path: target.scopePath })
+        useWorkbenchNavigation.getState().openRunConfig({
+          workspaceId: target.workspaceId, workspaceRoot: target.scopePath, projectPath: target.scopePath,
+          agentWorkspaceId: sameScopePath(target.scopePath, target.workspacePath) ? target.workspaceId : runWorktreeId(target.workspaceId, target.scopePath),
+        })
         return
       }
       if (!await startScope(target)) throw new Error(t('janus:island.runOrb.startFailed'))
@@ -57,7 +58,7 @@ export function TitlebarRunButton() {
     }
   }
 
-  return <>
+  return (
     <div className={styles.anchor}>
       <ThemedTooltip label={busy ? t('janus:island.runOrb.starting') : label} placement="bottom">
         <button type="button" className={styles.trigger} data-id="run-project" aria-label={label}
@@ -70,16 +71,5 @@ export function TitlebarRunButton() {
         <button type="button" aria-label={t('janus:island.runOrb.panelClose')} onClick={() => setFeedback(null)}>×</button>
       </div>}
     </div>
-    {configTarget && <ModalFrame label={t('common:workspace.launcherTitle')} onClose={() => setConfigTarget(null)} panelClassName="ws-config-modal">
-      {({ requestClose }) => <>
-        <div className="ws-config-head">
-          <ModalCloseButton onClose={requestClose} />
-          <span>{t('common:workspace.launcherTitle')}</span>
-        </div>
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <ProjectLauncher projectPath={configTarget.path} workspaceId={configTarget.workspaceId} workspaceRoot={configTarget.root} />
-        </div>
-      </>}
-    </ModalFrame>}
-  </>
+  )
 }

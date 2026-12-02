@@ -28,7 +28,7 @@ const REQUIRED_TREE_EXCLUSIONS = [
 ]
 
 const REQUIRED_OUTPUTS = [
-  'out/preload/index.mjs',
+  'out/preload/index.cjs',
   'out/renderer/index.html',
 ]
 
@@ -116,6 +116,7 @@ export function validateFilePatterns(patterns) {
   const allowedExclusion = (pattern) =>
     REQUIRED_TREE_EXCLUSIONS.includes(pattern) ||
     pattern === 'resources/officecli' || // Platform binary ships through extraResources, outside app.asar.
+    pattern === 'resources/macos' || // Assets.car ships outside app.asar; only development reads the Dock PNG.
     pattern.startsWith('node_modules/') ||
     pattern === '**/node_modules/@napi-rs/canvas' ||
     pattern === '**/node_modules/@napi-rs/canvas-*' ||

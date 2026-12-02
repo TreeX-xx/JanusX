@@ -1,4 +1,4 @@
-import { SettingsSurface, SettingsSection, Button as SettingsButton, SettingsRow } from '@janusx/ui'
+import { ScrollArea, SettingsSurface, SettingsSection, Button as SettingsButton, SettingsRow } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,10 +11,10 @@ import confirmationStyles from './ExperimentalSettingsPanel.module.css'
 
 type FeatureKey = keyof ExperimentalFeatures
 
-// Note: persona stays in development while project knowledge matures — see .agents/notes/knowledge/memory-domain-controls.md
+// Note: personal memory is managed by its official plugin — see .agents/notes/knowledge/personal-profile-plugin.md
 // Note: sessions and memos are default features — see .agents/notes/workbench/experimental-preview-features.md
 // Note: blueprint is installed and managed as an official plugin; see .agents/notes/planning/blueprint-official-plugin.md
-const DEV_FEATURES: FeatureKey[] = ['persona', 'roundtable', 'remoteControl', 'teamCollab']
+const DEV_FEATURES: FeatureKey[] = ['remoteControl', 'teamCollab']
 
 // Note: every feature transition requires explicit confirmation — see .agents/notes/knowledge/assistant-persona-layout.md
 export function ExperimentalSettingsPanel() {
@@ -117,7 +117,7 @@ function FeatureConfirmation({ title, description, hint, note, confirmText, canc
     return () => dialog.close()
   }, [])
   return createPortal(
-    <dialog ref={ref} className={confirmationStyles.dialog} aria-labelledby="experimental-confirm-title"
+    <ScrollArea as="dialog" ref={ref} className={confirmationStyles.dialog} aria-labelledby="experimental-confirm-title"
       aria-describedby="experimental-confirm-description" aria-busy={busy}
       onKeyDown={(event) => event.stopPropagation()}
       onCancel={(event) => { event.preventDefault(); onCancel() }}>
@@ -129,7 +129,7 @@ function FeatureConfirmation({ title, description, hint, note, confirmText, canc
         <SettingsButton type="button" autoFocus disabled={busy} onClick={onCancel}>{cancelText}</SettingsButton>
         <SettingsButton variant="primary" type="button" disabled={busy} className={confirmationStyles.confirm} onClick={onConfirm}>{confirmText}</SettingsButton>
       </div>
-    </dialog>, document.body,
+    </ScrollArea>, document.body,
   )
 }
 

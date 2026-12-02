@@ -1,75 +1,31 @@
 .control {
-  --hold-duration: 1000ms;
   position: relative;
   overflow: hidden;
-  isolation: isolate;
   touch-action: none;
   user-select: none;
 }
 
-/* 按住进度：左→右线性填充，时间语义；控件任意宽高都成立 */
-.control::before {
+/* Shared workspace hold actions are documented in .agents/notes/workbench/service-integrations.md. */
+.holding::before {
   position: absolute;
-  z-index: 0;
-  inset: 0;
+  inset-inline: min(8px, 15%);
+  bottom: 2px;
   content: '';
-  background: color-mix(in srgb, var(--shell-diff-del) 28%, transparent);
-  transform: scaleX(0);
+  border-bottom: 2px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.65;
   transform-origin: left;
   pointer-events: none;
+  animation: hold-confirm-progress var(--hold-duration) linear both;
 }
 
-/* 按住指示：正圆环。
-   高度由上下 3px 内缩给定，aspect-ratio 锁 1:1 得到宽度，再用 margin:auto 双轴居中——
-   宽按钮（运行面板「停止全部」）不会被 inset 拉成旋转长胶囊。
-   定位不用 transform，旋转动画才能只负责 spin。 */
-.control::after {
-  position: absolute;
-  z-index: 2;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  right: 0;
-  max-height: 14px;
-  aspect-ratio: 1;
-  margin: auto;
-  content: '';
-  border: 1px solid transparent;
-  border-top-color: currentColor;
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.holding::before {
-  animation: hold-confirm-fill var(--hold-duration) linear forwards;
-}
-
-.holding::after {
-  opacity: 0.72;
-  animation: hold-confirm-spin 650ms linear infinite;
-}
-
-.holding > * {
-  opacity: 0.45;
-}
-
-.control > * {
-  position: relative;
-  z-index: 1;
-}
-
-@keyframes hold-confirm-fill {
+@keyframes hold-confirm-progress {
+  from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
 
-@keyframes hold-confirm-spin {
-  to { transform: rotate(360deg); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .holding::after {
-    animation: none;
-    border-color: currentColor;
+  .holding::before {
+    animation-timing-function: steps(4, end);
   }
 }

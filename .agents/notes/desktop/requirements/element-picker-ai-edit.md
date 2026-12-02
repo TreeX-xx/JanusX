@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-23",
-  "updated": "2026-10-23T09:53:40Z",
+  "updated": "2026-12-01T12:07:39Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -14,30 +14,37 @@
 
 ## Expected behavior
 
-内置浏览器与 HTML 预览都提供「选择元素」模式：悬停高亮页面元素、点击选中、Esc 退出。选中结果以元素引用进入会话输入框作为附加上下文，用户补一句自然语言指令后一同交给 AI；AI 以该元素为锚点定位项目源码并修改，用户在同一预览面刷新验证，全程不离开工作区。
+在内置浏览器或 HTML 预览工具栏点「选择元素」，悬停可查看高亮，单击把元素引用追加到工作台当前选中会话的草稿，按 Esc 取消。工具栏旁的下拉显示接收会话。改选另一个会话只对本次点选生效。原有草稿保留，用户补充要求后手动发送。弹出的浏览器和独立编辑器共用工作台的目标会话。没有可接收的当前会话时，可从下拉选择。
 
-两条面共用一份元素引用协议与同一条送达通道，取元素前端各自实现：
+内置浏览器使用 Chromium 原生元素检查器选取当前可见的普通标签页节点。HTML 预览在对应 iframe 的隔离执行环境中临时接收指针事件，支持本地预览服务和 `srcDoc` 回退。两条路径都传递元素文字、CSS 选择器、祖先标识、限长 HTML 片段、计算后样式和屏幕位置。选取时截取含高亮的局部图像，预览缩放计入位置和裁剪。截图不可用时，元素描述中标明状态。实现入口分别见[浏览器视图](../browser-surface.md)和[文件编辑器](../../workbench/file-editor-experience.md)。
 
-- **内置浏览器**（[browser-surface](../browser-surface.md)）：面向整段跑起来的项目（dev server、路由、脚本页）。取元素脚本仅在用户主动进入选取模式时注入，退出即撤；这是 surface 注记留白的「protocol, switch, and audit pass」的用户主动形态，不开放 agent 自由操作页面。
-- **HTML 预览**（[file-editor-experience](../../workbench/file-editor-experience.md) 的 `HtmlPreviewFrame`）：面向单个 HTML 文件与产物。选取脚本随 shell 拼装的文档串注入，iframe 沙箱策略不放宽；`documentPath` 已知，元素可直接落到该文件。附加红利：选中后可在 Monaco 侧高亮元素所在源码段。
+原生 Janus 和六种本地终端会话使用同一引用格式，在正文中展开元素描述，并提供本地元数据文件。Codex 和 Antigravity CLI 支持将截图作为图片输入，其他会话获得截图文件路径。工作台在开始选取时锁定接收会话，目标在操作中关闭时提示投递失败。
 
-元素引用 payload 两面一致，DOM 引用为主：selector（含祖先层级链）、outerHTML 片段、计算后 CSS（实际尺寸、margin/padding、颜色、字体、对齐等计算值）、bbox、页面 URL、来源面标识，并默认附带高亮圈选后的局部截图供多模态理解（超限可省略并声明）。bbox 计入 HTML 预览的视口缩放变换。「改」指改项目源码，不做运行中 DOM 的即时改写。送达走聊天输入框附加上下文，不给 agent 开「读取当前选中元素」类工具面。
-
-元素到源码的映射分档：目标态是源码映射——经 sourcemap／AST 组件树给出 `file:line`（如 `src/components/Navbar.tsx:35`）；本期验收走文本线索——AI 拿 selector／outerHTML／计算后 CSS 在工作区检索定位，`file:line` 映射留二期，做不稳前不进验收。
+AI 可以结合元素描述和用户指令在工作区查找、修改源码，用户刷新原标签或预览即可查看结果。静态 HTML 能与原始文档树匹配时，编辑器会在 Monaco 标出对应源码。运行时框架组件的文件及行号映射留待后续。
 
 ## Boundary
 
-- 跨域 iframe、shadow DOM、canvas 内容覆盖不全，本期声明边界，不做覆盖保证。
-- 注入只服务用户主动手势：选取模式外不注入、退出无脚本残留；[browser-surface](../browser-surface.md) 记录的「无 agent 页面脚本、无宿主接口暴露」立场不变。
-- HTML 预览 iframe 沙箱（`allow-scripts` 等）不因本需求放宽或增补 `allow-same-origin`；注入经 shell 掌握的文档串进入。
+- 普通浏览器页和 HTML 预览由用户主动发起选取。服务页面不提供入口，代理正在控制标签页时该控件停用。
+- HTML 预览沿用现有 iframe 沙箱和脚本开关。选取结束后撤下拦截点击的临时层和监听器。预览已导航到其他文档时需要回到原文件再选。
+- 跨域子框架、Shadow DOM 和 canvas 内部绘制对象的覆盖有限。无法匹配静态源码的节点仍可作为上下文发送。
 
 ## Acceptance criteria
 
-- [ ] AC-1: 内置浏览器页内可进入选取模式：悬停高亮、点击选中、Esc 退出；退出后页面无脚本残留，选取模式外无注入。
-- [ ] AC-2: HTML 预览提供同一交互与同一 payload 格式；选中后可在 Monaco 打开的同一文件中高亮元素所在源码段。
-- [ ] AC-3: 选中结果以元素引用芯片进入会话输入（含 selector、outerHTML、计算后 CSS、bbox 与高亮截图），与用户指令一同送达 AI。
-- [ ] AC-4: AI 以元素引用在工作区定位对应源码并完成修改；本期定位手段为文本检索。
-- [ ] AC-5: 修改后可在同一预览面刷新看到效果，闭环不切换到外部浏览器。
+- [x] AC-1: 内置浏览器页内可进入选取模式：悬停高亮、点击选中、Esc 退出；退出后页面无脚本残留，选取模式外无注入。
+- [x] AC-2: HTML 预览提供同一交互与同一 payload 格式；选中后可在 Monaco 打开的同一文件中高亮元素所在源码段。
+- [x] AC-3: 选中结果以元素引用芯片进入会话输入（含 selector、outerHTML、计算后 CSS、bbox 与高亮截图），与用户指令一同送达 AI。
+- [x] AC-4: AI 以元素引用在工作区定位对应源码并完成修改；本期定位手段为文本检索。
+- [x] AC-5: 修改后可在同一预览面刷新看到效果，闭环不切换到外部浏览器。
+- [ ] AC-6: 在各引擎已支持的本地平台上，分别验证 Janus、Codex、Claude Code、OpenCode、Pi、DeepSeek Harness 和 Antigravity CLI 的会话输入。同时打开两个会话，确认只有目标草稿收到引用并保留原有文字，提交后核对各引擎实际收到的元素描述及截图传递方式。
+- [x] AC-7: 同时打开 A、B 两个会话并选中 A。直接点选元素后，A 的草稿自动追加引用。通过下拉指定 B 后，本次引用进入 B 的草稿。工作台仍选中 A 时，再次直接点选的引用进入 A。三次点选都由用户自行发送草稿。
+
+## 实施与验证
+
+macOS arm64 上的真实 Electron 测试从内嵌和弹出浏览器点选两个同名按钮中的第二个，核对 Janus 草稿、选择器、计算样式、截图和取消操作。独立 HTML 编辑器覆盖本地服务和 `srcDoc`。在 50% 缩放且关闭页面脚本时，88px 按钮的屏幕宽度为 44px，Monaco 选中对应标签。测试见 `tests/e2e/element-picker-desktop.spec.ts`。
+
+同一桌面测试启动真实 Codex CLI，使用本地模型服务核对用户文字、元素描述和图片输入，再由 CLI 执行源码补丁。刷新原浏览器标签后，两张卡片的按钮文字分别为「Buy」和「Subscribe」。
+
+六种终端的会话界面测试核对了实际提交给适配器的文本及图片参数，双会话测试核对默认接收、单次改投和原有草稿。测试见 `tests/e2e/element-picker-input.spec.ts`。macOS 上还用真实 Claude Code 和 Antigravity CLI 对接本地模型服务，分别核对了元素描述中的截图路径和原生图片字节。AC-6 的跨平台逐引擎实测仍待补齐，OpenCode、Pi、DeepSeek Harness 本轮覆盖到会话提交接口。
 
 ## Alternatives considered
 

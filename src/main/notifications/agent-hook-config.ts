@@ -27,6 +27,7 @@ type JsonObject = Record<string, unknown>
 interface HookCommandSpec {
   event: string
   matcher?: string
+  timeout?: number
 }
 
 interface AgentHookConfigManagerOptions {
@@ -81,7 +82,7 @@ const CODEX_HOOKS: HookCommandSpec[] = [
   { event: 'UserPromptSubmit' },
   { event: 'PermissionRequest' },
   { event: 'Stop' },
-  { event: 'Interrupt' },
+  { event: 'Interrupt', timeout: 10 },
   { event: 'SessionEnd' },
 ]
 
@@ -187,6 +188,7 @@ function addHookCommand(settings: JsonObject, spec: HookCommandSpec, command: st
       {
         type: 'command',
         command,
+        ...(spec.timeout && { timeout: spec.timeout }),
       },
     ],
   }
@@ -714,7 +716,7 @@ try {
   # command text that only slow down serialization and the POST body.
   $rawFiltered = [ordered]@{}
   if ($null -ne $rawValue -and $rawValue -isnot [string]) {
-    foreach ($name in @("status", "state", "matcher", "notification_type", "type", "transcript_path", "transcriptPath", "session_id", "sessionId", "thread_id", "threadId")) {
+    foreach ($name in @("status", "state", "matcher", "notification_type", "type", "transcript_path", "transcriptPath", "turn_id", "turnId", "session_id", "sessionId", "thread_id", "threadId")) {
       try {
         if ($rawValue.PSObject.Properties.Name -contains $name) {
           $candidate = $rawValue.$name
@@ -797,7 +799,7 @@ export class AgentHookConfigManager {
 
   private async prepareAssets(engine: HookableEngine): Promise<HookInstallResult> {
     // janus emits hook events from its own CLI (env-gated, no files to install).
-    if (engine === 'janus') {
+    if (engine === 'janus' || engine === 'agy') {
       return { engine, installed: true, path: this.getHooksRootDir() }
     }
 
@@ -849,7 +851,7 @@ export class AgentHookConfigManager {
   }
 
   async uninstall(engine: HookableEngine): Promise<HookInstallResult> {
-    if (engine === 'janus') {
+    if (engine === 'janus' || engine === 'agy') {
       return { engine, installed: false, path: this.getHooksRootDir() }
     }
 
@@ -880,7 +882,7 @@ export class AgentHookConfigManager {
   }
 
   async isInstalled(engine: HookableEngine): Promise<boolean> {
-    if (engine === 'janus') return true
+    if (engine === 'janus' || engine === 'agy') return true
 
     // dsh has no installable hook surface yet: always report installed so
     // terminal creation never falls through to the opencode plugin path.
@@ -966,6 +968,7 @@ export class AgentHookConfigManager {
         'JANUSX_HOOK_ENGINE',
       ]
       if (input.engine === 'opencode') forwarded.push('OPENCODE_CONFIG_CONTENT')
+      if (bridgeEnv.JANUSX_HOOK_DESIGN_TOKEN) forwarded.push('JANUSX_HOOK_DESIGN_TOKEN')
       env.WSLENV = mergeWslenv(process.env.WSLENV, forwarded)
     }
 

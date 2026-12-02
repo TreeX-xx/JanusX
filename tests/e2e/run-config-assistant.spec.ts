@@ -1,5 +1,6 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
+import { execFileSync } from 'node:child_process'
+import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
+import { mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
@@ -12,7 +13,7 @@ const EXPECTED_TOOL_SURFACE = ['launch_config_get', 'launch_config_edit', 'launc
 const FORBIDDEN_TOOL_SURFACE = ['workspace_edit', 'workspace_write', 'note_write', 'command_run', 'project_apply_config']
 
 test('run-config assistant edits via launch-config tools and applies through the approval box', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'janusx-run-config-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-run-config-')))
   const userDataDir = join(root, 'user-data')
   const workspacePath = join(root, 'workspace')
   await mkdir(userDataDir, { recursive: true })
@@ -146,14 +147,27 @@ test('run-config assistant edits via launch-config tools and applies through the
     await workspaceRow.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
 
-    const launchModal = page.locator('.ws-config-modal')
-    await expect(launchModal).toBeVisible()
-    // Internal dialogs keep a localized close action in the upper-right corner.
-    const modalBox = await launchModal.boundingBox()
-    const closeBox = await launchModal.getByRole('button', { name: '关闭', exact: true }).boundingBox()
-    expect(closeBox!.x).toBeGreaterThan(modalBox!.x + modalBox!.width * 2 / 3)
-    expect(closeBox!.y).toBeLessThan(modalBox!.y + modalBox!.height / 3)
-    const composer = launchModal.locator('textarea[placeholder*="生成"]')
+    const launchPage = page.locator('[data-run-config-page]')
+    await expect(launchPage).toBeVisible()
+    await expect(workspaceRow).toBeVisible()
+    await expect(page.getByRole('button', { name: '返回工作区' })).toBeVisible()
+    const field = launchPage.locator('input[type=text]').first()
+    await field.fill('draft-entry')
+    await page.keyboard.press('Escape')
+    await expect(launchPage).toHaveCount(0)
+    await workspaceRow.hover()
+    await workspaceRow.getByRole('button', { name: '更多操作' }).click()
+    await page.getByRole('button', { name: '运行配置…', exact: true }).click()
+    await expect(field).toHaveValue('draft-entry')
+    await launchPage.getByRole('button', { name: '高级编辑', exact: true }).click()
+    await expect(launchPage.locator('[data-jx-scrollbar="monaco"] .monaco-editor')).toBeVisible()
+    await launchPage.getByRole('button', { name: '快速配置', exact: true }).click()
+    await page.setViewportSize({ width: 820, height: 700 })
+    await launchPage.getByRole('button', { name: '配置助手', exact: true }).click()
+    await expect(launchPage.locator('textarea')).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: test.info().outputPath('run-config-compact-chat.png') })
+    await page.setViewportSize({ width: 1400, height: 900 })
+    const composer = launchPage.locator('textarea[placeholder*="生成"]')
     await expect(composer).toBeVisible()
     await composer.fill('运行 debug 版 start.exe')
     await composer.press('Enter')
@@ -165,25 +179,25 @@ test('run-config assistant edits via launch-config tools and applies through the
     for (const name of FORBIDDEN_TOOL_SURFACE) expect(offered).not.toContain(name)
 
     // 2. launch-config.edit lands in the middle-column form (config_change round-trip).
-    await expect(launchModal).toContainText('debug-start.exe', { timeout: 20_000 })
+    await expect(launchPage).toContainText('debug-start.exe', { timeout: 20_000 })
 
     // 3. launch-config.apply raises the approval box; approve it.
-    await expect(launchModal.getByText('Janus 请求写入运行配置')).toBeVisible({ timeout: 20_000 })
+    await expect(launchPage.getByText('Janus 请求写入运行配置')).toBeVisible({ timeout: 20_000 })
     // 布局 bug 回归：输出/审批期间 composer 仍在（不被下沿撑开挤没），且思考工具链 + 加载计时可见。
     await expect(composer).toBeVisible()
-    await expect(launchModal.locator('[data-turn-elapsed]').first()).toBeVisible()
-    for (const toggle of await launchModal.locator('.conversation-work-toggle').all()) {
+    await expect(launchPage.locator('[data-turn-elapsed]').first()).toBeVisible()
+    for (const toggle of await launchPage.locator('.conversation-work-toggle').all()) {
       await expect(toggle).toHaveAttribute('aria-expanded', 'false')
       await toggle.click()
     }
-    await expect(launchModal.locator('.janus-tool-card').first()).toBeVisible()
-    await expect(launchModal.locator('.janus-chat-thinking')).toHaveCount(3)
-    await expect(launchModal.locator('.janus-chat-thinking[data-streaming="true"]')).toHaveCount(0)
-    await expect(launchModal.locator('[data-config-state="draft"]')).toBeVisible()
-    await expect(launchModal.locator('[data-config-state="applied"]')).toHaveCount(0)
+    await expect(launchPage.locator('.janus-tool-card').first()).toBeVisible()
+    await expect(launchPage.locator('.janus-chat-thinking')).toHaveCount(3)
+    await expect(launchPage.locator('.janus-chat-thinking[data-streaming="true"]')).toHaveCount(0)
+    await expect(launchPage.locator('[data-config-state="draft"]')).toBeVisible()
+    await expect(launchPage.locator('[data-config-state="applied"]')).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('run-config-assistant-streaming.png') })
-    await launchModal.getByRole('button', { name: '批准' }).click()
-    await expect(launchModal.getByText('Janus 请求写入运行配置', { exact: true })).toBeHidden()
+    await launchPage.getByRole('button', { name: '批准' }).click()
+    await expect(launchPage.getByText('Janus 请求写入运行配置', { exact: true })).toBeHidden()
 
     // 4. The config file lands on disk and the baseline settles (diff cleared).
     const storage = await page.evaluate(async () => (window as any).electron.workspaceStorage.data())
@@ -197,18 +211,18 @@ test('run-config assistant edits via launch-config tools and applies through the
     expect(landed.configurations[0].program).toBe('debug-start.exe')
 
     // 5. 布局回归：长回复落定后 composer 仍完整在弹窗内（未被下沿撑开挤没），消息区内部滚动。
-    await expect(launchModal).toContainText('第 39 行：运行配置助手生成的较长回复', { timeout: 20_000 })
-    await expect(launchModal.locator('.janus-tool-card')).toHaveCount(3)
-    await expect(launchModal.locator('[data-config-state="applied"]')).toBeVisible()
-    await expect(launchModal.locator('.janus-chat-timeline-block').evaluateAll(elements => elements.map(element => element.getAttribute('data-kind'))))
+    await expect(launchPage).toContainText('第 39 行：运行配置助手生成的较长回复', { timeout: 20_000 })
+    await expect(launchPage.locator('.janus-tool-card')).toHaveCount(3)
+    await expect(launchPage.locator('[data-config-state="applied"]')).toBeVisible()
+    await expect(launchPage.locator('.janus-chat-timeline-block').evaluateAll(elements => elements.map(element => element.getAttribute('data-kind'))))
       .resolves.toEqual(['reasoning', 'text', 'tool', 'reasoning', 'text', 'tool', 'reasoning', 'text', 'tool', 'text'])
     await expect(composer).toBeVisible()
     await expect.poll(async () => {
-      const modal = await launchModal.boundingBox()
+      const modal = await launchPage.boundingBox()
       const box = await composer.boundingBox()
       return Boolean(modal && box && box.y + box.height <= modal.y + modal.height + 1 && box.x + box.width <= modal.x + modal.width + 1)
     }, { timeout: 10_000 }).toBe(true)
-    await expect.poll(() => launchModal.evaluate((el) => {
+    await expect.poll(() => launchPage.evaluate((el) => {
       const messages = el.querySelector('[class*="messages"]') as HTMLElement | null
       return Boolean(messages && messages.scrollHeight > messages.clientHeight)
     })).toBe(true)
@@ -218,6 +232,49 @@ test('run-config assistant edits via launch-config tools and applies through the
     await application?.close().catch(() => undefined)
     server?.closeAllConnections()
     await new Promise<void>((resolve) => server?.close(() => resolve()))
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+test('the titlebar opens and saves configuration in the selected linked checkout', async ({}, info) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-run-checkout-')))
+  const project = join(root, 'project')
+  const checkout = join(root, 'feature')
+  const profile = join(root, 'profile')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(project)
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'white', themeMigratedToSlate: true }))
+    await writeFile(join(project, 'package.json'), JSON.stringify({ name: 'checkout-app', scripts: { dev: 'vite' } }))
+    execFileSync('git', ['init', '-b', 'main', project])
+    execFileSync('git', ['-C', project, 'add', 'package.json'])
+    execFileSync('git', ['-C', project, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture'])
+    execFileSync('git', ['-C', project, 'worktree', 'add', '-b', 'feature', checkout])
+    app = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_MAIN ?? 'out/main/index.js'), '--user-data-dir=' + profile], env: createDesktopTestEnv(root) })
+    const page = await app.firstWindow()
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
+    await page.evaluate(async path => {
+      await window.electron.system.setLanguage('zh-CN')
+      await window.electron.workspace.create({ name: 'Checkout project', path })
+    }, project)
+    await page.reload()
+    await page.locator('.workspace-sidebar .ws').filter({ hasText: 'Checkout project' }).click()
+    await page.getByRole('combobox', { name: '切换分支' }).click()
+    await page.getByRole('option', { name: 'feature', exact: true }).click()
+    await page.locator('[data-id="run-project"]').click()
+    const config = page.locator('[data-run-config-page]')
+    await expect(config.getByTitle(checkout, { exact: true })).toBeVisible()
+    await config.locator('input[type=text]').first().fill('Feature only')
+    await config.getByRole('button', { name: '保存', exact: true }).click()
+    await config.getByRole('button', { name: '批准', exact: true }).click()
+    await expect.poll(async () => page.evaluate(async path => (await window.electron.project.readConfig(path)).data?.configurations[0]?.name, checkout)).toBe('Feature only')
+    expect(await page.evaluate(async path => (await window.electron.project.readConfig(path)).data, project)).toBeNull()
+    await page.screenshot({ path: info.outputPath('run-config-checkout.png') })
+    await page.getByRole('button', { name: '返回工作区' }).click()
+    await expect(page.getByRole('combobox', { name: '切换分支' })).toContainText('feature')
+  } finally {
+    await app?.close().catch(() => undefined)
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })

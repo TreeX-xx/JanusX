@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rm, writeFile, realpath, lstat } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { resolve, join, relative, isAbsolute } from 'node:path'
+import { basename, dirname, resolve, join, relative, isAbsolute } from 'node:path'
+import { PluginError } from '@janusx/plugin-sdk'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readPluginFile } from './files'
 
@@ -15,6 +16,15 @@ function owned(directory: string, path: string): string {
   const root = resolve(directory), target = resolve(path), part = relative(root, target)
   if (!part || part === '..' || part.startsWith('..\\') || part.startsWith('../') || isAbsolute(part)) throw new Error('Package state path is outside its root')
   return target
+}
+/** Compare the existing parent directories on disk. Launchers can spell the same profile differently. */
+export async function ownedPluginPackage(directory: string, packageDirectory: string): Promise<string> {
+  const id = basename(packageDirectory)
+  if (!isAbsolute(packageDirectory) || !uuid.test(id)) throw new PluginError('INVALID_PACKAGE_PATH', 'Package is not host-owned.')
+  const [profile, parent] = await Promise.all([realpath(directory), realpath(dirname(packageDirectory))])
+  const packages = join(profile, 'packages')
+  if (relative(packages, parent) !== '') throw new PluginError('INVALID_PACKAGE_PATH', 'Package is outside the plugin store.')
+  return join(packages, id)
 }
 /** SQLite's OS lock coordinates processes and is released by the OS after a crash. */
 export async function withPluginPackageLock<T>(directory: string, operation: () => Promise<T>): Promise<T> {
@@ -36,8 +46,7 @@ export async function withPluginPackageLock<T>(directory: string, operation: () 
 }
 /** Caller holds the package lock. The process must keep this lease until its MCP entry exits. */
 export async function leasePluginPackage(directory: string, packageDirectory: string): Promise<() => void> {
-  const packageId = relative(resolve(directory, 'packages'), resolve(packageDirectory))
-  if (!uuid.test(packageId)) throw new Error('Package is not host-owned')
+  const packageId = basename(await ownedPluginPackage(directory, packageDirectory))
   const leases = owned(directory, join(directory, 'leases', packageId))
   await mkdir(leases, { recursive: true })
   const path = join(leases, randomUUID() + '.json')
@@ -47,8 +56,7 @@ export async function leasePluginPackage(directory: string, packageDirectory: st
 }
 /** Caller holds the package lock. Unknown or corrupt leases conservatively prevent removal. */
 export async function pluginPackageInUse(directory: string, packageDirectory: string): Promise<boolean> {
-  const packageId = relative(resolve(directory, 'packages'), resolve(packageDirectory))
-  if (!uuid.test(packageId)) throw new Error('Package is not host-owned')
+  const packageId = basename(await ownedPluginPackage(directory, packageDirectory))
   const leases = owned(directory, join(directory, 'leases', packageId))
   const names = await readdir(leases).catch(cause => { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return []; throw cause })
   for (const name of names) {
@@ -81,7 +89,13 @@ export const PLUGIN_PACKAGE_STORAGE_LIMIT = 512 * 1024 * 1024
 /** Caller holds the package lock. Keep registered versions and all process leases.
  * Only canonical, host-created UUID directories are eligible for collection. */
 export async function collectPluginPackages(directory: string, retained: Iterable<string>): Promise<number> {
-  const packages = resolve(directory, 'packages'), keep = new Set([...retained].map(path => resolve(path).toLowerCase()))
+  const packages = resolve(directory, 'packages')
+  const keep = new Set<string>()
+  for (const path of retained) {
+    try { keep.add(await realpath(path)) } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
+    }
+  }
   const entries = await readdir(packages, { withFileTypes: true }).catch(cause => {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return []; throw cause
   })
@@ -100,7 +114,7 @@ export async function collectPluginPackages(directory: string, retained: Iterabl
     if (!entry.isDirectory() || entry.isSymbolicLink() || relative(canonicalRoot, await realpath(path)) !== entry.name) {
       throw new Error('Unexpected link in plugin package storage')
     }
-    if (!keep.has(path.toLowerCase()) && !await pluginPackageInUse(directory, path)) {
+    if (!keep.has(join(canonicalRoot, entry.name)) && !await pluginPackageInUse(directory, path)) {
       await rm(path, { recursive: true, force: true })
       await rm(owned(directory, join(directory, 'leases', entry.name)), { recursive: true, force: true })
     } else await measure(path)

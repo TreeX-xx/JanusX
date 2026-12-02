@@ -11,24 +11,40 @@ interface StopOptions { processGroup?: boolean; graceMs?: number }
 interface StopRecord { target: OwnedProcess; options: StopOptions; tree?: WindowsProcessTree; flight?: Promise<void> }
 const records = new WeakMap<OwnedProcess, StopRecord>()
 const pending = new Set<StopRecord>()
+const platform = process.platform
 const execute = promisify(execFile)
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-function alive(pid: number): boolean {
+async function alive(pid: number): Promise<boolean> {
   try { process.kill(pid, 0); return true }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ESRCH') return false
+    if (code === 'EPERM' && platform === 'darwin') {
+      // Darwin may deny a probe while the last process is being reaped.
+      // Verify a positive PID or process group before reporting a permission failure.
+      await pause(40)
+      const { stdout } = await execute('ps', ['-axo', 'pid=,pgid=,stat='], { timeout: 1000 })
+      const live = stdout.trim().split('\n').some(line => {
+        const [member, group, status] = line.trim().split(/\s+/)
+        return Number(pid > 0 ? member : group) === Math.abs(pid) && !status.startsWith('Z')
+      })
+      if (!live) return false
+    }
+    throw error
+  }
 }
 async function waitGone(pid: number, ms: number): Promise<boolean> {
   const until = Date.now() + ms
-  while (alive(pid)) { if (Date.now() >= until) return false; await pause(25) }
+  while (await alive(pid)) { if (Date.now() >= until) return false; await pause(25) }
   return true
 }
 
 async function stop(record: StopRecord): Promise<void> {
   const { target, options } = record, pid = target.pid
   if (!pid) return
-  logShutdown('process-stop', { targetPid: pid, platform: process.platform })
-  if (process.platform === 'win32') {
+  logShutdown('process-stop', { targetPid: pid, platform })
+  if (platform === 'win32') {
     // Capture while the parent is still available. Termination checks native
     // creation times and handles, including descendants, instead of a bare PID.
     if (!record.tree) {
@@ -42,16 +58,23 @@ async function stop(record: StopRecord): Promise<void> {
     if (options.processGroup) {
       // PTY children normally lead a session; verify rather than signalling an
       // inherited group that may also contain the user's unrelated processes.
-      const { stdout } = await execute('ps', ['-o', 'pgid=', '-p', String(pid)], { timeout: 1000 }).catch(error => {
-        if (!alive(pid)) return { stdout: '' }
+      const { stdout } = await execute('ps', ['-o', 'pgid=', '-p', String(pid)], { timeout: 1000 }).catch(async error => {
+        if (!await alive(pid)) return { stdout: '' }
         throw error
       })
       if (Number(stdout.trim()) === pid) signalPid = -pid
     }
-    if (alive(signalPid)) {
-      try { process.kill(signalPid, 'SIGTERM') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+    const signal = async (name: NodeJS.Signals) => {
+      try { process.kill(signalPid, name) }
+      catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code !== 'ESRCH' && !(code === 'EPERM' && !await alive(signalPid))) throw error
+      }
+    }
+    if (await alive(signalPid)) {
+      await signal('SIGTERM')
       if (!await waitGone(signalPid, options.graceMs ?? 1000)) {
-        try { process.kill(signalPid, 'SIGKILL') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+        await signal('SIGKILL')
         if (!await waitGone(signalPid, 2000)) throw new Error(`Owned process exit unconfirmed: ${pid}`)
       }
     }

@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { defaultShell, environmentRevision, environmentWithPath } from '../../src/main/platform/environment'
+import { defaultShell, environmentRevision, environmentWithPath, mergeEnvironment } from '../../src/main/platform/environment'
 import { commandCandidates, resolveCommand } from '../../src/main/platform/command-resolver'
 import { cliKnownBinDirs } from '../../src/main/external-cli/search-paths'
 import { assertLocalLaunch } from '../../src/main/platform/runtime-context'
 
 describe('target environment contract', () => {
+  it('unsets child variables using the target key casing without changing the source', () => {
+    const base = { No_Color: '1', NO_COLOR: '1', COLORTERM: '' }
+    const overrides = { NO_COLOR: undefined, COLORTERM: 'truecolor' }
+    expect(mergeEnvironment(base, overrides, 'win32')).toEqual({ COLORTERM: 'truecolor' })
+    expect(mergeEnvironment(base, overrides, 'darwin')).toEqual({ No_Color: '1', COLORTERM: 'truecolor' })
+    expect(base).toEqual({ No_Color: '1', NO_COLOR: '1', COLORTERM: '' })
+  })
   it('folds Windows PATH keys and directories without changing values on POSIX', () => {
     expect(environmentWithPath({ Path: 'C:\\BIN;C:\\other', PATH: 'C:\\bin;C:\\中文', SECRET: 'keep' }, 'win32', ['c:\\BIN'])).toEqual({ PATH: 'c:\\BIN;C:\\中文', SECRET: 'keep' })
     expect(environmentWithPath({ Path: '/ignored', PATH: '/A:/a::/A' }, 'darwin')).toEqual({ Path: '/ignored', PATH: '/A:/a' })

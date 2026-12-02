@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { ExternalCliDetectResult, ExternalCliToolId } from '../../../shared/ipc/external-cli'
+import { externalCliService } from '@/services/external-cli'
+import type { ExternalCliDetectResult, ExternalCliInstallOptions, ExternalCliInstallResult, ExternalCliToolId } from '../../../shared/ipc/external-cli'
 
 type Probe = ExternalCliDetectResult & { checkedAt: number; error?: string }
 export const useCliReadiness = create<{ probes: Record<string, Probe> }>(() => ({ probes: {} }))
@@ -28,8 +29,47 @@ export function probeCli(toolId: ExternalCliToolId, workspaceId?: string, force 
   return promise
 }
 
-type Setup = { toolId: ExternalCliToolId; busy: boolean; checking?: boolean; error?: string; broken?: boolean }
+type Setup = { toolId: ExternalCliToolId; busy: boolean; checking?: boolean; error?: string; broken?: boolean; ready?: boolean }
 export const useLocalCliSetup = create<{ request: Setup | null }>(() => ({ request: null }))
+type CompletedInstall = { result: ExternalCliInstallResult; options?: ExternalCliInstallOptions }
+export const useLocalCliInstall = create<{
+  activeTool: ExternalCliToolId | null
+  errors: Partial<Record<ExternalCliToolId, string>>
+  completed: CompletedInstall | null
+}>(() => ({ activeTool: null, errors: {}, completed: null }))
+
+export function dismissLocalCliInstall(completed: CompletedInstall): void {
+  if (useLocalCliInstall.getState().completed === completed) useLocalCliInstall.setState({ completed: null })
+}
+
+const INSTALL_BUSY = 'Another install is already running.'
+const isReady = (probe: Probe) => probe.capability ? probe.capability.status === 'available' : probe.runnable
+
+export async function installLocalCli(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions): Promise<ExternalCliInstallResult> {
+  if (useLocalCliInstall.getState().activeTool) return { toolId, success: false, error: INSTALL_BUSY }
+  useLocalCliInstall.setState(state => ({ activeTool: toolId, completed: null, errors: { ...state.errors, [toolId]: undefined } }))
+  let result: ExternalCliInstallResult
+  try {
+    result = await externalCliService.install(toolId, options)
+    if (result.success) {
+      const probe = await probeCli(toolId, undefined, true)
+      if (!isReady(probe)) result = { ...result, success: false, error: probe.error ?? probe.hint ?? 'The installed tool could not be detected.' }
+    }
+  } catch (error) {
+    result = { toolId, success: false, error: error instanceof Error ? error.message : String(error) }
+  }
+  const { request } = useLocalCliSetup.getState()
+  if (result.success && request?.toolId === toolId) {
+    useLocalCliSetup.setState({ request: { toolId, busy: false, ready: true } })
+  }
+  useLocalCliInstall.setState(state => ({
+    activeTool: null,
+    errors: { ...state.errors, [toolId]: result.success ? undefined : result.error || 'Installation failed' },
+    completed: { result, options },
+  }))
+  return result
+}
+
 let finish: ((ready: boolean) => void) | undefined
 export function closeLocalCliSetup(ready = false): void {
   const resolve = finish
@@ -42,33 +82,43 @@ export async function ensureLocalCli(toolId: ExternalCliToolId): Promise<boolean
   if (!window.electron?.externalCli?.detect) return true
   // A second click must not replace the first pending launch intent.
   if (useLocalCliSetup.getState().request) return false
+  const installing = useLocalCliInstall.getState().activeTool === toolId
   const cached = useCliReadiness.getState().probes[`local:${toolId}`]
-  if (cached?.runnable && Date.now() - cached.checkedAt < 30_000) return true
-  const request: Setup = { toolId, busy: false, checking: true }
-  useLocalCliSetup.setState({ request })
+  if (!installing && cached && isReady(cached) && Date.now() - cached.checkedAt < 30_000) return true
   const ready = new Promise<boolean>(resolve => { finish = resolve })
+  const request: Setup = { toolId, busy: false, checking: !installing, broken: cached?.installed }
+  useLocalCliSetup.setState({ request })
+  if (installing) return ready
   const result = await probeCli(toolId)
   if (useLocalCliSetup.getState().request !== request) return ready
-  if (result.capability ? result.capability.status === 'available' : result.runnable) closeLocalCliSetup(true)
+  if (isReady(result)) closeLocalCliSetup(true)
   else useLocalCliSetup.setState({ request: { ...request, checking: false, broken: result.installed, error: result.error ?? (result.installed ? result.hint : undefined) ?? (result.capability?.status === 'probe-error' ? result.capability.message : undefined) } })
   return ready
 }
 
 export async function prepareLocalCli(install: boolean): Promise<void> {
   const current = useLocalCliSetup.getState().request
-  if (!current || current.busy || current.checking) return
+  if (!current || current.busy || current.checking || current.ready) return
+  const { activeTool } = useLocalCliInstall.getState()
+  if (activeTool === current.toolId) return
+  useLocalCliInstall.setState(state => ({ errors: { ...state.errors, [current.toolId]: undefined } }))
+  if (install) {
+    const capability = useCliReadiness.getState().probes[`local:${current.toolId}`]?.installCapability
+    const error = activeTool ? INSTALL_BUSY : capability && capability.status !== 'available' ? capability.message : undefined
+    if (error) {
+      useLocalCliSetup.setState({ request: { ...current, error } })
+      return
+    }
+    closeLocalCliSetup()
+    await installLocalCli(current.toolId)
+    return
+  }
   const request = { ...current, busy: true, error: undefined }
   useLocalCliSetup.setState({ request })
   try {
-    if (install) {
-      const capability = useCliReadiness.getState().probes[`local:${request.toolId}`]?.installCapability
-      if (capability && capability.status !== 'available') throw new Error(capability.message)
-      const result = await window.electron.externalCli.install(request.toolId)
-      if (!result.success) throw new Error(result.error || 'Installation failed')
-    }
     const probe = await probeCli(request.toolId, undefined, true)
     if (useLocalCliSetup.getState().request !== request) return
-    if (probe.capability ? probe.capability.status === 'available' : probe.runnable) closeLocalCliSetup(true)
+    if (isReady(probe)) closeLocalCliSetup(true)
     else useLocalCliSetup.setState({ request: { ...request, busy: false, broken: probe.installed,
       error: probe.error ?? (probe.installed ? probe.hint : undefined) } })
   } catch (error) {

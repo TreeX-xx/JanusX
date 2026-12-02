@@ -1,3 +1,4 @@
+import type { CodexQuotaEvent, QuotaReadReason } from '../../../src/shared/codex-quota'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Terminal as Xterm } from '@xterm/xterm'
@@ -10,6 +11,7 @@ import { createBrowserPaneContent, createTerminalPaneContent, getLeafPanes, type
 import { setTerminalDragData, clearTerminalDragData } from '../../../src/renderer/src/lib/terminal-file-reference'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
+import { useTurnChangesStore, type TerminalTurnChangesEvent } from '../../../src/renderer/src/stores/turn-changes'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import { DEFAULT_APP_THEME } from '../../../src/shared/ipc/theme'
@@ -22,6 +24,25 @@ Object.assign(window.electron.system, { getLanguage: async () => 'en', setLangua
 document.documentElement.dataset.theme = DEFAULT_APP_THEME
 const params = new URLSearchParams(location.search)
 useThemeStore.getState().applyExternal(params.get('theme') === 'planche' ? 'planche' : params.get('theme') === 'white' ? 'white' : 'dark')
+if (params.has('quota')) {
+  let official = !params.has('nonofficial')
+  const reads: string[] = []
+  const listeners = new Set<(event: CodexQuotaEvent) => void>()
+  const time = Date.now()
+  let secondaryReset: number | null = time + 53.5 * 3_600_000
+  function publish() {
+    const quota: CodexQuotaEvent['quota'] = official ? { source: params.has('localproxy') ? 'session' : 'account', updatedAt: time, unavailable: false, blocked: false,
+      primary: params.has('localproxy') ? null : { minutes: 300, used: 28, updatedAt: time, resetsAt: time + 225 * 60_000 },
+      secondary: { minutes: 10080, used: 62, updatedAt: time, resetsAt: secondaryReset } } : null
+    listeners.forEach(listener => listener({ id: 'a', quota }))
+  }
+  Object.assign(window.electron.terminal, {
+    readCodexQuota: async (id: string, reason: QuotaReadReason) => { if (id === 'a') { reads.push(reason); publish() } },
+    onCodexQuota: (listener: (event: CodexQuotaEvent) => void) => { listeners.add(listener); return () => listeners.delete(listener) },
+  })
+  Object.assign(window, { quotaFixture: { reads, signIn: (eligible: boolean) => { official = eligible; publish() },
+    setSecondaryReset: (reset: number | null) => { secondaryReset = reset; publish() } } })
+}
 const bounds: Record<string, BrowserBounds> = {}
 let kills = 0
 let creates = 0
@@ -38,6 +59,17 @@ const renderWork: number[] = []
 const outputListeners = new Set<(event: TerminalDataEvent) => void>()
 const sequences = new Map<string, number>()
 const navigationInputs: Array<{ id: string; data: string }> = []
+if (params.has('turnHistory')) {
+  const historyByTerminal: Record<string, TerminalTurnChangesEvent[]> = {}
+  for (const id of ['a', 'c']) {
+    historyByTerminal[id] = [{
+      id, turnId: 'previous', kind: 'done', checkpointId: null, endedAt: '2026-10-07T08:00:00Z',
+      fileCount: 1, additions: 1, deletions: 0,
+      files: [{ path: 'README.md', status: 'modified', additions: 1, deletions: 0, size: 128 }],
+    }]
+  }
+  useTurnChangesStore.setState({ historyByTerminal })
+}
 if (navigationFixture) {
   Object.assign(window.electron.terminal, {
     input: (id: string, data: string) => navigationInputs.push({ id, data }),
@@ -93,7 +125,10 @@ const transformed = new URLSearchParams(location.search).has('transformed')
 const browserOnly = new URLSearchParams(location.search).has('browser-only')
 const left = {
   type: 'leaf' as const, id: 'left', activeTabId: browserOnly ? 'browser:d' : 'terminal:a',
-  tabs: browserOnly ? [createBrowserPaneContent('d')] : tabIds.filter(id => !navigationFixture || params.has('single') || id !== 'c').map((id) => createTerminalPaneContent(id, 'ws')),
+  tabs: browserOnly ? [createBrowserPaneContent('d')] : [
+    ...tabIds.filter(id => !navigationFixture || params.has('single') || id !== 'c').map(id => createTerminalPaneContent(id, 'ws')),
+    ...(params.has('mixed') ? [createBrowserPaneContent('d')] : []),
+  ],
 }
 const right = {
   type: 'leaf' as const, id: 'right', activeTabId: navigationFixture ? 'terminal:c' : browserOnly ? 'browser:e' : 'browser:d',
@@ -118,7 +153,8 @@ Object.assign(window, {
     },
     switchWorkspace: () => useWorkspaceStore.getState().setActiveWorkspace(null),
     removeSource: () => useWorkspaceStore.getState().closePaneTab('left', 'terminal:a'),
-    updateUsage: (patch: object) => useWorkspaceStore.getState().updateTerminal('a', patch),
+    updateUsage: (patch: object, terminalId = 'a') => useWorkspaceStore.getState().updateTerminal(terminalId, patch),
+    changeTheme: useThemeStore.getState().applyExternal,
     changeLanguage,
     navigationInputs: () => [...navigationInputs],
     metrics: () => ({ fits, refreshes, resizes, replays, renderWork: [...renderWork] }),
@@ -145,6 +181,14 @@ Object.assign(window, {
 })
 await initI18n()
 await changeLanguage('en')
+function FixtureWorkspace() {
+  const [sessionActionsHost, setSessionActionsHost] = React.useState<HTMLDivElement | null>(null)
+  return <>
+    {params.has('docked') && <div ref={setSessionActionsHost} style={{ position: 'absolute', top: 0, right: 8 }} />}
+    <TerminalArea workbench={params.has('docked') || params.has('rail') ? { sessionActionsHost } : undefined} />
+  </>
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -152,7 +196,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <main style={{ display: 'flex', flex: 1, minHeight: 0, ...(transformed ? { marginLeft: 180, marginTop: 40, perspective: 1500 } : {}) }}>
         <div style={{ display: 'flex', flex: 1, minWidth: 0, ...(transformed ? { transform: 'rotateX(0deg)', transformStyle: 'preserve-3d' } : {}) }}>
           <React.Profiler id="terminal-area" onRender={(_id, _phase, actualDuration) => { if (performanceFixture) renderWork.push(actualDuration) }}>
-            <TerminalArea />
+            <FixtureWorkspace />
           </React.Profiler>
         </div>
       </main>

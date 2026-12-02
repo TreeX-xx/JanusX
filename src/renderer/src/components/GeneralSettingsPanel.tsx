@@ -5,28 +5,25 @@ import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '@/i18n/config'
 import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { WorkflowXStatus } from './janus/WorkflowXMonitor'
-import { useThemeStore } from '@/stores/theme'
-import { ThemePreviewPicker } from './ThemePreviewPicker'
-import { AnswerEmphasisSettings } from './AnswerEmphasisSettings'
-import { DEFAULT_APP_THEME } from '../../../shared/ipc/theme'
-import type { AppTheme } from '../../../shared/ipc/theme'
+import { AppearanceSettings } from './AppearanceSettings'
+import { changeLanguage } from '@/i18n'
+import { useLanguagePreference } from '@/i18n/LanguageDetector'
+import type { LanguagePreference } from '@/i18n/config'
 import styles from './AppSettingsModal.module.css'
 import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
+import { MobileRemoteControl } from './MobileRemoteControl'
 
 // Note: .agents/notes/desktop/workspace-state-storage.md
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
-  const { t, currentLanguage, setLanguage } = useI18n('settings')
-  const theme = useThemeStore((s) => s.theme)
-  const themeLoaded = useThemeStore((s) => s.loaded)
-  const loadTheme = useThemeStore((s) => s.load)
-  const setTheme = useThemeStore((s) => s.setTheme)
-  const [themeError, setThemeError] = useState<string | null>(null)
-  const [themeSaving, setThemeSaving] = useState(false)
+  const { t } = useI18n('settings')
+  const languagePreference = useLanguagePreference()
+  const [languageSaving, setLanguageSaving] = useState(false)
+  const [languageError, setLanguageError] = useState(false)
   const initialView = useConversationPreferences(s => s.initialView)
   const setInitialView = useConversationPreferences(s => s.setInitialView)
-  // Note: .agents/notes/remote/android-pairing-handshake.md — opt-in exposes the rail control; pairing starts separately.
+  // Opt-in exposes both entry points; pairing starts from the panel.
   const remoteEnabled = useExperimentalStore(s => s.remoteControl)
   const featuresLoaded = useExperimentalStore(s => s.loaded)
   const loadFeatures = useExperimentalStore(s => s.load)
@@ -34,9 +31,6 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   const [remoteError, setRemoteError] = useState(false)
   const remoteSavingRef = useRef(false)
 
-  useEffect(() => {
-    void loadTheme()
-  }, [loadTheme])
   useEffect(() => { if (view === 'general') void loadFeatures() }, [loadFeatures, view])
 
   const setRemoteEnabled = async () => {
@@ -51,61 +45,48 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
     finally { remoteSavingRef.current = false; setRemoteSaving(false) }
   }
 
-  const languageOptions = SUPPORTED_LANGUAGES.map((lang) => ({
-    value: lang,
-    label: LANGUAGE_LABELS[lang],
-  }))
-
-  const handleThemeChange = (value: string) => {
-    if (themeSaving) return
-    setThemeError(null)
-    setThemeSaving(true)
-    void setTheme(value as AppTheme).catch(() => {
-      setThemeError(t('settings:general.theme.saveError'))
-    }).finally(() => setThemeSaving(false))
+  const languageOptions = [
+    { value: 'system', label: t('settings:general.language.followSystem') },
+    ...SUPPORTED_LANGUAGES.map(value => ({ value, label: LANGUAGE_LABELS[value] })),
+  ]
+  async function selectLanguage(value: string) {
+    setLanguageSaving(true)
+    setLanguageError(false)
+    try { await changeLanguage(value as LanguagePreference) }
+    catch { setLanguageError(true) }
+    finally { setLanguageSaving(false) }
   }
 
+  if (view === 'appearance') return (
+    <SettingsSurface layout="wide" className={styles.generalPanel}>
+      <AppearanceSettings />
+      <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
+    </SettingsSurface>
+  )
+
   return (
-    <SettingsSurface className={styles.generalPanel}>
-      <SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t(view === 'appearance' ? 'settings:general.theme.label' : 'settings:general.section.preferences')}</h3>
-        {view === 'appearance' && <><div className={`${styles.generalRow} ${styles.themeRow}`}>
-          <div className={styles.generalLabelCol}>
-            <div className={styles.generalLabel}>{t('settings:general.theme.label')}</div>
-            <div className={styles.generalHelp}>{t('settings:general.theme.help')}</div>
-            {themeError && <div className={styles.generalHelp} role="alert">{themeError}</div>}
-          </div>
-          <div className={styles.generalControlCol}>
-            <ThemePreviewPicker
-              value={themeLoaded ? theme : DEFAULT_APP_THEME}
-              onChange={handleThemeChange}
-              disabled={!themeLoaded || themeSaving}
-              label={t('settings:general.theme.label')}
-              getLabel={(id, fallback) => t(`settings:general.theme.${id}`, { defaultValue: fallback })}
-            />
-          </div>
-        </div>
-        <AnswerEmphasisSettings disabled={!themeLoaded || themeSaving} /></>}
-        {view === 'general' && <SettingsRow className={styles.generalRow}>
+    <SettingsSurface layout="form" className={styles.generalPanel}>
+      <SettingsSection heading={t('settings:general.section.preferences')}>
+        <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.language.label')}</div>
             <div className={styles.generalHelp}>{t('settings:general.language.help')}</div>
+            {languageError && <div className={styles.generalHelp} role="alert">{t('settings:general.preferenceSaveError')}</div>}
           </div>
           <div className={styles.generalControlCol}>
             <Select
-              value={currentLanguage}
-              onChange={(value) => setLanguage(value as typeof SUPPORTED_LANGUAGES[number])}
+              value={languagePreference}
+              disabled={languageSaving}
+              onChange={value => void selectLanguage(value)}
               options={languageOptions}
               className={styles.generalSelect}
               ariaLabel={t('settings:general.language.label')}
             />
           </div>
-        </SettingsRow>}
-        <div className={styles.generalHelp}>{t('settings:general.autoSave')}</div>
+        </SettingsRow>
       </SettingsSection>
 
-      {view === 'general' && <><SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t('settings:general.session.section')}</h3>
+      <SettingsSection heading={t('settings:general.session.section')}>
         <SettingsRow className={styles.generalRow}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.session.label')}</div>
@@ -119,16 +100,18 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection className={styles.generalSection}>
-        <h3 className={styles.generalSectionTitle}>{t('settings:general.remote.label')}</h3>
+      <SettingsSection heading={t('settings:general.remote.label')}>
         <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
           <div className={styles.generalLabelCol}>
             <div className={styles.generalLabel}>{t('settings:general.remote.enable')}</div>
             <div id="remote-control-help" className={styles.generalHelp}>{t('settings:general.remote.help')}</div>
             {remoteError && <div className={styles.generalHelp} role="alert">{t('settings:general.remote.saveError')}</div>}
           </div>
-          <SettingsCheckbox role="switch" aria-label={t('settings:general.remote.enable')} aria-describedby="remote-control-help"
-            checked={remoteEnabled} disabled={!featuresLoaded || remoteSaving} onChange={() => void setRemoteEnabled()} />
+          <div className={styles.remoteActions}>
+            {featuresLoaded && remoteEnabled && <MobileRemoteControl fromSettings />}
+            <SettingsCheckbox role="switch" aria-label={t('settings:general.remote.enable')} aria-describedby="remote-control-help"
+              checked={remoteEnabled} disabled={!featuresLoaded || remoteSaving} onChange={() => void setRemoteEnabled()} />
+          </div>
         </SettingsRow>
       </SettingsSection>
 
@@ -137,7 +120,8 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         <div className={`${styles.generalRow} ${styles.generalRowWide}`}>
           <WorkflowXStatus surface="settings" />
         </div>
-      </details></>}
+      </details>
+      <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>
   )
 }

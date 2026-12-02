@@ -57,3 +57,21 @@ it.each(['cancel', 'read failure'] as const)('drains the bounded group before re
     expect(control.closed).toBe(8)
   } finally { release!(); await outcome }
 })
+
+it.each([65535, 65537])('rejects a file resized to %i bytes after the initial stat', async size => {
+  cwd = await mkdtemp(join(await realpath(tmpdir()), 'janus-startup-'))
+  const file = join(cwd, 'changing.txt')
+  await writeFile(file, Buffer.alloc(65536, 65))
+  control.gate = new Promise<void>(resolve => { release = resolve })
+  const capture = captureTurnFiles(cwd, undefined, { background: false })
+  try {
+    await vi.waitFor(() => expect(control.entered).toBe(1))
+    await writeFile(file, Buffer.alloc(size, 66))
+    release!()
+    await expect(capture).rejects.toThrow('File changed during turn snapshot')
+    expect(control.closed).toBe(1)
+  } finally {
+    release!()
+    await capture.catch(() => {})
+  }
+})

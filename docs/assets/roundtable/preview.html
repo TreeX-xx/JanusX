@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Janus Island · 圆桌交互预览</title>
+  <link rel="stylesheet" href="../../../src/renderer/src/components/janus/roundtable-entry.css" />
+  <link rel="stylesheet" href="../../../src/renderer/src/components/janus/roundtable-topic.css" />
+  <style>
+    :root {
+      color-scheme: dark;
+      font:
+        14px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        'PingFang SC',
+        'Microsoft YaHei',
+        sans-serif;
+      color: #f1eef2;
+      background: #111;
+      --muted: #aca8ae;
+      --line: #ffffff21;
+      --soft: #ffffff0a;
+      --mint: #a9cdbf;
+      --paper: #242325;
+      --shell-text: #f1eef2;
+      --shell-muted: var(--muted);
+      --shell-border: var(--line);
+      --shell-hover: var(--soft);
+      --shell-accent: #f47d43;
+      --git-lane-green: #8b9d78;
+      --git-lane-blue: #7d9cac;
+      --roundtable-paper-edge: #c9a979;
+      --roundtable-paper: #e8d4b0;
+      --roundtable-paper-light: #fff7e8;
+      --roundtable-wood: #503a27;
+      --roundtable-wood-deep: #321e12;
+      --shell-canvas: #19191b;
+      --shell-chrome-raised: #28282a;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: #111 url(preview-workbench.png) center top/100% 100% fixed no-repeat;
+    }
+    button,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      background: none;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 5px 8px;
+    }
+    button:hover {
+      background: #ffffff0e;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid #d6c8ea;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    .shell {
+      position: absolute;
+      right: clamp(15px, 6.7vw, 110px);
+      top: clamp(42px, 6.7vh, 70px);
+      width: min(760px, calc(100vw - 110px));
+      max-height: calc(100dvh - 84px);
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse at 2% 0%, #302434 0, transparent 43%),
+        linear-gradient(140deg, #19181c, #141417 65%);
+      border: 1px solid #3b373d;
+      border-radius: 18px;
+      box-shadow: 0 18px 50px #0007;
+      overflow: hidden;
+    }
+    .rail,
+    .companion,
+    .shell {
+      --island-right: clamp(15px, 6.7vw, 110px);
+      --island-width: min(760px, calc(100vw - 110px));
+      --island-top: clamp(42px, 6.7vh, 70px);
+    }
+    .rail {
+      position: absolute;
+      right: calc(var(--island-right) + var(--island-width) + 8px);
+      top: calc(var(--island-top) + 8px);
+      display: grid;
+      gap: 3px;
+      padding: 3px;
+      background: #171619;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      z-index: 3;
+    }
+    .rail button {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      color: #aaa7ad;
+    }
+    .rail button[aria-pressed='true'] {
+      color: #ece4d6;
+      background: #d8cbb524;
+    }
+    .companion {
+      position: absolute;
+      right: calc(var(--island-right) + var(--island-width) + 56px);
+      top: var(--island-top);
+      width: min(395px, calc(100vw - var(--island-right) - var(--island-width) - 68px));
+      max-height: calc(100dvh - 84px);
+      padding: 20px;
+      overflow: auto;
+      background: linear-gradient(135deg, #292722, #211f1e 55%, #222020);
+      border: 1px solid #b5a88e36;
+      border-radius: 16px;
+      box-shadow: 0 15px 40px #0005;
+      z-index: 2;
+    }
+    .companion[data-panel='memo'] {
+      background: #1c1b1e;
+    }
+    .companion[data-panel='minutes'] {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .minutes-tabs {
+      display: flex;
+      gap: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .minutes-tabs button {
+      padding: 7px 1px;
+      border-radius: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .minutes-tabs [aria-selected='true'] {
+      color: #f1eef2;
+      box-shadow: inset 0 -2px #c6b18e;
+    }
+    .minutes-pane {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    .sheet-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 8px;
+    }
+    .sheet-heading h2 {
+      font-size: 19px;
+      margin: 3px 0;
+      letter-spacing: -0.02em;
+    }
+    .sheet-heading button {
+      color: var(--muted);
+      font-size: 19px;
+    }
+    .sheet-heading .caption {
+      color: #c9bda7;
+    }
+    .minutes-copy {
+      padding: 17px 0 15px;
+    }
+    .minutes-copy h2 {
+      margin: 0 0 13px;
+      font-size: 23px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .minutes-copy p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+    .document-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+    }
+    .document-actions button {
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .minutes-pane .paper { margin: 14px 0; }
+    .companion .paper {
+      background: #cfb99308;
+      border-color: #d8c3a021;
+    }
+    .companion .paper-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 5px;
+    }
+    .paper-row strong {
+      color: #c7bdac;
+      grid-column: 1/-1;
+      font-weight: 520;
+    }
+    .paper-row span {
+      font-size: 13px;
+    }
+    .rounds {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: fit-content;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .rounds span {
+      font-variant-numeric: tabular-nums;
+    }
+    .rounds button {
+      padding: 4px 7px;
+    }
+    .rounds button:first-child {
+      margin-left: -6px;
+    }
+    .history-foot {
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .history-foot button {
+      color: #eee;
+    }
+    .shell[data-room='true'] {
+      height: min(540px, calc(100dvh - 84px));
+    }
+    .shell[data-room='true'] > .body {
+      flex: 1;
+    }
+    body[data-layout='focus'][data-front='side'] .shell {
+      visibility: hidden;
+    }
+    header,
+    .actions,
+    .brand,
+    .status,
+    .composer footer,
+    .role,
+    .host,
+    .topic-line,
+    .paper-row,
+    .titlebar {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      gap: 12px;
+      min-height: 54px;
+      padding: 8px 19px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      gap: 8px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    .brand small {
+      font-weight: 450;
+      color: var(--muted);
+      border-left: 1px solid var(--line);
+      margin-left: 3px;
+      padding-left: 11px;
+    }
+    .actions {
+      margin-left: auto;
+      gap: 4px;
+    }
+    .actions button,
+    .link,
+    .composer footer {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .actions button,
+    .link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ico {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .face {
+      display: block;
+      flex: none;
+      width: 34px;
+      height: 33px;
+      color: #eeedf0;
+    }
+    .brand .face {
+      width: 23px;
+      height: 22px;
+    }
+    .host .face {
+      width: 43px;
+      height: 41px;
+    }
+    .body {
+      padding: 22px 24px 8px;
+      overflow: auto;
+      min-height: 0;
+      scrollbar-width: thin;
+    }
+    .titlebar {
+      gap: 12px;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .topic-line {
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status,
+    .caption,
+    .role small,
+    .paper-row small,
+    .subtle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status {
+      gap: 7px;
+    }
+    .meeting-meta,
+    .meeting-workspaces {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 3px 14px;
+    }
+    .meeting-workspaces {
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meeting-workspaces bdi {
+      color: #f1eef2;
+      overflow-wrap: anywhere;
+    }
+    .titlebar .meeting-meta {
+      margin-bottom: 4px;
+    }
+    .status::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #c6b18e;
+    }
+    .titlebar h1 {
+      font-size: 23px;
+      line-height: 1.4;
+      font-weight: 620;
+      letter-spacing: -0.025em;
+      margin: 0;
+    }
+    .topic-line small {
+      color: var(--muted);
+      font-size: 12px;
+      border-left: 1px solid var(--line);
+      padding-left: 10px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      margin: 23px 0 14px;
+    }
+    .speaker {
+      padding: 1px 0 6px;
+    }
+    .speaker + .speaker {
+      padding-left: 22px;
+      border-left: 1px solid var(--line);
+    }
+    .role {
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 580;
+    }
+    .statement {
+      margin: 5px 0 0 42px;
+      line-height: 1.65;
+      font-size: 15px;
+    }
+    .reply {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      padding: 7px 2px 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .reply b {
+      font-weight: 550;
+      color: #d4d1d7;
+    }
+    .host {
+      border-top: 1px solid var(--line);
+      padding: 15px 0 7px;
+      gap: 12px;
+    }
+    .host strong {
+      font-size: 12px;
+    }
+    .host p {
+      margin: 3px 0;
+      font-size: 16px;
+    }
+    .composer {
+      flex: none;
+      margin: 14px 21px 18px;
+      border: 1px solid #ffffff2d;
+      background: #ffffff04;
+      border-radius: 12px;
+      padding: 10px 12px 7px;
+    }
+    .composer:focus-within {
+      border-color: #87808d;
+    }
+    .composer textarea {
+      display: block;
+      width: 100%;
+      padding: 0 1px;
+      min-height: 45px;
+      max-height: 95px;
+      resize: vertical;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 14px;
+    }
+    .composer footer {
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .submit {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .sendbox {
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      width: 30px;
+      height: 28px;
+      color: #f8f7fa;
+      background: #ffffff1c;
+    }
+    .submit b {
+      font-weight: 500;
+      color: #e3e0e6;
+    }
+    .paper {
+      display: grid;
+      gap: 0;
+      border: 1px solid #ffffff0e;
+      border-bottom-color: #ffffff35;
+      border-radius: 10px;
+      background: linear-gradient(115deg, #2c2a2a, #242326);
+      padding: 2px 15px;
+      margin-top: 17px;
+    }
+    .paper-row {
+      gap: 12px;
+      padding: 12px 0;
+      align-items: baseline;
+    }
+    .paper-row + .paper-row {
+      border-top: 1px solid var(--line);
+    }
+    .paper-row strong {
+      flex: 0 0 64px;
+      font-size: 12px;
+    }
+    .paper-row span {
+      flex: 1;
+    }
+    .paper-row button {
+      white-space: nowrap;
+    }
+    .adopted {
+      color: var(--mint);
+    }
+    .detail {
+      background: var(--soft);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 12px 0 4px;
+    }
+    .detail p {
+      margin: 0.35em 0;
+    }
+    .chat {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      height: clamp(195px, 40vh, 285px);
+      gap: 18px;
+    }
+    .history {
+      border-right: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .chat-main { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+    .chat:has(> .chat-main:only-child) { grid-template-columns: minmax(0, 1fr); }
+    #nav { anchor-name: --archive-nav; }
+    #archive { position: fixed; position-anchor: --archive-nav; inset: auto; top: calc(anchor(bottom) + 8px); right: anchor(right); margin: 0; width: min(285px, 80vw); max-height: 55vh; overflow: auto; padding: 10px; color: var(--shell-text); background: var(--shell-canvas); border: 1px solid var(--line); border-radius: 10px; }
+    #archive button { display: block; width: 100%; padding: 8px; text-align: left; }
+    .chat-main .rt-topic-scene { flex: 1; min-height: 0; }
+    .rt-actor .face { width: 100%; height: 100%; color: var(--guest-color, var(--shell-text)); }
+    .history b {
+      display: block;
+      background: var(--soft);
+      margin: 10px 8px 0 0;
+      padding: 8px;
+      border-radius: 7px;
+      color: #ece9ed;
+    }
+    .bubble {
+      margin: 12px 0 0 auto;
+      padding: 8px 12px;
+      max-width: max-content;
+      background: #ffffff09;
+      border-radius: 10px;
+    }
+    .context {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .tools {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .menu {
+      position: absolute;
+      z-index: 2;
+      right: 24px;
+      top: 106px;
+      border: 1px solid var(--line);
+      background: #27242a;
+      padding: 5px;
+      border-radius: 9px;
+      box-shadow: 0 5px 16px #0008;
+    }
+    .menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 700px) {
+      .shell {
+        right: 8px;
+        top: 42px;
+        width: calc(100vw - 64px);
+        max-height: calc(100dvh - 50px);
+      }
+      .rail,
+      .companion {
+        --island-right: 8px;
+        --island-width: calc(100vw - 64px);
+        --island-top: 42px;
+      }
+      .history-foot {
+        padding: 9px 12px;
+      }
+      .body {
+        padding: 16px 15px 4px;
+      }
+      .composer {
+        margin: 9px 12px 12px;
+      }
+      .pair {
+        gap: 14px;
+        margin: 16px 0 4px;
+      }
+      .speaker + .speaker {
+        padding-left: 14px;
+      }
+      .chat {
+        grid-template-columns: 100px 1fr;
+      }
+      .titlebar h1 {
+        font-size: 20px;
+      }
+    }
+    @media (max-width: 480px) {
+      header {
+        padding: 7px 10px;
+        gap: 3px;
+      }
+      .pair {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .speaker + .speaker {
+        padding-left: 0;
+        border: 0;
+      }
+      .statement {
+        margin-top: 0;
+      }
+      .paper-row {
+        flex-wrap: wrap;
+        gap: 5px 10px;
+      }
+      .titlebar {
+        gap: 3px;
+      }
+      .host {
+        padding-top: 10px;
+      }
+      .shell {
+        border-radius: 13px;
+      }
+    }
+  </style>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <path
+        id="pane"
+        d="M8 8.5h13.2q1.7 0 2.9 1.2l4.2 4.2q1.2 1.2 1.2 2.9V24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V12.5a4 4 0 0 1 4-4Z"
+      />
+      <symbol id="face" viewBox="0 0 36 36">
+        <use href="#pane" x="2" y="-2.5" fill="#86858d" />
+        <use href="#pane" fill="currentColor" />
+        <rect x="12" y="15" width="3.4" height="6.2" rx="1.6" fill="#242427" />
+        <rect x="18.9" y="15" width="3.4" height="6.2" rx="1.6" fill="#242427" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M4 12h16" /></symbol>
+      <symbol id="paper" viewBox="0 0 24 24"><path d="M13 3H5v18h14V9Zm0 0v6h6M8 13h8m-8 4h6" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14" />
+      </symbol>
+      <symbol id="more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+    </defs>
+  </svg>
+  <nav class="rail" id="rail" aria-label="左侧工具">
+    <button type="button" data-act="memo" title="备忘录" aria-label="备忘录">
+      <svg class="ico"><use href="#book" /></svg>
+    </button>
+    <button type="button" data-act="minutes" title="会议纪要" aria-label="会议纪要">
+      <svg class="ico"><use href="#paper" /></svg>
+    </button>
+  </nav>
+  <aside id="companion" class="companion" aria-label="左侧面板" hidden></aside>
+  <main class="shell" aria-label="Janus Island">
+    <header>
+      <span class="brand"
+        ><svg class="face"><use href="#face" /></svg> Janus <small id="mode" class="rt-seated-label"><span class="rt-table-mark" aria-hidden="true"><i></i><i></i><i></i></span>圆桌</small></span
+      >
+      <nav class="actions" id="nav"></nav>
+    </header>
+    <div id="archive" popover aria-label="会议记录"></div>
+    <div id="body" class="body janus-expanded-body"></div>
+    <div id="historyFoot" class="history-foot" hidden></div>
+    <form id="composer" class="composer">
+      <textarea id="draft" aria-label="圆桌输入"></textarea>
+      <footer>
+        <div id="tools" class="tools"></div>
+        <button class="submit" id="submit">
+          <b id="sendName"></b
+          ><span class="sendbox"
+            ><svg class="ico"><use href="#arrow" /></svg
+          ></span>
+        </button>
+      </footer>
+    </form>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      icon = (id) => '<svg class="ico" aria-hidden="true"><use href="#' + id + '"/></svg>',
+      face = '<svg class="face" aria-hidden="true"><use href="#face"/></svg>'
+    const esc = (s) =>
+      s.replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      )
+    const btn = (act, title, mark = '') =>
+      '<button type="button" data-act="' + act + '">' + (mark ? icon(mark) : '') + title + '</button>'
+    const topic = '圆桌插件何时加载？'
+    const tableMark = $('mode').firstElementChild.outerHTML
+    const meetingWorkspaces = '<span class="meeting-workspaces"><span>工作区</span><bdi>JanusX</bdi></span>'
+    const examples = [
+      {
+        proposal: '进入会议时再加载。',
+        challenge: '首次打开会等多久？',
+        response: '先显示席位，同时测量首条发言的等待时间。',
+        question: '先测首次打开耗时，可以吗？',
+        answer: '可以，把首条发言的等待时间也算上。',
+      },
+      {
+        proposal: '分别记录首次和再次进入的耗时。',
+        challenge: '重开应用后，缓存会影响结果吗？',
+        response: '把冷启动和同一会话的样本分开记录。',
+        question: '这两组样本用同一个议题吗？',
+        answer: '',
+      },
+    ]
+    const hash = location.hash.slice(1)
+    let page = ['chat', 'topic'].includes(hash) ? hash : 'discussion'
+    let side = !hash || hash === 'minutes' ? 'minutes' : ''
+    let title = topic,
+      rounds = examples.map((item) => ({ ...item })),
+      read = 2
+    let finished = false,
+      adopted = false,
+      detail = '',
+      menu = false
+    let hasMeeting = page === 'discussion'
+    const archivedMeetings = new Map()
+    let archiveId = 0
+    let minutesTab = 'document'
+    const minutesScroll = { document: 0, sources: 0 }
+    const drafts = { chat: '', topic: hash === 'topic' ? topic : null, reply: '' }
+    const inputKey = () => (page === 'discussion' ? 'reply' : page)
+    let sidebarFold
+    function navigate(next, focus = false) {
+      sidebarFold?.skipTransition()
+      const body = $('body'), rail = body.querySelector('.history')
+      if (page !== 'chat' || next === 'chat' || !rail?.offsetWidth || !body.startViewTransition
+        || matchMedia('(prefers-reduced-motion: reduce)').matches) return showPage(next, focus)
+      body.style.setProperty('--rt-sidebar-width', rail.nextElementSibling.offsetLeft - rail.offsetLeft + 'px')
+      body.style.setProperty('--rt-fold-inset', getComputedStyle(body).paddingInlineStart)
+      body.dataset.sidebarFold = ''
+      const fold = body.startViewTransition(() => { if (sidebarFold === fold) showPage(next, focus) })
+      sidebarFold = fold
+      fold.finished.then(() => {
+        if (sidebarFold !== fold) return
+        sidebarFold = null
+        delete body.dataset.sidebarFold
+      })
+    }
+    function showPage(next, focus) {
+      const enteringDiscussion = next === 'discussion' && page !== next
+      if (next === 'topic' && drafts.topic === null) drafts.topic = drafts.chat
+      page = next
+      detail = ''
+      side = ''
+      menu = false
+      render()
+      if (enteringDiscussion && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        $('body').animate([{ opacity: .4, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 230, easing: 'cubic-bezier(.22,.72,.26,1)' })
+      }
+      if (focus) $('draft').focus()
+    }
+    function speaker(role, text, key) {
+      return (
+        '<article class="speaker"><div class="role">' +
+        face +
+        '<span>' +
+        role +
+        '</span></div><p class="statement">' +
+        text +
+        '</p>' +
+        btn(key, '原话与来源 ↗') +
+        '</article>'
+      )
+    }
+    function selectRound(value) {
+      read = Math.max(1, Math.min(rounds.length, value))
+      detail = ''
+      menu = false
+      render()
+    }
+    function header() {
+      const nav =
+        '<nav class="rounds" aria-label="浏览讨论轮次"><button data-act="prev" ' +
+        (read === 1 ? 'disabled' : '') +
+        '>‹ 上一轮</button><span>第 ' +
+        read +
+        ' / ' +
+        rounds.length +
+        ' 轮</span><button data-act="next" ' +
+        (read === rounds.length ? 'disabled' : '') +
+        '>下一轮 ›</button></nav>'
+      return (
+        '<div class="titlebar"><div><div class="meeting-meta"><div class="status">' +
+        (read < rounds.length ? '正在回看' : finished ? '会议已结束' : '等你回答') +
+        '</div>' + meetingWorkspaces + '</div><div class="topic-line"><h1>' +
+        esc(title) +
+        '</h1></div>' +
+        nav +
+        '</div>' +
+        btn('menu', '<span aria-label="会议操作">' + icon('more') + '</span>') +
+        '</div>'
+      )
+    }
+    function documentCopy() {
+      const name = title === topic ? '圆桌插件加载与验证方案' : title
+      const paragraphs = [
+        '工作区 · JanusX',
+        '建议在用户进入圆桌时加载插件。先显示议题和席位，再呈现首条发言，让用户在等待时知道会议已经开始。',
+        rounds.length > 1
+          ? '以打开会议到首条发言的时间衡量等待成本。冷启动和同一会话内再次进入应分别采样，再据此决定是否预加载。'
+          : '先测量从打开会议到首条发言的耗时，再决定是否需要预加载。',
+      ]
+      if (rounds.length > 1 && !rounds[1].answer) paragraphs.push('两组样本是否采用同一个议题，仍待确认。')
+      return { name, paragraphs }
+    }
+    function renderSide() {
+      $('companion').hidden = !side
+      $('companion').dataset.panel = side
+      document.body.dataset.front = side ? 'side' : 'main'
+      $('rail').querySelector('[data-act="minutes"]').hidden = page !== 'discussion'
+      for (const b of $('rail').querySelectorAll('button'))
+        b.setAttribute('aria-pressed', String(side === b.dataset.act))
+      if (!side) return
+      const heading = side === 'memo' ? '备忘录' : '会议纪要'
+      const doc = documentCopy()
+      const tabs = ['document', 'sources'].map(key =>
+        '<button type="button" role="tab" id="tab-' + key + '" aria-controls="pane-' + key + '" data-act="tab-' + key +
+        '" aria-selected="' + (minutesTab === key) + '" tabindex="' + (minutesTab === key ? 0 : -1) + '">' +
+        (key === 'document' ? '纪要正文' : '讨论依据与采纳') + '</button>').join('')
+      $('companion').innerHTML =
+        '<div class="sheet-heading"><div>' +
+        (side === 'minutes'
+          ? '<div class="caption">会议纪要 · ' + (finished ? '终稿' : '草稿') + '</div>'
+          : '<h2>备忘录</h2>') +
+        '</div>' +
+        btn('close-side', '<span aria-label="关闭' + heading + '">×</span>') +
+        '</div>' +
+        (side === 'memo'
+          ? '<p class="subtle">当前对话</p><p>关注插件首次打开的等待时间。</p>'
+          : '<div class="minutes-tabs" role="tablist" aria-label="会议纪要">' + tabs + '</div>' +
+            '<div class="minutes-pane" role="tabpanel" tabindex="0" id="pane-document" aria-labelledby="tab-document"' +
+            (minutesTab === 'document' ? '' : ' hidden') + '><article class="minutes-copy"><h2>' +
+            esc(doc.name) +
+            '</h2>' +
+            doc.paragraphs.map((text) => '<p>' + esc(text) + '</p>').join('') +
+            '</article></div>' +
+            '<div class="minutes-pane" role="tabpanel" tabindex="0" id="pane-sources" aria-labelledby="tab-sources"' +
+            (minutesTab === 'sources' ? '' : ' hidden') + '><div class="paper">' +
+            '<div class="paper-row"><strong>第 1 轮 · 提案</strong><span>' +
+            esc(rounds[0].proposal) +
+            '</span>' +
+            btn('fact-proposal', '回看原话 ↗') +
+            '</div><div class="paper-row"><strong>第 ' +
+            rounds.length +
+            ' 轮 · 待验证</strong><span>' +
+            esc(rounds.at(-1).challenge) +
+            '</span>' +
+            btn('fact-challenge', '回看原话 ↗') +
+            '</div><div class="paper-row"><strong>建议行动</strong><span>记录冷启动到首条发言的耗时。</span>' +
+            btn('adopt', adopted ? '✓ 已采纳' : '采纳') +
+            '</div></div></div>' +
+            '<div class="document-actions">' +
+            (minutesTab === 'document' ? btn('copy-document', '复制正文') + btn('save-document', '导出 Markdown') : '') +
+            btn(finished ? 'topic' : 'end', finished ? '拟定新议题' : '结束并整理') +
+            '<small role="status" id="copyNotice"></small></div>')
+      if (side === 'minutes') {
+        const key = minutesTab
+        const pane = $('pane-' + key)
+        pane.scrollTop = minutesScroll[key]
+        pane.onscroll = () => { minutesScroll[key] = pane.scrollTop }
+      }
+    }
+    function placeCompanion() {
+      const main = document.querySelector('.shell').getBoundingClientRect()
+      const available = main.left - 68
+      const below = innerHeight - main.bottom - 24
+      const mode = available >= 320 ? 'parallel' : below >= 280 ? 'stacked' : 'focus'
+      document.body.dataset.layout = mode
+      const width = mode === 'parallel' ? Math.min(460, available) : main.width
+      const panel = $('companion').style
+      panel.left = (mode === 'parallel' ? main.left - 56 - width : main.left) + 'px'
+      panel.top = (mode === 'stacked' ? main.bottom + 12 : main.top) + 'px'
+      panel.width = width + 'px'
+      panel.height = (mode === 'stacked' ? Math.min(below, main.height) : main.height) + 'px'
+    }
+    function render() {
+      const inRoom = page === 'discussion',
+        past = read < rounds.length,
+        view = rounds[read - 1]
+      history.replaceState(null, '', '#' + (inRoom && side === 'minutes' ? 'minutes' : page))
+      document.querySelector('.shell').dataset.room = String(inRoom)
+      document.querySelector('.shell').toggleAttribute('data-roundtable', page !== 'chat')
+      $('mode').hidden = page === 'chat'
+      $('nav').innerHTML = page === 'chat' ? '' : '<button popovertarget="archive">会议记录</button>' + btn('chat', '返回聊天', 'back')
+      if (inRoom) archivedMeetings.set(archiveId, { title, rounds, read, finished, adopted, reply: drafts.reply })
+      $('archive').innerHTML = [...archivedMeetings.entries()].reverse().map(([id, item]) => btn('meeting-' + id, esc(item.title))).join('') || '还没有保存的圆桌会议。'
+      renderSide()
+      $('body').innerHTML = !inRoom
+        ? '<div class="chat">' + (page === 'chat' ? '<aside class="history janus-chat-sidebar">对话<b>插件按需加载</b></aside>' : '') + '<div class="chat-main"><div class="context">' +
+          (page === 'topic' ? meetingWorkspaces : '▱ 工作台') + '</div>' +
+          (page === 'topic' ? '<div class="rt-topic-scene" data-phase="ready"><div class="rt-topic-layout"><div class="rt-seating-map">' +
+            '<div class="rt-table-line" aria-hidden="true"><i class="rt-agenda-note"></i></div>' +
+            [['host','Janus · 主持人'], ['refiner','提案者'], ['challenger','质疑者']].map(([role,label]) =>
+              '<div class="rt-seat" data-role="' + role + '"><span class="rt-actor">' + face + '</span>' +
+              (role === 'host' ? '<span class="rt-dialogue" aria-hidden="true"><i></i><i></i><i></i></span>' : '') +
+              '<span class="rt-nameplate">' + label + '</span></div>').join('') +
+            '</div><h2>这次想讨论什么？</h2></div></div>' : '<p class="bubble">我希望圆桌启用后也能按需加载。</p>') + '</div></div>'
+        : header() +
+          (menu
+            ? '<div class="menu">' +
+              btn(finished ? 'topic' : 'end', finished ? '开新议题' : '结束并整理') +
+              '</div>'
+            : '') +
+          '<div class="pair">' +
+          speaker('提案者', esc(view.proposal), 'source-proposal') +
+          speaker('质疑者', esc(view.challenge), 'source-challenge') +
+          '</div><div class="reply"><span>↳</span><b>提案者回应</b><span>' +
+          esc(view.response) +
+          '</span></div><div class="host">' +
+          face +
+          '<div><strong>Janus · 主持人</strong><p>' +
+          esc(view.question) +
+          '</p></div></div>' +
+          (view.answer ? '<p class="subtle">你的回答　' + esc(view.answer) + '</p>' : '') +
+          (detail
+            ? '<section class="detail" tabindex="-1"><strong>' +
+              (detail === 'proposal' ? '提案原话' : '质疑原话') +
+              '</strong><p>' +
+              esc(view[detail]) +
+              '</p><span class="subtle">第 ' +
+              read +
+              ' 轮</span> ' +
+              btn('close', '收起原话') +
+              '</section>'
+            : '')
+      $('composer').hidden = inRoom && (past || finished)
+      $('historyFoot').hidden = !inRoom || !past
+      $('historyFoot').innerHTML =
+        '正在回看第 ' + read + ' 轮' + btn('current', '回到第 ' + rounds.length + ' 轮 →')
+      $('draft').value = drafts[inputKey()] || ''
+      $('draft').placeholder =
+        inRoom ? '写下你的回答…' : '发送消息…'
+      const label = page === 'chat' ? '聊天' : page === 'topic' ? '圆桌议题' : '回答主持人'
+      $('draft').setAttribute('aria-label', label)
+      $('tools').innerHTML =
+        page === 'chat'
+          ? '<button type="button" class="rt-entry" data-act="' + (hasMeeting ? 'discussion' : 'topic') +
+            '" aria-label="' + (hasMeeting ? '回到圆桌' : '发起圆桌') + '">' + tableMark + (hasMeeting ? '回到圆桌' : '圆桌') + '</button>'
+          : page === 'topic'
+            ? '<button type="button" class="rt-entry" data-act="chat" aria-pressed="true" title="返回聊天">' + tableMark + '圆桌</button>'
+            : '<span>' + label + '</span>'
+      $('sendName').textContent = page === 'topic' ? '开始讨论' : page === 'chat' ? '发送' : '回答并继续'
+      $('submit').setAttribute('aria-label', $('sendName').textContent)
+      $('submit').title = $('sendName').textContent
+      $('sendName').hidden = !inRoom
+      document
+        .querySelectorAll('.speaker>button,.paper-row>button')
+        .forEach((el) => el.classList.add('link'))
+    }
+    $('draft').oninput = () => (drafts[inputKey()] = $('draft').value)
+    $('composer').onsubmit = (e) => {
+      e.preventDefault()
+      const val = $('draft').value.trim()
+      if (!val) return
+      if (page === 'chat') drafts.chat = ''
+      else if (page === 'topic') {
+        archiveId = archivedMeetings.size
+        title = val
+        rounds = [{ ...examples[0], answer: '' }]
+        read = 1
+        hasMeeting = true
+        finished = false
+        adopted = false
+        minutesTab = 'document'
+        minutesScroll.document = minutesScroll.sources = 0
+        drafts.reply = ''
+        return navigate('discussion', true)
+      } else if (read === rounds.length && !finished) {
+        rounds.at(-1).answer = val
+        rounds.push({ ...examples[1], answer: '' })
+        drafts.reply = ''
+        read++
+      }
+      render()
+    }
+    $('draft').onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault()
+        $('composer').requestSubmit()
+      }
+    }
+    document.onclick = async (e) => {
+      const a = e.target.closest('[data-act]')?.dataset.act
+      if (!a) return
+      if (a === 'tab-document' || a === 'tab-sources') {
+        minutesScroll[minutesTab] = $('pane-' + minutesTab).scrollTop
+        minutesTab = a.slice(4)
+        renderSide()
+        $(a).focus({ preventScroll: true })
+        return
+      }
+      if (a === 'copy-document' || a === 'save-document') {
+        const { name, paragraphs } = documentCopy()
+        const markdown = '# ' + name + '\n\n' + paragraphs.join('\n\n') + '\n'
+        if (a === 'copy-document') {
+          try {
+            await navigator.clipboard.writeText(markdown)
+            $('copyNotice').textContent = '已复制'
+          } catch {
+            $('copyNotice').textContent = '请选中正文复制'
+          }
+        } else {
+          const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+          const link = document.createElement('a')
+          link.download = name + '.md'
+          link.href = url
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }
+        return
+      }
+      if (a.startsWith('meeting-')) {
+        archiveId = Number(a.slice(8))
+        const item = archivedMeetings.get(archiveId)
+        ;({ title, rounds, read, finished, adopted } = item)
+        drafts.reply = item.reply
+        $('archive').hidePopover()
+        return navigate('discussion')
+      }
+      if (a === 'memo' || a === 'minutes') side = side === a ? '' : a
+      else if (a === 'close-side') {
+        const prev = side
+        side = ''
+        document.querySelector('.rail [data-act="' + prev + '"]').focus()
+      } else if (a === 'menu') menu = !menu
+      else if (a === 'prev' || a === 'next' || a === 'current') {
+        selectRound(a === 'current' ? rounds.length : read + (a === 'prev' ? -1 : 1))
+        return
+      } else if (a === 'adopt') adopted = true
+      else if (a.startsWith('source-') || a.startsWith('fact-')) {
+        if (a.startsWith('fact-')) read = a.endsWith('proposal') ? 1 : rounds.length
+        if (document.body.dataset.layout === 'focus') side = ''
+        detail = a.endsWith('proposal') ? 'proposal' : 'challenge'
+        render()
+        document.querySelector('.detail').focus()
+        return
+      } else if (a === 'close') detail = ''
+      else if (a === 'end') {
+        finished = true
+        side = 'minutes'
+      } else {
+        navigate(a, a === 'chat' || a === 'topic')
+        return
+      }
+      render()
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.target.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault()
+        const next = e.key === 'Home' ? 'document' : e.key === 'End' ? 'sources' : minutesTab === 'document' ? 'sources' : 'document'
+        $('tab-' + next).click()
+      }
+      if (e.key === 'Escape' && side) $('companion').querySelector('[data-act="close-side"]').click()
+    })
+    render()
+    new ResizeObserver(placeCompanion).observe(document.querySelector('.shell'))
+    window.addEventListener('resize', placeCompanion)
+    placeCompanion()
+  </script>
+</html>

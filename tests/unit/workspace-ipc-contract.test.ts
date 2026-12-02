@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { join, normalize } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtemp, writeFile, truncate, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, truncate, rm } from 'node:fs/promises'
 import { MAX_EDITOR_TEXT_BYTES, MAX_HTML_PREVIEW_BYTES } from '../../src/shared/editor'
 import {
   FILE_CHANNELS,
@@ -92,6 +92,12 @@ describe('Workspace/File IPC contract', () => {
       await writeFile(file, 'preview')
       await expect(reveal(event, file)).resolves.toEqual({ success: true })
       expect(showItemInFolder).toHaveBeenCalledWith(normalize(file))
+      const bundle = join(folder, 'JanusX.app')
+      await mkdir(bundle)
+      const statFile = handle.mock.calls.find(([channel]) => channel === FILE_CHANNELS.stat)![1]
+      await expect(statFile(event, bundle)).resolves.toMatchObject({ isFile: false })
+      await expect(reveal(event, bundle)).resolves.toEqual({ success: true })
+      expect(showItemInFolder).toHaveBeenCalledWith(normalize(bundle))
       showItemInFolder.mockClear()
       for (const path of [join(folder, 'missing.md'), '../relative.md', 'janusx-workspace://remote/home/a.md', 'https://example.com/a.md', 'bad\0path']) {
         await expect(reveal(event, path)).resolves.toMatchObject({ success: false, error: expect.any(String) })

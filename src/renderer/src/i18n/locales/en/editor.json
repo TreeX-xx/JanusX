@@ -152,6 +152,7 @@
     "addVariable": "+ Add variable"
   },
   "launcher": {
+    "assistant": "Configuration assistant",
     "greeting": "Tell me how this workspace actually launches. I can override the auto-detection results per your instructions, generate config, and manage JanusX-launched processes.",
     "actionFailed": "Launch assistant action failed",
     "requestFailed": "Launch assistant request failed",
@@ -190,6 +191,7 @@
     "moreActions": "More file actions",
     "pathCopied": "File path copied",
     "detachToFloat": "Return to floating window",
+    "restoreFloating": "Restore file window · {{title}}",
     "save": "Save",
     "closeTab": "Close {{name}}",
     "windowTitle": "JanusX Editor",
@@ -201,6 +203,10 @@
     "missingFileInfo": "Missing file information"
   },
   "htmlViewer": {
+    "editPreview": "Edit preview",
+    "draftUnavailable": "Preview is showing the last synced version. Reload to retry your latest changes.",
+    "outsideWorkspace": "This file is outside the workspace. Its styles and scripts need a resource folder.",
+    "useDirectory": "Use containing folder",
     "options": "Preview options",
     "viewport": "Preview viewport",
     "responsive": "Responsive (follow panel)",

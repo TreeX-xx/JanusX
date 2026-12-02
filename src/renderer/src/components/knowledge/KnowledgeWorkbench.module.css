@@ -514,7 +514,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow-y: auto;
   margin-right: 16px;
   padding: 14px 10px;
 }
@@ -1617,7 +1616,7 @@
 .statusCard { min-height: 82px; align-content: center; }
 .personalStatus { display: flex; flex-direction: column; gap: 6px; color: var(--shell-text); }
 .personalStatus span { color: var(--shell-muted); }
-.personalContent { min-height: 0; overflow: auto; }
+.personalContent { min-height: 0; }
 .settingsContent { min-height: 0; overflow: auto; }
 .personalContent > section { min-height: 0; flex: 1; }
 .grid { --card-enter-stagger: 0ms; --card-enter-duration: 180ms; }

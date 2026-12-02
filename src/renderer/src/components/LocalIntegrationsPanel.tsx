@@ -2,7 +2,7 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // Note: .agents/notes/workbench/local-skills-mcp.md
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronRight, CircleCheck, FileCode2, FolderOpen, Monitor, Plus, RefreshCw, Search, Server, Trash2, X } from 'lucide-react'
-import { Button, Input, InputGroup } from '@janusx/ui'
+import { ScrollArea, Button, Input, InputGroup } from '@janusx/ui'
 import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { Select } from './ui/Select'
@@ -11,7 +11,7 @@ import { EXTERNAL_CLI_TOOL_ICONS } from '@/lib/cli-tool-icons'
 import type { LocalIntegrationRemoval, LocalIntegrationRemovalResult } from '../../../shared/local-integrations'
 import styles from './LocalIntegrationsPanel.module.css'
 
-const clientNames: Record<LocalIntegrationClient, string> = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', janus: 'Janus' }
+const clientNames: Record<LocalIntegrationClient, string> = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', janus: 'Janus', agy: 'Antigravity' }
 const EMPTY: LocalIntegrationCatalog = { entries: [], sources: [], scannedAt: '', limited: false }
 const api = () => { if (!window.electron?.localIntegrations) throw new Error('local-only'); return window.electron.localIntegrations }
 
@@ -169,11 +169,11 @@ export function LocalIntegrationsPanel({ initialWorkspaceId, onManagePlugins }: 
             {removal.entry.scope === 'user' && <p>{t('deleteSharedHint')}</p>}
             <div className={styles.actions}><Button variant="ghost" disabled={removing} onClick={() => setRemoval(null)}>{t('cancel')}</Button><Button disabled={removing} onClick={() => void confirmRemoval()}>{t(removing ? 'deleting' : 'confirmDelete')}</Button></div>
           </div>}
-          {kind === 'skill' ? <pre className={styles.content}>{document.content}</pre> : <>
+          {kind === 'skill' ? <ScrollArea as="pre" className={styles.content}>{document.content}</ScrollArea> : <>
             <p className={styles.caption}>{t('probeHint')}</p>
             <Button disabled={locked || ['invalid', 'disabled'].includes(document.entry.state)} onClick={() => void test()}><RefreshCw size={14} className={probing ? styles.spinning : undefined} />{t(probing ? 'probing' : 'probe')}</Button>
             {probe && <div className={styles.probeResult} data-state={probe.state} role="status"><strong>{t(`probeState.${probe.state}`)}</strong><span>{new Date(probe.checkedAt).toLocaleTimeString()} · {probe.durationMs} ms{probe.tools !== undefined ? ` · ${t('toolCount', { count: probe.tools })}` : ''}</span>{probe.issue && <p>{t(`errors.${probe.issue}`, { defaultValue: t('errors.probe-failed') })}</p>}</div>}
-            <details className={styles.raw}><summary>{t('configuration')}</summary><pre className={styles.content}>{document.content}</pre></details>
+            <details className={styles.raw}><summary>{t('configuration')}</summary><ScrollArea as="pre" className={styles.content}>{document.content}</ScrollArea></details>
           </>}
         </>}
       </aside>}

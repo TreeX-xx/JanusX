@@ -10,8 +10,11 @@ beforeAll(async () => {
     import plugins from './src/renderer/src/i18n/locales/en/plugins.json';
     import { PluginWorkspaceHandoffHost } from './src/renderer/src/extensions/PluginWorkspaceHandoffHost';
     import { useWorktreeStore } from './src/renderer/src/stores/worktree';
+    import { useWorkspaceStore } from './src/renderer/src/stores/workspace';
+    window.workspace = useWorkspaceStore;
     window.listeners=new Set();window.launches=[];window.opened=[];window.launchResult={ok:true,prefilled:true,terminalId:'test',pid:12};
     window.electron={platform:'win32',plugins:{onEvent:listener=>{window.listeners.add(listener);return()=>window.listeners.delete(listener)}},
+      terminal:{conversation:async()=>({threadId:'thread',engine:'codex',connection:'ready',mode:'conversation'})},
       window:{openEditor:async input=>{window.opened.push(input);return{success:true}}}};
     window.emit=packet=>{for(const listener of window.listeners)listener({packet:{pluginId:'demo.plugin',name:'Example plugin',projectId:'project',root:'C:/fixture',...packet}})};
     window.path=path=>useWorktreeStore.setState({activePaths:{project:path}});
@@ -19,10 +22,15 @@ beforeAll(async () => {
   ` }, bundle: true, write: false, outfile: 'handoff-ui.js', jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' },
     plugins: [{ name: 'handoff-ports', setup(builder) {
       builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=value=>i18n.changeLanguage(value)", loader: 'ts' }))
-      builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {create} from 'zustand';export const useWorkspaceStore=create(()=>({activeWorkspaceId:'project',workspaces:[{id:'project',path:'C:/fixture'}]}))", loader: 'ts' }))
+      builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: `import {create} from 'zustand';
+        export const useWorkspaceStore=create(set=>({activeWorkspaceId:'project',workspaces:[{id:'project',path:'C:/fixture'}],
+          activeTerminalId:null, terminals:[{id:'codex',name:'Design session',preset:'codex',workspaceId:'project',cwd:'C:/fixture',
+            pid:42,conversationEnabled:true,conversationDraft:'Existing draft'}],
+          updateTerminal:(id,patch)=>set(s=>({terminals:s.terminals.map(row=>row.id===id?{...row,...patch}:row)})),
+          setActiveTerminal:activeTerminalId=>set({activeTerminalId})}))`, loader: 'ts' }))
       builder.onLoad({ filter: /[/\\]stores[/\\]worktree\.ts$/ }, () => ({ contents: "import {create} from 'zustand';export const useWorktreeStore=create(()=>({activePaths:{}}))", loader: 'ts' }))
       builder.onLoad({ filter: /[/\\]stores[/\\]app\.ts$/ }, () => ({ contents: "export const useAppStore={getState:()=>({setActiveWorkbench:()=>{}})}", loader: 'ts' }))
-      builder.onLoad({ filter: /[/\\]extensions[/\\]plugin-runtime\.tsx$/ }, () => ({ contents: "export function usePluginSnapshot(){return{plugins:[{manifest:{id:'demo.plugin'},enabled:true,state:'active'}]}}", loader: 'tsx' }))
+      builder.onLoad({ filter: /[/\\]extensions[/\\]plugin-runtime\.tsx$/ }, () => ({ contents: "export function usePluginSnapshot(){return{plugins:['demo.plugin','official.figma'].map(id=>({manifest:{id},enabled:true,state:'active'}))}}", loader: 'tsx' }))
       builder.onLoad({ filter: /[/\\]lib[/\\]terminal-launch\.ts$/ }, () => ({ contents: "export async function launchTerminalPreset(input){window.launches.push(input);return window.launchResult}", loader: 'ts' }))
     } }] })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
@@ -64,5 +72,24 @@ it('preserves the draft after a launch failure and never launches on cancellatio
     await view.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect.poll(() => view.getByRole('dialog').count()).toBe(0)
     expect(await view.evaluate(() => (window as any).launches.length)).toBe(1)
+  } finally { await view.close() }
+})
+
+it('sends Figma context only to the selected Codex draft after confirmation', async () => {
+  const view = await page()
+  try {
+    const propose = () => view.evaluate(() => (window as any).emit({ pluginId: 'official.figma', type: 'terminalDraft', text: 'Frame link' }))
+    await view.evaluate(() => (window as any).workspace.getState().setActiveTerminal('codex'))
+    await propose()
+    expect(await view.getByRole('combobox').inputValue()).toBe('current')
+    const draft = () => view.evaluate(() => (window as any).workspace.getState().terminals[0].conversationDraft)
+    expect(await draft()).toBe('Existing draft')
+    await view.getByRole('button', { name: 'Add to current draft' }).click()
+    await expect.poll(draft).toBe('Existing draft\n\nFrame link')
+    await view.evaluate(() => (window as any).workspace.getState().setActiveTerminal(null))
+    await propose()
+    expect(await view.getByRole('option', { name: /Current Codex session/ }).count()).toBe(0)
+    await view.getByRole('button', { name: 'Cancel', exact: true }).click()
+    expect(await view.evaluate(() => (window as any).launches.length)).toBe(0)
   } finally { await view.close() }
 })

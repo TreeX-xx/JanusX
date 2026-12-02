@@ -17,14 +17,22 @@ const MIME: Record<string, string> = {
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 }
 
-interface Entry { owner: number; root: string; document: string; content: string; runtime?: ExternalWorkspaceRuntime }
+export type LocalModuleReader = (root: string, parts: string[], observe: (file: string) => void) => Promise<string | Buffer | { location: string }>
+
+interface Entry { modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
 
 function isInside(root: string, file: string): boolean {
   const path = relative(root, file)
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }
 
-/** Capability URLs expose only one workspace, and expire with their renderer. */
+export class PreviewServiceUnavailable extends Error {}
+
+export class OutsidePreviewWorkspace extends Error {
+  constructor() { super('Preview document is outside the workspace') }
+}
+
+/** A capability serves one resource root for the lifetime of its owner. */
 export class HtmlPreviewServer {
   private entries = new Map<string, Entry>()
   private server: Server | null = null
@@ -44,13 +52,26 @@ export class HtmlPreviewServer {
         server.unref()
         done(this.origin)
       })
-    }).catch(error => { this.starting = null; throw error })
+    }).catch(cause => {
+      this.starting = null
+      throw new PreviewServiceUnavailable('Local preview service could not start', { cause })
+    })
     return this.starting
   }
 
   async open(owner: number, request: HtmlPreviewRequest): Promise<HtmlPreviewLease> {
-    if (typeof request?.workspacePath !== 'string' || typeof request.documentPath !== 'string' || typeof request.content !== 'string') throw new Error('Invalid HTML preview request')
+    if (typeof request?.content !== 'string') throw new Error('Invalid HTML preview request')
     if (Buffer.byteLength(request.content) > MAX_BYTES) throw new Error('HTML preview exceeds 64 MiB')
+    return this.openDocument(owner, request, request.content)
+  }
+
+  /** A browser tab reads the file again on navigation and reload. */
+  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void, modules?: LocalModuleReader): Promise<HtmlPreviewLease> {
+    return this.openDocument(owner, request, undefined, onRead, modules)
+  }
+
+  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void, modules?: LocalModuleReader): Promise<HtmlPreviewLease> {
+    if (typeof request.workspacePath !== 'string' || typeof request.documentPath !== 'string') throw new Error('Invalid HTML preview path')
     const remote = await resolveRuntimeResource(request.workspacePath)
     let root: string, document: string
     if (remote) {
@@ -63,13 +84,14 @@ export class HtmlPreviewServer {
       if (!info.isFile) throw new Error('Preview requires a file')
     } else {
       ;[root, document] = await Promise.all([realpath(resolve(request.workspacePath)), realpath(resolve(request.documentPath))])
-      if (!isInside(root, document) || !(await stat(root)).isDirectory()) throw new Error('Preview document is outside the workspace')
+      if (!isInside(root, document)) throw new OutsidePreviewWorkspace()
+      if (!(await stat(root)).isDirectory() || !(await stat(document)).isFile()) throw new Error('Preview requires a file')
     }
     if (![ '.html', '.htm' ].includes(extname(document).toLowerCase())) throw new Error('Preview requires an HTML document')
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) throw new Error('Too many HTML previews')
     const origin = await this.start()
     const id = randomBytes(24).toString('hex')
-    this.entries.set(id, { owner, root, document, content: request.content, runtime: remote?.runtime })
+    this.entries.set(id, { owner, root, document, content, onRead, modules, runtime: remote?.runtime })
     const path = (remote ? posix.relative(root, document).split('/') : relative(root, document).split(sep)).map(encodeURIComponent).join('/')
     return { id, url: `${origin}/${id}/${path}` }
   }
@@ -119,6 +141,16 @@ export class HtmlPreviewServer {
       }
       const parts = segments.map(segment => decodeURIComponent(segment))
       if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) { response.writeHead(403).end(); return }
+      if (url.pathname.endsWith('/')) parts.push('index.html')
+      if (entry.modules && !entry.runtime && request.headers['sec-fetch-dest'] === 'script') {
+        let body: Awaited<ReturnType<LocalModuleReader>>
+        try { body = await entry.modules(entry.root, parts, file => { if (this.entries.get(id) === entry) entry.onRead?.(file) }) }
+        catch (error) { body = 'throw new Error(' + JSON.stringify(String(error)) + ')' }
+        if (typeof body === 'object' && !Buffer.isBuffer(body)) { response.writeHead(302, { Location: body.location }).end(); return }
+        response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Sec-Fetch-Dest', 'X-Content-Type-Options': 'nosniff' })
+        response.end(request.method === 'HEAD' ? undefined : body)
+        return
+      }
       const file = entry.runtime ? posix.join(entry.root, ...parts) : await realpath(resolve(entry.root, ...parts))
       if (!entry.runtime && !isInside(entry.root, file)) { response.writeHead(403).end(); return }
       const mime = MIME[extname(file).toLowerCase()]
@@ -128,13 +160,14 @@ export class HtmlPreviewServer {
         const path = posix.relative(entry.root, file)
         const info = await runtimeRequest<{ isFile: boolean; size: number }>(entry.runtime, 'fs.stat', { root: entry.root, path })
         if (!info.isFile || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
-        body = file === entry.document ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
+        body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
       } else {
         const info = await stat(file)
         if (!info.isFile() || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
-        body = file === entry.document ? Buffer.from(entry.content) : await readFile(file)
+        body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : await readFile(file)
       }
       if (body.length > MAX_BYTES) { response.writeHead(413).end(); return }
+      if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
       response.writeHead(200, {
         'Content-Type': mime, 'Content-Length': body.length, 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',

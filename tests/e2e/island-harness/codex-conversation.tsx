@@ -5,6 +5,7 @@ import { PNG_PIXEL } from '../../helpers/image-fixture'
 import { AgentSessionPane } from '../../../src/renderer/src/components/AgentSessionPane'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import { CODEX_CONVERSATION_CAPABILITIES, type DesktopConversationCommand as ConversationCommand, type ConversationSnapshot } from '../../../src/shared/conversation-display'
@@ -13,6 +14,9 @@ import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
+const pickerFixture = new URLSearchParams(location.search).has('elementPicker')
+const Picker = pickerFixture ? (await import('../../../src/renderer/src/components/browser/ElementPickerControl')).ElementPickerControl : undefined
+if (pickerFixture) (await import('./element-picker-fixture')).installPickerFixture()
 Object.assign(window.electron.system, { getLanguage: async () => 'en' })
 const claude = new URLSearchParams(location.search).get('engine') === 'claude'
 const extraEngine = new URLSearchParams(location.search).get('engine')
@@ -25,7 +29,12 @@ const fixtureNoop = () => {}
 let pendingStartup = new URLSearchParams(location.search).has('pendingStartup')
 useThemeStore.getState().applyExternal(new URLSearchParams(location.search).get('theme') === 'light' ? 'planche' : new URLSearchParams(location.search).get('theme') ?? 'dark')
 useWorkspaceStore.setState({ activeWorkspaceId: 'ws', terminals: [{ id: 'codex', workspaceId: 'ws', name: 'Codex', preset: 'codex', cwd: 'C:/fixture', shell: 'powershell.exe', pid: 42, status: 'wait', conversationEnabled: true, conversationInitialView: initialView }], activeTerminalId: 'codex' })
-if (split) useWorkspaceStore.setState(current => ({ terminals: [...current.terminals, { ...current.terminals[0], id: 'codex-second', pid: 43 }] }))
+if (new URLSearchParams(location.search).has('worktree')) {
+  useWorktreeStore.setState({ worktreesByWorkspace: { ws: [
+    { id: 'C:/fixture', workspaceId: 'ws', path: 'C:/fixture', branch: 'feature/long-branch-name-in-the-composer', isMain: true, detached: false, external: false },
+  ] } })
+}
+if (split) useWorkspaceStore.setState(current => ({ terminals: [...current.terminals, { ...current.terminals[0], id: 'codex-second', name: 'Second session', pid: 43 }] }))
 // Keep the foreign pane in its owning snapshot, as splitPaneWithTerminal does.
 if (split && new URLSearchParams(location.search).has('crossWorkspace')) useWorkspaceStore.setState(current => ({
   activeWorkspaceId: 'ws-current',
@@ -57,10 +66,11 @@ if (claude) {
   ]
 }
 const listeners = new Set<(s: ConversationSnapshot) => void>()
-if (extraEngine === 'opencode' || extraEngine === 'pi' || extraEngine === 'dsh') {
+if (extraEngine === 'opencode' || extraEngine === 'pi' || extraEngine === 'dsh' || extraEngine === 'agy') {
   state.engine = extraEngine
   state.capabilities = { submit: true, cancel: true, settings: extraEngine === 'opencode', edit: extraEngine === 'opencode', approvals: false, liveText: true, liveInput: extraEngine === 'opencode', steer: extraEngine === 'opencode' }
   state.models = []
+  if (extraEngine === 'agy') state.agyMode = { value: 'fast', options: [{ id: 'fast', name: 'Fast' }, { id: 'planning', name: 'Planning' }] }
   if (extraEngine === 'opencode') {
     state.model = 'fixture/fast'; state.effort = 'default'
     state.models = [
@@ -72,6 +82,8 @@ if (extraEngine === 'opencode' || extraEngine === 'pi' || extraEngine === 'dsh')
 const calls = { commands: [] as ConversationCommand[], create: 0, kill: 0, sends: [] as string[], input: [] as string[], approvals: [] as string[], opens: [] as string[], settings: [] as Array<{ model: string; effort: string | null }> }
 const startupCalls: string[] = []
 let settingsFailure = false
+let speedGate: Promise<boolean> | undefined
+let settleSpeed: ((notify: boolean) => void) | undefined
 let editAfterRevertFailure = false
 let editHistoryFailure = false
 let sendGate: Promise<void> | null = null
@@ -131,6 +143,9 @@ Object.assign(window.electron.terminal, {
       if (modeGate) await modeGate
       state.mode = command.mode; state.controlEpoch++
     }
+    else if (command.type === 'agyMode' && state.agyMode) {
+      state.agyMode.value = command.value
+    }
     else if (command.type === 'codexUpdate' && state.codexUpdatePrompt) {
       state.codexUpdatePrompt.choice = command.choice
     }
@@ -152,8 +167,12 @@ Object.assign(window.electron.terminal, {
       state.mode = 'terminal'; state.controlEpoch++
     }
     else if (command.type === 'speed') {
-      if (settingsFailure) throw new Error('Fixture settings update failed')
-      state.serviceTier = command.serviceTier ?? 'default'
+      state.settingsUpdating = true; publish()
+      try {
+        const notify = speedGate ? await speedGate : true
+        if (settingsFailure) throw new Error('Fixture settings update failed')
+        if (notify) state.serviceTier = command.serviceTier ?? 'default'
+      } finally { state.settingsUpdating = false; publish() }
     }
     else if (command.type === 'ultracode') {
       if (settingsFailure) throw new Error('Fixture settings update failed')
@@ -200,7 +219,7 @@ Object.assign(window.electron.terminal, {
 })
 Object.assign(window.electron.window, { openEditor: async ({ filePath }: { filePath: string }) => { calls.opens.push(filePath) } })
 Object.assign(window.electron.fileTree, { children: async (_root: string, directory: string) => directory === 'src/' ? [{ name: 'app.ts', path: 'src/app.ts', type: 'file' }] : [{ name: 'src', path: 'src', type: 'directory' }] })
-Object.assign(window.electron.file, { importConversationAttachment: async (name: string) => ({ id: crypto.randomUUID(), name, path: 'C:/attachments/' + name, kind: name.endsWith('.png') ? 'image' : 'file' }), openPreviewLink: async (url: string) => { calls.opens.push(url) } })
+Object.assign(window.electron.file, { importConversationAttachment: async ({ name, size }: File) => ({ id: crypto.randomUUID(), name, size, path: 'C:/attachments/' + name, kind: /\.(png|svg|gif)$/i.test(name) ? 'image' : 'file' }), openPreviewLink: async (url: string) => { calls.opens.push(url) } })
 Object.assign(window, { codexFixture: {
   updateMenu(active: boolean) {
     state.connection = active ? 'starting' : 'ready'
@@ -211,12 +230,15 @@ Object.assign(window, { codexFixture: {
   pagedTurnAttachments: () => {
     const oldRows: ConversationHistoryItem[] = [
       { id: 'older:prompt', turnId: 'older', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
+      { id: 'older:thinking', turnId: 'older', type: 'reasoning', text: 'Compare the earlier changes.', textLength: 28, status: 'completed' },
+      { id: 'older:progress', turnId: 'older', type: 'agentMessage', phase: 'commentary', text: 'Checking the archived file.', textLength: 27, status: 'completed' },
+      { id: 'older:command', turnId: 'older', type: 'commandExecution', activity: 'git diff', text: 'Tool output preview', textLength: archiveBody.length, truncated: true, status: 'completed' },
       { id: 'older:edit', turnId: 'older', type: 'fileChange', text: '', textLength: 0, status: 'completed',
         files: [{ path: 'src/archived.ts', diff: '@@ -1 +1 @@\n-old\n+archived' }] },
-      { id: 'older:answer', turnId: 'older', type: 'agentMessage', text: 'Archived answer', textLength: 15, status: 'completed' },
+      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: 'Archived answer', textLength: 15, status: 'completed' },
     ]
     const latest: ConversationHistoryItem = { id: 'recent:answer', turnId: 'recent', type: 'agentMessage', text: 'Newest answer', textLength: 13, status: 'completed' }
-    window.electron.terminal.conversationHistory = async (_id, request) => ({
+    window.electron.terminal.conversationHistory = async (id, request) => request.type === 'text' ? archiveRead(id, request) : ({
       type: 'page', threadId: request.threadId, items: [...oldRows, latest], olderCursor: null, newerCursor: null,
       plans: [{ turnId: 'older', version: 1, outcome: 'completed', explanation: '',
         steps: [{ step: 'Inspect earlier work', status: 'completed' }] }],
@@ -229,18 +251,28 @@ Object.assign(window, { codexFixture: {
     state.items[state.items.length - 1] = { ...state.items.at(-1)!, text: 'Complete native original preview', truncated: true }
     publish()
   },
+  truncatedReasoning: () => {
+    const item: ConversationHistoryItem = { id: 'older:thinking', turnId: 'older', type: 'reasoning', status: 'completed',
+      text: 'Thinking preview', textLength: archiveBody.length, truncated: true }
+    window.electron.terminal.conversationHistory = async (id, request) => {
+      if (request.type === 'text') return archiveRead(id, request)
+      return { type: 'page', threadId: request.threadId, items: [item], olderCursor: null, newerCursor: null }
+    }
+    state.items = [item]; state.truncated = true; state.turnId = null; state.approvals = []; state.plans = []
+    publish()
+  },
   archiveRequests,
   archiveFailure: (value: boolean) => { archiveFailure = value },
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },
   releaseArchive: () => { releaseArchive?.(); archiveGate = undefined },
   changeThread: () => { state.threadId = 'replacement-thread'; state.items = []; state.truncated = false; state.controlEpoch++; publish() },
-  providerModels: () => {
+  providerModels: (duplicateName = false) => {
     state.models = [
       ['opencode-go', 'OpenCode Go', 'shared', 'Shared model'],
       ['opencode', 'OpenCode Zen', 'shared', 'Shared model'],
       ['team', 'Team gateway', 'shared', 'Shared model'],
       ['opencode-go', 'OpenCode Go', 'fast', 'Fast model'],
-      ['team', 'Team gateway', 'local/special', 'Local model'],
+      ['team', 'Team gateway', 'local/special', duplicateName ? 'Shared model' : 'Local model'],
       ['edge', 'Company gateway with a very long provider name', 'local', 'Long custom model display name for small panes'],
     ].map(([id, name, model, displayName]) => ({ model: `${id}/${model}`, provider: { id, name }, displayName, description: `${id}/${model}`,
       defaultEffort: 'default', efforts: [{ effort: 'default', description: '' }, ...(id === 'team' ? [{ effort: 'careful', description: '' }] : [])] }))
@@ -291,7 +323,7 @@ Object.assign(window, { codexFixture: {
     state.turnId = null
     state.items = [
       { id: 'image-user', turnId: 'image-turn', type: 'userMessage', text: 'Draw a sample', status: 'completed' },
-      { id: 'image-item', turnId: 'image-turn', type: 'imageGeneration', text: 'Sample image', status: 'completed', images: [{ id: 'image-file', path: missing ? 'C:/fixture/missing.png' : 'C:/fixture/generated.png', mimeType: 'image/png', status: 'ready' }] },
+      { id: 'image-item', turnId: 'image-turn', type: 'imageGeneration', text: '', status: 'completed', images: [{ id: 'image-file', path: missing ? 'C:/fixture/missing.png' : 'C:/fixture/generated.png', mimeType: 'image/png', status: 'ready' }] },
       { id: 'image-answer', turnId: 'image-turn', type: 'agentMessage', text: 'Image ready', status: 'completed' },
     ]; publish()
   },
@@ -397,6 +429,9 @@ Object.assign(window, { codexFixture: {
     publish()
   },
   settingsFail: (value: boolean) => { settingsFailure = value },
+  holdSpeed: () => { speedGate = new Promise(resolve => { settleSpeed = resolve }) },
+  releaseSpeed: (notify = true) => { settleSpeed?.(notify); speedGate = undefined; settleSpeed = undefined },
+  nativeSpeed: (tier: ConversationSnapshot['serviceTier']) => { state.serviceTier = tier; publish() },
   revokeUltrafast: () => {
     const model = state.models.find(option => option.model === 'fixture-deep')
     if (model) model.speedTiers = ['priority']
@@ -410,8 +445,9 @@ Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt'>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'>) => {
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
+    state.retry = snapshot.retry; state.needsTerminal = snapshot.needsTerminal
     state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
   workTruncated: (kind: 'history' | 'output' | 'unknown') => {
@@ -449,10 +485,28 @@ Object.assign(window, { codexFixture: {
     ]; state.turnId = null; state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
 } })
+const handoffFixture = new URLSearchParams(location.search).has('figmaHandoff')
+const Handoff = handoffFixture ? (await import('../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost')).PluginWorkspaceHandoffHost : undefined
+if (handoffFixture) {
+  const { usePluginSnapshot } = await import('../../../src/renderer/src/extensions/plugin-snapshot')
+  usePluginSnapshot.setState({ plugins: [{ manifest: { id: 'official.figma' }, enabled: true, state: 'ready' } as any] })
+  useWorktreeStore.setState({ activePaths: { ws: 'C:/fixture' } })
+  window.electron.plugins = { onEvent: listener => {
+    const handoff = () => {
+      useWorkspaceStore.setState({ activeTerminalId: null })
+      listener({ packet: { type: 'terminalDraft', pluginId: 'official.figma', name: 'Figma', projectId: 'ws',
+        root: 'C:/fixture', text: 'https://www.figma.com/design/Fixture' } } as any)
+    }
+    window.addEventListener('fixture:figma-handoff', handoff)
+    return () => window.removeEventListener('fixture:figma-handoff', handoff)
+  } } as typeof window.electron.plugins
+}
 function Harness() {
   const [visible, setVisible] = useState(true)
   const [generation, setGeneration] = useState(0)
   return <><div style={{ height: 34, display: 'flex', gap: 20 }}><button onClick={() => setVisible(value => !value)}>Other workspace</button><button onClick={() => setGeneration(value => value + 1)}>Remount</button></div>
+    {Handoff && <Handoff />}
+    {Picker && <Picker source={{kind:'browser',surfaceId:'surface',tabId:'tab'}}/>}
     {FileDragSource && <aside style={{ position: 'fixed', top: 70, right: 12, width: 200, zIndex: 10 }}>
       <FileDragSource node={{ name: 'from tree.ts', path: 'src/from tree.ts', type: 'file' }} workspacePath="C:/tree-workspace"
         depth={0} activeFilePath={null} expanded={false} expandedPaths={new Set()} loading={false} loadingDirectoryPaths={new Set()}
@@ -464,5 +518,5 @@ function Harness() {
       {split && <div data-fixture-pane="second" style={{ flex: 1, minWidth: 0, minHeight: 0 }}><AgentSessionPane terminalId="codex-second" visible={visible} focused={false} workspaceVisible={visible} /></div>}
     </div></>
 }
-await initI18n(); await changeLanguage('en')
+await initI18n(); await changeLanguage(new URLSearchParams(location.search).get('lang') === 'zh-CN' ? 'zh-CN' : 'en')
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Harness /></React.StrictMode>)

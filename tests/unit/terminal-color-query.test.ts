@@ -11,7 +11,7 @@ describe('terminal color query responder', () => {
 
     expect(responder.push('\x1b]10;?\x1b\\\x1b]11;?\x1b\\')).toBe(
       '\x1b]10;rgb:d4d4/d4d4/d4d4\x1b\\' +
-      '\x1b]11;rgb:1515/1515/1717\x1b\\',
+      '\x1b]11;rgb:0000/0000/0000\x1b\\',
     )
   })
 
@@ -26,7 +26,7 @@ describe('terminal color query responder', () => {
   it('supports BEL terminators and ignores color assignments', () => {
     const responder = createTerminalColorQueryResponder()
 
-    expect(responder.push('\x1b]11;?\x07')).toBe('\x1b]11;rgb:1515/1515/1717\x1b\\')
+    expect(responder.push('\x1b]11;?\x07')).toBe('\x1b]11;rgb:0000/0000/0000\x1b\\')
     expect(responder.push('\x1b]10;#ffffff\x1b\\')).toBe('')
   })
 

@@ -15,7 +15,7 @@ export interface ExternalCliToolDescriptor {
   companionPackages?: readonly string[]
   /** 手动安装命令或指引（展示与复制用，静默执行侧按平台重算）。 */
   manualInstallCommand: string
-  latestStrategy: 'npm-dist-tags'
+  latestStrategy: 'npm-dist-tags' | 'agy-manifest'
   /** 各工具原生安装器遗留的额外目录（win32），与 npm 全局目录并列探测。 */
   extraKnownDirs?: {
     win32?: readonly string[]
@@ -71,6 +71,11 @@ export const EXTERNAL_CLI_TOOLS: Record<Exclude<ExternalCliToolId, 'janus'>, Ext
     manualInstallCommand: npmInstallCommand('@earendil-works/pi-coding-agent'),
     latestStrategy: 'npm-dist-tags',
   },
+  agy: {
+    id: 'agy', displayName: 'Antigravity CLI', binaryNames: ['agy'],
+    manualInstallCommand: 'https://antigravity.google/cli', latestStrategy: 'agy-manifest',
+    extraKnownDirs: { win32: ['%LOCALAPPDATA%\\agy\\bin'] },
+  },
   dsh: {
     id: 'dsh',
     displayName: 'DeepSeek Harness',
@@ -85,6 +90,6 @@ export const EXTERNAL_CLI_TOOLS: Record<Exclude<ExternalCliToolId, 'janus'>, Ext
 }
 
 export function getExternalCliTool(toolId: string): ExternalCliToolDescriptor | undefined {
-  if (toolId !== 'claude' && toolId !== 'codex' && toolId !== 'opencode' && toolId !== 'pi' && toolId !== 'dsh') return undefined
+  if (toolId !== 'claude' && toolId !== 'codex' && toolId !== 'opencode' && toolId !== 'pi' && toolId !== 'dsh' && toolId !== 'agy') return undefined
   return EXTERNAL_CLI_TOOLS[toolId]
 }

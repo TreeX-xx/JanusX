@@ -31,7 +31,7 @@ export interface PluginDistributionSnapshot {
   configured: boolean; entries: PluginCatalogEntry[]; expiresAt?: string; expired?: boolean; error?: string
   operation?: { id: string; percent: number; phase: 'downloading' | 'installing' }
 }
-export interface PluginHostSnapshot { developmentMode: boolean; plugins: InstalledPlugin[]; logs: PluginLog[]; island?: PluginIslandEntry[]; tasks?: PluginTaskRun[]; distribution?: PluginDistributionSnapshot }
+export interface PluginHostSnapshot { pendingMemories?: number; developmentMode: boolean; plugins: InstalledPlugin[]; logs: PluginLog[]; island?: PluginIslandEntry[]; tasks?: PluginTaskRun[]; distribution?: PluginDistributionSnapshot }
 export interface PluginMount { instanceId: string; binding: string; url: string; context: PluginContext }
 export interface PluginBounds { x: number; y: number; width: number; height: number }
 export type PluginManageRequest =

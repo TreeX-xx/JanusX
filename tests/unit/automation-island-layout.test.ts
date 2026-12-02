@@ -6,13 +6,15 @@ import { layoutAutomationIsland } from '../../src/renderer/src/components/automa
 import { useIslandStore } from '../../src/renderer/src/stores/island'
 import { useSuperAgentUIStore } from '../../src/renderer/src/stores/superagent-ui'
 import { useGlobalToolsStore } from '../../src/renderer/src/stores/global-tools'
+import { openSuperAgent } from '../../src/renderer/src/lib/superagent-navigation'
 
 afterEach(() => {
   usePluginSnapshot.setState({ plugins: [] })
   useIslandStore.setState({ automationLocked: false })
   useIslandStore.getState().releaseCompanion()
   useIslandStore.getState().dispatch({ type: 'dismiss' })
-  useSuperAgentUIStore.setState({ started: false })
+  useSuperAgentUIStore.setState({ started: false, restoreTab: false })
+  useGlobalToolsStore.setState({ paneTree: null, focusedPaneId: null, focusedTabId: null, focused: false, collapsed: false })
 })
 
 describe('automation companion geometry', () => {
@@ -20,11 +22,11 @@ describe('automation companion geometry', () => {
     it(`keeps both surfaces separate at ${viewportWidth} × ${viewportHeight}`, () => {
       const layout = layoutAutomationIsland({ viewportWidth, viewportHeight, panelLeft, dockTop: 40 })
       const box = layout.island
-      expect(box.left).toBeGreaterThanOrEqual(0)
-      expect(box.left + box.width + 48).toBeLessThanOrEqual(viewportWidth)
+      expect(box.left - 48).toBeGreaterThanOrEqual(12)
+      expect(box.left + box.width).toBeLessThanOrEqual(viewportWidth - 12)
       expect(box.top + box.height).toBeLessThanOrEqual(viewportHeight)
       if (layout.mode === 'parallel') {
-        expect(box.left + box.width + 48).toBeLessThan(panelLeft)
+        expect(box.left + box.width).toBeLessThan(panelLeft)
         expect(layout.panelOffset).toBe(0)
         expect(viewportWidth - layout.veil.right).toBe(panelLeft)
       } else {
@@ -69,6 +71,14 @@ describe('Island companion lifetime', () => {
     useIslandStore.getState().openChat('Another request')
     expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations', chatRequest: { prefill: 'Another request' } })
   })
+  it('hides the Island on an outside press while keeping the automation connection', () => {
+    useIslandStore.setState({ automationLocked: true })
+    useIslandStore.getState().openChat('', 'automations')
+    useIslandStore.getState().dispatch({ type: 'outside-dismiss' })
+    expect(useIslandStore.getState()).toMatchObject({ stage: 'collapsed', automationLocked: true, companionToolId: 'automations' })
+    useIslandStore.getState().openChat()
+    expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations' })
+  })
   it('keeps chat pinned while memo temporarily owns the companion geometry', () => {
     useIslandStore.setState({ automationLocked: true })
     useIslandStore.getState().openChat('', 'automations')
@@ -76,19 +86,26 @@ describe('Island companion lifetime', () => {
     useIslandStore.getState().dispatch({ type: 'dismiss' })
     expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', automationLocked: true, companionToolId: null })
   })
-  it('retains the connection when chat is hosted by SuperAgent rather than expanded Island', () => {
+  it('opens Island Chat while a SuperAgent tab exists', () => {
     usePluginSnapshot.setState({ plugins: [{
       manifest: parsePluginManifest(JSON.stringify(superAgentManifest)), source: { kind: 'official', directory: 'fixture' },
       enabled: true, state: 'active', projects: [], projectScope: 'all', failures: 0, digest: 'fixture',
     }] })
-    useSuperAgentUIStore.setState({ started: true })
+    openSuperAgent()
     useIslandStore.getState().openChat('', 'automations')
-    expect(useIslandStore.getState()).toMatchObject({ stage: 'collapsed', companionToolId: 'automations', chatRequest: { prefill: '' } })
+    expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations', chatRequest: { prefill: '' } })
     expect(useGlobalToolsStore.getState()).toMatchObject({ focusedTabId: 'superagent', collapsed: false })
     useIslandStore.getState().dispatch({ type: 'dismiss' })
     expect(useIslandStore.getState().companionToolId).toBe('automations')
     useIslandStore.getState().releaseCompanion()
     expect(useIslandStore.getState().companionToolId).toBeNull()
     expect(useGlobalToolsStore.getState().focusedTabId).toBe('superagent')
+
+    const tools = useGlobalToolsStore.getState()
+    tools.closePaneTab(tools.focusedPaneId!, 'superagent')
+    expect(useSuperAgentUIStore.getState()).toMatchObject({ started: true, restoreTab: false })
+    useIslandStore.getState().openChat('', 'automations')
+    expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations' })
+    expect(useGlobalToolsStore.getState().paneTree).toBeNull()
   })
 })

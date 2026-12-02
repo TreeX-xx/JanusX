@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { Button } from '@janusx/ui'
+import { ScrollArea, Button } from '@janusx/ui'
 import type { HostedTarget } from '../../../shared/ipc/hosted'
 import { useI18n } from '@/i18n/useI18n'
 import { resolveRepositoryImage } from '@/lib/repository-image'
@@ -49,9 +49,9 @@ export function RepositoryImage({ src, alt, readmeUrl, revision, target }: { src
       {failed && <><Button variant="ghost" onClick={() => setRetry(value => value + 1)}>{t('common:repository.retryOverview')}</Button>{resourceUrl && <Button variant="ghost" onClick={openOriginal}>{t('common:repository.openImage')}</Button>}</>}
     </span>}
     {openError && <span role="alert">{t('common:repository.imageOpenFailed')}</span>}
-    {createPortal(<dialog ref={dialog} className={styles.imageDialog} aria-label={alt || t('common:repository.image')} onClick={event => { if (event.target === dialog.current) dialog.current.close() }}>
+    {createPortal(<ScrollArea as="dialog" ref={dialog} className={styles.imageDialog} aria-label={alt || t('common:repository.image')} onClick={event => { if (event.target === dialog.current) dialog.current.close() }}>
       <div className={styles.imageDialogToolbar}><Button variant="ghost" onClick={openOriginal}>{t('common:repository.openImage')}</Button><Button variant="ghost" autoFocus aria-label={t('common:repository.closeImage')} onClick={() => dialog.current?.close()}><X size={18} /></Button></div>
       {loaded && !failed && <img src={url} alt={alt} referrerPolicy="no-referrer" />}
-    </dialog>, document.body)}
+    </ScrollArea>, document.body)}
   </span>
 }

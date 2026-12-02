@@ -32,28 +32,13 @@
     }
   ],
   "relations": [
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/abb1ccb3-be21-5f64-9b55-de5089e621e9"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/22f762b8-1b14-522d-a971-b11e2dfc9af6"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/70beb72a-424d-5e96-a0d0-8e1a29635220"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/640a69dd-bbea-4606-b51a-f9b545de37a5"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/97a21dee-2b5e-4cf8-8298-28263eeb02bb"
-    }
+    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/d9f1d453-d9cc-5fba-8655-6ac51f3cb75c"},
+    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/22f762b8-1b14-522d-a971-b11e2dfc9af6"},
+    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/70beb72a-424d-5e96-a0d0-8e1a29635220"},
+    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/640a69dd-bbea-4606-b51a-f9b545de37a5"},
+    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/97a21dee-2b5e-4cf8-8298-28263eeb02bb"}
   ],
-  "updated": "2026-11-15T15:25:19.254Z",
+  "updated": "2026-11-30T05:30:18Z",
   "moduleState": "partial"
 }
 ---
@@ -76,7 +61,7 @@
 
 终端以稳定 sessionId 关联会话和检查点，线程以项目/viewRef 或 Task run 维持连续性，工作树为这些入口提供有效目录。各子模块通过现有服务与 IPC 协作，不建立另一个会话或执行事实索引。右坞会话入口默认可用，不受旧实验开关控制。
 
-[工作区、会话与恢复总需求](requirements/workspace-session-checkpoint-continue.md)、[窗口化呈现与恢复需求](requirements/session-mgmt-orca-restore.md)、[会话内容真值](requirements/session-content-truth.md)、[还原点可靠性](requirements/restore-point-reliability.md)（排期滞后）和[初始实现决策](workspace-sessions-v1.md)横跨子模块，仍归本层。工作区行的[常驻菜单](workspace-row-actions-menu.md)与[悬停显示](workspace-row-hover-reveal.md)保留先后取舍。共享弹窗动效和关闭热区已归回工作台，具体搬迁记录见[职责目录整理](../blueprint/module-responsibilities.md)。
+[工作区、会话与恢复总需求](requirements/workspace-session-checkpoint-continue.md)、[窗口化呈现与恢复需求](requirements/session-mgmt-orca-restore.md)、[会话内容真值](requirements/session-content-truth.md)、[还原点可靠性](requirements/restore-point-reliability.md)（排期滞后）和[初始实现决策](workspace-sessions-v1.md)横跨子模块，仍归本层。分组、工作区、工作树和最近会话共用[侧栏操作菜单](workspace-row-actions-menu.md)，按钮支持[悬停与键盘焦点](workspace-row-hover-reveal.md)。共享弹窗动效和关闭热区已归回工作台，具体搬迁记录见[职责目录整理](../blueprint/module-responsibilities.md)。
 
 ## Acceptance criteria
 

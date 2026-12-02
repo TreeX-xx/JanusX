@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 for (const theme of ['planche', 'dark']) {
   test(`right tooltips do not obstruct controls in ${theme}`, async ({ page }) => {
-    await page.goto(`/tool-palette.html?theme=${theme}`)
+    await page.goto(`/tool-palette.html?theme=${theme}&panel=360`)
     const rail = page.getByRole('toolbar')
     const files = rail.getByRole('button', { name: /文件/ })
     const git = rail.getByRole('button', { name: /Git/ })
@@ -12,8 +12,8 @@ for (const theme of ['planche', 'dark']) {
     await expect(tooltip).toHaveCSS('pointer-events', 'none')
     const buttonBox = (await files.boundingBox())!
     const tipBox = (await tooltip.boundingBox())!
-    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(buttonBox.x - 6)
-    expect(Math.abs(tipBox.y + tipBox.height / 2 - buttonBox.y - buttonBox.height / 2)).toBeLessThan(3)
+    expect(tipBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height + 6)
+    expect(Math.abs(tipBox.x + tipBox.width / 2 - buttonBox.x - buttonBox.width / 2)).toBeLessThan(3)
     await git.click()
     await expect(page.locator('#right-tool-rail-git')).toHaveAttribute('aria-pressed', 'true')
     await expect(tooltip).toHaveCount(0)

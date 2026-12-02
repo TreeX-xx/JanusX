@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-18T07:14:32Z",
+  "updated": "2026-11-30T06:54:57Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -38,6 +38,8 @@ System notification delivery fails silently across packaging variants. Portal bu
 The Windows and Linux Agent notification path uses a dedicated toast window to display Janus styling above minimized or backgrounded main frames. macOS Agent notifications use Notification Center to avoid displaying a separate JanusX window in another Space. If the system rejects delivery, the app shows an in-app reminder. [Agent notification routing](../agent/agent-notifications.md#decision) owns the platform choice and its verification. Activating a desktop toast restores and focuses the main window at the owning terminal. The remote notification channel stays independent and never renders through the local toast. Replacement semantics govern the window: the newest reminder supersedes the current one with no stacking and no history center.
 
 The desktop card uses the standard A layout within the existing 380 × 112 window: terminal icon and name beside JanusX, status symbol beside the supplied title, then a two-line summary. Terminal icons reuse `TerminalPresetIcon` and preset display names; unknown engines retain their supplied name with a shell icon. Codex's dark glyph is inverted on the dark theme. Neutral theme surfaces, borders and text replace the colored side strip, colored engine labels and hover glow. Completion and attention symbols stay neutral; only the failure symbol uses the theme's failure color. Brand colors remain confined to their existing icons. The in-app notification styling remains independently owned.
+
+After dismissal or display timeout, the main process keeps the hidden window for 30 seconds so the next reminder can reuse its renderer. When the interval expires, it destroys the window. A later reminder creates a fresh renderer and waits for its themed card to paint. A failed load, renderer crash or paint timeout discards the failed window and reports the error to the notification caller. [Windows memory measurements](../workbench/long-session-performance.md)
 
 ## Alternatives considered
 

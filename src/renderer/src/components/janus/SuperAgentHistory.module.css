@@ -1,0 +1,32 @@
+.history {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+  padding: clamp(16px, 4%, 40px);
+  color: var(--shell-text);
+  overflow-wrap: anywhere;
+}
+.history h2 { margin: 0; font-size: 21px; line-height: 1.4; font-weight: 600; letter-spacing: -.025em; }
+.state { display: flex; flex-direction: column; align-items: center; margin: auto; max-width: 34em; gap: 8px; text-align: center; }
+.mark { width: 52px; height: 52px; display: grid; place-items: center; margin-bottom: 8px; border: 1px solid var(--shell-border); border-radius: 15px; background: var(--shell-chrome-raised); color: var(--shell-muted); }
+.state p, .detail p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--shell-muted); }
+.state > button { margin-top: 12px; }
+.list { flex: none; width: min(100%, 680px); margin: 0 auto; }
+.header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.work { border-bottom: 1px solid var(--shell-border); }
+.workButton, .resource { display: flex; align-items: center; width: 100%; min-width: 0; gap: 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.workButton { padding: 14px 8px; font-weight: 550; }
+.workButton:hover, .resource:hover { background: var(--shell-hover); }
+.history time { margin-inline-start: auto; color: var(--shell-muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.history svg, .history time { flex: none; }
+.workButton svg, .resource svg { color: var(--shell-muted); }
+.workButton[aria-expanded=true] svg { transform: rotate(180deg); }
+.detail { display: grid; gap: 6px; padding: 0 8px 14px; }
+.detail > p { margin-bottom: 6px; }
+.resource { padding: 8px; font-size: 12px; }
+.resource[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.text { margin: 6px 0 10px; padding: 14px 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-chrome-raised); font: inherit; line-height: 1.75; white-space: pre-wrap; }

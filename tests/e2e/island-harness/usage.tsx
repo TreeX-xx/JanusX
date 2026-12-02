@@ -18,6 +18,9 @@ const records: UsageRecord[] = [
   { id: '1', engine: 'codex', sessionId: 'codex', at: now.getTime(), timeBasis: 'sample', totalTokens: 12000, inputTokens: 2000, outputTokens: 1000, cacheReadTokens: 8000, cacheWriteTokens: 1000, model: 'gpt-5.4' },
   { id: '2', engine: 'claude', sessionId: 'claude', at: Math.min(now.getTime(), new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8).getTime()), timeBasis: 'event', totalTokens: 4000, inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 2000, model: 'claude-sonnet-4-6' },
 ]
+if (new URLSearchParams(location.search).has('dsh')) records.push(
+  { id: 'dsh-call', engine: 'dsh', sessionId: 'dsh-session', at: now.getTime(), timeBasis: 'event', totalTokens: 6155, inputTokens: 448, outputTokens: 203, cacheReadTokens: 5504, model: 'deepseek-v4-flash' },
+)
 if (new URLSearchParams(location.search).get('mix') === 'all') records.push(
   { id: '3', engine: 'opencode', sessionId: 'opencode', at: now.getTime(), timeBasis: 'sample', totalTokens: 6000, inputTokens: 2000, outputTokens: 1000, cacheReadTokens: 3000, model: 'glm-5.2' },
   { id: '4', engine: 'pi', sessionId: 'pi', at: now.getTime(), timeBasis: 'event', totalTokens: 3000, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 1500, model: 'gemini-3.1-pro' },
@@ -39,6 +42,30 @@ if (new URLSearchParams(location.search).get('detail') === 'yes') records.push(
 if (new URLSearchParams(location.search).get('cache') === 'partial') records.push(
   { id: 'partial', engine: 'codex', sessionId: 'codex', at: now.getTime(), timeBasis: 'event', model: 'gpt-5.4', totalTokens: 100, inputTokens: 100, outputTokens: 0 },
 )
+if (new URLSearchParams(location.search).has('early')) {
+  records.length = 0
+  for (const [index, minute] of [3, 11, 41].entries()) {
+    const total = (index + 1) * 1000
+    records.push({ id: 'early-' + minute, engine: 'codex', sessionId: 'overnight', model: 'gpt-5.4',
+      at: new Date(now).setHours(0, minute, 0, 0), timeBasis: 'event', totalTokens: total,
+      inputTokens: total * 0.2, cacheReadTokens: total * 0.6, cacheWriteTokens: 0, outputTokens: total * 0.2 })
+  }
+}
+// A reproducible sample week for visual review of the real statistics panel.
+if (new URLSearchParams(location.search).has('preview')) {
+  records.length = 0
+  for (let day = 6; day >= 0; day--) {
+    const profile = [1, 1, 0, 0, 1, 2, 4, 8, 12, 18, 15, 9, 6, 14, 24, 17, 13, 10, 7, 5, 6, 3, 2, 1]
+    profile.forEach((weight, hour) => {
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, hour).getTime()
+      if (at > now.getTime() || !weight) return
+      const units = weight * (7 + day % 3)
+      records.push({ id: 'preview-' + at, engine: hour % 3 ? 'codex' : 'claude', sessionId: 'demo-' + day, at,
+        model: hour % 3 ? 'gpt-5.4' : 'claude-sonnet-4-6', timeBasis: 'event',
+        totalTokens: units * 500, inputTokens: units * 85, cacheReadTokens: units * 310, cacheWriteTokens: units * 25, outputTokens: units * 80 })
+    })
+  }
+}
 window.electron.system.listUsageLedger = async query => ({ records: records.filter(record => record.at >= query.start && record.at <= query.end && (!query.engine || record.engine === query.engine)), sessions: [], throughId: 2 })
 const priceCatalog = {
   source: 'cache' as const, updatedAt: now.toISOString(), isStale: false,

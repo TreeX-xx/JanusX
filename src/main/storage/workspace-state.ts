@@ -1,7 +1,8 @@
+import { directoryEntries } from '../platform/directory-entries'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // Note: .agents/notes/desktop/workspace-state-storage.md
 import { randomUUID, createHash } from 'node:crypto'
-import { lstat, realpath, opendir, mkdir, open, readFile, rename, unlink, rmdir } from 'node:fs/promises'
+import { lstat, realpath, mkdir, open, readFile, rename, unlink, rmdir } from 'node:fs/promises'
 import { dirname, join, relative, resolve, isAbsolute, sep, basename } from 'node:path'
 import { workspaceIo, workspaceStorageInUse, suspendWorkspaceStorage, assertWorkspaceStorageAvailable, type WorkspaceStorage } from '@janus-agent/agent-core'
 import type { WorkspaceMigrationItem, WorkspaceDataItem, WorkspaceDataRecord, WorkspaceCleanupCategory } from '../../shared/ipc/workspace-storage'
@@ -23,10 +24,19 @@ function within(root: string, path: string): boolean {
   const rel = relative(root, path)
   return !!rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
+async function rejectLink(path: string): Promise<void> {
+  if ((await lstat(path)).isSymbolicLink()) throw new Error(`Linked storage path is unavailable: ${path}`)
+}
 /** Reject redirected roots/parents, including Windows junctions, before any copy/delete. */
 async function plain(path: string): Promise<void> {
-  const info = await lstat(path)
-  if (info.isSymbolicLink() || normalize(await realpath(path)) !== normalize(path)) throw new Error(`Linked storage path is unavailable: ${path}`)
+  await rejectLink(path)
+  const canonical = await realpath(path)
+  if (canonical === path) return
+  if (normalize(canonical).toLowerCase() !== normalize(path).toLowerCase()) throw new Error(`Linked storage path is unavailable: ${path}`)
+
+  // A case-insensitive volume may return its stored spelling. Check the ancestors
+  // too, since lstat on the entry alone would miss a link to a differently cased path.
+  for (let parent = dirname(path); parent !== dirname(parent); parent = dirname(parent)) await rejectLink(parent)
 }
 async function ensureDirectory(root: string, path: string): Promise<void> {
   if (normalize(root) !== normalize(path) && !within(root, path)) throw new Error('Destination escapes workspace storage')
@@ -136,6 +146,26 @@ export class WorkspaceStateStore {
       this.manifests.set(entry.id, data)
       return data
     } catch (error) { if (missing(error)) return undefined; throw error }
+  }
+
+  // Note: .agents/notes/desktop/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
+  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>): Promise<T> {
+    return workspaceIo.run(cwd, async () => {
+      assertWorkspaceStorageAvailable(cwd)
+      const entry = await this.entry(cwd)
+      const manifest = await this.manifest(entry)
+      if (entry.purging || manifest?.purging) throw new Error('Workspace data removal is in progress')
+      const directory = join(this.root, entry.id, 'designs')
+      if (write) {
+        await this.saveRegistry()
+        await this.safeDestination()
+        await ensureDirectory(this.root, directory)
+        if (!manifest || manifest.detachedAt) await this.saveManifest(entry, {
+          ...(manifest ?? { schema: 1, storageId: entry.id }), path: entry.path, detachedAt: undefined,
+        })
+      } else if (await exists(directory)) await plain(directory)
+      return visit(directory)
+    })
   }
 
   async resolve(cwd: string, write = false): Promise<WorkspaceStorage> {
@@ -340,7 +370,7 @@ export class WorkspaceStateStore {
   private async *privateFiles(root: string, directory = root): AsyncGenerator<string> {
     if (!await exists(directory)) return
     await plain(directory)
-    for await (const item of await opendir(directory)) {
+    for await (const item of await directoryEntries(directory)) {
       const path = join(directory, item.name)
       await plain(path)
       if (item.isDirectory()) {
@@ -368,7 +398,7 @@ export class WorkspaceStateStore {
   private async removeTree(path: string): Promise<void> {
     if (!await exists(path)) return
     await plain(path)
-    for await (const item of await opendir(path)) {
+    for await (const item of await directoryEntries(path)) {
       const child = join(path, item.name)
       await plain(child)
       if (item.isDirectory()) await this.removeTree(child)
@@ -401,7 +431,7 @@ export class WorkspaceStateStore {
           if (await exists(root)) await this.saveManifest(entry, { ...manifest, purging: true, cleanupError: undefined })
           // Keep the manifest until last, so interrupted deletion remains discoverable.
           if (await exists(root)) {
-            for await (const item of await opendir(root)) if (item.name !== 'manifest.json') {
+            for await (const item of await directoryEntries(root)) if (item.name !== 'manifest.json') {
               const path = join(root, item.name)
               if (item.isDirectory()) await this.removeTree(path); else { await plain(path); await unlink(path) }
               await workspaceIo.step()
@@ -479,7 +509,7 @@ export class WorkspaceStateStore {
             const logs = join(this.root, entry.id, 'logs')
             if (!await exists(logs)) { this.maintenanceAt.set(entry.id, entryNext); continue }
             await plain(logs)
-            for await (const item of await opendir(logs)) {
+            for await (const item of await directoryEntries(logs)) {
               await workspaceIo.step()
               if (!item.isFile() || !item.name.endsWith('.log')) continue
               const path = join(logs, item.name)
@@ -530,7 +560,7 @@ export class WorkspaceStateStore {
 
   private async *inventory(root: string): AsyncGenerator<string> {
     await plain(root)
-    for await (const item of await opendir(root)) {
+    for await (const item of await directoryEntries(root)) {
       await workspaceIo.step()
       if (item.isSymbolicLink()) throw new Error('Linked migration source is unavailable: ' + join(root, item.name))
       if (item.isFile()) yield item.name

@@ -1,12 +1,14 @@
 export { ClaudeParser } from './claude-parser'
 export { CodexParser } from './codex-parser'
 export { OpenCodeParser } from './opencode-parser'
+export { AgyParser } from './agy-parser'
 export { DshParser } from './dsh-parser'
 
 import type { AgentEngine, StreamParser } from '../types'
 import { ClaudeParser } from './claude-parser'
 import { CodexParser } from './codex-parser'
 import { OpenCodeParser } from './opencode-parser'
+import { AgyParser } from './agy-parser'
 import { DshParser } from './dsh-parser'
 
 export function createParser(engine: AgentEngine): StreamParser {
@@ -17,6 +19,8 @@ export function createParser(engine: AgentEngine): StreamParser {
       return new CodexParser()
     case 'opencode':
       return new OpenCodeParser()
+    case 'agy':
+      return new AgyParser()
     case 'dsh':
       return new DshParser()
     default:

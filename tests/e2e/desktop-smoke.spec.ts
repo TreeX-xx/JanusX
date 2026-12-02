@@ -1,11 +1,12 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { access, mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
+import { electron, expect, test, visibleDesktopStep, type ElectronApplication, type Locator, type Page } from './fixtures/desktop-test'
+import { access, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, truncate, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join, resolve } from 'path'
+import { dirname, join, resolve } from 'path'
 import type { ProjectAPI } from '../../src/shared/ipc/project'
 import type { TerminalAPI } from '../../src/shared/ipc/terminal'
 import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+import { verifyWindowsCompositedGlass } from './fixtures/win32-composited-glass'
 import { createServer } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import type { BrowserAPI } from '../../src/shared/ipc/browser'
@@ -23,7 +24,357 @@ type ElectronProcess = ReturnType<ElectronApplication['process']>
 
 const PROCESS_EXIT_TIMEOUT = 5_000
 
-for (const theme of ['dark', 'planche']) {
+async function clickAndSampleSessionEntry(button: Locator, selector: string) {
+  const sample = await button.evaluate(async (row, selector) => {
+    (row as HTMLElement).click()
+    await new Promise<number>(resolve => requestAnimationFrame(resolve))
+    const animations = document.getAnimations().filter(animation => animation.id === 'session-navigation')
+    if (!animations.length) return null
+    const animation = animations[0]
+    const effect = animation.effect as KeyframeEffect
+    const target = effect.target
+    if (animations.length !== 1 || !target?.matches(selector)) throw new Error('Unexpected navigation animation target')
+    const duration = Number(effect.getTiming().duration)
+    animation.currentTime = duration * 0.2 // Sample while the blur is at its peak.
+    const filter = getComputedStyle(target).filter
+    animation.finish()
+    return { filter, duration }
+  }, selector)
+  if (!sample) return null
+  expect(sample.duration).toBe(240)
+  return sample.filter
+}
+
+test('the session launcher starts in the selected checkout and preserves it across settings', async ({}, info) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-workbench-ui-')))
+  const project = join(root, 'JanusX')
+  const checkout = join(root, 'preview')
+  const profile = join(root, 'profile')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(project)
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'dark', themeMigratedToSlate: true }))
+    execFileSync('git', ['init', '-b', 'main', project])
+    execFileSync('git', ['-C', project, '-c', 'user.name=JanusX', '-c', 'user.email=ui@example.invalid', 'commit', '--allow-empty', '-m', 'Workspace'])
+    execFileSync('git', ['-C', project, 'worktree', 'add', '-b', 'dev', checkout])
+    app = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + profile], env: createDesktopTestEnv(root) })
+    const page = await app.firstWindow()
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
+    // First use must keep the real sidebar available before a workspace exists.
+    const footer = page.locator('[data-settings-trigger]')
+    await footer.click()
+    await expect(page.locator('[data-workbench-settings]')).toBeVisible()
+    await footer.click()
+    await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
+    await page.evaluate(async path => {
+      await window.electron.system.setLanguage('zh-CN')
+      await window.electron.workspace.create({ name: 'JanusX', path })
+    }, project)
+    await page.reload()
+    const sidebar = page.locator('.workspace-sidebar')
+    await sidebar.locator('.ws').filter({ hasText: 'JanusX' }).click()
+    const launcher = page.locator('[data-session-launcher]:visible')
+    await expect(page.locator('.workbench-location')).toBeEmpty()
+    const branch = launcher.getByRole('combobox', { name: '切换分支' })
+    await expect(branch.locator('svg')).toHaveCount(1)
+    const fork = branch.locator('svg > g')
+    const foldedPose = await fork.evaluate(element => getComputedStyle(element).transform)
+    await branch.press('ArrowDown')
+    await expect(branch).toHaveAttribute('aria-expanded', 'true')
+    await expect(fork).not.toHaveCSS('transform', foldedPose)
+    await page.getByRole('option', { name: 'dev', exact: true }).click()
+    await expect(fork).toHaveCSS('transform', foldedPose)
+    await expect(branch).toContainText('dev')
+    const start = launcher.getByRole('button', { name: '启动会话', exact: true })
+    await expect(launcher.getByRole('textbox')).toHaveCount(0)
+    const view = launcher.getByRole('combobox', { name: '启动视图' })
+    await expect(view.locator('.jx-select-arrow')).toBeVisible()
+    await view.click()
+    await page.getByRole('option', { name: '对话', exact: true }).click()
+    await expect(launcher.getByRole('textbox')).toHaveCount(0)
+    await expect(sidebar.locator('[data-sidebar-terminal]')).toHaveCount(0)
+    await expect(start).toBeEnabled()
+    const settings = page.locator('[data-workbench-settings]')
+    const trigger = sidebar.locator('[data-settings-trigger]')
+    const settleMark = () => trigger.evaluate(async element => {
+      await Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished))
+    })
+    await trigger.click()
+    await expect(settings).toBeVisible()
+    await expect(settings.locator('[data-tab=usage]')).toHaveAttribute('aria-current', 'page')
+    await expect(sidebar).toBeVisible()
+    await expect(page.locator('[aria-modal=true]:visible')).toHaveCount(0)
+    await expect(trigger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const island = page.locator('.janus-island-cluster')
+    await expect(island).toBeVisible()
+    await expect.poll(() => island.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return rect.left / innerWidth
+    })).toBeGreaterThan(.75)
+    await expect(island.locator('.janus-island[data-mode=order] .janus-companion')).toHaveCSS('width', '32px')
+    await settleMark()
+    await page.screenshot({ path: info.outputPath('settings.png') })
+    await settings.locator('[data-tab=general]').click()
+    await settings.getByRole('button', { name: '界面语言', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+    await expect(branch).toContainText('dev')
+    await expect(view).toContainText('对话')
+    await launcher.getByRole('combobox', { name: '选择终端' }).click()
+    const icons = page.getByRole('listbox').locator('[data-preset]')
+    expect(await icons.count()).toBeGreaterThan(1)
+    for (const size of await icons.evaluateAll(elements => elements.map(el => {
+      const icon = el.getBoundingClientRect()
+      const row = el.closest('[role=option]')!.getBoundingClientRect()
+      return { width: icon.width, height: icon.height, offset: Math.abs(icon.y + icon.height / 2 - row.y - row.height / 2) }
+    }))) {
+      expect(size.width).toBe(14)
+      expect(size.height).toBe(14)
+      expect(size.offset).toBeLessThanOrEqual(1)
+    }
+    await settleMark()
+    await page.screenshot({ path: info.outputPath('terminal-picker.png') })
+    await page.getByRole('option', { name: /Zsh|Bash|PowerShell/i }).first().click()
+    await expect(view).toHaveCount(0)
+    const createdPath = page.evaluate(() => new Promise<string>(resolve => {
+      const unsubscribe = window.electron.terminal.onCreated(event => { unsubscribe(); resolve(event.cwd) })
+    }))
+    await start.press('Enter')
+    expect(await createdPath).toBe(checkout)
+    await expect(sidebar.locator('[data-sidebar-terminal]')).toHaveCount(1)
+    await expect(page.locator('#right-tool-rail-sessions')).toHaveCount(0)
+    const terminal = sidebar.locator('[data-sidebar-terminal]').first()
+    await expect(terminal).toBeVisible()
+    const terminalId = await terminal.getAttribute('data-sidebar-terminal')
+    await expect(terminal.locator('[data-preset=shell]')).toBeVisible()
+    await trigger.click()
+    await terminal.click()
+    await expect(settings).toHaveCount(0)
+    await expect(terminal).toHaveAttribute('data-sidebar-terminal', terminalId!)
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
+    const projectPane = page.locator('[data-pane-region="project"] [data-pane-id]:visible')
+    await expect(projectPane).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+    await expect(projectPane.locator('.xterm-scrollable-element')).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+    const strips = projectPane.locator('[data-tab-strip]')
+    const actions = page.locator('.workbench-location').getByRole('button', { name: '会话操作' })
+    const sidebarToggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
+    await expect(strips).toHaveCount(0)
+    await expect(actions).toBeVisible()
+    const original = await projectPane.locator('.xterm-screen').elementHandle()
+    if (!original) throw new Error('Expected the running terminal screen')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const sessionTarget = `[data-session-terminal="${terminalId}"]`
+    const entries = [
+      [sidebar.getByRole('button', { name: '新建会话', exact: true }), '[data-session-launcher] [data-refresh-content]'],
+      [sidebar.getByRole('button', { name: '会话历史', exact: true }), '.workbench-history [data-refresh-content]'],
+      [terminal, sessionTarget],
+    ] as const
+    for (const [row, target] of entries) {
+      expect(await clickAndSampleSessionEntry(row, target)).toContain('blur(7px)')
+      expect(await clickAndSampleSessionEntry(row, target)).toContain('blur(7px)')
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await clickAndSampleSessionEntry(terminal, sessionTarget)).toBeNull()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const contentOffset = () => projectPane.evaluate(pane => {
+      const content = Array.from(pane.children).find(el => el.querySelector('.xterm-screen'))!
+      return content.getBoundingClientRect().top - pane.getBoundingClientRect().top
+    })
+    await expect.poll(contentOffset).toBe(0)
+    await actions.press('Enter')
+    const menu = page.getByRole('menu', { name: '会话操作' })
+    const shell = menu.getByRole('menuitem', { name: /New .+ terminal/ }).first()
+    await expect(shell).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(actions).toBeFocused()
+    await actions.click()
+    await shell.click()
+    const sessions = sidebar.locator('[data-sidebar-terminal]')
+    await expect(sessions).toHaveCount(2)
+    await expect(strips).toHaveCount(0)
+    const firstSession = sidebar.locator(`[data-sidebar-terminal="${terminalId}"]`)
+    const other = sessions.and(sidebar.locator(`:not([data-sidebar-terminal="${terminalId}"])`))
+    await firstSession.click()
+    await expect(firstSession).toHaveAttribute('aria-current', 'true')
+    await sidebarToggle.click()
+    await expect(strips).toHaveCount(0)
+    await projectPane.locator('[data-pane-drag-handle]').click()
+    const choices = page.getByRole('menuitemradio')
+    await expect(choices).toHaveCount(2)
+    await page.getByRole('menuitemradio', { checked: true }).click()
+    await expect(actions).toHaveCount(0)
+    await expect.poll(contentOffset).toBe(28)
+    await sidebarToggle.click()
+    await expect(strips).toHaveCount(0)
+    expect(await original.evaluate(el => el.isConnected && el.checkVisibility({ checkVisibilityCSS: true }))).toBe(true)
+    await other.dragTo(projectPane, { targetPosition: { x: 10, y: 160 } })
+    const headings = projectPane.locator('[data-pane-heading]')
+    await expect(headings).toHaveCount(2)
+    await expect(strips).toHaveCount(0)
+    await expect(headings.first()).toHaveCSS('height', '28px')
+    await expect(page.locator('[data-session-name]')).toBeHidden()
+    await expect(actions).toHaveCount(0)
+    expect(await clickAndSampleSessionEntry(firstSession, sessionTarget)).toContain('blur(7px)')
+    const firstHeading = projectPane.locator(`[data-pane-drag-handle="terminal:${terminalId}"]`)
+    await firstHeading.press('Enter')
+    const paneMenu = page.getByRole('menu', { name: '窗格操作' })
+    await expect(paneMenu.getByRole('menuitemradio')).toHaveCount(0)
+    const firstPane = firstHeading.locator('xpath=ancestor::section[@data-pane-id]')
+    await expect(firstPane).toHaveAttribute('data-focused', 'true')
+    await expect(firstSession).toHaveAttribute('aria-current', 'true')
+    await paneMenu.getByRole('menuitem', { name: '在此窗格新建终端' }).click()
+    await paneMenu.getByRole('menuitem', { name: /New .+ terminal/ }).first().click()
+    await expect(sessions).toHaveCount(3)
+    const addedId = await sessions.and(sidebar.locator('[aria-current="true"]')).getAttribute('data-sidebar-terminal')
+    const newHeading = projectPane.locator(`[data-pane-drag-handle="terminal:${addedId}"]`)
+    await newHeading.click()
+    await expect(paneMenu.getByRole('menuitemradio')).toHaveCount(2)
+    await paneMenu.getByRole('menuitemradio', { checked: false }).click()
+    await expect(firstSession).toHaveAttribute('aria-current', 'true')
+    await sidebarToggle.click()
+    await expect(headings).toHaveCount(2)
+    await expect(strips).toHaveCount(0)
+    await sidebarToggle.click()
+    await sidebar.locator(`[data-sidebar-terminal="${addedId}"]`).click()
+    await newHeading.click()
+    const closeAdded = paneMenu.getByRole('menuitem', { name: /结束当前终端/ })
+    await closeAdded.click()
+    await expect(sessions).toHaveCount(3)
+    await closeAdded.press('Space', { delay: 1150 })
+    await expect(sessions).toHaveCount(2)
+    await firstHeading.click()
+    const merge = paneMenu.getByRole('menuitem', { name: /合并分屏/ })
+    await merge.click()
+    await expect(headings).toHaveCount(2)
+    await merge.press('Space', { delay: 1150 })
+    await expect(headings).toHaveCount(0)
+    await expect(strips).toHaveCount(0)
+    await expect(sessions).toHaveCount(2)
+    await other.click()
+    await actions.click()
+    const end = menu.getByRole('menuitem', { name: /结束当前终端/ })
+    await end.click()
+    await expect(sessions).toHaveCount(2)
+    await end.focus()
+    await page.keyboard.down('Space')
+    try { await expect(sessions).toHaveCount(1) } finally { await page.keyboard.up('Space') }
+    await expect(firstSession).toHaveAttribute('aria-current', 'true')
+    await expect(strips).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('workspace-session.png') })
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.getByRole('menuitem', { name: '打开 Markdown 文稿', exact: true }).click()
+    await expect(page.locator('[data-pane-region="tools"] [data-pane-drag-handle^="markdown:"]:visible')).toHaveCount(1)
+    await expect(headings).toHaveCount(1)
+    await expect(strips).toHaveCount(0)
+    await expect(actions).toHaveCount(0)
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.getByRole('menuitem', { name: '收起工具区', exact: true }).click()
+    await expect(strips).toHaveCount(0)
+    await expect(actions).toBeVisible()
+    const activeBranch = sidebar.getByRole('button', { name: checkout, exact: true })
+    const selectedFill = await terminal.evaluate(row => getComputedStyle(row).backgroundColor)
+    const clear = 'rgba(0, 0, 0, 0)'
+    expect(selectedFill).not.toBe(clear)
+    await activeBranch.getByText('dev', { exact: true }).hover()
+    await expect(activeBranch).toHaveCSS('background-color', clear)
+    await expect(terminal).toHaveCSS('background-color', selectedFill)
+    await sidebar.locator('[id^="branch-terminals-"]').locator('..').screenshot({ path: info.outputPath('branch-hover.png') })
+    await sidebar.getByRole('button', { name: '新建会话', exact: true }).click()
+    await expect(launcher).toBeVisible()
+    await expect(terminal).not.toHaveAttribute('aria-current', 'true')
+    await branch.click()
+    await expect(page.getByRole('option', { name: 'dev', exact: true })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('branches.png') })
+    await page.keyboard.press('Escape')
+    await launcher.getByRole('heading').click()
+    await page.screenshot({ path: info.outputPath('workspace.png') })
+    await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
+    await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
+    const toggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
+    await toggle.click()
+    await expect(sidebar.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
+    await expect(page.locator('.workbench-history')).toHaveJSProperty('offsetLeft', 48)
+    await trigger.click()
+    await expect(settings).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]
+      window.setContentSize(1000, window.getContentSize()[1])
+    })
+    await expect(sidebar).toHaveAttribute('data-floating', 'true')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const before = await settings.boundingBox()
+    await toggle.click()
+    await trigger.hover()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await settings.boundingBox()).toEqual(before)
+    await page.keyboard.press('Escape')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(settings).toBeVisible()
+    await toggle.click()
+    await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
+    await expect(page.getByRole('region', { name: '会话历史' }).getByRole('textbox')).toBeVisible()
+    await expect(sidebar).toHaveAttribute('inert', '')
+    const dockToggle = page.locator('.workbench-dock-trigger')
+    const dock = page.getByTestId('right-tool-panel-shell')
+    await dockToggle.click()
+    await expect(dockToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(dock).toHaveAttribute('aria-hidden', 'false')
+    await dockToggle.click()
+    await expect(dockToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(dock).toHaveAttribute('inert', '')
+  } finally {
+    await closeApplication(app)
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+  }
+})
+
+test('large disk and clipboard files cross the real conversation attachment bridge', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-desktop-reference-')))
+  const size = 11 * 1024 * 1024 + 7
+  const diskPath = join(root, 'large.log')
+  const userDataDir = join(root, 'profile')
+  let application: ElectronApplication | undefined
+  try {
+    await writeFile(diskPath, '')
+    await truncate(diskPath, size)
+    application = await electron.launch({
+      args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${userDataDir}`],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await application.firstWindow()
+    await expect(page.locator('#root')).not.toBeEmpty({ timeout: 20000 })
+    await page.evaluate(() => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.id = 'reference-test-picker'
+      document.body.append(input)
+    })
+    await page.locator('#reference-test-picker').setInputFiles(diskPath)
+    const original = await page.locator('#reference-test-picker').evaluate(node =>
+      window.electron.file.importConversationAttachment((node as HTMLInputElement).files![0]))
+    expect(original).toMatchObject({ path: diskPath, size, kind: 'file' })
+    const rootFiles = join(userDataDir, 'conversation-attachments')
+    await expect(readdir(rootFiles)).rejects.toMatchObject({ code: 'ENOENT' })
+    const clipboard = await page.evaluate(bytes => window.electron.file.importConversationAttachment(
+      new File([new Uint8Array(bytes)], 'clipboard.png', { type: 'image/png' })), size)
+    expect(clipboard).toMatchObject({ name: 'clipboard.png', size, kind: 'image' })
+    expect(clipboard.path).toBe(join(rootFiles, clipboard.id, clipboard.name))
+    expect((await stat(clipboard.path)).size).toBe(size)
+  } finally {
+    try { await application?.close() } finally { await rm(root, { recursive: true, force: true }) }
+  }
+})
+
+for (const [theme, background, rgb] of [
+  ['dark', '#0f0f0f', 'rgb(15, 15, 15)'],
+  ['planche', '#EFE4C5', 'rgb(239, 228, 197)'],
+  ['white', '#FFFFFF', 'rgb(255, 255, 255)'],
+]) {
   test(`startup theme ${theme} matches the persisted profile from the native background onward`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'janusx-startup-theme-'))
     let application: ElectronApplication | undefined
@@ -32,24 +383,28 @@ for (const theme of ['dark', 'planche']) {
       await mkdir(join(userDataDir, 'janusx'), { recursive: true })
       await writeFile(join(userDataDir, 'janusx', 'config.json'), JSON.stringify({ theme, themeMigratedToSlate: true }))
       application = await electron.launch({
-        args: [resolve('out/main/index.js'), `--user-data-dir=${userDataDir}`],
+        args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${userDataDir}`],
         env: createDesktopTestEnv(root),
       })
       const page = await application.firstWindow()
-      const background = theme === 'dark' ? '#151517' : '#EFE4C5'
-      expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toBe(background)
+      const mac = process.platform === 'darwin'
+      const transparent = mac || process.platform === 'win32'
+      if (mac) expect(await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(theme === 'dark' ? 'dark' : 'light')
+      // Electron exposes only the RGB part of a BrowserWindow background.
+      expect(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toBe(transparent ? '#000000' : background)
       await page.waitForLoadState('domcontentloaded')
       expect(new URL(page.url()).searchParams.get('initialTheme')).toBe(theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await expect(page.locator('#root')).not.toBeEmpty()
 
+      await seedIntroducedLearning(page)
       // Replay navigation with instrumentation installed before the HTML script,
       // sampling every frame, including the empty page before React mounts.
       await page.addInitScript(() => {
-        const frames: Array<{ theme: string | undefined; background: string }> = []
+        const frames: Array<{ theme: string | undefined; background: string; sidebar: boolean }> = []
         ;(window as any).startupFrames = frames
         const sample = () => {
-          frames.push({ theme: document.documentElement.dataset.theme, background: getComputedStyle(document.documentElement).backgroundColor })
+          frames.push({ theme: document.documentElement.dataset.theme, background: getComputedStyle(document.documentElement).backgroundColor, sidebar: Boolean(document.querySelector('.workspace-sidebar')) })
           if (frames.length < 30) requestAnimationFrame(sample)
         }
         requestAnimationFrame(sample)
@@ -57,16 +412,454 @@ for (const theme of ['dark', 'planche']) {
       await page.reload()
       await expect(page.locator('#root')).not.toBeEmpty()
       await expect.poll(() => page.evaluate(() => (window as any).startupFrames.length)).toBeGreaterThan(5)
-      const frames = await page.evaluate(() => (window as any).startupFrames as Array<{ theme: string; background: string }>)
+      const frames = await page.evaluate(() => (window as any).startupFrames as Array<{ theme: string; background: string; sidebar: boolean }>)
       expect(frames.every(frame => frame.theme === theme)).toBe(true)
-      const rgb = theme === 'dark' ? 'rgb(21, 21, 23)' : 'rgb(239, 228, 197)'
-      expect(frames.every(frame => frame.background === rgb)).toBe(true)
+      const glass = mac && await page.evaluate(() => matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)
+      expect(frames.every(frame => frame.background === (glass && frame.sidebar ? 'rgba(0, 0, 0, 0)' : rgb))).toBe(true)
+      const sidebar = page.locator('.workspace-sidebar')
+      await expect(sidebar).toBeVisible()
+      const alpha = () => page.locator('.workbench-shell').evaluate(element => Math.round(Number(getComputedStyle(element, '::before').opacity) * 255))
+      expect(await alpha()).toBe(255)
+      await expect(page.locator('main').first()).toHaveCSS('background-color', rgb)
+      if (transparent) {
+        const session = await page.context().newCDPSession(page)
+        await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
+        await expect.poll(alpha).toBe(255)
+        await expect(page.locator('html')).toHaveCSS('background-color', rgb)
+        await session.send('Emulation.setEmulatedMedia', { features: [] })
+        await session.detach()
+      }
+      const titlebar = page.locator('.workbench-titlebar')
+      const frame = await titlebar.evaluate(el => {
+        const style = getComputedStyle(el, '::after')
+        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.pointerEvents]
+      })
+      const edge = process.platform === 'win32' && await page.evaluate(() => matchMedia('(forced-colors: none)').matches) ? '0px' : '1px'
+      expect(frame).toEqual([edge, edge, edge, edge, 'none'])
       await page.screenshot({ path: test.info().outputPath(`startup-${theme}.png`) })
+      // The session launcher paints moving dots across this edge. Settings exposes the solid window canvas.
+      await page.locator('[data-settings-trigger]').click()
+      await expect(page.locator('[data-workbench-settings]')).toBeVisible()
+      const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
+      await toggle.click()
+      await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+      await expect(sidebar).not.toHaveAttribute('inert', '')
+      await expect(sidebar.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
+      await expect(sidebar).toHaveCSS('width', '48px')
+      expect(await sidebar.evaluate(panel => {
+        const shell = panel.closest('.workbench-shell')!
+        const left = panel.getBoundingClientRect().left
+        return { edge: panel.getBoundingClientRect().right - left, material: getComputedStyle(shell, '::before').width,
+          workspace: shell.querySelector('main')!.getBoundingClientRect().left - left }
+      })).toEqual({ edge: 48, material: '48px', workspace: 48 })
+      // This blank patch straddles both the titlebar boundary and the compact rail's right edge.
+      const bounds = (await sidebar.boundingBox())!
+      const window = await application.browserWindow(page)
+      try {
+        const sample = () => window.evaluate(async (win, rect) => {
+          const bytes = (await win.webContents.capturePage(rect)).toBitmap()
+          const argb = new Set<number>()
+          for (let offset = 0; offset < bytes.length; offset += 4) argb.add(bytes.readUInt32LE(offset))
+          return [...argb].map(value => value.toString(16))
+        }, { x: Math.round(bounds.x + bounds.width) - 4, y: Math.round(bounds.y) - 4, width: 8, height: 8 })
+        await expect.poll(sample).toEqual(['ff' + background.slice(1).toLowerCase()])
+      } finally { await window.dispose() }
+      await toggle.click()
+      await expect(sidebar).not.toHaveAttribute('inert', '')
+      expect(await alpha()).toBe(255)
     } finally {
       await closeApplication(application)
       await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
     }
   })
+}
+
+test('terminal and conversation canvases share the wallpaper and independently adjustable alpha', async () => {
+  test.skip(process.platform !== 'darwin' && process.platform !== 'win32')
+  const root = await mkdtemp(join(tmpdir(), 'janusx-conversation-canvas-'))
+  let app: ElectronApplication | undefined
+  try {
+    const project = join(root, 'Canvas')
+    await mkdir(project)
+    app = await electron.launch({
+      args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await app.firstWindow()
+    await seedIntroducedLearning(page)
+    // Supply the terminal transport in this test profile. The workbench, settings and native compositor are real.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('external-cli:detect')
+      ipcMain.handle('external-cli:detect', () => ({ installed: true, runnable: true }))
+      ipcMain.removeHandler('terminal:create')
+      ipcMain.handle('terminal:create', () => ({ pid: 123 }))
+      ipcMain.removeHandler('terminal:replay')
+      ipcMain.handle('terminal:replay', () => ({ data: '\x1b[44mReady\x1b[0m> ', seq: 1 }))
+    })
+    await page.evaluate(async projectPath => {
+      await window.electron.system.setLanguage('en')
+      await window.electron.workspace.create({ name: 'Canvas', path: projectPath })
+    }, project)
+    await page.reload()
+    await page.locator('.workspace-sidebar .ws').filter({ hasText: 'Canvas' }).first().click()
+    const launcher = page.locator('[data-session-launcher]:visible')
+    const preset = launcher.getByRole('combobox', { name: /Choose terminal/i })
+    await preset.click()
+    await page.getByRole('option', { name: /Codex/i }).first().click()
+    const initialView = launcher.getByRole('combobox', { name: 'Starting view', exact: true })
+    await initialView.click()
+    await page.getByRole('option', { name: /Conversation/i }).click()
+    await launcher.locator('button[type="submit"]').click()
+    const canvas = page.locator('main [data-session-canvas="conversation"]')
+    await expect(canvas).toBeVisible()
+    await expect(page.locator('.workbench-location [data-preset="codex"]')).toBeVisible()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const sidebar = page.locator('.workspace-sidebar')
+    await sidebar.getByRole('button', { name: /^new session$/i }).click()
+    expect(await clickAndSampleSessionEntry(sidebar.locator('[data-sidebar-terminal]'), '[data-session-canvas="conversation"] [data-refresh-content]:has([role=region])')).toContain('blur(7px)')
+    const win = await app.browserWindow(page)
+    const cdp = await page.context().newCDPSession(page)
+    const systemMaterial = (value: string) => cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }, { name: 'forced-colors', value: 'none' }],
+    })
+    const pane = page.locator('main [data-pane-id]:visible')
+    const pixel = async () => {
+      const box = (await pane.boundingBox())!
+      return win.evaluate(async (window, rect) => [...(await window.webContents.capturePage(rect)).toBitmap().subarray(0, 4)], {
+        x: Math.floor(box.x + 18), y: Math.floor(box.y + box.height * 0.32), width: 1, height: 1,
+      })
+    }
+    const alpha = async () => (await pixel())[3]
+    await systemMaterial('no-preference')
+    await expect.poll(alpha).toBe(255)
+    const chatId = await page.locator('main [data-session-terminal]').getAttribute('data-session-terminal')
+    const chatRow = sidebar.locator(`[data-sidebar-terminal="${chatId}"]`)
+    await sidebar.getByRole('button', { name: /^new session$/i }).click()
+    await preset.click()
+    await page.getByRole('option', { name: /Codex/i }).first().click()
+    await initialView.click()
+    await page.getByRole('option', { name: 'Terminal', exact: true }).click()
+    await launcher.locator('button[type="submit"]').click()
+    const terminal = page.locator('main [data-session-canvas="terminal"]')
+    const coloredCell = terminal.locator('.xterm-bg-4').first()
+    await expect(coloredCell).toContainText('Ready')
+    await expect(terminal).toHaveCSS('opacity', '1')
+    await expect.poll(pixel).toEqual([0, 0, 0, 255])
+    // xterm may replace the span during a redraw. Locate it and read its color in the same frame.
+    const cellBackground = await terminal.evaluate(el => getComputedStyle(el.querySelector('.xterm-bg-4')!).backgroundColor)
+    const terminalId = await page.locator('main [data-session-terminal]').getAttribute('data-session-terminal')
+    const terminalRow = sidebar.locator(`[data-sidebar-terminal="${terminalId}"]`)
+    const checkTerminalBackground = async () => {
+      const expected = await pixel()
+      await terminalRow.click()
+      await expect(terminal).toBeVisible()
+      await expect.poll(pixel).toEqual(expected)
+      await expect(coloredCell).toHaveCSS('background-color', cellBackground)
+      await chatRow.click()
+    }
+    await chatRow.click()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await page.locator('#conversation-transparency').fill('35')
+    await page.locator('.workbench-location button').click()
+    await expect.poll(alpha).toBe(202)
+    await checkTerminalBackground()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await page.locator('#conversation-transparency').fill('0')
+    const background = page.getByRole('group', { name: 'Terminal and conversation background', exact: true })
+    const upload = background.locator('#conversation-wallpaper-file')
+    const importColor = async (color: string) => {
+      const data = await page.evaluate(color => {
+        const sample = document.createElement('canvas')
+        sample.width = sample.height = 4
+        const ctx = sample.getContext('2d')!
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 4, 4)
+        return sample.toDataURL('image/png').split(',')[1]
+      }, color)
+      await upload.setInputFiles({ name: 'background.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+      await expect(page.getByRole('button', { name: 'Replace image' })).toBeEnabled()
+    }
+    await importColor('blue')
+    await importColor('red')
+    await upload.setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not save' })).toBeVisible()
+    await page.locator('.workbench-location button').click()
+    await expect.poll(async () => {
+      const [blue, , red] = await pixel()
+      return red - blue
+    }).toBeGreaterThan(40)
+    await expect.poll(alpha).toBe(255)
+    await checkTerminalBackground()
+    for (const [value, previous, expectedAlpha] of [[5, 0, 252], [35, 5, 202], [100, 35, 0]]) {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-tab=appearance]').click()
+      const slider = background.getByRole('slider', { name: 'Background transparency', exact: true })
+      if (value === 5) await page.locator('#sidebar-transparency').fill('80')
+      await expect(slider).toHaveValue(String(previous))
+      await slider.fill(String(value))
+      const preview = background.locator('[data-transparency-preview="conversation"]')
+      await expect(preview).toBeVisible()
+      expect(await preview.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('blob:')
+      await expect.poll(() => preview.evaluate(el => Math.round(Number(getComputedStyle(el, '::before').opacity) * 255))).toBe(expectedAlpha)
+      await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
+      await page.locator('.workbench-location button').click()
+      await expect.poll(alpha).toBe(expectedAlpha)
+      await checkTerminalBackground()
+    }
+    if (!await app.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency || nativeTheme.shouldUseHighContrastColors)) {
+      await visibleDesktopStep('Conversation glass composites with the system desktop', async () => {
+        if (process.platform === 'win32') await verifyWindowsCompositedGlass(app!, page)
+        else await verifyCompositedGlass(app!, page, root, 'conversation')
+      })
+    }
+    await systemMaterial('reduce')
+    await expect.poll(alpha).toBe(255)
+    await terminalRow.click()
+    await expect.poll(pixel).toEqual([0, 0, 0, 255])
+    await page.evaluate(() => window.electron.theme.update('white'))
+    await expect.poll(pixel).toEqual([255, 255, 255, 255])
+    await expect(coloredCell).toContainText('Ready')
+    await page.reload()
+    await page.locator('[data-settings-trigger]').click()
+    await page.locator('[data-tab=appearance]').click()
+    await expect(background.getByText('background.png', { exact: true })).toBeVisible()
+    const remove = background.getByRole('button', { name: 'Remove image' })
+    await expect(remove).toBeEnabled()
+    await remove.click()
+    await expect(background.getByRole('button', { name: 'Import image' })).toBeFocused()
+    await expect(background.getByText('Theme color', { exact: true })).toBeVisible()
+    await expect(page.locator('#conversation-transparency')).toHaveValue('100')
+    await expect(page.locator('#sidebar-transparency')).toHaveValue('80')
+    await expect(page.locator('.workbench-shell')).not.toHaveAttribute('data-conversation-wallpaper')
+    await win.dispose()
+    await cdp.detach()
+  } finally {
+    await closeApplication(app)
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+test('sidebar transparency changes the painted pixels and both surface preferences survive restart', async () => {
+  test.skip(process.platform !== 'darwin' && process.platform !== 'win32')
+  const root = await mkdtemp(join(tmpdir(), 'janusx-sidebar-glass-'))
+  const profile = join(root, 'profile')
+  const launch = () => electron.launch({
+    args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(root),
+  })
+  let application: ElectronApplication | undefined
+  try {
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ theme: 'white', themeMigratedToSlate: true, language: 'en' }))
+    application = await launch()
+    const page = await application.firstWindow()
+    await seedIntroducedLearning(page)
+    await page.reload()
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'forced-colors', value: 'none' },
+    ] })
+    const openAppearance = async () => {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-tab="appearance"]').click()
+    }
+    const closeSettings = async () => {
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-tab="appearance"]')).toHaveCount(0)
+    }
+    const paintedAlpha = async (app: ElectronApplication, view: Page) => {
+      const sidebar = view.locator('.workspace-sidebar')
+      await expect(sidebar).toBeVisible()
+      const bounds = (await sidebar.boundingBox())!
+      const window = await app.browserWindow(view)
+      try {
+        return await window.evaluate(async (win, rect) => {
+          const image = await win.webContents.capturePage(rect)
+          return image.toBitmap()[3]
+        }, { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height * 0.7), width: 2, height: 2 })
+      } finally { await window.dispose() }
+    }
+    const slider = page.locator('#sidebar-transparency')
+    const conversation = page.locator('#conversation-transparency')
+    await openAppearance()
+    await expect(slider).toHaveValue('0')
+    await expect(conversation).toHaveValue('0')
+    if (process.platform === 'win32') await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    const preview = page.locator('[data-transparency-preview="sidebar"]')
+    await expect(preview).toBeVisible()
+    const previewAlpha = () => preview.evaluate(el => Math.round(Number(getComputedStyle(el, '::before').opacity) * 255))
+    await slider.fill('5')
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(slider).toHaveAttribute('aria-valuetext', '5%')
+    await expect.poll(previewAlpha).toBe(252)
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(252)
+    await slider.fill('37')
+    await expect.poll(previewAlpha).toBe(198)
+    await closeSettings()
+    // Read a blank pixel from the renderer. Two translucent fills would compound the alpha.
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(198)
+    await openAppearance()
+    await slider.focus()
+    await slider.press('Home')
+    await expect(slider).toHaveAttribute('aria-valuetext', '0%')
+    await closeSettings()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    if (process.platform === 'win32') await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await openAppearance()
+    await conversation.fill('43')
+    await expect(slider).toHaveValue('0')
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await page.locator('input[value="dark"]').locator('..').click()
+    if (process.platform === 'darwin') await expect.poll(() => application!.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
+    await slider.press('End')
+    await expect(slider).toHaveValue('100')
+    await closeSettings()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
+    const toggle = page.locator('.workbench-titlebar button[aria-controls="workspace-sidebar-content"]')
+    await toggle.click()
+    await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '48px')
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    await toggle.click()
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(0)
+    if (process.platform === 'darwin' && !await application.evaluate(({ nativeTheme }) => nativeTheme.prefersReducedTransparency)) {
+      await visibleDesktopStep('Sidebar glass composites with the system desktop', () =>
+        verifyCompositedGlass(application!, page, root, 'sidebar'))
+    }
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    await expect.poll(() => paintedAlpha(application!, page)).toBe(255)
+    if (process.platform === 'win32') await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', '1px')
+    await openAppearance()
+    await expect.poll(previewAlpha).toBe(255)
+    await session.detach()
+    await closeApplication(application)
+    application = await launch()
+    const reopened = await application.firstWindow()
+    await reopened.locator('[data-settings-trigger]').click()
+    await reopened.locator('[data-tab="appearance"]').click()
+    await expect(reopened.locator('#sidebar-transparency')).toHaveValue('100')
+    await expect(reopened.locator('#conversation-transparency')).toHaveValue('43')
+  } finally {
+    await closeApplication(application)
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+// Chromium's capturePage returns a transparent pixel even when AppKit composites solid gray below it.
+async function verifyCompositedGlass(app: ElectronApplication, page: Page, root: string, surface: 'conversation' | 'sidebar'): Promise<void> {
+  const addon = join(root, 'capture.node')
+  const image = test.info().outputPath('composited-' + surface + '.png')
+  const headers = join(process.env.npm_config_nodedir ?? resolve(dirname(await realpath(process.execPath)), '..'), 'include/node')
+  execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup', '-framework', 'AppKit',
+    '-framework', 'ScreenCaptureKit', '-I', headers, resolve('tests/e2e/fixtures/macos-composited-windows.m'), '-o', addon])
+  const main = await app.browserWindow(page)
+  const mainId = await main.evaluate(win => win.id)
+  const { backId, bounds, backing } = await app.evaluate(async ({ BrowserWindow, screen }, id) => {
+    const front = BrowserWindow.fromId(id)!
+    const area = screen.getDisplayMatching(front.getBounds()).workArea
+    const margin = 24
+    front.setBounds({ x: area.x + margin, y: area.y + margin,
+      width: Math.min(front.getBounds().width, area.width - 2 * margin),
+      height: Math.min(front.getBounds().height, area.height - 2 * margin) })
+    const bounds = front.getBounds()
+    const back = new BrowserWindow({ x: bounds.x - margin, y: bounds.y - margin,
+      width: bounds.width + 2 * margin, height: bounds.height + 2 * margin,
+      frame: false, roundedCorners: false, hasShadow: false, show: false, focusable: false,
+      webPreferences: { sandbox: true, backgroundThrottling: false } })
+    await back.loadURL('data:text/html,' + encodeURIComponent(`
+      <style>
+        body { margin: 0; height: 100vh; background: linear-gradient(to bottom,
+          #f0eef2 0% 35%, #15191d 35% 60%, #ae267b 60% 78%, #207da5 78% 100%); }
+        body::after { content: ''; position: absolute; inset: 45% 0 auto; height: 32px;
+          background: repeating-linear-gradient(#edf0f4 0 2px, #2b3040 2px 6px); }
+      </style>`))
+    back.showInactive()
+    front.moveTop()
+    await back.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    return { backId: back.id, bounds, backing: back.getBounds() }
+  }, mainId)
+  try {
+    // ScreenCaptureKit can report the backing window partway through its macOS reveal animation.
+    await expect(async () => {
+      await rm(image, { force: true })
+      await app.evaluate(({ BrowserWindow }, { mainId, backId, image, addon }) => {
+        const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
+        const captureId = (id: number) => Number(BrowserWindow.fromId(id)!.getMediaSourceId().split(':')[1])
+        loader.createRequire(addon)(addon).capture(captureId(mainId), captureId(backId), image)
+      }, { mainId, backId, image, addon })
+      await expect.poll(async () => {
+        const error = await readFile(image + '.error', 'utf8').catch(() => '')
+        return error || await access(image).then(() => 'ready', () => 'pending')
+      }).toBe('ready')
+      const size = await app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), image)
+      expect(size).toEqual({ width: backing.width, height: backing.height })
+    }).toPass({ intervals: [80, 160], timeout: 8_000 })
+    const target = surface === 'sidebar' ? page.locator('.workspace-sidebar') : page.locator('main [data-session-canvas="conversation"]')
+    const rect = (await target.boundingBox())!
+    const xs = surface === 'sidebar' ? [2, 3, Math.floor(rect.width) - 4] : [Math.ceil(rect.x) + 12, Math.ceil(rect.x) + 42]
+    const edges = surface === 'sidebar' ? [12, bounds.height - 13] : []
+    const pixels = await app.evaluate(({ nativeImage }, { image, xs, edges, bounds, backing }) => {
+      const left = bounds.x - backing.x
+      const top = bounds.y - backing.y
+      const screenshot = nativeImage.createFromPath(image)
+      const { width, height } = screenshot.getSize()
+      const bytes = screenshot.toBitmap()
+      const rgb = (x: number, y: number) => {
+        const first = (Math.round(y) * width + Math.round(x)) * 4
+        return [bytes[first + 2], bytes[first + 1], bytes[first]]
+      }
+      const samples = [...edges,
+        ...[.23, .41, .68, .82].map(fraction => Math.round(height * fraction) - top),
+        ...Array.from({ length: 20 }, (_, i) => Math.ceil(height * .45) - top + i + 3)]
+      let worst = 0
+      for (const y of samples) {
+        const reference = rgb(3, top + y)
+        for (const x of xs) {
+          const inside = rgb(left + x, top + y)
+          worst = Math.max(worst, ...inside.map((channel, i) => Math.abs(channel - reference[i])))
+        }
+      }
+      const stripe = Math.ceil(height * .45) + 9
+      const midX = left + Math.floor(bounds.width / 2)
+      const midY = top + Math.floor(bounds.height / 2)
+      const outline = [rgb(left, midY), rgb(left + bounds.width - 1, midY), rgb(midX, top), rgb(midX, top + bounds.height - 1)]
+      return { outline, worst, light: rgb(3, height * .23), dark: rgb(3, height * .41),
+        stripes: Array.from({ length: 10 }, (_, i) => rgb(3, stripe + i)[0]) }
+    }, { image, xs, edges, bounds, backing })
+    expect(Math.min(...pixels.light)).toBeGreaterThan(220)
+    expect(Math.max(...pixels.dark)).toBeLessThan(40)
+    expect(Math.max(...pixels.stripes) - Math.min(...pixels.stripes)).toBeGreaterThan(140)
+    if (surface === 'conversation') {
+      expect(pixels.worst, 'the conversation must reveal the desktop while the sidebar is frosted').toBeLessThanOrEqual(3)
+      return
+    }
+    for (const color of pixels.outline) {
+      expect(Math.max(...color.map((channel, i) => Math.abs(channel - pixels.outline[0][i])))).toBeLessThanOrEqual(3)
+    }
+    expect(Math.min(...pixels.outline[0])).toBeGreaterThan(65)
+    expect(pixels.worst, 'the transparent interior must preserve the backdrop up to the outline').toBeLessThanOrEqual(3)
+
+    const close = page.locator('.workbench-titlebar [data-window-action="close"]')
+    const dialog = page.getByRole('dialog', { name: 'Confirm close', exact: true })
+    await expect(dialog).toHaveCount(0)
+    const point = await close.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    })
+    await main.evaluate(win => win.blur())
+    await expect.poll(() => main.evaluate(win => win.isFocused())).toBe(false)
+    await app.evaluate(({ BrowserWindow }, { mainId, point, addon }) => {
+      const loader = process.getBuiltinModule('node:module') as typeof import('node:module')
+      const id = Number(BrowserWindow.fromId(mainId)!.getMediaSourceId().split(':')[1])
+      loader.createRequire(addon)(addon).click(id, point.x, point.y)
+    }, { mainId, point, addon })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(), backId)
+    await main.dispose()
+  }
 }
 
 async function cleanupRendererFixtures(
@@ -87,14 +880,22 @@ async function cleanupRendererFixtures(
 
 async function closeApplication(application: ElectronApplication | undefined): Promise<void> {
   if (!application) return
-  const process = application.process()
-  if (!isProcessRunning(process)) return
-
+  const child = application.process()
+  // macOS helpers can inherit these pipes. Playwright waits for their close after Electron exits.
+  const releaseLogPipes = () => {
+    child.stdout?.destroy()
+    child.stderr?.destroy()
+  }
+  if (!isProcessRunning(child)) {
+    releaseLogPipes()
+    return
+  }
+  child.once('exit', releaseLogPipes)
   const closedGracefully = await settlesWithin(application.close(), PROCESS_EXIT_TIMEOUT)
-  if (closedGracefully || !isProcessRunning(process)) return
+  if (closedGracefully || !isProcessRunning(child)) return
 
-  process.kill('SIGKILL')
-  if (!(await waitForProcessExit(process, PROCESS_EXIT_TIMEOUT))) {
+  child.kill('SIGKILL')
+  if (!(await waitForProcessExit(child, PROCESS_EXIT_TIMEOUT))) {
     throw new Error('Electron process did not exit after forced termination')
   }
 }
@@ -283,23 +1084,23 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await page.mouse.down()
     await page.waitForTimeout(650)
     await page.mouse.up()
-    const launchModal = page.locator('.ws-config-modal')
-    await expect(launchModal).toHaveCount(0)
+    const launchPage = page.locator('[data-run-config-page]')
+    await expect(launchPage).toHaveCount(0)
     await workspaceRow.hover()
     await workspaceRow.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
-    await expect(launchModal).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: /分析/ })).toHaveCount(1)
-    await expect(launchModal.getByRole('button', { name: '分析', exact: true })).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: '测试', exact: true })).toBeVisible()
-    await expect(launchModal.getByRole('button', { name: '启动', exact: true })).toBeVisible()
-    await expect(launchModal.locator('textarea[placeholder*="生成"]')).toBeVisible()
-    const modalBox = await launchModal.boundingBox()
+    await expect(launchPage).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: /分析/ })).toHaveCount(1)
+    await expect(launchPage.getByRole('button', { name: '分析', exact: true })).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: '测试', exact: true })).toBeVisible()
+    await expect(launchPage.getByRole('button', { name: '启动', exact: true })).toBeVisible()
+    await expect(launchPage.locator('textarea[placeholder*="生成"]')).toBeVisible()
+    const modalBox = await launchPage.boundingBox()
     expect(modalBox?.width).toBeGreaterThan(900)
-    expect(modalBox?.height).toBeLessThanOrEqual(760)
+    expect(modalBox!.x).toBeGreaterThan(0)
     await page.screenshot({ path: test.info().outputPath('workspace-launch-window.png') })
-    await launchModal.getByRole('button', { name: '关闭', exact: true }).click()
-    await expect(launchModal).toHaveCount(0)
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click()
+    await expect(launchPage).toHaveCount(0)
 
     const dock = page.locator('[aria-label="右侧工具 Dock"]')
     const rail = page.getByRole('toolbar', { name: '右侧工具' })
@@ -438,7 +1239,7 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     const centerBox = await page.getByRole('main').boundingBox()
     expect(terminalBox?.width).toBeGreaterThan(0)
     expect(terminalBox?.width).toBeLessThanOrEqual(centerBox?.width ?? 0)
-    // Note: wait for the shell, not only xterm's DOM — see .agents/notes/2026-09-20-reproducible-verification.md
+    // Note: wait for the shell, not only xterm's DOM — see .agents/notes/desktop/reproducible-verification.md
     await expect(page.locator('.xterm-rows').first()).toContainText(/[>$#]\s*$/, { timeout: 30_000 })
     await terminalInput.focus()
     await terminalInput.pressSequentially('echo JANUSX_DOCK_FIT')
@@ -446,19 +1247,19 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await expect(page.locator('.xterm-rows')).toContainText('JANUSX_DOCK_FIT', { timeout: 10_000 })
     await page.screenshot({ path: test.info().outputPath('continuous-workspace.png') })
 
-    const terminalTabs = page.locator('main [data-tab-id^="terminal:"]')
-    await expect(terminalTabs).toHaveCount(1)
+    const heading = page.locator('main [data-pane-drag-handle^="terminal:"]')
+    await expect(heading).toHaveCount(1)
     const firstTerminalView = terminalScreen.locator('xpath=ancestor::*[@aria-hidden][1]')
     const firstTerminalElement = await terminalScreen.elementHandle()
     if (!firstTerminalElement) throw new Error('First terminal did not expose an xterm screen')
 
-    await page.getByRole('main').getByRole('button', { name: 'New Terminal', exact: true }).click()
+    await heading.click()
+    await page.getByRole('menuitem', { name: '在此窗格新建终端' }).click()
     // 新建终端菜单列出用户自建 shell 条目；全新 profile 的种子项是 PowerShell
     // （见 .agents/notes/terminal/shell-profiles.md 的 Decisions）。
     await page.getByRole('menuitem', { name: 'New PowerShell terminal', exact: true }).click()
-    await expect(terminalTabs).toHaveCount(2, { timeout: 15_000 })
     await expect(page.locator('.xterm-screen')).toHaveCount(2, { timeout: 15_000 })
-    await page.screenshot({ path: test.info().outputPath('rounded-workspace-tabs.png') })
+    await page.screenshot({ path: test.info().outputPath('terminal-pane-heading.png') })
     await expect(firstTerminalView).toHaveAttribute('aria-hidden', 'true')
     expect(await firstTerminalElement.evaluate((element) => element.isConnected)).toBe(true)
 
@@ -471,7 +1272,8 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await secondTerminalInput.press('Enter')
     await expect(page.locator('.xterm-rows').nth(1)).toContainText('JANUSX_SECOND_TAB', { timeout: 10_000 })
 
-    await terminalTabs.first().click()
+    await heading.click()
+    await page.getByRole('menuitemradio', { checked: false }).click()
     await expect(firstTerminalView).toHaveAttribute('aria-hidden', 'false')
     await expect(terminalScreen).toBeVisible()
     await expect(secondTerminalScreen).toBeHidden()
@@ -614,7 +1416,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
     })
     application.on('close', () => { applicationClosed = true })
     const page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
     await page.evaluate(async () => {
       const api = (window as DesktopWindow).electron
       await api.system.setLanguage('en')
@@ -625,7 +1427,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
     const nativeViews = () => application!.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].contentView.children.map((view) => ({ bounds: view.getBounds() })),
     )
-    // 工作区浏览器入口收在顶栏工具菜单里（展开 → 选浏览器），每次开的是一个新 surface
+    // 工作区浏览器入口收在侧栏工具菜单里（展开 → 选浏览器），每次开的是一个新 surface
     // （id 由渲染层随机生成），且开着时菜单条目置灰，所以"重新打开失败页"=
     // 关掉标签 → 再从菜单点入口 → 重新导航到 fixture 地址。
     const toolTrigger = page.locator('button[data-id="tool-menu"]')
@@ -697,10 +1499,10 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expect.poll(nativeViews).toHaveLength(1)
 
     await page.getByTitle('Settings', { exact: true }).click()
-    await expect(page.locator('.modal-frame-panel')).toBeVisible()
+    await expect(page.locator('[data-workbench-settings]')).toBeVisible()
     await expect.poll(nativeViews).toHaveLength(0)
     await page.keyboard.press('Escape')
-    await expect(page.locator('.modal-frame-panel')).toHaveCount(0)
+    await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
     await expect.poll(nativeViews).toHaveLength(1)
 
     await page.locator('[data-tab-id]').first().hover()
@@ -709,17 +1511,18 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expectBrowserEntryAvailable()
     expect(await page.evaluate((id) => (window as DesktopWindow).electron.browser.getState(id), surfaceId)).toBeNull()
 
-    // Reopen and quit with a live page: the Quit button must remain clickable.
+    // The main window closes on every platform. macOS keeps the app running until an explicit quit.
     await openFixturePage()
     await expect.poll(nativeViews).toHaveLength(1)
     await closeButton.click()
     await expect.poll(nativeViews).toHaveLength(0)
     await Promise.all([
-      application.waitForEvent('close'),
+      process.platform === 'darwin' ? page.waitForEvent('close') : application.waitForEvent('close'),
       confirmation.getByRole('button', { name: 'Quit', exact: true }).click(),
     ])
+    if (process.platform === 'darwin') await expect.poll(() => application!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
   } finally {
-    if (application && !applicationClosed) await application.close()
+    if (!applicationClosed) await closeApplication(application)
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

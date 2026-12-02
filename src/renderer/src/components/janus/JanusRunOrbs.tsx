@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -144,7 +145,7 @@ export function JanusRunOrbs() {
           </button>
           {overflowOpen && (
             <div className="janus-run-orb-popover" role="dialog" aria-label={t('janus:island.runOrb.overflowAria', { count: overflowIds.length })}>
-              <ul className="janus-run-orb-overflow-list">
+              <ScrollArea as="ul" className="janus-run-orb-overflow-list">
                 {overflowIds.map((id) => {
                   const info = byId[id]
                   if (!info) return null
@@ -157,7 +158,7 @@ export function JanusRunOrbs() {
                     }} />
                   )
                 })}
-              </ul>
+              </ScrollArea>
             </div>
           )}
         </div>

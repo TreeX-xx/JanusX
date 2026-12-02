@@ -1,12 +1,4 @@
-/**
- * src/renderer/src/components/ProjectSettings.tsx
- *
- * 项目设置窗口
- * 集成：项目类型选择 + 配置表单 + JSON 编辑
- *
- * Note: 三栏改分体浮岛卡（错峰入场 + 框线定界 + 主题令牌收编）— see .agents/notes/workbench/run-config-island-cards.md
- */
-
+import { Button, ScrollArea, Select, SettingsSurface } from '@janusx/ui'
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Play, Save, ScanSearch, Square, SquareTerminal, TestTube2 } from 'lucide-react'
 import { ProjectType } from '@/types/project'
@@ -25,7 +17,6 @@ import { analyzeWorkspaceLaunch, type WorkspaceLaunchAnalysis } from '@/services
 import ProjectTypeSelector from './ProjectTypeSelector'
 import QuickConfigForm from './ProjectConfigForm/QuickConfigForm'
 import ProjectLaunchAssistant from './ProjectLaunchAssistant'
-import { cardIndexStyle } from '@/components/shared/CardFrame'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './ProjectSettings.module.css'
 
@@ -34,35 +25,34 @@ const JsonEditor = lazy(() => import('./ProjectConfigForm/JsonEditor'))
 
 interface ProjectSettingsProps {
   projectPath: string
+  agentWorkspaceId?: string
   workspaceId?: string
   workspaceRoot?: string
   projectRelativePath?: string
   candidateConfig?: LaunchConfig | null
-  onSave: (config: LaunchConfig) => void
-  onCancel?: () => void
 }
 
-/**
- * 项目设置 - 三栏式布局
- * 左：项目类型选择
- * 中：配置表单
- * 右：操作按钮
- */
+type ConfigView = 'quick' | 'advanced' | 'diff'
+const drafts = new Map<string, { config: LaunchConfig; view: ConfigView; invalidJson: string | null }>()
+
 export function ProjectSettings({
   projectPath,
   workspaceId,
+  agentWorkspaceId = workspaceId,
   workspaceRoot,
   projectRelativePath = '',
   candidateConfig = null,
-  onSave,
-  onCancel,
 }: ProjectSettingsProps) {
   const { t } = useI18n('editor')
   const [detection, setDetection] = useState<DetectResult | null>(null)
   const [config, setConfig] = useState<LaunchConfig | null>(null)
   const [baselineConfig, setBaselineConfig] = useState<LaunchConfig | null>(null)
   const [schemas, setSchemas] = useState<ProjectTypeSchema[]>([])
-  const [activeView, setActiveView] = useState<'quick' | 'advanced' | 'diff'>(candidateConfig ? 'diff' : 'quick')
+  const [activeView, setActiveView] = useState<ConfigView>(candidateConfig ? 'diff' : 'quick')
+  const draftKey = JSON.stringify([workspaceId, projectPath])
+  const [invalidJson, setInvalidJson] = useState<string | null>(null)
+  const [showChat, setShowChat] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -82,43 +72,41 @@ export function ProjectSettings({
   const configDiff = useMemo(() => getProjectConfigDiff(baselineConfig, config), [baselineConfig, config])
   const suggestedTestScript = useMemo(() => ['test:unit', 'test', 'verify'].find((name) => detection?.availableScripts?.includes(name)), [detection])
 
+  useEffect(() => {
+    if (loading || !config) return
+    if (unsavedChanges) drafts.set(draftKey, { config, view: activeView, invalidJson })
+    else drafts.delete(draftKey)
+  }, [activeView, config, draftKey, invalidJson, loading, unsavedChanges])
+
   // 运行配置助手工具面：为该工作面建（或复用）一个 agent 会话，供 launch-config.* 落在工作区根上；
   // 助手 apply 的审批框复用本组件 pendingApproval（与 handleSave 共用）— see run-config-assistant-edit-tools.md
   useEffect(() => {
     let cancelled = false
-    const workspaceName = projectPath.split(/[/\\]/).pop() || workspaceId || ''
+    const workspaceName = projectPath.split(/[/\\]/).pop() || agentWorkspaceId || ''
     void (async () => {
-      if (!workspaceId || !workspaceRoot) { setWorkspaceResources([]); return }
+      if (!agentWorkspaceId || !workspaceRoot) { setWorkspaceResources([]); return }
       let session = dialogSessionRef.current
       if (!session) {
-        session = await window.electron.agentRuntime.createSession({ workspaceId, workspaceRoot })
-        if (cancelled) return
+        session = await window.electron.agentRuntime.createSession({ workspaceId: agentWorkspaceId, workspaceRoot })
+        if (cancelled) { await window.electron.agentRuntime.cancelSession(session.id); return }
         dialogSessionRef.current = session
       }
-      setWorkspaceResources([{ workspaceId, workspacePath: workspaceRoot, workspaceName, agentSessionId: session.id }])
-    })()
+      setWorkspaceResources([{ workspaceId: agentWorkspaceId, workspacePath: workspaceRoot, workspaceName, agentSessionId: session.id }])
+    })().catch(reason => { if (!cancelled) setError(String(reason)) })
     const unsubscribe = window.electron.agentRuntime.onEvent((event) => {
-      if (event.type === 'approval-requested' && event.request.workspaceId === workspaceId) setPendingApproval(event.request)
+      if (event.type === 'approval-requested' && event.request.sessionId === dialogSessionRef.current?.id) {
+        setPendingApproval(event.request)
+        setShowChat(false)
+      }
     })
-    return () => { cancelled = true; unsubscribe() }
-  }, [workspaceId, workspaceRoot, projectPath])
-
-  // 初始化：检测项目并创建默认配置
-  useEffect(() => {
-    saveGuardRef.current.cancel()
-    setSaving(false)
-    const isCurrent = initializationGuardRef.current.begin()
-    void initializeSettingsForRequest(isCurrent)
     return () => {
-      initializationGuardRef.current.cancel()
-      saveGuardRef.current.cancel()
-      approvalUnsubscribeRef.current?.()
-      approvalUnsubscribeRef.current = null
-      const sessionId = applySessionRef.current
-      applySessionRef.current = null
-      if (sessionId) void window.electron.agentRuntime.cancelSession(sessionId).catch(() => undefined)
+      cancelled = true
+      unsubscribe()
+      const session = dialogSessionRef.current
+      dialogSessionRef.current = null
+      if (session) void window.electron.agentRuntime.cancelSession(session.id).catch(() => undefined)
     }
-  }, [candidateConfig, projectPath])
+  }, [agentWorkspaceId, workspaceRoot, projectPath])
 
   useEffect(() => startProjectPolling(async (isCurrent) => {
     try {
@@ -129,7 +117,7 @@ export function ProjectSettings({
     }
   }, 2000), [projectPath])
 
-  async function initializeSettingsForRequest(isCurrent: () => boolean) {
+  const initializeSettingsForRequest = useCallback(async (isCurrent: () => boolean) => {
     setLoading(true)
     setError(null)
 
@@ -149,12 +137,25 @@ export function ProjectSettings({
       setBaselineConfig(existingConfig)
 
       if (candidateConfig) {
+        setInvalidJson(null)
         setConfig(structuredClone(candidateConfig))
         setUnsavedChanges(true)
         setActiveView('diff')
         return
       }
 
+      const draft = drafts.get(draftKey)
+      if (draft) {
+        setConfig(draft.config)
+        setInvalidJson(draft.invalidJson)
+        if (draft.invalidJson !== null) setError(t('editor:project.invalidJson', { message: t('editor:config.jsonHint') }))
+        setActiveView(draft.view)
+        setUnsavedChanges(true)
+        return
+      }
+
+      setUnsavedChanges(false)
+      setInvalidJson(null)
       if (existingConfig) {
         // 如果已有配置是自动检测的，但类型与当前检测不一致，用检测结果更新
         if (
@@ -191,7 +192,26 @@ export function ProjectSettings({
     } finally {
       if (isCurrent()) setLoading(false)
     }
-  }
+  }, [candidateConfig, draftKey, projectPath, t])
+
+  // 初始化：检测项目并创建默认配置
+  useEffect(() => {
+    saveGuardRef.current.cancel()
+    setSaving(false)
+    const initialization = initializationGuardRef.current
+    const saves = saveGuardRef.current
+    const isCurrent = initialization.begin()
+    void initializeSettingsForRequest(isCurrent)
+    return () => {
+      initialization.cancel()
+      saves.cancel()
+      approvalUnsubscribeRef.current?.()
+      approvalUnsubscribeRef.current = null
+      const sessionId = applySessionRef.current
+      applySessionRef.current = null
+      if (sessionId) void window.electron.agentRuntime.cancelSession(sessionId).catch(() => undefined)
+    }
+  }, [initializeSettingsForRequest, loadAttempt])
 
   // 处理项目类型切换
   const handleTypeChange = useCallback((newType: ProjectType) => {
@@ -208,6 +228,7 @@ export function ProjectSettings({
       })),
     }
 
+    setInvalidJson(null)
     setConfig(updatedConfig)
     setUnsavedChanges(true)
   }, [config, detection])
@@ -223,6 +244,7 @@ export function ProjectSettings({
       ...updates,
     }
 
+    setInvalidJson(null)
     setConfig(updatedConfig)
     setUnsavedChanges(true)
   }, [config])
@@ -233,15 +255,20 @@ export function ProjectSettings({
     setSaving(false)
     try {
       const parsed = JSON.parse(jsonString) as LaunchConfig
+      if (!Array.isArray(parsed?.configurations)) throw new Error(t('editor:config.noConfig'))
+      setInvalidJson(null)
       setConfig(parsed)
       setUnsavedChanges(true)
       setError(null)
     } catch (err) {
+      setInvalidJson(jsonString)
+      setUnsavedChanges(true)
       setError(t('editor:project.invalidJson', { message: err instanceof Error ? err.message : t('editor:project.unknownError') }))
     }
   }, [t])
 
   const handleAssistantConfig = useCallback((nextConfig: LaunchConfig, applied?: boolean) => {
+    setInvalidJson(null)
     setConfig(structuredClone(nextConfig))
     setError(null)
     if (applied) {
@@ -254,14 +281,14 @@ export function ProjectSettings({
   }, [])
 
   const handleAnalyze = useCallback(async (): Promise<WorkspaceLaunchAnalysis | null> => {
-    if (!workspaceId || !workspaceRoot) {
+    if (!agentWorkspaceId || !workspaceRoot) {
       setError(t('editor:project.missingWorkspaceId'))
       return null
     }
     setAnalyzing(true)
     setError(null)
     try {
-      const result = await analyzeWorkspaceLaunch({ workspaceId, workspaceRoot, projectRelativePath })
+      const result = await analyzeWorkspaceLaunch({ workspaceId: agentWorkspaceId, workspaceRoot, projectRelativePath })
       setAnalysis(result)
       setDetection((current) => current ? {
         ...current,
@@ -278,7 +305,7 @@ export function ProjectSettings({
     } finally {
       setAnalyzing(false)
     }
-  }, [baselineConfig, handleAssistantConfig, projectRelativePath, unsavedChanges, workspaceId, workspaceRoot])
+  }, [baselineConfig, handleAssistantConfig, projectRelativePath, unsavedChanges, agentWorkspaceId, workspaceRoot, t])
 
   // 保存配置
   const handleSave = useCallback(async (overrideConfig?: LaunchConfig): Promise<boolean> => {
@@ -297,8 +324,12 @@ export function ProjectSettings({
       const validationError = getProjectValidationError(validation)
       if (validationError) throw new Error(validationError)
 
-      if (workspaceId && workspaceRoot) {
-        const session = await window.electron.agentRuntime.createSession({ workspaceId, workspaceRoot })
+      if (agentWorkspaceId && workspaceRoot) {
+        const session = await window.electron.agentRuntime.createSession({ workspaceId: agentWorkspaceId, workspaceRoot })
+        if (!isCurrent()) {
+          await window.electron.agentRuntime.cancelSession(session.id)
+          return false
+        }
         applySessionRef.current = session.id
         const unsubscribe = window.electron.agentRuntime.onEvent((event) => {
           if (event.type === 'approval-requested' && event.request.sessionId === session.id) {
@@ -314,7 +345,7 @@ export function ProjectSettings({
             sessionId: session.id,
             call: {
               toolName: 'project.apply-config',
-              input: { workspaceId, path: projectRelativePath, config: configToSave },
+              input: { workspaceId: agentWorkspaceId, path: projectRelativePath, config: configToSave },
               preview: {
                 summary: `Apply launch configuration for ${configToSave.projectName}`,
                 paths: [targetPath],
@@ -338,7 +369,6 @@ export function ProjectSettings({
       setUnsavedChanges(false)
       setBaselineConfig(configToSave)
       setConfig(configToSave)
-      onSave(configToSave)
       return true
     } catch (err) {
       if (!isCurrent()) return false
@@ -347,7 +377,7 @@ export function ProjectSettings({
     } finally {
       if (isCurrent()) setSaving(false)
     }
-  }, [config, configDiff, onSave, projectPath, projectRelativePath, workspaceId, workspaceRoot])
+  }, [config, configDiff, projectPath, projectRelativePath, agentWorkspaceId, workspaceRoot, t])
 
   const handleTest = useCallback(async (script?: string) => {
     setExecuting('test')
@@ -416,20 +446,25 @@ export function ProjectSettings({
     })
   }, [pendingApproval, t])
 
-  if (loading) {
-    return (
-      <div className={styles.container}>
-        <div className={styles.loading}>
-          <div className={styles.spinner} />
-          <p>{t('editor:project.loadingConfig')}</p>
-        </div>
-      </div>
-    )
+  if (!loading && error && !config) {
+    return <div className={styles.loading} data-refresh-content="ready" role="alert">{error}
+      <Button onClick={() => setLoadAttempt(value => value + 1)}>{t('common:action.retry')}</Button>
+    </div>
   }
 
-  return (
-    <div className={styles.container}>
-      <nav className={styles.sidebar} style={cardIndexStyle(0)} aria-label={t('editor:project.navAriaLabel')}>
+  return <>
+    {loading && <span className="sr-only" role="status">{t('editor:project.loadingConfig')}</span>}
+    <SettingsSurface className={styles.container} data-chat={showChat} data-refresh-content={loading ? 'pending' : 'ready'}
+      aria-busy={loading} {...(loading ? { inert: '' } : {})}>
+      <div className={styles.compactTools}>
+        <Select role="combobox" ariaLabel={t('editor:project.runType')} value={config?.projectType ?? ProjectType.Unknown}
+          options={schemas.map(schema => ({ value: schema.type, label: schema.displayName }))}
+          onChange={type => handleTypeChange(type as ProjectType)} />
+        <Button variant="tab" aria-pressed={showChat} onClick={() => setShowChat(open => !open)}>
+          {showChat ? t('editor:project.tabQuick') : t('editor:launcher.assistant')}
+        </Button>
+      </div>
+      <nav className={styles.sidebar} aria-label={t('editor:project.navAriaLabel')}>
         <div className={styles.sidebarHeader}>
           <h3>{t('editor:project.runType')}</h3>
           {detection && (
@@ -450,7 +485,7 @@ export function ProjectSettings({
 
       </nav>
 
-      <main className={styles.main} style={cardIndexStyle(1)}>
+      <main className={styles.main}>
         <div className={styles.contextBar}>
           <div>
             <strong>{config?.projectName || projectPath.split(/[/\\]/).pop()}</strong>
@@ -462,37 +497,37 @@ export function ProjectSettings({
           </div>
         </div>
         <div className={styles.tabs}>
-          <button
-            className={`${styles.tab} ${activeView === 'quick' ? styles.tabActive : ''}`}
+          <Button
+            variant="tab" aria-pressed={activeView === 'quick'}
             onClick={() => setActiveView('quick')}
           >
             {t('editor:project.tabQuick')}
-          </button>
-          <button
-            className={`${styles.tab} ${activeView === 'advanced' ? styles.tabActive : ''}`}
+          </Button>
+          <Button
+            variant="tab" aria-pressed={activeView === 'advanced'}
             onClick={() => setActiveView('advanced')}
           >
             {t('editor:project.tabAdvanced')}
-          </button>
+          </Button>
           {configDiff.length > 0 && (
-            <button
-              className={`${styles.tab} ${activeView === 'diff' ? styles.tabActive : ''}`}
+            <Button
+              variant="tab" aria-pressed={activeView === 'diff'}
               onClick={() => setActiveView('diff')}
             >
               {t('editor:project.tabDiff')} <span className={styles.diffCount}>{configDiff.length}</span>
-            </button>
+            </Button>
           )}
         </div>
 
-        <div className={styles.formContainer}>
+        <ScrollArea className={styles.formContainer}>
           {activeView === 'advanced' ? (
             <Suspense fallback={<div role="status">{t('editor:config.loading')}</div>}>
-              <JsonEditor value={JSON.stringify(config, null, 2)} onChange={handleJsonChange} />
+              <JsonEditor value={invalidJson ?? JSON.stringify(config, null, 2)} onChange={handleJsonChange} />
             </Suspense>
           ) : activeView === 'diff' ? (
-            <div className={styles.diffList} aria-label="Project configuration changes">
+            <div aria-label="Project configuration changes">
               {configDiff.length === 0 ? (
-                <div className={styles.diffEmpty}>{t('editor:project.diffEmpty')}</div>
+                <div>{t('editor:project.diffEmpty')}</div>
               ) : configDiff.map((entry) => (
                 <div key={entry.path} className={styles.diffRow} data-kind={entry.kind}>
                   <div className={styles.diffPath}><span>{entry.kind}</span>{entry.path}</div>
@@ -501,21 +536,21 @@ export function ProjectSettings({
                 </div>
               ))}
             </div>
-          ) : (
+          ) : loading && !config ? null : (
             <QuickConfigForm
               config={config}
               schema={schemas.find(s => s.type === config?.projectType) || null}
               onChange={handleConfigChange}
             />
           )}
-        </div>
+        </ScrollArea>
 
-        {error && <div className={styles.errorBanner}>{error}</div>}
+        {error && <div className={styles.errorBanner} role="alert">{error}</div>}
         {pendingApproval ? (
           <div className={styles.approvalBar}>
             <span>{t('editor:project.approvalRequest')}</span>
-            <button onClick={() => resolvePendingApproval(false)}>{t('editor:project.reject')}</button>
-            <button onClick={() => resolvePendingApproval(true)} className={styles.approveButton}>{t('editor:project.approve')}</button>
+            <Button onClick={() => resolvePendingApproval(false)}>{t('editor:project.reject')}</Button>
+            <Button onClick={() => resolvePendingApproval(true)} variant="primary">{t('editor:project.approve')}</Button>
           </div>
         ) : null}
 
@@ -526,30 +561,29 @@ export function ProjectSettings({
               {taskResult.command}
               <span data-success={taskResult.exitCode === 0}>{taskResult.exitCode === 0 ? t('editor:project.testPassed') : t('editor:project.testExited', { exitCode: taskResult.exitCode })}</span>
             </summary>
-            <pre>{taskResult.output.slice(-120).join('\n')}</pre>
+            <ScrollArea as="pre">{taskResult.output.slice(-120).join('\n')}</ScrollArea>
           </details>
         )}
 
         <div className={styles.commandBar}>
-          <button onClick={() => void handleAnalyze()} disabled={analyzing || executing !== null} title={t('editor:project.analyzeTitle')}>
+          <Button onClick={() => void handleAnalyze()} disabled={!workspaceResources.length || analyzing || executing !== null} title={t('editor:project.analyzeTitle')}>
             <ScanSearch size={14} /> {analyzing ? t('editor:project.analyzing') : t('editor:project.analyze')}
-          </button>
-          <button onClick={() => void handleTest()} disabled={executing !== null || !suggestedTestScript} title={suggestedTestScript ? t('editor:project.testTitle', { script: suggestedTestScript }) : t('editor:project.testNoScriptTitle')}>
+          </Button>
+          <Button onClick={() => void handleTest()} disabled={executing !== null || !suggestedTestScript} title={suggestedTestScript ? t('editor:project.testTitle', { script: suggestedTestScript }) : t('editor:project.testNoScriptTitle')}>
             <TestTube2 size={14} /> {executing === 'test' ? t('editor:project.testing') : t('editor:project.test')}
-          </button>
+          </Button>
           <span className={styles.commandSpacer} />
-          {onCancel && <button onClick={onCancel}>{t('common:action.close')}</button>}
           {runningProjects.length > 0 && (
-            <button onClick={() => void handleStop()} disabled={executing !== null} title={t('editor:project.stopTitle')}>
+            <Button onClick={() => void handleStop()} disabled={executing !== null} title={t('editor:project.stopTitle')}>
               <Square size={13} /> {executing === 'stop' ? t('editor:project.stopping') : t('editor:project.stop')}
-            </button>
+            </Button>
           )}
-          <button onClick={() => void handleSave()} disabled={!unsavedChanges || saving || executing !== null} title={t('editor:project.saveTitle')}>
+          <Button onClick={() => void handleSave()} disabled={invalidJson !== null || !unsavedChanges || saving || executing !== null} title={t('editor:project.saveTitle')}>
             <Save size={14} /> {saving ? t('editor:project.waitingApproval') : t('common:action.save')}
-          </button>
-          <button className={styles.runButton} onClick={() => void handleRun()} disabled={saving || executing !== null || !config} title={t('editor:project.runTitle')}>
+          </Button>
+          <Button variant="primary" onClick={() => void handleRun()} disabled={invalidJson !== null || saving || executing !== null || !config} title={t('editor:project.runTitle')}>
             <Play size={14} /> {executing === 'run' ? t('editor:project.running') : t('editor:project.run')}
-          </button>
+          </Button>
         </div>
       </main>
 
@@ -558,14 +592,13 @@ export function ProjectSettings({
         config={config}
         projectPath={projectRelativePath}
         workspaceResources={workspaceResources}
-        busy={analyzing || saving || executing !== null}
+        busy={!workspaceResources.length || analyzing || saving || executing !== null}
         runningProjects={runningProjects}
-        style={cardIndexStyle(2)}
         onAnalyze={handleAnalyze}
         onConfig={handleAssistantConfig}
       />
-    </div>
-  )
+    </SettingsSurface>
+  </>
 }
 
 export default ProjectSettings

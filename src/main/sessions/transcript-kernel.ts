@@ -3,9 +3,9 @@
 // .agents/notes/sessions/requirements/session-content-truth.md
 // Codex instruction header variants and cached-title repair:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
-import { isRuntimeNotification } from '../knowledge/personal-memory-content'
+import { isRuntimeNotification } from './runtime-notification'
 
-export type TranscriptKernelEngine = 'claude' | 'codex' | 'pi' | 'janus'
+export type TranscriptKernelEngine = 'claude' | 'codex' | 'pi' | 'janus' | 'agy'
 
 export interface KernelMessage {
   role: 'user' | 'assistant'
@@ -220,6 +220,15 @@ export function kernelMessagesFromRecords(
     (engine === 'codex' && records.some((r) => typeof asRecord(r.metadata)?.user_input_order === 'number'))
   const messages: KernelMessage[] = []
   for (const record of records) {
+    if (engine === 'agy') {
+      if (record.status !== 'DONE' || typeof record.content !== 'string') continue
+      const timestamp = messageTimestamp(record)
+      if (record.type === 'USER_INPUT' && record.source === 'USER_EXPLICIT') {
+        const text = /^<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>(?:\s*<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>|\s*$)/.exec(record.content)?.[1]
+        if (text) messages.push({ role: 'user', text, timestamp })
+      } else if (record.type === 'PLANNER_RESPONSE' && record.content.trim()) messages.push({ role: 'assistant', text: record.content, timestamp })
+      continue
+    }
     let user =
       engine === 'claude'
         ? claudeUserText(record)

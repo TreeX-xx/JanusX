@@ -7,6 +7,8 @@ export const EXTERNAL_CLI_CHANNELS = {
   detect: 'external-cli:detect',
   latest: 'external-cli:latest',
   install: 'external-cli:install',
+  agyInstallProgress: 'external-cli:agy-install-progress',
+  cancelAgyInstall: 'external-cli:cancel-agy-install',
   applyProvider: 'external-cli:provider:apply',
   syncState: 'external-cli:sync-state',
   rollbackProfile: 'external-cli:profile:rollback',
@@ -18,9 +20,9 @@ export const EXTERNAL_CLI_CHANNELS = {
 export type ExternalCliChannel = (typeof EXTERNAL_CLI_CHANNELS)[keyof typeof EXTERNAL_CLI_CHANNELS]
 
 /** 受管外部终端白名单；与 JanusX 终端预设的外部 CLI 对齐；janus 仅保留内置模型配置与旧记录身份 */
-export type ExternalCliToolId = 'claude' | 'codex' | 'opencode' | 'pi' | 'janus' | 'dsh'
+export type ExternalCliToolId = 'claude' | 'codex' | 'opencode' | 'pi' | 'janus' | 'dsh' | 'agy'
 
-export const EXTERNAL_CLI_TOOL_ORDER: readonly Exclude<ExternalCliToolId, 'janus'>[] = [ 'claude', 'codex', 'opencode', 'pi', 'dsh']
+export const EXTERNAL_CLI_TOOL_ORDER: readonly Exclude<ExternalCliToolId, 'janus'>[] = ['claude', 'codex', 'agy', 'opencode', 'pi', 'dsh']
 
 /** 两端共享的展示元数据：首字母徽标＋品牌色，不引入二进制图标资产。 */
 export interface ExternalCliToolMeta {
@@ -36,6 +38,7 @@ export const EXTERNAL_CLI_TOOL_META: Record<ExternalCliToolId, ExternalCliToolMe
   opencode: { id: 'opencode', displayName: 'OpenCode', monogram: 'O', color: '#8b8b8b' },
   pi: { id: 'pi', displayName: 'Pi Agent', monogram: 'P', color: '#7aa2f7' },
   janus: { id: 'janus', displayName: 'Janus', monogram: 'J', color: '#9ece6a' },
+  agy: { id: 'agy', displayName: 'Antigravity CLI', monogram: 'A', color: '#4285F4' },
   dsh: { id: 'dsh', displayName: 'DeepSeek Harness', monogram: 'D', color: '#4D6BFE' },
 }
 
@@ -69,6 +72,10 @@ export interface ExternalCliLatestResult {
 
 export type OpenCodeChannel = 'v1' | 'v2'
 
+export type AgyInstallProgress =
+  | { phase: 'checking' | 'connecting' | 'verifying' | 'extracting' | 'detecting' }
+  | { phase: 'downloading'; receivedBytes: number; totalBytes?: number }
+
 export interface ExternalCliInstallOptions {
   channel: OpenCodeChannel
   /** Exact version shown in Settings; the host validates the release line. */
@@ -101,6 +108,8 @@ export interface ExternalCliAPI {
   detect(toolId: ExternalCliToolId): Promise<ExternalCliDetectResult>
   latest(toolId: ExternalCliToolId): Promise<ExternalCliLatestResult>
   install(toolId: ExternalCliToolId, options?: ExternalCliInstallOptions): Promise<ExternalCliInstallResult>
+  onAgyInstallProgress?(listener: (progress: AgyInstallProgress | null) => void): () => void
+  cancelAgyInstall?(): Promise<boolean>
   applyProvider(request: ExternalCliApplyProviderRequest): Promise<ExternalCliApplyResult>
   syncState(): Promise<ExternalCliSyncState>
   rollbackProfile(): Promise<ExternalCliRollbackResult>

@@ -21,6 +21,14 @@ beforeAll(async () => {
     import {installElectronApiFallback} from './src/renderer/src/lib/electron-api-fallback'
     import {JanusChatProvider,useJanusChatRegistry} from './src/renderer/src/components/janus/JanusChatProvider'
     import {JanusChat} from './src/renderer/src/components/janus/JanusChat'
+    import {applyThemeToDocument} from './src/renderer/src/services/theme'
+    import {RightDockToggle} from './src/renderer/src/components/right-tools/RightDockToggle'
+    import {RightDock} from './src/renderer/src/components/right-tools/RightDock'
+    import {getRightDockLayout} from './src/renderer/src/components/right-tools/layout'
+    import {useRightToolStore} from './src/renderer/src/stores/right-tools'
+    import {useWorktreeStore} from './src/renderer/src/stores/worktree'
+    import {useAppStore} from './src/renderer/src/stores/app'
+    import {SuperAgentWorkbenchProvider} from './src/renderer/src/components/janus/SuperAgentWorkersTool'
     import {SuperAgentWorkspace} from './src/renderer/src/components/janus/SuperAgentWorkspace'
     import {useSuperAgentUIStore} from './src/renderer/src/stores/superagent-ui'
     import {usePluginSnapshot} from './src/renderer/src/extensions/plugin-snapshot'
@@ -34,22 +42,24 @@ beforeAll(async () => {
     import './src/renderer/src/components/janus/janus-island.css'
     installElectronApiFallback();document.documentElement.dataset.theme='dark'
     const ordinaryProfile=['fresh-install','legacy-install','remembered-install'].includes(window.initialMode)
-    if (!ordinaryProfile) useSuperAgentUIStore.setState({agentMode:window.initialMode??'superagent',started:true})
+    if (!ordinaryProfile) useSuperAgentUIStore.setState({started:true})
     window.pluginState=state=>usePluginSnapshot.setState({plugins:state==='missing'?[]:[{
       manifest:{id:'official.superagent'},source:{kind:'official'},enabled:state==='active',state,projectScope:'all',
     }]})
     window.pluginState(ordinaryProfile?'missing':'active')
+    window.activeCheckout=()=>useWorktreeStore.getState().activePaths.preview
     window.openSuperAgent=openSuperAgent
     window.hasAgentPane=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).some(p=>p.tabs.some(t=>t.type==='superagent'))
     const noEvents=()=>()=>{}
     window.fixtureHost={available:async()=>true,onChanged:noEvents,onEnvironmentsChanged:noEvents,onWorkerChanged:noEvents,onScheduleChanged:noEvents,
       snapshot:async()=>({works:[],reports:[],inputs:[]}),workers:async()=>[],environments:async()=>({operations:[],environments:[]}),schedule:async()=>({entries:[],occupied:0,maxConcurrentWorkers:2})}
     if (!ordinaryProfile) window.electron.superAgent=window.fixtureHost
-    window.setAgentMode=mode=>useSuperAgentUIStore.getState().setAgentMode(mode)
     window.setProjectPane=type=>{
       const tab=type==='terminal'?{type:'terminal',id:'terminal:fixture',terminalId:'fixture',workspaceId:'preview'}:{type:'markdown',id:'markdown:fixture',panelId:'fixture'}
       useWorkspaceStore.setState({paneTree:type?{type:'leaf',id:'fixture-pane',tabs:[tab],activeTabId:tab.id}:null})
     }
+    window.applyFixtureTheme=applyThemeToDocument
+    if (!ordinaryProfile) useGlobalToolsStore.getState().openContent({type:'superagent',id:'superagent'})
     window.requests=[];window.saved=window.preloaded??null;window.errors=[];window.routeCalls=[];window.newTopicInputs=[];window.answerCalls=[];window.steerCalls=[]
     window.previewWorkers=(workspaceName='JanusX')=>{
       window.electron.agentRuntime.createSession=async()=>({id:'preview-session',status:'running'})
@@ -92,15 +102,23 @@ beforeAll(async () => {
     window.tool=(index,event)=>listeners.agent.forEach(fn=>fn({requestId:window.requests[index].requestId,...event}))
     window.fail=index=>{const requestId=window.requests[index].requestId;listeners.error.forEach(fn=>fn({requestId,error:'Fixture stream failure'}));listeners.agent.forEach(fn=>fn({requestId,type:'stream_error',error:'Fixture stream failure'}))}
     window.question=index=>listeners.agent.forEach(fn=>fn({requestId:window.requests[index].requestId,type:'question_requested',callId:'question-1',questions:[{header:'Direction',question:'Which approach?',multiple:false,options:[{label:'Keep',description:'Keep the existing layout'},{label:'Refine',description:'Improve the layout'}]}],allowCustom:true}))
+    function FixtureDock(){
+      const [width,setWidth]=React.useState(innerWidth)
+      React.useEffect(()=>{const resize=()=>setWidth(innerWidth);addEventListener('resize',resize);return()=>removeEventListener('resize',resize)},[])
+      const {pinned,inspectorWidth,activeToolId}=useRightToolStore()
+      const panelCollapsed=useAppStore(s=>s.panelCollapsed)
+      const layout=getRightDockLayout({availableWidth:width,pinned,inspectorWidth,panelCollapsed,hasActiveTool:!!activeToolId})
+      return <div style={{width:layout.dockWidth,flexShrink:0,height:'100vh'}}><RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={()=>{}}/></div>
+    }
     function App(){const registry=useJanusChatRegistry();window.registry=registry;window.seedParallelInput=text=>registry.topics.submit(registry.getController().conversationId,useWorkspaceStore.getState().activeWorkspaceId,text,true);const [toolbarHost,setToolbarHost]=React.useState(null);const [visible,setVisible]=React.useState(true);window.setStartupVisible=setVisible;window.startupLanguage=language=>i18n.changeLanguage(language);
       if (ordinaryProfile) {
         const chat=registry.getController()
-        return <><SuperAgentLaunch/><JanusChat {...chat} visible focused showAgentMode conversationStyle modeColor="blue" onSend={chat.send} onStop={chat.stop}
+        return <><SuperAgentLaunch/><JanusChat {...chat} visible focused showPermissionSelector={false} conversationStyle modeColor="blue" onSend={chat.send} onStop={chat.stop}
           onRetry={chat.retry} onRewrite={chat.rewrite} onClear={chat.clear} conversationController={chat}/></>
       }
-      return <div style={{height:'100vh',display:visible?'flex':'none',flexDirection:'column',margin:'auto',background:'var(--surface)',color:'var(--text)'}}>
-        <div ref={setToolbarHost} style={{height:30,flexShrink:0,display:'flex',justifyContent:'flex-end'}}/><div style={{flex:1,minHeight:0}}><SuperAgentWorkspace visible={visible} focused={visible} toolbarHost={toolbarHost}/></div>
-      </div>}
+      return <SuperAgentWorkbenchProvider><div style={{display:'flex',height:'100vh',overflow:'hidden'}}><div style={{flex:1,minWidth:0,height:'100vh',display:visible?'flex':'none',flexDirection:'column',margin:'auto',background:'var(--surface)',color:'var(--text)'}}>
+        <div ref={setToolbarHost} style={{height:30,flexShrink:0,display:'flex',justifyContent:'flex-end'}}><RightDockToggle/></div><div style={{flex:1,minHeight:0}}><SuperAgentWorkspace visible={visible} focused={visible} toolbarHost={toolbarHost}/></div>
+      </div><FixtureDock/></div></SuperAgentWorkbenchProvider>}
     i18n.use(initReactI18next).init({lng:'en',fallbackLng:'en',resources:{en:{janus,common,settings,terminal},'zh-CN':{janus:zhJanus,common:zhCommon,settings:zhSettings,terminal:zhTerminal}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<JanusChatProvider><App/></JanusChatProvider>))
   ` }, bundle: true, write: false, outfile: 'topics-ui.js', loader: { '.svg': 'dataurl', '.png': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'fixture-i18n', setup(builder) {
     builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
@@ -150,8 +168,7 @@ it('centers the new conversation with its composer and retains drafts across the
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
       await page.setViewportSize({ width, height })
       const heading = welcome.locator('[data-active=true] h2')
-      expect(await welcome.getByRole('img').evaluate(el => getComputedStyle(el, '::before').maskImage)).not.toBe('none')
-      expect(await welcome.getByRole('img').locator('span').evaluate(el => getComputedStyle(el).maskImage)).not.toBe('none')
+      expect(await welcome.getByRole('img', { name: 'JanusX' }).locator('svg').isVisible()).toBe(true)
       await page.screenshot({ path: `${artifactRoot}/welcome/janusx-${theme}-${width}-layout.png` })
       await expect.poll(async () => Math.abs((await heading.boundingBox())!.x - (await input.boundingBox())!.x)).toBeLessThan(1)
       await expect.poll(() => welcome.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -205,6 +222,7 @@ it('keeps output tools compact and preserves workflow folds and Worker highlight
         workspaceId: 'preview', title: 'Output stream plan', goal: 'Verify the interface', state: w.flowState, history: [], repairRound: 0, maxRepairRounds: 2,
         nodes: [{ key: 'develop', label: 'Implement output stream', role: 'develop', state: w.nodeState, workId: 'W-01', dependencies: [], round: 0 }] }] })
     })
+    await page.locator('#superagent-workers-toggle').click()
     const plan = page.locator('[data-workflow-plan="stream-plan"]')
     await plan.waitFor()
     expect(await plan.getAttribute('open')).not.toBeNull()
@@ -241,13 +259,41 @@ it('keeps output tools compact and preserves workflow folds and Worker highlight
     for (const [theme,width] of [['dark',1100],['white',390],['planche',760]] as const) {
       await page.evaluate(theme => { document.documentElement.dataset.theme=theme },theme)
       await page.setViewportSize({width,height:850})
-      expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+      await expect.poll(() => card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.screenshot({path:`${artifactRoot}/stream/superagent-${theme}.png`})
     }
     await page.evaluate(() => { const w=window as any;w.tool(0,{type:'tool_execution_end',callId:'inspect-stream',toolName:'search_files',status:'completed'});w.finish(0) })
     await expect.poll(() => page.locator('.janus-chat-message.streaming').count()).toBe(0)
     expect(await page.locator('.conversation-work-toggle').getAttribute('aria-expanded')).toBe('true')
     expect(await page.locator('.janus-tool-card-body').isVisible()).toBe(true)
+  } finally { await page.close() }
+}, 20000)
+
+it('returns to the process toggle inside a completed SuperAgent topic', async () => {
+  const page = await open()
+  try {
+    await send(page, 'Review the process in detail')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    await page.evaluate(() => {
+      const w = window as any
+      for (let index = 0; index < 6; index++) {
+        w.tool(0, { type: 'reasoning_delta', delta: Array.from({ length: 26 }, (_, line) => `Step ${index + 1}.${line + 1}`).join('\n') })
+        w.tool(0, { type: 'tool_execution_start', callId: `search-${index}`, toolName: 'search_files' })
+        w.tool(0, { type: 'tool_execution_end', callId: `search-${index}`, toolName: 'search_files', status: 'completed' })
+      }
+      w.finish(0)
+    })
+    const topic = page.locator('[data-topic-id][data-topic-state="done"]')
+    const toggle = topic.locator('.conversation-work-toggle')
+    await toggle.click()
+    const scroller = page.locator('.janus-chat-messages').filter({ has: topic })
+    await scroller.evaluate(element => { element.scrollTop = element.scrollHeight / 2 })
+    const returnButton = topic.getByRole('button', { name: 'Back to process start' })
+    await returnButton.click()
+    expect(await toggle.evaluate(element => element === document.activeElement)).toBe(true)
+    await expect.poll(() => returnButton.count()).toBe(0)
+    await page.keyboard.press('Enter')
+    expect(await toggle.getAttribute('aria-expanded')).toBe('false')
   } finally { await page.close() }
 }, 20000)
 
@@ -271,7 +317,32 @@ it('keeps pending Worker decisions visible even with no conversation messages', 
   } finally { await page.close() }
 })
 
-it('keeps the selected neutral startup visible until restoration finishes, without starting work or replaying on tab changes', async () => {
+async function expectStartupPalette(page: Page) {
+  const palette = await page.locator('[data-superagent-startup]').evaluate(surface => {
+    const probe = document.createElement('span')
+    surface.append(probe)
+    const color = (value: string) => {
+      probe.style.color = value
+      return getComputedStyle(probe).color
+    }
+    const style = (selector: string) => getComputedStyle(surface.querySelector(selector)!)
+    const field = surface.querySelector('canvas')!.getContext('2d')!
+    const pairs = {
+      background: [getComputedStyle(surface).backgroundColor, color('var(--shell-pane)')],
+      wordmark: [style('[data-startup-wordmark]').backgroundColor, color('var(--shell-text)')],
+      accent: [style('[data-startup-wordmark] > span').backgroundColor, color('var(--shell-accent)')],
+      status: [style('[role=status]').color, color('var(--shell-muted)')],
+      tagline: [style('p:not([role])').color, color('var(--shell-muted)')],
+      field: [color(field.fillStyle as string), color('var(--shell-muted)')],
+      track: [style('[role=status] + div > span').backgroundColor, color('var(--shell-muted)')],
+    }
+    probe.remove()
+    return pairs
+  })
+  for (const [role, [actual, expected]] of Object.entries(palette)) expect(actual, role).toBe(expected)
+}
+
+it('adapts the startup palette until restoration finishes, without starting work or replaying on tab changes', async () => {
   const page = await open('superagent', true)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -285,12 +356,12 @@ it('keeps the selected neutral startup visible until restoration finishes, witho
     expect(bounds).toMatchObject({ y: 30, width: 1100, height: 820 })
     expect(await splash.getAttribute('data-settled')).toBe('false')
     expect(await page.locator('.janus-chat-input').count()).toBe(0)
-    expect(await page.locator('[aria-valuenow]').count()).toBe(0)
+    expect(await splash.locator('[aria-valuenow]').count()).toBe(0)
     expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
     await mkdir(`${artifactRoot}/startup`, { recursive: true })
     for (const theme of ['dark', 'white', 'planche']) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-      expect(await splash.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(24, 24, 24)')
+      await expectStartupPalette(page)
       await splash.screenshot({ path: `${artifactRoot}/startup/${theme}.png` })
     }
     for (const size of [{ name: 'wide', width: 1920, height: 1080 }, { name: 'short', width: 800, height: 280 }]) {
@@ -340,9 +411,12 @@ it('scans the JanusX wordmark during the full-screen entrance and then fades int
     const early = await reveal()
     expect(early).toBeGreaterThan(0)
     expect(early).toBeLessThan(100)
-    expect(await logo.locator('span').evaluate(el => getComputedStyle(el).maskImage)).not.toBe('none')
+    expect(await logo.locator('[data-startup-scan]').evaluate(el => getComputedStyle(el).maskImage)).not.toBe('none')
     await mkdir(`${artifactRoot}/startup`, { recursive: true })
     await splash.screenshot({ path: `${artifactRoot}/startup/logo-scan-early.png` })
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'white' })
+    await expectStartupPalette(page)
+    expect(await reveal()).toBe(early)
     await page.clock.runFor(700)
     expect(await reveal()).toBeGreaterThan(early)
     expect(await reveal()).toBeLessThan(100)
@@ -415,7 +489,32 @@ it('uses a static full-screen field with reduced motion and enters the ready wor
     expect(await splash.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(frame)
     expect(await splash.getByRole('heading', { name: 'JanusX' }).evaluate(el => (el as HTMLElement).style.getPropertyValue('--logo-reveal'))).toBe('100%')
     expect(await splash.locator('[data-startup-wordmark]').evaluate(el => getComputedStyle(el).clipPath)).toBe('none')
-    expect(await splash.locator('h1 > span').evaluate(el => getComputedStyle(el).display)).toBe('none')
+    expect(await splash.locator('[data-startup-scan]').evaluate(el => getComputedStyle(el).display)).toBe('none')
+    let previousFrame = frame
+    for (const theme of ['white', 'planche', 'dark']) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+      await expectStartupPalette(page)
+      const nextFrame = await splash.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())
+      expect(nextFrame).not.toBe(previousFrame)
+      await page.waitForTimeout(100)
+      expect(await splash.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(nextFrame)
+      previousFrame = nextFrame
+    }
+    // Runtime/plugin palettes change inline tokens while retaining their base theme ID.
+    await page.evaluate(() => {
+      const root = document.documentElement
+      root.style.setProperty('--shell-pane', '#102030')
+      root.style.setProperty('--shell-text', '#f5f5f5')
+      root.style.setProperty('--shell-muted', '#b0c0d0')
+      root.style.setProperty('--shell-accent', '#80c0ff')
+    })
+    await expectStartupPalette(page)
+    expect(await splash.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(previousFrame)
+    await splash.screenshot({ path: `${artifactRoot}/startup/runtime-palette-reduced-motion.png` })
+    await page.evaluate(() => {
+      for (const token of ['shell-pane', 'shell-text', 'shell-muted', 'shell-accent']) document.documentElement.style.removeProperty(`--${token}`)
+    })
+    await expectStartupPalette(page)
     await page.evaluate(() => (window as any).releaseStartup())
     await page.locator('.janus-chat-input:visible').waitFor({ timeout: 700 })
     expect(await splash.count()).toBe(0)
@@ -597,7 +696,7 @@ it('adds real context through picker and drag, preserves a rejected draft, and s
     await page.evaluate(() => {
       const w = window as any; w.previewWorkers(); w.imported = []
       w.electron.fileTree.children = async () => [{ type:'file',name:'context.md',path:'context.md' }]
-      w.electron.file.importConversationAttachment = async (name: string, bytes: Uint8Array) => { w.imported.push({name,size:bytes.length}); return {id:'local-ref',path:'/imports/'+name,name,kind:'file'} }
+      w.electron.file.importConversationAttachment = async ({ name, size }: File) => { w.imported.push({name,size}); return {id:'local-ref',path:'/imports/'+name,name,kind:'file'} }
     })
     const input = page.locator('.janus-chat-input:visible')
     await input.fill('Review this context ')
@@ -662,9 +761,11 @@ it('links exact input/reply rounds to Workers and folds history without changing
     await page.locator('.superagent-reply').waitFor()
     await send(page,'Second unrelated question'); await page.waitForFunction(() => (window as any).requests.length===2)
     await page.evaluate(() => (window as any).finish(1))
+    await page.locator('#superagent-workers-toggle').click()
     const replies=page.locator('.superagent-reply'), users=page.locator('.janus-chat-message.user'), card=page.locator('[data-presentation=status][data-work-id="W-01"]')
     await expect.poll(() => replies.count()).toBe(2)
     expect(await replies.first().getAttribute('open')).toBeNull(); expect(await replies.last().getAttribute('open')).not.toBeNull()
+    await card.waitFor()
     const beforeHighlight = await users.first().boundingBox()
     await users.first().hover(); await expect.poll(() => card.getAttribute('data-cross-highlight')).toBe('true')
     expect(await users.first().boundingBox()).toEqual(beforeHighlight)
@@ -722,6 +823,7 @@ it('refreshes hovered steering links when work arrives and clears highlights whe
     })
     await send(page,'Keep this answer active')
     await page.waitForFunction(() => (window as any).requests.length===1)
+    await page.locator('#superagent-workers-toggle').click()
     const first=page.locator('.janus-chat-message.user').first(), live=page.locator('.janus-chat-message.streaming')
     const card=page.locator('[data-presentation=status][data-work-id="W-01"]')
     await first.hover()
@@ -1045,6 +1147,84 @@ it('does not fall back to a stale topic model when Settings has no default and s
   } finally { await page.close() }
 })
 
+it('centers empty saved work inside its pane and returns to the current draft', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const fixture = window as any
+      fixture.previewWorkers()
+      fixture.electron.superAgent.snapshot = fixture.fixtureHost.snapshot
+    })
+    const draft = page.locator('.janus-chat-input:visible')
+    await draft.fill('Keep this history draft')
+    await page.getByRole('button', { name: 'Saved work', exact: true }).click()
+    const history = page.getByRole('region', { name: 'Saved work' })
+    const title = history.getByRole('heading', { name: 'No saved work yet' })
+    await title.waitFor()
+    for (const width of [1100, 680]) {
+      await page.setViewportSize({ width, height: 600 })
+      const pane = (await history.boundingBox())!
+      const state = (await title.locator('..').boundingBox())!
+      expect(Math.abs(state.x + state.width / 2 - pane.x - pane.width / 2)).toBeLessThan(2)
+      expect(Math.abs(state.y + state.height / 2 - pane.y - pane.height / 2)).toBeLessThan(2)
+    }
+    await history.getByRole('button', { name: 'Back to chat' }).click()
+    await page.waitForFunction(() => document.activeElement?.classList.contains('janus-chat-input'))
+    expect(await draft.textContent()).toBe('Keep this history draft')
+  } finally { await page.close() }
+})
+
+it('keeps Saved work and Workers aligned in the pane toolbar across width and view changes', async () => {
+  const page = await open('worker-rail')
+  try {
+    await page.evaluate(() => (window as any).previewWorkers())
+    const toolbar = page.locator('[data-superagent-toolbar]')
+    const history = toolbar.getByRole('button', { name: 'Saved work' })
+    const toggle = toolbar.locator('#superagent-workers-toggle')
+    const panel = page.locator('#superagent-workers')
+    const layout = page.locator('[data-worker-layout]')
+    const chat = layout.locator('[data-superagent-design]')
+    const draft = chat.locator('.janus-chat-input')
+    await draft.fill('Keep this layout draft')
+
+    for (const width of [1100, 320]) {
+      await history.click()
+      await page.getByRole('region', { name: 'Saved work' }).waitFor()
+      await page.setViewportSize({ width, height: 600 })
+      const compact = width === 320
+      await expect.poll(() => layout.getAttribute('data-compact')).toBe(String(compact))
+      const historyBox = (await history.boundingBox())!
+      const toggleBox = (await toggle.boundingBox())!
+      expect(toggleBox.y).toBe(historyBox.y)
+      expect(toggleBox.height).toBe(historyBox.height)
+      expect(toggleBox.width).toBe(historyBox.width)
+      const gap = await toolbar.evaluate(el => parseFloat(getComputedStyle(el).columnGap))
+      expect(toggleBox.x).toBe(historyBox.x + historyBox.width + gap)
+
+      await toggle.press('Enter')
+      await panel.waitFor()
+      expect(await history.getAttribute('aria-expanded')).toBe('false')
+      expect(await toggle.boundingBox()).toEqual(toggleBox)
+      expect(await history.boundingBox()).toEqual(historyBox)
+      expect(await draft.isVisible()).toBe(!compact)
+      const preview = panel.getByRole('button', { name: 'Worker preview' })
+      await preview.press('Enter')
+      const popup = page.getByRole('region', { name: 'Worker preview' })
+      await popup.getByRole('button').first().waitFor()
+      expect((await popup.boundingBox())!.y).toBeGreaterThanOrEqual((await preview.boundingBox())!.y + toggleBox.height)
+      await page.keyboard.press('Tab')
+      expect(await popup.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Escape')
+      expect(await preview.evaluate(el => el === document.activeElement)).toBe(true)
+
+      await toggle.press('Space')
+      await panel.waitFor({ state: 'hidden' })
+      expect((await chat.boundingBox())!.width).toBe((await layout.boundingBox())!.width)
+      expect(await draft.textContent()).toBe('Keep this layout draft')
+    }
+  } finally { await page.close() }
+})
+
 it('only offers the terminal launcher toggle for an empty project area and preserves the draft', async () => {
   const page = await open()
   try {
@@ -1060,8 +1240,7 @@ it('only offers the terminal launcher toggle for an empty project area and prese
     expect(await draft.textContent()).toBe('Keep this draft')
     for (const type of ['terminal', 'markdown']) {
       await page.evaluate(type => (window as any).setProjectPane(type), type)
-      await page.waitForFunction(() => document.querySelectorAll('[data-superagent-toolbar] button').length === 0)
-      expect(await toolbar.getByRole('button', { name: /terminal/i }).count()).toBe(0)
+      await toolbar.getByRole('button', { name: /terminal/i }).waitFor({ state: 'detached' })
       await page.evaluate(() => (window as any).setProjectPane(null))
       await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).waitFor()
     }
@@ -1074,8 +1253,8 @@ it('only offers the terminal launcher toggle for an empty project area and prese
     expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
   } finally { await page.close() }
 })
-it('keeps a live 48px monitor rail, previews without dispatch, and reads reports inline with a fixed neutral reader', async () => {
-  const page = await open(), output = `${artifactRoot}/dock`
+it('monitors Workers from the right rail, previews without dispatch, and reads reports inline with a fixed neutral reader', async () => {
+  const page = await open('worker-rail'), output = `${artifactRoot}/dock`
   try {
     await page.evaluate(() => {
       const w = window as any; w.previewWorkers(); w.previewWork.latestReportId = 'r1'; w.reportVersion = 'body-1'; w.reportLoadFails = true
@@ -1083,34 +1262,28 @@ it('keeps a live 48px monitor rail, previews without dispatch, and reads reports
       w.electron.superAgent.workDetail = async () => ({ ...await detail(), reports: [{ id: 'r1', resourceId: w.reportVersion, kind: 'ready', summary: 'Interface checks complete' }] })
       w.electron.superAgent.readResource = async () => { if (w.reportLoadFails) throw new Error('Resource unavailable'); return { text: 'Report evidence\n\n' + 'Verified keyboard and layout behavior.\n\n'.repeat(120) + 'REPORT_END' } }
     })
-    const dock = page.locator('[data-worker-dock]'), rail = page.locator('[data-monitor-rail]'), sidebar = page.locator('#superagent-workers')
-    const input = page.locator('.janus-chat-input'), toggle = page.locator('[data-dock-toggle]'), edge = page.getByRole('separator', { name: 'Resize Worker panel' })
-    await sidebar.getByRole('article').waitFor()
-    await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(340)
+    const sidebar = page.locator('#superagent-workers')
+    const input = page.locator('.janus-chat-input'), toggle = page.locator('#superagent-workers-toggle')
     await input.fill('Keep this unsubmitted context')
-    const frames = await toggle.evaluate(async button => {
-      const root = button.closest('[data-worker-dock]')!, start = performance.now(), result: number[] = []
-      ;(button as HTMLButtonElement).click()
-      while (performance.now() - start < 420) { await new Promise(requestAnimationFrame); result.push(root.getBoundingClientRect().width) }
-      return result
-    })
-    expect(frames.some(width => width > 49 && width < 339)).toBe(true)
-    expect(frames.at(-1)).toBe(48)
-    expect(await sidebar.evaluate(el => (el as HTMLElement).inert)).toBe(true)
-    const item = rail.locator('[data-rail-work-id="W-01"]')
+    await toggle.click({ button: 'right' })
+    const peek = page.getByRole('region', { name: 'Worker preview', exact: true })
+    const item = peek.locator('[data-rail-work-id="W-01"]')
     await expect.poll(() => item.getAttribute('data-unread')).toBe('true')
     const initialTime = await item.locator('time').textContent()
     await expect.poll(() => item.locator('time').textContent()).not.toBe(initialTime)
-    await item.hover(); const peek = page.getByRole('region', { name: 'Worker preview', exact: true }); await peek.waitFor()
     expect(await peek.innerText()).toContain('feat/superagent-automation-exploration')
-    await peek.getByRole('button', { name: 'Expand Worker' }).focus(); await page.keyboard.press('Escape')
-    await expect.poll(() => peek.isVisible()).toBe(false); expect(await item.evaluate(el => el === document.activeElement)).toBe(true)
-    await item.click(); await peek.getByRole('button', { name: 'View report' }).click()
+    await toggle.focus(); await page.keyboard.press('Tab')
+    expect(await item.getByRole('button').first().evaluate(el => el === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => peek.isVisible()).toBe(false); expect(await toggle.evaluate(el => el === document.activeElement)).toBe(true)
+    await page.mouse.move(0, 0); await toggle.click({ button: 'right' })
+    await peek.getByRole('button', { name: 'View report' }).click()
     const inline = page.locator('[data-worker-report-inline]'); await inline.getByRole('alert').waitFor()
-    expect(await item.getAttribute('data-unread')).toBe('true')
+    await toggle.click({ button: 'right' }); expect(await item.getAttribute('data-unread')).toBe('true')
     await page.evaluate(() => { (window as any).reportLoadFails = false })
     await inline.getByRole('button', { name: 'Retry loading' }).click()
-    await expect.poll(() => item.getAttribute('data-unread')).toBe('false')
+    await toggle.click({ button: 'right' }); await expect.poll(() => item.getAttribute('data-unread')).toBe('false')
+    await page.keyboard.press('Escape')
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('janus:superagent-view')!).readWorkerReports[JSON.stringify(['preview', 'W-01'])])).toBe('body-1')
     expect(await inline.evaluate(el => !!el.closest('.janus-chat-messages'))).toBe(true)
     expect(await sidebar.locator('[data-worker-report-inline]').count()).toBe(0)
@@ -1119,157 +1292,157 @@ it('keeps a live 48px monitor rail, previews without dispatch, and reads reports
     await page.screenshot({ path: `${output}/inline-dark.png` })
     await inline.getByRole('button', { name: 'Enlarge report' }).click()
     const dialog = page.getByRole('dialog'), header = dialog.locator('header'), body = dialog.locator('[data-worker-report-body]')
+    await expect.poll(() => dialog.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      return Math.abs(bounds.left + bounds.width / 2 - innerWidth / 2) <= 1
+        && Math.abs(bounds.top + bounds.height / 2 - innerHeight / 2) <= 1
+    })).toBe(true)
     const top = await header.evaluate(el => el.getBoundingClientRect().top)
     await body.evaluate(el => { el.scrollTop = el.scrollHeight })
     expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
     expect(await header.evaluate(el => el.getBoundingClientRect().top)).toBe(top)
-    expect(await body.evaluate(el => getComputedStyle(el).scrollbarColor)).not.toBe('auto')
+    expect(await body.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
     for (const theme of ['dark','white','planche']) {
-      await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+      await page.evaluate(theme => (window as any).applyFixtureTheme(theme), theme)
       await dialog.screenshot({ path: `${output}/reader-${theme}.png` })
     }
     await page.keyboard.press('Escape')
     await page.screenshot({ path: `${output}/returned-inline.png` })
     await inline.getByRole('button', { name: 'Close report' }).click()
     await page.evaluate(() => { const w = window as any; w.reportVersion = 'body-2'; w.workerRecordChanged({ workspaceId: 'preview' }) })
-    await expect.poll(() => item.getAttribute('data-unread')).toBe('true')
-    await toggle.press('Enter'); await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(340)
-    const reversal = await toggle.evaluate(async button => {
-      const root = button.closest('[data-worker-dock]')!
-      ;(button as HTMLButtonElement).click()
-      const started = performance.now()
-      while (performance.now() - started < 90) await new Promise(requestAnimationFrame)
-      const mid = root.getBoundingClientRect().width; (button as HTMLButtonElement).click()
-      return { mid, immediate: root.getBoundingClientRect().width }
-    })
-    expect(reversal.mid).toBeGreaterThan(48); expect(reversal.mid).toBeLessThan(340)
-    expect(Math.abs(reversal.immediate - reversal.mid)).toBeLessThan(2)
-    await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(340)
-    await edge.click(); expect(await toggle.getAttribute('aria-expanded')).toBe('true')
-    await edge.press('Enter'); await edge.press('Space'); expect(await toggle.getAttribute('aria-expanded')).toBe('true')
-    await toggle.click(); await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(48)
-    await page.emulateMedia({ reducedMotion: 'reduce' }); await toggle.focus(); await page.keyboard.press('Enter')
-    await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(340)
-    expect(await dock.evaluate(el => getComputedStyle(el.parentElement!).transitionDuration)).toBe('0s')
-    const grip = await edge.boundingBox()
-    await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2); await page.mouse.down()
-    await page.mouse.move(grip!.x + grip!.width / 2 - 30, grip!.y + grip!.height / 2); await page.mouse.up()
-    await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(370)
-    await toggle.press('Space'); await page.screenshot({ path: `${output}/rail-planche.png` })
-    await toggle.press('Space'); await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(370)
+    await toggle.click({ button: 'right' }); await expect.poll(() => item.getAttribute('data-unread')).toBe('true')
+    await toggle.press('Enter')
+    await sidebar.getByRole('article').waitFor()
     expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
-    await writeFile(`${output}/motion.json`, JSON.stringify({ frames, reversal }, null, 2))
   } finally { await page.close() }
 })
 
-it('shows distinct Worker panel states and returns to the draft from the narrow Worker view', async () => {
-  const page = await open()
+it('counts Workers needing attention and locates the same approval again without disturbing other work', async () => {
+  const page = await open('worker-rail')
   try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      const api = w.electron.superAgent
+      const works = ['Prepare files', 'Review changes', 'Run checks'].map((title, i) => ({ ...w.previewWork, id: 'work-' + i, title }))
+      const workers = works.map(work => ({ ...w.previewWorker, workId: work.id, conversation: { ...w.previewWorker.conversation } }))
+      w.waitForApproval = () => {
+        workers[1].conversation.approvals = [{ id: 10, description: 'Review the proposed changes', choices: [{ id: 'accept', label: 'Allow' }] }]
+        w.workerRuntimeChanged(workers[1])
+      }
+      api.snapshot = async () => ({ works })
+      api.workers = async () => workers
+      api.workDetail = async (_: string, id: string) => ({ work: works.find(work => work.id === id), reports: [], inputs: [], executions: [], deliveries: [] })
+      api.controlWorker = async () => { workers[1].conversation.approvals = []; w.workerRuntimeChanged(workers[1]) }
+    })
+    const toggle = page.locator('#superagent-workers-toggle'), peek = page.getByRole('region', { name: 'Worker preview' })
+    const input = page.locator('.janus-chat-input')
+    await page.locator('.workbench-dock-trigger').click()
+    await page.getByRole('button', { name: 'Pin to the right' }).click()
+    await page.locator('#right-tool-panel-files').waitFor()
+    await input.fill('Keep writing while the Workers run')
+    await page.mouse.move(0, 0)
+    await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(await toggle.textContent()).toBe('')
+    await page.evaluate(() => (window as any).waitForApproval())
+    await expect.poll(() => toggle.textContent()).toBe('1')
+    expect(await page.locator('#right-tool-panel-files').isVisible()).toBe(true)
+    await toggle.click({ button: 'right' })
+    await peek.getByText('2 running · 1 to review').waitFor()
+    expect(await input.evaluate(el => document.activeElement === el)).toBe(true)
+    const row = peek.locator('[data-rail-work-id]').first()
+    expect(await row.getAttribute('data-rail-work-id')).toBe('work-1')
+    expect(await row.textContent()).toContain('Awaiting approval')
+    await mkdir(artifactRoot + '/dock', { recursive: true })
+    await page.screenshot({ path: artifactRoot + '/dock/worker-approval-preview.png' })
+    const decision = page.getByRole('group', { name: 'Review changes', exact: true })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) { await page.mouse.move(0, 0); await toggle.click({ button: 'right' }) }
+      await row.getByRole('button').first().click()
+      await expect.poll(() => decision.evaluate(el => el === document.activeElement)).toBe(true)
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+    }
+    await decision.getByText('Review the proposed changes').waitFor()
+    await decision.getByRole('button', { name: 'Allow once' }).click()
+    await expect.poll(() => input.evaluate(el => el === document.activeElement)).toBe(true)
+    await expect.poll(() => toggle.textContent()).toBe('')
+    await toggle.click({ button: 'right' })
+    await peek.getByText('3 running · 0 to review').waitFor()
+    await page.evaluate(() => (window as any).waitForApproval())
+    await peek.getByText('2 running · 1 to review').waitFor()
+    expect(await input.evaluate(el => el === document.activeElement)).toBe(true)
+    await peek.locator('[data-rail-work-id="work-2"] button').click()
+    const selected = page.locator('#superagent-workers [data-work-id="work-2"]')
+    await expect.poll(() => selected.evaluate(el => el === document.activeElement)).toBe(true)
+    expect(await selected.getAttribute('data-summary-expanded')).toBe('true')
+    expect(await input.textContent()).toBe('Keep writing while the Workers run')
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+  } finally { await page.close() }
+})
+
+it.each([1100, 480])('returns from Worker changes in Git to the same expanded card and scroll position at %ipx', async width => {
+  const page = await open('worker-rail')
+  try {
+    await page.setViewportSize({ width, height: 420 })
     await page.evaluate(() => (window as any).previewWorkers())
-    await page.getByRole('article', { name: 'Refine conversation layout' }).waitFor()
-    const toggle = page.locator('[data-dock-toggle]')
-    const sidebar = page.locator('#superagent-workers')
-    const header = sidebar.locator('[data-worker-panel-header]')
-    expect(await header.getByText('JanusX', { exact: true }).count()).toBe(1)
-    expect(await header.getByText('1 / 2 active', { exact: true }).count()).toBe(1)
-    expect(await page.locator('button[aria-controls="superagent-workers"]').count()).toBe(1)
-    expect(await page.locator('[data-superagent-toolbar] button[aria-controls="superagent-workers"]').count()).toBe(0)
-    const buttonPosition = await toggle.boundingBox()
     const draft = page.locator('.janus-chat-input')
     await draft.fill('Return to this draft')
-    const divider = page.getByRole('separator', { name: 'Resize Worker panel' })
-    await divider.focus(); await page.keyboard.press('End')
-    await mkdir(`${artifactRoot}/superagent-toolbar`, { recursive: true })
-    for (const theme of ['dark', 'white', 'planche']) {
-      await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-      expect(await toggle.getAttribute('aria-expanded')).toBe('true')
-      await expect.poll(() => sidebar.evaluate(el => Math.round(el.getBoundingClientRect().right))).toBe(1100)
-      await expect.poll(() => sidebar.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-      expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-      // The open dock is one column: its button occupies header space, never a second rail.
-      const headerBox = (await header.boundingBox())!, controlBox = (await toggle.boundingBox())!
-      const capacityBox = (await header.getByText('1 / 2 active', { exact: true }).boundingBox())!
-      const controlsBox = (await page.locator('[data-worker-controls]').boundingBox())!
-      expect(controlBox.y).toBeGreaterThanOrEqual(headerBox.y)
-      expect(controlsBox.y + controlsBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height)
-      expect(capacityBox.x + capacityBox.width).toBeLessThan(controlBox.x)
-      const openBackground = await toggle.evaluate(el => getComputedStyle(el).backgroundColor)
-      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur()); await page.mouse.move(0, 0)
-      await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/${theme}-expanded.png` })
-      await toggle.focus(); await page.keyboard.press('Enter')
-      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
-      await expect.poll(async () => Math.round((await toggle.boundingBox())!.x)).toBe(Math.round(buttonPosition!.x))
-      expect(Math.round((await toggle.boundingBox())!.y)).toBe(Math.round(buttonPosition!.y))
-      expect(await sidebar.getAttribute('inert')).toBe('')
-      await expect.poll(() => sidebar.isVisible()).toBe(false)
-      // Expanded state is conveyed by the glyph; idle shell buttons stay transparent.
-      expect(await toggle.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(openBackground)
-      await page.mouse.move(0, 400)
-      await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/${theme}-collapsed.png` })
-      await page.keyboard.press('Space')
-      expect(await toggle.getAttribute('aria-expanded')).toBe('true')
-      expect(await divider.getAttribute('aria-valuenow')).toBe('440')
-    }
-    await page.setViewportSize({ width: 1100, height: 420 })
-    await divider.focus(); await page.keyboard.press('Home')
-    expect(await divider.getAttribute('aria-valuenow')).toBe('280')
-    const workerCard = sidebar.getByRole('article', { name: 'Refine conversation layout' })
-    const details = workerCard.locator('[data-worker-header] button[aria-expanded]').first()
-    expect(await details.getAttribute('aria-expanded')).toBe('false')
-    await details.click()
-    expect(await details.getAttribute('aria-expanded')).toBe('true')
-    const model = workerCard.getByRole('button', { name: /^Model settings:/ })
-    const prompt = workerCard.getByRole('button', { name: 'Latest dispatched prompt', exact: true })
-    await prompt.scrollIntoViewIfNeeded()
-    expect((await header.boundingBox())!.y).toBe((await sidebar.boundingBox())!.y)
-    for (const control of [model, prompt]) {
-      expect(await control.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })).toBe(true)
-    }
-    expect(await workerCard.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await mkdir(`${artifactRoot}/superagent-compact`, { recursive: true })
-    await sidebar.screenshot({ path: `${artifactRoot}/superagent-compact/sidebar-280-short.png` })
-    await divider.focus(); await page.keyboard.press('End')
-    await page.setViewportSize({ width: 480, height: 850 })
-    await page.waitForFunction(() => document.querySelector('[data-superagent-workspace]')?.getAttribute('data-compact') === 'true')
+    const toggle = page.locator('#superagent-workers-toggle')
+    const sidebar = page.locator('#superagent-workers')
+    const shell = page.locator('#right-tool-panel')
     await toggle.click()
-    expect(await toggle.innerText()).toBe('')
-    expect(await toggle.getAttribute('title')).toBe('Back to chat')
-    expect(await toggle.getAttribute('aria-label')).toBe('Back to chat')
-    expect(await draft.isVisible()).toBe(false)
+    const header = sidebar.locator('[data-worker-panel-header]')
+    await header.getByText('JanusX', { exact: true }).waitFor()
+    await header.getByText('1 / 2 active', { exact: true }).waitFor()
+    expect(await toggle.getAttribute('aria-controls')).toBe('superagent-workers')
+    expect(await page.locator('[data-superagent-workspace] [data-worker-panel-header]').count()).toBe(1)
+    expect(await draft.isVisible()).toBe(width > 600)
+    expect(await shell.getAttribute('aria-hidden')).toBe('true')
+    const worker = sidebar.getByRole('article', { name: 'Refine conversation layout' })
+    await worker.locator('[data-worker-header] button[aria-expanded]').first().click()
+    const prompt = worker.getByRole('button', { name: 'Latest dispatched prompt' })
+    await prompt.click()
+    const changes = worker.getByRole('button', { name: 'View files and changes' })
+    await changes.scrollIntoViewIfNeeded()
+    const scroll = header.locator('xpath=following-sibling::div[1]')
+    const position = await scroll.evaluate(el => el.scrollTop)
+    expect(position).toBeGreaterThan(0)
+    const original = await worker.elementHandle()
+    await changes.click()
+    await page.locator('#right-tool-panel-git').waitFor()
+    expect(await page.evaluate(() => (window as any).activeCheckout())).toBe('/fixture/superagent')
     expect(await sidebar.isVisible()).toBe(true)
-    await expect.poll(() => sidebar.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0)
-    await expect.poll(() => sidebar.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-    expect(Math.round((await sidebar.boundingBox())!.width)).toBe(480)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/narrow-workers.png` })
-    await toggle.click()
-    await page.waitForFunction(() => document.activeElement?.classList.contains('janus-chat-input'))
+    expect(await shell.locator('section[id^="right-tool-panel-"]:visible').count()).toBe(1)
+    if (width < 600) {
+      await page.keyboard.press('Escape')
+      await expect.poll(() => shell.getAttribute('aria-hidden')).toBe('true')
+      await page.locator('#right-tool-panel-git').waitFor({ state: 'hidden' })
+    } else {
+      await shell.getByRole('button', { name: 'Pin to the right' }).click()
+      expect(await sidebar.isVisible()).toBe(true)
+      await page.locator('.workbench-dock-trigger').click()
+    }
+    await worker.waitFor()
+    expect(await worker.evaluate((el, previous) => el === previous, original)).toBe(true)
+    expect(await prompt.getAttribute('aria-expanded')).toBe('true')
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
     expect(await draft.textContent()).toBe('Return to this draft')
-    await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/narrow-chat.png` })
-    await page.setViewportSize({ width: 1100, height: 850 })
-    await page.waitForFunction(() => document.querySelector('[data-superagent-workspace]')?.getAttribute('data-compact') === 'false')
-    expect(await toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(await divider.getAttribute('aria-valuenow')).toBe('440')
-    // A short, narrow pane still fits the header, controls and scrollable Worker cards.
-    await page.setViewportSize({ width: 320, height: 420 })
-    await page.waitForFunction(() => document.querySelector('[data-superagent-workspace]')?.getAttribute('data-compact') === 'true')
+    expect(await page.locator('#right-tool-panel-git').isVisible()).toBe(false)
+    if (width > 600) {
+      const divider = page.getByRole('separator', { name: 'Resize Worker panel' })
+      await expect.poll(() => divider.getAttribute('aria-valuemax')).toBe('440')
+      await divider.press('End')
+      expect(await divider.getAttribute('aria-valuenow')).toBe('440')
+      await divider.press('Home')
+      expect(await divider.getAttribute('aria-valuenow')).toBe('280')
+    }
     await page.evaluate(() => (window as any).previewChinese())
-    await toggle.click()
-    await expect.poll(() => sidebar.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0)
-    await expect.poll(() => sidebar.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-    expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    expect(await toggle.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })).toBe(true)
-    await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/narrow-zh-320.png` })
-    const longName = 'JanusX / SuperAgent workspace with a very long project name'
+    const longName = 'JanusX / SuperAgent workspace with a very long project name that extends beyond the inspector width'
     await page.evaluate(name => (window as any).previewWorkers(name), longName)
-    const projectName = header.getByTitle(longName, { exact: true })
-    await projectName.waitFor()
-    expect(await projectName.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+    expect(await header.getByTitle(longName).evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
     expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    expect(await header.getByTitle('所有工作区共占用 1 / 2 个名额').count()).toBe(1)
-    await page.screenshot({ path: `${artifactRoot}/superagent-toolbar/narrow-long-project.png` })
-    await toggle.click()
-    expect(await draft.textContent()).toBe('Return to this draft')
+    await mkdir(artifactRoot + '/dock', { recursive: true })
+    await page.screenshot({ path: artifactRoot + '/dock/workers-' + width + '.png', animations: 'disabled' })
   } finally { await page.close() }
 })
 it.each(['fresh-install', 'legacy-install', 'remembered-install'])('sends, steers and stops ordinary chat without a SuperAgent host on %s', async profile => {
@@ -1303,7 +1476,7 @@ it('shows SuperAgent after activation and closes its pane on disable or removal'
       await page.evaluate(() => (window as any).pluginState('active'))
       await launch.click()
       await page.waitForFunction(() => (window as any).hasAgentPane())
-      await mode.waitFor()
+      expect(await mode.count()).toBe(0)
       await page.evaluate(state => (window as any).pluginState(state), inactive)
       await launch.waitFor({ state: 'detached' })
       await page.waitForFunction(() => !(window as any).hasAgentPane())
@@ -1348,7 +1521,7 @@ it('keeps the editable draft when the SuperAgent host is unavailable and submits
   } finally { await page.close() }
 })
 
-it('keeps the workspace in SuperAgent mode despite an ordinary preference and exposes no mode switch', async () => {
+it('keeps the dedicated workspace in SuperAgent mode and exposes no mode switch', async () => {
   const page = await open('ordinary')
   try {
     await page.locator('[data-superagent-toolbar]').waitFor()
@@ -1357,7 +1530,7 @@ it('keeps the workspace in SuperAgent mode despite an ordinary preference and ex
     await send(page, 'Implement the plan')
     await page.waitForFunction(() => (window as any).requests.length === 1)
     expect(await page.evaluate(() => (window as any).requests[0].agentMode)).toBe('superagent')
-    await page.evaluate(() => { (window as any).finish(0); (window as any).setAgentMode('ordinary') })
+    await page.evaluate(() => (window as any).finish(0))
     expect(await page.locator('[data-superagent-design="multi-input"]').count()).toBe(1)
   } finally { await page.close() }
 })
@@ -1457,6 +1630,8 @@ it('restores a report as a compact card in the real SuperAgent transcript with W
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: `${artifactRoot}/superagent-hifi/workspace-mobile.png` })
+    await report.getByRole('button', { name: 'Expand Worker' }).click()
+    await expect.poll(() => page.locator('#superagent-workers [data-work-id="W-01"]').evaluate(el => el === document.activeElement)).toBe(true)
     expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
   } finally { await page.close() }
 })
@@ -1537,7 +1712,7 @@ it('blocks disabled shortcut choices and keeps unselected # text literal', async
 }, 15000)
 
 it('matches the conversation caret and lets readers return to the latest topic without losing their reading position', async () => {
-  const page = await open()
+  const page = await open('worker-rail')
   try {
     const input = page.locator('.janus-chat-input:visible')
     for (const theme of ['dark', 'white', 'planche']) {
@@ -1588,6 +1763,19 @@ it('matches the conversation caret and lets readers return to the latest topic w
     await expect.poll(distance).toBeLessThanOrEqual(20)
     await mkdir(`${artifactRoot}/superagent-topics`, { recursive: true })
     await page.screenshot({ path: `${artifactRoot}/superagent-topics/latest-navigation.png` })
+    await scroll.evaluate(el => el.scrollTo({ top: 140, behavior: 'instant' }))
+    await expect.poll(() => scroll.evaluate(el => Math.round(el.scrollTop))).toBe(140)
+    await latest.waitFor()
+    const readingPosition = await scroll.evaluate(el => el.scrollTop)
+    const workers = page.locator('#superagent-workers-toggle')
+    const composer = await input.elementHandle()
+    await workers.click()
+    await page.locator('#superagent-workers').waitFor()
+    expect(await input.count()).toBe(0)
+    await workers.click()
+    await expect.poll(() => workers.getAttribute('aria-expanded')).toBe('false')
+    expect(await input.evaluate((el, original) => el === original, composer)).toBe(true)
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(readingPosition)
   } finally { await page.close() }
 }, 30000)
 
@@ -1794,56 +1982,131 @@ it('aligns the composer footer and interrupts active conversation branches', asy
     await page.screenshot({ path: artifactRoot + '/composer-footer/narrow.png' })
   } finally { await page.close() }
 }, 15000)
-it('keeps the shared Worker dock hover and active feedback consistent across themes', async () => {
+it('keeps local Worker panel hover and keyboard feedback consistent across themes', async () => {
   const output = `${artifactRoot}/dock-hover`
   await mkdir(output, { recursive: true })
-  const source = 'production', page = await open()
-    try {
-      const toggle = () => page.locator('[data-dock-toggle]:visible').first()
-      const edge = page.locator('[data-superagent-workspace] [role=separator][aria-valuemin="280"]')
-      const style = (part: string, pseudo?: string) => (part === 'toggle' ? toggle() : edge).evaluate((el, pseudo) => {
-        const s = getComputedStyle(el, pseudo)
-        return { background: s.backgroundColor, radius: s.borderRadius, border: s.borderTopColor, shadow: s.boxShadow, opacity: s.opacity, transform: s.transform, transition: s.transitionDuration }
-      }, pseudo)
-      for (const theme of ['dark', 'white', 'planche']) {
-        await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-        const expected = await page.evaluate(() => {
-          const probe = document.createElement('div'); probe.style.background = 'var(--shell-hover)'; document.body.append(probe)
-          const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color
-        })
-        for (const expanded of [true, false]) {
-          await page.mouse.move(0, 0)
-          await toggle().evaluate(el => (el as HTMLElement).blur())
-          await expect.poll(async () => (await style('toggle')).background).toBe('rgba(0, 0, 0, 0)')
-          expect((await style('toggle')).radius).toBe('6px')
-          await toggle().hover()
-          await expect.poll(async () => (await style('toggle')).background).toBe(expected)
-          expect((await style('toggle')).border).toBe('rgba(0, 0, 0, 0)')
-          expect((await style('toggle')).shadow).toBe('none')
-          expect((await style('toggle')).transition).toContain('0.15s')
-          await page.mouse.down()
-          expect((await style('toggle')).background).toBe(expected)
-          await page.screenshot({ path: `${output}/${source}-${theme}-${expanded ? 'open' : 'closed'}-active.png` })
-          await page.mouse.up()
-        }
-        if (await toggle().getAttribute('aria-expanded') === 'false') await toggle().click()
-        await edge.hover()
-        await expect.poll(async () => (await style('edge', '::before')).opacity).toBe('1')
-        expect((await style('edge', '::before')).background).toBe(expected)
-        expect((await style('edge', '::before')).radius).toBe('6px')
-        await expect.poll(async () => (await style('edge', '::after')).opacity).toBe('0.85')
-        expect((await style('edge', '::after')).transform).toBe('none')
-        expect((await style('edge', '::after')).shadow).toBe('none')
-        await page.screenshot({ path: `${output}/${source}-${theme}-grip.png` })
-        await page.mouse.move(0, 0)
-        await expect.poll(async () => (await style('edge', '::before')).opacity).toBe('0')
-        await page.keyboard.press('Tab')
-        await edge.focus()
-        await expect.poll(async () => (await style('edge', '::before')).opacity).toBe('1')
-        await edge.evaluate(el => (el as HTMLElement).blur())
-      }
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      expect((await style('toggle')).transition).toBe('0s')
-      expect((await style('edge', '::after')).transition).toBe('0s')
-    } finally { await page.close() }
+  const page = await open('worker-rail')
+  try {
+    const toggle = page.locator('#superagent-workers-toggle')
+    const divider = page.getByRole('separator', { name: 'Resize Worker panel' })
+    for (const theme of ['dark', 'white', 'planche']) {
+      await page.evaluate(theme => (window as any).applyFixtureTheme(theme), theme)
+      await toggle.click()
+      await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true')
+      await divider.hover()
+      await divider.press('Home')
+      expect(await divider.getAttribute('aria-valuenow')).toBe('280')
+      await toggle.hover()
+      expect(await page.getByRole('region', { name: 'Worker preview' }).isVisible()).toBe(false)
+      await toggle.press('ArrowDown')
+      await page.getByRole('region', { name: 'Worker preview' }).waitFor()
+      await page.screenshot({ path: output + '/' + theme + '-preview.png' })
+      await toggle.press('Escape')
+      await toggle.press('Enter')
+      await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false')
+    }
+  } finally { await page.close() }
 })
+
+it('uses a project workflow in the shared composer with inline engines and keeps a conflicting direct Worker draft intact', async () => {
+  const page = await open()
+  try {
+    const id = 'd0883045-1a1b-4985-ab3c-74fe67ea7f77'
+    await page.evaluate(id => {
+      const w = window as any
+      w.previewWorkers()
+      const api = w.electron.superAgent
+      api.workerPolicy = async () => ({ defaultBackend: 'codex', enabled: ['codex', 'claude'] })
+      api.snapshot = async () => ({ works: [w.previewWork], executions: [], reports: [], inputs: [] })
+      const definition = { id, name: 'Ship feature', version: 2, maxRepairRounds: 1, nodes: [
+        { key: 'dev', label: 'Development', goal: 'Implement the request', workerBackend: 'claude', dependencies: [] },
+        { key: 'test', label: 'Reviewer', goal: 'Check keyboard access', workerBackend: 'codex', dependencies: ['dev'] },
+      ] }
+      api.projectWorkflows = async () => [definition, { id: crypto.randomUUID(), name: 'Review docs', version: 1 }]
+      api.projectWorkflow = async () => definition
+      api.continueWorker = async (input: unknown) => { (w.directCalls ??= []).push(input); return {} }
+    }, id)
+    const composer = page.locator('.janus-chat-input:visible')
+    const openMenu = async () => {
+      await page.getByRole('button', { name: 'Add context', exact: true }).click()
+      const menu = page.getByRole('dialog', { name: 'Add context' })
+      await menu.getByRole('button', { name: 'Project workflows' }).click()
+      return menu
+    }
+    const menu = await openMenu()
+    const search = menu.getByRole('searchbox', { name: 'Find a project workflow' })
+    await search.fill('none')
+    await menu.getByText('No matching workflows.').waitFor()
+    await search.fill('ship')
+    await menu.getByRole('button', { name: 'View rules' }).click()
+    await menu.getByText('Check keyboard access').waitFor()
+    await menu.getByRole('button', { name: 'Ship feature v2' }).click()
+    const chip = page.locator('[data-project-workflow-selection="run"]')
+    await chip.waitFor()
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+    await composer.fill('#cla'); await page.getByRole('option', { name: 'Claude Code Enabled' }).waitFor()
+    await composer.press('Enter')
+    await page.keyboard.insertText('implement settings, then #cod')
+    await page.getByRole('option', { name: 'Codex Default' }).waitFor()
+    await composer.press('Tab'); await page.keyboard.insertText('test settings')
+    await composer.press('Enter')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    const request = await page.evaluate(() => (window as any).requests[0])
+    expect(request.projectWorkflow).toEqual({ workspaceId: 'preview', action: 'run', id, name: 'Ship feature', version: 2 })
+    expect(request.workerBackend).toBeUndefined()
+    expect(request.messages.at(-1).content.replace(/\s/g, ' ')).toContain('[[engine:claude]] implement settings, then [[engine:codex]] test settings')
+    await chip.waitFor({ state: 'hidden' })
+    await page.evaluate(() => (window as any).finish(0))
+    await page.setViewportSize({ width: 390, height: 840 })
+    const nextMenu = await openMenu()
+    await nextMenu.getByRole('button', { name: 'Ship feature v2' }).click()
+    await composer.fill('@Refine'); await page.locator('[data-worker-shortcuts] [role="option"]').first().waitFor()
+    await composer.press('Tab')
+    await send(page, 'Add keyboard tests')
+    await page.getByText('Choose either the project workflow or the direct Worker before sending.').first().waitFor()
+    expect(await composer.innerText()).toContain('Add keyboard tests')
+    expect(await page.evaluate(() => (window as any).directCalls ?? [])).toEqual([])
+    await chip.getByRole('button', { name: 'Remove workflow selection' }).click()
+    await composer.press('Enter')
+    await page.waitForFunction(() => (window as any).directCalls?.length === 1)
+    expect(await page.evaluate(() => (window as any).directCalls[0])).toMatchObject({ workId: 'W-01', text: 'Add keyboard tests' })
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(1)
+  } finally { await page.close() }
+}, 30000)
+
+it('saves a one-off plan through the composer and edits current rules from a pinned historical plan', async () => {
+  const page = await open()
+  try {
+    const id = '016f82bc-b49d-4629-bcc9-4e8473866871', sourceId = '565724a7-eeff-4dd0-ad09-cbe3cc512411'
+    await page.evaluate(({ id, sourceId }) => {
+      const w = window as any
+      w.previewWorkers()
+      const api = w.electron.superAgent
+      const nodes = [{ key: 'qa', label: 'Verify', role: 'test', state: 'done', dependencies: ['dev', 'docs'], goal: 'Review the result.' },
+        { key: 'dev', label: 'Implement', role: 'develop', state: 'done', dependencies: [], goal: 'Run v1 checks.' },
+        { key: 'docs', label: 'Write docs', role: 'other', state: 'done', dependencies: [], goal: 'Document the changes.' }]
+      const done = { workspaceId: 'preview', conversationId: w.registry.getController().conversationId, state: 'completed', nodes, history: [], maxRepairRounds: 1, repairRound: 0, revision: 5, goal: 'First task' }
+      api.workflows = async () => ({ workflows: [{ ...done, id: sourceId, key: 'once', title: 'Original plan' },
+        { ...done, id: 'historic', key: 'project-' + id + '-v1', title: 'Original rules' }] })
+      api.projectWorkflow = async (_: string, _id: string, v = 3) => ({ id, name: v === 1 ? 'Original rules' : 'Current rules', version: v, maxRepairRounds: 1, nodes })
+    }, { id, sourceId })
+    const once = page.locator('[data-workflow-plan="' + sourceId + '"]')
+    await once.locator('summary').click()
+    await once.getByText('Can run in parallel').waitFor()
+    expect(await once.locator('button[data-state]').allTextContents()).toEqual([expect.stringContaining('Implement'), expect.stringContaining('Write docs'), expect.stringContaining('Verify')])
+    await once.getByRole('button', { name: 'Save as project workflow' }).click()
+    await page.locator('[data-project-workflow-selection="save"]').waitFor()
+    await send(page, 'Save this as Ship feature')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    expect(await page.evaluate(() => (window as any).requests[0].projectWorkflow)).toMatchObject({ action: 'save', id: sourceId })
+    await page.evaluate(() => (window as any).finish(0))
+    const old = page.locator('[data-workflow-plan="historic"]')
+    expect(await old.locator('summary').innerText()).toContain('Original rules · v1')
+    await old.locator('summary').click()
+    await old.getByRole('button', { name: 'View rules' }).click()
+    await old.getByRole('button', { name: 'Edit current rules · v3' }).click()
+    await send(page, 'Always include a keyboard check')
+    await page.waitForFunction(() => (window as any).requests.length === 2)
+    expect(await page.evaluate(() => (window as any).requests[1].projectWorkflow)).toEqual({ workspaceId: 'preview', action: 'edit', id, name: 'Current rules', version: 3 })
+  } finally { await page.close() }
+}, 30000)

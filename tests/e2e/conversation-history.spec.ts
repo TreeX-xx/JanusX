@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { ConversationHistoryItem } from '../../src/shared/conversation-history'
 
 const reader = (page: Page) => page.locator('[data-conversation-history-browser]')
 async function setup(page: Page, query = '') {
@@ -18,12 +19,15 @@ async function edge(browser: Locator, end = false) {
   }, end)
 }
 
-test('native history pages on scroll, preserves the reading anchor and evicts distant pages', async ({ page }, info) => {
+test('scrolling stays in the transcript and the explicit history reader pages with a stable anchor', async ({ page }, info) => {
   // A cold Vite fixture build can share CPU with native integration checks.
   test.setTimeout(90000)
   await setup(page)
   await page.getByRole('region', { name: 'Conversation history', exact: true }).evaluate(host => { host.scrollTop = 0; host.dispatchEvent(new Event('scroll')) })
   const browser = reader(page)
+  await expect(browser).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+  await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
   await expect(browser).toBeVisible()
   await expect(browser).toHaveAttribute('data-page-count', '1')
   await expect(browser).not.toHaveAttribute('aria-busy', 'true')
@@ -104,17 +108,159 @@ test('failed reads retry and late responses cannot enter a different thread', as
   await expect(page.getByText('Complete native original', { exact: true })).toHaveCount(0)
 })
 
-test('paged history places the recovered plan and modified files below the owning reply', async ({ page }) => {
+for (const view of ['transcript', 'archive'] as const) {
+  test(`expanding truncated reasoning reads its original in the ${view} row`, async ({ page }) => {
+    await page.goto('/codex-conversation.html?initialView=conversation')
+    await page.evaluate(() => (window as any).codexFixture.truncatedReasoning())
+    if (view === 'archive') await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
+    else await page.locator('.conversation-work-toggle').click()
+    const host = view === 'archive' ? reader(page) : page.locator('.conversation-work')
+    const row = host.locator('details'), toggle = row.locator('summary')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(host.getByRole('button', { name: 'Read full content', exact: true })).toHaveCount(0)
+    expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+
+    await page.evaluate(() => (window as any).codexFixture.archiveFailure(true))
+    await toggle.press('Enter')
+    await expect(row.getByRole('alert')).toBeVisible()
+    await expect(row.locator('pre')).toHaveText('Thinking preview')
+    await page.evaluate(() => (window as any).codexFixture.archiveFailure(false))
+    await row.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(row.locator('pre')).toContainText('Complete native original')
+    await expect(host.getByRole('button', { name: 'Read full content', exact: true })).toHaveCount(0)
+    await row.getByRole('button', { name: 'Next section', exact: true }).click()
+    await expect(row.getByRole('button', { name: 'Previous section', exact: true })).toBeEnabled()
+    expect((await row.locator('pre').textContent())!.length).toEqual(16000)
+    expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests.at(-1))).toMatchObject({
+      type: 'text', threadId: 'native-thread', itemId: 'older:thinking', turnId: 'older', offset: 16000, version: 'fixture-version',
+    })
+    await page.evaluate(() => (window as any).codexFixture.holdArchive())
+    await row.getByRole('button', { name: 'Previous section', exact: true }).click()
+    await toggle.press('Enter')
+    await page.evaluate(() => (window as any).codexFixture.releaseArchive())
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(row.locator('pre')).toHaveCount(0)
+    await expect(reader(page)).toHaveCount(view === 'archive' ? 1 : 0)
+  })
+}
+
+test('paged history keeps progress and tool output in one disclosure and attachments with the reply', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await page.evaluate(() => (window as any).codexFixture.pagedTurnAttachments())
   await page.getByRole('button', { name: 'Load earlier content', exact: true }).click()
   const browser = reader(page)
   const oldReply = browser.locator('[data-history-item="older:answer"]')
+  const process = browser.locator('[data-history-item="older:thinking"]')
+  const toggle = process.locator(':scope > details > summary')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toContainText('4 activities')
+  await expect(process.locator('[data-history-detail], pre')).toHaveCount(0)
+  await expect(browser.getByText('Checking the archived file.', { exact: true })).toHaveCount(0)
+  await expect(browser.getByRole('button', { name: 'Read full content' })).toHaveCount(0)
+  await expect(browser.locator('[data-history-item="older:prompt"]')).toHaveText('Archived request')
+  await expect(oldReply).toContainText('Archived answer')
+  await toggle.press('Enter')
+  await expect(process.getByText('Checking the archived file.', { exact: true })).toBeVisible()
+  const thinking = process.locator('[data-history-detail="older:thinking"]')
+  await expect(thinking.locator('summary')).toHaveAttribute('aria-expanded', 'false')
+  await thinking.locator('summary').press('Enter')
+  await expect(thinking).toContainText('Compare the earlier changes.')
+  const command = process.locator('[data-history-detail="older:command"]')
+  expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+  await command.locator('summary').press('Enter')
+  await expect(command.locator('pre')).toContainText('Complete native original')
+  await command.getByRole('button', { name: 'Next section' }).click()
+  await expect(command.locator('pre')).toHaveAttribute('data-history-text-offset', '16000')
+  await toggle.press('Enter')
+  await expect(process.locator('[data-history-detail], pre')).toHaveCount(0)
   const plan = oldReply.getByRole('region', { name: 'Execution plan', exact: true })
   await expect(browser.getByRole('region', { name: 'Execution plan', exact: true })).toHaveCount(1)
   await plan.getByRole('button').click()
   await expect(plan).toContainText('Inspect earlier work')
-  await oldReply.locator('[data-turn-files="older"] > summary').click()
-  await expect(oldReply.locator('[data-turn-files="older"]')).toContainText('src/archived.ts')
+  await oldReply.locator('[data-turn-files="older"]').click()
+  const files = browser.locator('[data-turn-files-panel="older"]')
+  await expect(files.locator('summary')).toContainText('src/archived.ts')
+  await expect(files.locator('details[open], pre')).toHaveCount(0)
+  await files.locator('summary').press('Enter')
+  await expect(files.locator('pre')).toContainText('+archived')
   await expect(browser.locator('[data-history-item="recent:answer"] [data-turn-files]')).toHaveCount(0)
+})
+
+test('a truncated reply expands in place, resumes its section, and collapses without losing the conversation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/codex-conversation.html?initialView=conversation&theme=light&engine=agy')
+  await page.evaluate(() => {
+    const fixture = (window as any).codexFixture
+    fixture.pagedHistory()
+    const read = window.electron.terminal.conversationHistory!
+    window.electron.terminal.conversationHistory = async (id, request) => {
+      if (request.type === 'text') return read(id, request)
+      return { type: 'page', threadId: request.threadId, olderCursor: null, newerCursor: null, anchorId: 'step:2', items: [
+        { id: 'step:1', turnId: 'step:1', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
+        { id: 'step:2', turnId: 'step:1', type: 'agentMessage', text: 'Long reply preview. '.repeat(250), textLength: 100000, truncated: true, status: 'completed' },
+      ] }
+    }
+  })
+  await page.getByRole('button', { name: 'Load earlier content' }).click()
+  const browser = reader(page), reply = browser.locator('[data-history-item="step:2"]')
+  await expect(reply.getByText('Antigravity', { exact: true })).toBeVisible()
+  await expect(browser.getByRole('button', { name: 'Expand message' })).toHaveCount(1)
+  expect(await page.evaluate(() => (window as any).codexFixture.archiveRequests)).toEqual([])
+  await reply.getByRole('button', { name: 'Expand message' }).press('Enter')
+  await expect(reply.locator('[data-history-text-offset="0"]')).toContainText('Complete native original')
+  await expect(browser.getByRole('heading', { name: 'Conversation history' })).toBeVisible()
+  await expect(browser.locator('[data-history-item="step:1"]')).toHaveText('Archived request')
+  await reply.getByRole('button', { name: 'Next section' }).click()
+  await expect(reply.locator('[data-history-text-offset="16000"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Other workspace' }).click()
+  await expect(browser).toHaveCount(0)
+  await page.getByRole('button', { name: 'Other workspace' }).click()
+  await expect(reply.locator('[data-history-text-offset="16000"]')).toBeVisible()
+  await reply.getByRole('button', { name: 'Collapse message' }).press('Enter')
+  await expect(browser.locator('[data-history-text-offset]')).toHaveCount(0)
+  await expect(reply.getByRole('button', { name: 'Expand message' })).toBeFocused()
+  expect(await browser.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('opening at a native page boundary reveals the previous question and joins work across both pages', async ({ page }, info) => {
+  await page.setViewportSize({ width: 820, height: 800 })
+  await page.goto('/codex-conversation.html?initialView=conversation&theme=light&lang=zh-CN')
+  await page.evaluate(() => {
+    const fixture = (window as any).codexFixture
+    fixture.truncatedReasoning()
+    const item = (turnId: string, id: string, type: string, text: string, fields: Partial<ConversationHistoryItem> = {}): ConversationHistoryItem =>
+      ({ turnId, id: turnId + ':' + id, type, text, textLength: text.length, status: 'completed', ...fields })
+    const older = [
+      item('older', 'prompt', 'userMessage', '导出清单时，如果没有选中任何文件，会发生什么？'),
+      item('older', 'progress', 'agentMessage', '我会核对导出入口和已有测试。', { phase: 'commentary' }),
+    ]
+    const newer = [
+      item('older', 'thinking', 'reasoning', '检查空列表分支。'),
+      item('older', 'command', 'commandExecution', 'npm test\nAll tests passed.', { activity: 'npm test' }),
+      item('older', 'answer', 'agentMessage', '没有选中文件时，导出按钮会保持禁用。选中至少一个文件后，就可以导出清单。', { phase: 'final_answer' }),
+      item('next', 'prompt', 'userMessage', '导出的文件会保留原来的顺序吗？'),
+      item('next', 'reply', 'agentMessage', '会。清单按照你在列表中排列的顺序写入，文件名和相对路径也会一并保留。'),
+    ]
+    window.electron.terminal.conversationHistory = async (_id, request) => {
+      if (request.type !== 'page') throw new Error('Unexpected text read')
+      return { type: 'page', threadId: request.threadId, items: request.cursor ? older : newer,
+        olderCursor: request.cursor ? null : 'earlier-page', newerCursor: request.cursor ? 'later-page' : null }
+    }
+  })
+  await page.getByRole('button', { name: '加载更早内容' }).click()
+  const browser = reader(page)
+  await expect(browser).toHaveAttribute('data-page-count', '2')
+  const prompt = browser.locator('[data-history-item="older:prompt"]')
+  await expect(prompt).toBeInViewport()
+  await expect(browser.getByText('检查空列表分支。')).toHaveCount(0)
+  await expect(browser.getByText('我会核对导出入口和已有测试。')).toHaveCount(0)
+  const toggle = browser.locator('summary')
+  await expect(toggle).toHaveCount(1)
+  await expect(toggle).toHaveText(/过程记录.*3 项/)
+  await expect(browser.getByText('会。清单按照', { exact: false })).toBeVisible()
+  await browser.screenshot({ path: info.outputPath('history-collapsed-zh.png') })
+  await toggle.press('Enter')
+  await expect(browser.getByText('我会核对导出入口和已有测试。')).toBeVisible()
+  await expect(browser.locator('[data-history-detail="older:thinking"] details')).not.toHaveAttribute('open', '')
+  await browser.screenshot({ path: info.outputPath('history-expanded-zh.png') })
 })

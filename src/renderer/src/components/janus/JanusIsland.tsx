@@ -1,10 +1,16 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { isSuperAgentEnabled, useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { Download, X } from 'lucide-react'
-import { useAppStore } from '@/stores/app'
+import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
+import { X } from 'lucide-react'
+import { openExtensionView } from '@/extensions/workbench'
 import { useI18n } from '@/i18n/useI18n'
-import { JanusEye } from './JanusEye'
+import { JanusCompanion, JanusDockBackplate, JanusWorkspaceHint, type CompanionPose } from './JanusCompanion'
+import { usePetSurface } from './usePetSurface'
+import { JanusPetBadge, JanusPetRequest } from './JanusPetRequest'
+import { focusPetRequest, revealPetRequest } from './revealPetRequest'
+import { JanusQuickAsk } from './JanusQuickAsk'
+import { askAboutChange, gitReviewDragType, useJanusGitReview } from '@/stores/janus-git-review'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useIslandGesture } from './useIslandGesture'
 import { useJanusGaze, type JanusGazeControls } from './useJanusGaze'
 import { useIslandSpeak, type IslandSpeakControls } from './useIslandSpeak'
@@ -24,6 +30,7 @@ import {
   topNotification,
   type IslandNotificationActionId,
 } from './islandNotifications'
+import { IslandActionRail } from '../island/IslandActionRail'
 import { JanusIslandExpandedShell } from './JanusIslandExpandedShell'
 import { pluginRequest, usePluginSnapshot } from '@/extensions/plugin-runtime'
 import { pluginIslandNotifications, PluginIslandPreview } from '@/extensions/plugin-island'
@@ -33,51 +40,25 @@ import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { useIslandStore } from '@/stores/island'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { openSuperAgent } from '@/lib/superagent-navigation'
+import { useThemeStore } from '@/stores/theme'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
+import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
 import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
 import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/stores/automations'
 import { automationNotification } from './islandNotifications'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
-import {
-  JanusAuxiliaryIsland,
-  type JanusAuxiliaryModuleDescriptor,
-  type JanusAuxiliaryModuleType,
-} from './JanusAuxiliaryIsland'
-import { JanusRoundtableParchment } from './JanusRoundtableParchment'
-import { JanusRoundtableQuestions } from './JanusRoundtableQuestions'
-import { buildRoundtableFilename, copyTextToClipboard, fetchRoundtableMarkdown, saveMarkdownViaDialog, withDraftWatermark } from './roundtableExport'
-import type { AgentWorkState } from '../../../../shared/roundtable/events'
-
-/** i18n keys for the six card states shown in the agent-result eyebrow. */
-const ROUNDTABLE_CARD_STATUS_KEYS: Record<AgentWorkState, string> = {
-  queued: 'janus:roundtable.cardDetail.status.queued',
-  working: 'janus:roundtable.cardDetail.status.working',
-  completed: 'janus:roundtable.cardDetail.status.completed',
-  failed: 'janus:roundtable.cardDetail.status.failed',
-  'awaiting-input': 'janus:roundtable.cardDetail.status.awaitingInput',
-  cancelled: 'janus:roundtable.cardDetail.status.cancelled',
-}
+import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { faceClass } from './janusIslandRuntime'
 import { ISLAND_CHAT_ONLY } from './janusIslandTypes'
 
-import { useRightToolStore } from '@/stores/right-tools'
-import { useExperimentalStore } from '@/stores/experimental'
-import { getUserMemoryOverview } from '@/services/knowledge'
+import { roundtablePluginEnabled } from '../../../../shared/roundtable/plugin'
+import { PERSONAL_PROFILE_PLUGIN, PROFILE_WORKBENCH } from '../../../../shared/personal-profile-plugin'
 import type { JanusExpandedView, JanusIslandProps } from './janusIslandTypes'
-import type { RoundtableState } from '../../../../shared/roundtable/events'
-import type { RoundtableToolCall } from './agentWorkProjection'
-import { projectParchment } from '../../../../shared/roundtable/parchment'
+import { meetingKey, reminderKey, saved, savedObject, save, type RoundtableReminder } from './roundtableSession'
 import { useProjectRunning } from './useProjectRunning'
-import { useIslandPresence } from '../island/islandMotion'
-import { useAuxiliaryIslandLayout } from './useAuxiliaryIslandLayout'
-
-/* ════════════════════════════════════════════════════════════
-   JanusIsland �?52×26px 折叠态胶�?
-   状态由 useJanusState 统一管理，视觉由 data-mode 属性驱�?
-   ════════════════════════════════════════════════════════════ */
-
 export function JanusIsland({
+  dockHost = typeof document !== 'undefined' ? document.body : null,
   stage = 'collapsed',
   onSingleActivate,
   onDoubleActivate,
@@ -104,23 +85,29 @@ export function JanusIsland({
   productNotice = null,
   onOpenProductFile,
 }: JanusIslandProps) {
-  const { t } = useI18n('janus')
+  const { t } = useI18n(['janus', 'git'])
+  const pet = usePetSurface()
+  const detached = useThemeStore(state => state.preferences.janusDesktop)
+  const outfit = useThemeStore(state => state.preferences.janusOutfit)
+  const backplateColor = useThemeStore(state => state.preferences.janusBackplateColor)
   const automationNotices = useAutomationsStore(state => state.notices)
-  const superAgentStarted = useSuperAgentUIStore(state => state.started)
   const workerNotices = useSuperAgentUIStore(state => state.notices)
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const removedAutomations = useAutomationsStore(state => state.removedIds)
   useEffect(subscribeAutomations, [])
-  const { mode, isSwitching, activeWorkspace, eyeContainerRef, hasRunning } = useJanusState()
+  const { mode, workspaceGlance, activeWorkspace, hasRunning } = useJanusState()
   const { janusRunning } = useProjectRunning(activeWorkspace)
+  const eyeContainerRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
-  const companionToolId = useIslandStore(state => state.companionToolId)
+  const [actionRail, setActionRail] = useState<HTMLDivElement | null>(null)
+  const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (!!state.companionToolId && state.automationLocked))
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
-  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && view === 'chat' && companionToolId === 'automations')
-  const setView = useCallback((next: JanusExpandedView) => setStoredView(ISLAND_CHAT_ONLY ? 'chat' : next), [])
+  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && (view === 'chat' || view === 'roundtable') && automationLayout)
   const pluginSnapshot = usePluginSnapshot()
-  const superAgentEnabled = useSuperAgentEnabled()
-  const superAgentOwnsChat = superAgentStarted && superAgentEnabled
+  const roundtableEnabled = roundtablePluginEnabled(pluginSnapshot)
+  const setView = useCallback((next: JanusExpandedView) => {
+    setStoredView(ISLAND_CHAT_ONLY && !(next === 'roundtable' && roundtableEnabled) ? 'chat' : next)
+  }, [roundtableEnabled])
   const hostCovered = useBrowserOcclusionStore(s => s.count > 0)
   const pluginViews = useExtensionViews()
   const pluginViewRequest = useIslandStore(s => s.pluginViewRequest)
@@ -141,6 +128,44 @@ export function JanusIsland({
   const chatLoading = isStreaming || pendingContent.length > 0
   // P4 通知中心展开态（island 整体纵向变大；非 stage）
   const [notifOpen, setNotifOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [faceFocused, setFaceFocused] = useState(false)
+  const [nodding, setNodding] = useState(false)
+  const nodTimer = useRef<ReturnType<typeof setTimeout>>()
+  const nod = useCallback(() => {
+    clearTimeout(nodTimer.current)
+    setNodding(true)
+    nodTimer.current = setTimeout(() => setNodding(false), 520)
+  }, [])
+  useEffect(() => () => clearTimeout(nodTimer.current), [])
+  const reviewSource = useJanusGitReview(state => state.source)
+  const reviewAnswer = useJanusGitReview(state => state.answer)
+  const receiving = useJanusGitReview(state => state.dragging)
+  const reviewDirection = useJanusGitReview(state => state.direction)
+  useEffect(() => { if (reviewAnswer?.status === 'answered') nod() }, [reviewAnswer, nod])
+  useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen), 'workspace')
+  const focusCompanion = useCallback(() =>
+    shellRef.current?.querySelector<HTMLElement>('.janus-island')?.focus({ preventScroll: true }), [])
+  const titleRequest = !detached && !hostCovered && !quickOpen && !notifOpen && stage === 'collapsed' && pet.request
+  useBrowserOcclusion(!!titleRequest, 'workspace')
+  const closeQuick = useCallback(() => {
+    setQuickOpen(false)
+    focusCompanion()
+  }, [focusCompanion])
+  useOutsidePress(quickOpen && !hostCovered, target => Boolean(shellRef.current?.contains(target)), () => setQuickOpen(false))
+  useEffect(() => {
+    if (!quickOpen) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      closeQuick()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => window.removeEventListener('keydown', escape, true)
+  }, [quickOpen, closeQuick])
+  useEffect(() => { setQuickOpen(false) }, [activeWorkspace?.id, stage, hostCovered, detached])
+
   const [trayOpen, setTrayOpen] = useState(false)
   const [selectedNoticeKey, setSelectedNoticeKey] = useState<string | null>(null)
   const notificationOpenerRef = useRef<HTMLElement | null>(null)
@@ -155,98 +180,18 @@ export function JanusIsland({
       /* persistence is best-effort */
     }
   }, [])
-  const [parchmentOpen, setParchmentOpen] = useState(false)
-  const [auxiliaryModule, setAuxiliaryModule] = useState<JanusAuxiliaryModuleType | null>(null)
-  const [activeAgentCard, setActiveAgentCard] = useState<import('../../../../shared/roundtable/events').AgentResultCard | null>(null)
-  const [roundtableState, setRoundtableState] = useState<RoundtableState | null>(null)
-  const [roundtableToolCalls, setRoundtableToolCalls] = useState<RoundtableToolCall[]>([])
-  const auxiliaryPresence = useIslandPresence(stage === 'expanded' && view === 'roundtable' && auxiliaryModule !== null)
-  const lastAuxiliaryModule = useRef(auxiliaryModule)
-  if (auxiliaryModule) lastAuxiliaryModule.current = auxiliaryModule
-  const displayedAuxiliary = auxiliaryPresence.present ? auxiliaryModule ?? lastAuxiliaryModule.current : null
-  const auxiliaryLayout = useAuxiliaryIslandLayout(shellRef, auxiliaryPresence.present, !auxiliaryModule || stage !== 'expanded' || view !== 'roundtable')
-  const auxiliaryOpener = useRef<Element | null>(null)
-  const openAuxiliary = (module: JanusAuxiliaryModuleType) => {
-    if (!auxiliaryPresence.present) auxiliaryOpener.current = document.activeElement
-    setAuxiliaryModule(module)
-  }
-  // Parchment detail export (mid-meeting DRAFT or ended FINAL). Read-only
-  // snapshot: never advances the round or ends the meeting.
-  const [parchmentExportBusy, setParchmentExportBusy] = useState(false)
-  const [parchmentExportNotice, setParchmentExportNotice] = useState<string | null>(null)
-
-  const handleParchmentExport = useCallback(async () => {
-    const state = roundtableState
-    if (!state?.sessionId || state.phase === 'idle' || state.phase === 'running' || parchmentExportBusy) return
-    setParchmentExportBusy(true)
-    setParchmentExportNotice(null)
-    try {
-      const raw = await fetchRoundtableMarkdown(state.sessionId)
-      const markdown = state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber)
-      const outcome = await saveMarkdownViaDialog(buildRoundtableFilename(state), markdown)
-      setParchmentExportNotice(outcome === 'saved' ? 'saved' : 'canceled')
-    } catch {
-      setParchmentExportNotice('error')
-    } finally {
-      setParchmentExportBusy(false)
-    }
-  }, [roundtableState, parchmentExportBusy])
-
-  const handleParchmentCopy = useCallback(async () => {
-    const state = roundtableState
-    if (!state?.sessionId || parchmentExportBusy) return
-    setParchmentExportBusy(true)
-    setParchmentExportNotice(null)
-    try {
-      const raw = await fetchRoundtableMarkdown(state.sessionId)
-      await copyTextToClipboard(state.phase === 'ended' ? raw : withDraftWatermark(raw, state.roundNumber))
-      setParchmentExportNotice('copied')
-    } catch {
-      setParchmentExportNotice('error')
-    } finally {
-      setParchmentExportBusy(false)
-    }
-  }, [roundtableState, parchmentExportBusy])
-
-  // Ending a meeting clears the dialog (pane reports null): drop the detail
-  // island and its card/parchment state so no stale session stays visible.
-  useEffect(() => {
-    if (roundtableState) return
-    setActiveAgentCard(null)
-    setAuxiliaryModule((module) => (module === 'agent-result' || module === 'roundtable-parchment' || module === 'roundtable-questions' ? null : module))
-    setParchmentOpen(false)
-  }, [roundtableState])
-  const setActiveWorkbench = useAppStore((s) => s.setActiveWorkbench)
-  const roundtableEnabled = useExperimentalStore((s) => s.roundtable)
-  const personaEnabled = useExperimentalStore((s) => s.persona)
-  const loadExperimental = useExperimentalStore((s) => s.load)
-
-  useEffect(() => {
-    void loadExperimental()
-  }, [loadExperimental])
-
-  // 创新开关关闭圆桌时，若正停在圆桌视图则退回聊天，避免悬空态。
+  const [reminder, setReminder] = useState(() => savedObject<RoundtableReminder>(reminderKey, true))
+  const [requestedQuestion, setRequestedQuestion] = useState<RoundtableReminder | null>(null)
+  const rememberQuestion = useCallback((value: RoundtableReminder | null) => {
+    setReminder(previous => previous?.questionId === value?.questionId && previous?.sessionId === value?.sessionId && previous?.text === value?.text ? previous : value)
+    save(reminderKey, value ? JSON.stringify(value) : null, true)
+  }, [])
+  const personaEnabled = pluginSnapshot.plugins.some(plugin => plugin.manifest.id === PERSONAL_PROFILE_PLUGIN && plugin.enabled && plugin.state !== 'error')
   useEffect(() => {
     if (!roundtableEnabled && view === 'roundtable') setView('chat')
   }, [roundtableEnabled, view, setView])
 
-  // User memory M4: quiet badge for habit candidates awaiting review. Mount
-  // plus recall-turn refresh; failures stay silent (no badge, no banner).
-  const knowledgeTraceRequestId = knowledgeTrace?.requestId
-  const [memoryPending, setMemoryPending] = useState(0)
-  useEffect(() => {
-    if (!personaEnabled) {
-      setMemoryPending(0)
-      return
-    }
-    let alive = true
-    void getUserMemoryOverview().then((overview) => {
-      if (alive) setMemoryPending(overview?.pendingHabitCount ?? 0)
-    }).catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [knowledgeTraceRequestId, personaEnabled])
+  const memoryPending = pluginSnapshot.pendingMemories ?? 0
 
   const janusGazeRef = useRef<JanusGazeControls | null>(null)
   const islandSpeakRef = useRef<IslandSpeakControls | null>(null)
@@ -263,6 +208,7 @@ export function JanusIsland({
     speak?.silence()
   }, [selectNotice])
   const openNotifCenter = useCallback((key?: string) => {
+    setQuickOpen(false)
     prepareNoticeReader(key)
     setNotifOpen(true)
   }, [prepareNoticeReader])
@@ -273,7 +219,7 @@ export function JanusIsland({
       // The opener may be hidden until the reader has actually unmounted.
       requestAnimationFrame(() => {
         const opener = notificationOpenerRef.current
-        const target = opener?.isConnected && opener.getClientRects().length ? opener
+        const target = opener?.isConnected && !opener.closest('[inert], [aria-hidden="true"]') && opener.getClientRects().length ? opener
           : shellRef.current?.querySelector<HTMLElement>('.janus-island')
         target?.focus({ preventScroll: true })
       })
@@ -285,26 +231,28 @@ export function JanusIsland({
     else { prepareNoticeReader(); setTrayOpen(true) }
   }, [trayOpen, closeNotifications, prepareNoticeReader])
   const handleDoubleTap = useCallback(() => {
-    if (superAgentOwnsChat) { onDismiss(); openNotifCenter(); return }
+    setQuickOpen(false)
     closeNotifications(false)
     onDoubleActivate()
-  }, [superAgentOwnsChat, onDismiss, openNotifCenter, closeNotifications, onDoubleActivate])
+  }, [closeNotifications, onDoubleActivate])
   const handleSingleTap = useCallback(() => {
     if (stage === 'collapsed') {
-      if (notifOpen) closeNotifCenter()
-      else openNotifCenter()
+      if (notifOpen) closeNotifications(false)
+      setQuickOpen(true)
+      shellRef.current?.querySelector<HTMLInputElement>('#janus-quick-ask input')?.focus()
       return
     }
     onSingleActivate()
-  }, [stage, notifOpen, closeNotifCenter, openNotifCenter, onSingleActivate])
+  }, [stage, notifOpen, closeNotifications, onSingleActivate])
 
   const handleIslandKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.repeat || event.target !== event.currentTarget) return
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     event.stopPropagation()
+    if (stage === 'collapsed') pet.gesture('play')
     handleSingleTap()
-  }, [handleSingleTap])
+  }, [handleSingleTap, stage, pet.gesture])
 
   const handleSwipeDown = useCallback(() => {
     // 下拉达到阈值后松手展开通知面板；面板已展开时保持展开。
@@ -318,12 +266,16 @@ export function JanusIsland({
   }, [onDismiss])
 
   // Eye gestures keep their companion animation; only explicit controls dismiss a notice.
-  const handleQuickTap = useCallback(() => { janusGazeRef.current?.react('flinch') }, [])
+  const handleQuickTap = useCallback(() => {
+    if (stage === 'collapsed') pet.gesture('play')
+    else janusGazeRef.current?.react('flinch')
+  }, [stage, pet.gesture])
 
   const {
     islandRef,
     pullHintRef,
     isDraggingRef,
+    consumeClickSequence,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
@@ -348,15 +300,48 @@ export function JanusIsland({
         },
   })
 
-  // P1 行为系统：凝视/眨眼/摸头循环（折叠胶囊态）；P2 事件原语映射见下。
-  // 待机动作（2026-10-24 移植）：传话中让位（busyRef），摸头/点击/开面在内核让位。
+  useEffect(() => window.electron?.janusPet?.onCommand(async command => {
+    if (command.type === 'reveal') {
+      setQuickOpen(false)
+      closeNotifications(false)
+      if (stage !== 'collapsed') onDismiss()
+      const { request } = command
+      if (request.worker) {
+        if (!isSuperAgentEnabled(request.workspaceId)) return false
+        useWorkspaceStore.getState().setActiveWorkspace(request.workspaceId)
+        conversationController?.selectConversation(request.worker.conversationId)
+        useSuperAgentUIStore.setState({ workFocus: { workspaceId: request.workspaceId, workId: request.worker.workId, target: 'decisions' } })
+        revealSuperAgentWorkers()
+        return focusPetRequest(request.key)
+      }
+      return revealPetRequest(request)
+    }
+    if (isStreaming) return false
+    focusWorkspaceFront()
+    setView('chat')
+    if (stage !== 'expanded') handleDoubleTap()
+    onChatSend(command.text)
+    return true
+  }), [stage, isStreaming, onDismiss, onChatSend, setView, handleDoubleTap, closeNotifications, conversationController])
+
+  const collapseFromDock = () => {
+    consumeClickSequence()
+    onDismiss()
+    requestAnimationFrame(focusCompanion)
+  }
+
+  // The expanded panel keeps the same eyes in a quiet reading pose with normal blinks.
+  // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+  const expanded = stage === 'expanded'
+  const eyeMode = expanded && mode === 'sleep' ? 'order' : mode
   const speakBusyRef = useRef(false)
   const janusGaze = useJanusGaze({
     faceRef: eyeContainerRef,
     islandRef,
-    mode,
-    enabled: stage === 'collapsed',
+    mode: eyeMode,
+    enabled: stage !== 'peek' && !hostCovered,
     panelOpen: notifOpen,
+    chatOpen: expanded,
     suspendRef: isDraggingRef,
     busyRef: speakBusyRef,
   })
@@ -367,56 +352,44 @@ export function JanusIsland({
   speakBusyRef.current = islandSpeak.snapshot.speaking !== null
   const { enqueue, silence, setPaused, removeAutomation } = islandSpeak
   useEffect(() => { removedAutomations.forEach(removeAutomation) }, [removedAutomations, removeAutomation])
-  const speaking = stage === 'collapsed' && !notifOpen ? islandSpeak.snapshot.speaking : null
+  const speaking = stage === 'collapsed' && !detached && !titleRequest && !notifOpen && !quickOpen ? islandSpeak.snapshot.speaking : null
 
   useEffect(() => {
-    if (stage !== 'collapsed' || notifOpen || trayOpen) silence()
-  }, [stage, notifOpen, trayOpen, silence])
+    if (stage !== 'collapsed' || notifOpen || trayOpen || quickOpen) silence()
+  }, [stage, notifOpen, trayOpen, quickOpen, silence])
+  useOutsidePress(!hostCovered && (notifOpen || trayOpen), target => {
+    const surface = trayOpen ? shellRef.current?.querySelector('.janus-notify-anchor') : shellRef.current
+    return Boolean(surface?.contains(target))
+  }, () => closeNotifications(false))
   useEffect(() => {
     if (!notifOpen && !trayOpen) return
-    const handleOutsideDown = (event: PointerEvent) => {
-      const target = event.target
-      const surface = trayOpen ? shellRef.current?.querySelector('.janus-notify-anchor') : shellRef.current
-      if (target instanceof Node && surface?.contains(target)) return
-      closeNotifications(false)
-    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopImmediatePropagation()
       closeNotifications()
     }
-    document.addEventListener('pointerdown', handleOutsideDown, true)
     window.addEventListener('keydown', onKey, true)
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsideDown, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [notifOpen, trayOpen, closeNotifications])
   useEffect(() => {
     if (stage !== 'collapsed') setNotifOpen(false)
     if (stage !== 'expanded') setTrayOpen(false)
   }, [stage])
 
-  // P2 真实事件 → 原语：nod=回合完成（流式下降沿且无错误）、fail=出错、greet=工作区落定。
+  // A completed turn nods. A new error triggers the failure reaction.
   const prevStreamingRef = useRef(isStreaming)
   const prevErrorRef = useRef(error)
-  const prevWorkspaceRef = useRef(activeWorkspace)
   useEffect(() => {
     const was = prevStreamingRef.current
     prevStreamingRef.current = isStreaming
-    if (was && !isStreaming && !error) janusGazeRef.current?.react('nod')
-  }, [isStreaming, error])
+    if (was && !isStreaming && !error) nod()
+  }, [isStreaming, error, nod])
   useEffect(() => {
     const prev = prevErrorRef.current
     prevErrorRef.current = error
     if (!prev && error) janusGazeRef.current?.react('fail')
   }, [error])
-  useEffect(() => {
-    if (prevWorkspaceRef.current === activeWorkspace) return
-    prevWorkspaceRef.current = activeWorkspace
-    janusGazeRef.current?.react('greet')
-  }, [activeWorkspace])
 
   const runNotificationAction = useCallback((notificationId: string, actionId: IslandNotificationActionId, commandId?: string) => {
     const record = islandSpeakRef.current?.snapshot.history.find(item => item.id === notificationId)
@@ -429,8 +402,8 @@ export function JanusIsland({
       if (!workspace || !isSuperAgentEnabled(target.workspaceId)) { setPluginActionFailure(t('janus:superagent.workspaceUnavailable')); return }
       useWorkspaceStore.getState().setActiveWorkspace(workspace.id)
       conversationController?.selectConversation(target.conversationId)
-      useSuperAgentUIStore.setState({ focusedWorkId: target.workId })
-      openSuperAgent()
+      useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
+      revealSuperAgentWorkers()
       const scopePath = getScopePathForWorkspace(workspace.id, workspace.path)
       void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})
     } else if (actionId === 'open-automation') {
@@ -446,49 +419,17 @@ export function JanusIsland({
           .catch(cause => setPluginActionFailure(cause instanceof Error ? cause.message : 'INTERNAL_ERROR'))
       }
     } else if (actionId === 'open-knowledge') {
-      if (useExperimentalStore.getState().persona) setActiveWorkbench('knowledge')
+      if (!openExtensionView(PROFILE_WORKBENCH)) handleOpenPlugins()
       onDismiss()
     } else if (actionId === 'open-memory') {
-      if (useExperimentalStore.getState().persona) useRightToolStore.getState().openTool('persona')
+      if (!openExtensionView('extension:official.personal-profile/memories')) handleOpenPlugins()
       onDismiss()
     } else if (actionId === 'open-blueprint' || actionId === 'open-maintenance') {
       handleOpenPlugins()
     } else if (actionId === 'open-product' && notification?.productPath) {
       onOpenProductFile?.(notification.productPath)
     }
-  }, [closeNotifications, handleOpenPlugins, onDismiss, onOpenProductFile, setActiveWorkbench, conversationController, t])
-
-  // Minimal stage-B tool trace for the agent-result detail: the pane owns the
-  // full work projection, the Island only mirrors tool calls so the detail can
-  // show reads/failures next to evidence without re-plumbing props.
-  useEffect(() => window.electron.roundtable?.onEvent((event) => {
-    if (event.type === 'workspace:tool-started') {
-      setRoundtableToolCalls((items) => items.some((item) => item.toolCallId === event.toolCallId)
-        ? items
-        : [...items.slice(-19), { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'started' as const }])
-    } else if (event.type === 'workspace:tool-completed') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'completed' }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    } else if (event.type === 'workspace:tool-failed') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'failed', errorCode: event.errorCode, error: event.error }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    } else if (event.type === 'workspace:tool-cancelled') {
-      setRoundtableToolCalls((items) => {
-        const record: RoundtableToolCall = { toolCallId: event.toolCallId, toolName: event.toolName, workspaceId: event.workspaceId, agentId: event.agentId, roundId: event.roundId, status: 'cancelled' }
-        const index = items.findIndex((item) => item.toolCallId === event.toolCallId)
-        if (index < 0) return [...items.slice(-19), record]
-        const next = [...items]; next[index] = record; return next
-      })
-    }
-  }) ?? (() => undefined), [])
+  }, [closeNotifications, handleOpenPlugins, onDismiss, onOpenProductFile, conversationController, t])
 
   // Notification projection (Note: island-hifi-optimized-alignment.md):
   // peek/expanded surfaces render from IslandNotification only; the former
@@ -545,11 +486,15 @@ export function JanusIsland({
 
   // Every source feeds the same history, including arrivals while Chat is active.
   // Baseline notices are retained silently. Only the idle capsule auto-presents new occurrences.
-  const notificationsInitialized = useRef(false)
+  const previousNoticeIds = useRef<Set<string> | null>(null)
   useEffect(() => {
-    const present = notificationsInitialized.current && stage === 'collapsed' && !notifOpen && !trayOpen
-    notificationsInitialized.current = true
+    const previous = previousNoticeIds.current
+    const present = previous !== null && stage === 'collapsed' && !notifOpen && !trayOpen && !quickOpen
+    previousNoticeIds.current = new Set(notifications.map(item => item.id))
     for (const notification of [...notifications].sort((a, b) => a.createdAt - b.createdAt)) {
+      const showCard = notification.severity === 'attention' || notification.severity === 'failed' || notification.groupKey?.startsWith('reminder:')
+      const presentNotice = present && !notification.work
+      if (presentNotice && !showCard && !notification.silent && notification.severity === 'success' && !previous?.has(notification.id)) nod()
       enqueue({
         id: notification.id,
         title: notification.copy.titleText ?? t(notification.copy.titleKey),
@@ -559,9 +504,9 @@ export function JanusIsland({
         at: notification.createdAt,
         groupKey: notification.groupKey,
         notification,
-      }, present && !notification.silent)
+      }, Boolean(presentNotice && !notification.silent && showCard))
     }
-  }, [notifications, stage, notifOpen, trayOpen, enqueue, t])
+  }, [notifications, stage, notifOpen, trayOpen, quickOpen, enqueue, nod, t])
 
   // P3 念词伴随：开讲时眼神扫向文字侧。
   const prevSpeakIdRef = useRef<string | null>(null)
@@ -580,38 +525,8 @@ export function JanusIsland({
   const prevMessageCountRef = useRef(messageCount)
 
   useEffect(() => {
-    if (stage === 'peek') setView('monitor')
-  }, [stage, setView])
-
-  useEffect(() => {
-    if (stage === 'expanded' && view === 'roundtable') return
-    setAuxiliaryModule(null)
-    if (stage === 'collapsed') setParchmentOpen(false)
-  }, [stage, view])
-
-  const requestCloseAuxiliary = useCallback(() => {
-    setAuxiliaryModule(null)
-    setParchmentOpen(false)
-  }, [])
-
-  useEffect(() => {
-    if (auxiliaryPresence.present) return
-    const opener = auxiliaryOpener.current
-    auxiliaryOpener.current = null
-    if (stage === 'expanded' && view === 'roundtable' && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
-  }, [auxiliaryPresence.present, stage, view])
-
-  useEffect(() => {
-    if (!auxiliaryModule) return
-    const handleAuxiliaryEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      requestCloseAuxiliary()
-    }
-    document.addEventListener('keydown', handleAuxiliaryEscape, true)
-    return () => document.removeEventListener('keydown', handleAuxiliaryEscape, true)
-  }, [auxiliaryModule, requestCloseAuxiliary])
+    if (stage === 'peek' && view !== 'roundtable') setView('monitor')
+  }, [stage, view, setView])
 
   // A newly arrived user turn follows into the chat view from the monitor
   // overview. Streaming/thinking ticks (isStreaming, pendingContent) never
@@ -627,49 +542,24 @@ export function JanusIsland({
   }, [messageCount, stage, view, setView])
 
   // Collapsing does not stop the conversation stream.
+  useOutsidePress(stage !== 'collapsed' && !hostCovered, target => {
+    const targetElement = target instanceof Element ? target : target.parentElement
+    const shell = shellRef.current
+    return !shell || shell.contains(target) || Boolean(targetElement?.closest('[data-select-dropdown], [data-island-companion]'))
+  }, () => onDismiss('outside'))
   useEffect(() => {
     if (stage === 'collapsed') return
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null
-      const targetElement = target instanceof Element ? target : target?.parentElement
-      const shell = shellRef.current
-      if (!shell || !target || shell.contains(target) || targetElement?.closest('[data-select-dropdown], [data-island-companion]')) return
-      onDismiss()
-    }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       if (stage === 'expanded' && trayOpen) {
         setTrayOpen(false)
         return
       }
       onDismiss()
     }
-    document.addEventListener('pointerdown', handlePointerDown, true)
     document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
+    return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onDismiss, stage, trayOpen])
-
-  const auxiliaryDescriptor: JanusAuxiliaryModuleDescriptor | null = displayedAuxiliary === 'roundtable-parchment'
-    ? {
-        id: 'janus-roundtable-parchment-detail',
-        type: 'roundtable-parchment',
-        title: t('janus:roundtable.auxiliary.parchmentTitle'),
-        ariaLabel: t('janus:roundtable.auxiliary.parchmentAria'),
-      }
-    : displayedAuxiliary === 'agent-result' ? { id: 'janus-agent-result-detail', type: 'agent-result', title: t('janus:roundtable.auxiliary.agentResultTitle'), ariaLabel: t('janus:roundtable.auxiliary.agentResultAria') }
-    : displayedAuxiliary === 'roundtable-questions' ? { id: 'janus-roundtable-questions-detail', type: 'roundtable-questions', title: t('janus:roundtable.auxiliary.questionsTitle'), ariaLabel: t('janus:roundtable.auxiliary.questionsAria') } : null
-
-  // §37.10: question pool projection shared by the questions detail island.
-  const roundtableOpenQuestions = (roundtableState?.facts ?? [])
-    .filter((fact) => fact.kind === 'question' && fact.status !== 'resolved' && fact.status !== 'rejected')
-    .map((fact) => ({ id: fact.id, text: fact.content, updatedAt: fact.updatedAt }))
-  const roundtableAnsweredQuestions = (roundtableState?.facts ?? [])
-    .filter((fact) => fact.kind === 'question' && fact.status === 'resolved')
-    .slice(-10)
-    .map((fact) => ({ id: fact.id, text: fact.content, updatedAt: fact.updatedAt }))
 
   useEffect(() => {
     document.body.classList.toggle('is-running', janusRunning)
@@ -680,10 +570,7 @@ export function JanusIsland({
     }
   }, [janusRunning, hasRunning])
 
-  // The veil is a viewport backdrop (position:fixed inset:0). It must live at
-  // body level: any transformed ancestor (shell translateX, cluster centering,
-  // drag offset) would trap it into a shell-sized square with sharp corners
-  // painting above the panel instead of a full-viewport dim below it.
+  // Keep the viewport backdrop outside the panel and its animated layout ancestors.
   const veil = stage === 'expanded' && !hostCovered && typeof document !== 'undefined'
     ? createPortal(
       <div className="janus-veil" aria-hidden="true" style={{ zIndex: 1999, ...(companionVeil ?? {}) }} />,
@@ -691,57 +578,108 @@ export function JanusIsland({
     )
     : null
 
+  let pose: CompanionPose = 'idle'
+  if (janusGaze.pointerNear || faceFocused || quickOpen || expanded) pose = 'listen'
+  if (pet.requests.length && !quickOpen && !expanded) pose = 'attention'
+  if (pet.motion) pose = 'listen'
+  if (nodding) pose = 'done'
+  if (reviewAnswer?.status === 'reading') pose = 'read'
+  if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
+  if (receiving) pose = 'receive'
+  const canGlance = pose === 'idle' || pose === 'listen'
+  const glance = canGlance ? workspaceGlance : undefined
+  const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
+
   return (
-    <>
+    <IslandActionRail.Provider value={actionRail}>
       {veil}
+      {!hostCovered && dockHost && createPortal(
+        <JanusDockBackplate expanded={expanded} outfit={outfit} label={t('janus:island.aria.collapseChat')} backplateColor={backplateColor} onCollapse={collapseFromDock} />,
+        dockHost,
+      )}
     <div
       ref={shellRef}
-      style={{ visibility: hostCovered ? 'hidden' : undefined }}
+      style={{ visibility: hostCovered || (detached && stage === 'collapsed') ? 'hidden' : undefined }}
       className={`janus-island-shell ${faceClass(mode)}`}
       data-stage={stage}
-      data-view={view}
+      data-view={view === 'roundtable' ? 'chat' : view}
+      data-roundtable={view === 'roundtable' || undefined}
       data-plugin-active={view.startsWith('extension:') ? 'true' : 'false'}
       data-mode={mode}
-      data-auxiliary-open={auxiliaryModule ? 'true' : 'false'}
-      data-auxiliary-module={auxiliaryDescriptor?.type ?? 'none'}
       data-peek-kind={splitCapsule ? 'split' : capsuleTopNotification?.kind ?? 'empty'}
       data-peek-layout={splitCapsule ? 'split' : 'single'}
       data-capsule-tier={capsuleTierValue}
       data-loading={chatLoading ? 'true' : 'false'}
+      data-quick={quickOpen}
       data-speaking={speaking ? 'true' : 'false'}
       data-notif={notifOpen ? 'true' : 'false'}
       data-notif-empty={islandSpeak.snapshot.historyCount === 0}
+      onPointerDown={event => { if (reviewSource && stage === 'collapsed') event.stopPropagation() }}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {stage === 'collapsed' && (pluginSnapshot.island?.length ?? 0) > 0 && <button type="button" className="plugin-island-count"
         data-plugin-island-count aria-label={t('plugins:islandStatusCount', { count: pluginSnapshot.island!.length })}
         onClick={() => useIslandStore.getState().dispatch({ type: 'plugin-peek' })}>{pluginSnapshot.island!.length}</button>}
+      {!detached && stage === 'collapsed' && <JanusPetBadge count={pet.requests.length} onClick={() => {
+        setQuickOpen(false); closeNotifications(false); pet.showPending()
+      }} />}
+      {titleRequest && <JanusPetRequest pet={pet} />}
       <div ref={pullHintRef} className="pull-hint" />
+      {stage === 'collapsed' && roundtableEnabled && !hostCovered && !quickOpen && !notifOpen && reminder && reminder.sessionId === saved(meetingKey, true) &&
+        <button className="rt-reminder" title={reminder.text} aria-label={t('room.reminder') + ' · ' + reminder.text} onClick={() => {
+          setRequestedQuestion({ ...reminder }); setView('roundtable'); handleDoubleTap()
+        }}>{t('room.reminder')}</button>}
+      {stage === 'collapsed' && !hostCovered && !quickOpen && canGlance && activeWorkspace &&
+        <JanusWorkspaceHint workspace={activeWorkspace} />}
       <div
         ref={islandRef}
         data-mode={mode}
         data-stage={stage}
-        className={`janus-island${isSwitching ? ' switching' : ''}`}
-        role={stage !== 'expanded' && !splitCapsule && !speaking && !notifOpen ? 'button' : undefined}
-        tabIndex={stage !== 'expanded' && !splitCapsule ? 0 : undefined}
-        aria-expanded={stage === 'collapsed' && !speaking ? notifOpen : undefined}
-        aria-label={stage !== 'expanded' && !splitCapsule
-          ? capsuleTopNotification?.kind === 'product' && productNotice
+        className="janus-island"
+        data-presence={pose === 'idle' && !glance ? 'quiet' : 'active'}
+        data-workspace-glance={glance?.direction}
+        data-glance-tucked={glance?.tucked || undefined}
+        role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
+        tabIndex={activateFace ? 0 : undefined}
+        aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}
+        aria-controls={stage === 'collapsed' && !notifOpen ? 'janus-quick-ask' : undefined}
+        aria-label={activateFace ? (stage === 'collapsed'
+          ? t(notifOpen ? 'janus:island.aria.closeNotif' : 'git:review.ask')
+          : capsuleTopNotification?.kind === 'product' && productNotice
             ? t('janus:island.aria.openProductPreview', { path: productNotice.relPath })
-            : stage === 'peek'
-              ? t('janus:island.aria.closeKnowledgePeek')
-              : notifOpen
-                ? t('janus:island.aria.closeNotif')
-                : islandSpeak.snapshot.historyCount > 0
-                  ? t('janus:island.notif.badgeAria', { count: islandSpeak.snapshot.unreadCount })
-                  : t('janus:island.aria.openNotif')
-          : undefined}
-        onKeyDown={stage !== 'expanded' ? handleIslandKeyDown : undefined}
+            : t('janus:island.aria.closeKnowledgePeek')) : undefined}
+        onContextMenu={stage === 'collapsed' ? event => {
+          if ((event.target as Element).closest('button,input')) return
+          event.preventDefault()
+          void pet.menu(false, () => { setQuickOpen(false); closeNotifications(false) })
+        } : undefined}
+        onKeyDown={activateFace ? event => {
+          if (stage === 'collapsed' && event.target === event.currentTarget && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+            event.preventDefault(); void pet.menu(false, () => { setQuickOpen(false); closeNotifications(false) })
+          } else handleIslandKeyDown(event)
+        } : undefined}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={event => setPaused(event.currentTarget.contains(document.activeElement))}
-        onFocusCapture={() => setPaused(true)}
-        onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(event.currentTarget.matches(':hover')) }}
+        onDragOver={event => {
+          if (stage !== 'collapsed' || !receiving || !event.dataTransfer.types.includes(gitReviewDragType)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+        }}
+        onDrop={event => {
+          if (stage !== 'collapsed' || !receiving || !reviewSource || event.dataTransfer.getData(gitReviewDragType) !== reviewSource.path) return
+          event.preventDefault()
+          setQuickOpen(false)
+          void askAboutChange(t('git:review.explain'), activeModel)
+        }}
+        onFocusCapture={event => {
+          setFaceFocused(event.target === event.currentTarget)
+          setPaused(true)
+        }}
+        onBlurCapture={event => {
+          setFaceFocused(false)
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(event.currentTarget.matches(':hover'))
+        }}
         onClickCapture={handleClickCapture}
         onDoubleClick={handleDoubleClick}
         onPointerDown={handlePointerDown}
@@ -750,8 +688,8 @@ export function JanusIsland({
         onPointerCancel={handlePointerCancel}
       >
         <div className="janus-collapsed-core">
-          <div ref={(el) => { eyeContainerRef.current = el }} className="janus-face-mini">
-            <JanusEye mode={stage === 'expanded' && mode === 'sleep' ? 'order' : mode} className="janus-eye-group" />
+          <div ref={eyeContainerRef} className="janus-face-mini">
+            <JanusCompanion key={pet.sequence} behavior={pet.motion ?? (pet.requests.length ? 'request' : undefined)} pose={pose} direction={reviewDirection} outfit={outfit} backplateColor={backplateColor} label={expanded ? modeLabel : undefined} />
           </div>
         </div>
 
@@ -836,28 +774,13 @@ export function JanusIsland({
         </div>
 
         <JanusIslandExpandedShell
+          roundtableEnabled={roundtableEnabled}
           pluginActionFailure={pluginActionFailure}
           stage={stage}
           view={view}
           setView={setView}
-          parchmentOpen={parchmentOpen}
-          parchmentDetailOpen={auxiliaryModule === 'roundtable-parchment'}
-          onToggleParchment={() => {
-            if (auxiliaryModule === 'roundtable-parchment') {
-              requestCloseAuxiliary()
-              return
-            }
-            setParchmentOpen(true)
-            openAuxiliary('roundtable-parchment')
-          }}
-          onOpenParchmentDetail={() => {
-            setParchmentOpen(true)
-            openAuxiliary('roundtable-parchment')
-          }}
-          onOpenAgentResult={(card) => { setActiveAgentCard(card); openAuxiliary('agent-result') }}
-          onOpenQuestionsDetail={() => openAuxiliary('roundtable-questions')}
-          onRequestAuxiliaryClose={requestCloseAuxiliary}
-          onRoundtableStateChange={setRoundtableState}
+          onReminder={rememberQuestion}
+          requestedQuestion={requestedQuestion}
           mode={mode}
           janusRunning={janusRunning}
           workspaceLabel={workspaceLabel}
@@ -888,54 +811,21 @@ export function JanusIsland({
           toolTraces={toolTraces}
         />
       </div>
-      {stage === 'expanded' && auxiliaryDescriptor && auxiliaryLayout ? (
-        <JanusAuxiliaryIsland
-          module={auxiliaryDescriptor}
-          phase={auxiliaryPresence.phase}
-          layout={auxiliaryLayout}
-          onClose={requestCloseAuxiliary}
-          actions={displayedAuxiliary === 'roundtable-parchment' && roundtableState?.sessionId && roundtableState.phase !== 'idle' ? (
-            <>
-              {parchmentExportNotice ? (
-                <span className="janus-auxiliary-export-notice" role="status">{
-                  parchmentExportNotice === 'saved' ? t('janus:roundtable.export.saved') : parchmentExportNotice === 'copied' ? t('janus:roundtable.export.copied') : parchmentExportNotice === 'canceled' ? t('janus:roundtable.export.canceled') : t('janus:roundtable.export.failed')
-                }</span>
-              ) : null}
-              {parchmentExportNotice === 'error' ? (
-                <button type="button" className="janus-auxiliary-export" disabled={parchmentExportBusy} onClick={() => void handleParchmentCopy()}>
-                  {t('janus:roundtable.export.copy')}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="janus-auxiliary-export"
-                aria-label={t('janus:roundtable.export.actionAria')}
-                title={roundtableState.phase === 'running' ? t('janus:roundtable.export.lockedTitle') : t('janus:roundtable.export.actionTitle')}
-                disabled={parchmentExportBusy || roundtableState.phase === 'running'}
-                onClick={() => void handleParchmentExport()}
-              >
-                <Download size={15} strokeWidth={1.7} aria-hidden="true" />
-              </button>
-            </>
-          ) : undefined}
-        >
-          {displayedAuxiliary === 'roundtable-parchment' ? <JanusRoundtableParchment detailed document={roundtableState ? projectParchment(roundtableState) : undefined} /> : displayedAuxiliary === 'roundtable-questions' ? <JanusRoundtableQuestions roundNumber={roundtableState?.roundNumber ?? 0} open={roundtableOpenQuestions} answered={roundtableAnsweredQuestions} /> : <div key={activeAgentCard?.id ?? 'agent-result-empty'} className="janus-agent-result-detail" data-detailed="true">
-            <div className="janus-agent-result-detail__eyebrow">{t('janus:roundtable.cardDetail.eyebrow')} // {activeAgentCard?.status ? t(ROUNDTABLE_CARD_STATUS_KEYS[activeAgentCard.status]) : t('janus:roundtable.cardDetail.waiting')}</div>
-            <h2>{activeAgentCard?.title ?? t('janus:roundtable.cardDetail.titleFallback')}</h2>
-            <p className="janus-agent-result-detail__summary">{activeAgentCard?.summary ?? t('janus:roundtable.cardDetail.summaryFallback')}</p>
-            {activeAgentCard?.sections?.map((section) => <section key={section.id}><h3>{section.title}</h3><p>{section.markdown}</p></section>)}
-            {!!activeAgentCard?.evidenceRefs?.length && <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.evidence')}</strong><span>{activeAgentCard.evidenceRefs.map((ref) => ref.kind === 'workspace-file' ? `${ref.workspaceId}/${ref.relativePath}${typeof ref.lineStart === 'number' ? `#L${ref.lineStart}${typeof ref.lineEnd === 'number' && ref.lineEnd !== ref.lineStart ? `-${ref.lineEnd}` : ''}` : ''}${ref.sha256 ? ` · ${ref.sha256.slice(0, 8)}` : ''}` : ref.kind === 'agent-card' ? ref.cardId : ref.eventId).join(' · ')}</span></div>}
-            {(() => {
-              const tools = roundtableToolCalls.filter((item) => item.agentId === activeAgentCard?.agentId)
-              if (!tools.length) return null
-              return <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.workspaceReads')}</strong><span>{tools.map((item) => `${item.toolName}:${item.status}${item.errorCode ? `(${item.errorCode})` : ''}`).join(' · ')}</span></div>
-            })()}
-            {activeAgentCard && <div className="janus-agent-result-detail__evidence"><strong>{t('janus:roundtable.cardDetail.sourceIndex')}</strong><span>{activeAgentCard.sourceEventIds.join(', ') || t('janus:roundtable.cardDetail.noSources')}</span></div>}
-            {activeAgentCard && <small>{t('janus:roundtable.cardDetail.updated', { time: new Date(activeAgentCard.updatedAt || activeAgentCard.createdAt).toLocaleString() })}</small>}
-          </div>}
-        </JanusAuxiliaryIsland>
-      ) : null}
+      <div ref={setActionRail} className="janus-island-actions" role="group" aria-label={t('janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()} />
+      {stage === 'collapsed' && <JanusQuickAsk key={reviewSource ? JSON.stringify([reviewSource.cwd, reviewSource.path, reviewSource.staged]) : activeWorkspace?.id ?? 'workspace'}
+        open={quickOpen} source={reviewSource} busy={reviewSource ? reviewAnswer?.status === 'reading' : isStreaming}
+        unread={islandSpeak.snapshot.unreadCount} onClose={closeQuick} onChat={handleDoubleTap} onNotifications={() => openNotifCenter()}
+        onAsk={question => {
+          if (reviewSource) {
+            setQuickOpen(false)
+            reviewSource.focus()
+            void askAboutChange(question, activeModel)
+          } else {
+            handleDoubleTap()
+            onChatSend(question)
+          }
+        }} />}
     </div>
-    </>
+    </IslandActionRail.Provider>
   )
 }

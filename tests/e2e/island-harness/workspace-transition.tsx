@@ -1,9 +1,13 @@
 import './tool-palette'
+import { useRightToolStore } from '@/stores/right-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useGitStore } from '@/stores/git'
 import { useSessionStore } from '@/stores/session'
-import { getActiveScopePath, loadWorkspaceFileTree, switchActiveWorktree } from '@/features/workspace/actions'
+import { activateWorkspaceScope, getActiveScopePath, loadWorkspaceFileTree, switchActiveWorktree } from '@/features/workspace/actions'
+
+// Observe tool data across clicks on other workspaces.
+useRightToolStore.getState().setPinned(true)
 
 type Kind = 'files' | 'status' | 'log' | 'sessions'
 const gates = new Map<string, Array<(fail: boolean) => void>>()
@@ -27,7 +31,7 @@ window.electron.git.history = path => read('log', path, { commits: [
 window.electron.session.list = filter => {
   const path = filter?.cwd ?? 'all'
   return read('sessions', path, [{ id: path, workspaceId: name(path), engine: 'codex', cwd: path,
-    firstPrompt: `${name(path)} session`, turnCount: 2, checkpointCount: 0, status: 'completed',
+    title: `${name(path)} session`, firstPrompt: `${name(path)} session`, turnCount: 2, checkpointCount: 0, status: 'completed',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), archived: false }])
 }
 useWorkspaceStore.setState({ workspaces: ['palette', 'other', 'third'].map(id => ({
@@ -44,6 +48,7 @@ useWorkspaceStore.subscribe((state, previous) => {
 await loadWorkspaceFileTree('C:/palette')
 await useGitStore.getState().fetchStatus('C:/palette')
 Object.assign(window, { workspaceTransitionFixture: {
+  selectScope: (id: string) => { void activateWorkspaceScope(id) },
   clearWorkspace: () => useWorkspaceStore.getState().setActiveWorkspace(null),
   hold: (kind: Kind, path: string) => gates.set(`${kind}:${path}`, []),
   release: (kind: Kind, path: string, fail = false) => {

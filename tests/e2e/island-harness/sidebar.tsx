@@ -1,5 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { WorkspaceSidebarToggle } from '../../../src/renderer/src/components/WorkspaceSidebarToggle'
+import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
@@ -24,7 +26,7 @@ const workspaceNames = params.has('many') ? Array.from({ length: 24 }, (_, index
 const workspaces = workspaceNames.map((name, index) => ({
   id: `ws-${index}`, name, path: `C:/projects/${name}`, clis: [],
   layout: { mode: 'tabs' as const, positions: [] }, createdAt: '2026-10-15T00:00:00Z',
-  ...(params.has('grouped') && index < 2 ? { sidebarGroup: { id: 'development', name: 'Development' } } : {}),
+  ...(params.has('grouped') && index < Number(params.get('groupSize') ?? 2) ? { sidebarGroup: { id: 'development', name: 'Development' } } : {}),
 }))
 const root = workspaces[0].path
 const worktrees: WorktreeInfo[] = [
@@ -40,7 +42,13 @@ const background: Terminal = { id: 'background', workspaceId: 'ws-1', cwd: works
 let droppedTerminal = ''
 Object.assign(window.electron.worktree, {
   list: async (id: string) => id === 'ws-0' ? worktrees : [],
-  identity: async () => null,
+  identity: async (path: string) => params.has('hosted') && path === root
+    ? { host: 'github.com', owner: 'team', repo: 'JanusX', avatarUrl: 'https://example.invalid/team.png' }
+    : null,
+  avatar: async () => {
+    document.body.dataset.avatarRequested = 'true'
+    return { dataUrl: null }
+  },
   unwatch: async () => undefined,
 })
 Object.assign(window.electron.workspace, { update: async () => undefined })
@@ -56,6 +64,17 @@ useWorkspaceStore.setState({
   terminalSnapshots: { 'ws-1': { terminals: [background], activeTerminalId: 'background', paneTree: null, focusedPaneId: null, focusedTabId: null } },
 })
 useWorkspaceStore.getState().setWorkspaces(workspaces)
+const PreviewTerminalArea = params.has('split-preview')
+  ? (await import('../../../src/renderer/src/components/TerminalArea')).TerminalArea : null
+if (PreviewTerminalArea) {
+  const sessions = [...terminals, background]
+  window.electron.terminal.replay = async id => {
+    const terminal = sessions.find(item => item.id === id)
+    return { data: terminal ? `${terminal.cwd}> ` : '', seq: 1 }
+  }
+  useWorkspaceStore.getState().splitPaneWithTerminal(background.id, 'right', 'top')
+  useAppStore.getState().setExpandedWorkspaceIds(() => ['ws-0', 'ws-1'])
+}
 Object.assign(window, { sidebarFixture: { state: () => {
   const state = useWorkspaceStore.getState()
   return { workspace: state.activeWorkspaceId, terminal: state.activeTerminalId, pane: state.focusedPaneId, tab: state.focusedTabId, terminals: state.terminals.length, scope: useWorktreeStore.getState().activePaths[state.activeWorkspaceId ?? ''], droppedTerminal, sidebarCollapsed: useAppStore.getState().sidebarCollapsed }
@@ -64,10 +83,20 @@ await initI18n()
 await changeLanguage(params.has('en') ? 'en' : 'zh-CN')
 function Preview() {
   const active = useWorkspaceStore(s => s.activeTerminalId)
-  return <main style={{ display: 'flex', height: '100vh', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
-    <style>{'.workspace-sidebar { width: 252px; } .workspace-sidebar[data-collapsed="true"] { width: 52px; }'}</style>
-    <Sidebar />
-    <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>
-  </main>
+  const sidebar = useWorkspaceSidebar()
+  return <div className="workbench-shell h-screen" data-sidebar-folded={sidebar.collapsed || undefined} data-sidebar-narrow={sidebar.narrow || undefined} style={{
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
+    color: 'var(--shell-text)',
+  } as React.CSSProperties}>
+    <header className="workbench-titlebar" data-collapsed={!sidebar.docked}>
+      <WorkspaceSidebarToggle layout={sidebar} />
+    </header>
+    <div className="workbench-grid relative grid min-h-0 overflow-clip">
+      <div className="workbench-sidebar-slot"><Sidebar layout={sidebar} /></div>
+      {PreviewTerminalArea ? <PreviewTerminalArea workbench={{ sessionActionsHost: null }} /> :
+        <div data-terminal-drop-target onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); droppedTerminal = event.dataTransfer.getData('application/x-janusx-terminal-id') }} style={{ padding: 32, flex: 1 }}><p style={{ fontSize: 12, color: 'var(--shell-muted)' }}>Sidebar preview · Fixture data</p><p data-selected-terminal>{active}</p></div>}
+    </div>
+  </div>
 }
 ReactDOM.createRoot(document.getElementById('root')!).render(<Preview />)

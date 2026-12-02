@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 // Note: .agents/notes/desktop/workspace-state-storage.md
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -171,7 +171,7 @@ export function WorkspaceMigrationNotice({ onOpen }: { onOpen(): void }) {
   const busy = phase === 'checking' || phase === 'running'
   const expanded = phase === 'review' || phase === 'running' || phase === 'done'
   return createPortal(<aside className={styles.notice} aria-label={t('storage:title')}>
-    <div className={styles.noticeBody}>
+    <ScrollArea className={styles.noticeBody}>
     <strong>{t('storage:title')}</strong><p>{t('storage:scope')}</p>
     <Location label={t('storage:destinationRoot')} path={view.root} />
     <p>{t('storage:cleanup')}</p>
@@ -189,7 +189,7 @@ export function WorkspaceMigrationNotice({ onOpen }: { onOpen(): void }) {
         </article>)}
       </details>
     </>}
-    </div>
+    </ScrollArea>
     {progress && <p role="status">{t('storage:bulk.progress', { current: progress.current, total: progress.total, name: view.items.find(item => item.id === progress.id)?.name })}</p>}
     {phase === 'done' && <p role="status">{t('storage:bulk.result', { completed: view.items.filter(item => item.status === 'migrated').length, remaining: view.items.filter(item => ['pending', 'failed', 'cleanup-pending', 'offline', 'unsupported'].includes(item.status)).length })}</p>}
     <div className={styles.actions}>

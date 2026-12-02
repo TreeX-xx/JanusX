@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type RefObject, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationItem } from '../../../shared/conversation-display'
@@ -116,15 +117,15 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
     onMouseLeave={() => setPreview(null)} onKeyDown={event => {
       if (event.key === 'Escape') setPreview(null)
     }}>
-    <div ref={rail} className={styles.rail} onScroll={event => setRailScroll(event.currentTarget.scrollTop)}>
+    <ScrollArea axis="y" scrollbar="hidden" ref={rail} className={styles.rail} onScroll={event => setRailScroll(event.currentTarget.scrollTop)}>
       {inputs.map((input, index) => <button key={input.id} type="button" className={styles.tick}
         aria-label={label(index)} aria-current={input.id === current ? 'step' : undefined}
         onMouseEnter={() => setPreview(index)} onFocus={() => setPreview(index)} onBlur={() => setPreview(null)}
         onClick={() => choose(input)}><span /></button>)}
-    </div>
-    {input && previewVisible && <div className={styles.popup} style={{ top, maxHeight: popupHeight, width: Math.max(1, Math.min(300, size.width - 40)) }}
+    </ScrollArea>
+    {input && previewVisible && <ScrollArea className={styles.popup} style={{ top, maxHeight: popupHeight, width: Math.max(1, Math.min(300, size.width - 40)) }}
       role="tooltip" aria-label={t('conversation.inputNavigation')}>
       <span className={styles.number}>{label(preview!)}</span><div className={styles.preview}>{input.text || t('conversation.inputAttachment')}</div>
-    </div>}
+    </ScrollArea>}
   </nav>
 }

@@ -1,15 +1,17 @@
-import { useAssistantStore } from './assistant'
+import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage, StateStorage } from 'zustand/middleware'
 import { useAppStore } from './app'
 import { useExperimentalStore } from './experimental'
-import { canonicalRightToolId, getRightToolView, isRightToolEnabled } from '../right-tools/registry'
+import { useIslandStore } from './island'
+import { canonicalRightToolId, getRightToolDefinitions, getRightToolView, isRightToolEnabled } from '../right-tools/registry'
 import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from './workspace'
 import {
   activateRightTool,
   clampRightToolPanelWidth,
+  clampInspectorWidth,
   closeRightTool,
   createDefaultRightToolPreferences,
   openRightTool,
@@ -29,6 +31,14 @@ export const RIGHT_TOOL_PERSIST_VERSION = RIGHT_TOOL_SCHEMA_VERSION
 let focusSequence = 0
 
 interface RightToolStore extends RightToolPreferencesV1 {
+  pinned: boolean
+  setPinned(pinned: boolean): void
+  setInspectorWidth(width: number): void
+  togglePanel(): void
+  preloadPanel(): void
+  hidePanel(): void
+  overlayDismissSequence: number
+  dismissOverlay(): void
   focusRequest: { toolId: RightToolId; itemId: string; runId?: string; sequence: number } | null
   requestFocus: (toolId: RightToolId, itemId: string, runId?: string) => void
   consumeFocus: (sequence: number) => void
@@ -40,8 +50,6 @@ interface RightToolStore extends RightToolPreferencesV1 {
   reconcile: () => void
 }
 
-const defaults = createDefaultRightToolPreferences()
-
 export function selectPersistedRightToolPreferences(
   state: RightToolPreferencesV1,
 ): RightToolPreferencesV1 {
@@ -51,6 +59,7 @@ export function selectPersistedRightToolPreferences(
     openToolIds: [],
     activeToolId: null,
     panelWidth: state.panelWidth,
+    ...(state.inspectorWidth && { inspectorWidth: state.inspectorWidth }),
     ...(state.panelWidths ? { panelWidths: state.panelWidths } : {}),
   }
 }
@@ -100,22 +109,57 @@ export const useRightToolStore = create<RightToolStore>()(
       const applyTransition = (result: RightToolTransition): void => {
         set(result.preferences)
         applyPanelCollapseCommand(result.panelCollapseCommand)
+        if (useAppStore.getState().panelCollapsed) set({ pinned: false })
+        if (result.preferences.activeToolId !== 'automations' || useAppStore.getState().panelCollapsed) {
+          useIslandStore.getState().disconnectAutomation()
+        }
+      }
+      const available = (id: RightToolId) => isRightToolEnabled(id, useExperimentalStore.getState())
+        && (getRightToolView(id)?.scope !== 'project' || !!useWorkspaceStore.getState().activeWorkspaceId)
+      const panelTarget = () => {
+        const { activeToolId } = get()
+        const tools = getRightToolDefinitions()
+        return activeToolId && available(activeToolId) ? tools.find(tool => tool.id === activeToolId)
+          : tools.find(tool => available(tool.id))
       }
       const route = (toolId: RightToolId, transition: typeof openRightTool): void => {
-        if (!isRightToolEnabled(toolId, useExperimentalStore.getState())) return
-        if (getRightToolView(toolId)?.scope === 'project' && !useWorkspaceStore.getState().activeWorkspaceId) return
-        if (toolId === 'persona' || toolId === 'review') {
-          useAssistantStore.getState().setSection(toolId === 'persona' ? 'personal' : 'review')
+        if (!available(toolId)) {
+          if (toolId === 'persona' || toolId === 'review' || toolId === 'assist') openPluginManager()
+          return
         }
-        applyTransition(transition(get(), canonicalRightToolId(toolId) as RightToolId))
+        const id = canonicalRightToolId(toolId) as RightToolId
+        const result = transition(get(), id)
+        applyTransition(result)
       }
 
       return {
-        ...defaults,
+        ...createDefaultRightToolPreferences(),
+        pinned: false,
+        setPinned: pinned => {
+          const { activeToolId, inspectorWidth, panelWidths, panelWidth } = get()
+          if (!activeToolId) return
+          const previous = panelWidths?.[activeToolId] ?? panelWidth
+          set({ pinned, inspectorWidth: inspectorWidth ?? clampInspectorWidth(previous) })
+        },
+        setInspectorWidth: width => set({ inspectorWidth: clampInspectorWidth(width) }),
+        togglePanel: () => {
+          const { activeToolId, hidePanel, openTool } = get()
+          if (activeToolId && !useAppStore.getState().panelCollapsed) { hidePanel(); return }
+          const target = panelTarget()
+          if (target) openTool(target.id)
+        },
+        preloadPanel: () => panelTarget()?.preload?.(),
+        hidePanel: () => {
+          useAppStore.getState().setPanelCollapsed(true)
+          set({ pinned: false })
+          useIslandStore.getState().disconnectAutomation()
+        },
+        overlayDismissSequence: 0,
+        dismissOverlay: () => set(state => ({ overlayDismissSequence: state.overlayDismissSequence + 1 })),
         focusRequest: null,
         requestFocus: (toolId, itemId, runId) => { get().openTool(toolId); set({ focusRequest: { toolId, itemId, runId, sequence: ++focusSequence } }) },
         consumeFocus: sequence => { if (get().focusRequest?.sequence === sequence) set({ focusRequest: null }) },
-        openTool: (toolId) => route(toolId, openRightTool),
+        openTool: toolId => route(toolId, openRightTool),
         activateTool: (toolId) => route(toolId, activateRightTool),
         closeTool: (toolId) => applyTransition(closeRightTool(get(), toolId)),
         toggleFromRail: (toolId) => route(toolId, toggleRightToolFromRail),
@@ -135,12 +179,11 @@ export const useRightToolStore = create<RightToolStore>()(
       partialize: selectPersistedRightToolPreferences,
       migrate: () => createDefaultRightToolPreferences(),
       // Force rail-only on launch regardless of legacy persisted open sets.
-      merge: (persistedState, currentState) => ({
-        ...currentState,
-        ...reconcileRightToolPreferences(persistedState),
-        openToolIds: [],
-        activeToolId: null,
-      }),
+      merge: (persistedState, currentState) => {
+        const saved = reconcileRightToolPreferences(persistedState)
+        return { ...currentState, ...saved,
+          openToolIds: [], activeToolId: null }
+      },
     },
   ),
 )

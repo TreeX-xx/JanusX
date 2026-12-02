@@ -129,6 +129,8 @@ export function terminalBootLabel(preset: TerminalPreset): string {
       return 'Starting Janus…'
     case 'pi':
       return 'Starting Pi…'
+    case 'agy':
+      return 'Starting Antigravity…'
     case 'dsh':
       return 'Starting DeepSeek…'
     case 'shell':
@@ -137,6 +139,8 @@ export function terminalBootLabel(preset: TerminalPreset): string {
 }
 
 export interface LaunchTerminalPresetOptions {
+  /** Pane that requested the launch, including while a CLI or profile is being resolved. */
+  paneId?: string
   /** Existing remote identity, paired with attachOnly to prevent task reruns. */
   terminalId?: string
   attachOnly?: boolean
@@ -153,6 +157,7 @@ export interface LaunchTerminalPresetOptions {
    * Prefill the initial view's draft without submitting: the user reviews and
    * sends it manually. Blueprint "implement in terminal" passes Goal/AC here.
    */
+  initialView?: Terminal['conversationInitialView']
   initialInput?: string
   /** Shell profile id for an ordinary shell terminal; the default entry when omitted. */
   shellProfileId?: string
@@ -204,7 +209,7 @@ export async function launchTerminalPreset(
   const remote = Boolean(parseRuntimeResource(cwd))
   if (!remote && preset !== 'shell' && !options.attachOnly && !await ensureLocalCli(preset)) return null
   const conversationEnabled = executionCapability('conversation', preset, cwd).status === 'available' && !options.attachOnly
-  const initialView = conversationEnabled ? useConversationPreferences.getState().initialView : 'terminal'
+  const initialView = conversationEnabled ? options.initialView ?? useConversationPreferences.getState().initialView : 'terminal'
   const nativeInput = initialView === 'terminal' ? initialInput : undefined
 
   // Enter UI immediately with a warm cache or instant platform fallback.
@@ -237,7 +242,7 @@ export async function launchTerminalPreset(
     telemetryStartedAt,
   }
 
-  useWorkspaceStore.getState().addTerminal(terminal)
+  useWorkspaceStore.getState().addTerminal(terminal, options.paneId)
 
   if (enterTerminalUi) {
     useAppStore.getState().setLoadState('terminal-active')
@@ -292,6 +297,17 @@ export async function launchTerminalPreset(
     if (nativeInput && createdPromise && (await createdPromise)) {
       window.electron.terminal.input(terminalId, nativeInput)
       prefilled = true
+    }
+    const active = useWorkspaceStore.getState()
+    if (enterTerminalUi && active.activeWorkspaceId === workspaceId && active.activeTerminalId === terminalId) {
+      const sidebar = useAppStore.getState()
+      const groupId = active.workspaces.find(ws => ws.id === workspaceId)?.sidebarGroup?.id
+      if (groupId && sidebar.collapsedGroupIds.includes(groupId)) {
+        sidebar.setCollapsedGroupIds(ids => ids.filter(id => id !== groupId))
+      }
+      if (!sidebar.expandedWorkspaceIds.includes(workspaceId)) {
+        sidebar.setExpandedWorkspaceIds(ids => [...ids, workspaceId])
+      }
     }
     return { ok: true, terminalId, pid: result.pid, prefilled }
   } catch (err) {

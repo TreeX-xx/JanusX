@@ -7,6 +7,7 @@ const DEFAULT_HOLD_DURATION_MS = 1000
 
 interface HoldToConfirmProps {
   as?: 'button' | 'span'
+  role?: 'menuitem'
   children: ReactNode
   className?: string
   disabled?: boolean

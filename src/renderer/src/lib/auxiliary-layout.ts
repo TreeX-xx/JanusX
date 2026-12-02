@@ -1,6 +1,6 @@
 // Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
 import type { WorkspacePaneNode } from './workspace-pane'
-import { getRightDockLayout, CENTER_WORKSPACE_MIN_WIDTH, RIGHT_TOOL_RAIL_WIDTH } from '@/components/right-tools/layout'
+import { getRightDockLayout, CENTER_WORKSPACE_MIN_WIDTH } from '@/components/right-tools/layout'
 
 export const TOOLS_MIN_WIDTH = 320
 export const TOOLS_DIVIDER_WIDTH = 9
@@ -23,6 +23,7 @@ export function auxiliaryToolsReserve(hasProject: boolean, tree: WorkspacePaneNo
 export function getAuxiliaryWorkspaceLayout(input: Parameters<typeof getRightDockLayout>[0] & {
   hasProject: boolean
   projectTree: WorkspacePaneNode | null
+  reserveToolsForDock?: boolean
   toolsRequested: boolean
   editorRequested: boolean
   editorWidth: number
@@ -30,13 +31,15 @@ export function getAuxiliaryWorkspaceLayout(input: Parameters<typeof getRightDoc
   priority: 'tools' | 'editor'
 }) {
   const projectReserve = Math.max(CENTER_WORKSPACE_MIN_WIDTH, input.hasProject ? projectMinimumWidth(input.projectTree) : 0)
-  const centerReserve = input.priority === 'tools' && input.toolsRequested
+  const toolsReserve = input.toolsRequested
     ? Math.max(projectReserve, auxiliaryToolsReserve(input.hasProject, input.projectTree) + PANEL_RESTORE_MARGIN)
     : projectReserve
-  const editorCanFit = input.availableWidth >= centerReserve + EDITOR_MIN_WIDTH + RIGHT_TOOL_RAIL_WIDTH
+  const centerReserve = input.priority === 'tools' ? toolsReserve : projectReserve
+  const editorCanFit = input.availableWidth >= centerReserve + EDITOR_MIN_WIDTH
+  const dockCenterReserve = input.reserveToolsForDock ? toolsReserve : projectReserve
   const rightDockLayout = getRightDockLayout({ ...input,
     availableWidth: input.availableWidth - (input.editorRequested && editorCanFit ? EDITOR_MIN_WIDTH : 0)
-      - (projectReserve - CENTER_WORKSPACE_MIN_WIDTH),
+      - (dockCenterReserve - CENTER_WORKSPACE_MIN_WIDTH),
   })
   const editorAvailableWidth = input.availableWidth - rightDockLayout.dockWidth - centerReserve
   const editorVisible = input.editorRequested && editorAvailableWidth >= EDITOR_MIN_WIDTH + (input.editorWasCompact ? PANEL_RESTORE_MARGIN : 0)

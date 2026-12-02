@@ -87,21 +87,24 @@ export function FileTreeItem({
   const presentation = resolveFilePresentation(classifyFile(node.path, node.type))
   const [dropActive, setDropActive] = useState(false)
 
-  const handleClick = useCallback(() => {
+  const html = !isFolder && /\.html?$/i.test(node.path)
+  const handleClick = useCallback((event: MouseEvent) => {
     if (isFolder) {
       void onToggleDirectory(node)
     } else {
       onSelect(node.path)
-      void warmupEditorRuntime()
+      if (html) {
+        if (event.detail <= 1) onOpenFile(node.path)
+      } else void warmupEditorRuntime()
     }
-  }, [isFolder, node, onSelect, onToggleDirectory])
+  }, [html, isFolder, node, onOpenFile, onSelect, onToggleDirectory])
 
   const handleDoubleClick = useCallback(() => {
-    if (!isFolder) {
+    if (!isFolder && !html) {
       void warmupEditorRuntime()
       onOpenFile(node.path)
     }
-  }, [isFolder, node.path, onOpenFile])
+  }, [html, isFolder, node.path, onOpenFile])
 
   const handleDragStart = useCallback(
     (event: DragEvent<HTMLDivElement>) => {

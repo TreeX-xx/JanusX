@@ -5,13 +5,17 @@ for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) test(`${engin
   await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
   const input = page.locator('[data-conversation-input]')
   await expect(input).toBeFocused()
+  const reading = page.locator('[data-refresh-content="ready"]')
+  await expect(reading).toHaveCSS('filter', 'none')
   await input.fill('Delayed first message')
   const before = await input.evaluate(el => el.closest('form')!.getBoundingClientRect().top)
   await page.evaluate(() => (window as any).codexFixture.holdSend())
   await input.press('Enter')
   // The fixture deliberately publishes no snapshot or user message until released.
+  await expect(reading).toHaveCSS('filter', 'none')
+  expect(await reading.evaluate(el => el.getAnimations().length)).toBe(0)
   await expect(page.locator('[data-empty=false]')).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Thinking' })).toBeVisible()
+  await expect(page.locator('[data-conversation-running][role=status]')).toBeVisible()
   await expect.poll(() => input.evaluate(el => el.closest('form')!.getBoundingClientRect().top)).toBeGreaterThan(before + 80)
   await input.press('Enter')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual(['Delayed first message'])
@@ -32,7 +36,7 @@ test('rejected first send retains the message and explicitly restores the draft 
   await page.evaluate(() => (window as any).codexFixture.holdSend())
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('[data-empty=false]')).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Thinking' })).toBeVisible()
+  await expect(page.locator('[data-conversation-running][role=status]')).toBeVisible()
   expect(await input.evaluate(el => el.closest('form')!.getAnimations().length)).toBe(0)
   await page.evaluate(() => (window as any).codexFixture.releaseSend(true))
   await expect(page.getByRole('alert')).toHaveText('Error: Fixture send failed')
@@ -40,7 +44,7 @@ test('rejected first send retains the message and explicitly restores the draft 
   await page.getByRole('button', { name: 'Edit / restore draft' }).click()
   await expect(page.locator('[data-empty=true]')).toBeVisible()
   await expect(input).toHaveText('Keep the draft on failure')
-  await expect(page.getByRole('status').filter({ hasText: 'Thinking' })).toHaveCount(0)
+  await expect(page.locator('[data-conversation-running][role=status]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual(['Keep the draft on failure'])
 })
 
@@ -48,7 +52,7 @@ for (const engine of ['codex', 'claude']) test(`${engine} moves the first compos
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   if (engine === 'claude') await page.setViewportSize({ width: 380, height: 700 })
   await page.goto(`/codex-conversation.html?engine=${engine}`)
-  await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const input = page.getByRole('combobox', { name: `Message ${engine === 'claude' ? 'Claude' : 'Codex'}` })
   await expect(input).toBeFocused()
   await input.fill('First message')
@@ -77,9 +81,9 @@ for (const engine of ['codex', 'claude']) test(`${engine} moves the first compos
   await expect(input).toBeFocused()
   await page.screenshot({ path: `artifacts/codex-dual-mode/first-send-${engine}.png` })
   if (engine === 'claude') {
-    await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
     expect(await page.getByRole('combobox', { name: 'Message Claude', includeHidden: true }).evaluate(el => el.closest('form')!.getAnimations().length)).toBe(0)
-    await page.getByRole('button', { name: 'Conversation', exact: true }).click()
+    await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
     await expect(input).toBeFocused()
   } else await input.evaluate(el => el.closest('form')!.getAnimations().forEach(animation => animation.finish()))
   expect(await input.evaluate(el => el.closest('form')!.getBoundingClientRect().top)).toBeCloseTo(positions.end, 0)
@@ -102,7 +106,7 @@ test('/new smoothly returns the existing composer to the center', async ({ page 
     return el.closest('form')!.getBoundingClientRect().top
   })
   await input.press('Enter')
-  await expect(page.locator('[data-empty=true]')).toBeVisible()
+  await expect(page.locator('[data-welcome=true]')).toBeVisible()
   const positions = await input.evaluate(el => {
     const form = el.closest('form')!
     const animation = form.getAnimations().find(a => (a.effect as KeyframeEffect).getKeyframes().some(frame => frame.transform))!

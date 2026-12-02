@@ -18,9 +18,13 @@
 import { llmService } from './LlmService'
 import { configService } from '../config/service'
 import { INTERACTIVE_RUN_LIMIT } from '@janus-agent/janus-agent'
-import { captureEngineeringUserMemory } from '../knowledge/engineering-user-memory'
-import { knowledgeProcessingQueue } from '../knowledge/processing-queue'
-import { knowledgeContextService } from '../knowledge/context-service'
+import {
+  captureEngineeringUserMemory,
+  capturePersonChatTurn,
+  capturePersonEpisodeFromTurn,
+  recordUserMemoryAccessBestEffort,
+  profileChatContext as knowledgeContextService,
+} from '../personal-profile/port'
 import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAgentEvent, ChatAnswerQuestionPayload, ChatQuestionAnswer, ChatSteerInput, ChatWorkspaceResource } from '../../shared/ipc/llm'
 import { attachMemoChatTools, memoSteeringContext } from '../memo/chat-tools'
@@ -43,16 +47,17 @@ import {
   buildJanusChatTurnPorts,
   type JanusCaptureInput,
 } from './janus-agent-ports'
-import { injectUserMemoryContext, type UserRecallResult } from '../knowledge/user-recall-service'
-import { capturePersonChatTurn, capturePersonEpisodeFromTurn } from '../knowledge/user-turn-capture'
+import type { UserRecallResult } from '../knowledge/user-recall-service'
+import { injectUserMemoryContext } from '../personal-profile/chat-context'
 import { sanitizeLoopMessages } from './loop-message-sanitize'
 import { ManagedChatSession } from './managed-chat-session'
 import type { ChatContextCheckpoint, ChatContextStatus } from '../../shared/chat-context'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
-import { containsMemoryDelivery, recordUserMemoryAccessBestEffort, trackMemoryStream } from '../knowledge/memory-access'
+import { containsMemoryDelivery, trackMemoryStream } from '../personal-profile/delivery'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
+import { endComputerTurn } from '../computer/control'
 import { endBrowserTurn } from '../browser/control-service'
 
 /** 对话消息类型 */
@@ -64,7 +69,9 @@ export interface ChatMessage {
 /** 流式对话请求参数 */
 export interface ChatStreamRequest {
   sideChat?: true
+  islandChat?: true
   workerBackend?: 'codex' | 'claude'
+  projectWorkflow?: import('../../shared/project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
   inputEventId?: string
   memoBinding?: import('../../shared/memo').MemoBinding
@@ -168,6 +175,13 @@ type ChatToolGate = NonNullable<ChatStreamRequest['toolGate']>
 
 const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g, '')
 
+// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — only read and draft tools are available in Island.
+const ISLAND_CHAT_TOOLS = [
+  'workspace.read', 'workspace.list', 'workspace.search', 'workspace.overview',
+  'note.read', 'note.list', 'note.focus', 'note.scope', 'memo_read', 'ask_user',
+  'automation_reminder', 'automation.list', 'automation.get', 'automation.propose', 'automation.preview', 'automation.update',
+]
+
 /**
  * 双闸兜底：`toolAllowlist` 过滤工具供给之后，`toolGate` 在调用点拦截
  * allowlist 之外的一切调用（含未来新注册工具），reason 回灌模型。
@@ -266,7 +280,7 @@ export async function submitChatSteer(input: ChatSteerInput): Promise<{ accepted
   if (input.workspaceId !== target.workspaceId) return { accepted: false, error: 'Workspace changed; this message cannot steer the previous workspace turn' }
   try {
     const scope = await target.superAgent
-    const context = await scope.steering(input.entryId, input.text, input.workerBackend)
+    const context = await scope.steering(input.entryId, input.text, input.workerBackend, input.projectWorkflow)
     if (activeSteerTargets.get(input.conversationId ?? '') !== target) return { accepted: false, error: 'No active stream for this conversation' }
     return steerChatStream({ ...input, text: context })
   } catch (error) { return { accepted: false, error: String(error) } }
@@ -361,6 +375,7 @@ function createShellQuestionPort(requestId: string): NonNullable<ChatTurnPorts['
 
 /** 壳默认 ports：生产单例装配（可注入版本见 janus-agent-ports）。 */
 function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'personal' | 'project', conversationId?: string): ChatTurnPorts {
+  const allowTool = (name: string) => domain !== 'project' || !normalizeToolName(name).startsWith('usermemory')
   const deliveries = new Map<string, UserMemoryDelivery>()
   return buildJanusChatTurnPorts({
     callerId,
@@ -381,10 +396,13 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
       return { sessionId: child.id, ...child.workspace, status: child.status }
     },
     closeAgentSession: async id => { try { await workspaceAgentRuntime.cancelSession(id) } finally { workflowSessionParents.delete(id) } },
-    executeFunctionCall: (input, caller, signal) => workspaceAgentRuntime.executeFunctionCall(input, caller, signal),
+    executeFunctionCall: (input, caller, signal) => {
+      if (!allowTool(input.call.toolName)) throw new Error('Personal memory tools are unavailable in project conversations')
+      return workspaceAgentRuntime.executeFunctionCall(input, caller, signal)
+    },
     awaitBackground: (refs, options, caller) => workspaceAgentRuntime.awaitBackground(refs, options, caller),
-    listRegistryTools: () => workspaceAgentRuntime.registry.list(),
-    listRegistryManifests: () => workspaceAgentRuntime.registry.listManifests?.(),
+    listRegistryTools: () => workspaceAgentRuntime.registry.list().filter(tool => allowTool(tool.name)),
+    listRegistryManifests: () => workspaceAgentRuntime.registry.listManifests?.()?.filter(tool => allowTool(tool.canonicalName)),
     knowledgeSearch: async (input) => {
       const base = {
         query: input.query,
@@ -425,9 +443,6 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
       sessionId: conversationId ?? input.sessionId,
       ...(input.metadata ? { metadata: input.metadata } : {}),
     }, { speaker: input.actor === 'user' ? 'user' : input.actor === 'assistant' ? 'assistant' : 'unknown', sourceEventId: input.correlationId }),
-    scheduleSettled: (workspaceId) => {
-      knowledgeProcessingQueue.scheduleImmediate(workspaceId)
-    },
     // Note: strict providers reject mid-conversation system follow-ups — see .agents/notes/agent/chat-system-mid-conversation.md
     streamTextFn: (async (options: Record<string, unknown>) => {
       const messages = (options as { messages?: Array<{ role: string }> }).messages
@@ -445,7 +460,7 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
 
 // Note: single-turn lock and project domain isolation — see .agents/notes/agent/chat-turn-guard-domain-s6.md
 /** 流式对话编排：由 llm-handlers 的 ipcMain.on(chatStream) 委托调用 */
-export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest): Promise<void> {
+export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest, prepareTools?: (signal: AbortSignal) => Promise<void>): Promise<void> {
   const { requestId, messages, providerId, modelId, sourceTag, conversationId, workspaceId, workspacePath, workspaceResources, toolTraces, toolAllowlist, toolGate, launchDraft, domain } = request
   // 供给入口搭车（照 note.focus 搭 janus-chat 的车）：'launch-assistant' 尚未进包侧
   // resolvesTrustedResources 闭名单，轮次以 'maintenance' 身份进 runChatTurn 解析
@@ -531,14 +546,19 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       memoId: sourceTag === 'janus-chat' && !request.compact && !request.maintenanceTaskId && !request.noteRepairId ? request.memoBinding?.memoId : undefined })
     if (request.noteRepairId || request.maintenanceTaskId) requireBlueprintPlugin()
     const callerId = `renderer:${event.sender?.id ?? 'unknown'}`
+    await prepareTools?.(controller.signal)
+    controller.signal.throwIfAborted()
     const ports = defaultChatTurnPorts(callerId, requestId, domain, conversationId)
-    const turnAllowlist = toolAllowlist
-    let turnToolGate = gateFromToolAllowlist(toolAllowlist, toolGate)
+    const islandChat = request.islandChat === true
+    const turnAllowlist = islandChat
+      ? ISLAND_CHAT_TOOLS.filter(name => !toolAllowlist || toolAllowlist.some(tool => normalizeToolName(tool) === normalizeToolName(name)))
+      : toolAllowlist
+    let turnToolGate = gateFromToolAllowlist(turnAllowlist, toolGate)
     const userText = [...messages].reverse().find(message => message.role === 'user')?.content ?? ''
     let admittedService: ReturnType<typeof superAgentService> | undefined
     let superAgentTurn: Awaited<ReturnType<typeof createSuperAgentChatTurn>> | undefined
     if (request.agentMode !== undefined && !['ordinary', 'superagent'].includes(request.agentMode)) throw new Error('Invalid Agent mode')
-    const explicitSuperAgent = request.agentMode === 'superagent' && !request.compact
+    const explicitSuperAgent = !islandChat && request.agentMode === 'superagent' && !request.compact
     if (explicitSuperAgent) {
       if (!event.senderFrame || event.senderFrame !== event.sender?.mainFrame) throw new Error('SuperAgent chat is only available to application main frames')
       if (!superAgentAvailable(event.sender.id, workspaceId)) throw new Error('SuperAgent is unavailable')
@@ -553,7 +573,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     if (explicitSuperAgent && sourceTag === 'janus-chat' && !toolAllowlist && conversationId && workspaceId && request.inputEventId) {
       const service = admittedService = superAgentService(event.sender?.id, workspaceId)
       const admission = createSuperAgentChatTurn({ service, workspaceId, conversationId,
-        eventId: request.inputEventId, text: userText, signal: controller.signal, workerBackend: request.workerBackend,
+        eventId: request.inputEventId, text: userText, signal: controller.signal, workerBackend: request.workerBackend, projectWorkflow: request.projectWorkflow,
         onDiagnostic: data => sendAgentEvent({ type: 'context_diagnostic', requestId, data }) })
       activeSteerTargets.get(steerKey)!.superAgent = admission
       superAgentTurn = await admission
@@ -568,7 +588,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     }
     const modeCommand = parseWorkflowXCommand([...messages].reverse().find(message => message.role === 'user')?.content ?? '')
     if (modeCommand && !modeCommand.prompt) {
-      await runChatTurn({ requestId, messages, providerId, modelId, sourceTag: turnSourceTag, toolAllowlist, toolGate: turnToolGate }, ports, { onEvent: agentEvent => {
+      await runChatTurn({ requestId, messages, providerId, modelId, sourceTag: turnSourceTag, toolAllowlist: turnAllowlist, toolGate: turnToolGate }, ports, { onEvent: agentEvent => {
         sendAgentEvent(agentEvent)
         if (agentEvent.type === 'text_delta') queueDelta(agentEvent.delta)
       } }, controller.signal)
@@ -651,19 +671,28 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     // get/edit/apply 自处理，config_change 照 note_change 事件桥回表单 — see
     // .agents/notes/agent/run-config-assistant-edit-tools.md
     if (sourceTag === 'janus-chat' && !request.compact) {
-      if (endpoint.supportsFunctionCalling !== false) {
+      if (!islandChat && endpoint.supportsFunctionCalling !== false) {
+        const getApprovalMode = async () => {
+          const modes = (workspaceResources ?? []).map(resource => workspaceAgentRuntime.getSession(resource.agentSessionId)?.approvalMode).filter(Boolean)
+          if (modes.includes('plan')) return 'plan' as const
+          if (modes.includes('per-action')) return 'per-action' as const
+          return modes.length ? 'auto-run' as const : configService.getAgentApprovalMode()
+        }
+        const options = { owner: conversationId ?? requestId, runId: requestId, signal: controller.signal, getApprovalMode }
         try {
           const { attachBrowserTools } = await import('../browser/chat-tools')
           const resource = workspaceResources?.map(resource => ports.sessions.getSession(resource.agentSessionId)).find(Boolean)
-          await attachBrowserTools(ports, { owner: conversationId ?? requestId, runId: requestId, signal: controller.signal, root: resource?.workspaceRoot,
-            getApprovalMode: async () => {
-              const modes = (workspaceResources ?? []).map(resource => workspaceAgentRuntime.getSession(resource.agentSessionId)?.approvalMode).filter(Boolean)
-              return modes.includes('plan') ? 'plan' : modes.includes('per-action') ? 'per-action' : modes.length ? 'auto-run' : configService.getAgentApprovalMode()
-            },
-          })
+          await attachBrowserTools(ports, { ...options, root: resource?.workspaceRoot })
         } catch (error) {
           controller.signal.throwIfAborted()
           projectContext = [projectContext, `Browser tools unavailable: ${error instanceof Error ? error.message : String(error)}. Do not claim browser actions.`].filter(Boolean).join('\n')
+        }
+        try {
+          const { attachComputerTools } = await import('../computer/chat-tools')
+          await attachComputerTools(ports, options)
+        } catch (error) {
+          controller.signal.throwIfAborted()
+          projectContext = [projectContext, `Computer tools unavailable: ${error instanceof Error ? error.message : String(error)}`].filter(Boolean).join('\n')
         }
       }
       const { attachReminderChatTools, REMINDER_CHAT_PROMPT } = await import('../automations/reminder-chat-tools')
@@ -688,21 +717,27 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       })
     }
 
-    if (ordinaryMemoTurn) projectContext = (projectContext ?? '') + '\n' + MEMO_TARGET_PROMPT
-    if ((request.memoBinding || request.memoMessageId) && ordinaryMemoTurn) {
+    if (ordinaryMemoTurn && !islandChat) projectContext = (projectContext ?? '') + '\n' + MEMO_TARGET_PROMPT
+    if (ordinaryMemoTurn && (request.memoBinding || (!islandChat && request.memoMessageId))) {
       // Note: memos are default tools; model support still applies — see .agents/notes/workbench/experimental-preview-features.md
       const { memoStore } = await import('../memo/service')
-      let memoContext = 'Memo editing unavailable: this model does not support tool calling. Do not claim memo updates.'
+      let memoContext = 'Memo tools unavailable: this model does not support tool calling.'
       if (endpoint.supportsFunctionCalling !== false) {
         try {
-          memoContext = await attachMemoChatTools(ports, {
-            store: memoStore(), binding: request.memoBinding, messageId: request.memoMessageId, conversationId: conversationId!, signal: controller.signal,
-            onCreated: binding => {
+          const store = memoStore()
+          const denyMemoWrite = async () => { throw new Error('Island memo access is read-only') }
+          const attachedMemoContext = await attachMemoChatTools(ports, {
+            store: islandChat ? { get: id => store.getReadOnly(id), create: denyMemoWrite, edit: denyMemoWrite } : store,
+            binding: request.memoBinding, messageId: request.memoMessageId, conversationId: conversationId!, signal: controller.signal,
+            onCreated: islandChat ? undefined : binding => {
               const target = activeSteerTargets.get(steerKey)
               if (target?.requestId === requestId) target.memoId = binding.memoId
               sendAgentEvent({ type: 'memo_created', requestId, conversationId: conversationId!, binding })
             },
           })
+          memoContext = islandChat && request.memoBinding
+            ? memoSteeringContext(request.memoBinding.memoId, request.memoBinding.messageId, request.memoBinding)
+            : attachedMemoContext
         } catch (error) {
           controller.signal.throwIfAborted()
           memoContext = `Memo unavailable: ${error instanceof Error ? error.message : String(error)}. Continue the reply without claiming memo updates.`
@@ -710,6 +745,9 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       }
       projectContext = (projectContext ?? '') + '\n' + memoContext
     }
+    if (islandChat) projectContext = [projectContext,
+      'This is ordinary Island chat. Files and bound memos are read-only. You cannot run commands, make file changes, or delegate to Workers. Explain or suggest changes and distinguish drafts from completed actions.',
+    ].filter(Boolean).join('\n\n')
 
     attachChatToolEvents(ports, requestId, entry => {
       const note = [...chatSession.noteEvidence.values()].find(item => entry.argsDigest === item.path)
@@ -727,7 +765,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         requestId,
         messages: turnMessages,
         workflowMode: resolveWorkflowXMode(messages),
-        agentMode: request.agentMode ?? (superAgentTurn ? 'superagent' : 'ordinary'),
+        agentMode: islandChat ? 'ordinary' : request.agentMode ?? (superAgentTurn ? 'superagent' : 'ordinary'),
         runPolicy: 'interactive',
         providerId,
         modelId,
@@ -743,7 +781,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         chatSession,
         steeringPort,
         compactionSummarizer: summarize,
-        ...(superAgentTurn ? { workspaceMutationRecovery: false } : {}),
+        ...(islandChat || superAgentTurn ? { workspaceMutationRecovery: false } : {}),
         ...(projectContext ? {
           systemPromptPrefix: projectContext,
         } : {}),
@@ -808,6 +846,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
   } finally {
     releaseActivationListener?.()
     await releaseSuperAgentTurn?.()
+    endComputerTurn(requestId)
     await endBrowserTurn(requestId).catch(error => console.warn('[browser] Turn cleanup failed:', error))
     if (deltaTimer) {
       clearTimeout(deltaTimer)

@@ -41,6 +41,35 @@ it('captures batched prompts before downstream starts the turn and removes rejec
   expect((await readAll()).find(event => event.type === 'turn.start' && event.data.turnId === 'later')?.data.inputs).toEqual([])
 })
 
+it('moves only the prompt confirmed by a native delivery row into the active turn', async () => {
+  const { emit, readAll } = await fixture()
+  const origin = { kind: 'composer' }
+  const submit = (text: string, result = { text }) => emit('prompt.submit', { text, origin, turnId: 't' }, result)
+  const append = (uuid: string, text: string, extra: object = {}) => emit('session.append', { origin, ...extra }, {
+    uuid, message: { name: 'queued_command', content: [{ type: 'text', text: `native framing\n${text}\nend` }] },
+  })
+  await submit('short')
+  await submit('long original', { text: 'line one\nshort' })
+  await submit('short')
+  await emit('prompt.submit', { text: 'dropped', origin, turnId: 't' }, { drop: 'refused' })
+  await append('child', 'short', { agentId: 'child' })
+  await append('peer', 'short', { origin: { kind: 'peer' } })
+  await append('other', 'dropped')
+  await append('row-1', 'line one\nshort')
+  await append('row-2', 'short')
+  await append('row-3', 'short')
+  await append('unmatched', 'short')
+  await emit('turn.complete', { turnId: 't' })
+  await emit('turn.start', { turnId: 'later', text: 'later' })
+  const events = await readAll()
+  expect(events.filter(event => event.type === 'turn.input').map(event => event.data)).toEqual([
+    { turnId: 't', id: 'row-1', text: 'long original' },
+    { turnId: 't', id: 'row-2', text: 'short' },
+    { turnId: 't', id: 'row-3', text: 'short' },
+  ])
+  expect(events.find(event => event.type === 'turn.start' && event.data.turnId === 'later')?.data.inputs).toEqual([])
+})
+
 it('forwards step chunks and return values intact, completing only finished root steps', async () => {
   const { $, hooks, readAll } = await fixture()
   const chunks = [{ kind: 'text', index: 0, text: 'Inspecting' }, { kind: 'tool', id: 'read', name: 'Read' }]
@@ -89,6 +118,24 @@ it('reads native tasks only after successful root mutations and preserves last c
   await emit('turn.complete', { turnId: 't', reason: 'answer' })
   await emit('turn.start', { turnId: 'next', text: 'continue' })
   expect((await read()).at(-1)?.data.turnId).toBe('next')
+})
+
+it('publishes native turn completion even when a plan read is still pending', async () => {
+  const { $, emit, readAll } = await fixture()
+  let finishRead!: (value: object) => void
+  $.tool.call.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+  const update = emit('tool.call', { tool: 'TaskUpdate', tool_use_id: 'update' }, { result: { success: true } })
+  await vi.waitFor(() => expect($.tool.call).toHaveBeenCalledOnce())
+  const complete = emit('turn.complete', { turnId: 't', reason: 'answer' })
+  try {
+    await vi.waitFor(async () => expect(await readAll()).toContainEqual(expect.objectContaining({
+      type: 'turn.complete', data: expect.objectContaining({ turnId: 't', reason: 'answer' }),
+    })))
+  } finally {
+    finishRead({ result: { tasks: [] } })
+    await Promise.all([update, complete])
+  }
+  expect((await readAll()).some(event => event.type === 'plan.updated')).toBe(false)
 })
 
 it('uses TodoWrite saved output, carries unfinished todos and clears them without parsing prose', async () => {

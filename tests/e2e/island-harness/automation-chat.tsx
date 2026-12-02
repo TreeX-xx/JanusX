@@ -1,5 +1,8 @@
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { parsePluginManifest } from '@janusx/plugin-sdk'
+import superAgentManifest from '../../../plugins/superagent/manifest.json'
 import { JanusIsland } from '../../../src/renderer/src/components/janus/JanusIsland'
 import { JanusChatProvider, useJanusChatRegistry } from '../../../src/renderer/src/components/janus/JanusChatProvider'
 import type { UseJanusChatReturn } from '../../../src/renderer/src/components/janus/useJanusChat'
@@ -9,8 +12,10 @@ import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { useIslandStore } from '../../../src/renderer/src/stores/island'
-import { useSuperAgentUIStore } from '../../../src/renderer/src/stores/superagent-ui'
+import { usePluginSnapshot } from '../../../src/renderer/src/extensions/plugin-snapshot'
+import { openSuperAgent } from '../../../src/renderer/src/lib/superagent-navigation'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
+import { findPaneContent } from '../../../src/renderer/src/lib/workspace-pane'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { dailyReviewTemplate, reminderTemplate, type AutomationCard, type AutomationRun, type AutomationDefinition, type AutomationDraft, type AutomationsAPI } from '../../../src/shared/automations'
@@ -34,6 +39,7 @@ const groups: AutomationCard[] = []
 const runs: AutomationRun[] = []
 let saveCount = 0
 let controller: UseJanusChatReturn
+let topicCount = 0
 let loaded = false
 Object.assign(window.electron.subAgentRun, { list: async () => [] })
 Object.assign(window.electron.workflowx, { detect: async () => ({ status: 'unconfigured', sources: [], checkedAt: Date.now() }) })
@@ -91,6 +97,13 @@ const api: AutomationsAPI = {
   onDraft: callback => { drafts.add(callback); return () => { drafts.delete(callback) } },
 }
 window.electron.automations = api
+function makeSuperAgentAvailable() {
+  usePluginSnapshot.setState({ plugins: [{
+    manifest: parsePluginManifest(JSON.stringify(superAgentManifest)), source: { kind: 'official', directory: 'fixture' },
+    enabled: true, state: 'active', projects: [], projectScope: 'all', failures: 0, digest: 'fixture',
+  }] })
+}
+
 Object.assign(window, { automationChatFixture: {
   requests,
   notify: (id: string, definitionId = 'phone', message = 'Check your phone', state: AutomationRun['state'] = 'succeeded') => {
@@ -107,10 +120,23 @@ Object.assign(window, { automationChatFixture: {
   collapse: () => useIslandStore.getState().dispatch({ type: 'dismiss' }),
   focus: () => useRightToolStore.getState().focusRequest,
   state: () => ({ loaded, resources: controller?.resourceController?.resources.map(resource => resource.workspaceId), conversationId: controller?.conversationId,
-    messages: controller?.messages.map(message => message.content), isStreaming: controller?.isStreaming, activeTool: useRightToolStore.getState().activeToolId,
-    companionToolId: useIslandStore.getState().companionToolId, superAgentTab: useGlobalToolsStore.getState().focusedTabId, saveCount }),
+    messages: controller?.messages.map(message => message.content), isStreaming: controller?.isStreaming,
+    topicCount, activeTool: useRightToolStore.getState().activeToolId,
+    companionToolId: useIslandStore.getState().companionToolId,
+    superAgentTab: findPaneContent(useGlobalToolsStore.getState().paneTree, 'superagent').tabId,
+    superAgentCollapsed: useGlobalToolsStore.getState().collapsed, saveCount }),
   selectWorkspace: (id: string | null) => useWorkspaceStore.setState({ activeWorkspaceId: id }),
-  enableSuperAgent: () => useSuperAgentUIStore.getState().start(),
+  makeSuperAgentAvailable,
+  enableSuperAgent: () => {
+    makeSuperAgentAvailable()
+    openSuperAgent()
+  },
+  hideSuperAgent: () => useGlobalToolsStore.getState().setCollapsed(true),
+  closeSuperAgent: () => {
+    const tools = useGlobalToolsStore.getState()
+    const { paneId } = findPaneContent(tools.paneTree, 'superagent')
+    if (paneId) tools.closePaneTab(paneId, 'superagent')
+  },
   showGit: () => useRightToolStore.getState().openTool('git'),
   showAutomations: () => useRightToolStore.getState().openTool('automations'),
   closeAutomations: () => useRightToolStore.getState().closeTool('automations'),
@@ -123,22 +149,24 @@ Object.assign(window, { automationChatFixture: {
 function Harness() {
   const registry = useJanusChatRegistry()
   controller = registry.getController()
+  topicCount = registry.topicConversations.length
   loaded = registry.persistenceReady
   const stage = useIslandStore(state => state.stage)
-  const { panelWidth, panelWidths, activeToolId } = useRightToolStore()
+  const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const panelCollapsed = useAppStore(state => state.panelCollapsed)
   const [width, setWidth] = useState(innerWidth)
   useEffect(() => { const resize = () => setWidth(innerWidth); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
-  const layout = getRightDockLayout({ availableWidth: width, panelWidth, panelWidths, activeToolId, panelCollapsed, hasActiveTool: activeToolId !== null })
+  const layout = getRightDockLayout({ availableWidth: width, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <>
-    <div className="titlebar-drag" style={{ height: 38 }} />
+    <div className="titlebar-drag" style={{ height: 38 }}><RightDockToggle /></div>
     <main style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 38px)' }}>
       <div><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button></div>
       <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={() => {}} />
     </main>
     <div className="janus-island-cluster" style={{ zIndex: 2000 }}>
       <JanusIsland stage={stage} onSingleActivate={() => useIslandStore.getState().dispatch({ type: 'single-activate' })}
-        onDoubleActivate={() => useIslandStore.getState().dispatch({ type: 'double-activate' })} onDismiss={() => useIslandStore.getState().dispatch({ type: 'dismiss' })}
+        onDoubleActivate={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}
+        onDismiss={reason => useIslandStore.getState().dispatch({ type: reason === 'outside' ? 'outside-dismiss' : 'dismiss' })}
         messages={controller.messages} pendingContent={controller.pendingContent} isStreaming={controller.isStreaming} error={controller.error}
         modelOptions={controller.modelOptions} activeModel={controller.activeModel} modelNotice={controller.modelNotice}
         onChatSelectModel={controller.selectModel} onChatSend={controller.send} onChatRewrite={controller.rewrite} onChatStop={controller.stop} onChatRetry={controller.retry} onChatClear={controller.clear}

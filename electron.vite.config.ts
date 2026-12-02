@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { transformWithEsbuild } from 'vite'
 import { build as bundleBackend } from 'esbuild'
+import { designReactAssets } from './scripts/design-react-assets'
 import { pdfAssets } from './scripts/pdf-assets'
+import { workbenchGlass } from './scripts/workbench-glass'
 
 export default defineConfig(async ({ command }) => {
   const remoteScope = process.env.JANUSX_REMOTE_SCOPE || (command === 'serve' ? 'develop' : 'lan')
@@ -30,7 +32,7 @@ export default defineConfig(async ({ command }) => {
   return {
     main: {
       define: remoteDefine,
-      plugins: [{ name: 'workspace-linux-backend', async buildStart() {
+      plugins: [designReactAssets(__dirname), workbenchGlass(__dirname), { name: 'workspace-linux-backend', async buildStart() {
         const result = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/workspace/backend-entry.ts')],
           bundle: true, platform: 'node', format: 'cjs', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))
@@ -38,6 +40,7 @@ export default defineConfig(async ({ command }) => {
         this.addWatchFile(resolve(__dirname, 'resources/workspace-runtime/cli.py'))
         this.addWatchFile(resolve(__dirname, 'resources/icon.png'))
         this.addWatchFile(resolve(__dirname, 'resources/icon.ico'))
+        this.addWatchFile(resolve(__dirname, 'resources/macos/dock-icon.png'))
         this.emitFile({ type: 'asset', fileName: 'workspace-backend.cjs', source: result.outputFiles[0].text })
         const piBrowser = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/browser/pi-browser.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(piBrowser.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))
@@ -64,7 +67,8 @@ export default defineConfig(async ({ command }) => {
       }
     },
     preload: {
-      plugins: [externalizeDepsPlugin(), {
+      // Sandboxed renderers can require Electron only. Bundle the IPC contracts into one script.
+      plugins: [{
         name: 'sandboxed-remote-preload',
         buildStart() { this.addWatchFile(resolve(__dirname, 'src/preload/remote.ts')) },
         async generateBundle() {
@@ -72,13 +76,17 @@ export default defineConfig(async ({ command }) => {
           const { code } = await transformWithEsbuild(readFileSync(path, 'utf8'), path, { format: 'cjs', target: 'es2022' })
           this.emitFile({ type: 'asset', fileName: 'remote.cjs', source: code })
           const pluginPath = resolve(__dirname, 'src/preload/plugin.ts')
-          this.addWatchFile(pluginPath)
-          const plugin = await transformWithEsbuild(readFileSync(pluginPath, 'utf8'), pluginPath, { format: 'cjs', target: 'es2022' })
-          this.emitFile({ type: 'asset', fileName: 'plugin.cjs', source: plugin.code })
+          const plugin = await bundleBackend({
+            entryPoints: [pluginPath], bundle: true, external: ['electron'], loader: { '.css': 'text' },
+            platform: 'node', format: 'cjs', target: 'es2022', write: false, metafile: true,
+          })
+          for (const input of Object.keys(plugin.metafile.inputs)) this.addWatchFile(resolve(__dirname, input.split('?')[0]))
+          this.emitFile({ type: 'asset', fileName: 'plugin.cjs', source: plugin.outputFiles[0].text })
         }
       }],
       build: {
         rollupOptions: {
+          output: { format: 'cjs', entryFileNames: '[name].cjs', inlineDynamicImports: true },
           input: {
             index: resolve(__dirname, 'src/preload/index.ts')
           }

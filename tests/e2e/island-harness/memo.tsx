@@ -9,7 +9,10 @@ import { installElectronApiFallback } from '../../../src/renderer/src/lib/electr
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { applyMemoOperations, readMemoFile, type Memo } from '../../../src/shared/memo'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
-import { useExperimentalStore } from '../../../src/renderer/src/stores/experimental'
+import { parsePluginManifest } from '@janusx/plugin-sdk'
+import { usePluginSnapshot } from '../../../src/renderer/src/extensions/plugin-snapshot'
+import { installRoundtableFixture } from './roundtable'
+import roundtableManifest from '../../../plugins/roundtable/manifest.json'
 import { ExperimentalSettingsPanel } from '../../../src/renderer/src/components/ExperimentalSettingsPanel'
 import { DEFAULT_EXPERIMENTAL_FEATURES, normalizeExperimentalFeatures } from '../../../src/shared/ipc/experimental'
 import type { Workspace } from '../../../src/shared/ipc/workspace'
@@ -32,7 +35,13 @@ if (withSettings) {
     update: async partial => { features = normalizeExperimentalFeatures({ ...features, ...partial }); return { ...features } },
   }
 }
-if (params.has('roundtable')) useExperimentalStore.setState({ roundtable: true })
+if (params.has('roundtable')) {
+  installRoundtableFixture()
+  usePluginSnapshot.setState({ plugins: [{
+    manifest: parsePluginManifest(JSON.stringify(roundtableManifest)), source: { kind: 'official', directory: 'fixture' },
+    enabled: true, state: 'active', projects: [], projectScope: 'all', failures: 0, digest: 'fixture',
+  }] })
+}
 const integratedIsland = params.has('island')
 const preview = params.has('preview')
 const withWorkspaces = params.has('workspaces') || preview
@@ -48,7 +57,7 @@ if (preview) {
   initial[0].updatedAt = Date.now()
   initial[0].nodes = [
     { id: fixtureId(10), title: '双岛协作布局', label: '第一版 · 10 / 13', points: [
-      { id: fixtureId(20), text: '让备忘录与对话共享可用空间。打开右侧备忘录时，主体自动让出位置，两个岛作为整体居中。' },
+      { id: fixtureId(20), text: '对话保持原位和尺寸。点击书本按钮，备忘录从左侧展开，与对话上下对齐。' },
       { id: fixtureId(21), text: '缩小窗口时先收起文件栏，保持记录正文可读；继续缩小时切换排列方式。' },
     ] },
     { id: fixtureId(11), title: '下一步体验确认', label: '待确认', points: [
@@ -89,8 +98,8 @@ Object.assign(window.electron.llm, {
 })
 window.electron.janusChat = {
   load: async () => ({ version: 1, activeConversationId: 'memo-chat', conversations: [{ id: 'memo-chat', title: 'Memo chat', createdAt: 1, updatedAt: 1, messages: preview ? [
-    { id: 'preview-user', role: 'user', timestamp: Date.now() - 60000, content: '我希望备忘录打开时，主体 island 能主动调整位置。窗口缩小也不要截断记录内容。' },
-    { id: 'preview-assistant', role: 'assistant', timestamp: Date.now(), content: '已整理为第一版布局：\n\n- 两个岛并排，作为整体居中。\n- 空间变小时先收起文件栏。\n- 高度足够时上下排列；宽高都不足时切换对话与备忘录。\n\n右侧可以继续记录节点和想法。' },
+    { id: 'preview-user', role: 'user', timestamp: Date.now() - 60000, content: '打开备忘录时，希望对话留在原位，方便对照记录。' },
+    { id: 'preview-assistant', role: 'assistant', timestamp: Date.now(), content: '点击书本，备忘录会在对话左侧展开。空间较窄时，可以从备忘录的文件按钮打开列表。' },
   ] : [], attachedWorkspaceIds: preview ? [workspaces[0].id] : [], toolTraces: [] }] }),
   save: async () => undefined,
 }
@@ -114,6 +123,7 @@ function Harness() {
   const controller = useJanusChatRegistry().getController()
   selectedController = controller
   const [stage, setStage] = useState<JanusIslandStage>('expanded')
+  const [dockHost, setDockHost] = useState<HTMLDivElement | null>(null)
   const previewOpened = React.useRef(false)
   const settings = withSettings ? <aside data-testid="experimental-settings" style={{ position: 'fixed', left: 0, top: 0, width: 430, maxHeight: '100vh', overflow: 'auto', zIndex: 11000, background: 'var(--shell-canvas)' }}><ExperimentalSettingsPanel /></aside> : null
   useEffect(() => {
@@ -127,12 +137,16 @@ function Harness() {
   }, [controller.conversationId])
   if (integratedIsland) return <>
     {settings}
-    <div className="janus-island-cluster" style={{ zIndex: 9999 }}>
-      <JanusIsland stage={stage} onSingleActivate={() => setStage('expanded')} onDoubleActivate={() => setStage(value => value === 'expanded' ? 'collapsed' : 'expanded')} onDismiss={() => setStage('collapsed')}
-        messages={controller.messages} pendingContent={controller.pendingContent} isStreaming={controller.isStreaming} error={controller.error}
-        modelOptions={controller.modelOptions} activeModel={controller.activeModel} modelNotice={controller.modelNotice}
-        onChatSelectModel={controller.selectModel} onChatSend={controller.send} onChatRewrite={controller.rewrite} onChatStop={controller.stop} onChatRetry={controller.retry} onChatClear={controller.clear}
-        conversationController={controller} resourceController={controller.resourceController} toolTraces={controller.toolTraces} />
+    <div className="workbench-titlebar-end" style={{ position: 'fixed', right: 12, top: 8, zIndex: 9999 }}>
+      <div className="janus-island-dock" ref={setDockHost} style={{ width: 46 }}>
+        <div className="janus-island-cluster">
+          <JanusIsland dockHost={dockHost} stage={stage} onSingleActivate={() => setStage('expanded')} onDoubleActivate={() => setStage(value => value === 'expanded' ? 'collapsed' : 'expanded')} onDismiss={() => setStage('collapsed')}
+            messages={controller.messages} pendingContent={controller.pendingContent} isStreaming={controller.isStreaming} error={controller.error}
+            modelOptions={controller.modelOptions} activeModel={controller.activeModel} modelNotice={controller.modelNotice}
+            onChatSelectModel={controller.selectModel} onChatSend={controller.send} onChatRewrite={controller.rewrite} onChatStop={controller.stop} onChatRetry={controller.retry} onChatClear={controller.clear}
+            conversationController={controller} resourceController={controller.resourceController} toolTraces={controller.toolTraces} />
+        </div>
+      </div>
     </div>
     <button data-testid="reopen" hidden={stage === 'expanded'} onClick={() => setStage('expanded')} style={{ position: 'fixed', bottom: 12, right: 12 }}>Reopen</button>
   </>

@@ -43,7 +43,7 @@ export function useIslandGesture({
   const lastTapTime = useRef(0)
   const lastTapPoint = useRef<TapPoint | null>(null)
   const pendingSingleTapTimer = useRef<number | null>(null)
-  const pointerConsumedDoubleClick = useRef(false)
+  const consumedDoubleClick = useRef(false)
   const singleTapCallbackRef = useRef(onSingleTap)
   const DOUBLE_TAP_DELAY = 420
   const DOUBLE_TAP_TOLERANCE = 18
@@ -63,34 +63,40 @@ export function useIslandGesture({
 
   useEffect(() => clearPendingTap, [clearPendingTap])
 
-  const activatePointerDoubleTap = useCallback(() => {
+  const consumeClickSequence = useCallback(() => {
     clearPendingTap()
-    pointerConsumedDoubleClick.current = true
+    consumedDoubleClick.current = true
+  }, [clearPendingTap])
+
+  const activatePointerDoubleTap = useCallback(() => {
+    consumeClickSequence()
     onDoubleTap()
-  }, [clearPendingTap, onDoubleTap])
+  }, [consumeClickSequence, onDoubleTap])
 
   const handleClickCapture = useCallback((event: React.MouseEvent) => {
     // A new native click sequence can start without any pointer events on macOS.
-    if (event.detail === 1) pointerConsumedDoubleClick.current = false
+    if (event.detail === 1) consumedDoubleClick.current = false
   }, [])
 
   const handleDoubleClick = useCallback((event: React.MouseEvent) => {
-    if (event.button !== 0 || isInteractiveIslandDescendant(event.target, event.currentTarget)) return
-    if (!pointerConsumedDoubleClick.current) {
-      clearPendingTap()
-      onDoubleTap()
-    }
-    pointerConsumedDoubleClick.current = false
+    if (event.button !== 0 || !event.currentTarget.contains(event.target as Node) || isInteractiveIslandDescendant(event.target, event.currentTarget)) return
+    // A second click can land on the returning face after the backplate has already closed chat.
+    clearPendingTap()
+    if (!consumedDoubleClick.current) onDoubleTap()
+    consumedDoubleClick.current = false
   }, [clearPendingTap, onDoubleTap])
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!e.isPrimary || e.button !== 0) return
-      if (isInteractiveIslandDescendant(e.target, e.currentTarget)) return
+      // React also bubbles events from the rail and companion portals outside this DOM surface.
+      if (!e.currentTarget.contains(e.target as Node) || isInteractiveIslandDescendant(e.target, e.currentTarget)) return
       // In expanded mode, preventDefault() on pointerdown would suppress the
       // subsequent mousedown event, breaking Select dropdown outside-click detection.
       if (enableComplexGestures) e.preventDefault()
 
+      // Keep the release and click on this surface when the second press moves it into the panel.
+      if (e.nativeEvent.isTrusted) e.currentTarget.setPointerCapture(e.pointerId)
       const now = Date.now()
       const point = { x: e.clientX, y: e.clientY }
       if (isDoubleTapWithinTolerance(
@@ -104,8 +110,6 @@ export function useIslandGesture({
         activatePointerDoubleTap()
         return
       }
-
-      e.currentTarget.setPointerCapture(e.pointerId)
 
       isPointerDown.current = true
       isDragging.current = false
@@ -129,8 +133,7 @@ export function useIslandGesture({
         Math.abs(deltaY) > Math.abs(e.clientX - startX.current)
       ) {
         isDragging.current = true
-        clearPendingTap()
-        pointerConsumedDoubleClick.current = true
+        consumeClickSequence()
 
         const island = islandRef.current
         if (island) {
@@ -160,14 +163,14 @@ export function useIslandGesture({
         }
       }
     },
-    [isRunning, enableComplexGestures, clearPendingTap],
+    [isRunning, enableComplexGestures, consumeClickSequence],
   )
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (!isPointerDown.current) return
       isPointerDown.current = false
-      e.currentTarget.releasePointerCapture(e.pointerId)
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
 
       if (!enableComplexGestures) {
         if (Math.hypot(e.clientX - startX.current, e.clientY - startY.current) <= 12) {
@@ -187,7 +190,6 @@ export function useIslandGesture({
         const hint = pullHintRef.current
         if (hint) {
           hint.style.opacity = '0'
-          hint.style.transform = 'translateX(-50%)'
         }
 
         const swipedDown = currentDragY.current >= SWIPE_THRESHOLD
@@ -215,10 +217,8 @@ export function useIslandGesture({
               if (pendingSingleTapTimer.current) clearTimeout(pendingSingleTapTimer.current)
               pendingSingleTapTimer.current = window.setTimeout(() => {
                 pendingSingleTapTimer.current = null
-                lastTapTime.current = 0
-                lastTapPoint.current = null
                 singleTapCallbackRef.current?.()
-              }, DOUBLE_TAP_DELAY)
+              }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
             }
           }
         }
@@ -228,8 +228,7 @@ export function useIslandGesture({
   )
 
   const handlePointerCancel = useCallback(() => {
-    clearPendingTap()
-    pointerConsumedDoubleClick.current = true
+    consumeClickSequence()
 
     isPointerDown.current = false
     isDragging.current = false
@@ -243,15 +242,15 @@ export function useIslandGesture({
 
     const hint = pullHintRef.current
     if (hint) hint.style.opacity = '0'
-    if (hint) hint.style.transform = 'translateX(-50%)' // 重置位置
 
     currentDragY.current = 0
-  }, [clearPendingTap])
+  }, [consumeClickSequence])
 
   return {
     islandRef,
     pullHintRef,
     isDraggingRef: isDragging,
+    consumeClickSequence,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,

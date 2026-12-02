@@ -1,4 +1,18 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
+
+async function expectWelcomeCentered(welcome: Locator) {
+  const heading = welcome.getByRole('heading')
+  await expect(heading).toBeVisible()
+  const offsets = await heading.evaluate(heading => {
+    const pane = heading.closest('[data-agent-session]')!.getBoundingClientRect()
+    const welcome = heading.closest('[data-conversation-welcome]')!.getBoundingClientRect()
+    const text = document.createRange()
+    text.selectNodeContents(heading)
+    const center = (bounds: DOMRect) => bounds.left + bounds.width / 2
+    return [center(welcome) - center(pane), center(text.getBoundingClientRect()) - center(pane)]
+  })
+  for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(2)
+}
 
 test('direct conversation startup retains composer and syncs model and effort when ready', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation&pendingStartup')
@@ -7,7 +21,10 @@ test('direct conversation startup retains composer and syncs model and effort wh
   const effort = page.getByRole('button', { name: 'Choose reasoning effort', exact: true })
   await expect(page.getByText(/Starting conversation/)).toBeVisible()
   const loading = page.locator('[data-conversation-loading]')
-  await expect(loading).toBeVisible()
+  const welcome = page.locator('[data-conversation-welcome]')
+  const wordmark = welcome.getByRole('img', { name: 'Codex' })
+  await expectWelcomeCentered(welcome)
+  const markBeforeReady = (await wordmark.boundingBox())!
   expect(await loading.evaluate(el => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0)
   await page.screenshot({ path: 'artifacts/codex-startup/conversation-loading.png' })
   await expect(page.getByText(/Read-only conversation/)).toHaveCount(0)
@@ -32,6 +49,10 @@ test('direct conversation startup retains composer and syncs model and effort wh
   await expect(effort).toBeEnabled()
   await expect(page.getByText(/Starting conversation/)).toBeHidden()
   await expect(loading).toHaveCount(0)
+  await expectWelcomeCentered(welcome)
+  const markAfterReady = (await wordmark.boundingBox())!
+  expect(Math.abs(markAfterReady.x - markBeforeReady.x)).toBeLessThan(2)
+  expect(Math.abs(markAfterReady.y - markBeforeReady.y)).toBeLessThan(2)
   expect(Math.abs((await input.boundingBox())!.y - inputBeforeReady!.y)).toBeLessThan(2)
   await page.screenshot({ path: 'artifacts/codex-startup/conversation-ready.png' })
   await expect(input).toHaveText('Keep startup draft')
@@ -46,9 +67,13 @@ test('conversation startup respects reduced motion and yields to errors', async 
   await page.setViewportSize({ width: 390, height: 720 })
   await page.goto('/codex-conversation.html?initialView=conversation&pendingStartup&theme=light')
   const loading = page.locator('[data-conversation-loading]')
-  await expect(loading).toBeVisible()
+  const welcome = page.locator('[data-conversation-welcome]')
+  await expectWelcomeCentered(welcome)
   expect(await loading.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   await page.screenshot({ path: 'artifacts/codex-startup/conversation-loading-light.png' })
+  await page.evaluate(() => (window as any).codexFixture.ready())
+  await expect(loading).toHaveCount(0)
+  await expectWelcomeCentered(welcome)
   await page.evaluate(() => (window as any).codexFixture.starting())
   await page.evaluate(() => (window as any).codexFixture.fail())
   await expect(loading).toHaveCount(0)
@@ -69,7 +94,7 @@ for (const engine of ['codex', 'claude']) test(`${engine} startup trust stays in
   const name = engine === 'claude' ? 'Claude' : 'Codex'
   await expect(dialog.getByText(name, { exact: true })).toBeVisible()
   await expect(dialog.getByText(`Trusting this folder allows ${name}`, { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Switch to terminal view', exact: true })).toBeDisabled()
   await expect(dialog.getByText('C:/fixture/project')).toBeVisible()
   await expect(page.locator('.xterm')).toBeHidden()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -131,8 +156,8 @@ test('conversation-first startup focuses the new composer and remount keeps the 
   await page.goto('/codex-conversation.html?initialView=conversation')
   await expect(page.getByRole('combobox', { name: 'Message Codex' })).toBeFocused()
   await expect(page.locator('.xterm')).toBeHidden()
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch to terminal view', exact: true }).click()
   await page.getByRole('button', { name: 'Remount', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Switch to conversation view', exact: true })).toBeEnabled()
   await expect(page.locator('.xterm')).toBeVisible()
 })

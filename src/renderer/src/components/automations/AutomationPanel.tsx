@@ -1,4 +1,6 @@
-import { superAgentOwnsChat, useSuperAgentEnabled } from '@/lib/superagent-plugin'
+import { ScrollArea } from '@janusx/ui'
+import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
+import { revealSuperAgent } from '@/lib/superagent-navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2, Workflow } from 'lucide-react'
@@ -8,36 +10,25 @@ import { AutomationTaskEditor } from './AutomationTaskEditor'
 import { AutomationTaskHistory } from './AutomationTaskHistory'
 import { isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun } from '../../../../shared/automations'
 import { useRightToolStore } from '@/stores/right-tools'
-import { useAppStore } from '@/stores/app'
-import { useSuperAgentUIStore } from '@/stores/superagent-ui'
-import { activateAutomationCompanion, receiveAutomationRemoval, useAutomationsStore } from '@/stores/automations'
+import { receiveAutomationRemoval, useAutomationsStore } from '@/stores/automations'
 import { useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
 import './automations.css'
 
 type DeleteTarget = { kind: 'card' | 'task'; id: string; revision: number; name: string; taskIds: string[]; active: boolean }
-export function AutomationPanel({ active = true }: { active?: boolean }) {
-  const { t } = useI18n('common'), api = window.electron.automations
+export function AutomationPanel() {
+  const { t } = useI18n(['common', 'janus']), api = window.electron.automations
   const draft = useAutomationsStore(state => state.draft), setDraft = useAutomationsStore(state => state.setDraft), draftSequence = useAutomationsStore(state => state.draftSequence)
   const focus = useRightToolStore(state => state.focusRequest)
-  const activeToolId = useRightToolStore(state => state.activeToolId)
-  const panelCollapsed = useAppStore(state => state.panelCollapsed)
-  const enabled = useSuperAgentEnabled()
-  const superAgentStarted = useSuperAgentUIStore(state => enabled && state.started)
-  const companionLinked = useIslandStore(state => state.companionToolId === 'automations')
-  const panelOpen = active && activeToolId === 'automations' && !panelCollapsed
-  const islandLinked = panelOpen || companionLinked
-  useEffect(() => {
-    if (!panelOpen) return
-    useIslandStore.setState({ automationLocked: true })
-    activateAutomationCompanion()
-    return () => {
-      useIslandStore.setState({ automationLocked: false })
-      const island = useIslandStore.getState()
-      if (island.companionToolId === 'automations') island.releaseCompanion()
-      if (!superAgentOwnsChat()) island.dispatch({ type: 'dismiss' })
-    }
-  }, [panelOpen, superAgentStarted])
+  const superAgentOpen = useHasOpenSuperAgent()
+  const islandLinked = useIslandStore(state => state.automationLocked)
+  const eyeLabel = t(superAgentOpen ? 'janus:superagent.open' : 'automations.openIsland')
+  // Note: .agents/notes/workbench/ideas/automation-platform.md — the eye explicitly opens chat.
+  const openAutomationChat = () => {
+    useRightToolStore.getState().openTool('automations')
+    if (revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
+    else useIslandStore.getState().openChat('', 'automations')
+  }
   const [cards, setCards] = useState<AutomationCard[]>([]), [tasks, setTasks] = useState<AutomationDefinition[]>([])
   const [selected, setSelected] = useState<string | null>(null), [closedCards, setClosedCards] = useState<string[]>([])
   const [runs, setRuns] = useState<AutomationRun[]>([]), [runId, setRunId] = useState<string | null>(null)
@@ -115,10 +106,13 @@ export function AutomationPanel({ active = true }: { active?: boolean }) {
   const editor = draft && <AutomationTaskEditor key={`${draft.id ?? 'new'}:${draft.input.cardId ?? ''}:${draftSequence}`} draft={draft} cards={cards} busy={busy} action={action} onSaved={(task, run) => { setSelected(task.id); setRunId(run ?? null); void refresh().catch(error => setError(String(error))) }} />
   return <section ref={panelRef} className="automation-panel" data-island-linked={islandLinked} aria-label={t('automations.title')} aria-busy={busy}>
     <header className="automation-header"><div className="automation-heading"><h2>{t('automations.title')}</h2><span className="automation-count">{tasks.length}</span></div>
-      <div className="automation-header-actions"><button className="automation-island-control" aria-pressed={islandLinked} disabled={islandLinked} title={t(islandLinked ? 'automations.companionLockedHint' : 'automations.openIslandHint')} aria-label={t(islandLinked ? 'automations.companionLocked' : 'automations.openIsland')} onClick={activateAutomationCompanion}><span aria-hidden="true"><JanusEye mode="order" className="automation-island-eyes" /></span></button>
+      <div className="automation-header-actions">
+        <button type="button" className="automation-island-control" title={superAgentOpen ? eyeLabel : t('automations.openIslandHint')} aria-label={eyeLabel} onClick={openAutomationChat}>
+          <span aria-hidden="true"><JanusEye mode="order" className="automation-island-eyes" /></span>
+        </button>
         <button className="automation-text-button" disabled={busy || !api} onClick={() => { setError(''); setCardPrompt({}) }}><Plus size={14} />{t('automations.new')}</button></div>
     </header>
-    <div className="automation-scroll">
+    <ScrollArea className="automation-scroll">
       {error && !deleteTarget && !cardPrompt && <p role="alert" className="automation-error">{error}</p>}
       {!api && <p role="status" className="automation-muted">{t('automations.unavailable')}</p>}
       {draft && !cards.some(card => card.id === draftCardId) && <article className="automation-card automation-draft-card">{editor}</article>}
@@ -150,7 +144,7 @@ export function AutomationPanel({ active = true }: { active?: boolean }) {
         </article>
       })}</div>
       <p className="automation-local"><Clock3 size={13} />{t('automations.localOnly')}</p>
-    </div>
+    </ScrollArea>
     {createPortal(<div data-island-companion><PromptDialog open={Boolean(cardPrompt)} busy={busy} title={t(cardPrompt?.card ? 'automations.renameCard' : 'automations.new')} label={t('automations.cardName')} defaultValue={cardPrompt?.card?.name ?? ''} validate={name => name.length > 120 ? t('automations.nameTooLong') : null} description={error ? <p role="alert">{error}</p> : undefined} confirmText={t('automations.save')} onCancel={() => { if (!busy) { setCardPrompt(null); setError('') } }} onConfirm={name => void action(async () => {
       const card = await api!.saveCard(name, cardPrompt?.card?.id, cardPrompt?.card?.revision)
       setClosedCards(value => value.filter(id => id !== card.id)); setCardPrompt(null); await refresh()

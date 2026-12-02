@@ -1,9 +1,21 @@
 /* Chat-first Island: one quiet frame, with the same eyes as the notice sheet. */
-.janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) {
+:root {
+  --janus-chat-morph-duration: 360ms;
+  --janus-chat-morph: var(--janus-chat-morph-duration) cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+
+/* The titlebar cluster moves vertically in time with the chat frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .janus-island-cluster:where(:not([data-tool-companion], [data-auxiliary-layout])):has(> .janus-island-shell[data-view="chat"]:not([data-stage="peek"])) {
+    transition: top var(--janus-chat-morph);
+  }
+}
+
+.janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) {
   transition:
-    width 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
-    height 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
-    top 360ms cubic-bezier(0.32, 0.72, 0.24, 1);
+    width var(--janus-chat-morph),
+    height var(--janus-chat-morph),
+    top var(--janus-chat-morph);
 }
 
 /* Numeric endpoints let the original eyes travel with the frame in both directions. */
@@ -13,11 +25,11 @@
   height: 28px;
 }
 
-.janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core {
+.janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core {
   transition:
-    inset 360ms cubic-bezier(0.32, 0.72, 0.24, 1),
+    inset var(--janus-chat-morph),
     opacity 100ms ease,
-    transform 360ms cubic-bezier(0.32, 0.72, 0.24, 1);
+    transform var(--janus-chat-morph);
 }
 
 .janus-island-shell[data-view="chat"] .janus-expanded-shell {
@@ -45,13 +57,13 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] {
-  width: min(860px, calc(100vw - 32px));
-  height: min(640px, calc(100dvh - 80px));
+  width: min(760px, calc(100vw - var(--janus-chat-width-inset, 32px)));
+  height: min(540px, calc(100dvh - var(--janus-chat-height-inset, 80px)));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]),
-  .janus-island-shell[data-view="chat"]:not([data-memo-layout]):not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core,
+  .janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]),
+  .janus-island-shell[data-view="chat"]:not([data-stage="peek"]):not([data-notif="true"]):not([data-notif-anim]):not([data-speaking="true"]) .janus-collapsed-core,
   .janus-island-shell[data-view="chat"] .janus-expanded-shell,
   .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-shell,
   .janus-island-shell[data-view="chat"] .janus-expanded-topbar,
@@ -63,18 +75,19 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-shell {
+  --janus-chat-canvas: transparent;
   padding: 0;
   gap: 0;
-  border-color: var(--island-panel-border);
-  border-radius: 20px;
-  background: var(--island-panel-background);
-  box-shadow: var(--island-panel-shadow);
+  background-image: var(--island-chat-gradient);
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-collapsed-core {
   inset: 12px auto auto 12px;
   width: 40px;
   height: 28px;
+  border-radius: 999px;
+  background: var(--janus-capsule-fill);
+  border: 1px solid var(--shell-border);
   z-index: 2;
   opacity: 1;
   visibility: visible;
@@ -87,16 +100,16 @@
   display: flex;
   flex: 0 0 auto;
   min-height: 52px;
-  gap: 12px;
-  padding: 10px 18px 10px 60px;
-  border-bottom: 1px solid var(--shell-border);
+  gap: 6px;
+  padding: 10px 12px 10px 62px;
+  border-bottom: 0;
 }
 
 /* Opening a conversation wakes the idle dot into the familiar pair of eyes. */
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-island[data-mode="sleep"] .janus-eye-mini {
   width: 8px;
   height: 10px;
-  border-radius: 1px;
+  border-radius: 2px;
   background: var(--shell-text);
   box-shadow: none;
   animation: none;
@@ -108,9 +121,9 @@
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-brand {
   color: var(--shell-text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: normal;
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-meta-text {
@@ -122,7 +135,7 @@
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-body {
   display: flex;
   gap: 0;
-  border-radius: 0 0 20px 20px;
+  border-radius: 0 0 var(--island-panel-radius) var(--island-panel-radius);
   overflow: hidden;
 }
 
@@ -135,13 +148,14 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar {
-  background: color-mix(in srgb, var(--shell-text) 3%, transparent);
-  border-right: 1px solid var(--shell-border);
+  background: transparent;
+  border-right: 0;
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-main {
   min-width: 0;
   padding: 8px 14px 14px;
+  border-top: 0;
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-notify-banner {
@@ -150,51 +164,86 @@
 
 /* A quiet conversation surface: navigation recedes, writing stays legible. */
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-header {
-  padding: 14px 12px 10px;
+  min-height: 44px;
+  padding: 8px 10px 6px 16px;
   border-bottom: 0;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-kicker {
+  display: none;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-header strong {
+  color: var(--shell-muted);
+  font-weight: 500;
 }
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-list {
   padding: 4px 8px 12px;
 }
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row {
-  margin-bottom: 4px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  position: relative;
+  margin-bottom: 2px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
 }
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row[data-active="true"] {
-  background: var(--shell-hover);
-  border-color: var(--shell-border);
+  background: color-mix(in srgb, var(--shell-text) 4%, transparent);
   box-shadow: none;
 }
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(50% - 7px);
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--shell-muted);
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row:not([data-active="true"]):hover {
+  background: color-mix(in srgb, var(--shell-text) 4%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row:not(:hover):not(:focus-within) .janus-chat-sidebar-actions {
+    position: absolute;
+    inset-inline-end: 3px;
+    opacity: 0;
+  }
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-row:focus-within .janus-chat-sidebar-actions {
+  opacity: 1;
+}
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-main strong {
+  display: block;
   color: var(--shell-text);
   font-size: 12px;
   font-weight: 500;
+}
+.janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-main strong svg {
+  display: inline-block;
+  margin-inline-end: 5px;
+  vertical-align: -1px;
 }
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-sidebar-main span {
   color: var(--shell-muted);
   font-size: 10px;
 }
-[data-theme] .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat .janus-chat-input-wrapper {
-  border: 1px solid var(--shell-border);
-  border-radius: 12px;
-  background: var(--shell-pane);
-  box-shadow: none;
-  padding: 10px 12px;
-}
-[data-theme] .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat .janus-chat-input-wrapper:focus-within {
-  border-color: color-mix(in srgb, var(--shell-text) 28%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--shell-text) 4%, transparent);
-}
 
 @media (max-width: 640px) {
   .janus-island-shell[data-stage="expanded"][data-view="chat"] {
-    width: calc(100vw - 16px);
-    height: calc(100dvh - 64px);
+    --janus-chat-width-inset: 16px;
+    --janus-chat-height-inset: 64px;
   }
-  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar:not(.janus-chat--sidebar-collapsed) {
-    grid-template-columns: 130px minmax(0, 1fr) !important;
+  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style].janus-chat--with-sidebar {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar > .janus-chat-sidebar {
+    display: none;
+  }
+  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat--with-sidebar > .janus-chat-main {
+    grid-column: 1;
+  }
+  .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat[data-conversation-style].janus-chat--with-sidebar :is(.janus-chat-toolbar, .janus-chat-thread-selector) {
+    display: flex;
   }
   .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-expanded-meta {
     display: none;
@@ -203,5 +252,3 @@
     padding: 6px 8px 8px;
   }
 }
-
-[data-theme] .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-input-wrapper::before { display: none; }

@@ -10,7 +10,7 @@ export default defineConfig(async env => {
   const build = JSON.parse(readFileSync(resolve(directory, 'build.json'), 'utf8'))
   const config = typeof base === 'function' ? await base(env) : await base
   config.main ??= {}
-  config.main.define = { ...config.main.define, __JANUSX_LOCAL_PLUGIN__: JSON.stringify(build) }
+  config.main.define = { ...config.main.define, __JANUSX_LOCAL_PLUGIN__: JSON.stringify(build.archive ? build : null) }
   config.main.resolve ??= {}
   const aliases = config.main.resolve.alias ?? {}
   const localTrust = { find: /^.*plugins\/catalog\/trust\.json$/, replacement: resolve(directory, 'trust.json') }

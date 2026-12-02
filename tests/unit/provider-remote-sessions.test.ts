@@ -29,6 +29,15 @@ it('reports unreachable backends without importing any local substitute', async 
   expect(result.errors[0]).toContain('connection lost')
   expect(mocks.import).not.toHaveBeenCalled()
 })
+it('keeps Codex page references in the same remote workspace as the head', async () => {
+  mocks.request.mockResolvedValue({ records: [{ ...record, engine: 'codex',
+    codexHistoryPrefix: [{ path: '/history/base.jsonl', endByteOffset: 123 }] }], issues: [] })
+  await scanRemoteSessions()
+  expect(mocks.import).toHaveBeenCalledWith(expect.objectContaining({
+    transcriptPath: runtimeResource('remote', record.transcriptPath),
+    codexHistoryPrefix: [{ path: runtimeResource('remote', '/history/base.jsonl'), endByteOffset: 123 }],
+  }))
+})
 it('requests details with both provider identity and original remote path', async () => {
   mocks.request.mockResolvedValue(null)
   await readRemoteTranscript({ ...record, cwd: runtimeResource('remote', '/repo'), transcriptPath: runtimeResource('remote', '/history/id.jsonl') } as Parameters<typeof readRemoteTranscript>[0])

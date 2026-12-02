@@ -1,5 +1,5 @@
 import { enableSuperAgentPlugin } from './superagent-plugin'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'

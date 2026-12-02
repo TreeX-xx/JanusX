@@ -9,6 +9,11 @@ import { packagePlugin } from './package-plugin.mjs'
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 export async function prepareBlueprintDevelopment(root = repository, directory = join(root, '.cache/blueprint-local')) {
+  return preparePluginDevelopment(root, directory, 'blueprint')
+}
+
+async function preparePluginDevelopment(root, directory, name) {
+  const keyId = name + '-local'
   await mkdir(join(directory, 'profile'), { recursive: true })
   const keyPath = join(directory, 'signing-key.json')
   let signing
@@ -20,22 +25,22 @@ export async function prepareBlueprintDevelopment(root = repository, directory =
       publicKey: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
     await writeFile(keyPath, JSON.stringify(signing), { flag: 'wx', mode: 0o600 })
   }
-  const keys = { 'blueprint-local': signing.publicKey }
-  const trust = { catalogUrl: '', keys, nativePlugins: { 'official.blueprint': ['blueprint-local'] } }
+  const keys = { [keyId]: signing.publicKey }
+  const trust = { catalogUrl: '', keys, nativePlugins: { ['official.' + name]: [keyId] } }
   const counterPath = join(directory, 'revision.json')
   let revision = 0
   try { revision = JSON.parse(await readFile(counterPath, 'utf8')) } catch (cause) { if (cause.code !== 'ENOENT') throw cause }
-  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid local Blueprint revision.')
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid local plugin revision.')
   revision++
   const source = join(directory, 'builds', randomUUID())
   await mkdir(source, { recursive: true })
-  await cp(join(root, 'plugins/blueprint/dist'), join(source, 'dist'), { recursive: true })
-  const manifest = JSON.parse(await readFile(join(root, 'plugins/blueprint/manifest.json'), 'utf8'))
+  await cp(join(root, 'plugins', name, 'dist'), join(source, 'dist'), { recursive: true })
+  const manifest = JSON.parse(await readFile(join(root, 'plugins', name, 'manifest.json'), 'utf8'))
   manifest.version = manifest.version.split('-')[0] + `-local.${revision}`
   await writeFile(join(source, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
-  const result = await packagePlugin({ directory: source, output: source, url: 'https://local.invalid/blueprint.jxp',
+  const result = await packagePlugin({ directory: source, output: source, url: 'https://local.invalid/' + name + '.jxp',
     publisher: 'Local development build', host: '>=0.9.4 <1.0.0', platforms: [`${process.platform}-${process.arch}`],
-    keyId: 'blueprint-local', privateKey: signing.privateKey, keys })
+    keyId, privateKey: signing.privateKey, keys })
   const build = { profile: join(directory, 'profile'), appDirectory: join(directory, 'app'), id: manifest.id, version: manifest.version,
     archive: join(source, result.basename + '.jxp'), release: join(source, result.basename + '.release.json') }
   await writeFile(counterPath, JSON.stringify(revision) + '\n')
@@ -56,12 +61,13 @@ async function run(command, args, env = process.env) {
 }
 
 async function main() {
-  const directory = join(repository, '.cache/blueprint-local')
+  const name = process.argv.includes('--figma') ? 'figma' : 'blueprint'
+  const directory = join(repository, '.cache', name + '-local')
   await mkdir(directory, { recursive: true })
   const lockPath = join(directory, 'launch.lock')
   try {
     const pid = Number(await readFile(lockPath, 'utf8'))
-    try { process.kill(pid, 0); throw new Error('Close the running local Blueprint session before rebuilding.') }
+    try { process.kill(pid, 0); throw new Error('Close the running local plugin session before rebuilding.') }
     catch (cause) { if (cause.code !== 'ESRCH') throw cause }
     await unlink(lockPath)
   } catch (cause) { if (cause.code !== 'ENOENT') throw cause }
@@ -69,17 +75,17 @@ async function main() {
   try {
     await lock.writeFile(String(process.pid))
     const npm = process.env.npm_execpath
-    if (!npm) throw new Error('Run this entry with npm run dev:blueprint.')
+    if (!npm) throw new Error('Run this entry through npm.')
     await run(process.execPath, [npm, 'run', 'build:plugin-sdk'])
     await run(process.execPath, [npm, 'run', 'build:llm-core'])
-    await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/blueprint'])
-    const build = await prepareBlueprintDevelopment()
-    console.log(`\nLocal Blueprint ${build.version}\nProfile: ${build.profile}\nAdd your project, then enable Blueprint in Settings > Plugins. Configure models in this test profile.\nStop and rerun this command after changing plugin code. No Release upload is needed.\n`)
+    await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/' + name])
+    const build = await preparePluginDevelopment(repository, directory, name)
+    console.log(`\nLocal ${name} ${build.version}\nProfile: ${build.profile}\nAdd your project, then enable ${name} in Settings > Plugins.\nStop and rerun this command after changing plugin code. No Release upload is needed.\n`)
     if (!process.argv.includes('--prepare-only')) {
       const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env
       await run(process.execPath, [join(repository, 'node_modules/electron-vite/bin/electron-vite.js'), 'dev',
-        '--config', 'scripts/plugins/blueprint-dev.config.ts', '--outDir', '.cache/blueprint-local/app',
-        '--entry', 'scripts/plugins/blueprint-dev-entry.mjs', '--', `--user-data-dir=${build.profile}`], env)
+        '--config', 'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory,
+        '--entry', 'scripts/plugins/blueprint-dev-entry.mjs', '--', `--user-data-dir=${build.profile}`], { ...env, JANUSX_LOCAL_PLUGIN_DIRECTORY: directory })
     }
   } finally { await lock.close(); await unlink(lockPath) }
 }

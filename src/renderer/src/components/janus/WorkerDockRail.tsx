@@ -1,79 +1,145 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ScrollArea } from '@janusx/ui'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ClipboardList, Inbox } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ClipboardList, Network } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import type { ReportTarget } from './SuperAgentPresentation'
+import { ThemedTooltip } from '../ui/ThemedTooltip'
+import { getContextPopoverPosition } from '../context-popover-position'
 import { WorkerElapsed } from './WorkerMetadata'
-import { workerTiming } from './workerPresentation'
 import styles from './WorkerDockRail.module.css'
+import layout from './SuperAgentWorkspace.module.css'
 
 export interface WorkerDockEntry {
-  id: string; title: string; status: string; phase: string; running: boolean; unread: boolean
+  id: string; title: string; status: string; running: boolean; attention: boolean; decision: boolean; unread: boolean
   worker?: SuperAgentWorkerSnapshot; branch?: string; report?: ReportTarget
 }
 
-/** Presentation only: a retained monitor rail never starts, stops or resumes work. */
-export function WorkerDockRail({ entries, visible, reveal, openReport }: {
-  entries: WorkerDockEntry[]; visible: boolean; reveal(id: string): void; openReport(entry: WorkerDockEntry, trigger: HTMLElement): void
+export interface WorkerRailFocus {
+  origin: HTMLElement | null
+  decision: { id: string; element: HTMLElement } | null
+}
+
+export function WorkerDockRail({ toolbarHost, focus, entries, expanded, compact, emptyMessage, onToggle, reveal, openReport }: {
+  toolbarHost: HTMLDivElement | null; focus: WorkerRailFocus; entries: WorkerDockEntry[]; expanded: boolean; compact: boolean; emptyMessage: string; onToggle(): void
+  reveal(entry: WorkerDockEntry): void; openReport(entry: WorkerDockEntry, trigger: HTMLElement): void
 }) {
-  const { t } = useTranslation('janus'), id = useId()
-  const [selected, select] = useState<string | null>(null), [position, place] = useState({ left: 0, top: 0 })
-  const anchor = useRef<HTMLButtonElement | null>(null), popup = useRef<HTMLElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(), restoring = useRef(false)
-  const entry = entries.find(row => row.id === selected)
-  const hide = useCallback(() => { clearTimeout(timer.current); select(null) }, [])
-  const show = (row: WorkerDockEntry, button: HTMLButtonElement) => {
-    if (restoring.current) return
-    clearTimeout(timer.current); anchor.current = button; select(row.id)
+  const { t } = useTranslation('janus')
+  const backToChat = expanded && compact
+  const ToggleIcon = backToChat ? ArrowLeft : Network
+  const label = t(backToChat ? 'superagent.backToChat' : expanded ? 'superagent.hideWorkers' : 'superagent.showWorkers')
+  const descriptionId = useId()
+  const [previewFrom, setPreviewFrom] = useState<'toolbar' | 'panel' | null>(null)
+  const previewButton = useRef<HTMLButtonElement>(null)
+  const anchor = useRef<HTMLButtonElement>(null), popup = useRef<HTMLElement>(null)
+  const rememberOrigin = (element: EventTarget | null) => {
+    if (element instanceof HTMLElement && element !== document.body && element !== previewButton.current && element !== anchor.current && !popup.current?.contains(element)
+      && !element.closest('[data-presentation="decisions"]')) focus.origin = element
   }
-  const later = () => {
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      if (!anchor.current?.matches(':hover') && !popup.current?.matches(':hover') && document.activeElement !== anchor.current && !popup.current?.contains(document.activeElement)) hide()
-    }, 140)
-  }
-  useEffect(() => { if (!visible || !entry) hide() }, [visible, entry, hide])
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const attention = entries.filter(row => row.attention).length
+  const running = entries.filter(row => row.running).length
+  const summary = entries.length ? t('superagent.monitorSummary', { running, attention }) : emptyMessage
+  const hide = () => setPreviewFrom(null)
+  const show = (from: 'toolbar' | 'panel') => { rememberOrigin(document.activeElement); setPreviewFrom(from) }
   useLayoutEffect(() => {
-    if (!visible || !selected || !popup.current || !anchor.current) return
-    const update = () => {
-      if (!popup.current || !anchor.current) return
-      const rect = anchor.current.getBoundingClientRect(), box = popup.current.getBoundingClientRect()
-      place({ left: Math.max(8, rect.left - box.width - 8), top: Math.max(8, Math.min(rect.top, innerHeight - box.height - 8)) })
+    const target = focus.decision
+    if (!target || entries.some(row => row.id === target.id && row.decision)) return
+    focus.decision = null
+    const active = document.activeElement
+    if (active !== document.body && active?.closest<HTMLElement>('[data-presentation="decisions"]')?.dataset.workId !== target.id) return
+    const element = target.element.isConnected && target.element.checkVisibility() && !target.element.closest('[inert]') ? target.element : anchor.current
+    element?.focus({ preventScroll: true })
+  }, [entries, focus, toolbarHost])
+  useLayoutEffect(() => {
+    if (!toolbarHost || (previewFrom === 'panel' && !expanded)) hide()
+  }, [toolbarHost, expanded, previewFrom])
+  useBrowserOcclusion(!!toolbarHost && !!previewFrom)
+  useLayoutEffect(() => {
+    const panel = popup.current, button = previewFrom === 'panel' ? previewButton.current : anchor.current
+    if (!previewFrom || !panel || !button) return
+    panel.popover = 'manual'
+    panel.showPopover()
+    const position = () => {
+      const { left, top } = getContextPopoverPosition(
+        button.getBoundingClientRect(), panel.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, 'end', 'below',
+      )
+      panel.style.left = left + 'px'
+      panel.style.top = top + 'px'
     }
-    update()
-    const resize = new ResizeObserver(update); resize.observe(popup.current)
-    window.addEventListener('resize', hide)
-    const scroll = (event: Event) => { if (!popup.current?.contains(event.target as Node)) hide() }
-    window.addEventListener('scroll', scroll, true)
-    return () => { resize.disconnect(); window.removeEventListener('resize', hide); window.removeEventListener('scroll', scroll, true) }
-  }, [selected, visible, hide])
-  useEffect(() => {
-    if (!selected) return
+    position()
+    const resize = new ResizeObserver(position)
+    resize.observe(panel)
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !panel.contains(event.target) && !anchor.current?.contains(event.target) && !previewButton.current?.contains(event.target)) hide()
+    }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      event.preventDefault(); event.stopPropagation(); hide(); restoring.current = true; anchor.current?.focus({ preventScroll: true }); restoring.current = false
+      if (panel.contains(document.activeElement)) {
+        button.focus({ preventScroll: true })
+      }
+      if (document.activeElement === button) { event.preventDefault(); event.stopPropagation() }
+      hide()
     }
-    const outside = (event: PointerEvent) => { if (!popup.current?.contains(event.target as Node) && !anchor.current?.contains(event.target as Node)) hide() }
-    document.addEventListener('keydown', escape); document.addEventListener('pointerdown', outside)
-    return () => { document.removeEventListener('keydown', escape); document.removeEventListener('pointerdown', outside) }
-  }, [selected, hide])
+    document.addEventListener('keydown', escape, true)
+    document.addEventListener('pointerdown', outside, true)
+    window.addEventListener('scroll', outside, true)
+    window.addEventListener('resize', position)
+    window.addEventListener('blur', hide)
+    return () => {
+      resize.disconnect()
+      document.removeEventListener('keydown', escape, true)
+      document.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('scroll', outside, true)
+      window.removeEventListener('resize', position)
+      window.removeEventListener('blur', hide)
+    }
+  }, [previewFrom, toolbarHost])
+
+  if (!toolbarHost) return null
+  const preview = previewFrom && <ScrollArea as="section" ref={popup} role="region" aria-label={t('superagent.workerPreview')} className={styles.peek}>
+    <header><strong>{t('superagent.workers')}</strong><span>{summary}</span></header>
+    {[...entries].sort((a, b) => Number(b.attention) - Number(a.attention)).map(row =>
+      <div className={styles.row} key={row.id} data-rail-work-id={row.id} data-unread={row.unread}>
+        <button type="button" className={styles.task} onClick={() => {
+          focus.decision = row.decision && anchor.current ? { id: row.id, element: focus.origin ?? anchor.current } : null
+          hide(); reveal(row)
+        }}>
+          <strong>{row.title}</strong>
+          <span>{row.status}<WorkerElapsed worker={row.worker} /></span>
+          {row.branch && <small>{row.branch}</small>}
+        </button>
+        {row.report && <button className={styles.report} type="button" aria-label={t('superagent.viewReport')}
+          title={row.unread ? t('superagent.unreadReport') : t('superagent.viewReport')}
+          onClick={() => { hide(); openReport(row, anchor.current!) }}>
+          <ClipboardList size={14} aria-hidden="true" />{row.unread && <i aria-label={t('superagent.unreadReport')} />}
+        </button>}
+      </div>)}
+  </ScrollArea>
+
   return <>
-    <nav className={styles.rail} data-monitor-rail="" aria-label={t('superagent.monitorRail')} hidden={!visible}>
-      <div className={styles.list}>{visible && entries.map(row => <button key={row.id} type="button" className={styles.item} data-rail-work-id={row.id} data-phase={row.phase} data-running={row.running} data-unread={row.unread}
-        aria-label={`${row.title} · ${row.status}${row.unread ? ' · ' + t('superagent.unreadReport') : ''}`} aria-expanded={selected === row.id} aria-controls={selected === row.id ? id : undefined}
-        onPointerEnter={event => { if (event.pointerType !== 'touch') show(row, event.currentTarget) }} onPointerLeave={later}
-        onFocus={event => show(row, event.currentTarget)} onBlur={later} onClick={event => show(row, event.currentTarget)}>
-        <span className={styles.dot} aria-hidden="true" /><span className={styles.elapsed}>{row.worker && workerTiming(row.worker, Date.now()) ? <WorkerElapsed worker={row.worker} /> : '—'}</span>
-        {row.unread && <ClipboardList className={styles.unread} size={11} aria-hidden="true" />}
-      </button>)}{!entries.length && <span className={styles.empty} title={t('superagent.noWorkers')}><Inbox size={14} aria-hidden="true" /></span>}</div>
-    </nav>
-    {visible && entry && createPortal(<section ref={popup} id={id} className={styles.peek} style={position} role="region" aria-label={t('superagent.workerPreview')}
-      onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={later} onBlur={later}>
-      <strong>{entry.title}</strong><p>{entry.status}</p>{entry.branch && <p>{entry.branch}</p>}
-      <footer><button type="button" onClick={() => { hide(); reveal(entry.id) }}>{t('superagent.expandWorker')}</button>
-        {entry.report && <button type="button" onClick={() => { const trigger = anchor.current; hide(); if (trigger) openReport(entry, trigger) }}>{t('superagent.viewReport')}</button>}</footer>
-    </section>, document.body)}
+    {createPortal(<>
+      <ThemedTooltip label={label} disabled={!!previewFrom}>
+        <button ref={anchor} type="button" className={layout.toolbarButton} id="superagent-workers-toggle"
+          aria-label={label} aria-describedby={descriptionId} aria-expanded={expanded} aria-controls="superagent-workers"
+          aria-keyshortcuts="ArrowDown" onContextMenu={event => { event.preventDefault(); show('toolbar') }}
+          onFocus={event => rememberOrigin(event.relatedTarget)}
+          onPointerDown={event => { if (event.button === 2) event.preventDefault() }}
+          onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); show('toolbar') } }}
+          onClick={() => { hide(); onToggle() }}>
+          <ToggleIcon size={16} strokeWidth={1.6} aria-hidden="true" />
+          {attention > 0 ? <span aria-hidden="true" className={styles.badge}>{attention > 99 ? '99+' : attention}</span>
+            : running > 0 && <span aria-hidden="true" className={styles.running} />}
+        </button>
+      </ThemedTooltip>
+      <span hidden id={descriptionId}>{summary}</span>
+      {previewFrom === 'toolbar' && preview}
+    </>, toolbarHost)}
+    {expanded && <ThemedTooltip label={t('superagent.workerPreview')} disabled={!!previewFrom}>
+      <button ref={previewButton} type="button" className={layout.toolbarButton} aria-label={t('superagent.workerPreview')}
+        aria-expanded={!!previewFrom} onClick={() => previewFrom ? hide() : show('panel')}><ChevronDown size={13} aria-hidden="true" /></button>
+    </ThemedTooltip>}
+    {previewFrom === 'panel' && preview}
   </>
 }

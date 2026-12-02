@@ -14,9 +14,11 @@ try {
   const source = join(temporary, 'plugin')
   await mkdir(source)
   for (const name of ['src', 'manifest.json', 'package.json', 'tsconfig.json', 'build.mjs']) await cp(join(repository, 'plugins/docker', name), join(source, name), { recursive: true })
-  const packed = JSON.parse(run(repository, ['pack', '--workspace=@janusx/plugin-sdk', '--pack-destination', temporary, '--json']).toString())[0]
   const pkg = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'))
-  pkg.dependencies['@janusx/plugin-sdk'] = `file:${join(temporary, packed.filename).replaceAll('\\', '/')}`
+  for (const name of ['@janusx/plugin-sdk', '@janusx/ui']) {
+    const [archive] = JSON.parse(run(repository, ['pack', `--workspace=${name}`, '--pack-destination', temporary, '--json']))
+    pkg.dependencies[name] = `file:${join(temporary, archive.filename).replaceAll('\\', '/')}`
+  }
   await writeFile(join(source, 'package.json'), JSON.stringify(pkg))
   run(source, ['install', '--ignore-scripts', '--no-audit', '--no-fund'])
   run(source, ['run', 'typecheck'])

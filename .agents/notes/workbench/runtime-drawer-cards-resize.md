@@ -27,7 +27,7 @@
       }
     }
   },
-  "updated": "2026-11-13T03:40:08Z",
+  "updated": "2026-11-30T16:41:56Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -44,7 +44,11 @@ The bottom drawer in `TerminalArea.tsx` lists terminal runtime telemetry as one 
 
 The 2026-11-13 implementation follows the accepted [conversation prototype](./ideas/conversation-interface-prototype.md) for the existing project-region Usage footer. The toolbar keeps its 28px allocation. Its panel is positioned above the bar and overlays the pane: opening, closing, expanding statistics and resizing do not change pane geometry or scrollback. This replaces the earlier height-consuming drawer. The panel uses the existing theme tokens; it does not move the footer to the global tools region or invent SuperAgent telemetry.
 
-The toolbar shows the active terminal's provider, workspace/model where space permits, an 18px hollow context ring with a persistent external percentage, and a session count. Unknown context stays “–”; a known zero stays 0.0%. The ring opens the existing exact usage details on hover, keyboard focus or click without toggling the panel. Escape dismisses that tooltip before the panel. The Usage button supports Enter/Space; toolbar blank space and the count also toggle it. Close and Escape restore focus to Usage; outside pointer/focus closes without stealing the new focus. Selecting a card activates its terminal; when that terminal takes focus the panel closes.
+The toolbar shows the active terminal's provider, workspace/model where space permits, an 18px hollow context ring with a persistent external percentage, and a session count. The ring and its detail percentage use the active theme’s cool colors through 70% usage. The color warms smoothly to a soft red at 75% and becomes a stronger red as usage approaches 100%. At zero the ring shows a tinted track beside 0.0%. Unknown usage shows a neutral track beside “–”.
+
+Hovering over the context ring or quota opens its details immediately above the footer. Both use the same panel width, typography and theme colors. The pointer can move into the panel to read or refresh quota. Moving to the other indicator switches panels. Leaving the hover area dismisses the preview. Keyboard focus also opens details, and clicking the trigger pins them. Escape dismisses details before the Usage drawer. The Usage button supports Enter and Space. Toolbar blank space and the count also toggle the drawer. Close and Escape restore focus to Usage. An outside press or focus change closes the drawer and preserves the new focus. Selecting a card activates its terminal and closes the drawer when the terminal takes focus.
+
+When focus moves between split terminals, the footer crossfades their identity labels in a shared space sized for the visible panes. The context ring and percentage move together toward the new reading over 220 ms while the ring takes on the new usage color. Changing focus again during the transition continues from the displayed progress. The accessible label and tooltip reflect the focused terminal immediately. With reduced motion enabled, all values switch immediately.
 
 The panel has a fixed heading/close control and an internally scrolling list with overscroll containment. Cards use three columns above 1000px, two above 600px, and one below, with a 1320px grid maximum, 12px gaps, 15px card padding and 11px corners. Current identity follows the HTML prototype: a 2px × 19px neutral marker beside the identity and aria-current. Every card retains the same quiet border; selection does not brighten the full perimeter. Main statistics remain directly visible: context, cumulative cache hit/read/write, total tokens, input/output, confirmed compactions and instance runtime. More statistics exposes remaining context, runtime window and model capacity. Card and tooltip values remain derived from existing terminal fields and cacheSplitFor; unknowns are not synthesized. More-statistics disclosure survives footer collapse, while runtime timers pause when the panel is closed.
 
@@ -55,6 +59,20 @@ The first surface update passed all three `tests/e2e/terminal-usage.spec.ts` cas
 2026-11-13 验证：`npx playwright test tests/e2e/terminal-usage.spec.ts tests/e2e/workspace-surface.spec.ts tests/e2e/runtime-drawer-overlay.spec.ts --project=island --workers=1 --timeout=60000 --output artifacts/runtime-drawer-production-20261113/final-browser` 共23项通过（用量3、覆盖式交互7、工作区13）。覆盖圆环独立点击/悬浮/键盘焦点、Esc优先级、关闭归焦与inert、真实xterm几何和历史阅读位置、连续开合、更多统计状态保留、指针/键盘调高、三种主题及360–1440px布局。已目视检查白色桌面、纸色390px和深色360px最终截图。严格类型、定向ESLint、翻译一致性及最终build:check通过；Notes校验0错误、17条既有外部链接诊断。日志和截图位于 `artifacts/runtime-drawer-production-20261113/`。首轮卡片切换断言按移焦自动关闭的交互更新；一次首次页面加载超时以60秒测试时限复跑通过；截图检查发现的减少动态选择器优先级问题及夹具未实际选择纸色主题均已修复并复验。未运行完整测试套件、live Electron、真实模型/CLI用量对账或打包替换安装版。
 
 2026-11-13 紧凑化复验：`npx playwright test tests/e2e/runtime-drawer-overlay.spec.ts tests/e2e/workspace-surface.spec.ts --project=island --workers=1 --timeout=60000 -g "usage|context details|opening, details" --output artifacts/runtime-drawer-compact-20261113/browser` 的11项相关用例通过。定向浏览器检查确认1280×800下多会话360px、单会话352.5px、无会话120px；调高从实际高度开始，卡片边框一致，仅当前卡片有19px短标记，面板box-shadow为none。已目视检查深浅主题及单会话截图。严格类型、定向ESLint和diff空白检查通过；证据位于 `artifacts/runtime-drawer-compact-20261113/`。本轮未重跑生产构建、完整测试或安装版Electron。
+
+## Codex subscription quota
+
+The active local Codex terminal shows the remaining percentage and time until the reported reset beside its context ring. A wide footer labels each period when showing two windows. A narrow footer keeps the percentage and countdown for the window with the least quota left. The detail panel lists the local calendar date, local clock time and countdown on separate rows for each window, with the last update and manual refresh available in the panel.
+
+The footer and panel count full days with remaining hours, then hours with remaining minutes below a day. Below an hour they show minutes, and below a minute they say so. The countdown advances locally while visible. An unknown reset is labeled as such, and an elapsed deadline shows that a new reading is pending. The composer shows a restriction only on explicit backend evidence, accounts for available credits and includes the next known exhausted-window reset.
+
+For direct official endpoints the main process uses the terminal’s own App Server to verify the thread provider, ChatGPT account and native sign-in mode. Only a verified user and workspace pair can share account quota across terminals. The renderer receives window values, timestamps and status flags. Changing the account or provider invalidates the binding and rejects late responses.
+
+For a local HTTP or HTTPS proxy such as Magpie, the footer uses the most recent Codex rate-limit report from the active thread’s own rollout. Details identify the session as the source and show the record’s timestamp. Native usage and turn-completion events prompt the visible footer to reread the file. The reader searches backwards through up to 8 MiB, skips unrelated limit IDs and drops expired or zero-duration windows. Each thread keeps its own readings. This path makes no account quota or credential requests and only shows a percentage once the session reports a window. Other remote gateways remain ineligible.
+
+The first visible eligible terminal reads immediately. Native updates merge the windows they contain. Returning to the foreground, selecting a terminal or opening details checks for a window at least 60 seconds old. Open, foreground details check every five minutes. A known reset triggers one visible read at its deadline. Collapsed and background views have no periodic polling. Requests in flight are shared, manual reads have a ten-second minimum interval, and errors retain the last snapshot and respect the server’s retry delay.
+
+The clock and routing cases live in `tests/unit/codex-quota.test.ts`. Browser coverage in `tests/e2e/terminal-usage.spec.ts` exercises the footer in wide and narrow layouts, sign-out, the details timer and resets.
 
 ## Alternatives considered
 

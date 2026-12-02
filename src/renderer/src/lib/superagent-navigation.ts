@@ -3,6 +3,8 @@ import { useAppStore } from '@/stores/app'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useIslandStore } from '@/stores/island'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
+import { focusWorkspaceFront } from './global-tool-entry'
+import { findPaneContent } from './workspace-pane'
 
 /** Both launchers reveal one global pane and reuse the existing Janus controller. */
 export function openSuperAgent() {
@@ -12,9 +14,27 @@ export function openSuperAgent() {
   const tools = useGlobalToolsStore.getState()
   if (!tools.paneTree) tools.setProjectRatio(.34)
   tools.openContent({ type: 'superagent', id: 'superagent' })
-  useIslandStore.getState().dispatch({ type: 'dismiss' })
-  // Reuse the ordinary Janus opening-context path without opening the Island chat.
-  useIslandStore.setState(current => ({ openSequence: current.openSequence + 1 }))
+  useIslandStore.getState().dispatch({ type: 'outside-dismiss' })
+}
+
+export function revealSuperAgent(): boolean {
+  if (!isSuperAgentEnabled()) return false
+  const tools = useGlobalToolsStore.getState()
+  const { paneId } = findPaneContent(tools.paneTree, 'superagent')
+  if (!paneId) return false
+
+  useAppStore.getState().setActiveWorkbench(null)
+  tools.setCollapsed(false)
+  tools.setPaneTab(paneId, 'superagent')
+  useIslandStore.getState().dispatch({ type: 'outside-dismiss' })
+  return true
+}
+
+export function revealSuperAgentWorkers() {
+  if (!isSuperAgentEnabled()) return
+  focusWorkspaceFront()
+  if (!revealSuperAgent()) openSuperAgent()
+  useSuperAgentUIStore.setState({ historyOpen: false, workersOpen: true, compactWorkersOpen: true })
 }
 
 /** Browse the actual checkout through the existing Git/Diff tool; no Worker input is changed. */

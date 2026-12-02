@@ -1,12 +1,13 @@
 // Note: .agents/notes/workbench/global-tool-layout.md — global content has its own layout and lifetime.
 import { create } from 'zustand'
 import { useAuxiliaryPanelsStore } from './auxiliary-panels'
+import { useSuperAgentUIStore } from './superagent-ui'
 import {
   activatePaneTab, addPaneContentToTree, closePaneTab, collapsePaneTree,
   createBrowserPaneContent, createMarkdownPaneContent, findLeafPane, findPaneContent,
   getLeafPanes, getPaneContentById, insertPaneContentAtIndex, isAvailableExtensionPane,
-  removePaneContentFromTree, reorderPaneTab, resizeSplitPane, resolvePaneFocus, splitPaneTree,
-  type PaneContent, type PaneDropEdge, type WorkspacePaneNode,
+  removePaneContentFromTree, reorderPaneTab, resizeSplitPane, resolvePaneFocus, splitPaneTree, usesToolPane,
+  type ExtensionPaneContent, type PaneContent, type PaneDropEdge, type WorkspacePaneNode,
 } from '@/lib/workspace-pane'
 import { createBrowserSurface, getBrowserSurfaceState, openBrowserTab, popOutBrowserSurface } from '@/services/browser'
 import { extensionRegistry } from '@/extensions/registry'
@@ -36,7 +37,7 @@ interface GlobalToolsStore {
   setFocused: (focused: boolean) => void
   setFocusedPane: (paneId: string) => void
   setPaneTab: (paneId: string, tabId: string) => void
-  closePaneTab: (paneId: string, tabId: string) => void
+  closePaneTab: (paneId: string, tabId: string, reason?: 'unavailable') => void
   collapsePaneLayout: () => void
   resizePane: (id: string, ratio: number) => void
   reorderPaneTab: (paneId: string, tabId: string, index: number) => void
@@ -54,7 +55,7 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   focused: false, collapsed: false, projectRatio: 0.62,
   browserSurfaceId: null, markdownScopeId: null,
   openContent: (content) => {
-    if (content.type === 'terminal' || (content.type === 'extension' && content.scope !== 'application')) return
+    if (content.type === 'terminal' || (content.type === 'extension' && !usesToolPane(content.viewId, content.scope))) return
     useAuxiliaryPanelsStore.getState().activate('tools')
     const state = get()
     const result = addPaneContentToTree(state.paneTree, state.focusedPaneId, content, newId())
@@ -117,8 +118,11 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
     set({ ...treeState(activatePaneTab(get().paneTree, paneId, tabId), paneId, tabId), focused: true })
   },
   // Detaching the browser pane for pop-out deliberately retains its singleton identity.
-  closePaneTab: (paneId, tabId) => {
-    const paneTree = closePaneTab(get().paneTree, paneId, tabId)
+  closePaneTab: (paneId, tabId, reason) => {
+    const currentTree = get().paneTree
+    const tab = findLeafPane(currentTree, paneId)?.tabs.find(tab => tab.id === tabId)
+    if (tab?.type === 'superagent' && reason !== 'unavailable') useSuperAgentUIStore.getState().rememberTabClosed()
+    const paneTree = closePaneTab(currentTree, paneId, tabId)
     set({ ...treeState(paneTree, paneId, null), ...(!paneTree ? { focused: false } : {}) })
   },
   collapsePaneLayout: () => {
@@ -156,13 +160,15 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
   },
 }))
 
-extensionRegistry.subscribe(() => {
+export function removeToolExtensions(matches: (tab: ExtensionPaneContent) => boolean): void {
   const state = useGlobalToolsStore.getState()
   let tree = state.paneTree
   for (const tab of getLeafPanes(tree).flatMap((leaf) => leaf.tabs)) {
-    if (tab.type === 'extension' && !isAvailableExtensionPane(tab)) tree = removePaneContentFromTree(tree, tab.id)
+    if (tab.type === 'extension' && matches(tab)) tree = removePaneContentFromTree(tree, tab.id)
   }
   if (tree !== state.paneTree) useGlobalToolsStore.setState({
     ...treeState(tree, state.focusedPaneId, state.focusedTabId), ...(!tree ? { focused: false } : {}),
   })
-})
+}
+
+extensionRegistry.subscribe(() => removeToolExtensions(tab => !isAvailableExtensionPane(tab)))

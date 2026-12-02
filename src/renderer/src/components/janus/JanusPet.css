@@ -1,0 +1,36 @@
+.janus-pet-badge, .janus-pet-request {
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+.janus-pet-badge {
+  --badge-fill: var(--janus-backplate-color, var(--shell-accent));
+  position: absolute; z-index: 2; top: 0; right: 0; min-width: 17px; height: 17px; padding: 0 4px;
+  border: 1px solid var(--shell-canvas); border-radius: 12px; background: var(--badge-fill);
+  color: contrast-color(var(--badge-fill)); font: 600 10px/15px system-ui; cursor: pointer;
+}
+.janus-pet-request, .janus-pet-input {
+  box-sizing: border-box; color: var(--shell-text); background: var(--shell-card);
+  border: 1px solid var(--shell-border); border-radius: 10px; padding: 11px;
+}
+.janus-pet-request { display: grid; gap: 8px; font-size: 12px; text-align: start; }
+.janus-pet-request header, .janus-pet-request footer, .janus-pet-input { display: flex; align-items: center; gap: 7px; }
+.janus-pet-request header { font-size: 11px; color: var(--shell-muted); }
+.janus-pet-request header span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.janus-pet-request p { margin: 0; line-height: 16px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.janus-pet-request footer button, .janus-pet-input button { display: inline-flex; align-items: center; gap: 3px; border-radius: 4px; padding: 3px 6px; color: var(--shell-muted); }
+.janus-pet-request footer button:first-child { color: var(--shell-text); font-weight: 600; }
+.janus-pet-request footer button:hover { color: var(--shell-text); background: var(--shell-hover); }
+.janus-pet-request button:focus-visible, .janus-pet-badge:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 1px; }
+.janus-pet-request footer button:nth-child(3) { margin-inline-start: auto; }
+.janus-island-shell > .janus-pet-request { anchor-name: --janus-pet-request; position: absolute; top: 100%; right: 0; width: min(284px, 90vw); }
+html:has(.janus-desktop-pet), html:has(.janus-desktop-pet) :is(body,#root) { background: transparent !important; overflow: hidden; }
+.janus-desktop-pet { position: fixed; inset: 0; }
+.janus-desktop-face { position: absolute; touch-action: none; }
+.janus-desktop-face > button:first-child { width: 100%; height: 100%; cursor: grab; background: transparent; border: 0; padding: 0; }
+.janus-desktop-face > button:first-child:active { cursor: grabbing; }
+.janus-desktop-face .janus-companion { width: 100%; height: 100%; }
+.janus-desktop-panel { position: absolute; left: 2px; right: 2px; }
+.janus-pet-input { height: 40px; padding: 3px 5px 3px 11px; }
+.janus-pet-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-size: 13px; }
+.janus-pet-input:focus-within { border-color: var(--shell-accent); }
+.janus-pet-input button:disabled { opacity: .45; }

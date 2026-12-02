@@ -9,6 +9,10 @@ async function notify(page: Page, id: string, task = 'phone', message = 'Check y
 }
 const shell = (page: Page) => page.locator('.janus-island-shell')
 const reader = (page: Page) => page.locator('.janus-notification-center')
+async function openHistory(page: Page) {
+  await page.getByRole('button', { name: 'Ask Janus', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click()
+}
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -16,14 +20,16 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('open-island')).toBeVisible()
 })
 
-test('arrival grows vertically, reads on one click, and closing keeps the record and task action', async ({ page }) => {
+test('a reminder opens below the stationary companion and retains its task action', async ({ page }) => {
   test.setTimeout(40_000) // Includes a cold fixture load and both normal-motion morphs.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.getByTestId('open-island').focus()
+  const resting = await shell(page).boundingBox()
   await notify(page, 'run-1')
   await expect(shell(page)).toHaveAttribute('data-speaking', 'true')
   await expect(page.locator('.janus-speak-body')).toHaveText('Check your phone')
-  await expect.poll(async () => (await shell(page).boundingBox())!.height).toBeGreaterThanOrEqual(88)
+  expect(await shell(page).boundingBox()).toEqual(resting)
+  expect((await page.locator('.janus-speak-strip').boundingBox())!.y).toBeGreaterThan(resting!.y + resting!.height)
   await expect(page.getByTestId('open-island')).toBeFocused()
   await page.screenshot({ path: test.info().outputPath('notification-preview.png') })
   await page.getByRole('button', { name: 'Read notification: Phone reminder', exact: true }).click()
@@ -33,8 +39,8 @@ test('arrival grows vertically, reads on one click, and closing keeps the record
   await expect(reader(page).locator('.janus-notif-body')).toHaveText('Check your phone')
   await page.keyboard.press('Escape')
   await expect(reader(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Notifications, 0 unread', exact: true })).toBeFocused()
-  await page.getByRole('button', { name: 'Notifications, 0 unread', exact: true }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Ask Janus', exact: true })).toBeFocused()
+  await openHistory(page)
   await expect(reader(page).locator('.janus-notif-row')).toHaveCount(1)
   await reader(page).getByRole('button', { name: 'View task', exact: true }).hover()
   await expect(page.locator('.janus-island')).toHaveCSS('animation-name', 'none')
@@ -56,7 +62,7 @@ test('hover and keyboard focus pause the preview; timeout only collapses', async
   await page.getByTestId('open-island').focus()
   await page.clock.runFor(6100)
   await expect(shell(page)).toHaveAttribute('data-speaking', 'false')
-  expect((await shell(page).boundingBox())!.height).toBeLessThan(32)
+  expect((await shell(page).boundingBox())!.width).toBe(46)
   await expect(page.locator('.janus-history-count')).toHaveCount(0)
   await expect(page.locator('.janus-unread-indicator')).toHaveCount(0)
   await expect(page.locator('.janus-unread-rim')).toHaveCount(0)
@@ -64,7 +70,7 @@ test('hover and keyboard focus pause the preview; timeout only collapses', async
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
     await page.screenshot({ path: test.info().outputPath(`capsule-unread-${theme}.png`) })
   }
-  await page.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click()
+  await openHistory(page)
   await expect(reader(page).locator('.janus-notif-row')).toHaveCount(1)
 })
 
@@ -75,20 +81,22 @@ test('deleting the whole card removes its notification and rejects late completi
   await reader(page).getByRole('button', { name: 'View task', exact: true }).click()
   const card = page.locator('.automation-card').filter({ has: page.getByRole('button', { name: 'Phone reminder', exact: true }) })
   await expect(card.locator('.automation-report')).toContainText('Check your phone')
-  await expect(page.locator('.automation-panel').getByRole('button', { name: 'SuperAgent connected', exact: true })).toBeDisabled()
-  await expect(shell(page)).toHaveAttribute('data-stage', 'expanded')
+  const panel = page.locator('.automation-panel')
+  await expect(panel.getByRole('button', { name: 'Open Island', exact: true })).toBeEnabled()
+  await expect(panel).toHaveAttribute('data-island-linked', 'false')
+  await expect(shell(page)).toHaveAttribute('data-stage', 'collapsed')
   await card.getByRole('button', { name: 'Delete card', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByRole('dialog')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(shell(page)).toHaveAttribute('data-stage', 'expanded')
+  await expect(shell(page)).toHaveAttribute('data-stage', 'collapsed')
   await card.getByRole('button', { name: 'Delete card', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete card', exact: true }).click()
   await expect(card).toHaveCount(0)
-  await expect(shell(page)).toHaveAttribute('data-stage', 'expanded')
+  await expect(shell(page)).toHaveAttribute('data-stage', 'collapsed')
   await expect(page.locator('.automation-card')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click()
+  await openHistory(page)
   await expect(reader(page).locator('.janus-notif-row')).toHaveCount(1)
   await expect(reader(page).locator('.janus-notif-body')).toHaveText('Keep this notification')
   await notify(page, 'late-run')
@@ -149,7 +157,7 @@ test('Chat keeps input and focus on arrival, and uses the same reader and explic
   await expect(shell(page)).toHaveAttribute('data-stage', 'expanded')
   await page.evaluate(() => (window as FixtureWindow).automationChatFixture.collapse())
   await expect(shell(page)).toHaveAttribute('data-speaking', 'false')
-  await page.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click()
+  await openHistory(page)
   await expect(reader(page).locator('.janus-notif-row')).toHaveCount(1)
   await reader(page).getByRole('button', { name: 'Clear all', exact: true }).click()
   await expect(reader(page).getByText('No notice history')).toBeVisible()
@@ -167,7 +175,7 @@ test('long notification content stays readable in a compact viewport in both the
   }
   await page.getByRole('button', { name: 'Read', exact: true }).click()
   await expect(reader(page).locator('.janus-notif-body')).toHaveText(message)
-  const box = (await shell(page).boundingBox())!
+  const box = (await reader(page).boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(600)
   expect(box.y + box.height).toBeLessThanOrEqual(640)

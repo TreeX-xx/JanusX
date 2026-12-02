@@ -4,7 +4,7 @@
 .card p { margin: 0; color: var(--shell-muted); font-size: 12px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cardChecks { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--shell-dim); font-size: 11px; margin-top: 8px; }
 .cardChecks [data-status='failed'] { color: var(--status-danger); }
-.card footer { display: flex; justify-content: flex-end; margin-top: 6px; }
+.card footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .card footer button { display:inline-flex; align-items:center; gap:5px; }
 .card footer button svg { transition:transform 220ms cubic-bezier(.2,.8,.2,1); }
 .card footer button[aria-expanded=true] svg { transform:rotate(90deg); }
@@ -37,9 +37,7 @@
 .dialog h2 { font-size: 14px; margin: 3px 0 0; overflow-wrap: anywhere; }
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 16px; border-bottom: 1px solid var(--shell-border); color: var(--shell-muted); font-size: 11px; }
 .dialog > header, .drawer > header, .toolbar { flex-shrink:0; background:var(--shell-chrome); }
-.body { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--shell-muted) transparent; padding: 12px 16px 16px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-.body::-webkit-scrollbar { width:8px; height:8px; }
-.body::-webkit-scrollbar-thumb { background:var(--shell-muted); border:2px solid var(--shell-chrome); border-radius:6px; }
+.body { flex:1; min-height:0; overscroll-behavior:contain; padding: 12px 16px 16px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .body :global(.conversation-markdown) { font-size: inherit; line-height: inherit; }
 .body :global(.conversation-markdown p) { margin: 0 0 6px; }
 .original { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.85 Consolas, monospace; }

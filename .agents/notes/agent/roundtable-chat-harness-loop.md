@@ -53,7 +53,7 @@
       }
     }
   },
-  "updated": "2026-10-26T14:16:34Z",
+  "updated": "2026-12-01T06:10:47Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
@@ -69,6 +69,8 @@
 
 ### 当前实施状态与下一步
 
+启用圆桌插件后，宿主在首次使用时加载 TypeScript 执行器，按插件声明调度各席位。旧版 Windows 发布包的隔离实验记录了延迟加载图依赖对启动内存和首次调用的影响。[圆桌插件和会议执行](roundtable-plugin.md) · [Windows 空白启动与圆桌依赖](../workbench/long-session-performance.md#windows-空白启动与圆桌依赖)
+
 2026-09-18 的 [共享项目会话](../sessions/threads/project-conversation-controller.md) 已将新 Note 蓝图入口接入主 Chat controller，共享消息、单 turn、停止、steering、模型、资源、问题及审批。维护任务只保留提案与审计，采用共享历史生成提案。旧维护生成与对话运行路径的退出及保留的结算能力见 [旧维护循环移除](./legacy-loop-removal.md)。
 
 [任务合同采纳](./task-contract-adoption.md) 支持补全圆桌 action 草稿的 scope、AC、引用和验证步骤，显式转为 accepted 后开放执行准备。当前表单限单个 primary repo。集成用例通过共享执行内核运行真实检查命令，以评审 stub 形成正式结果，再从新 clone 重建完成状态及需求覆盖率；浏览器用例使用模拟 IPC/model，不能替代真实 Electron 或模型执行验收。
@@ -83,7 +85,7 @@ CLI、Ink 与桌面的单任务 xdel/xflow 委派闭环见 [桌面模式实现](
 
 | 范围 | 已核实的实现 | 对设计的影响 |
 |---|---|---|
-| 圆桌执行 | [service.ts](../../../src/main/roundtable/service.ts) 组装角色并调用 `generateText`；[runtime.ts](../../../src/main/roundtable/runtime.ts) 用 LangGraph 调度，读工作区证据 | 现阶段不能把圆桌称为 `runChatTurn` 的模式；其角色调度可保留，但产出协议需要接入共享层 |
+| 圆桌执行 | 旧版宿主用 `generateText` 调用各席位，用单节点 LangGraph 包装每一轮讨论。[旧版模型调用](https://github.com/TreeX-X/JanusX/blob/454f9cb40ba2c4586498264b2b2789ac92c5cd8d/src/main/roundtable/service.ts#L124) · [旧版执行图](https://github.com/TreeX-X/JanusX/blob/454f9cb40ba2c4586498264b2b2789ac92c5cd8d/src/main/roundtable/runtime.ts#L210) | 圆桌独立调度角色，产出协议需要接入共享层 |
 | 圆桌内容 | [events.ts](../../../src/shared/roundtable/events.ts) 定义 facts、cards、hostDrafts、sourceEventIds；[parchment.ts](../../../src/shared/roundtable/parchment.ts) 投影结论 | requirement/decision/solution/action 已有内容基础，但 pool 状态和 Note 生命周期不是同一概念 |
 | 圆桌导出 | [export.ts](../../../src/shared/roundtable/export.ts) 输出带 Round、Decisions、Source Index 的会议 Markdown；[roundtableExport.ts](../../../src/renderer/src/components/janus/roundtableExport.ts) 用保存对话框写任意文件 | 当前结果既无 Note 身份也无目标图写入，不能通过改扩展名获得原生资产 |
 | 圆桌持久化 | [store.ts](../../../src/main/roundtable/store.ts) 保存 `roundtable-events.jsonl` 和本机上下文 sidecar | 会议日志适合恢复和溯源，不适合成为共享需求正文或唯一方案存储 |
@@ -268,7 +270,7 @@ conversationId 标识对话，roundtableSessionId 标识会议，Task URI 标识
 
 蓝图维护的会话执行应改为调用共享 `runChatTurn` 及上述受限工具组；原 service 剩余的变更集应用、哈希重检、审计和撤销职责迁入资产服务或成为其适配器。原 `respond` 循环与会话 Map 应退出，不能只用统一 UI 包住旧 loop。`propose` 应输出与圆桌及 CLI 相同的 NoteChangeSet，渲染器仅展示并提交选择，不直接决定授权或改文件。
 
-圆桌第一阶段保留现有 LangGraph/runtime 与角色模型调用，接入统一资产读取和产物服务即可。它无需为了闭环强行变成普通单轮聊天。后续若复用 agent-core 的调用、取消和预算原语，应保持多角色状态机与产出契约不变；不把整个 roundtable 桌面实现搬入 agent-core。共享产物和工具语义优先于所有功能强制使用同一个函数。
+圆桌接入统一资产读取和产物服务时，继续使用宿主的 TypeScript 执行器和席位模型接口。后续若复用 agent-core 的调用、取消和预算能力，圆桌仍负责多角色状态及产出契约。[圆桌插件和会议执行](roundtable-plugin.md)
 
 内置 harness 的中间资产统一为标准 Note 草稿或变更集：需求、决策、想法和任务按 kind 区分；拆分修改任务关系，返修更新该任务的 attempt、阻塞摘要与收据引用。校验结果为 receipt，模型消息为本地 run 日志。圆桌与内置 harness 输出相同 Note 时由同一校验器接受、蓝图直接打开，不依赖生产者专用导入器。持续线程、自动修复和独立 evaluator 遵循相同 xdo/xdel/xflow 规则，聊天入口不自动启用完整 xflow。
 

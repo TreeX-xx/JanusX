@@ -1,5 +1,9 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import { AUTOMATIONS_CHANNELS as automationChannels, type AutomationsAPI } from '../shared/automations'
+import { PICKER_CHANNELS, type ElementPickerAPI } from '../shared/element-picker'
+import { PET, type JanusPetAPI, type PetCommand } from '../shared/ipc/janus-pet'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { CONVERSATION_ATTACHMENT_CHUNK_BYTES, type ConversationAttachmentImport } from '../shared/ipc/workspace'
+import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automations'
+import type { AutomationsAPI } from '../shared/automations'
 
 const automationsAPI: AutomationsAPI = {
   listCards: () => ipcRenderer.invoke(automationChannels.listCards),
@@ -18,11 +22,12 @@ const automationsAPI: AutomationsAPI = {
   onCompleted: callback => subscribeIpcEvent(automationChannels.completed, callback),
   onFocus: callback => subscribeIpcEvent(automationChannels.focus, callback),
 }
+import { DESIGN_CHANNELS, type DesignAPI } from '../shared/ipc/design'
+import { captureDesignThumbnail } from './design-thumbnail'
 import { WORKSPACE_STORAGE_CHANNELS, type WorkspaceStorageAPI } from '../shared/ipc/workspace-storage'
 import { WORKSPACE_RUNTIME_CHANNELS, type WorkspaceRuntimeAPI } from '../shared/workspace-runtime'
 import { BLUEPRINT_REVIEW_CHANNELS } from '../shared/ipc/legacy-review-channels'
 import type { BlueprintReviewAPI } from '../../plugins/blueprint/src/shared/ipc/blueprint-review'
-import os from 'node:os'
 import { JANUS_PERSONA } from '../shared/janus/persona'
 import { OFFICE_EVENT_CHANNELS, OFFICE_INVOKE_CHANNELS, type OfficeAPI } from '../shared/office'
 import {
@@ -58,7 +63,8 @@ import { GIT_CHANNELS, type GitAPI } from '../shared/ipc/git'
 import { LLM_CHANNELS, type LlmAPI } from '../shared/ipc/llm'
 import { EXTERNAL_CLI_CHANNELS, type ExternalCliAPI } from '../shared/ipc/external-cli'
 import { WORKFLOWX_CHANNELS, type WorkflowXAPI } from '../shared/ipc/workflowx'
-import { JANUS_CHAT_CHANNELS, type JanusChatAPI } from '../shared/ipc/janus-chat'
+import { JANUS_CHAT_CHANNELS } from '../shared/ipc/janus-chat-channels'
+import type { JanusChatAPI } from '../shared/ipc/janus-chat'
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../shared/ipc/superagent'
 import { MEMO_CHANNELS, type MemoAPI } from '../shared/ipc/memo'
 import { HARNESS_COMMAND_CHANNELS, HARNESS_EVENT_CHANNELS, type HarnessAPI } from '../shared/ipc/harness'
@@ -67,7 +73,7 @@ import { AGENT_SETTINGS_CHANNELS, NOTIFICATION_SETTINGS_CHANNELS, type AgentSett
 import { CONTROL_CHANNELS, type ControlAPI } from '../shared/ipc/control'
 import { LOCAL_INTEGRATION_CHANNELS, type LocalIntegrationsAPI } from '../shared/local-integrations'
 import { EXPERIMENTAL_CHANNELS, type ExperimentalAPI } from '../shared/ipc/experimental'
-import { THEME_CHANNELS, type AppTheme, type ThemeAPI } from '../shared/ipc/theme'
+import { THEME_CHANNELS, type AppearanceSnapshot, type AppTheme, type ThemeAPI } from '../shared/ipc/theme'
 import { SYSTEM_CHANNELS, type DesktopToastAPI, type DialogAPI, type SystemAPI, type WindowAPI } from '../shared/ipc/system'
 import { TEAM_CHANNELS, type TeamAPI } from '../shared/ipc/team'
 import { UPDATER_CHANNELS, UPDATER_EVENT_CHANNELS, type UpdaterAPI } from '../shared/ipc/updater'
@@ -141,7 +147,22 @@ const fileTreeAPI: FileTreeAPI = {
 }
 
 const fileAPI: FileAPI = {
-  importConversationAttachment: (name, bytes) => ipcRenderer.invoke(FILE_CHANNELS.importConversationAttachment, name, bytes),
+  importConversationAttachment: async file => {
+    const transfer = (request: ConversationAttachmentImport) => ipcRenderer.invoke(FILE_CHANNELS.importConversationAttachment, request)
+    const path = webUtils.getPathForFile(file)
+    if (path) return transfer({ type: 'path', path })
+    const id: string = await transfer({ type: 'begin', name: file.name, size: file.size })
+    try {
+      for (let offset = 0; offset < file.size; offset += CONVERSATION_ATTACHMENT_CHUNK_BYTES) {
+        const chunk = file.slice(offset, offset + CONVERSATION_ATTACHMENT_CHUNK_BYTES)
+        await transfer({ type: 'append', id, bytes: new Uint8Array(await chunk.arrayBuffer()) })
+      }
+      return await transfer({ type: 'finish', id })
+    } catch (error) {
+      await transfer({ type: 'cancel', id }).catch(() => {})
+      throw error
+    }
+  },
   read: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.read, filePath),
     save: (filePath, content, expectedVersion) => expectedVersion === undefined
       ? ipcRenderer.invoke(FILE_CHANNELS.save, filePath, content)
@@ -166,8 +187,13 @@ const terminalAPI: TerminalAPI = {
   saveConversationImage: (id, itemId, imageId) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.saveConversationImage, { id, itemId, imageId }),
   inputHistory: (id) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.inputHistory, { id }),
   conversationCommand: (id, command) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversationCommand, { id, command }),
+  sideChat: command => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.sideChat, command),
+  onSideChat: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.sideChat, callback),
   conversationHistory: (id, request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversationHistory, { id, request }),
   onConversation: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.conversation, callback),
+  onCodexQuota: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.codexQuota, callback),
+  codexFigma: (id, threadId, epoch, action) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexFigma, { id, threadId, epoch, action }),
+  readCodexQuota: (id, reason) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id, reason }),
   warmup: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.warmup, request),
   create: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.create, request),
   replay: (id) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.replay, { id }),
@@ -198,6 +224,16 @@ const projectAPI: ProjectAPI = {
   list: () => ipcRenderer.invoke(PROJECT_CHANNELS.list),
   get: (projectId) => ipcRenderer.invoke(PROJECT_CHANNELS.get, projectId),
   schemas: () => ipcRenderer.invoke(PROJECT_CHANNELS.schemas),
+}
+
+const elementPickerAPI: ElementPickerAPI = {
+  targets: () => ipcRenderer.invoke(PICKER_CHANNELS.targets),
+  publish: state => ipcRenderer.send(PICKER_CHANNELS.publish, state),
+  onTargets: callback => subscribeIpcEvent(PICKER_CHANNELS.changed, callback),
+  pick: request => ipcRenderer.invoke(PICKER_CHANNELS.pick, request),
+  cancel: id => ipcRenderer.send(PICKER_CHANNELS.cancel, id),
+  onDelivery: callback => subscribeIpcEvent(PICKER_CHANNELS.delivery, callback),
+  acknowledge: (id, accepted) => ipcRenderer.send(PICKER_CHANNELS.acknowledge, id, accepted),
 }
 
 const browserAPI: BrowserAPI = {
@@ -365,13 +401,16 @@ const harnessAPI: HarnessAPI = {
   onChanged: (callback) => subscribeIpcEvent(HARNESS_EVENT_CHANNELS.changed, callback),
 }
 
-const roundtableAPI: RoundtableAPI = {
+const roundtableAPI: Required<RoundtableAPI> = {
+  listMeetings: () => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.listMeetings),
   start: (input) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.start, input),
-  advance: (sessionId, input, requestId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.advance, sessionId, input, requestId),
+  advance: (sessionId, input, requestId, options) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.advance, sessionId, input, requestId, options),
+  adopt: (sessionId, factId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.adopt, sessionId, factId),
+  eventsSince: (sessionId, after) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.eventsSince, sessionId, after),
   end: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.end, sessionId),
   getState: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.state, sessionId),
   restore: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.restore, sessionId),
-  export: (sessionId) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.export, sessionId),
+  export: (sessionId, format) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.export, sessionId, format),
   buildBundle: (sessionId, input) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.bundleBuild, sessionId, input),
   applyBundle: (root, bundle, reason) => ipcRenderer.invoke(ROUNDTABLE_CHANNELS.bundleApply, root, bundle, reason),
   onEvent: (callback) => subscribeIpcEvent(ROUNDTABLE_CHANNELS.event, callback),
@@ -431,6 +470,12 @@ const externalCliAPI: ExternalCliAPI = {
   detect: (toolId) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.detect, toolId),
   latest: (toolId) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.latest, toolId),
   install: (toolId, options) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.install, options ? { toolId, ...options } : toolId),
+  onAgyInstallProgress: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
+    ipcRenderer.on(EXTERNAL_CLI_CHANNELS.agyInstallProgress, receive)
+    return () => ipcRenderer.removeListener(EXTERNAL_CLI_CHANNELS.agyInstallProgress, receive)
+  },
+  cancelAgyInstall: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.cancelAgyInstall),
   applyProvider: (request) => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.applyProvider, request),
   syncState: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.syncState),
   rollbackProfile: () => ipcRenderer.invoke(EXTERNAL_CLI_CHANNELS.rollbackProfile),
@@ -477,10 +522,12 @@ const checkpointAPI: CheckpointAPI = {
 }
 
 const gitAPI: GitAPI = {
+  remoteVersions: (cwd) => ipcRenderer.invoke(GIT_CHANNELS.remoteVersions, cwd),
   status: (cwd) => ipcRenderer.invoke(GIT_CHANNELS.status, cwd),
   log: (cwd, maxCount) => ipcRenderer.invoke(GIT_CHANNELS.log, cwd, maxCount),
   history: (cwd, query) => ipcRenderer.invoke(GIT_CHANNELS.history, cwd, query),
   diff: (cwd, relativePath, staged) => ipcRenderer.invoke(GIT_CHANNELS.diff, cwd, relativePath, staged),
+  changeSource: (cwd, relativePath, staged) => ipcRenderer.invoke(GIT_CHANNELS.changeSource, cwd, relativePath, staged),
   commitFileDiff: (cwd, hash, relativePath) => ipcRenderer.invoke(GIT_CHANNELS.commitFileDiff, cwd, hash, relativePath),
   stage: (cwd, paths) => ipcRenderer.invoke(GIT_CHANNELS.stage, cwd, paths),
   unstage: (cwd, paths) => ipcRenderer.invoke(GIT_CHANNELS.unstage, cwd, paths),
@@ -539,6 +586,9 @@ const superAgentAPI: SuperAgentAPI = {
   controlWork: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWork, control),
   controlQueue: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlQueue, control),
   onScheduleChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.scheduleChanged, callback),
+  projectWorkflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflows, workspaceId),
+  projectWorkflow: (workspaceId, id, version) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflow, workspaceId, id, version),
+  onProjectWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.projectWorkflowsChanged, callback),
   workflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workflows, workspaceId),
   controlWorkflow: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWorkflow, control),
   onWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workflowsChanged, callback),
@@ -573,7 +623,12 @@ const experimentalAPI: ExperimentalAPI = {
 }
 
 const themeAPI: ThemeAPI = {
+  setSidebarAppearance: base => ipcRenderer.send(THEME_CHANNELS.sidebarAppearance, base),
+  setSidebarTransparency: (percent, width) => ipcRenderer.send(THEME_CHANNELS.sidebarTransparency, percent, width),
   get: () => ipcRenderer.invoke(THEME_CHANNELS.get),
+  getPreferences: () => ipcRenderer.invoke(THEME_CHANNELS.preferences),
+  updatePreferences: patch => ipcRenderer.invoke(THEME_CHANNELS.updatePreferences, patch),
+  onPreferencesChanged: callback => subscribeIpcEvent<AppearanceSnapshot>(THEME_CHANNELS.preferencesChanged, callback),
   update: (theme: AppTheme) => ipcRenderer.invoke(THEME_CHANNELS.update, theme),
   onChanged: (callback) => subscribeIpcEvent<AppTheme>(THEME_CHANNELS.changed, callback),
 }
@@ -636,7 +691,14 @@ const windowAPI: WindowAPI = {
   minimize: () => ipcRenderer.invoke(SYSTEM_CHANNELS.minimize),
   maximize: () => ipcRenderer.invoke(SYSTEM_CHANNELS.maximize),
   close: () => ipcRenderer.invoke(SYSTEM_CHANNELS.close),
+  dragMainResize: (gesture) => ipcRenderer.send(SYSTEM_CHANNELS.dragMainResize, gesture),
   openEditor: (payload) => ipcRenderer.invoke(SYSTEM_CHANNELS.openEditor, payload),
+  onMinimizedEditors: callback => {
+    const unsubscribe = subscribeIpcEvent(SYSTEM_CHANNELS.minimizedEditors, callback)
+    ipcRenderer.send(SYSTEM_CHANNELS.minimizedEditors)
+    return unsubscribe
+  },
+  restoreEditor: id => ipcRenderer.send(SYSTEM_CHANNELS.restoreEditor, id),
   editorHostReady: () => ipcRenderer.send(SYSTEM_CHANNELS.editorHostReady),
   editorReceived: (requestId, success) => ipcRenderer.send(SYSTEM_CHANNELS.editorReceived, { requestId, success }),
   editorReady: () => ipcRenderer.send(SYSTEM_CHANNELS.editorReady),
@@ -665,6 +727,8 @@ const systemAPI: SystemAPI = {
   pickHistorySource: (engine) => ipcRenderer.invoke('history-sources:pick', engine),
   getLanguage: () => ipcRenderer.invoke(SYSTEM_CHANNELS.getLanguage),
   setLanguage: (lang) => ipcRenderer.invoke(SYSTEM_CHANNELS.setLanguage, lang),
+  getSystemLocale: () => ipcRenderer.invoke(SYSTEM_CHANNELS.systemLocale),
+  onLanguageChanged: callback => subscribeIpcEvent<string | null>(SYSTEM_CHANNELS.languageChanged, callback),
   onPrepareQuit: (callback) => {
     const handler = async () => {
       await callback()
@@ -676,6 +740,8 @@ const systemAPI: SystemAPI = {
 }
 const sessionAPI: SessionAPI = {
   list: (filter) => ipcRenderer.invoke(SESSION_CHANNELS.list, filter),
+  recent: (query) => ipcRenderer.invoke(SESSION_CHANNELS.recent, query),
+  refreshLiveTitles: (terminalIds) => ipcRenderer.invoke(SESSION_CHANNELS.refreshLiveTitles, terminalIds),
   get: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.get, { sessionId }),
   continue: (input) => ipcRenderer.invoke(SESSION_CHANNELS.continue, input),
   resendHandoff: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.resendHandoff, { sessionId }),
@@ -735,6 +801,25 @@ const hostedAPI: HostedAPI = {
     ipcRenderer.invoke(HOSTED_CHANNELS.setAutoMerge, { workspacePath, number, enable }),
 }
 
+const janusPetAPI: JanusPetAPI = {
+  defer: key => ipcRenderer.send(PET.defer, key),
+  state: () => ipcRenderer.invoke(PET.state),
+  onChanged: callback => subscribeIpcEvent(PET.changed, callback),
+  menu: labels => ipcRenderer.invoke(PET.menu, labels),
+  panel: panel => ipcRenderer.send(PET.panel, panel),
+  move: (x, y, save) => ipcRenderer.send(PET.move, x, y, save),
+  hit: interactive => ipcRenderer.send(PET.hit, interactive),
+  act: action => ipcRenderer.invoke(PET.act, action),
+  onCommand: callback => {
+    const handler = (_event: Electron.IpcRendererEvent, id: number, command: PetCommand) => {
+      void Promise.resolve().then(() => callback(command)).then(ok => ipcRenderer.send(PET.ack, id, ok),
+        () => ipcRenderer.send(PET.ack, id, false))
+    }
+    ipcRenderer.on(PET.command, handler)
+    return () => { ipcRenderer.removeListener(PET.command, handler) }
+  },
+}
+
 const desktopToastAPI: DesktopToastAPI = {
   ready: () => ipcRenderer.send(SYSTEM_CHANNELS.toastReady),
   painted: (deliveryId) => ipcRenderer.send(SYSTEM_CHANNELS.toastPainted, deliveryId),
@@ -752,16 +837,42 @@ const pluginAPI: PluginHostAPI = {
 
 contextBridge.exposeInMainWorld('electron', {
   controls: {
-    clients: () => ipcRenderer.invoke(CONTROL_CHANNELS.clients),
-    changeClient: input => ipcRenderer.invoke(CONTROL_CHANNELS.changeClient, input),
-    probeClient: (client, revision) => ipcRenderer.invoke(CONTROL_CHANNELS.probeClient, client, revision),
+    clients: kind => ipcRenderer.invoke(CONTROL_CHANNELS.clients, kind),
+    changeClient: (input, kind) => ipcRenderer.invoke(CONTROL_CHANNELS.changeClient, input, kind),
+    probeClient: (client, revision, kind) => ipcRenderer.invoke(CONTROL_CHANNELS.probeClient, client, revision, kind),
     get: () => ipcRenderer.invoke(CONTROL_CHANNELS.get),
     update: settings => ipcRenderer.invoke(CONTROL_CHANNELS.update, settings),
     status: () => ipcRenderer.invoke(CONTROL_CHANNELS.status),
     stop: () => ipcRenderer.invoke(CONTROL_CHANNELS.stop),
+    openComputerPermission: permission => ipcRenderer.invoke(CONTROL_CHANNELS.openComputerPermission, permission),
+    stopComputer: id => ipcRenderer.invoke(CONTROL_CHANNELS.stopComputer, id),
+    computerActivity: () => ipcRenderer.invoke(CONTROL_CHANNELS.computerActivity),
     checkComputer: () => ipcRenderer.invoke(CONTROL_CHANNELS.checkComputer),
   } satisfies ControlAPI,
   automations: automationsAPI,
+  design: {
+    independentList: () => ipcRenderer.invoke(DESIGN_CHANNELS.independentList),
+    independentParent: choose => ipcRenderer.invoke(DESIGN_CHANNELS.independentParent, choose),
+    independentCreate: (name, parent) => ipcRenderer.invoke(DESIGN_CHANNELS.independentCreate, name, parent),
+    independentFolder: original => ipcRenderer.invoke(DESIGN_CHANNELS.independentFolder, original),
+    independentFile: source => ipcRenderer.invoke(DESIGN_CHANNELS.independentFile, source),
+    services: scope => ipcRenderer.invoke(DESIGN_CHANNELS.services, scope),
+    location: lease => ipcRenderer.invoke(DESIGN_CHANNELS.location, lease),
+    inspect: lease => ipcRenderer.invoke(DESIGN_CHANNELS.inspect, lease),
+    onChanged: callback => subscribeIpcEvent(DESIGN_CHANNELS.changed, callback),
+    thumbnail: captureDesignThumbnail,
+    onStopped: callback => subscribeIpcEvent(DESIGN_CHANNELS.stopped, callback),
+    relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
+    remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),
+    onRequested: callback => subscribeIpcEvent(DESIGN_CHANNELS.requested, callback),
+    pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
+    create: (scope, name) => ipcRenderer.invoke(DESIGN_CHANNELS.create, scope, name),
+    list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),
+    save: (scope, source, name) => ipcRenderer.invoke(DESIGN_CHANNELS.save, scope, source, name),
+    open: (scope, source, lease) => ipcRenderer.invoke(DESIGN_CHANNELS.open, scope, source, lease),
+    close: lease => ipcRenderer.invoke(DESIGN_CHANNELS.close, lease),
+    reveal: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.reveal, scope, source),
+  } satisfies DesignAPI,
   workspaceStorage: {
     detach: (id: string) => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.detach, id),
     retireHooks: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.retireHooks),
@@ -775,10 +886,9 @@ contextBridge.exposeInMainWorld('electron', {
     dismiss: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.dismiss),
   } satisfies WorkspaceStorageAPI,
   /*-- 同步暴露平台与 Windows build 号，供渲染端构造 xterm windowsPty 用 --*/
-  /*-- preload 在 Node 环境，可同步读取；os.release() 形如 "10.0.22621"，第三段为 build 号 --*/
   platform: process.platform,
   windowsBuild:
-    process.platform === 'win32' ? Number(os.release().split('.')[2]) || undefined : undefined,
+    process.platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
 
   /*-- Janus 人格 prompt 单一来源：主进程 Analyzer 与渲染层 JanusChat 共用 --*/
   janusPersona: JANUS_PERSONA,
@@ -789,6 +899,7 @@ contextBridge.exposeInMainWorld('electron', {
   terminal: terminalAPI,
   project: projectAPI,
   browser: browserAPI,
+  elementPicker: elementPickerAPI,
   plugins: pluginAPI,
   knowledge: knowledgeAPI,
   janus: janusAPI,
@@ -822,5 +933,6 @@ contextBridge.exposeInMainWorld('electron', {
   window: windowAPI,
   system: systemAPI,
   shellProfiles: shellProfilesAPI,
+  janusPet: janusPetAPI,
   desktopToast: desktopToastAPI,
 })

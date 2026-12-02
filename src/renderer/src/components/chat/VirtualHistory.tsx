@@ -2,7 +2,8 @@ import { createContext, memo, useCallback, useContext, useImperativeHandle, useL
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 
 // Shared viewport/disclosure lifetime: .agents/notes/workbench/long-session-performance.md
-const DisclosureState = createContext<Map<string, boolean> | null>(null)
+export const DisclosureState = createContext<Map<string, boolean> | null>(null)
+export type HistoryDisclosureStates = Map<string, Map<string, boolean>>
 export function useHistoryDisclosure(key: string, fallback: boolean) {
   const cache = useContext(DisclosureState)
   const [explicit, setExplicit] = useState<boolean | undefined>(() => cache?.get(key))
@@ -13,10 +14,12 @@ export function useHistoryDisclosure(key: string, fallback: boolean) {
   }] as const
 }
 
+export function detailsStateKey(key: string) { return `details:${key}` }
+
 export function LazyDetails({ stateKey, summary, children, ...props }: {
   stateKey: string; summary: ReactNode; children: () => ReactNode
 } & Omit<HTMLAttributes<HTMLDetailsElement>, 'children'>) {
-  const [open, setOpen] = useHistoryDisclosure(`details:${stateKey}`, false)
+  const [open, setOpen] = useHistoryDisclosure(detailsStateKey(stateKey), false)
   return <details {...props} open={open} onToggle={event => {
     if (event.target === event.currentTarget) setOpen(event.currentTarget.open)
   }}>{summary}{open ? children() : null}</details>
@@ -34,13 +37,15 @@ export interface HistoryNavigation {
 }
 
 /** Latest item stays in normal flow. Only the historical viewport is virtualized. */
-export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef }: {
+export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef, disclosureStates }: {
   items: readonly T[]; itemKey(item: T): string; renderItem(item: T, index: number): ReactNode
   scrollRef: RefObject<HTMLDivElement>; following: MutableRefObject<boolean>; pinnedKey?: string; active?: boolean
   rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; navigationRef?: Ref<HistoryNavigation>
+  disclosureStates?: HistoryDisclosureStates
 }) {
   const host = useRef<HTMLDivElement>(null)
-  const states = useRef(new Map<string, Map<string, boolean>>())
+  const localStates = useRef<HistoryDisclosureStates>(new Map())
+  const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
   // Navigation contract: .agents/notes/terminal/terminal-scrollback-navigation.md
   const [destination, setDestination] = useState<{ key: string; messageId: string } | null>(null)
@@ -57,9 +62,13 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     return indices.sort((a, b) => a - b)
   }, [pinned, target, count])
   const list = useVirtualizer({
-    count: virtual ? count : 0, getScrollElement: () => scrollRef.current,
+    // Measure normal-flow rows too. The first virtual range must use their real
+    // heights or it can discard the preview the reader is still looking at.
+    count: virtualize ? count : 0, getScrollElement: () => scrollRef.current,
     estimateSize: () => 360, getItemKey: getKey, overscan: 2, scrollMargin: margin,
-    anchorTo: 'end', followOnAppend: false, rangeExtractor,
+    // The transcript owns bottom-following, including the normal-flow tail.
+    // Use key-based anchoring for prepended history while reading older rows.
+    anchorTo: virtual && !following.current ? 'end' : 'start', followOnAppend: false, rangeExtractor,
   })
   const cancel = useCallback(() => { locating.current = false; setDestination(null) }, [])
   useImperativeHandle(navigationRef, () => ({
@@ -99,7 +108,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     scroll.addEventListener('scroll', align)
     return () => { cancelAnimationFrame(frame); resize.disconnect(); mutations.disconnect(); scroll.removeEventListener('scroll', align) }
   }, [destination, target, active, virtual, count, list, scrollRef, cancel])
-  list.shouldAdjustScrollPositionOnItemSizeChange = item => !following.current && (
+  list.shouldAdjustScrollPositionOnItemSizeChange = item => virtual && !following.current && (
     // Initial estimates above the viewport need compensation; growth inside the
     // currently read row must not move the reader. RO remeasures visible widths.
     !list.itemSizeCache.has(item.key) ? item.start < (list.scrollOffset ?? 0) : item.end <= (list.scrollOffset ?? 0)
@@ -119,27 +128,33 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   }, [active, following, list, scrollRef])
   useLayoutEffect(() => {
     const keys = new Set(items.map(itemKey))
-    for (const key of states.current.keys()) if (!keys.has(key)) states.current.delete(key)
+    for (const key of states.keys()) if (!keys.has(key)) states.delete(key)
+  }, [items, itemKey, states])
+  const virtualHeight = virtual ? list.getTotalSize() : 0
+  // Apply the new bottom before a scroll event can mistake a row remeasurement
+  // in a narrow pane for the reader scrolling up.
+  useLayoutEffect(() => {
     if (active && following.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-  }, [items, itemKey, active, following, scrollRef])
-  const render = (index: number) => {
+  }, [items, virtualHeight, active, following, scrollRef])
+  const renderRow = (index: number, start?: number) => {
     const item = items[index], key = itemKey(item)
-    let cache = states.current.get(key)
-    if (!cache) { cache = new Map(); states.current.set(key, cache) }
-    return <HistoryRow key={key} cache={cache} item={item} index={index} renderItem={renderItem} />
+    let cache = states.get(key)
+    if (!cache) { cache = new Map(); states.set(key, cache) }
+    return <div key={key} data-history-key={key} data-live-tail={index === count || undefined}
+      data-index={index} ref={virtualize && index < count ? list.measureElement : undefined}
+      style={{ display: 'flow-root', ...rowStyle, paddingBottom: index < count ? gap : undefined,
+        ...(start === undefined ? {} : { position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${start - margin}px)` }) }}>
+      <HistoryRow cache={cache} item={item} index={index} renderItem={renderItem} />
+    </div>
   }
-  const rows = list.getVirtualItems()
-  return <div ref={host} data-virtual-history={virtual || undefined} style={{ overflowAnchor: 'none', flexShrink: 0, minWidth: 0 }}>
-    {/* An explicitly non-virtual transcript keeps each row mounted when the tail advances. */}
-    {!virtualize ? items.map((_, index) => <div key={getKey(index)} data-history-key={getKey(index)} data-live-tail={index === count || undefined}
-      style={{ display: 'flow-root', ...rowStyle, paddingBottom: index < count ? gap : undefined }}>{render(index)}</div>) : <>
-    {virtual ? <div style={{ height: list.getTotalSize(), position: 'relative' }}>
-      {rows.map(({ index, start }) => {
-        return <div key={getKey(index)} data-index={index} data-history-key={getKey(index)} ref={list.measureElement}
-          style={{ position: 'absolute', top: 0, left: 0, width: '100%', display: 'flow-root', ...rowStyle, paddingBottom: gap, transform: `translateY(${start - margin}px)` }}>{render(index)}</div>
-      })}
-    </div> : items.slice(0, count).map((_, index) => <div key={getKey(index)} data-history-key={getKey(index)} style={{ display: 'flow-root', ...rowStyle, paddingBottom: gap }}>{render(index)}</div>)}
-    {items.length > 0 && <div data-history-key={getKey(count)} data-live-tail style={{ display: 'flow-root', ...rowStyle }}>{render(count)}</div>}
-    </>}
+  // The tail and visible history are keyed siblings so advancing a turn keeps
+  // the browser's scroll positions and interaction targets inside the old row.
+  const rows = virtual
+    ? list.getVirtualItems().map(({ index, start }) => renderRow(index, start))
+    : items.map((_, index) => renderRow(index))
+  if (virtual) rows.push(renderRow(count))
+  return <div ref={host} data-virtual-history={virtual || undefined} style={{ overflowAnchor: 'none', flexShrink: 0, minWidth: 0,
+    position: virtual ? 'relative' : undefined, paddingTop: virtual ? virtualHeight : undefined }}>
+    {rows}
   </div>
 }

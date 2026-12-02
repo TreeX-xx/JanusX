@@ -1,27 +1,40 @@
+.janus-island-dock {
+  anchor-name: --janus-dock;
+  flex: 0 0 46px;
+  height: 32px;
+}
+
 .janus-island-cluster {
   position: fixed;
-  left: 50%;
-  top: 6px;
-  transform: translateX(-50%);
+  z-index: 2000;
+  width: max-content;
   display: flex;
-  align-items: center;
-  gap: 8px;
   pointer-events: none;
   -webkit-app-region: no-drag;
 }
 
-/* 簇内母体：由 fixed 改相对，居中基线改由簇承担 */
+/* The automation and auxiliary layouts supply their own viewport coordinates. */
+.janus-island-cluster:where(:not([data-tool-companion], [data-auxiliary-layout])) {
+  right: anchor(--janus-dock right, 12px);
+  top: anchor(--janus-dock top, 8px);
+  position-try-fallbacks: --janus-window-edge;
+}
+.janus-island-cluster:has(> [data-stage]:not([data-stage="collapsed"])):where(:not([data-tool-companion], [data-auxiliary-layout])) {
+  top: 52px;
+}
+@position-try --janus-window-edge {
+  right: 12px;
+}
+
 .janus-island-cluster .janus-island-shell {
   position: relative;
-  left: auto;
+  right: auto;
   top: auto;
-  transform: none;
   flex: 0 0 auto;
 }
 
-/* 展开态隐藏卫星：展开面板的 monitor 视图已承担运行表达，避免巨 panel 旁挂小球 */
-.janus-island-cluster:has(.janus-island-shell[data-stage="expanded"]) .janus-run-orbs {
-  display: none;
+.workbench-titlebar-end:has(.janus-island-shell[data-stage="expanded"]) > .janus-run-orbs {
+  visibility: hidden;
 }
 
 .janus-run-orbs {
@@ -30,15 +43,20 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: 6px;
-  border-left: 1px solid var(--shell-border);
+  padding-right: 6px;
+  border-right: 1px solid var(--shell-border);
   pointer-events: auto;
   -webkit-app-region: no-drag;
 }
-.janus-island-cluster .janus-run-orbs {
-  position: absolute;
-  left: calc(100% + 8px);
-  top: 0;
+.workbench-titlebar-end .janus-run-orb-anchor {
+  anchor-name: --janus-run-mark;
+  anchor-scope: --janus-run-mark;
+}
+.workbench-titlebar-end .janus-run-orb-popover {
+  position: fixed;
+  inset: calc(anchor(--janus-run-mark bottom) + 8px) anchor(--janus-run-mark right) auto auto;
+  position-try-fallbacks: --janus-window-edge;
+  --orb-popover-offset: 0%;
 }
 .janus-run-orb-anchor { position: relative; display: flex; align-items: center; }
 .janus-run-orb {
@@ -102,7 +120,7 @@
   position: absolute;
   top: calc(100% + 8px);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(var(--orb-popover-offset, -50%));
   z-index: 50;
   display: flex;
   flex-direction: column;
@@ -122,7 +140,6 @@
 
 .janus-run-orb-popover-body {
   min-height: 0;
-  overflow: auto;
   overscroll-behavior: contain;
   padding: 0 16px 16px;
 }
@@ -135,8 +152,8 @@
 .janus-run-orb-popover svg { flex-shrink: 0; }
 
 @keyframes orb-popover-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  from { opacity: 0; transform: translateX(var(--orb-popover-offset, -50%)) translateY(-4px); }
+  to { opacity: 1; transform: translateX(var(--orb-popover-offset, -50%)) translateY(0); }
 }
 
 .janus-run-orb-popover-header {
@@ -426,7 +443,6 @@
   margin: 0;
   padding: 6px;
   list-style: none;
-  overflow: auto;
 }
 
 .janus-run-orb-overflow-row {
@@ -465,11 +481,6 @@
   font-size: 10px;
 }
 
-@media (max-width: 1100px) {
- .janus-island-cluster { gap: 6px; }
- .janus-island-cluster .janus-run-orbs { left: auto; right: calc(100% + 8px); }
- .janus-run-orbs { gap: 2px; }
-}
 @media (prefers-reduced-motion: reduce) {
  .janus-run-orb, .janus-run-orb-dot, .janus-run-orb-popover, .janus-run-orb-spinner { animation: none !important; transition: none; }
 }

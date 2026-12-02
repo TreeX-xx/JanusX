@@ -17,7 +17,7 @@
 .keyRow input { min-width: 0; width: 100%; background: transparent; border: 1px solid var(--shell-border); border-radius: 7px; padding: 8px; color: var(--shell-text); }
 .keyRow button { flex-shrink: 0; }
 .panel .error { color: var(--status-danger); }
-.hooks { max-height: 200px; overflow: auto; margin-top: 14px; border-block: 1px solid var(--shell-border); }
+.hooks { max-height: 200px; margin-top: 14px; border-block: 1px solid var(--shell-border); }
 .hooks details { padding: 8px 0; font-size: 12px; }
 .hooks details + details { border-top: 1px solid var(--shell-border); }
 .hooks summary { cursor: pointer; color: var(--shell-muted); }

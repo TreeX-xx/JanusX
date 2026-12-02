@@ -1,7 +1,7 @@
 import { Button as SettingsButton } from '@janusx/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { probeCli } from '@/stores/cli-readiness'
+import { installLocalCli, probeCli, useCliReadiness, useLocalCliInstall } from '@/stores/cli-readiness'
 import { useI18n } from '@/i18n/useI18n'
 import {
   EXTERNAL_CLI_TOOL_META,
@@ -13,6 +13,7 @@ import {
   type ExternalCliToolId,
 } from '../../../shared/ipc/external-cli'
 import { externalCliService } from '@/services/external-cli'
+import { AgyInstallStatus, useAgyInstallProgress } from './AgyInstallProgress'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './AppSettingsModal.module.css'
 import cliStyles from './ExternalCliManager.module.css'
@@ -45,10 +46,12 @@ export function ExternalCliManager({
 }) {
   const { t } = useI18n('settings')
   const meta = EXTERNAL_CLI_TOOL_META[toolId]
-  const [detect, setDetect] = useState<ExternalCliDetectResult>()
+  const detect = useCliReadiness(s => s.probes[`local:${toolId}`])
   const [latest, setLatest] = useState<ExternalCliLatestResult>()
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const installing = useLocalCliInstall(s => s.activeTool === toolId)
+  const { agyProgress, cancellable, cancelling, cancelDownload } = useAgyInstallProgress(toolId === 'agy')
+  const busy = installing || agyProgress !== null
   const [refreshing, setRefreshing] = useState(false)
   const [iconFailed, setIconFailed] = useState(false)
   const [error, setError] = useState('')
@@ -59,8 +62,7 @@ export function ExternalCliManager({
   // 否则安装失败信息会被随后一次重探洗掉。
   // 最新版查询独立于本地探测：注册表往返可达 15 秒，行内先按本地结果首绘。
   const refreshDetect = useCallback(async () => {
-    const detectResult = await probeCli(toolId, undefined, true)
-    setDetect(detectResult)
+    await probeCli(toolId, undefined, true)
     setLoading(false)
   }, [toolId])
 
@@ -102,24 +104,26 @@ export function ExternalCliManager({
   }, [refreshQuiet])
 
   const handleInstall = useCallback(async (options?: ExternalCliInstallOptions) => {
-    setBusy(true)
     setError('')
     setNotice('')
     try {
-      const result = await externalCliService.install(toolId, options)
-      if (!result.success) {
-        setError(result.error ?? '')
+      const result = await installLocalCli(toolId, options)
+      if (result.error === 'AGY_INSTALL_CANCELLED') {
+        setNotice(t('settings:cliTools.agyInstall.cancelled'))
+      } else if (!result.success) {
+        const installError = result.error === 'AGY_MANIFEST_TIMEOUT' ? t('settings:cliTools.agyInstall.manifestTimeout')
+          : result.error === 'AGY_DOWNLOAD_TIMEOUT' ? t('settings:cliTools.agyInstall.downloadTimeout') : result.error ?? ''
+        setError(installError)
       } else {
         setJustInstalled(true)
         setNotice(t('settings:cliTools.notice.installed'))
       }
-      await refresh()
+      if (!result.success) await refreshDetect()
+      await refreshLatest()
     } catch (installError: unknown) {
       setError(installError instanceof Error ? installError.message : String(installError))
-    } finally {
-      setBusy(false)
     }
-  }, [refresh, t, toolId])
+  }, [refreshDetect, refreshLatest, t, toolId])
 
   const channel = toolId === 'opencode' ? openCodeChannel(detect?.version) : undefined
   const installChannel = channel ?? (!detect?.installed ? 'v2' : undefined)
@@ -232,7 +236,10 @@ export function ExternalCliManager({
               </span>
             </span>
           )}
-          {busy && (
+          {cancellable && <SettingsButton type="button" variant="ghost" disabled={cancelling} onClick={() => void cancelDownload()}>
+            {t(cancelling ? 'settings:cliTools.agyInstall.cancelling' : 'settings:cliTools.agyInstall.cancel')}
+          </SettingsButton>}
+          {busy && !agyProgress && (
             <span className={styles.lsBusyText}>
               {t('settings:cliTools.action.working')}
             </span>
@@ -240,6 +247,7 @@ export function ExternalCliManager({
         </span>
       </div>
 
+      {agyProgress && <AgyInstallStatus progress={agyProgress} />}
       {hint && <div className={`${styles.lsCardHint} ${cliStyles.feedback}`}>{hint}</div>}
       {notice && (
         <div className={`${styles.lsCardMeta} ${cliStyles.feedback}`}>
@@ -247,10 +255,10 @@ export function ExternalCliManager({
         </div>
       )}
       {error && <div className={`${styles.lsCardError} ${cliStyles.feedback}`} role="alert">{error}
-        <div><a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer" onClick={event => {
+        {toolId !== 'agy' && <div><a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer" onClick={event => {
           event.preventDefault()
           void window.electron.file.openPreviewLink('https://nodejs.org/en/download').catch(reason => setError(String(reason)))
-        }}>{t('settings:cliTools.action.manualRuntime')}</a></div>
+        }}>{t('settings:cliTools.action.manualRuntime')}</a></div>}
       </div>}
       {justInstalled && state === 'ready' && (
         <div className={`${styles.lsCardMeta} ${cliStyles.feedback}`}>

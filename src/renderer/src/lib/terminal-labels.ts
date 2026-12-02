@@ -1,7 +1,6 @@
 import type { Terminal, TerminalPreset } from '@/types'
 import { resolveContextWindows } from './runtime-telemetry'
-import { getThemeDefinition } from '../../../shared/theme/registry'
-import { useThemeStore } from '@/stores/theme'
+import { useThemeDefinition } from '@/stores/theme'
 
 /** 终端预设的本地化名称。抽屉卡片、悬浮提示与顶栏共用同一映射。 */
 export function providerLabel(preset: TerminalPreset, t: (key: string) => string): string {
@@ -16,6 +15,8 @@ export function providerLabel(preset: TerminalPreset, t: (key: string) => string
       return t('terminal:provider.janus')
     case 'pi':
       return t('terminal:provider.pi')
+    case 'agy':
+      return t('terminal:provider.agy')
     case 'dsh':
       return t('terminal:provider.dsh')
     case 'shell':
@@ -50,25 +51,15 @@ export function contextRatio(terminal: Terminal): number | undefined {
   return Math.min(1, terminal.contextTokens / windowTokens)
 }
 
-/** 上下文用量颜色：三段刻度插值，用量越多越警告。
- *  锚点来自 theme definition ctxScale（dark：青蓝→橙→红；planche：深绿→赭黄→朱红），
- *  调用方无需传主题，默认读当前主题（M1 统一结构）。 */
-export function contextRatioColor(ratio: number | undefined, theme: unknown = useThemeStore.getState().theme): string {
-  const scale = getThemeDefinition(theme).ctxScale
+/** 按当前主题的上下文用量刻度插值，主题切换时同步更新。 */
+export function useContextRatioColor(ratio: number | undefined): string {
+  const scale = useThemeDefinition().ctxScale
   if (ratio === undefined) return scale.empty
   const r = Math.max(0, Math.min(1, ratio))
-  const [c0, c50, c85, c100] = scale.stops.map(hexToRgb)
-  // 三段插值：[0,0.5] 宽裕→正常，[0.5,0.85] 正常→警告，[0.85,1] 警告加深
-  if (r <= 0.5) {
-    const t = r / 0.5
-    return mixColor(c0, c50, t)
-  }
-  if (r <= 0.85) {
-    const t = (r - 0.5) / 0.35
-    return mixColor(c50, c85, t)
-  }
-  const t = (r - 0.85) / 0.15
-  return mixColor(c85, c100, t)
+  const [low, normal, softRed, full] = scale.stops.map(hexToRgb)
+  if (r <= 0.70) return mixColor(low, normal, r / 0.70)
+  if (r < 0.75) return mixColor(normal, softRed, (r - 0.70) / 0.05)
+  return mixColor(softRed, full, (r - 0.75) / 0.25)
 }
 
 function hexToRgb(hex: string): number[] {

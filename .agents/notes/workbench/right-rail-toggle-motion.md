@@ -11,7 +11,7 @@
     "right-dock",
     "rail"
   ],
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-11-28T06:12:06Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -41,7 +41,7 @@ The `.railToggle` wrapper is a sibling after `.railTools` and is anchored to the
 320ms is deliberately slower than the 220ms `SIDE_PANEL_EXIT_MS` the rest of the shell uses — the first request was that the control read as loading in rather than flashing. `.panel` in the same stylesheet was moved onto the matching budget (`opacity 240ms ease, transform 320ms`, previously 150ms/240ms) so the window and the control arrive as one motion instead of the panel landing first and the control trailing it. `grid-template-columns` in `App.tsx` was left at `SIDE_PANEL_TRANSITION_MS` = 240ms because that one transition also drives the left sidebar; slowing it would change a surface outside this request.
 
 ### Right dock hides panel toggle with no open tools
-`RightToolRail` renders no separate panel toggle in either empty or populated states. Rail-only stays the normal empty state. Each tool icon controls its own content: click opens or toggles the panel, while hover previews the real content without opening a tool in the store. The current interaction and dismissal rules are owned by [Right dock](./right-dock.md). The collapsed preference in `src/renderer/src/stores/app.ts` keeps its meaning for open tools and never gates the empty rail.
+The current [right dock](./right-dock.md) opens from the titlebar or compact tool shortcuts and provides pin and close controls in the panel header. The earlier toggle animation below documents the retired design.
 
 
 

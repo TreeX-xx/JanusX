@@ -1,6 +1,7 @@
+import { directoryEntries } from '../platform/directory-entries'
 import { runChecked } from '../platform/process-host'
 import { createHash } from 'node:crypto'
-import { lstat, open, opendir } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { diffLines } from 'diff'
 import type { TurnChangedFile } from '../../shared/ipc/terminal'
@@ -11,38 +12,38 @@ const MAX_TEXT_BYTES = 16 * 1024 * 1024
 const SKIP = new Set(['.git', '.janusX', 'node_modules', 'out', 'dist', 'build', '.cache', '.next', '.vite', '.turbo', 'coverage'])
 
 interface FileSnapshot {
-  hash: string
-  size: number
-  binary: boolean
-  oversized: boolean
-  text?: string
+  readonly hash: string
+  readonly size: number
+  readonly binary: boolean
+  readonly oversized: boolean
+  readonly text?: string
 }
-export type TurnFileSnapshot = Map<string, FileSnapshot>
+export type TurnFileSnapshot = ReadonlyMap<string, FileSnapshot>
+type CapturedFile = [path: string, file: FileSnapshot, textBytes?: Buffer]
 
 // Foreground groups own the I/O lane until every read settles. Calling
 // readIoFile concurrently would yield the same scheduler transaction twice.
-async function readLaunchFile(path: string, signal?: AbortSignal): Promise<Buffer> {
+async function readLaunchFile(path: string, size: number, signal?: AbortSignal): Promise<Buffer> {
   signal?.throwIfAborted()
   const handle = await open(path, 'r')
   try {
-    const chunks: Buffer[] = []
+    // One extra byte distinguishes EOF from a file growing after lstat.
+    const buffer = Buffer.allocUnsafe(size + 1)
     let total = 0
     for (;;) {
       signal?.throwIfAborted()
-      const buffer = Buffer.allocUnsafe(64 * 1024)
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null)
-      if (!bytesRead) break
+      const length = Math.min(64 * 1024, buffer.length - total)
+      const { bytesRead } = await handle.read(buffer, total, length, null)
+      if (!bytesRead) return buffer.subarray(0, total)
       total += bytesRead
-      if (total > MAX_FILE_BYTES) throw new Error(`File grew beyond capture limit: ${path}`)
-      chunks.push(buffer.subarray(0, bytesRead))
+      if (total > size) throw new Error(`File changed during turn snapshot: ${path}`)
     }
-    return Buffer.concat(chunks)
   } finally { await handle.close() }
 }
 
 async function walk(cwd: string, dir = cwd): Promise<string[]> {
   const paths: string[] = []
-  for await (const entry of await opendir(dir)) {
+  for await (const entry of await directoryEntries(dir)) {
     await workspaceIo.step()
     if (SKIP.has(entry.name)) continue
     const path = join(dir, entry.name)
@@ -66,7 +67,7 @@ async function filePaths(cwd: string): Promise<string[]> {
   }
 }
 
-async function captureFile(root: string, path: string, read = readIoFile): Promise<[string, FileSnapshot] | undefined> {
+async function captureFile(root: string, path: string, foreground?: { signal?: AbortSignal }): Promise<CapturedFile | undefined> {
   const normalized = path.replace(/\\/g, '/')
   if (normalized.split('/').some(part => SKIP.has(part))) return
   const absolute = resolve(root, path)
@@ -78,7 +79,9 @@ async function captureFile(root: string, path: string, read = readIoFile): Promi
     if (stats.size >= MAX_FILE_BYTES) {
       return [normalized, { hash: `${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`, size: stats.size, binary: false, oversized: true }]
     }
-    const content = await read(absolute, MAX_FILE_BYTES)
+    const content = foreground
+      ? await readLaunchFile(absolute, stats.size, foreground.signal)
+      : await readIoFile(absolute, MAX_FILE_BYTES)
     const after = await lstat(absolute)
     if (content.length !== stats.size || after.mtimeMs !== stats.mtimeMs || after.ctimeMs !== stats.ctimeMs) {
       throw new Error(`File changed during turn snapshot: ${normalized}`)
@@ -87,8 +90,7 @@ async function captureFile(root: string, path: string, read = readIoFile): Promi
     const oversized = content.length >= MAX_FILE_BYTES
     return [normalized, {
       hash: createHash('sha256').update(content).digest('hex'), size: content.length, binary, oversized,
-      ...(!binary && !oversized ? { text: content.toString('utf8') } : {}),
-    }]
+    }, !binary && !oversized ? content : undefined]
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
@@ -97,29 +99,34 @@ async function captureFile(root: string, path: string, read = readIoFile): Promi
 export async function captureTurnFiles(
   cwd: string,
   signal?: AbortSignal,
-  options: { background?: boolean } = {},
+  options: { background?: boolean; reusableBaseline?: () => TurnFileSnapshot | undefined } = {},
 ): Promise<TurnFileSnapshot> {
   return workspaceIo.run(cwd, async batch => {
     const root = resolve(cwd)
-    const snapshot: TurnFileSnapshot = new Map()
+    const snapshot = new Map<string, FileSnapshot>()
     const paths = (await filePaths(root)).sort()
+    // Look up a live baseline inside the I/O lane so simultaneous launches can share it.
+    const previous = options.reusableBaseline?.()
     let textBytes = 0
     // Note: one shared lane across terminals and checkpoints; see
     // .agents/notes/planning/workspace-data-contract-baseline.md.
-    const retain = (entry: [string, FileSnapshot] | undefined) => {
+    const retain = (entry: CapturedFile | undefined) => {
       if (!entry) return
-      const [path, file] = entry
-      if (file.text !== undefined) {
-        if (textBytes + file.size <= MAX_TEXT_BYTES) textBytes += file.size
-        else delete file.text
+      const [path, file, content] = entry
+      if (content && textBytes + file.size <= MAX_TEXT_BYTES) {
+        textBytes += file.size
+        const prior = previous?.get(path)
+        snapshot.set(path, prior?.text !== undefined && prior.hash === file.hash && prior.size === file.size
+          ? prior : { ...file, text: content.toString('utf8') })
+      } else {
+        snapshot.set(path, file)
       }
-      snapshot.set(path, file)
     }
     if (options.background === false) {
       for (let offset = 0; offset < paths.length; offset += 8) {
         batch.check()
         const results = await Promise.allSettled(paths.slice(offset, offset + 8).map(path =>
-          captureFile(root, path, absolute => readLaunchFile(absolute, signal))))
+          captureFile(root, path, { signal })))
         // Drain all reads before releasing the lane on failure or cancellation.
         batch.check()
         for (const result of results) {

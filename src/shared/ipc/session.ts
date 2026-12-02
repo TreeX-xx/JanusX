@@ -5,6 +5,8 @@
 // .agents/notes/sessions/records/session-content-truth-kernel.md
 export const SESSION_CHANNELS = {
   list: 'session:list',
+  recent: 'session:recent',
+  refreshLiveTitles: 'session:refresh-live-titles',
   get: 'session:get',
   continue: 'session:continue',
   resendHandoff: 'session:resend-handoff',
@@ -79,6 +81,27 @@ export interface SessionFilter {
   includeArchived?: boolean
 }
 
+export const RECENT_SESSION_COUNT = 4
+export const RECENT_SESSION_LOOKUP_LIMIT = 512
+
+export type LiveSessionTitleEngine = 'codex' | 'claude' | 'pi' | 'opencode' | 'agy'
+export function hasLiveSessionTitle(engine: string): engine is LiveSessionTitleEngine {
+  return engine === 'codex' || engine === 'claude' || engine === 'pi' || engine === 'opencode' || engine === 'agy'
+}
+
+export interface RecentSessionQuery {
+  workspaceIds: string[]
+  terminalIds: string[]
+  historicalTerminalIds: string[]
+  sessionIds: string[]
+  hiddenSessionIds: string[]
+}
+
+export interface RecentSessionResult {
+  sessions: AgentSessionSummary[]
+  bindings: Record<string, string>
+}
+
 /**
  * How a continuation re-enters the work:
  * - `resume` re-enters the provider's own session id in a fresh terminal, so the
@@ -144,6 +167,7 @@ export function buildProviderResumeArgs(
 ): string[] | null {
   providerSessionId = providerSessionId?.trim()
   if (!providerSessionId) return null
+  if (engine === 'agy') return ['--conversation', providerSessionId]
   if (engine === 'claude') return ['--resume', providerSessionId]
   if (engine === 'codex') return ['resume', providerSessionId]
   if (engine === 'opencode') return ['--session', providerSessionId]
@@ -180,7 +204,7 @@ export function buildContinueResumeArgs(
 
 /** Engines whose internal and external rows share native recovery behavior. */
 export function isNativeResumeEngine(engine: string): boolean {
-  return engine === 'claude' || engine === 'codex' || engine === 'opencode'
+  return engine === 'claude' || engine === 'codex' || engine === 'opencode' || engine === 'agy'
 }
 
 /** Archive removes JanusX checkpoints, not the provider's conversation history. */
@@ -190,6 +214,8 @@ export function canOfferSessionResume(source: { engine: string; external?: boole
 
 export interface SessionAPI {
   list(filter?: SessionFilter): Promise<AgentSessionSummary[]>
+  recent(query: RecentSessionQuery): Promise<RecentSessionResult>
+  refreshLiveTitles(terminalIds: string[]): Promise<void>
   get(sessionId: string): Promise<AgentSessionDetail | null>
   continue(input: SessionContinueInput): Promise<SessionContinueResult>
   /** Redeliver a focused handoff that landed nowhere or unconfirmed. */

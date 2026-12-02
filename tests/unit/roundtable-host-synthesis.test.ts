@@ -156,7 +156,7 @@ describe('host synthesis runtime wiring', () => {
     expect(second.hostDrafts).toHaveLength(2)
     expect(second.hostDrafts?.[1]).toMatchObject({ roundNumber: 2, final: false })
 
-    const ended = runtime.end()
+    const ended = await runtime.end()
     expect(ended.phase).toBe('ended')
     expect(ended.hostDrafts).toHaveLength(3)
     expect(ended.hostDrafts?.[2]).toMatchObject({ roundNumber: 2, final: true })

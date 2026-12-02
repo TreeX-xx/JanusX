@@ -1,6 +1,9 @@
+import type { CodexFigmaAction, CodexFigmaStatus } from '../codex-figma'
 import type { RuntimeTelemetrySnapshot } from './system'
 import type { DesktopConversationCommand, ConversationSnapshot } from '../conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../conversation-history'
+import type { NativeSideChatCommand, NativeSideChatResult, NativeSideChatUpdate } from '../conversation-side-chat'
+import type { CodexQuotaEvent, QuotaReadReason } from '../codex-quota'
 
 export const TERMINAL_INVOKE_CHANNELS = {
   warmup: 'terminal:warmup',
@@ -10,6 +13,9 @@ export const TERMINAL_INVOKE_CHANNELS = {
   conversation: 'terminal:conversation-snapshot',
   conversationHistory: 'terminal:conversation-history',
   conversationCommand: 'terminal:conversation-command',
+  codexFigma: 'terminal:codex-figma',
+  readCodexQuota: 'terminal:read-codex-quota',
+  sideChat: 'terminal:side-chat',
   inputHistory: 'terminal:input-history',
   saveConversationImage: 'terminal:save-conversation-image',
 } as const
@@ -29,9 +35,11 @@ export const TERMINAL_EVENT_CHANNELS = {
   telemetry: 'terminal:telemetry',
   turnChanges: 'terminal:turn-changes',
   conversation: 'terminal:conversation',
+  codexQuota: 'terminal:codex-quota',
+  sideChat: 'terminal:side-chat-update',
 } as const
 
-export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh'
+export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
 // Note: six internal states route hooks and sort order; approval and input share one attention visual — see .agents/notes/terminal/terminal-status-display.md
 // Sidebar display status of a terminal entry.
@@ -44,7 +52,7 @@ export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'p
 export type TerminalStatus = 'wait' | 'running' | 'needs-input' | 'needs-approval' | 'degraded' | 'error'
 
 export interface TerminalWarmupRequest {
-  engines?: Array<TerminalAgentEngine | 'janus' | 'pi' | 'dsh'>
+  engines?: Array<TerminalAgentEngine | 'janus' | 'pi' | 'dsh' | 'agy'>
 }
 
 export interface TerminalCreateRequest {
@@ -119,7 +127,7 @@ export interface TerminalCreatedEvent {
   id: string
   workspaceId: string
   cwd: string
-  preset: TerminalAgentEngine | 'shell' | 'janus' | 'pi' | 'dsh'
+  preset: TerminalAgentEngine | 'shell' | 'janus' | 'pi' | 'dsh' | 'agy'
   shell: string
   pid: number
 }
@@ -169,6 +177,11 @@ export interface TerminalReplayResult {
 }
 
 export interface TerminalAPI {
+  codexFigma?(id: string, threadId: string, epoch: number, action: CodexFigmaAction): Promise<CodexFigmaStatus>
+  readCodexQuota?(id: string, reason: QuotaReadReason): Promise<void>
+  onCodexQuota?(callback: (event: CodexQuotaEvent) => void): () => void
+  sideChat?(command: NativeSideChatCommand): Promise<NativeSideChatResult | undefined>
+  onSideChat?(callback: (update: NativeSideChatUpdate) => void): () => void
   conversationHistory?(id: string, request: ConversationHistoryRequest): Promise<ConversationHistoryResult>
   saveConversationImage?(id: string, itemId: string, imageId: string): Promise<{ canceled: boolean }>
   inputHistory?(id: string): Promise<Array<{ text: string; time: number }>>

@@ -41,7 +41,7 @@ export class NativePluginService {
   private stopReason?: string
   private shutdownFlight?: Promise<void>
   constructor(private options: NativeServiceOptions) {}
-  start(context: JsonValue): Promise<void> {
+  start(context: JsonValue, timeoutMs = 15_000): Promise<void> {
     if (this.stopReason) return Promise.reject(new NativeServiceError('SERVICE_STOPPED'))
     return this.startup ??= (async () => {
       try {
@@ -50,7 +50,7 @@ export class NativePluginService {
         this.process = child
         this.peer = new NativePeer(child, generation, this.options.host, code => this.stop(code))
         this.unlistenExit = child.exited(() => this.stop('SERVICE_EXITED'))
-        await this.peer.call('lifecycle.start', context, undefined, 15_000)
+        await this.peer.call('lifecycle.start', context, undefined, timeoutMs)
         this.ready = true
       }
       catch (cause) { this.stop('SERVICE_START_FAILED'); throw cause }

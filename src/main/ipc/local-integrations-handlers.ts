@@ -6,7 +6,6 @@ import { LOCAL_INTEGRATION_CHANNELS, LOCAL_INTEGRATION_CLIENTS } from '../../sha
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import type { PluginService } from '../plugins/service'
 import { LocalIntegrationService } from '../local-integrations/service'
-import { probeMcp } from '../local-integrations/probe'
 import { disconnectBrowserTerminalClient } from '../browser/terminal-service'
 
 const querySchema = z.object({ client: z.enum(LOCAL_INTEGRATION_CLIENTS), scope: z.enum(['user', 'workspace']), workspaceId: z.string().regex(/^[\w-]{1,128}$/).optional() }).strict()
@@ -34,6 +33,7 @@ export function registerLocalIntegrationHandlers(getAllowedWindows: () => readon
     probing = true
     try {
       const { config, cwd } = await service.probeConfiguration(querySchema.parse(query), idSchema.parse(id), revisionSchema.parse(revision))
+      const { probeMcp } = await import('../local-integrations/probe')
       return await probeMcp(config, cwd)
     } finally { probing = false }
   })

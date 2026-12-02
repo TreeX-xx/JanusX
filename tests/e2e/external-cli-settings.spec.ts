@@ -1,9 +1,40 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
+
+test('both new-terminal entry points put Agy third among the AI tools', async ({ page }) => {
+  await page.goto('/theme-surfaces.html?project')
+  await page.getByRole('combobox', { name: 'Choose terminal' }).click()
+  const choices = page.getByRole('listbox')
+  const readPresets = (container: Locator) => container.locator('[data-preset]:not([data-preset="shell"])')
+    .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-preset')))
+  const launcherPresets = await readPresets(choices)
+  expect(launcherPresets).toContain('codex')
+  expect(launcherPresets.slice(0, 3)).toEqual(['claude', 'codex', 'agy'])
+  for (const docked of [false, true]) {
+    await page.goto('/pane-tabs.html?single&' + (docked ? 'docked' : 'rail'))
+    await page.getByRole('button', { name: docked ? 'Session actions' : /Pane actions/ }).click()
+    const menu = page.getByRole('menu', { name: docked ? 'Session actions' : 'Pane actions', exact: true })
+    if (!docked) await menu.getByRole('menuitem', { name: 'New terminal in this pane' }).click()
+    await expect(menu).toBeVisible()
+    expect(await readPresets(menu)).toEqual(launcherPresets)
+  }
+})
+
+test('a restored mixed project pane switches content from its heading with the sidebar docked', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&docked&mixed')
+  const project = page.locator('[data-pane-region="project"]')
+  await expect(project.locator('[data-tab-strip]')).toHaveCount(0)
+  const heading = project.locator('[data-pane-drag-handle]')
+  await heading.click()
+  await page.getByRole('menuitemradio').last().click()
+  await expect(heading).toHaveAttribute('data-pane-drag-handle', 'browser:d')
+  await expect(page.getByRole('button', { name: 'Session actions' })).toHaveCount(0)
+})
 
 test('CLI rows retain install, upgrade, detection and visibility actions', async ({ page }) => {
   await page.goto('/shell-settings.html?cliStates')
   const cli = page.getByRole('region', { name: '外部 CLI', exact: true })
-  await expect(cli.locator('[data-cli-tool]')).toHaveCount(5)
+  await expect(cli.locator('[data-cli-tool]')).toHaveCount(6)
+  await expect(cli.locator('[data-cli-tool]').nth(2)).toHaveAttribute('data-cli-tool', 'agy')
   const claude = cli.getByRole('group', { name: 'Claude Code', exact: true })
   const codex = cli.getByRole('group', { name: 'Codex', exact: true })
   await expect(claude.getByText('有新版', { exact: true })).toBeVisible()

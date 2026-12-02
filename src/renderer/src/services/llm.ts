@@ -137,8 +137,10 @@ export function chatStream(
   onError: (error: string) => void,
   options?: {
     sideChat?: true
+    islandChat?: true
     inputEventId?: string
     workerBackend?: 'codex' | 'claude'
+    projectWorkflow?: import('../../../shared/project-workflow').ProjectWorkflowSelection
     agentMode?: 'ordinary' | 'superagent'
     memoBinding?: import('../../../shared/memo').MemoBinding
     memoMessageId?: string
@@ -283,8 +285,10 @@ export function chatStream(
       window.electron.llm.startChatStream({
         requestId,
         ...(options?.sideChat ? { sideChat: true as const } : {}),
+        ...(options?.islandChat ? { islandChat: true as const } : {}),
         inputEventId: options?.inputEventId,
         workerBackend: options?.workerBackend,
+        projectWorkflow: options?.projectWorkflow,
         agentMode: options?.agentMode,
         messages,
         providerId: def.providerId,

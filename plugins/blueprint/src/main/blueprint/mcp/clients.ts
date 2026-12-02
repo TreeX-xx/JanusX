@@ -10,6 +10,7 @@ import type { NoteMcpChange, NoteMcpClient, NoteMcpClientStatus, NoteMcpStatus }
 export interface NoteMcpDirectories { home: string; codexHome?: string; configHome?: string; dshHome?: string; launch: McpLaunch }
 const adapters: Array<{ id: NoteMcpClient; label: string; format?: McpConfigFormat }> = [
   { id: 'claude-code', label: 'Claude Code', format: 'mcpServers' },
+  { id: 'agy', label: 'Antigravity', format: 'mcpServers' },
   { id: 'codex', label: 'Codex', format: 'codex' },
   { id: 'opencode', label: 'OpenCode', format: 'opencode' },
   { id: 'janus', label: 'Janus CLI', format: 'mcpServers' }, { id: 'pi', label: 'Pi' }, { id: 'dsh', label: 'DSH', format: 'dsh' },
@@ -33,6 +34,7 @@ export class NoteMcpClients {
   private queue = new SerialQueue()
   constructor(readonly dirs: NoteMcpDirectories) {}
   private async path(client: NoteMcpClient): Promise<string> {
+    if (client === 'agy') return join(this.dirs.home, '.gemini', 'config', 'mcp_config.json')
     if (client === 'claude-code') return join(this.dirs.home, '.claude.json')
     if (client === 'codex') return join(this.dirs.codexHome ?? join(this.dirs.home, '.codex'), 'config.toml')
     if (client === 'janus') return join(this.dirs.home, '.janus', 'mcp.json')

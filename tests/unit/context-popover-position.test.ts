@@ -21,6 +21,13 @@ describe('context popover anchor position', () => {
     )).toEqual({ top: 48, left: 290, placement: 'below' })
   })
 
+  it('keeps a toolbar preview below its right edge when both sides have room', () => {
+    expect(getContextPopoverPosition(
+      { top: 300, bottom: 326, left: 600, width: 26 },
+      popover, viewport, 'end', 'below',
+    )).toEqual({ top: 334, left: 306, placement: 'below' })
+  })
+
   it('clamps horizontally at both viewport edges', () => {
     expect(getContextPopoverPosition(
       { top: 300, bottom: 320, left: 0, width: 20 },

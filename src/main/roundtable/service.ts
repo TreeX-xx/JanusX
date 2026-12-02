@@ -1,173 +1,222 @@
-import type { RoundtableEventEnvelope, RoundtableState, RoundtableWorkspaceResource } from '../../shared/roundtable/events'
-import { exportRoundtableMarkdown } from '../../shared/roundtable/export'
-import { markInterrupted, migrateRoundtableState } from '../../shared/roundtable/state'
-import { defaultRoundtableWorkflow } from '../../shared/roundtable/workflow-template'
+import type { RoundtableAdvanceOptions, RoundtableEventEnvelope, RoundtableState } from '../../shared/roundtable/events'
+import type { RoundtableStartInput } from '../../shared/ipc/roundtable'
+import { exportRoundtableMarkdown, type RoundtableExportFormat } from '../../shared/roundtable/export'
+import { configService } from '../config/service'
+import { realpath } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import type { RoundtableAccess } from '../plugins/roundtable-workflow'
+import { createModelAgents, selectRoundtableModel } from './model-agents'
 import { buildArtifactBundle, resolveBundleRetry, snapshotSourceFacts, staleSnapshotDiagnostic, type ArtifactBundle } from './artifact-bundle'
 import { harnessNoteService } from '../harness/service'
 import { validateBundle, validateChangeSet } from '@janus-agent/harness-core'
 import { RoundtableRuntime } from './runtime'
-import { llmService } from '../llm/LlmService'
-import { generateText } from '../llm/ai-runtime'
 import { roundtableStore } from './store'
 import { app } from 'electron'
 import { join } from 'node:path'
 import { resolveRegisteredWorkspace } from '../companion/workspace-registry'
 import { noteAuthoringContext } from '@janusx/note-tools'
-import { z } from 'zod'
+import { PluginError } from '@janusx/plugin-sdk'
+
+function publishedEvent(event: RoundtableEventEnvelope): RoundtableEventEnvelope {
+  if (event.type !== 'agent:prepared') return event
+  const { sessionId, roundId, slot, eventId, seq, occurredAt } = event
+  return { type: 'agent:buffered', sessionId, roundId, slot, eventId, seq, occurredAt }
+}
+
+function publishedState(state: RoundtableState): RoundtableState {
+  const { pendingSeats: _unpublished, ...published } = state
+  return published
+}
 
 export class RoundtableService {
   private readonly sessions = new Map<string, RoundtableRuntime>()
-  private readonly listeners = new Set<(event: RoundtableEventEnvelope) => void>()
+  private readonly loading = new Map<string, Promise<RoundtableRuntime | null>>()
+  private readonly starts = new Map<string, { fingerprint: string; receipt: Promise<RoundtableState>; finished: Promise<RoundtableState> }>()
+  private readonly writes = new WeakMap<RoundtableRuntime, Promise<void>>()
 
-  onEvent(listener: (event: RoundtableEventEnvelope) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
+  constructor(private readonly access: RoundtableAccess, private readonly publish: (event: RoundtableEventEnvelope) => void) {}
 
-  async start(input: string | { prompt: string; workspaceResources?: RoundtableWorkspaceResource[]; toolTimeoutMs?: number }): Promise<RoundtableState> {
-    const runtime = this.createRuntime(typeof input === 'object' && input.toolTimeoutMs !== undefined ? { toolTimeoutMs: input.toolTimeoutMs } : undefined)
-    const value = typeof input === 'string' ? { prompt: input } : input
-    const resources = []
-    for (const resource of value.workspaceResources ?? []) {
-      const registered = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), resource.workspaceId)
-      resources.push({ workspaceId: registered.id, workspaceName: registered.name, workspacePath: registered.path })
-    }
-    const state = await runtime.start({ prompt: value.prompt, workspaceResources: resources })
-    this.sessions.set(state.sessionId!, runtime)
-    return state
+  async listMeetings() {
+    const entries = await roundtableStore.listMeetings()
+    this.access.signal.throwIfAborted()
+    return entries.flatMap(({ workspaceIds, ...entry }) => {
+      try { workspaceIds.forEach(id => this.access.authorizeWorkspace(id)) }
+      catch (cause) {
+        if (cause instanceof PluginError && cause.code === 'PATH_NOT_GRANTED') return []
+        throw cause
+      }
+      return [entry]
+    })
   }
 
-  private createRuntime(options?: { toolTimeoutMs?: number }): RoundtableRuntime {
-    // Visible in the `npm run dev` terminal: proves the running main process
-    // has the workspaceId-normalization + fail-loud fixes (§31). If a stale
-    // process ever serves roundtables again, this line's absence gives it away.
-    console.info('[roundtable] runtime created (fail-loud + workspaceId normalization active)')
-    const agents = Object.fromEntries(defaultRoundtableWorkflow.participants.flatMap((spec) => spec.instances).map((participant) => [participant.id, {
-      run: async ({ userInput, priorCards, priorFacts, workspaceResources, workspaceContext, hostMode, workspaceTools }: { userInput?: string; priorCards: any[]; priorFacts?: any[]; workspaceResources?: RoundtableWorkspaceResource[]; workspaceContext?: string; hostMode?: 'intake' | 'merge' | 'synthesis'; workspaceTools?: { execute(name: 'workspace.list' | 'workspace.read' | 'workspace.readRange', input: Record<string, unknown>): Promise<unknown> } }) => {
-        // Fail loudly: a silent one-line fallback here used to masquerade as a
-        // completed card ("refiner reviewed ... with 0 prior results"), leaving
-        // users with empty proposals and no diagnosable error. Errors propagate
-        // to runtime.runAgent, which records agent:error and lets the round
-        // finish with the remaining agents.
-        const target = await llmService.getDefaultModel()
-        if (!target) throw new Error('圆桌会议需要全局默认模型：请在设置 → LLM 中把可用的 Provider 设为默认后重试。')
-        let model
-        try {
-          model = await llmService.getLanguageModel('janus', target.provider.id, target.modelId)
-        } catch (error) {
-          throw new Error(`圆桌 Agent 模型创建失败 (${target.provider.id}/${target.modelId})：${error instanceof Error ? error.message : String(error)}`)
+  async start(input: string | RoundtableStartInput, onStarted?: (state: RoundtableState) => void): Promise<RoundtableState> {
+    const request = typeof input === 'string' ? { prompt: input } : input
+    if (!request.requestId) {
+      const runtime = this.createRuntime(request.toolTimeoutMs, onStarted)
+      return this.run(runtime, () => runtime.start(request))
+    }
+    this.access.signal.throwIfAborted()
+    const workspaces = (request.workspaceResources ?? []).map(item => item.workspaceId)
+    for (const id of workspaces) this.access.authorizeWorkspace(id)
+    const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+    const sessionId = 'session-key-' + hash(request.requestId)
+    const fingerprint = hash(JSON.stringify([request.prompt.trim(), workspaces, request.toolTimeoutMs ?? 30_000]))
+    let start = this.starts.get(sessionId)
+    if (!start) {
+      let admit!: (state: RoundtableState) => void
+      const admitted = new Promise<RoundtableState>(resolve => { admit = resolve })
+      const finished = this.restore(sessionId).then(saved => {
+        if (saved) {
+          if (saved.startFingerprint !== fingerprint) throw new Error('Roundtable start ID was already used for different input')
+          return saved
         }
-          const roleInstruction = participant.role === 'refiner'
-            ? 'Propose a concrete improvement and implementation path. Read the shared pool first and treat the tracked user requirement as the base. Reference pool ids (e.g. [pool-req-...]) when building on them. Output deltas only: limited new points plus implementation details plus boundary cases; never restate pool content. Put member questions under a trailing "Questions:" section, one per line.'
-            : participant.role === 'challenger'
-              ? 'Identify gaps, risks, and assumptions that need validation. Read the shared pool plus this round refiner increment first. Output the Top risks with fixes or counter-questions; do not open competing proposals. Put questions under a trailing "Questions:" section, one per line.'
-              : hostMode === 'intake'
-                ? 'Acknowledge the new user requirement in one short paragraph: restate the demand as the tracked requirement and note what the pool will build on. Do not propose solutions yet. If the user supplement answers any open pool question, list each answered question under an "Answered:" section, quoting its text exactly.'
-                : hostMode === 'merge'
-                  ? 'Merge this round refiner increment into a short summary: start with the merged takeaway in one sentence, then list deduplicated points and open questions. Write deltas only, do not restate the shared pool.'
-                  : 'Synthesize the discussion into a concise host summary. Start with a one-sentence conclusion, then list open points.'
-          // Tool budget: vague inputs make models burn every step on tool
-          // calls and never write prose, which used to surface as an empty
-          // result failure. Cap exploration so text always gets written.
-          // The model only ever sees what the prompt shows: previously the prompt
-          // listed workspace NAME + PATH but never the ID, so the model guessed
-          // (e.g. the name) and the schema-level refine turned the guess into a
-          // fatal InvalidToolArgumentsError that killed the whole agent.
-          // Fix: show exact ids in the prompt + tool descriptions, and validate
-          // attachment inside execute (recoverable tool-result error the model
-          // can retry from) instead of in the schema (fatal framework throw).
-          const attachedIds = (workspaceResources ?? []).map((resource) => resource.workspaceId)
-          // Narrowed once so tool closures keep a non-null executor without assertions.
-          const toolExecutor = workspaceTools
-          // The model keeps passing the workspace NAME (sometimes with stray
-          // whitespace) instead of the id, and this SDK version has no
-          // toolCallRepair: any schema rejection is fatal to the whole agent.
-          // So the schema stays permissive and the id is normalized here —
-          // trim, exact id, case-insensitive id/name, path suffix — before it
-          // reaches the runtime. Only a truly unknown value falls through to
-          // the runtime NOT_ATTACHED check (a recoverable tool-result error).
-          const normalizeWorkspaceId = (raw: unknown): string => {
-            const resources = workspaceResources ?? []
-            const text = String(raw ?? '').trim()
-            if (!text) return text
-            if (resources.some((resource) => resource.workspaceId === text)) return text
-            const lower = text.toLowerCase()
-            const byId = resources.find((resource) => resource.workspaceId.toLowerCase() === lower)
-            if (byId) return byId.workspaceId
-            const byName = resources.find((resource) => resource.workspaceName.toLowerCase() === lower)
-            if (byName) return byName.workspaceId
-            const slash = (value: string) => value.replace(/\\/g, '/').toLowerCase()
-            const byPath = resources.find((resource) => {
-              const root = slash(resource.workspacePath)
-              const candidate = slash(text)
-              return root.endsWith(candidate) || candidate.endsWith(root)
-            })
-            if (byPath) return byPath.workspaceId
-            return text
-          }
-          const bindWorkspaceTool = (executor: NonNullable<typeof workspaceTools>, name: 'workspace.list' | 'workspace.read' | 'workspace.readRange') =>
-            (input: Record<string, unknown>) => executor.execute(name, { ...input, workspaceId: normalizeWorkspaceId(input.workspaceId) })
-          const workspaceId = z.string().min(1).describe(
-            attachedIds.length
-              ? `Copy EXACTLY one of these workspace ids: ${attachedIds.join(', ')}. Never invent, shorten or derive an id from the name or path.`
-              : 'No workspace is attached to this roundtable. Do not call workspace tools.',
-          )
-          const tools = toolExecutor && attachedIds.length ? {
-            workspace_list: { description: 'List a bounded non-sensitive tree in an attached workspace.', parameters: z.object({ workspaceId, path: z.string().default(''), depth: z.number().int().min(0).max(4).default(2), maxEntries: z.number().int().min(1).max(1000).default(200) }), execute: bindWorkspaceTool(toolExecutor, 'workspace.list') },
-            workspace_read: { description: 'Read a bounded UTF-8 file from an attached workspace and return its content and SHA-256.', parameters: z.object({ workspaceId, path: z.string().min(1), maxBytes: z.number().int().min(1).max(256 * 1024).default(128 * 1024) }), execute: bindWorkspaceTool(toolExecutor, 'workspace.read') },
-            workspace_read_range: { description: 'Read a bounded byte range from a UTF-8 file in an attached workspace and return its content and SHA-256.', parameters: z.object({ workspaceId, path: z.string().min(1), offset: z.number().int().min(0), maxBytes: z.number().int().min(1).max(256 * 1024).default(64 * 1024) }), execute: bindWorkspaceTool(toolExecutor, 'workspace.readRange') },
-          } : undefined
-          const poolBlock = (priorFacts ?? []).slice(-30).map((fact) =>
-            `[${fact.id} | ${fact.kind} | ${fact.status}] ${fact.title}: ${String(fact.content ?? '').slice(0, 200)}`,
-          ).join('\n') || 'Pool is empty.'
-          const promptMessages = [
-            { role: 'system', content: `You are the ${participant.role} in a structured roundtable. ${roleInstruction} You may call workspace tools at most 2-3 times for file evidence; afterwards you MUST write your findings as markdown text in the same response. Never end your turn with only tool calls and no prose.` },
-            { role: 'user', content: `Topic: ${userInput ?? 'Continue from shared state'}\nWorkspace resources (read-only; copy workspaceId EXACTLY when calling tools):\n${(workspaceResources ?? []).map((resource) => `- id: ${resource.workspaceId} name: ${resource.workspaceName} path: ${resource.workspacePath}`).join('\n') || 'None attached'}\nWorkspace evidence:\n${workspaceContext || 'No readable workspace evidence attached.'}\nShared pool (authoritative; cite ids, write deltas only):\n${poolBlock}\nPrior results:\n${priorCards.map((card) => card.summary ?? '').join('\n')}` },
-          ]
-          const result = await generateText({ model: model as any, maxSteps: 6, tools, messages: promptMessages as any }).catch((error) => {
-            throw new Error(`圆桌 Agent 模型调用失败 (${participant.id}, ${target.provider.id}/${target.modelId})：${error instanceof Error ? error.message : String(error)}`)
-          })
-          let text = result.text?.trim()
-          if (!text) {
-            // The model spent all steps on tools without writing prose. Resume
-            // once with tools disabled, carrying the step history so the tool
-            // findings are not lost; the model only has to write them down.
-            try {
-              const followUp = await generateText({
-                model: model as any,
-                maxSteps: 1,
-                messages: [...promptMessages, ...(result.response?.messages ?? []), { role: 'user', content: 'Write your findings now as concise markdown text. Do not call any more tools.' }] as any,
-              })
-              text = followUp.text?.trim()
-            } catch (error) {
-              throw new Error(`圆桌 Agent 补写结论失败 (${participant.id})：${error instanceof Error ? error.message : String(error)}`)
-            }
-          }
-          if (!text) throw new Error(`圆桌 Agent 返回空结果 (${participant.id}, ${target.provider.id}/${target.modelId})：模型多次均未输出文本，请换个更具体的议题重试。`)
-          return text
-        },
-    }]))
-    const runtime = new RoundtableRuntime(agents, defaultRoundtableWorkflow, {
-      ...(options?.toolTimeoutMs !== undefined ? { toolTimeoutMs: options.toolTimeoutMs } : {}),
-      resolveWorkspace: async (workspaceId: string) => {
-        const registered = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), workspaceId)
-        return { path: registered.path, name: registered.name }
-      },
+        const runtime = this.createRuntime(request.toolTimeoutMs, admit)
+        return this.run(runtime, () => runtime.start(request, { sessionId, fingerprint }))
+      }).finally(() => this.starts.delete(sessionId))
+      const receipt = Promise.race([admitted, finished])
+      void receipt.catch(() => {})
+      start = { fingerprint, receipt, finished }
+      this.starts.set(sessionId, start)
+    }
+    if (start.fingerprint !== fingerprint) throw new Error('Roundtable start ID was already used for different input')
+    if (onStarted) void start.receipt.then(onStarted, () => {})
+    return start.finished
+  }
+
+  private async resolveWorkspace(id: string) {
+    this.access.authorizeWorkspace(id)
+    const registered = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), id)
+    this.access.signal.throwIfAborted()
+    return { path: registered.path, name: registered.name }
+  }
+
+  private createRuntime(toolTimeoutMs?: number, onStarted?: (state: RoundtableState) => void): RoundtableRuntime {
+    this.access.signal.throwIfAborted()
+    const runtime: RoundtableRuntime = new RoundtableRuntime(createModelAgents(this.access.program), this.access.program, {
+      toolTimeoutMs, resolveWorkspace: id => this.resolveWorkspace(id), persisted: () => this.writes.get(runtime), selectModel: selectRoundtableModel,
     })
-    runtime.onEvent((event) => {
-      void roundtableStore.append(event.sessionId, event, runtime.getState()); this.listeners.forEach((listener) => listener(event))
+    runtime.onEvent(event => {
+      if (event.type === 'session:created') this.sessions.set(event.sessionId, runtime)
+      const snapshot = runtime.getState()
+      const saved = (this.writes.get(runtime) ?? Promise.resolve()).then(async () => {
+        try { await roundtableStore.append(event.sessionId, event, snapshot) }
+        catch (cause) {
+          runtime.cancel()
+          if (this.sessions.get(event.sessionId) === runtime) this.sessions.delete(event.sessionId)
+          // An early start receipt may already be visible. Report the write failure separately from saved history.
+          if (!this.access.signal.aborted) this.publish({ type: 'session:save-failed', sessionId: event.sessionId, eventId: randomUUID(), occurredAt: new Date().toISOString() })
+          throw cause
+        }
+        if (!this.access.signal.aborted) {
+          if (event.type === 'round:started' && event.trigger === 'initial-input') onStarted?.(publishedState(snapshot))
+          this.publish(publishedEvent(event))
+        }
+      })
+      this.writes.set(runtime, saved)
+      void saved.catch(() => runtime.cancel())
     })
     return runtime
   }
 
-  advance(sessionId: string, input = '', requestId?: string): Promise<RoundtableState> { return this.require(sessionId).advance(input, requestId) }
-  end(sessionId: string): RoundtableState { return this.require(sessionId).end() }
-  getState(sessionId: string): RoundtableState | null { return this.sessions.get(sessionId)?.getState() ?? null }
-  exportMarkdown(sessionId: string): string {
-    return exportRoundtableMarkdown(this.require(sessionId).getState())
+  private async run(runtime: RoundtableRuntime, operation: () => Promise<RoundtableState> | RoundtableState) {
+    const cancel = () => runtime.cancel()
+    this.access.signal.throwIfAborted()
+    this.access.signal.addEventListener('abort', cancel, { once: true })
+    try {
+      return publishedState(await operation())
+    } finally {
+      this.access.signal.removeEventListener('abort', cancel)
+      await this.writes.get(runtime)
+    }
+  }
+
+  private async require(sessionId: string): Promise<RoundtableRuntime> {
+    const runtime = await this.find(sessionId)
+    if (!runtime) throw new Error('Unknown roundtable session: ' + sessionId)
+    return runtime
+  }
+
+  private async find(sessionId: string): Promise<RoundtableRuntime | null> {
+    this.access.signal.throwIfAborted()
+    const pending = this.loading.get(sessionId)
+    if (pending) return pending
+    const active = this.sessions.get(sessionId)
+    if (active) return active
+    const load = roundtableStore.load(sessionId, true).then(async saved => {
+      this.access.signal.throwIfAborted()
+      if (!saved) return null
+      for (const resource of saved.state.workspaceResources) this.access.authorizeWorkspace(resource.workspaceId)
+      const runtime = this.createRuntime()
+      runtime.hydrate(saved.state)
+      this.sessions.set(sessionId, runtime)
+      runtime.recoverInterruption()
+      await this.writes.get(runtime)
+      return runtime
+    }).finally(() => this.loading.delete(sessionId))
+    this.loading.set(sessionId, load)
+    return load
+  }
+
+  async advance(sessionId: string, input = '', requestId?: string, options?: RoundtableAdvanceOptions): Promise<RoundtableState> {
+    const runtime = await this.require(sessionId)
+    const state = runtime.getState()
+    if (requestId && state.advanceKeys && Object.hasOwn(state.advanceKeys, requestId)) return this.run(runtime, () => runtime.advance(input, requestId, options))
+    const program = this.access.program
+    if (state.workflowId && (state.workflowId !== program.id || (state.workflowVersion !== program.version && !program.compatibleVersions?.includes(state.workflowVersion ?? '')))) {
+      throw new Error('This meeting requires workflow ' + state.workflowId + ' ' + state.workflowVersion)
+    }
+    for (const resource of state.workspaceResources) {
+      const current = await this.resolveWorkspace(resource.workspaceId)
+      if (await realpath(current.path) !== resource.workspacePath) throw new Error('The attached workspace has moved. Start a new meeting to use it.')
+    }
+    const latest = runtime.getState()
+    if (latest.roundNumber !== state.roundNumber && !(requestId && latest.advanceKeys && Object.hasOwn(latest.advanceKeys, requestId))) {
+      throw new Error('Roundtable round has changed')
+    }
+    return this.run(runtime, () => runtime.advance(input, requestId, options))
+  }
+
+  async adopt(sessionId: string, factId: string): Promise<RoundtableState> {
+    const runtime = await this.require(sessionId)
+    return this.run(runtime, () => runtime.adopt(factId))
+  }
+
+  async eventsSince(sessionId: string, after: number): Promise<RoundtableEventEnvelope[]> {
+    const state = await this.savedState(sessionId)
+    const events = await roundtableStore.eventsSince(sessionId, after, state)
+    this.access.signal.throwIfAborted()
+    return events.map(publishedEvent)
+  }
+
+  async end(sessionId: string): Promise<RoundtableState> {
+    const runtime = await this.require(sessionId)
+    return this.run(runtime, () => runtime.end())
+  }
+
+  async restore(sessionId: string): Promise<RoundtableState | null> {
+    const runtime = await this.find(sessionId)
+    if (!runtime) return null
+    const snapshot = runtime.getState()
+    await this.writes.get(runtime)
+    this.access.signal.throwIfAborted()
+    return publishedState(snapshot)
+  }
+
+  private async savedState(sessionId: string): Promise<RoundtableState> {
+    const state = await this.restore(sessionId)
+    if (!state) throw new Error('Unknown roundtable session: ' + sessionId)
+    return state
+  }
+
+  async exportMarkdown(sessionId: string, format?: RoundtableExportFormat): Promise<string> {
+    const state = await this.savedState(sessionId)
+    const language = format === 'minutes' && state.workspaceResources.length ? await configService.getResolvedLanguage() : undefined
+    return exportRoundtableMarkdown(state, format, language)
   }
   /**
    * Builds a native `harness-bundle/1` proposal from session facts without
    * touching `.agents/notes`. Only diagnostic-free bundles are persisted;
-   * callers must refuse to apply anything else. `exportMarkdown` stays the
-   * explicit meeting-log export and never becomes a note asset.
+   * callers must refuse to apply anything else. Markdown exports are standalone files.
    */
   async buildBundle(
     sessionId: string,
@@ -181,7 +230,7 @@ export class RoundtableService {
       excluded?: Array<{ factId: string; reason: string }>
     },
   ): Promise<{ bundle: ArtifactBundle; diagnostics: Array<{ code: string; message: string; path?: string }>; snapshotHash: string }> {
-    const state = this.require(sessionId).getState()
+    const state = await this.savedState(sessionId)
     const missing = (input.factIds ?? []).filter((id) => !state.facts.some((fact) => fact.id === id))
     const diagnostics = missing.map((id) => ({ code: 'NOT_FOUND', message: `unknown fact ${id}`, path: 'factIds' }))
     const missingExcluded = (input.excluded ?? []).filter((e) => !state.facts.some((fact) => fact.id === e.factId))
@@ -244,22 +293,4 @@ export class RoundtableService {
     }
     return harnessNoteService.applyBundleChangeSet(root, bundle.changeSet, reason)
   }
-  async restore(sessionId: string): Promise<RoundtableState | null> {
-    const saved = await roundtableStore.load(sessionId)
-    if (!saved) return null
-    const runtime = this.createRuntime()
-    // Old journal lines predate newer fields; a snapshot persisted mid-round
-    // (crash/restart) is demoted to awaiting-user so the user can review and
-    // advance instead of getting stuck in a running state nobody owns.
-    runtime.hydrate(markInterrupted(migrateRoundtableState(saved.state)))
-    this.sessions.set(sessionId, runtime)
-    return runtime.getState()
-  }
-  private require(sessionId: string): RoundtableRuntime {
-    const runtime = this.sessions.get(sessionId)
-    if (!runtime) throw new Error(`Unknown roundtable session: ${sessionId}`)
-    return runtime
-  }
 }
-
-export const roundtableService = new RoundtableService()

@@ -83,7 +83,7 @@ describe('roundtable workspace trust boundary', () => {
 })
 
 describe('roundtable host confirmation gate', () => {
-  it('confirms host facts only with tool-derived file evidence', async () => {
+  it('attributes tool evidence to the speaker and leaves the decision pending', async () => {
     const root = await temporaryDirectory()
     await writeFile(join(root, 'notes.txt'), 'first line\nsecond line\n', 'utf-8')
     const agents: Record<string, FixtureAgent> = {
@@ -106,7 +106,7 @@ describe('roundtable host confirmation gate', () => {
     })
 
     const hostFact = state.facts.find((fact) => fact.kind === 'decision')
-    expect(hostFact?.status).toBe('confirmed')
+    expect(hostFact?.status).toBe('pending-validation')
     const hostCard = state.cards.find((card) => card.agentId === 'host')
     const toolRef = hostCard?.evidenceRefs?.find((ref) => ref.kind === 'workspace-file' && ref.origin === 'tool')
     expect(toolRef).toMatchObject({ relativePath: 'notes.txt', lineStart: 1, lineEnd: 2 })
@@ -170,16 +170,33 @@ describe('roundtable workspace tool cancellation', () => {
       },
     }
     const runtime = new RoundtableRuntime(agents, template)
-    runtime.onEvent((event) => { if (event.type === 'workspace:tool-cancelled') observed = event })
-    // Start first so resources attach, then cancel before the host tool runs.
+    runtime.onEvent(event => {
+      if (event.type === 'workspace:tool-started') runtime.cancel()
+      if (event.type === 'workspace:tool-cancelled') observed = event
+    })
     const started = runtime.start({
       prompt: 'Cancel topic',
       workspaceResources: [{ workspaceId: 'w1', workspaceName: 'Project', workspacePath: root }],
     })
-    runtime.cancel()
     const state = await started
-    // The pre-cancelled controller forces every tool call down the cancelled path.
+    expect(state.phase).toBe('interrupted')
     expect(observed?.type).toBe('workspace:tool-cancelled')
-    expect(state.cards.some((card) => card.summary.includes('WORKSPACE_TOOL_CANCELLED'))).toBe(true)
+    expect(state.cards.some(card => card.agentId === 'host')).toBe(false)
   })
+})
+
+it('never assigns one speaker’s file read to the next speaker or their conclusion', async () => {
+  const root = await temporaryDirectory()
+  await writeFile(join(root, 'readme.txt'), 'a file')
+  const runtime = new RoundtableRuntime({
+    ...quietAgents,
+    r1: { run: async ({ workspaceTools }) => {
+      await workspaceTools!.execute('workspace.read', { workspaceId: 'w1', path: 'readme.txt' })
+      return 'Read the file.'
+    } },
+  }, template)
+  const state = await runtime.start({ prompt: 'Review the file', workspaceResources: [{ workspaceId: 'w1', workspaceName: 'Project', workspacePath: root }] })
+  const speakers = state.cards.filter(card => card.evidenceRefs?.some(ref => ref.kind === 'workspace-file' && ref.origin === 'tool'))
+  expect(speakers.map(card => card.agentId)).toEqual(['r1'])
+  expect(state.facts.filter(fact => fact.kind === 'decision').map(fact => fact.status)).toEqual(['pending-validation'])
 })

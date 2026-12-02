@@ -14,6 +14,7 @@ export interface FileViewState {
   /** Qualified plugin viewer ID, or builtin; independent of the default preference. */
   viewerId?: string
   previewMode?: 'editor' | 'split' | 'preview'
+  useDocumentDirectory?: boolean
   viewport?: string
   zoom?: string
   scrollTop?: number
@@ -46,6 +47,8 @@ export interface OpenFile {
 }
 export interface EditorSession { files: OpenFile[]; activeFileId: string | null }
 export interface EditorOpenRequest {
+  intent?: 'read' | 'edit-preview'
+  useDocumentDirectory?: boolean
   filePath?: string
   workspacePath?: string
   /** Explicit whole-session detach. Ordinary opens follow the existing host. */

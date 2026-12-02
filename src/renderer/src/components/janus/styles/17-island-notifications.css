@@ -1,9 +1,4 @@
 /* One notification history; the capsule itself opens the reader. */
-/* Keep the target still after the reader returns keyboard focus to the capsule. */
-.janus-island-shell:not([data-speaking="true"]):not([data-notif="true"]) .janus-island[data-stage="collapsed"]:focus:not(.is-dragging):not(.switching) {
-  animation: none;
-  transform: none;
-}
 .janus-island-shell[data-stage="collapsed"] {
   transition: width 360ms cubic-bezier(.32,.72,.24,1), height 360ms cubic-bezier(.32,.72,.24,1);
 }
@@ -18,9 +13,10 @@
 .janus-island-shell[data-stage="collapsed"][data-notif="true"][data-notif-empty="true"] { height: 112px; }
 .janus-island-shell[data-stage="collapsed"][data-speaking="true"] .janus-island,
 .janus-island-shell[data-stage="collapsed"][data-notif="true"] .janus-island {
-  border-radius: 20px;
-  border-color: color-mix(in srgb, var(--shell-text) 16%, transparent);
-  background: var(--shell-pane);
+  border-radius: var(--island-panel-radius);
+  border-color: var(--island-panel-border);
+  background: var(--island-panel-background);
+  box-shadow: var(--island-panel-shadow);
 }
 .janus-island-shell[data-stage="collapsed"][data-speaking="true"] .janus-collapsed-core,
 .janus-island-shell[data-stage="collapsed"][data-notif="true"] .janus-collapsed-core {
@@ -107,7 +103,7 @@
 .janus-notif-head > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
 .janus-notif-head strong { font-size: 12px; font-weight: 600; }
 .janus-notif-unread { color: var(--shell-muted); font-size: 10px; }
-.janus-notif-list { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--shell-border) transparent; padding-block: 4px; border-top: 1px solid var(--shell-border); }
+.janus-notif-list { position: relative; flex: 1; min-height: 0; overscroll-behavior: contain; padding-block: 4px; border-top: 1px solid var(--shell-border); }
 .janus-notif-row { border-radius: 9px; margin-bottom: 4px; }
 .janus-notif-row[data-selected="true"] { background: color-mix(in srgb, var(--shell-text) 4%, transparent); }
 .janus-notif-row[data-severity="failed"] .janus-notif-source { color: var(--status-danger); }

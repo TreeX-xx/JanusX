@@ -5,8 +5,6 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 
 export const DEVTOOLS_VERSION = '1.12.0'
@@ -14,11 +12,6 @@ export interface DevtoolsClient {
   tools: Tool[]
   call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult>
   close(): Promise<void>
-}
-
-export function configureBrowserDebugging(): void {
-  if (!app.commandLine.hasSwitch('remote-debugging-port')) app.commandLine.appendSwitch('remote-debugging-port', '0')
-  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
 }
 
 async function endpoint(): Promise<string> {
@@ -41,7 +34,9 @@ export async function createDevtoolsClient(contentsId: number | undefined, direc
   if (metadata.version !== DEVTOOLS_VERSION) throw new Error(`Expected Chrome DevTools MCP ${DEVTOOLS_VERSION}; found ${metadata.version}`)
   const directoryUrl = pathToFileURL(dirname(entry) + '/').href
   // Upstream internal exports are isolated here and pinned to the tested package version.
-  const [{ McpServer }, { ServerConfig }, { puppeteer }] = await Promise.all([
+  const [{ Client }, { InMemoryTransport }, { McpServer }, { ServerConfig }, { puppeteer }] = await Promise.all([
+    import('@modelcontextprotocol/sdk/client/index.js'),
+    import('@modelcontextprotocol/sdk/inMemory.js'),
     import(/* @vite-ignore */ pathToFileURL(entry).href),
     import(/* @vite-ignore */ new URL('config/ServerConfig.js', directoryUrl).href),
     import(/* @vite-ignore */ new URL('third_party/index.js', directoryUrl).href),

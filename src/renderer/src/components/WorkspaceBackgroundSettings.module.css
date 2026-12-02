@@ -1,0 +1,119 @@
+.transparencyControl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--shell-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.transparencyControl input[type='range'] { width: 100%; min-width: 0; height: 24px; margin: 0; accent-color: var(--shell-text); cursor: pointer; }
+.transparencyControl input[type='range']:focus-visible { outline: 2px solid var(--shell-muted); outline-offset: 2px; border-radius: 4px; }
+.percentField { cursor: text; }
+.percentField input { min-width: 0; text-align: end; appearance: textfield; }
+.percentField input::-webkit-inner-spin-button { appearance: none; }
+.percentField span { margin-inline-end: 3px; color: var(--shell-muted); }
+.sidebarControls { display: grid; gap: 6px; width: 100%; }
+
+.backgroundRow[data-jx-row] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+  gap: clamp(20px, 3cqi, 40px);
+  align-items: center;
+}
+.controls { display: grid; gap: 8px; min-width: 0; }
+.source { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.source button { flex: none; }
+.thumbnail { width: 21px; height: 21px; border-radius: 4px; object-fit: cover; }
+.sourceLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--shell-muted);
+  font-size: 12px;
+}
+.transparencyField {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.error { color: var(--status-danger); font-size: 12px; line-height: 1.6; }
+.figure { display: grid; gap: 6px; width: 100%; min-width: 0; margin: 0; }
+.figure figcaption { color: var(--shell-muted); font-size: 12px; }
+
+/* The theme selects the scene at the root; Vite bundles the photos with the renderer. */
+:root {
+  --preview-night-ridges: url('../assets/settings-backdrops/night-ridges.webp');
+  --preview-morning-lake: url('../assets/settings-backdrops/morning-lake.webp');
+  --preview-warm-dunes: url('../assets/settings-backdrops/warm-dunes.webp');
+}
+.preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  color: var(--shell-text);
+  background-color: var(--shell-canvas);
+  background-clip: padding-box;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--preview-surface);
+}
+.sidebarPreview {
+  --preview-surface: var(--workbench-material, var(--shell-chrome));
+  --preview-transparency: var(--sidebar-transparency, 0%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding-inline: 12px;
+  font-size: 12px;
+}
+.conversationPreview {
+  --preview-surface: var(--conversation-background, var(--shell-canvas));
+  --preview-transparency: var(--conversation-transparency, 0%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 112px;
+  padding: 14px 18px;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.userMessage {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--shell-border) 55%, transparent);
+  border-radius: 16px 16px 5px 16px;
+  background: var(--conversation-user-background);
+}
+.systemHelp { display: none; }
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :global(html[data-sidebar-material]) .preview { background-image: var(--transparency-preview-backdrop); }
+  :global(html[data-sidebar-material]) .preview::before { opacity: calc(100% - var(--preview-transparency)); }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .standardHelp { display: none; }
+  .systemHelp { display: inline; }
+}
+@container general-settings (max-width: 560px) {
+  .backgroundRow[data-jx-row] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
@@ -234,7 +234,7 @@ function ReleaseNotes({ notes }: { notes: string | null }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div className={styles.hint}>{t('settings:updater.releaseNotes.label')}</div>
-      <div className={styles.hint} style={{ maxHeight: 120, overflowY: 'auto', whiteSpace: 'pre-wrap' }}>{notes}</div>
+      <ScrollArea className={styles.hint} style={{ maxHeight: 120,whiteSpace: 'pre-wrap' }}>{notes}</ScrollArea>
     </div>
   )
 }

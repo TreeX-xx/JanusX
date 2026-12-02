@@ -92,6 +92,7 @@ describe('native conversation controls', () => {
       expect(c.state.turnId).toBeNull(); expect(c.state.plans).toBeUndefined()
       c.emit({ type: 'start', turnId: 'failed' }); c.emit({ type: 'end', outcome: 'failed', error: 'Provider unavailable' })
       expect(c.state.items.at(-1)).toMatchObject({ text: 'Provider unavailable', status: 'failed' })
+      expect(c.snapshot().unsuccessfulTurns).toEqual({ threadId: 'one', ids: ['turn', 'failed'] })
     } finally { await c.dispose() }
   })
   it('authenticates the extension bridge, deduplicates events and fails closed on a sequence gap', async () => {

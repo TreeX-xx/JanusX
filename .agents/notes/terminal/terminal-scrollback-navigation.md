@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-22",
-  "updated": "2026-11-11T09:40:44Z",
+  "updated": "2026-12-01T03:07:07Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "codeRefs": [
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/CLITerminal.tsx","role":"entry"},
@@ -52,7 +52,9 @@ JanusX 使用 node-pty/ConPTY 与 xterm。调查基线的启动管理器继承�
 
 启动不再注入 Codex 的 `--no-alt-screen` 或 Claude 的经典／全屏切换环境变量，不修改 CLI 用户配置。管理器声明子进程能力 `TERM=xterm-256color`、`TERM_PROGRAM=JanusX`，保留用户其他环境。模式选择、会话正文 IPC 和阅读面板均已移除。已有进程保持当前模式和草稿，恢复原生启动方式作用于之后新建的进程。
 
-`TerminalScrollControls` 在文件 island 上方提供两个 32px 宽胶囊按钮。主指针按下立即翻屏，320ms 后开始每 120ms 重复，松开、pointercancel、丢失捕获、窗口失焦、页面隐藏、切换 pane／标签／工作区或卸载时停止；键盘激活仅翻一次。点击恢复同一 xterm 焦点。普通缓冲通过既有滚动意图控制器调用 `scrollPages`，上滚后保持阅读位置，新输出不拉回底部；顶部／底部根据真实缓冲边界禁用对应按钮。终端未就绪时两个按钮禁用。
+`TerminalScrollControls` 在至少一个方向可以翻页时显示两个 32px 宽的翻页按钮。普通缓冲还没有滚动历史时收起整组按钮，备用缓冲保留 CLI 翻页。主指针按下立即翻屏，320ms 后开始每 120ms 重复，松开、pointercancel、丢失捕获、窗口失焦、页面隐藏、切换 pane／标签／工作区或卸载时停止；键盘激活仅翻一次。点击恢复同一 xterm 焦点。普通缓冲通过既有滚动意图控制器调用 `scrollPages`，上滚后保持阅读位置，新输出不拉回底部；顶部／底部根据真实缓冲边界禁用对应按钮。终端未就绪时两个按钮禁用。
+
+隐藏工作区改变尺寸后，xterm 可能先更新缓冲末行，再更新滚动条。当前选择跟随输出时，如果第一次滚动后视口仍落后，控制器同步滚动条并重试到底部。手动上滚仍固定原行，备用缓冲保留 CLI 的滚动行为。浏览器回归在有 2,000 行历史的终端上缩小隐藏工作区，切回后检查末行提示符和零次重放。[滚动意图](../../../src/renderer/src/lib/terminal-scroll-intent.ts) · [工作区切换回归](../../../tests/e2e/terminal-tab-performance.spec.ts)
 
 全屏备用缓冲不具有宿主历史范围：开启鼠标协议时，在当前 xterm 屏幕中心发送半屏距离的原生 wheel，由已有适配转换为 CLI 鼠标报告；屏幕坐标与行数每次读取，适应分屏缩放。没有鼠标协议时发送原生 PageUp／PageDown。备用缓冲中两方向保持可用，边界由 CLI 决定；不根据 baseY=0 推断没有历史。终端仍决定如何响应，不能保证每个 CLI 都实现历史滚动。
 

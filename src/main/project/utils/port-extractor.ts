@@ -7,6 +7,8 @@
  * 2. 支持多种框架的日志格式
  */
 
+import { stripVTControlCharacters } from 'node:util'
+
 /**
  * PortExtractor - 从日志中提取端口号
  *
@@ -32,7 +34,7 @@ export class PortExtractor {
     /(?:port|PORT)\s+(\d+)/,
 
     // ":port" 形式（Go、Rust 风格）
-    /:(\d+)(?:\s|$)/,
+    /(?:^|\s):(\d+)(?=\s|$)/,
 
     // "on port" 或 "on :port"
     /on\s+(?::)?(\d+)/,
@@ -56,8 +58,9 @@ export class PortExtractor {
     }
 
     // 遍历所有模式尝试匹配
+    const plain = stripVTControlCharacters(line)
     for (const pattern of this.PATTERNS) {
-      const match = line.match(pattern)
+      const match = plain.match(pattern)
       if (match) {
         // 获取端口号（通常在第一个捕获组）
         const portStr = match[match.length - 1]

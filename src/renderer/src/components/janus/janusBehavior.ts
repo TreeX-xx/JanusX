@@ -114,7 +114,7 @@ export interface JanusGazeFrame {
   nextWakeupAt: number
 }
 
-export type JanusReaction = 'flinch' | 'nod' | 'fail' | 'greet' | 'wake'
+export type JanusReaction = 'flinch' | 'nod' | 'fail' | 'wake'
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const lerpNum = (a: number, b: number, t: number) => a + (b - a) * t
@@ -359,11 +359,6 @@ export class JanusGazeScheduler {
     }
     if (kind === 'nod') this.nodT0 = now
     else if (kind === 'fail') this.failT0 = now
-    else if (kind === 'greet') {
-      // 打招呼 = 一次强制双眨
-      this.triggerBlink(now, false)
-      if (this.blink) this.blink.double = true
-    }
   }
 
   step(input: GazeStepInput): JanusGazeFrame {

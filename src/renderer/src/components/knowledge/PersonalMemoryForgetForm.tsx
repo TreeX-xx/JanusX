@@ -1,3 +1,5 @@
+import { profileViewApi } from '@/services/personal-profile-api'
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { UserMemoryOverviewHabit } from '../../../../shared/knowledge'
 import { useI18n } from '@/i18n/useI18n'
@@ -16,12 +18,12 @@ export function PersonalMemoryForgetForm({ memory, onClose, onForgotten }: {
     if (pending.current || !memory.contentHash) return
     pending.current = true; setBusy(true); setError(false)
     try {
-      await window.electron.knowledge.forgetPersonalMemory({ targetId: memory.id, targetHash: memory.contentHash, ...(memory.kind ? { kind: memory.kind } : {}) })
+      await profileViewApi().forgetPersonalMemory({ targetId: memory.id, targetHash: memory.contentHash, ...(memory.kind ? { kind: memory.kind } : {}) })
       if (mounted.current) onForgotten()
     } catch { if (mounted.current) setError(true) }
     finally { pending.current = false; if (mounted.current) setBusy(false) }
   }
-  return <section className={styles.body} aria-label={t('knowledge:persona.forgetMemory')}>
+  return <ScrollArea as="section" className={styles.body} aria-label={t('knowledge:persona.forgetMemory')}>
     <blockquote>{memory.content}</blockquote>
     <p>{t('knowledge:persona.forgetDetail')}</p>
     {error && <p role="alert">{t('knowledge:persona.forgetFailed')}</p>}
@@ -29,5 +31,5 @@ export function PersonalMemoryForgetForm({ memory, onClose, onForgotten }: {
       <button type="button" disabled={busy} onClick={() => void forget()}>{t('knowledge:persona.forgetConfirm')}</button>
       <button type="button" disabled={busy} onClick={onClose}>{t('knowledge:action.close')}</button>
     </div>
-  </section>
+  </ScrollArea>
 }

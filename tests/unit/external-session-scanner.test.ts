@@ -1,10 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentSessionRegistry } from '../../src/main/sessions/session-registry'
 import { scanExternalSessions } from '../../src/main/sessions/external-session-scanner'
+import { prepareSessionRecovery } from '../../src/main/sessions/session-recovery'
+import { readTranscriptDetail } from '../../src/main/sessions/transcript-reader'
 import * as snapshots from '../../src/main/sessions/transcript-snapshot'
 
 vi.mock('electron', () => ({
@@ -47,6 +49,108 @@ function claudeAssistant(text: string, sessionId: string, cwd: string, timestamp
 }
 
 describe('external session scanner', () => {
+  it('repairs persisted Codex page conflicts and resumes the linked head with the original thread ID', async () => {
+    const home = await tempDir('codex-pages-')
+    const store = join(home, '.codex', 'sessions')
+    const id = '11111111-1111-4111-8111-111111111111'
+    const second = '22222222-2222-4222-8222-222222222222'
+    const third = '33333333-3333-4333-8333-333333333333'
+    const base = join(store, `rollout-date-${id}.jsonl`)
+    const middle = join(store, `rollout-date-${id}_${second}.jsonl`)
+    const head = join(store, `rollout-date-${id}_${third}.jsonl`)
+    const message = (text: string) => ({ type: 'event_msg', payload: { type: 'user_message', message: text } })
+    const page = (parent?: string, offset?: number) => ({ type: 'session_meta', payload: {
+      id, session_id: id, cwd: home, history_mode: 'paginated',
+      ...(parent ? { history_base: { thread_id: parent, end_byte_offset: offset } } : {}),
+    } })
+    await writeJsonl(base, [page(), message('first')])
+    const baseBytes = (await stat(base)).size
+    await appendFile(base, JSON.stringify(message('discarded after the cut')) + '\n')
+    await writeJsonl(middle, [page(id, baseBytes), message('second')])
+    const middleBytes = (await stat(middle)).size
+    await writeJsonl(head, [page(second, middleBytes), message('third')])
+    await utimes(base, new Date('2099-01-01'), new Date('2099-01-01'))
+
+    const profile = await tempDir('codex-registry-')
+    const before = new AgentSessionRegistry(profile)
+    await before.load()
+    const owner = before.createSession({ engine: 'codex', cwd: home, providerSessionId: id,
+      terminalId: 'terminal', workspaceId: 'workspace', transcriptPath: head })
+    before.recordTurnEnd('terminal', 'done', 'checkpoint', 'hook answer')
+    before.noteCheckpoint('terminal', 'checkpoint')
+    const oldPage = before.importExternalSession({ cwd: home, engine: 'codex', providerSessionId: id,
+      transcriptPath: base, firstPrompt: 'first', turnCount: 1 })
+    expect(owner.identityConflict).toBe(true)
+    await before.flush()
+    const registry = new AgentSessionRegistry(profile)
+    registries.push(registry)
+    await registry.load()
+    const options = { env: {}, home }
+    await scanExternalSessions(registry, options)
+    expect(registry.listSessions()).toHaveLength(1)
+    const healed = registry.getSession(owner.id)!
+    expect(healed.identityConflict).toBeUndefined()
+    expect(healed).toMatchObject({ id: owner.id, transcriptPath: head, transcriptTurnCount: 3,
+      terminalIds: ['terminal'], turns: owner.turns, checkpointIds: owner.checkpointIds })
+    expect(registry.getSession(oldPage.id)?.id).toBe(owner.id)
+    expect(await readTranscriptDetail(head, 'codex', id, healed.codexHistoryPrefix)).toMatchObject({
+      turns: [{ prompt: 'first' }, { prompt: 'second' }, { prompt: 'third' }], totalTurns: 3,
+    })
+    expect((await prepareSessionRecovery(healed, options)).transcriptPath).toBe(head)
+    expect((await prepareSessionRecovery({ engine: 'codex', cwd: home, providerSessionId: id }, options)).transcriptPath).toBe(head)
+    registry.noteProviderSession('terminal', id, base)
+    const listener = vi.fn()
+    registry.setChangeListener(listener)
+    await scanExternalSessions(registry, options)
+    expect(listener).not.toHaveBeenCalled()
+    await registry.flush()
+    const reloaded = new AgentSessionRegistry(profile)
+    await reloaded.load()
+    expect(reloaded.getSession(oldPage.id)).toMatchObject({ id: owner.id, transcriptPath: head })
+
+    const late = registry.createSession({ engine: 'codex', cwd: home, transcriptPath: middle,
+      terminalId: 'late-hook', workspaceId: 'workspace', continuedFrom: owner.id })
+    await scanExternalSessions(registry, options)
+    expect(registry.getSession(late.id)).toMatchObject({ providerSessionId: id, transcriptPath: head, continuedFrom: owner.id })
+    expect(registry.listSessions()).toHaveLength(2)
+
+    // A cached proof cannot authorize a file whose base was rewritten between scan and click.
+    await writeJsonl(head, [page(second, 0), message('third')])
+    await expect(prepareSessionRecovery(healed, options)).rejects.toThrow('identity')
+    await writeJsonl(head, [page(second, middleBytes), message('third')])
+
+    // A second child of the same base is ambiguous, even with matching headers and cwd.
+    const fork = join(store, `rollout-date-${id}_44444444-4444-4444-8444-444444444444.jsonl`)
+    await writeJsonl(fork, [page(id, baseBytes), message('other branch')])
+    await scanExternalSessions(registry, options)
+    expect(registry.listSessions().every(row => row.identityConflict)).toBe(true)
+    await expect(prepareSessionRecovery({ engine: 'codex', cwd: home, providerSessionId: id }, options)).rejects.toThrow('unambiguous')
+  })
+
+  it.each(['different profile', 'different cwd', 'unknown parent', 'partial record'])(
+    'keeps paginated-looking files separate for a %s', async error => {
+      const home = await tempDir('codex-page-conflict-')
+      const store = join(home, '.codex', 'sessions')
+      const other = join(home, 'other', 'sessions')
+      const id = '11111111-1111-4111-8111-111111111111'
+      const pageId = '22222222-2222-4222-8222-222222222222'
+      const base = join(store, `rollout-first-${id}.jsonl`)
+      const head = join(error === 'different profile' ? other : store, `rollout-next-${id}_${pageId}.jsonl`)
+      const meta = { id, cwd: home, history_mode: 'paginated' }
+      const message = { type: 'event_msg', payload: { type: 'user_message', message: 'Question' } }
+      await writeJsonl(base, [{ type: 'session_meta', payload: meta }, message])
+      await writeJsonl(head, [{ type: 'session_meta', payload: {
+        ...meta, cwd: error === 'different cwd' ? join(home, 'worktree') : home,
+        history_base: { thread_id: error === 'unknown parent' ? pageId : id,
+          end_byte_offset: error === 'partial record' ? 1 : (await stat(base)).size },
+      } }, message])
+      const registry = new AgentSessionRegistry(await tempDir('codex-registry-'))
+      registries.push(registry)
+      await scanExternalSessions(registry, { home, env: {}, additionalStores: { codex: [other] } })
+      const records = registry.listSessions()
+      expect(records).toHaveLength(2)
+      expect(records.every(row => row.identityConflict)).toBe(true)
+    })
   it('reuses unchanged parses without notifications and invalidates them on growth', async () => {
     const home = await tempDir('scan-cache-')
     const registry = new AgentSessionRegistry(await tempDir('scan-data-'))
@@ -153,6 +257,26 @@ describe('external session scanner', () => {
     await writeJsonl(indexPath, [{ id: 'thread-abc123', thread_name: 'Renamed merge discussion' }])
     await scanExternalSessions(registry, { env: {}, home })
     expect(registry.listSessions().find(row => row.engine === 'codex')?.title).toBe('Renamed merge discussion')
+  })
+
+  it('keeps Codex titles scoped to each profile when both retain the same thread id', async () => {
+    const home = await tempDir('scan-home-')
+    const registry = new AgentSessionRegistry(await tempDir('scan-data-'))
+    registries.push(registry)
+    for (const profile of ['.codex', 'second']) {
+      await writeJsonl(join(home, profile, 'session_index.jsonl'), [{ id: 'shared', thread_name: profile }])
+      await writeJsonl(join(home, profile, 'sessions', 'shared.jsonl'), [
+        { type: 'session_meta', payload: { id: 'shared', cwd: '/repo' } },
+        { type: 'event_msg', payload: { type: 'user_message', message: 'Question' } },
+      ])
+    }
+    await scanExternalSessions(registry, { env: {}, home, additionalStores: { codex: [join(home, 'second', 'sessions')] } })
+    const rows = registry.listSessions()
+    expect(rows).toHaveLength(2)
+    for (const profile of ['.codex', 'second']) {
+      expect(rows.find(row => row.transcriptPath === join(home, profile, 'sessions', 'shared.jsonl'))?.title).toBe(profile)
+    }
+    expect(rows.every(row => row.identityConflict)).toBe(true)
   })
 
   it('never duplicates repeat scans and refreshes excerpts on growth', async () => {

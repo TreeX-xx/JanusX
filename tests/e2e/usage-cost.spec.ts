@@ -1,4 +1,8 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+async function selectEngine(page: Page, name: string) {
+  await page.locator('[data-usage-engine]').getByRole('button', { name, exact: true }).click()
+}
 
 for (const theme of ['dark', 'planche']) {
   test(`compact cost total and engine filters in ${theme}`, async ({ page }) => {
@@ -9,12 +13,12 @@ for (const theme of ['dark', 'planche']) {
     await expect(page.getByText('按模型查看费用明细')).toHaveCount(0)
     await expect(page.getByText('按当前 OpenRouter 目录报价估算已计价部分', { exact: false })).toHaveCount(0)
     expect((await page.getByTestId('usage-cost').locator('..').boundingBox())!.height).toBeLessThanOrEqual(24)
-    await page.getByRole('button', { name: 'Codex', exact: true }).click()
+    await selectEngine(page, 'Codex')
     await expect(page.getByTestId('usage-cost')).toHaveAttribute('title', '已计价 100% tokens')
-    await page.getByRole('button', { name: 'Claude Code', exact: true }).click()
+    await selectEngine(page, 'Claude Code')
     await expect(page.getByTestId('usage-cost')).toHaveText('–')
     await expect(page.getByTestId('usage-cost')).toHaveAttribute('title', '暂无可匹配的模型报价')
-    await page.getByRole('button', { name: '全部', exact: true }).click()
+    await selectEngine(page, '全部')
     await expect(page.getByTestId('usage-cost')).toContainText('$0.0181')
     await page.getByRole('button', { name: '更新价格', exact: true }).click()
     await expect(page.getByTestId('usage-cost')).toContainText('$0.0181')

@@ -1,43 +1,23 @@
 import type { InitOptions } from 'i18next'
+import { create } from 'zustand'
 import {
   FALLBACK_LANGUAGE,
   DEFAULT_NAMESPACE,
   NAMESPACE_LIST,
+  type LanguagePreference,
   type SupportedLanguage,
 } from './config'
 
-interface LanguageStore {
-  get(): Promise<string | null>
-  set(lang: SupportedLanguage): Promise<void>
+export const useLanguagePreference = create<LanguagePreference>(() => 'system')
+
+export function normalizeLanguagePreference(value: unknown): LanguagePreference {
+  return value === 'zh-CN' || value === 'en' ? value : 'system'
 }
 
-const memoryStore: LanguageStore = {
-  get: async () => null,
-  set: async () => {},
-}
-
-function resolveStore(): LanguageStore {
-  const electron = (window as unknown as { electron?: { system?: { getLanguage?: () => Promise<string | null>; setLanguage?: (lang: string) => Promise<void> } } }).electron
-  if (electron?.system?.getLanguage && electron?.system?.setLanguage) {
-    return {
-      get: () => electron.system!.getLanguage!(),
-      set: (lang) => electron.system!.setLanguage!(lang),
-    }
-  }
-  return memoryStore
-}
-
-export async function detectInitialLanguage(): Promise<SupportedLanguage> {
-  const store = resolveStore()
-  const stored = await store.get()
-  if (stored === 'zh-CN' || stored === 'en') return stored
-
-  const system = (navigator.language || 'zh').toLowerCase()
-  return system.startsWith('zh') ? 'zh-CN' : 'en'
-}
-
-export async function persistLanguage(lang: SupportedLanguage): Promise<void> {
-  await resolveStore().set(lang)
+export async function resolveLanguage(preference: LanguagePreference): Promise<SupportedLanguage> {
+  if (preference !== 'system') return preference
+  const system = await window.electron?.system?.getSystemLocale?.() || navigator.language || 'zh'
+  return system.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
 }
 
 export function buildInitOptions(initialLanguage: SupportedLanguage): InitOptions {

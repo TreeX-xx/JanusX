@@ -1,5 +1,6 @@
 /* Note: .agents/notes/workbench/git-workbench.md */
 .panel, .workspace, .view { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; overflow: hidden; color: var(--shell-text); font-size: 12px; }
+[data-git-list][inert] { visibility: hidden; }
 .view[hidden] { display: none; }
 .panel button, .panel input, .panel textarea { font: inherit; }
 .panel button { cursor: pointer; }
@@ -30,7 +31,7 @@
 .segmented { display: flex; gap: 2px; }
 .segmented button { display: grid; place-items: center; width: 25px; height: 26px; border-radius: 4px; color: var(--shell-dim); }
 .segmented button[aria-pressed=true] { color: var(--shell-text); background: color-mix(in srgb, var(--shell-text) 9%, transparent); }
-.scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.scroll { min-height: 0; flex: 1; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .sectionHeader { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2; min-height: 32px; padding: 0 10px; background: var(--shell-chrome); border-bottom: 1px solid var(--shell-border-soft); }
 .sectionHeader > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--shell-muted); }
 .iconButton { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 4px; color: var(--shell-dim); }
@@ -60,7 +61,7 @@
 .filePreviewHint { font-size: 10px; color: var(--shell-dim); margin: 0; }
 .fileActions { display: flex; align-items: center; gap: 1px; opacity: 0; }
 .fileRow:hover .fileActions, .fileRow:focus-within .fileActions { opacity: 1; }
-.fileActions :global(.viewer-icon) { width: 22px; height: 24px; }
+.fileActions :global(button[data-action-menu-trigger][data-jx-control][data-jx-size][data-jx-variant]) { width: 22px; height: 24px; min-height: 24px; padding: 2px; }
 .groupEmpty { margin: 0; padding: 10px 28px; color: var(--shell-dim); font-size: 11px; }
 .clean { display: flex; justify-content: center; gap: 7px; align-items: center; color: var(--shell-muted); padding: 24px 12px; }
 .composer { flex-shrink: 0; padding: 10px 12px; border-top: 1px solid var(--shell-border-soft); }
@@ -101,7 +102,7 @@
 .detailHeader { display: flex; align-items: center; gap: 6px; padding: 5px 10px; min-height: 33px; flex-shrink: 0; color: var(--shell-muted); }
 .detailHeader strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; }
 .detailHeader > span { font-size: 10px; color: var(--shell-dim); }
-.detailScroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.detailScroll { min-height: 0; overscroll-behavior: contain; padding-bottom: 8px; }
 .detailSubject { font-size: 12px; font-weight: 500; line-height: 1.5; margin: 0 12px 5px; overflow-wrap: anywhere; }
 .detailMeta { font-size: 10px; line-height: 1.5; color: var(--shell-dim); margin: 3px 12px; }
 .detailBody { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; color: var(--shell-muted); margin: 8px 12px; }
@@ -117,7 +118,7 @@
 .patch [data-line=add] { color: var(--shell-diff-add); background: color-mix(in srgb, var(--shell-diff-add) 6%, transparent); }
 .patch [data-line=del] { color: var(--shell-diff-del); background: color-mix(in srgb, var(--shell-diff-del) 6%, transparent); }
 .patch [data-line=hunk] { color: var(--shell-dim); }
-.error { font-size: 11px; line-height: 1.5; color: var(--shell-diff-del); padding: 8px 12px; overflow-wrap: anywhere; max-height: 130px; overflow: auto; flex-shrink: 0; }
+.error { font-size: 11px; line-height: 1.5; color: var(--shell-diff-del); padding: 8px 12px; overflow-wrap: anywhere; max-height: 130px; flex-shrink: 0; }
 .error button { display: block; text-decoration: underline; margin-top: 4px; }
 .message { font-size: 11px; line-height: 1.6; color: var(--shell-dim); padding: 12px; margin: 0; }
 .commitPreview { position: fixed; pointer-events: none; z-index: 1100; width: min(280px, calc(100vw - 16px)); max-height: min(220px, calc(100vh - 16px)); overflow: hidden; border-radius: 7px; padding: 10px 12px; font-size: 11px; line-height: 1.5; background: var(--shell-chrome-raised); border: 1px solid var(--shell-border-soft); color: var(--shell-text); box-shadow: 0 8px 28px color-mix(in srgb, var(--shadow-color) 20%, transparent); }

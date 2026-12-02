@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useTranslation } from 'react-i18next'
@@ -81,7 +82,7 @@ function WorkspaceImport({ finish }: { finish: (workspace: Workspace | null) => 
   const activity = connected ? text('正在读取文件夹…', 'Reading folder…') : kind === 'local'
     ? text('正在打开文件夹…', 'Opening folder…') : text('正在连接…', 'Connecting…')
 
-  return <ModalFrame label={text('添加工作区', 'Add workspace')} onClose={() => finish(result.current)}
+  return <ModalFrame scrollable label={text('添加工作区', 'Add workspace')} onClose={() => finish(result.current)}
     dismissable={!busy} zIndex={12000} panelClassName={styles.panel} backdropClassName={styles.backdrop}>
     {({ requestClose }) => <div ref={panel} tabIndex={-1} className={styles.content}
       onKeyDown={event => {
@@ -128,10 +129,10 @@ function WorkspaceImport({ finish }: { finish: (workspace: Workspace | null) => 
           <div className={styles.location}><button className={styles.iconButton} disabled={busy || path === '/'} aria-label={text('上级目录', 'Parent directory')} onClick={() => void run(() => browse(connected, path.slice(0, path.lastIndexOf('/')) || '/'))}><ArrowUp size={16} /></button>
             <input aria-label={text('目标目录', 'Directory')} spellCheck={false} value={path} disabled={busy} onChange={event => setPath(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void run(() => browse(connected, path)) }} />
             <button className={styles.iconButton} aria-label={text('打开', 'Open')} disabled={busy} onClick={() => void run(() => browse(connected, path))}><ArrowRight size={16} /></button></div>
-          <div className={styles.directories} aria-label={text('文件夹', 'Folders')}>
+          <ScrollArea className={styles.directories} aria-label={text('文件夹', 'Folders')}>
             {entries.map(entry => <button key={entry.path} disabled={busy} onClick={() => void run(() => browse(connected, entry.path))}><Folder size={16} strokeWidth={1.5} /><span>{entry.name}</span><ChevronRight size={13} /></button>)}
             {!entries.length && <div className={styles.empty}><FolderOpen size={24} strokeWidth={1.5} /><p>{text('此目录没有子文件夹', 'No subfolders in this directory')}</p></div>}
-          </div>
+          </ScrollArea>
         </div>}
       {error && <div className={styles.error} role="alert">{error}</div>}
       </div>

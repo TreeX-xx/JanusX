@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { RefreshCw } from 'lucide-react'
+import { create } from 'zustand'
+import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
+import { QUOTA_DETAILS_MS, type CodexQuota, type QuotaReadReason } from '../../../shared/codex-quota'
+import styles from './CodexQuotaIndicator.module.css'
+
+// Only the active footer drives reads. The composer observes its confirmed restriction.
+const useFooterQuota = create<{ id: string | null; quota: CodexQuota | null }>(() => ({ id: null, quota: null }))
+
+export function CodexQuotaNotice({ id }: { id: string }) {
+  const { t, i18n } = useTranslation('terminal')
+  const quota = useFooterQuota(state => state.id === id && state.quota?.blocked ? state.quota : null)
+  if (!quota) return null
+  const resets = [quota.primary, quota.secondary].flatMap(w =>
+    w && w.used >= 100 && w.resetsAt && w.resetsAt > Date.now() ? [w.resetsAt] : [])
+  return <p role="status" className={styles.notice}>{t('quota.blocked')}
+    {resets.length > 0 && ' ' + t('quota.nextReset', { time: formatTime(Math.min(...resets), i18n.language) })}</p>
+}
+
+function foreground() { return !document.hidden && document.hasFocus() }
+function formatTime(ms: number, language: string) {
+  return new Date(ms).toLocaleString(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+export function CodexQuotaIndicator({ id }: { id: string }) {
+  const { t, i18n } = useTranslation('terminal')
+  const quota = useFooterQuota(s => s.id === id ? s.quota : null)
+  const popover = useFooterUsagePopover()
+  const { open, close } = popover
+  const [front, setFront] = useState(foreground)
+  const [now, setNow] = useState(Date.now)
+  const read = useCallback((reason: QuotaReadReason) => {
+    if (foreground()) void window.electron.terminal.readCodexQuota?.(id, reason).catch(() => {})
+  }, [id])
+  useLayoutEffect(() => {
+    useFooterQuota.setState({ id, quota: null })
+    const off = window.electron.terminal.onCodexQuota?.(event => {
+      if (event.id !== id) return
+      setNow(Date.now())
+      useFooterQuota.setState({ id, quota: event.quota })
+      if (!event.quota) close()
+      if (event.recheck) read('visible')
+    })
+    const visibility = () => {
+      setFront(foreground())
+      if (foreground()) { setNow(Date.now()); read('visible') }
+    }
+    visibility()
+    window.addEventListener('focus', visibility)
+    window.addEventListener('blur', visibility)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      off?.()
+      window.removeEventListener('focus', visibility)
+      window.removeEventListener('blur', visibility)
+      document.removeEventListener('visibilitychange', visibility)
+      if (useFooterQuota.getState().id === id) useFooterQuota.setState({ id: null, quota: null })
+    }
+  }, [id, read, close])
+
+  useEffect(() => {
+    if (open) { setNow(Date.now()); read('visible') }
+  }, [open, read])
+  useEffect(() => {
+    if (!open || !front) return
+    const fallback = window.setInterval(() => read('details'), QUOTA_DETAILS_MS)
+    return () => clearInterval(fallback)
+  }, [open, front, read])
+
+  const windows = [quota?.primary, quota?.secondary].filter(w => w != null)
+  const primaryReset = quota?.primary?.resetsAt
+  const secondaryReset = quota?.secondary?.resetsAt
+  useEffect(() => {
+    if (!front) return
+    const timers = new Set<number>()
+    const schedule = (reset: number) => {
+      const timer = window.setTimeout(() => {
+        timers.delete(timer)
+        if (Date.now() < reset) schedule(reset)
+        else {
+          setNow(Date.now())
+          if (!timers.size) clearInterval(clock)
+          read('reset')
+        }
+      }, Math.min(reset - Date.now(), 2_147_483_647))
+      timers.add(timer)
+    }
+    for (const reset of new Set([primaryReset, secondaryReset])) {
+      if (reset && reset > Date.now()) schedule(reset)
+    }
+    // The collapsed countdown advances locally. Only a reset deadline triggers a read.
+    const clock = timers.size ? window.setInterval(() => setNow(Date.now()), 30_000) : undefined
+    return () => { clearInterval(clock); timers.forEach(window.clearTimeout) }
+  }, [primaryReset, secondaryReset, front, read])
+
+  if (!quota) return null
+  const period = (minutes: number | null) => {
+    if (!minutes) return t('quota.window')
+    let duration = t('quota.minutes', { n: minutes })
+    if (minutes % 1440 === 0) duration = t('quota.days', { n: minutes / 1440 })
+    else if (minutes % 60 === 0) duration = t('quota.hours', { n: minutes / 60 })
+    return t('quota.period', { duration })
+  }
+  const countdown = (reset: number | null) => {
+    if (reset === null) return t('quota.resetUnknown')
+    if (reset <= now) return t('quota.awaitingUpdate')
+    const totalMinutes = Math.floor((reset - now) / 60_000)
+    const days = Math.floor(totalMinutes / 1440)
+    const hours = Math.floor(totalMinutes / 60) % 24
+    const minutes = totalMinutes % 60
+    if (days) return t('quota.days', { n: days }) + ' ' + t('quota.hours', { n: hours })
+    if (hours) return t('quota.hours', { n: hours }) + ' ' + t('quota.minutes', { n: minutes })
+    if (minutes) return t('quota.minutes', { n: minutes })
+    return t('quota.lessThanMinute')
+  }
+  const title = t(quota.source === 'session' ? 'quota.sessionTitle' : 'quota.title')
+  const tightest = windows.reduce((a, b) => a.used >= b.used ? a : b, windows[0])
+  const stamp = (ms: number) => formatTime(ms, i18n.language)
+  return <FooterUsagePopover state={popover} kind="quota" label={title}
+    trigger={<>
+      <span>{windows.length ? t('quota.remaining') : title}</span>
+      {windows.map((w, i) => {
+        const duration = countdown(w.resetsAt)
+        return <span key={i} className={w === tightest ? undefined : styles.wide}>
+          {windows.length > 1 && <span className={styles.wide}>{i > 0 && ' / '}{period(w.minutes)} </span>}
+          {100 - w.used}% · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}
+        </span>
+      })}
+    </>}>
+    {open && <>
+      <header><strong>{title}</strong><button type="button" className={styles.refresh} aria-label={t('quota.refresh')} title={t('quota.refresh')}
+        onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
+      {windows.map((w, i) => {
+        const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
+        return <div className={styles.row} key={i}>
+          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: 100 - w.used })}</strong></div>
+          <dl className={styles.resetDetails}>
+            {reset && <>
+              <dt>{t('quota.resetDate')}</dt><dd>{reset.toLocaleDateString(i18n.language, { dateStyle: 'long' })}</dd>
+              <dt>{t('quota.resetTime')}</dt><dd>{reset.toLocaleTimeString(i18n.language, { timeStyle: 'short' })}</dd>
+            </>}
+            <dt>{t('quota.timeUntilReset')}</dt><dd>{countdown(w.resetsAt)}</dd>
+          </dl>
+        </div>
+      })}
+      {quota.unavailable || !windows.length ? <p role="status">{t(quota.unavailable || quota.updatedAt !== null ? 'quota.unavailable' : 'quota.loading')}</p> : null}
+      {quota.updatedAt !== null && <small className={styles.updated}>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
+    </>}
+  </FooterUsagePopover>
+}

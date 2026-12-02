@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { isRightToolEnabled, RIGHT_TOOL_IDS, RIGHT_TOOL_REGISTRY } from '../../src/renderer/src/right-tools/registry'
 import {
   activateRightTool,
@@ -12,14 +13,16 @@ import {
   RIGHT_TOOL_PANEL_DEFAULT_WIDTH,
   RIGHT_TOOL_PANEL_MAX_WIDTH,
   RIGHT_TOOL_PANEL_MIN_WIDTH,
-  SESSION_PANEL_DEFAULT_WIDTH,
-  SESSION_PANEL_MAX_WIDTH,
-  SESSION_PANEL_MIN_WIDTH,
   preferredRightToolPanelWidth,
   toggleRightToolFromRail,
 } from '../../src/renderer/src/right-tools/state'
 import type { RightToolPreferencesV1 } from '../../src/renderer/src/right-tools/types'
 
+const profileRight = 'extension:official.personal-profile/memories'
+function registerProfile() {
+  return extensionRegistry.register({ id: 'official.personal-profile', views: [{ id: 'memories', title: 'Memories',
+    location: 'right', scope: 'application', component: () => null }] })
+}
 const RIGHT_TOOL_STORAGE_KEY = 'janusx:right-tools:v1'
 
 function preferences(
@@ -31,27 +34,28 @@ function preferences(
 
 describe('right tool registry', () => {
   it('defines the single-instance while-open tools in stable order', () => {
-    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'assist', 'sessions', 'automations'])
+    expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository', 'automations'])
     expect(RIGHT_TOOL_REGISTRY.every(({ instancePolicy }) => instancePolicy === 'single')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.every(({ mountPolicy }) => mountPolicy === 'while-open')).toBe(true)
     expect(RIGHT_TOOL_REGISTRY.some(({ id }) => (id as string) === 'office')).toBe(false)
   })
 
   it('keeps session management available while persona remains controlled', () => {
-    expect(isRightToolEnabled('sessions', { knowledge: true, persona: true })).toBe(true)
-    expect(isRightToolEnabled('sessions', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('files', { knowledge: false, persona: false })).toBe(true)
     expect(isRightToolEnabled('git', { knowledge: false, persona: false })).toBe(true)
-    expect(isRightToolEnabled('assist', { knowledge: true, persona: true })).toBe(true)
+    expect(isRightToolEnabled('assist', { knowledge: true, persona: true })).toBe(false)
+    const unregister = registerProfile()
+    try { expect(isRightToolEnabled('assist', { knowledge: false, persona: false })).toBe(true) } finally { unregister() }
     expect(isRightToolEnabled('assist', { knowledge: false, persona: false })).toBe(false)
   })
 })
 
 describe('right tool transitions', () => {
+  beforeEach(() => registerProfile())
   it('opens a closed tool once in registry order, activates it and expands', () => {
-    const result = openRightTool(preferences(['files', 'assist'], 'files'), 'git')
+    const result = openRightTool(preferences(['files', profileRight], 'files'), 'git')
 
-    expect(result.preferences.openToolIds).toEqual(['files', 'git', 'assist'])
+    expect(result.preferences.openToolIds).toEqual(['files', 'git', profileRight])
     expect(result.preferences.activeToolId).toBe('git')
     expect(result.panelCollapseCommand).toBe('expand')
   })
@@ -80,14 +84,14 @@ describe('right tool transitions', () => {
   })
 
   it('closes an inactive tool without changing the active tool', () => {
-    const result = closeRightTool(preferences(['files', 'git', 'assist'], 'git'), 'files')
+    const result = closeRightTool(preferences(['files', 'git', profileRight], 'git'), 'files')
 
-    expect(result.preferences.openToolIds).toEqual(['git', 'assist'])
+    expect(result.preferences.openToolIds).toEqual(['git', profileRight])
     expect(result.preferences.activeToolId).toBe('git')
   })
 
   it.each([
-    ['right neighbor', ['files', 'git', 'assist'] as const, 'git', 'git', ['files', 'assist'], 'assist', undefined],
+    ['right neighbor', ['files', 'git', profileRight] as const, 'git', 'git', ['files', profileRight], profileRight, undefined],
     ['left neighbor', ['files', 'git'] as const, 'git', 'git', ['files'], 'files', undefined],
     ['only tool', ['files'] as const, 'files', 'files', [], null, 'collapse'],
   ] as const)('closing the active tool selects the %s', (_label, openIds, activeId, closingId, expectedOpen, expectedActive, expectedCommand) => {
@@ -102,17 +106,18 @@ describe('right tool transitions', () => {
 })
 
 describe('right tool reconciliation', () => {
-  it('migrates legacy persona and review panels to one assistant', () => {
+  beforeEach(() => registerProfile())
+  it('migrates legacy persona and review panels to the installed profile view', () => {
     const state = reconcileRightToolPreferences(preferences(['files', 'persona', 'review', 'assist'], 'review'))
-    expect(state.openToolIds).toEqual(['files', 'assist'])
-    expect(state.activeToolId).toBe('assist')
-    expect(openRightTool(state, 'persona').preferences.activeToolId).toBe('assist')
+    expect(state.openToolIds).toEqual(['files', profileRight])
+    expect(state.activeToolId).toBe(profileRight)
+    expect(openRightTool(state, 'persona').preferences.activeToolId).toBe(profileRight)
   })
   it('filters unknown IDs, deduplicates and restores registry order', () => {
-    expect(normalizeRightToolIds(['assist', 'git', 'unknown', 'git', 'files'])).toEqual([
+    expect(normalizeRightToolIds([profileRight, 'git', 'unknown', 'git', 'files'])).toEqual([
       'files',
       'git',
-      'assist',
+      profileRight,
     ])
   })
 
@@ -120,7 +125,7 @@ describe('right tool reconciliation', () => {
     const result = reconcileRightToolPreferences({
       schemaVersion: 1,
       openToolIds: ['git', 'files'],
-      activeToolId: 'assist',
+      activeToolId: profileRight,
       panelWidth: 280,
     })
 
@@ -195,6 +200,13 @@ describe('right tool persistence contract', () => {
     })
   })
 
+  it('discards retired Workers dock preferences and preserves file tool widths', async () => {
+    const next = await loadStores(envelope({ ...createDefaultRightToolPreferences(), activeToolId: 'workers',
+      openToolIds: ['workers'], panelWidths: { workers: 375, files: 390 } }))
+    expect(next.storeModule.useRightToolStore.getState()).toMatchObject({ openToolIds: [], activeToolId: null })
+    expect(next.storeModule.useRightToolStore.getState().panelWidths).toEqual({ files: 390 })
+  })
+
   it('ignores a legacy all-open envelope and launches rail-only with its width', async () => {
     const { useRightToolStore } = (
       await loadStores(
@@ -244,8 +256,8 @@ describe('right tool persistence contract', () => {
 
     const state = useRightToolStore.getState()
     expect(state.openToolIds).toEqual([])
-    expect(state.panelWidths).toEqual({ sessions: 480, files: 310, git: 520 })
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'sessions')).toBe(480)
+    expect(state.panelWidths).toEqual({ files: 310, git: 520 })
+    expect(normalizeRightToolIds(['sessions', 'extension:janusx.sessions/panel', 'files'])).toEqual(['files'])
   })
 
   it('migrates an old envelope to defaults and the current version', async () => {
@@ -390,28 +402,23 @@ describe('right tool panel width', () => {
     expect(clampRightToolPanelWidth(400, 100)).toBe(240)
   })
 
-  it('uses a wider session default and keeps per-tab drag preferences independent', async () => {
-    expect([SESSION_PANEL_MIN_WIDTH, SESSION_PANEL_DEFAULT_WIDTH, SESSION_PANEL_MAX_WIDTH]).toEqual([340, 360, 520])
-    expect(preferredRightToolPanelWidth(280, undefined, 'sessions')).toBe(360)
-    expect(clampRightToolPanelWidth(100, 520, 'sessions')).toBe(340)
-    expect(clampRightToolPanelWidth(999, 520, 'sessions')).toBe(520)
-
+  it('keeps per-tool widths independent across switches and persistence', async () => {
     const { useRightToolStore } = (await loadStores()).storeModule
-    useRightToolStore.getState().setPanelWidth(480, 'sessions')
+    useRightToolStore.getState().setPanelWidth(480, 'git')
     useRightToolStore.getState().setPanelWidth(310, 'files')
     const state = useRightToolStore.getState()
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'sessions')).toBe(480)
+    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'git')).toBe(480)
     expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'files')).toBe(310)
-    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'git')).toBe(360)
+    expect(preferredRightToolPanelWidth(state.panelWidth, state.panelWidths, 'repository')).toBe(380)
     expect(state.panelWidth).toBe(280)
 
     const persisted = useRightToolStore.persist.getOptions().partialize!(state)
-    expect(persisted.panelWidths).toEqual({ sessions: 480, files: 310 })
+    expect(persisted.panelWidths).toEqual({ git: 480, files: 310 })
   })
 
-  it('starts files narrower and gives Git the session width range', () => {
-    expect(FILES_PANEL_DEFAULT_WIDTH).toBe(260)
-    expect(preferredRightToolPanelWidth(280, undefined, 'files')).toBe(260)
+  it('starts Files at 320px and Git at 360px', () => {
+    expect(FILES_PANEL_DEFAULT_WIDTH).toBe(320)
+    expect(preferredRightToolPanelWidth(280, undefined, 'files')).toBe(320)
     expect(preferredRightToolPanelWidth(280, undefined, 'git')).toBe(360)
     expect(clampRightToolPanelWidth(100, undefined, 'git')).toBe(340)
     expect(clampRightToolPanelWidth(999, undefined, 'git')).toBe(520)

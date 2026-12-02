@@ -1,5 +1,5 @@
 // Note: .agents/notes/workbench/local-skills-mcp.md
-export const LOCAL_INTEGRATION_CLIENTS = ['codex', 'claude', 'opencode', 'janus'] as const
+export const LOCAL_INTEGRATION_CLIENTS = ['claude', 'codex', 'agy', 'opencode', 'janus'] as const
 export type LocalIntegrationClient = typeof LOCAL_INTEGRATION_CLIENTS[number]
 export type LocalIntegrationKind = 'skill' | 'mcp'
 export type LocalIntegrationScope = 'user' | 'workspace' | 'private' | 'plugin'

@@ -1,4 +1,4 @@
-import { Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
 import { useId, useState } from 'react'
 import { ChevronDown, ExternalLink, RotateCw } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -72,18 +72,18 @@ export function WorkflowXStatus({ surface = 'island' }: { surface?: 'island' | '
           <i aria-hidden="true" />{t(`workflowx.status.${status}`)}<ChevronDown size={12} aria-hidden="true" />
         </span>
       </SettingsButton>}
-      {open && <div id={detailsId} className={styles.details}>
+      {open && <ScrollArea id={detailsId} className={styles.details}>
         <p>{t(workspaceId ? 'workflowx.scope' : 'workflowx.globalScope')}</p>
         <p>{t(current?.unavailable ? 'workflowx.unavailable' : status === 'missing' ? 'workflowx.missingHint' : 'workflowx.limits')}</p>
-        {current && current.sources.length > 0 && <ul>
+        {current && current.sources.length > 0 && <ScrollArea as="ul">
           {current.sources.map(source => <li key={`${source.format}:${source.path}:${source.reason}`}>
             <span>{source.format === 'claude' ? 'Claude' : 'Codex'} · {t(`workflowx.${source.scope}`)} · {t(`workflowx.reason.${source.reason}`)}</span>
             <code>{source.path}</code>
           </li>)}
-        </ul>}
+        </ScrollArea>}
         {!isSettings && actions}
         {!isSettings && linkFailed && <p>{t('workflowx.linkFailed')}</p>}
-      </div>}
+      </ScrollArea>}
     </div>
   )
 }

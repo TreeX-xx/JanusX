@@ -111,7 +111,7 @@ it('restores the original canvas chrome, theme, context menu and empty-module hi
     await page.getByRole('button', { name: 'Enter module Reader', exact: true }).click()
     await page.getByRole('button', { name: 'Enter module Nested reader', exact: true }).click()
     await expect.poll(() => page.locator('.bp-browser-empty').isVisible()).toBe(true)
-    expect(await page.locator('.bp-browser-empty').innerText()).toBe('This module has no direct files or submodules yet. Its description is available in the left preview.')
+    expect(await page.locator('.bp-browser-empty').innerText()).toBe('This module has no direct files or submodules yet. Its description is available in Node Detail.')
   } finally { await page.close() }
 })
 
@@ -178,7 +178,7 @@ it('enters nested modules and restores selected nodes and zoom on back and forwa
     expect(await card(6).count()).toBe(0)
     const indicator = page.getByRole('button', { name: '2 pending review suggestions', exact: true })
     expect(await indicator.count()).toBe(1)
-    expect(await indicator.innerText()).toBe('')
+    expect(await indicator.innerText()).toBe('2 suggestions')
     await indicator.click()
     await expect.poll(() => current(page)).toMatchObject({ nodeId: id(5), scopeId: id(2) })
     expect(await card(5).locator('.bp-node-card--document').evaluate(el => getComputedStyle(el).borderRadius)).toBe('4px')

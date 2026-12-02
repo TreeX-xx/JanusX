@@ -1,3 +1,5 @@
+import { petRequestKey } from '../../../../shared/ipc/janus-pet'
+import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Check, ChevronDown, ChevronRight, Circle, FileText, LoaderCircle, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
@@ -12,9 +14,11 @@ import { ConversationQuestions } from '../ConversationQuestions'
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { WorkerSummaryHeader } from './WorkerSummaryHeader'
 import { WorkerMonitorBody } from './WorkerMonitor'
-import { WorkerDockRail } from './WorkerDockRail'
+import { type WorkerRailFocus, WorkerDockRail } from './WorkerDockRail'
 import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
 import { WorkerQuestionCard } from './WorkerQuestionCard'
+import { ProjectWorkflowRules } from './ProjectWorkflowControls'
+import { projectWorkflowOrigin, type ProjectWorkflowSelection } from '../../../../shared/project-workflow'
 import { WorkerReportCard } from './WorkerReportCard'
 import { SuperAgentPresentationProvider, useSuperAgentPresentation, useSuperAgentHighlight } from './SuperAgentPresentation'
 import { WorkerDisclosure } from './WorkerDisclosure'
@@ -26,15 +30,17 @@ import { WorkerScheduleContext } from './WorkerScheduleContext'
 import { useSuperAgentAvailability } from './useSuperAgentAvailability'
 import styles from './SuperAgentWork.module.css'
 
+export const WorkerPanelActive = createContext(true)
+
 interface WorkView { detail: SuperAgentWorkDetail; report?: string; environment?: SuperAgentEnvironment; operation?: SuperAgentGitOperation; schedule?: SuperAgentScheduleEntry; node?: SuperAgentWorkflowNode; workflow?: SuperAgentWorkflow }
 
 /** Resident instances and current arrangements; retired work remains queryable through ordinary chat. */
-function useWorkState() {
-  const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
+function useWorkState(enabled: boolean) {
+  const workspaceId = useWorkspaceStore(state => enabled ? state.activeWorkspaceId : null)
   const workspace = useWorkspaceStore(state => state.workspaces.find(row => row.id === workspaceId))
-  const focusedWorkId = useSuperAgentUIStore(state => state.focusedWorkId)
-  const available = useSuperAgentAvailability(workspaceId)
-  const api = available ? window.electron?.superAgent : undefined
+  const workFocus = useSuperAgentUIStore(state => state.workFocus)
+  const available = useSuperAgentAvailability(workspaceId, enabled)
+  const api = enabled && available ? window.electron?.superAgent : undefined
   const [views, setViews] = useState<WorkView[]>([])
   const [workers, setWorkers] = useState<SuperAgentWorkerSnapshot[]>([])
   const [schedule, setSchedule] = useState<SuperAgentScheduleSnapshot>()
@@ -43,6 +49,7 @@ function useWorkState() {
   const [total, setTotal] = useState(0)
   const [refreshError, setRefreshError] = useState('')
   const generation = useRef(0), reads = useRef(0), runtimeRevision = useRef(0)
+  const railFocus = useRef<WorkerRailFocus>({ origin: null, decision: null })
   const visibleWorks = useRef(new Set<string>())
 
   const refresh = useCallback(async () => {
@@ -65,8 +72,9 @@ function useWorkState() {
           : work.closedAt === null && arranged && ['queued', 'paused', 'cancelled', 'awaiting-approval', 'starting', 'interrupted', 'failed', 'blocked'].includes(arranged.status)
       })
       // Pagination must never hide an unanswered request or an explicitly located work.
+      const focus = useSuperAgentUIStore.getState().workFocus
       const selected = resident.sort((a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null) || b.createdAt - a.createdAt)
-        .filter((work, index) => index < limit || work.id === focusedWorkId || !!pendingReportQuestion(work, snapshot.reports)
+        .filter((work, index) => index < limit || (work.id === focus?.workId && workspaceId === focus.workspaceId) || !!pendingReportQuestion(work, snapshot.reports)
           || workflowWorkIds.has(work.id)
           || environments.operations.some(row => row.workId === work.id && row.status === 'pending')
           || scheduled.entries.some(row => row.workId === work.id && ['queued', 'paused', 'starting', 'interrupted', 'failed', 'blocked'].includes(row.status))
@@ -92,7 +100,11 @@ function useWorkState() {
     } catch (value) {
       if (epoch === generation.current && read === reads.current) setRefreshError(String(value))
     }
-  }, [api, workspaceId, limit, focusedWorkId])
+  }, [api, workspaceId, limit])
+
+  useEffect(() => {
+    if (workFocus && !workFocus.handled && workspaceId === workFocus.workspaceId && !visibleWorks.current.has(workFocus.workId)) void refresh()
+  }, [workspaceId, workFocus, refresh])
 
   useEffect(() => {
     const epoch = ++generation.current
@@ -117,35 +129,43 @@ function useWorkState() {
     return () => { generation.current = epoch + 1; window.clearInterval(ageing); records(); runtime(); environments(); scheduling(); workflows?.() }
   }, [api, workspaceId, refresh])
 
-  return { api, workspaceId, workspace, views, workers, schedule, workflows,
+  return { api, workspaceId, workspace, railFocus: railFocus.current, views, workers, schedule, workflows,
     setLimit, total, error: refreshError, refresh }
 }
 
 type ViewChanges = (workspaceId: string, path: string) => Promise<void>
 const WorkContext = createContext<(ReturnType<typeof useWorkState> & { onViewChanges?: ViewChanges }) | null>(null)
-export function SuperAgentWorkProvider({ children, onViewChanges, revealWork, revealConversation }: { children: ReactNode; onViewChanges?: ViewChanges; revealWork?(): void; revealConversation?(): void }) {
-  const state = useWorkState()
+export function SuperAgentWorkProvider({ children, enabled = true, onViewChanges, revealWork, revealConversation }: { children: ReactNode; enabled?: boolean; onViewChanges?: ViewChanges; revealWork?(): void; revealConversation?(): void }) {
+  const state = useWorkState(enabled)
   return <WorkContext.Provider value={{ ...state, onViewChanges }}><WorkerScheduleContext.Provider value={state.schedule}><SuperAgentPresentationProvider workspaceId={state.workspaceId} details={state.views.map(view => view.detail)} revealWork={revealWork} revealConversation={revealConversation}>{children}</SuperAgentPresentationProvider></WorkerScheduleContext.Provider></WorkContext.Provider>
 }
 
-export function SuperAgentMonitorRail({ visible }: { visible: boolean }) {
+export function SuperAgentMonitorRail({ toolbarHost, expanded, compact, onToggle }: { toolbarHost: HTMLDivElement | null; expanded: boolean; compact: boolean; onToggle(): void }) {
   const state = useContext(WorkContext), presentation = useSuperAgentPresentation(), { t } = useTranslation('janus')
   const seen = useSuperAgentUIStore(value => value.readWorkerReports)
   if (!state || !presentation) return null
   const entries = state.views.map(view => {
     const work = view.detail.work, worker = state.workers.find(row => row.workId === work.id)
     const latest = view.detail.reports.find(row => row.id === work.latestReportId)
-    const phase = work.closedAt !== null ? 'closed' : worker?.phase ?? (view.schedule?.status === 'queued' ? 'queued' : latest ? 'ready' : 'idle')
-    return { id: work.id, title: workerHeadline(work.title, worker), phase, worker, branch: view.environment?.checkout.branch,
-      status: view.schedule?.status === 'paused' ? t('superagent.queue.reason.paused') : t(`superagent.phase.${phase}`),
-      running: workGroup(view, worker) === 'running', unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
+    const group = workGroup(view, worker)
+    const approval = worker && !worker.restored && !worker.stopConfirmed && (worker.conversation.approvals.length > 0 || worker.commitRequest?.status === 'pending')
+    const decision = work.closedAt === null && !!needsDecision(view, worker)
+    const attention = decision || (work.closedAt === null && group === 'attention')
+    const phase = work.closedAt !== null ? 'closed' : view.schedule?.status === 'awaiting-approval' ? 'awaiting-approval'
+      : worker && !worker.stopConfirmed ? worker.phase : view.schedule?.status ?? worker?.phase ?? (latest ? 'ready' : 'idle')
+    const running = !attention && group === 'running' && (phase === 'running' || phase === 'starting')
+    return { id: work.id, title: workerHeadline(work.title, worker), worker, branch: view.environment?.checkout.branch,
+      status: approval ? t('chat.tool.status.approval') : attention && !['awaiting-approval', 'blocked', 'failed', 'interrupted', 'waiting'].includes(phase)
+        ? t('superagent.queue.group.attention') : t(`superagent.phase.${phase}`),
+      running, attention, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
       report: latest ? { title: work.title, summary: view.report ?? latest.summary, workspaceId: work.workspaceId, resourceId: latest.resourceId } : undefined }
   })
-  return <WorkerDockRail entries={entries} visible={visible} reveal={presentation.focusWork}
+  return <WorkerDockRail toolbarHost={toolbarHost} focus={state.railFocus} entries={entries} expanded={expanded} compact={compact} onToggle={onToggle}
+    emptyMessage={state.error || (!state.workspaceId ? t('superagent.chooseWorkspace') : t('superagent.noWorkers'))} reveal={row => presentation.focusWork(row.id, row.decision ? 'decisions' : undefined)}
     openReport={(entry, trigger) => { if (entry.report) presentation.openReport(entry.id, entry.report, trigger) }} />
 }
 
-export function SuperAgentWorkHeader() {
+export function SuperAgentWorkHeader({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('janus')
   const state = useContext(WorkContext)
   const schedule = state?.schedule
@@ -155,6 +175,7 @@ export function SuperAgentWorkHeader() {
       {schedule && <span className={styles.capacityInfo} title={t('superagent.capacitySummary', { occupied: schedule.occupied, capacity: schedule.maxConcurrentWorkers })}>
         {t('superagent.capacityOccupied', { occupied: schedule.occupied, capacity: schedule.maxConcurrentWorkers })}
       </span>}
+      {children}
     </div>
     {state?.workspace && <span className={styles.workspaceName} title={state.workspace.name}>{state.workspace.name}</span>}
   </header>
@@ -200,16 +221,18 @@ function WorkflowCard({ flow, refresh, children }: { flow: SuperAgentWorkflow; r
     catch (error) { setError(String(error)) }
     finally { await refresh(); lock.current = false; setBusy(false) }
   }
+  const origin = projectWorkflowOrigin(flow.key)
   const ended = ['completed', 'stopped'].includes(flow.state)
   return <article className={styles.workflow} data-workflow-id={flow.id} data-state={flow.state} aria-label={flow.title}>
-    <WorkerSummaryHeader title={flow.title} subtitle={t('workflow.workers', { count: flow.nodes.length })} status={t(`workflow.state.${flow.state}`)} running={flow.state === 'running'} expanded={expanded} controlsId={`workflow-monitor-${flow.id}`} toggle={() => setExpanded(value => !value)} />
+    <WorkerSummaryHeader title={flow.title} subtitle={[t('workflow.workers', { count: flow.nodes.length }), origin && t('projectWorkflow.version', { version: origin.version })].filter(Boolean).join(' · ')} status={t(`workflow.state.${flow.state}`)} running={flow.state === 'running'} expanded={expanded} controlsId={`workflow-monitor-${flow.id}`} toggle={() => setExpanded(value => !value)} />
     <div className={styles.workflowChildren}>{children}</div>
     <div className={styles.workflowResult}><span>Janus</span><span>{flow.state === 'completed' ? t('workflow.delivered') : t('workflow.progress', { done: flow.nodes.filter(node => node.state === 'done').length, total: flow.nodes.length })}</span></div>
     <WorkerMonitorBody id={`workflow-monitor-${flow.id}`} expanded={expanded}><div className={styles.workflowDetails}>
       <p>{flow.goal}</p>
       <ol>{flow.nodes.map(node => <li key={node.key}><strong>{node.label}</strong><span>{node.dependencies.length ? t('workflow.after', { names: node.dependencies.map(key => flow.nodes.find(row => row.key === key)?.label).join('、') }) : t('workflow.independent')}</span></li>)}</ol>
       <p>{t('workflow.repair', { current: flow.repairRound, maximum: flow.maxRepairRounds })}</p>
-      {flow.history.map(row => <p key={row.reportId}>{row.summary}</p>)}
+      {flow.history.map(row => <div key={row.reportId} className={styles.handoff}><strong>{t('projectWorkflow.reportRound', { round: row.round + 1, step: flow.nodes.find(node => node.workId === row.workId)?.label })}</strong>
+        <span>{row.summary}</span><WorkflowReportLink workId={row.workId} reportId={row.reportId} /></div>)}
     </div></WorkerMonitorBody>
     {(error || flow.diagnostic) && <div className={styles.failure} role="alert">{error || flow.diagnostic}</div>}
     {!ended && <div className={styles.workflowFooter}>
@@ -225,33 +248,73 @@ function WorkflowCard({ flow, refresh, children }: { flow: SuperAgentWorkflow; r
   </article>
 }
 
-export function SuperAgentWorkflowPlans({ conversationId, relatedConversationIds = [] }: { conversationId: string; relatedConversationIds?: string[] }) {
+function WorkflowReportLink({ workId, reportId }: { workId?: string; reportId?: string }) {
+  const view = useContext(WorkContext)?.views.find(row => row.detail.work.id === workId)
+  const report = view?.detail.reports.find(row => row.id === reportId)
+  if (!view || !report) return null
+  return <WorkerReportCard title={view.detail.work.title} summary={report.summary} workspaceId={view.detail.work.workspaceId} workId={workId} resourceId={report.resourceId} buttonOnly />
+}
+
+type SelectWorkflow = (selection: ProjectWorkflowSelection) => void
+
+export function SuperAgentWorkflowPlans({ conversationId, relatedConversationIds = [], onSelect }: { conversationId: string; relatedConversationIds?: string[]; onSelect?: SelectWorkflow }) {
   const state = useContext(WorkContext), { t } = useTranslation('janus')
   const plans = state?.workflows.filter(flow => flow.conversationId === conversationId || relatedConversationIds.includes(flow.conversationId)) ?? []
   if (!plans.length) return null
-  return <section className={styles.planList} aria-label={t('workflow.plans')}>{plans.map(flow => <WorkflowPlan key={flow.id} flow={flow} />)}</section>
+  return <section className={styles.planList} aria-label={t('workflow.plans')}>{plans.map(flow => <WorkflowPlan key={flow.id} flow={flow} onSelect={onSelect} />)}</section>
 }
 
-function WorkflowPlan({ flow }: { flow: SuperAgentWorkflow }) {
+/** Keep authored order among peers while placing prerequisites before their dependents. */
+function workflowLayers(nodes: SuperAgentWorkflowNode[]) {
+  const layers: SuperAgentWorkflowNode[][] = []
+  const placed = new Set<string>()
+  let remaining = nodes
+  while (remaining.length) {
+    const ready = remaining.filter(node => node.dependencies.every(key => placed.has(key)))
+    if (!ready.length) return [...layers, ...remaining.map(node => [node])]
+    layers.push(ready)
+    ready.forEach(node => placed.add(node.key))
+    remaining = remaining.filter(node => !placed.has(node.key))
+  }
+  return layers
+}
+
+function WorkflowPlan({ flow, onSelect }: { flow: SuperAgentWorkflow; onSelect?: SelectWorkflow }) {
   const { t } = useTranslation('janus'), [expanded, setExpanded] = useState<boolean>()
   const open = expanded ?? !['completed', 'stopped'].includes(flow.state)
+  const origin = projectWorkflowOrigin(flow.key)
   return <details className={styles.plan} data-workflow-plan={flow.id} data-state={flow.state} open={open}>
     <summary onClick={event => { event.preventDefault(); setExpanded(!open) }}>
-      <ChevronRight size={14} aria-hidden="true" /><strong>{flow.title}</strong>
+      <ChevronRight size={14} aria-hidden="true" /><strong>{flow.title}{origin && ' · ' + t('projectWorkflow.version', { version: origin.version })}</strong>
       <span>{flow.nodes.filter(node => node.state === 'done').length} / {flow.nodes.length}</span><span>{t(`workflow.state.${flow.state}`)}</span>
     </summary>
-    <div className={styles.planSteps}>{flow.nodes.map(node => <WorkflowPlanNode key={node.key} node={node} running={flow.state === 'running'} />)}</div>
+    <p className={styles.planGoal}>{flow.goal}</p>
+    <ScrollArea className={styles.planSteps}>{workflowLayers(flow.nodes).map(layer => <div key={layer[0].key} className={styles.planLayer}>
+      {layer.length > 1 && <small className={styles.parallelLabel}>{t('projectWorkflow.parallel')}</small>}
+      {layer.map(node => <WorkflowPlanNode key={node.key} node={node} flow={flow} />)}
+    </div>)}</ScrollArea>
+    <div className={styles.planRules}>{origin
+      ? <ProjectWorkflowRules workspaceId={flow.workspaceId} id={origin.id} version={origin.version} onSelect={onSelect} />
+      : onSelect && <button type="button" onClick={() => onSelect({ workspaceId: flow.workspaceId, action: 'save', id: flow.id, name: flow.title })}>{t('projectWorkflow.saveRun')}</button>}</div>
   </details>
 }
 
-function WorkflowPlanNode({ node, running }: { node: SuperAgentWorkflowNode; running: boolean }) {
-  const { t } = useTranslation('janus'), presentation = useSuperAgentPresentation()
+function WorkflowPlanNode({ node, flow }: { node: SuperAgentWorkflowNode; flow: SuperAgentWorkflow }) {
+  const { t } = useTranslation('janus'), presentation = useSuperAgentPresentation(), state = useContext(WorkContext)
   const highlight = useSuperAgentHighlight(node.workId ? { workIds: [node.workId] } : null)
-  const active = running && ['running', 'admitting'].includes(node.state)
+  const view = state?.views.find(row => row.detail.work.id === node.workId)
+  const worker = state?.workers.find(row => row.workId === node.workId)
+  const decision = !!view && !!needsDecision(view, worker)
+  const active = flow.state === 'running' && ['running', 'admitting'].includes(node.state)
+  const pending = flow.nodes.filter(row => node.dependencies.includes(row.key) && row.state !== 'done')
+  const status = node.diagnostic?.includes('Dependencies use different checkouts') ? t('projectWorkflow.integration')
+    : decision ? t('projectWorkflow.needsAttention')
+    : node.state === 'waiting' && pending.length ? t('projectWorkflow.waitingFor', { names: pending.map(row => row.label).join(', ') })
+    : t(`workflow.node.${node.state}`)
   return <button type="button" className={styles.planNode} data-current={active} data-state={node.state} disabled={!node.workId} {...highlight}
-    onClick={() => node.workId && presentation?.focusWork(node.workId)}>
+    onClick={() => node.workId && presentation?.focusWork(node.workId, decision ? 'decisions' : undefined)}>
     {node.state === 'done' ? <Check size={13} aria-hidden="true" /> : active ? <LoaderCircle size={13} className={styles.planSpinner} aria-hidden="true" /> : <Circle size={11} aria-hidden="true" />}
-    <span>{node.label}</span><small>{t(`workflow.node.${node.state}`)}</small>
+    <span>{node.label}{node.workerBackend && <small> · {node.workerBackend === 'claude' ? 'Claude Code' : 'Codex'}</small>}</span><small>{status}</small>
   </button>
 }
 
@@ -269,7 +332,7 @@ export function SuperAgentDecisions({ conversationId }: { conversationId: string
 
 function needsDecision(view: WorkView, worker?: SuperAgentWorkerSnapshot) {
   return pendingReportQuestion(view.detail.work, view.detail.reports) || view.operation || ['failed', 'blocked'].includes(view.schedule?.status ?? '') || worker?.phase === 'failed' || (worker && !worker.restored && !worker.stopConfirmed &&
-    (worker.conversation.approvals.length || worker.conversation.questions?.length || worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal))
+    (worker.conversation.approvals.length || worker.conversation.questions?.some(row => row.status === 'pending') || worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal))
 }
 
 /** Work restoration must settle before an empty conversation is presented. */
@@ -314,8 +377,9 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   const actionLock = useRef(false), retryEvent = useRef<string | null>(null)
   const { detail, report, operation, schedule } = view, work = detail.work
   const highlight = useSuperAgentHighlight({ workIds: [work.id] })
-  const focusedWorkId = useSuperAgentUIStore(state => state.focusedWorkId)
+  const workFocus = useSuperAgentUIStore(state => state.workFocus)
   const prompt = workerPrompt(worker)
+  const panelActive = useContext(WorkerPanelActive)
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     let cancelled = false
@@ -328,8 +392,17 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     return () => { cancelled = true }
   }, [api, mode, worker?.phase, worker?.diagnostic, worker?.executionId, work.workspaceId])
   useEffect(() => {
-    if (focusedWorkId === work.id && mode === 'status') { setExpanded(true); setSummaryExpanded(true); card.current?.scrollIntoView({ block: 'nearest' }) }
-  }, [focusedWorkId, work.id, mode])
+    if (!panelActive || workFocus?.handled || mode !== (workFocus?.target ?? 'status') || workFocus?.workId !== work.id || workFocus.workspaceId !== work.workspaceId) return
+    setExpanded(true); setSummaryExpanded(true)
+    const frame = requestAnimationFrame(() => {
+      const element = card.current
+      if (!element || element.closest('[inert]') || !element.checkVisibility()) return
+      element.focus({ preventScroll: true })
+      element.scrollIntoView({ block: 'nearest' })
+      if (useSuperAgentUIStore.getState().workFocus === workFocus) useSuperAgentUIStore.setState({ workFocus: { ...workFocus, handled: true } })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [workFocus, work.id, work.workspaceId, mode, panelActive])
   const run = async (action: () => Promise<unknown>) => {
     if (actionLock.current) return
     actionLock.current = true
@@ -379,7 +452,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     {work.closedAt === null && <button type="button" ref={closeButton} className={`${styles.iconAction} ${styles.closeWorkButton}`} title={t('superagent.close')} aria-label={t('superagent.close')} disabled={busy || phase === 'stopping'} onClick={() => setConfirmClose(true)}><X size={15} aria-hidden="true" /></button>}
   </>
   return <article ref={card} role={mode === 'decisions' ? 'group' : undefined} className={styles.card} aria-label={work.title} data-work-id={work.id} data-phase={phase} data-presentation={mode}
-    data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : undefined} {...highlight}>
+    data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : -1} {...highlight}>
     {mode === 'decisions' && <div className={styles.heading}><strong>{work.title}</strong><span role="status">{displayPhase ? t(`superagent.phase.${displayPhase}`) : t('superagent.history')}</span></div>}
     {mode === 'status' && <>
     <div className={styles.workerOverview}>
@@ -396,6 +469,8 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     </div>
     <WorkerMonitorBody id={`worker-monitor-${work.id}`} expanded={summaryExpanded}>
       <div className={styles.records}>
+      {view.workflow && view.node && view.node.dependencies.length > 0 && <div className={styles.handoff}><strong>{t('projectWorkflow.upstream')}</strong>
+        {view.workflow.nodes.filter(row => view.node!.dependencies.includes(row.key)).map(row => <div key={row.key}>{row.label} · {t(`workflow.node.${row.state}`)} <WorkflowReportLink workId={row.workId} reportId={row.reportId} /></div>)}</div>}
       {work.review && <details data-worker-review={work.review.state}>
         <summary>{t(`superagent.review.${work.review.state}`)}</summary>
         <p>{work.review.summary}</p>
@@ -404,19 +479,19 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
       </details>}
       <div className={styles.workerMeta}>{checkout?.branch && <WorkerBranch branch={checkout.branch} path={checkout.path} />}<WorkerElapsed worker={worker} /><div className={styles.headerActions}>{actionButtons}</div></div>
       <WorkerDisclosure label={t('superagent.latestOutput')}>
-      <div ref={replyPanel} className={styles.stream} data-worker-reply="" role="region" aria-label={t('superagent.latestOutput')} tabIndex={0}
+      <ScrollArea ref={replyPanel} className={styles.stream} data-worker-reply="" role="region" aria-label={t('superagent.latestOutput')} tabIndex={0}
         onScroll={event => { const el = event.currentTarget; followReply.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
         <span>{reply.text || t('superagent.noOutput')}</span>
         {reply.truncated && <small>{t('superagent.streamTruncated')}</small>}
-      </div>
+      </ScrollArea>
       </WorkerDisclosure>
       <WorkerDisclosure label={t('superagent.currentCommand')}>
-      <div ref={streamPanel} className={`${styles.stream} ${styles.command}`} data-worker-stream="" data-running={stream.running && work.closedAt === null} role="region" aria-label={t('superagent.currentCommand')} tabIndex={0}
+      <ScrollArea ref={streamPanel} className={`${styles.stream} ${styles.command}`} data-worker-stream="" data-running={stream.running && work.closedAt === null} role="region" aria-label={t('superagent.currentCommand')} tabIndex={0}
         onScroll={event => { const el = event.currentTarget; followStream.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
         <span>{work.closedAt !== null ? t('superagent.streamStopped') : stream.text.trimEnd() || t(worker?.phase === 'failed' || worker?.restored || worker?.conversation.connection === 'disconnected' ? 'superagent.streamUnknown' : 'superagent.streamIdle')}</span>
         {stream.running && work.closedAt === null && <i className={styles.caret} aria-hidden="true" />}
         {stream.truncated && <small>{t('superagent.streamTruncated')}</small>}
-      </div>
+      </ScrollArea>
       </WorkerDisclosure>
       </div>
     <div className={styles.workerTools}>
@@ -438,12 +513,13 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     </>}
     {mode === 'decisions' && !['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown') && <p>{t('superagent.pendingInput')}</p>}
     {mode === 'decisions' && <>
+    {view.workflow && view.node && <p>{view.workflow.title} · {view.node.label}</p>}
     {pendingQuestion && <WorkerQuestionCard key={pendingQuestion.id} report={pendingQuestion} title={work.title} conversationId={detail.inputs.find(row => row.id === work.sourceInputId)?.conversationId ?? conversationId} refresh={refresh} />}
     {work.closedAt === null && operation && <div className={styles.decision}>
       <strong>{t(`superagent.gitOperation.${operation.plan.kind}`)}</strong>
-      <pre>{operation.plan.kind === 'create' ? `${operation.plan.targetPath}\n${operation.plan.branch}\n${operation.plan.baseRef} @ ${operation.plan.baseCommit}`
+      <ScrollArea as="pre">{operation.plan.kind === 'create' ? `${operation.plan.targetPath}\n${operation.plan.branch}\n${operation.plan.baseRef} @ ${operation.plan.baseCommit}`
         : operation.plan.kind === 'merge' ? `${operation.plan.source.path} (${operation.plan.source.branch}) → ${operation.plan.target.path} (${operation.plan.target.branch})`
-          : `${operation.plan.source.path} (${operation.plan.source.branch})`}</pre>
+          : `${operation.plan.source.path} (${operation.plan.source.branch})`}</ScrollArea>
       {operation.plan.kind === 'create' && operation.plan.source.dirty && <p>{t('superagent.createCommittedOnly')}</p>}
       {operation.plan.kind === 'remove' && <p>{t('superagent.removeDetails', { count: operation.plan.unmergedCommits })}<br />{operation.plan.source.ignoredEntries.join('\n')}</p>}
       <button disabled={busy} onClick={() => void run(() => api.decideEnvironmentOperation({ workspaceId: work.workspaceId, operationId: operation.id, approved: false }))}>{t('superagent.decline')}</button>
@@ -460,13 +536,13 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
         try { await api.controlWorker({ workspaceId: work.workspaceId, workId: work.id, executionId: worker.executionId, type: 'startup', command }); await refresh(); return true }
         catch (value) { setError(String(value)); return false } finally { setBusy(false) }
       }} />)}
-    {active && worker.conversation.approvals.map(approval => <div className={styles.decision} key={approval.id}>
+    {active && worker.conversation.approvals.map(approval => <div className={styles.decision} tabIndex={-1} data-pet-request={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'approval', approval.id)} key={approval.id}>
       <strong>{t('superagent.nativeApproval')}</strong><pre>{approval.description}</pre>
       {approval.choices?.map(choice => <button key={choice.id} disabled={busy} onClick={() => control({ type: 'approve', requestId: approval.id, decision: choice.id })}>{t(`terminal:conversation.approvalChoices.${approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id}`, { defaultValue: choice.label })}</button>)}
     </div>)}
-    {active && worker.conversation.questions?.map(request => <ConversationQuestions key={request.id + ':' + request.version} request={request} disabled={busy}
+    {active && worker.conversation.questions?.map(request => <ConversationQuestions petKey={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'question', request.id)} key={request.id + ':' + request.version} request={request} disabled={busy}
       answer={answer => control({ type: 'answer', requestId: request.id, version: request.version, answer })} />)}
-    {active && commit?.status === 'pending' && <div className={styles.decision}>
+    {active && commit?.status === 'pending' && <div className={styles.decision} tabIndex={-1} data-pet-request={petRequestKey('worker:' + worker.executionId, 'commit', 'approval', commit.id)}>
       <strong>{t(commit.publish ? 'superagent.publishGit' : 'superagent.commit')}</strong><pre>{commit.publish ? JSON.stringify(commit.publish, null, 2) : commit.message}{'\n'}{commit.paths.join('\n')}{'\n'}{commit.head}</pre>
       {commit.changes.map(change => <details key={change.path}><summary>{change.path} ({change.bytes} B)</summary><pre>{change.patch}</pre>
         {change.truncated && <p>{t('superagent.diffTruncated')}</p>}<small>SHA-256: {change.sha256}</small></details>)}

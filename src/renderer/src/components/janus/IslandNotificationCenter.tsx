@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { X, ChevronDown } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -38,7 +39,7 @@ export function IslandNotificationCenter({ entries, unreadCount, selectedKey, on
       <div><strong>{t('janus:island.notif.title')}</strong><span className="janus-notif-unread">{t('janus:island.notif.unreadCount', { count: unreadCount })}</span></div>
       <button type="button" className="janus-notif-close" aria-label={t('janus:island.aria.closeNotif')} onClick={onClose}><X size={15} /></button>
     </header>
-    <div className="janus-notif-list" ref={listRef}>
+    <ScrollArea className="janus-notif-list" ref={listRef}>
       {entries.length === 0 ? <div className="janus-notif-empty">{t('janus:island.notif.empty')}</div> : entries.map((entry, index) => {
         const selected = selectedKey === entry.key
         const notification = entry.notification
@@ -63,7 +64,7 @@ export function IslandNotificationCenter({ entries, unreadCount, selectedKey, on
           </div>}
         </article>
       })}
-    </div>
+    </ScrollArea>
     {entries.length > 0 && <footer className="janus-notif-footer">
       <button type="button" disabled={!entries.some(entry => entry.read)} onClick={() => onClear(true)}>{t('janus:island.notif.clearRead')}</button>
       <button type="button" onClick={() => onClear()}>{t('janus:island.capsule.tray.clearAll')}</button>

@@ -1,9 +1,7 @@
 import { test, expect, type Locator } from '@playwright/test'
 import { PNG_PIXEL } from '../helpers/image-fixture'
+import { nativeEditingKeys as nativeKeys } from '../helpers/native-editing-keys'
 const artifacts = process.env.JANUS_CONTEXT_TEST_ARTIFACTS ?? 'artifacts'
-const nativeKeys = process.platform === 'darwin'
-  ? { start: 'Meta+ArrowUp', end: 'Meta+ArrowDown', undo: 'Meta+z', redo: 'Meta+Shift+z' }
-  : { start: 'Control+Home', end: 'Control+End', undo: 'Control+z', redo: 'Control+y' }
 
 for (const format of ['intact', 'empty', 'stripped'] as const) {
   test(`drags a file-tree reference into the draft with ${format} custom data`, async ({ page }) => {
@@ -96,7 +94,7 @@ test('multiple imports keep file order and follow edits before the insertion poi
   await input.evaluate(el => {
     const original = window.electron.file.importConversationAttachment
     window.electron.file.importConversationAttachment = async (...args) => {
-      if (args[0] === 'old.ts') await new Promise<void>(resolve => { (window as any).finishImport = resolve })
+      if (args[0].name === 'old.ts') await new Promise<void>(resolve => { (window as any).finishImport = resolve })
       return original(...args)
     }
     const range = document.createRange(); range.setStart(el.firstChild!, 8); range.collapse(true)
@@ -298,6 +296,7 @@ test('a multiline folder drop preserves an attachment import pending on another 
   await input.pressSequentially(' more')
   await page.evaluate(() => (window as any).finishImport())
   await expect(input.locator('[data-reference-id]')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   await input.press('Enter')
   await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([
     'firstdirectory: "C:/fixture/folder" \nsecondfile: "C:/attachments/pending.ts" \nthird more',

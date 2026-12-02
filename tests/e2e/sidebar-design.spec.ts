@@ -4,6 +4,11 @@ async function fixtureState(page: Page) {
   return page.evaluate(() => (window as unknown as { sidebarFixture: { state: () => { workspace: string; terminal: string; pane: string; tab: string; terminals: number; scope: string } } }).sidebarFixture.state())
 }
 
+async function revealBranch(page: Page, path: string) {
+  const disclosure = page.locator('[data-branch-disclosure="' + path + '"]')
+  if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click()
+}
+
 async function expandFirst(page: Page) {
   await page.locator('.workspace-sidebar__expanded .ws').first().locator('button').first().click()
   await expect(page.locator('[data-sidebar-terminal="review"]')).toBeVisible()
@@ -18,15 +23,116 @@ async function expandFirst(page: Page) {
 test('sidebar clicks focus the existing pane and follow the terminal checkout', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
+  const review = page.locator('[data-sidebar-terminal="review"]')
+  const shell = page.locator('[data-sidebar-terminal="shell"]')
+  await expect(review).toHaveAttribute('data-in-split', 'true')
+  await expect(shell).not.toHaveAttribute('data-in-split')
+  await expect(page.locator('[data-sidebar-terminal][data-in-split]')).toHaveCount(2)
   await page.locator('[data-sidebar-terminal="feature-cli"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-0', terminal: 'feature-cli', pane: 'right', tab: 'terminal:feature-cli', terminals: 3, scope: 'C:/projects/JanusX-sidebar' })
-  const shell = page.locator('[data-sidebar-terminal="shell"]')
+  await revealBranch(page, 'C:/projects/JanusX')
   await shell.focus()
   await page.keyboard.press('Enter')
   expect(await fixtureState(page)).toMatchObject({ terminal: 'shell', pane: 'left', tab: 'terminal:shell', scope: 'C:/projects/JanusX' })
-  await page.locator('[data-sidebar-terminal="review"]').focus()
+  await expect(shell).toHaveAttribute('data-in-split', 'true')
+  await expect(shell).toHaveAttribute('aria-current', 'true')
+  await expect(review).not.toHaveAttribute('data-in-split')
+  await review.focus()
   await page.keyboard.press('Space')
   expect(await fixtureState(page)).toMatchObject({ terminal: 'review', pane: 'left', terminals: 3 })
+})
+
+test('the workspace tree shows split terminals across workspaces and recent sessions use their usual selection', async ({ page }) => {
+  await page.goto('/sidebar.html?split-preview')
+  await expect(page.getByRole('region', { name: '当前分屏' })).toHaveCount(0)
+  const guest = page.locator('[data-sidebar-terminal="background"]')
+  const guestRecent = page.locator('[data-recent-session="terminal:background"]')
+  const recentEntry = guestRecent.getByRole('button', { name: 'Runtime validation', exact: true })
+  const local = page.locator('[data-sidebar-terminal="review"]')
+  const splitTerminals = page.locator('[data-sidebar-terminal][data-in-split]')
+  const guestFolder = page.locator('.ws').nth(1).locator('button').first()
+  const featureBranch = page.locator('[data-branch-disclosure="C:/projects/JanusX-sidebar"]')
+  await expect(recentEntry).toHaveAttribute('aria-current', 'true')
+  await expect(recentEntry).not.toHaveAccessibleDescription(/分屏/)
+  await expect(page.locator('[data-recent-session][data-in-split]')).toHaveCount(0)
+  await expect(guest).toHaveAccessibleDescription('正在分屏显示')
+  await expect(guest).toHaveAttribute('aria-current', 'true')
+  await expect(featureBranch).toHaveAttribute('data-split-descendant', 'true')
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
+  await expect(featureBranch).not.toHaveAttribute('data-split-descendant')
+  await expect(splitTerminals).toHaveCount(3)
+  await expect(guestRecent).not.toHaveCSS('background-color', await guest.evaluate(node => getComputedStyle(node).backgroundColor))
+  await expect(local).not.toHaveCSS('background-color', await guest.evaluate(node => getComputedStyle(node).backgroundColor))
+  await recentEntry.hover()
+  const preview = page.getByRole('tooltip').filter({ hasText: 'Runtime validation' })
+  await expect(preview).toBeVisible()
+  await expect(preview).not.toContainText('分屏')
+  await guestFolder.click()
+  await expect(guestFolder).toHaveAttribute('data-split-descendant', 'true')
+  await guestFolder.click()
+  const leftPane = page.locator('[data-pane-id="left"]')
+  await leftPane.locator('[data-session-terminal="review"] .xterm-screen').click()
+  await expect(leftPane).toHaveAttribute('data-focused', 'true')
+  await expect(local).toHaveAttribute('aria-current', 'true')
+  await expect(guest).not.toHaveAttribute('aria-current')
+  await expect(guest).toHaveAttribute('data-in-split', 'true')
+  await expect(guestRecent).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+
+  await leftPane.locator('[data-pane-drag-handle]').click()
+  await page.getByRole('menuitemradio', { name: /PowerShell/ }).click()
+  await expect(page.locator('[data-sidebar-terminal="shell"]')).toHaveAttribute('data-in-split', 'true')
+  await expect(local).not.toHaveAttribute('data-in-split')
+
+  await leftPane.locator('[data-pane-drag-handle]').click()
+  await page.getByRole('menuitem', { name: /合并分屏/ }).focus()
+  await page.keyboard.down('Space')
+  try {
+    await expect(page.locator('aside [data-in-split], aside [data-split-descendant]')).toHaveCount(0)
+  } finally { await page.keyboard.up('Space') }
+  const remaining = page.locator('[data-pane-region="project"] [data-pane-id]')
+  await expect(remaining).toHaveCount(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const rect = (await remaining.boundingBox())!
+  await guest.dragTo(remaining, { targetPosition: { x: rect.width - 12, y: rect.height / 2 } })
+  await expect(splitTerminals).toHaveCount(2)
+  await expect(guest).toHaveAttribute('data-in-split', 'true')
+  await expect(guest).toHaveAttribute('aria-current', 'true')
+  expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-0', terminal: 'background', terminals: 3 })
+  await guest.click()
+  expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-1', terminal: 'background', terminals: 1 })
+  await expect(page.locator('aside [data-in-split]')).toHaveCount(0)
+})
+
+test('the branch icon folds its sessions without moving the label or switching checkouts', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  await expandFirst(page)
+  const row = page.getByRole('button', { name: 'C:/projects/JanusX-sidebar', exact: true })
+  const label = row.getByText('feature/sidebar-design', { exact: true })
+  const toggle = row.getByRole('button', { name: 'feature/sidebar-design 的会话', exact: true })
+  const fork = toggle.locator('svg > g')
+  const tipX = () => fork.locator('circle').evaluate(circle => circle.getBoundingClientRect().x)
+  const terminal = page.locator('[data-sidebar-terminal="feature-cli"]')
+  const collapsedX = await tipX()
+  const labelBounds = await label.boundingBox()
+  await expect(toggle.locator('..').locator('svg')).toHaveCount(1)
+  await expect(toggle).toHaveCSS('width', '24px')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(fork).toHaveCSS('transition-property', 'transform')
+
+  await toggle.press('Space')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(terminal).toBeVisible()
+  await expect.poll(tipX).toBeGreaterThan(collapsedX + 3)
+  expect(await label.boundingBox()).toEqual(labelBounds)
+  expect((await fixtureState(page)).scope).toBe('C:/projects/JanusX')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(fork).toHaveCSS('transition-duration', '0s')
+  await toggle.press('Enter')
+  await expect(terminal).toHaveCount(0)
+  await expect(toggle).toBeFocused()
+  expect(await tipX()).toBeCloseTo(collapsedX, 2)
 })
 
 test('background terminal restores its workspace and can return to the prior pane', async ({ page }) => {
@@ -35,41 +141,175 @@ test('background terminal restores its workspace and can return to the prior pan
   await page.locator('.workspace-sidebar__expanded .ws').nth(1).locator('button').first().click()
   await page.locator('[data-sidebar-terminal="background"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-1', terminal: 'background', tab: 'terminal:background', terminals: 1, scope: 'C:/projects/Agent runtime' })
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').click()
   expect(await fixtureState(page)).toMatchObject({ workspace: 'ws-0', terminal: 'feature-cli', pane: 'right', terminals: 3 })
 })
 
 test('hover and keyboard reveal actions without moving the project name', async ({ page }) => {
-  await page.goto('/sidebar.html')
+  await page.goto('/sidebar.html?hosted')
   const row = page.locator('.workspace-sidebar__expanded .ws').first()
-  const name = row.locator(':scope > span').last()
+  const name = row.getByText('JanusX', { exact: true })
   await page.mouse.move(600, 600)
   const before = await name.boundingBox()
   await row.hover()
+  await expect(row.locator('.lucide-folder')).toBeVisible()
+  await expect(row.locator('img')).toHaveCount(0)
+  await expect(page.locator('body')).not.toHaveAttribute('data-avatar-requested', 'true')
   await expect(row.getByRole('button', { name: '更多操作' })).toHaveCSS('opacity', '1')
   expect(await name.boundingBox()).toEqual(before)
   await page.mouse.move(600, 600)
-  await row.getByRole('button', { name: '更多操作' }).focus()
+  const more = row.getByRole('button', { name: '更多操作' })
+  await more.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: '运行配置…', exact: true })).toBeVisible()
+  const buttonBox = (await more.boundingBox())!
+  const menuBox = (await page.getByRole('dialog', { name: '更多操作', exact: true }).boundingBox())!
+  expect(menuBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width)
+  expect(menuBox.y).toBeCloseTo(buttonBox.y, 0)
+})
+
+test('workspace folders preview children and selecting the name opens that workspace', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  const row = page.locator('.workspace-sidebar__expanded .ws').nth(1)
+  const folder = row.locator('button[aria-controls]')
+  const closedIcon = folder.locator('.lucide-folder')
+  const openIcon = folder.locator('.lucide-folder-open')
+  const children = page.locator('#workspace-terminals-ws-1')
+  await expect(closedIcon).toHaveCSS('opacity', '1')
+  await expect(openIcon).toHaveCSS('opacity', '0')
+  await folder.click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  await expect(openIcon).toHaveCSS('opacity', '1')
+  await expect(closedIcon).toHaveCSS('opacity', '0')
+  expect((await fixtureState(page)).workspace).toBe('ws-0')
+  await row.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('ArrowRight')
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  expect((await fixtureState(page)).workspace).toBe('ws-0')
+  await page.keyboard.press('ArrowLeft')
+  await expect(closedIcon).toHaveCSS('opacity', '1')
+  await expect(children).toHaveCSS('opacity', '0')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(openIcon).toHaveCSS('transition-property', 'none')
+  await expect(children).toHaveCSS('transition-property', 'none')
+  await row.getByText('Agent runtime', { exact: true }).click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  await expect(openIcon).toHaveCSS('opacity', '1')
+  expect((await fixtureState(page)).workspace).toBe('ws-1')
+  await expect(page.locator('[data-sidebar-terminal="background"]')).toBeVisible()
+})
+
+test('worktree actions share the count slot and leave checkout selection alone', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  await expandFirst(page)
+  const row = page.getByRole('button', { name: 'C:/projects/JanusX-sidebar', exact: true })
+  const branch = row.getByText('feature/sidebar-design', { exact: true })
+  const before = await branch.boundingBox()
+  await row.hover()
+  const more = row.getByRole('button', { name: 'feature/sidebar-design · 更多操作' })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  const menu = page.getByRole('dialog', { name: 'feature/sidebar-design · 更多操作' })
+  await expect(menu.getByRole('button', { name: '合并' })).toBeFocused()
+  await expect(menu.getByRole('button', { name: '删除任务盘' })).toBeVisible()
+  expect(await branch.boundingBox()).toEqual(before)
+  expect((await fixtureState(page)).scope).toBe('C:/projects/JanusX')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(more).toBeFocused()
+})
+
+test('group, workspace, worktree and recent session menus share the same column and surface', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped')
+  await expandFirst(page)
+  const triggers = [
+    page.getByRole('button', { name: 'Development · 更多操作', exact: true }),
+    page.locator('.ws').first().getByRole('button', { name: '更多操作', exact: true }),
+    page.getByRole('button', { name: 'feature/sidebar-design · 更多操作', exact: true }),
+    page.getByRole('region', { name: '最近会话' }).getByRole('button', { name: /的更多操作/ }).first(),
+  ]
+  const surfaces = []
+  const columns = []
+  for (const trigger of triggers) {
+    await trigger.click()
+    const panel = page.getByRole('dialog', { name: (await trigger.getAttribute('aria-label'))!, exact: true })
+    await expect(panel.getByRole('button').first()).toBeFocused()
+    const button = (await trigger.boundingBox())!
+    const menu = (await panel.boundingBox())!
+    expect([button.width, button.height]).toEqual([24, 24])
+    expect(menu.x).toBeCloseTo(button.x + button.width + 4, 0)
+    expect(menu.y).toBeCloseTo(Math.min(button.y, page.viewportSize()!.height - menu.height - 8), 0)
+    columns.push(menu.x)
+    surfaces.push(await panel.evaluate(el => {
+      const panel = getComputedStyle(el)
+      const item = getComputedStyle(el.querySelector('button')!)
+      return [panel.width, panel.padding, panel.borderRadius, panel.borderColor, panel.backgroundColor,
+        panel.boxShadow, panel.rowGap, item.padding, item.minHeight, item.borderRadius]
+    }))
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  }
+  expect(new Set(columns).size).toBe(1)
+  expect(surfaces).toEqual(Array(4).fill(surfaces[0]))
+
+  const project = page.locator('.ws').first()
+  await project.press('Shift+F10')
+  await expect(triggers[1]).toHaveAttribute('aria-expanded', 'true')
+  await triggers[2].click()
+  await expect(triggers[1]).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await triggers[2].click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('terminal drag keeps its existing transfer identity without selecting it', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').dragTo(page.locator('[data-terminal-drop-target]'))
   expect(await fixtureState(page)).toMatchObject({ terminal: 'review', pane: 'left', terminals: 3, droppedTerminal: 'feature-cli' })
 })
 
 for (const theme of ['planche', 'dark', 'white']) {
-  test(`sidebar remains readable and compact in ${theme}`, async ({ page }) => {
+  test(`sidebar distinguishes terminal selection from hover and stays compact in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 760 })
     await page.goto(`/sidebar.html?theme=${theme}`)
     await expandFirst(page)
+    await revealBranch(page, 'C:/projects/JanusX-sidebar')
     await page.mouse.move(600, 600)
     const sidebar = page.locator('aside')
     expect(await sidebar.locator('.workspace-sidebar__expanded').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-    await expect(page.locator('[data-sidebar-terminal="review"]')).toHaveCSS('font-family', await sidebar.evaluate(node => getComputedStyle(node).fontFamily))
+    const current = sidebar.locator('[data-sidebar-terminal="review"]')
+    await current.click()
+    const selectedFill = await current.evaluate(node => getComputedStyle(node).backgroundColor)
+    const clear = 'rgba(0, 0, 0, 0)'
+    expect(selectedFill).not.toBe(clear)
+    const sibling = sidebar.locator('[data-sidebar-terminal="feature-cli"]')
+    await expect(sibling).toHaveAttribute('data-in-split', 'true')
+    await expect(sibling).not.toHaveCSS('background-color', clear)
+    await expect(sibling).not.toHaveCSS('background-color', selectedFill)
+    await expect(sidebar.locator('[data-recent-session="terminal:feature-cli"]')).toHaveCSS('background-color', clear)
+    await expect(current).toHaveCSS('font-family', await sidebar.evaluate(node => getComputedStyle(node).fontFamily))
+    const branch = sidebar.getByRole('button', { name: 'C:/projects/JanusX', exact: true })
+    const disclosure = branch.locator('[data-branch-disclosure]')
+    const idleInk = await disclosure.evaluate(node => getComputedStyle(node).color)
+    await branch.hover()
+    await expect(disclosure).not.toHaveCSS('color', idleInk)
+    for (const target of [
+      branch, disclosure,
+      sidebar.locator('[data-sidebar-terminal="shell"]'), sidebar.locator('.ws').nth(1),
+      sidebar.getByRole('button', { name: '会话历史', exact: true }), sidebar.locator('[data-id="tool-menu"]'),
+    ]) {
+      await target.hover()
+      await expect(target).toHaveCSS('background-color', clear)
+      await expect(current).toHaveCSS('background-color', selectedFill)
+      await expect(current).toHaveAttribute('aria-current', 'true')
+    }
+    await page.mouse.move(600, 600)
     await sidebar.screenshot({ path: test.info().outputPath(`sidebar-${theme}.png`) })
     await page.getByRole('button', { name: '收起工作区侧栏' }).click()
     await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
@@ -95,9 +335,12 @@ for (const theme of ['dark', 'planche', 'white']) {
     await expect(row).toHaveCSS('outline-color', neutral)
     await expect(row).toHaveCSS('outline-style', 'solid')
     await sidebar.screenshot({ path: test.info().outputPath('expanded-focus.png'), animations: 'disabled' })
-    for (const collapsed of [false, true]) {
-      if (collapsed) await page.getByRole('button', { name: '收起工作区侧栏' }).click()
-      const rows = page.locator(collapsed ? '.workspace-sidebar__collapsed .ws' : '.workspace-sidebar__expanded .ws')
+    for (const presentation of ['docked', 'floating']) {
+      if (presentation === 'floating') {
+        await page.setViewportSize({ width: 1000, height: 720 })
+        await page.locator('[aria-controls="workspace-sidebar-content"]').click()
+      }
+      const rows = page.locator('.workspace-sidebar__expanded .ws')
       const source = rows.first()
       const target = rows.nth(1)
       const transfer = await page.evaluateHandle(() => new DataTransfer())
@@ -105,7 +348,7 @@ for (const theme of ['dark', 'planche', 'white']) {
       const rect = (await target.boundingBox())!
       await target.dispatchEvent('dragover', { dataTransfer: transfer, clientY: rect.y + 1 })
       await expect(target.locator(':scope > .pointer-events-none')).toHaveCSS('background-color', neutral)
-      await sidebar.screenshot({ path: test.info().outputPath(collapsed ? 'collapsed-insertion.png' : 'expanded-insertion.png'), animations: 'disabled' })
+      await sidebar.screenshot({ path: test.info().outputPath(`${presentation}-insertion.png`), animations: 'disabled' })
       await target.dispatchEvent('dragover', { dataTransfer: transfer, clientY: rect.y + rect.height / 2 })
       const tint = await target.evaluate(node => {
         const probe = document.createElement('span')
@@ -116,9 +359,57 @@ for (const theme of ['dark', 'planche', 'white']) {
         return color
       })
       await expect(target).toHaveCSS('background-color', tint)
-      await sidebar.screenshot({ path: test.info().outputPath(collapsed ? 'collapsed-group.png' : 'expanded-group.png'), animations: 'disabled' })
+      await sidebar.screenshot({ path: test.info().outputPath(`${presentation}-group.png`), animations: 'disabled' })
       await source.dispatchEvent('dragend', { dataTransfer: transfer })
       await transfer.dispose()
     }
+  })
+}
+
+for (const theme of ['dark', 'white', 'planche']) {
+  test(`settings shows the JanusX wordmark and keeps its colored X when folded in ${theme}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1344, height: 800 })
+    await page.goto(`/onboarding.html?existing&theme=${theme}`)
+    const sidebar = page.locator('.workspace-sidebar')
+    const settings = sidebar.getByRole('button', { name: '设置', exact: true })
+    const brand = settings.getByRole('img', { name: 'JanusX' })
+    const layers = () => brand.evaluate(el => ['::before', '::after'].map(layer => {
+      const style = getComputedStyle(el, layer)
+      return { mask: style.maskImage, color: style.backgroundColor }
+    }))
+    await expect(brand).toHaveCSS('width', '84px')
+    const [wordmark, accent] = await layers()
+    expect(wordmark.mask).toMatch(/url\(/)
+    expect(accent.mask).toMatch(/url\(/)
+    expect(accent.mask).not.toBe(wordmark.mask)
+    const [red, green, blue] = accent.color.match(/\d+/g)!.map(Number)
+    expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeGreaterThan(0)
+    expect(accent.color).not.toBe(wordmark.color)
+    const strokes = () => brand.locator('[aria-hidden]').evaluate(el => {
+      const upper = getComputedStyle(el, '::after')
+      const lower = getComputedStyle(el, '::before')
+      return [upper.opacity, upper.transform, lower.transform]
+    })
+    const rest = await strokes()
+    expect(rest[0]).toBe('0')
+    const parallel = ['1', 'matrix(1, 0, 0, 1, 0, -2.5)', 'matrix(1, 0, 0, 1, 0, 2.5)']
+    await brand.hover()
+    await expect.poll(strokes).toEqual(parallel)
+    await page.mouse.move(0, 0)
+    await expect.poll(strokes).toEqual(rest)
+    await sidebar.screenshot({ path: testInfo.outputPath('expanded.png') })
+
+    await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
+    await expect(brand).toHaveCSS('width', '15px')
+    expect((await layers())[1]).toEqual(accent)
+    await sidebar.screenshot({ path: testInfo.outputPath('compact.png') })
+    await brand.hover()
+    await expect.poll(strokes).toEqual(parallel)
+    await page.mouse.move(0, 0)
+    await page.keyboard.press('Tab')
+    await settings.focus()
+    await expect.poll(strokes).toEqual(parallel)
+    await settings.press('Enter')
+    await expect(settings).toHaveAttribute('aria-current', 'page')
   })
 }

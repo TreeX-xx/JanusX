@@ -1,0 +1,64 @@
+/* Set overflow on the actual scroll owner. Layout and sizing stay with the caller. */
+:where([data-jx-scroll-area="both"]) { overflow: auto; }
+:where([data-jx-scroll-area="x"]) { overflow: auto hidden; }
+:where([data-jx-scroll-area="y"]) { overflow: hidden auto; }
+[data-jx-scrollbar="hidden"] { scrollbar-width: none; }
+[data-jx-scrollbar="hidden"]::-webkit-scrollbar { display: none; }
+[data-jx-scrollbar-measure] { position: absolute; visibility: hidden; pointer-events: none; }
+
+/* Native viewports and opt-in Monaco editors share thumb geometry and states. */
+@media (forced-colors: none) {
+  :where(:not([data-jx-scrollbar="custom"], [data-jx-scrollbar="custom"] *)),
+  /* Match the public scroll owner when upgrading styles inside an older settings view. */
+  :scope[data-jx-settings-scroll]:not(:where([data-jx-scrollbar="custom"], [data-jx-scrollbar="custom"] *)) {
+    &::-webkit-scrollbar,
+    &[data-jx-scrollbar="monaco"] {
+      --jx-track-size: var(--jx-scrollbar-size, 12px);
+    }
+    &::-webkit-scrollbar,
+    &[data-jx-scrollbar-measure] {
+      width: var(--jx-track-size);
+      height: var(--jx-track-size);
+    }
+    /* Monaco defers its inline track size until the next scroll. Keep the hit area in sync. */
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar.vertical {
+      width: var(--jx-track-size) !important;
+    }
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar.horizontal {
+      height: var(--jx-track-size) !important;
+    }
+    &::-webkit-scrollbar-track { margin: 4px; }
+    &::-webkit-scrollbar-track,
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar {
+      background: var(--jx-scrollbar-track, transparent);
+    }
+    &::-webkit-scrollbar-thumb {
+      min-width: 36px;
+      min-height: 36px;
+    }
+    /* Monaco computes thumb length and position for virtualized content. */
+    &::-webkit-scrollbar-thumb,
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar > .slider {
+      box-sizing: border-box;
+      border: var(--jx-scrollbar-inset, 4px) solid transparent;
+      border-radius: 12px;
+      background: var(--jx-scrollbar-thumb, color-mix(in srgb, var(--interaction-accent, GrayText) 42%, transparent)) padding-box;
+    }
+    &:is(:hover, :focus-within)::-webkit-scrollbar-thumb,
+    &[data-jx-scrollbar="monaco"] :where(.monaco-editor):is(:hover, :focus-within) .editor-scrollable > .scrollbar > .slider {
+      background-color: var(--jx-scrollbar-engaged, color-mix(in srgb, var(--interaction-accent, GrayText) 62%, transparent));
+    }
+    &::-webkit-scrollbar-thumb:hover,
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar > .slider:hover {
+      border-width: calc(var(--jx-scrollbar-inset, 4px) * .75);
+      background-color: var(--jx-scrollbar-hover, color-mix(in srgb, var(--interaction-accent, GrayText) 80%, transparent));
+    }
+    &::-webkit-scrollbar-thumb:active,
+    &[data-jx-scrollbar="monaco"] .editor-scrollable > .scrollbar > .slider.active {
+      border-width: calc(var(--jx-scrollbar-inset, 4px) * .5);
+      background-color: var(--jx-scrollbar-active, var(--interaction-accent, GrayText));
+    }
+    &::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+    &::-webkit-scrollbar-corner { background: transparent; }
+  }
+}

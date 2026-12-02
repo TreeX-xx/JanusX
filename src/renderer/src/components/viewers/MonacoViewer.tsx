@@ -1,4 +1,6 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
+import { ViewerAction } from './ViewerToolbar'
+import { Button, MonacoScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import type { Monaco } from '@monaco-editor/react'
@@ -16,7 +18,18 @@ const editorViewStates = new Map<string, MonacoEditor.ICodeEditorViewState>()
 
 configureMonacoRuntime()
 
+function revealSourceRange(editor: MonacoEditor.IStandaloneCodeEditor, range?: { start: number; end: number }) {
+  const model = editor.getModel()
+  if (!range || !model) return
+  const start = model.getPositionAt(range.start)
+  const end = model.getPositionAt(range.end)
+  const selection = { startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column }
+  editor.setSelection(selection)
+  editor.revealRangeInCenterIfOutsideViewport(selection)
+}
+
 interface MonacoViewerProps {
+  sourceRange?: { start: number; end: number }
   content: string
   language: string
   onChange: (value: string) => void
@@ -44,7 +57,7 @@ function LoadingIndicator() {
   )
 }
 
-export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath }: MonacoViewerProps) {
+export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath, sourceRange }: MonacoViewerProps) {
   // Note: one number per pane keeps the preview readable — see .agents/notes/terminal/monaco-diff-single-line-number.md
   const { t } = useI18n('editor')
   const containerRef = useRef<HTMLDivElement>(null)
@@ -61,7 +74,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 800))
+    const observer = new ResizeObserver(() => setWide(container.clientWidth >= 800))
     observer.observe(container)
     return () => observer.disconnect()
   }, [])
@@ -102,6 +115,10 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     void useThemeStore.getState().load()
   }, [])
 
+  const pickedRange = useRef(sourceRange)
+  pickedRange.current = sourceRange
+  useEffect(() => { if (editorRef.current) revealSourceRange(editorRef.current, sourceRange) }, [sourceRange])
+
   const handleMount = useCallback((editor: MonacoEditor.IStandaloneCodeEditor) => {
     editorRef.current = editor
     onEditorMount?.(editor)
@@ -121,6 +138,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         window.requestAnimationFrame(() => {
           editor.layout()
           editor.restoreViewState(viewState)
+          revealSourceRange(editor, pickedRange.current)
         })
       }
     }
@@ -130,6 +148,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     if (state.scrollLeft !== undefined) editor.setScrollLeft(state.scrollLeft)
     const model = editor.getModel()
     if (model && model.getValue() !== contentRef.current) model.setValue(contentRef.current)
+    revealSourceRange(editor, pickedRange.current)
   }, [modelPath, onEditorMount])
 
   const handleDiffMount = useCallback((editor: MonacoEditor.IStandaloneDiffEditor, monaco: Monaco) => {
@@ -141,7 +160,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
       const value = modifiedEditor.getValue()
       if (value !== contentRef.current) onChange(value)
     })
-    // Note: 行号染色走 decoration；竖条经视觉复核撤除 — .agents/notes/workbench/preview-editor-display-style.md
+    // Color the code and gutter together, using one decoration per changed range.
     diffIndicatorRef.current?.subscription.dispose()
     diffIndicatorRef.current?.numbering.dispose()
     diffIndicatorRef.current?.original.clear()
@@ -149,25 +168,23 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     const originalIndicators = editor.getOriginalEditor().createDecorationsCollection([])
     const modifiedIndicators = modifiedEditor.createDecorationsCollection([])
     const updateDiffIndicators = () => {
-      setHasChanges(Boolean(editor.getLineChanges()?.length))
+      const changes = editor.getLineChanges() ?? []
+      const models = editor.getModel()
+      setHasChanges(changes.length > 0)
       const originalDecorations: MonacoEditor.IModelDeltaDecoration[] = []
       const modifiedDecorations: MonacoEditor.IModelDeltaDecoration[] = []
-      for (const change of editor.getLineChanges() ?? []) {
-        if (change.originalEndLineNumber >= change.originalStartLineNumber && change.originalEndLineNumber > 0) {
-          for (let line = change.originalStartLineNumber; line <= change.originalEndLineNumber; line += 1) {
-            originalDecorations.push({
-              range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
-              options: { isWholeLine: true, lineNumberClassName: 'diff-num-del' },
-            })
-          }
+      for (const change of changes) {
+        if (models && change.originalEndLineNumber > 0 && change.originalEndLineNumber <= models.original.getLineCount()) {
+          originalDecorations.push({
+            range: new monaco.Range(change.originalStartLineNumber, 1, change.originalEndLineNumber, models.original.getLineMaxColumn(change.originalEndLineNumber)),
+            options: { isWholeLine: true, inlineClassName: 'diff-code-del', lineNumberClassName: 'diff-num-del' },
+          })
         }
-        if (change.modifiedEndLineNumber >= change.modifiedStartLineNumber && change.modifiedEndLineNumber > 0) {
-          for (let line = change.modifiedStartLineNumber; line <= change.modifiedEndLineNumber; line += 1) {
-            modifiedDecorations.push({
-              range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
-              options: { isWholeLine: true, lineNumberClassName: 'diff-num-add' },
-            })
-          }
+        if (models && change.modifiedEndLineNumber > 0 && change.modifiedEndLineNumber <= models.modified.getLineCount()) {
+          modifiedDecorations.push({
+            range: new monaco.Range(change.modifiedStartLineNumber, 1, change.modifiedEndLineNumber, models.modified.getLineMaxColumn(change.modifiedEndLineNumber)),
+            options: { isWholeLine: true, inlineClassName: 'diff-code-add', lineNumberClassName: 'diff-num-add' },
+          })
         }
       }
       originalIndicators.set(originalDecorations)
@@ -248,6 +265,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
 
   const diffOptions = {
     ...commonOptions,
+    lineHeight: 20,
     lineNumbersMinChars: 3,
     glyphMargin: false,
     folding: false,
@@ -261,7 +279,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
     // one row, so keep ordinary inline rows to show the original above the edit.
     compactMode: !sideBySide,
     experimental: { useTrueInlineView: false },
-    hideUnchangedRegions: { enabled: true, revealLineCount: 20, minimumLineCount: 20, contextLineCount: 20 },
+    hideUnchangedRegions: { enabled: true, revealLineCount: 20, minimumLineCount: 6, contextLineCount: 3 },
   }
 
   return (
@@ -270,24 +288,19 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1 text-[11px]" style={{ color: 'var(--shell-muted)', background: 'var(--shell-pane-chrome)' }}>
           <div role="group" aria-label={t('editor:fileEditor.diffLayout')} className="flex gap-1">
             {(['inline', 'split'] as const).map(layout => (
-              <button key={layout} type="button" aria-pressed={(layout === 'split') === sideBySide}
-                onClick={() => chooseDiffLayout(layout)}
-                className="shell-icon-btn h-7 rounded px-2"
-                data-on={(layout === 'split') === sideBySide ? 'true' : undefined}
-                style={{ color: (layout === 'split') === sideBySide ? 'var(--shell-accent-strong)' : 'var(--shell-muted)' }}>
+              <Button variant="tab" size="small" key={layout} aria-pressed={(layout === 'split') === sideBySide}
+                onClick={() => chooseDiffLayout(layout)}>
                 {t(layout === 'inline' ? 'editor:fileEditor.diffInline' : 'editor:fileEditor.diffSplit')}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="flex gap-1">
             {(['previous', 'next'] as const).map(direction => (
-              <button key={direction} type="button" disabled={!hasChanges}
-                aria-label={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
-                title={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
-                onClick={() => diffEditorRef.current?.goToDiff(direction)}
-                className="shell-icon-btn flex h-7 w-7 items-center justify-center rounded disabled:opacity-35">
+              <ViewerAction key={direction} disabled={!hasChanges}
+                label={t(direction === 'previous' ? 'editor:fileEditor.previousChange' : 'editor:fileEditor.nextChange')}
+                onClick={() => diffEditorRef.current?.goToDiff(direction)}>
                 {direction === 'previous' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
+              </ViewerAction>
             ))}
           </div>
         </div>
@@ -298,36 +311,36 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
           <span>{t('editor:fileEditor.diffModified')}</span>
         </div>
       )}
-      <div className="min-h-0 flex-1">
-      {originalContent !== undefined ? (
-        <DiffEditor
-          height="100%"
-          language={language}
-          original={originalContent}
-          modified={content}
-          originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
-          modifiedModelPath={modelPath ? monacoFileUri(modelPath) : undefined}
-          theme={monacoThemeName}
-          loading={<LoadingIndicator />}
-          options={{ ...diffOptions, readOnly, originalEditable: false, domReadOnly: readOnly }}
-          beforeMount={handleBeforeMount}
-          onMount={handleDiffMount}
-        />
-      ) : (
-        <Editor
-          height="100%"
-          language={language}
-          value={content}
-          path={modelPath ? monacoFileUri(modelPath) : undefined}
-          onChange={handleChange}
-          theme={monacoThemeName}
-          loading={<LoadingIndicator />}
-          options={{ ...commonOptions, readOnly, domReadOnly: readOnly }}
-          beforeMount={handleBeforeMount}
-          onMount={handleMount}
-        />
-      )}
-      </div>
+      <MonacoScrollArea className="min-h-0 flex-1">
+        {scrollbar => originalContent !== undefined ? (
+          <DiffEditor
+            height="100%"
+            language={language}
+            original={originalContent}
+            modified={content}
+            originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
+            modifiedModelPath={modelPath ? monacoFileUri(modelPath) : undefined}
+            theme={monacoThemeName}
+            loading={<LoadingIndicator />}
+            options={{ ...diffOptions, scrollbar, readOnly, originalEditable: false, domReadOnly: readOnly }}
+            beforeMount={handleBeforeMount}
+            onMount={handleDiffMount}
+          />
+        ) : (
+          <Editor
+            height="100%"
+            language={language}
+            value={content}
+            path={modelPath ? monacoFileUri(modelPath) : undefined}
+            onChange={handleChange}
+            theme={monacoThemeName}
+            loading={<LoadingIndicator />}
+            options={{ ...commonOptions, scrollbar, readOnly, domReadOnly: readOnly }}
+            beforeMount={handleBeforeMount}
+            onMount={handleMount}
+          />
+        )}
+      </MonacoScrollArea>
     </div>
   )
 }

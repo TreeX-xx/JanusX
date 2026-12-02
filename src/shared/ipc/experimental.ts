@@ -1,7 +1,6 @@
 /**
  * 创新实验功能开关 IPC 契约。
- * 蓝图 / 知识库 / 圆桌 / 个人画像 / 远程协作控制 / 团队协作独立控制，
- * 默认全部关闭（打包默认隐藏，仅在设置中心开启后可用）。
+ * 远程协作控制和团队协作由实验设置管理。旧配置字段保留以便兼容。
  * 缺席/非法一律回落默认，兼容旧配置。
  */
 // Note: sessions and memos are default features — see .agents/notes/workbench/experimental-preview-features.md
@@ -17,9 +16,9 @@ export interface ExperimentalFeatures {
   blueprint: boolean
   /** 工程知识采集、处理、召回、设置与审核；知识与记忆入口由任一领域开启。 */
   knowledge: boolean
-  /** 圆桌视图（灵动岛二级展开的 roundtable 页）。 */
+  /** 旧配置字段。Island 圆桌入口和执行权限由 official.roundtable 插件管理。 */
   roundtable: boolean
-  /** 个人记忆采集、处理与召回，以及画像、详细设置和个人审核。关闭保留数据。 */
+  /** 旧版个人画像开关，仅用于迁移提示。当前启停由官方插件管理。 */
   persona: boolean
   /** Android 手机配对与 Claude Code 远程终端。关闭入口并停止连接，保留电脑终端。 */
   remoteControl: boolean

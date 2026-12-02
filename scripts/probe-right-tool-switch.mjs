@@ -25,7 +25,7 @@ try {
   await page.waitForLoadState('domcontentloaded')
   await page.addInitScript(() => localStorage.setItem('janusx:learning:v1', JSON.stringify({ version: 1, introduced: true })))
   await page.reload()
-  await page.locator('#right-tool-rail-files').waitFor({ timeout: 60000 })
+  await page.locator('.workbench-dock-trigger').click({ timeout: 60000 })
   await application.evaluate(({ BrowserWindow, ipcMain }) => {
     const metrics = { ipc: [], events: [], lag: [], started: Date.now() }
     globalThis.__switchMetrics = metrics
@@ -63,8 +63,9 @@ try {
     await post('Profiler.start')
   })
   // Open actual panels and give real provider import a chance to finish.
-  for (const id of ['files', 'git', 'sessions']) {
-    await page.locator(`#right-tool-rail-${id}`).click()
+  for (const id of ['files', 'git', 'repository']) {
+    const entry = page.locator(`#right-tool-rail-${id}`)
+    if (await entry.getAttribute('aria-pressed') !== 'true') await entry.click()
     await page.locator(`#right-tool-panel-${id}:not([hidden])`).waitFor()
     await page.waitForTimeout(1500)
   }
@@ -92,7 +93,7 @@ try {
   let seed = 20261024
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
   const tools = await page.locator('[data-rail-tool]').evaluateAll(elements => elements.map(el => el.getAttribute('data-rail-tool')))
-  let previous = 'sessions'
+  let previous = 'repository'
   for (let index = 0; index < count; index++) {
     const candidates = tools.filter(id => id !== previous)
     const target = candidates[Math.floor(random() * candidates.length)]

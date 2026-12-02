@@ -15,7 +15,7 @@ interface CliInstallerDependencies {
   env: NodeJS.ProcessEnv
   homeDir: string
   isRegularFile(path: string): Promise<boolean>
-  run(file: string, args: readonly string[], options: { timeout: number; pathDirs: string[]; cwd?: string }): Promise<RunResult>
+  run(file: string, args: readonly string[], options: { timeout?: number; pathDirs: string[]; cwd?: string }): Promise<RunResult>
   prepareNpm?: (candidate: { path: string; pathDirs: string[] } | undefined) => Promise<{ path: string; pathDirs: string[] }>
   installPrefix?: () => string | undefined
   prepareInstall?: (tool: ExternalCliToolDescriptor, located: { path: string; pathDirs: string[] }, replace?: ExternalCliToolDescriptor) => Promise<void>
@@ -146,7 +146,10 @@ export class CliInstaller {
         }
       }
       displays.push(command.display)
-      const result = await this.deps.run(command.file, command.args, { timeout: INSTALL_TIMEOUT_MS, pathDirs: located.pathDirs })
+      // Claude's native package can still be streaming after five minutes. Let npm
+      // handle network timeouts and finish its global package replacement.
+      const timeout = tool.id === 'claude' ? undefined : INSTALL_TIMEOUT_MS
+      const result = await this.deps.run(command.file, command.args, { timeout, pathDirs: located.pathDirs })
       let target: { path: string; version: string } | undefined
       let installError = result.exitCode !== 0 ? lastLines(`${result.stderr}\n${result.stdout}`, 8) || `Install exited with code ${result.exitCode}.` : undefined
       if (!installError) {

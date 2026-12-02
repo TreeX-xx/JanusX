@@ -1,4 +1,8 @@
 .trigger { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.compactLabel { white-space: nowrap; }
+@container (max-width: 400px) {
+  .compactLabel { display: none; }
+}
 .dialog { margin: auto; width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-chrome); color: var(--shell-text); box-shadow: 0 20px 60px var(--dialog-shadow); }
 .dialog::backdrop { background: var(--dialog-backdrop); }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px 16px; }

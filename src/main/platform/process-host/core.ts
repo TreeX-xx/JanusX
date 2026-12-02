@@ -2,7 +2,8 @@
 // Node-only mechanism. Electron diagnostics and owned-tree stop are injected.
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { execa, type Options as ExecaOptions } from 'execa'
+import { createRequire } from 'node:module'
+import type { Options as ExecaOptions } from 'execa'
 import { resolveProcessSpawn } from './spawn-resolution'
 
 export type ProcessStatus = 'exited' | 'spawn-error' | 'timed-out' | 'cancelled' | 'output-limit' | 'exit-unconfirmed'
@@ -46,6 +47,9 @@ export function spawnProcess(program: string, args: readonly string[] = [], opti
   // cmd cannot faithfully represent a literal newline through an arbitrary batch.
   // Reject rather than turn prompt contents into additional shell commands.
   if ([program, ...args].some(value => /[\r\n]/.test(value))) throw new Error('Multiline arguments require a native executable or a standard npm shim')
+  // The synchronous batch API needs execa only after native and npm-shim resolution.
+  const require = createRequire(import.meta.url)
+  const { execa } = require('execa') as typeof import('execa')
   const child = execa(resolved.program, resolved.args, { ...settings, buffer: false, reject: false } as ExecaOptions)
   void child.catch(() => {}) // callers consume ChildProcess events; never leave a rejected thenable
   return child

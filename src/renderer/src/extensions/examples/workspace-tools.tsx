@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { create } from 'zustand'
 import { openExtensionView } from '../workbench'
 import type { ExtensionDefinition, ExtensionViewProps } from '../types'
@@ -14,7 +15,7 @@ export function createWorkspaceToolsExample(): ExtensionDefinition {
     const value = useValues((state) => state.values[key] ?? 0)
     const increment = useValues((state) => state.increment)
     return (
-      <div className="h-full overflow-auto p-3 text-xs" style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}
+      <ScrollArea className="h-full p-3 text-xs" style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}
         data-extension-example={location} data-view-id={viewId} data-active={active}>
         <p>{workspaceId ?? 'Application'} · {value}</p>
         {workspacePath && <p>{workspacePath}</p>}
@@ -24,7 +25,7 @@ export function createWorkspaceToolsExample(): ExtensionDefinition {
           <button type="button" className="mt-2 rounded px-2 py-1"
             onClick={() => openExtensionView('extension:example.tools/project')}>Open project view</button>
         )}
-      </div>
+      </ScrollArea>
     )
   }
 

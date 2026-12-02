@@ -12,9 +12,8 @@ export interface OutgoingMessage {
   imagePaths?: string[]
   threadId: string | null
   controlEpoch: number
-  status: 'queued' | 'sending' | 'accepted' | 'failed'
-  baseline: string[]
-  dispatched?: boolean
+  status: 'queued' | 'sending' | 'accepted' | 'unconfirmed' | 'failed'
+  dispatch?: { turnId: string | null; pastTurns: Set<string>; previousEchoes: Set<string> }
   error?: string
 }
 const empty: OutgoingMessage[] = []
@@ -27,7 +26,7 @@ export function bindConversationOutbox(id: string, pid: number | undefined): voi
   if (runtimes.has(id) && runtimes.get(id) !== pid) {
     snapshots.delete(id)
     inFlight.delete(id)
-    update(id, conversationOutbox(id).map(item => ({ ...item, status: 'failed', error: 'Conversation restarted. Check the terminal before sending again.' })))
+    update(id, conversationOutbox(id).map(item => ({ ...item, status: 'failed', dispatch: undefined, error: 'Conversation restarted. Check the terminal before sending again.' })))
   }
   runtimes.set(id, pid)
 }
@@ -35,13 +34,15 @@ function update(id: string, entries: OutgoingMessage[]) {
   useConversationOutbox.setState(state => ({ entries: { ...state.entries, [id]: entries } }))
 }
 
+// Delivery and reconnect behavior: .agents/notes/workbench/terminal-dialog-dual-mode.md
 /** Runtime-only outbox survives pane remounts; never persist or retry uncertain deliveries. */
 export function enqueueConversationMessage(snapshot: ConversationSnapshot, text: string, delivery?: 'queue' | 'steer', imagePaths?: string[], references?: ConversationReference[], draftText?: string): boolean {
   if (!text.trim() || text.length > 32000 || parseConversationSlashCommand(text, snapshot.commands) || conversationOutbox(snapshot.id).length >= 100) return false
   update(snapshot.id, [...conversationOutbox(snapshot.id), {
-    id: crypto.randomUUID(), text, references, draftText, delivery, imagePaths, expectedTurnId: delivery === 'steer' ? snapshot.turnId ?? undefined : undefined, threadId: snapshot.threadId, controlEpoch: snapshot.controlEpoch, status: 'queued', baseline: [],
+    id: crypto.randomUUID(), text, references, draftText, delivery, imagePaths, expectedTurnId: delivery === 'steer' ? snapshot.turnId ?? undefined : undefined, threadId: snapshot.threadId, controlEpoch: snapshot.controlEpoch, status: 'queued',
   }])
-  observeConversationOutbox(snapshot)
+  const latest = snapshots.get(snapshot.id)
+  observeConversationOutbox(latest && latest.revision > snapshot.revision ? latest : snapshot)
   return true
 }
 
@@ -56,20 +57,41 @@ export function observeConversationOutbox(snapshot: ConversationSnapshot): void 
   if (previous && previous.revision > snapshot.revision) return
   snapshots.set(snapshot.id, snapshot)
   const entries = conversationOutbox(snapshot.id)
+  if (!entries.length) return
+  const unsuccessful = new Set(snapshot.unsuccessfulTurns?.threadId === snapshot.threadId ? snapshot.unsuccessfulTurns.ids : [])
+  // Codex also restores turnError items when it replays native history.
+  for (const native of snapshot.items) if (native.type === 'turnError' && native.status === 'failed') unsuccessful.add(native.turnId)
+  if (snapshot.turnId) unsuccessful.delete(snapshot.turnId)
   const next = entries.flatMap(item => {
-    // Only dispatched messages can be acknowledged. Match a fresh native identity,
-    // so repeated identical prompts cannot consume an older user bubble.
-    if (item.dispatched && snapshot.threadId === item.threadId
-      && snapshot.items.some(native => native.type === 'userMessage' && native.text === item.text && !item.baseline.includes(native.id))) return []
+    const dispatch = item.dispatch
+    if (dispatch && snapshot.threadId === item.threadId) {
+      if (snapshot.items.some(native => native.type === 'userMessage' && native.text === item.text
+        && !dispatch.previousEchoes.has(native.id) && !dispatch.pastTurns.has(native.turnId)
+        && (item.status !== 'unconfirmed' || native.turnId === dispatch.turnId))) return []
+      if ((item.status === 'sending' || item.status === 'accepted') && snapshot.connection === 'ready') {
+        // A whole turn can fall between snapshots. Bind its history before looking at a later active turn.
+        let turnId = dispatch.turnId
+        if (!turnId) {
+          const ended = snapshot.items.find(native => native.turnId && native.turnId !== snapshot.turnId && !dispatch.pastTurns.has(native.turnId))
+          turnId = ended?.turnId ?? [...unsuccessful].find(id => !dispatch.pastTurns.has(id)) ?? snapshot.turnId
+        }
+        if (turnId && !dispatch.pastTurns.has(turnId)) {
+          if (item.status === 'accepted' && unsuccessful.has(turnId)) return [{ ...item, dispatch: { ...dispatch, turnId }, status: 'unconfirmed' as const }]
+          if (!dispatch.turnId) return [{ ...item, dispatch: { ...dispatch, turnId } }]
+        }
+      }
+    }
     if (item.status === 'queued' && item.delivery === 'steer' && snapshot.turnId !== item.expectedTurnId) return [{ ...item, status: 'failed' as const, error: 'The target turn ended. Restore this message to send it again.' }]
-    if (item.status !== 'failed' && (snapshot.threadId !== item.threadId || snapshot.controlEpoch !== item.controlEpoch
-      || snapshot.connection === 'closed' || snapshot.connection === 'disconnected')) {
-      return [{ ...item, status: 'failed' as const, error: 'Conversation changed or disconnected. Check the terminal before sending again.' }]
+    // A view switch revokes permission to dispatch queued commands. An in-flight
+    // command still has its own IPC result and native echo in the same thread.
+    const lostControlBeforeSend = !dispatch && snapshot.controlEpoch !== item.controlEpoch
+    if (item.status !== 'failed' && item.status !== 'unconfirmed' && (snapshot.threadId !== item.threadId || lostControlBeforeSend || snapshot.connection === 'closed')) {
+      return [{ ...item, status: 'failed' as const, error: 'Conversation changed or closed. Check the terminal before sending again.' }]
     }
     return [item]
   })
   if (next.length !== entries.length || next.some((item, index) => item !== entries[index])) update(snapshot.id, next)
-  if (!next.length || inFlight.has(snapshot.id) || next.some(item => item.status === 'failed' || item.status === 'sending')) return
+  if (!next.length || inFlight.has(snapshot.id)) return
   const first = next.find(item => item.status === 'queued' && item.delivery === 'steer') ?? next.find(item => item.status === 'queued')
   if (!first) return
   // Different live inputs may be accepted before the native queue consumes them.
@@ -78,8 +100,11 @@ export function observeConversationOutbox(snapshot: ConversationSnapshot): void 
   if (snapshot.mode !== 'conversation' || snapshot.connection !== 'ready' || !snapshot.capabilities.submit
     || (snapshot.turnId && (first.delivery === 'queue' || !snapshot.capabilities.liveInput)) || snapshot.submitting || snapshot.settingsUpdating || snapshot.approvals.length || snapshot.questions?.some(request => request.blocking !== false) || snapshot.needsTerminal) return
   const runtime = runtimes.get(snapshot.id)
+  const pastTurns = new Set([...unsuccessful, ...snapshot.items.map(item => item.turnId)])
+  if (snapshot.turnId) pastTurns.delete(snapshot.turnId)
+  const previousEchoes = new Set(snapshot.items.filter(item => item.type === 'userMessage' && item.text === first.text).map(item => item.id))
   inFlight.add(snapshot.id)
-  update(snapshot.id, next.map(item => item === first ? { ...item, status: 'sending', dispatched: true, baseline: snapshot.items.filter(native => native.type === 'userMessage').map(native => native.id) } : item))
+  update(snapshot.id, next.map(item => item === first ? { ...item, status: 'sending', dispatch: { turnId: snapshot.turnId, pastTurns, previousEchoes } } : item))
   void (async () => {
     try {
       const result = await window.electron.terminal.conversationCommand(snapshot.id, {
@@ -90,8 +115,13 @@ export function observeConversationOutbox(snapshot: ConversationSnapshot): void 
       observeConversationOutbox(result)
     } catch (error) {
       if (runtimes.get(snapshot.id) !== runtime) return
-      update(snapshot.id, conversationOutbox(snapshot.id).map(item => item.id === first.id || item.status === 'queued'
-        ? { ...item, status: 'failed', error: item.id === first.id ? String(error) : undefined } : item))
+      const entries = conversationOutbox(snapshot.id)
+      if (!entries.some(item => item.id === first.id)) return
+      update(snapshot.id, entries.map(item => {
+        if (item.id === first.id) return { ...item, status: 'failed', error: String(error) }
+        if (item.status === 'queued' && item.threadId === first.threadId && item.controlEpoch === first.controlEpoch) return { ...item, status: 'failed' }
+        return item
+      }))
     } finally {
       if (runtimes.get(snapshot.id) === runtime) {
         inFlight.delete(snapshot.id)

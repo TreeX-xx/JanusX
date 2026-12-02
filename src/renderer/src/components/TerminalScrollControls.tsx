@@ -34,6 +34,8 @@ export function TerminalScrollControls({ terminalId, focused }: { terminalId: st
   }, [stop])
   useEffect(() => { if (!focused) stop() }, [focused, stop])
 
+  if (!viewport.canUp && !viewport.canDown) return null
+
   return <div ref={root} className="terminal-scroll-controls" data-terminal-scroll={terminalId}
     role="group" aria-label={t('terminal:navigation.controls')}>
     {([-1, 1] as const).map(direction => {

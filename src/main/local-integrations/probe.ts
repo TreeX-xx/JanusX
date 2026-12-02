@@ -29,7 +29,7 @@ export async function probeMcp(config: Record<string, unknown>, cwd: string, env
       transport = new StdioClientTransport({ command: expand(command[0], env), args: command.slice(1).map(value => expand(value, env)), env: variables, cwd, stderr: 'pipe' })
       transport.stderr?.on('data', () => {})
     } else {
-      const url = new URL(expand(String(config.url), env))
+      const url = new URL(expand(String(config.url ?? config.serverUrl), env))
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return result('unsupported', 'unsupported-probe')
       const headers: Record<string, string> = {}
       for (const [key, value] of Object.entries(object(config.http_headers ?? config.headers ?? {}))) headers[key] = expand(String(value), env)

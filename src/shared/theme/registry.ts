@@ -4,7 +4,7 @@
  * 第三方调用 defineTheme() 即可出现在设置下拉（读 listThemeDefinitions）。
  * 未知 id 一律回落默认，保证旧配置与坏数据永不白屏。
  */
-import { DEFAULT_APP_THEME } from '../ipc/theme'
+import { DEFAULT_APP_THEME, DEFAULT_APPEARANCE, type AppearanceSnapshot } from '../ipc/theme'
 import { DARK_THEME_DEFINITION, PLANCHE_THEME_DEFINITION, WHITE_THEME_DEFINITION, type ThemeDefinition } from './definition'
 
 const registry = new Map<string, ThemeDefinition>([
@@ -46,4 +46,12 @@ export function listThemeDefinitions(): ThemeDefinition[] {
 
 export function isKnownTheme(id: unknown): boolean {
   return typeof id === 'string' && registry.has(id)
+}
+
+/** Keep an unavailable preference intact so a re-enabled palette can take effect again. */
+export function resolveAppearanceTheme(snapshot: AppearanceSnapshot): string {
+  if (!snapshot.followSystemTheme) return snapshot.theme
+  const slot = snapshot.systemDark ? 'darkTheme' : 'lightTheme'
+  const id = snapshot[slot]
+  return registry.get(id)?.base === (snapshot.systemDark ? 'dark' : 'light') ? id : DEFAULT_APPEARANCE[slot]
 }

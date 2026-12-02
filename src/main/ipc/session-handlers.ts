@@ -1,12 +1,16 @@
-import { localHistorySources } from '../sessions/history-source-service'
+import { localHistorySources, readHistorySourceSettings } from '../sessions/history-source-service'
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   SESSION_CHANNELS,
+  RECENT_SESSION_COUNT,
+  RECENT_SESSION_LOOKUP_LIMIT,
+  type RecentSessionQuery,
   type SessionContinueInput,
   type SessionFilter,
   type ShellRestoreManifest,
 } from '../../shared/ipc/session'
 import { agentSessionRegistry } from '../sessions/session-registry'
+import { LiveSessionTitles } from '../sessions/live-session-titles'
 import { scanExternalSessions, type ExternalScanSummary } from '../sessions/external-session-scanner'
 import { readTranscriptDetail } from '../sessions/transcript-reader'
 import { continueAgentSession, resendSessionHandoff } from './terminal-handlers'
@@ -39,6 +43,7 @@ export function runScanSerialized(): Promise<ExternalScanSummary> {
 }
 
 export function registerSessionHandlers(getMainWindow: () => BrowserWindow | null): void {
+  const liveTitles = new LiveSessionTitles(agentSessionRegistry)
   void agentSessionRegistry
     .load()
     .then(() => runScanSerialized().catch((err) => console.error('[sessions] boot backfill failed:', err)))
@@ -58,6 +63,23 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
   ipcMain.handle(SESSION_CHANNELS.list, async (_event, filter?: SessionFilter) => {
     await agentSessionRegistry.load().catch(() => undefined)
     return agentSessionRegistry.listSessions(filter)
+  })
+
+  const ids = (value: unknown, limit = RECENT_SESSION_LOOKUP_LIMIT) => Array.isArray(value)
+    ? value.slice(0, limit).filter((id): id is string => typeof id === 'string' && id.length <= 256)
+    : []
+  ipcMain.handle(SESSION_CHANNELS.refreshLiveTitles, async (_event, terminalIds: unknown) => {
+    await liveTitles.refresh(ids(terminalIds, RECENT_SESSION_COUNT), await readHistorySourceSettings())
+  })
+  ipcMain.handle(SESSION_CHANNELS.recent, async (_event, query?: Partial<RecentSessionQuery>) => {
+    await agentSessionRegistry.load().catch(() => undefined)
+    return agentSessionRegistry.recentSessions({
+      workspaceIds: ids(query?.workspaceIds),
+      terminalIds: ids(query?.terminalIds),
+      historicalTerminalIds: ids(query?.historicalTerminalIds),
+      sessionIds: ids(query?.sessionIds),
+      hiddenSessionIds: ids(query?.hiddenSessionIds),
+    })
   })
 
   ipcMain.handle(SESSION_CHANNELS.get, async (_event, { sessionId }: { sessionId: string }) => {
@@ -89,7 +111,7 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     // Janus history resolves from the provider session id when the record
     // carries no transcript path; other engines need the recorded path.
     if (!record.transcriptPath && record.engine !== 'janus') return null
-    return readTranscriptDetail(record.transcriptPath ?? '', record.engine, record.providerSessionId)
+    return readTranscriptDetail(record.transcriptPath ?? '', record.engine, record.providerSessionId, record.codexHistoryPrefix)
   })
 
   ipcMain.handle(SESSION_CHANNELS.saveLayout, async (_event, layout: ShellRestoreManifest) => {

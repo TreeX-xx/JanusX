@@ -1,7 +1,7 @@
-import type { FixtureAgent } from '../../shared/roundtable/events'
+import type { RoundtableSeat } from '../../shared/roundtable/events'
 import type { ParticipantInstance, WorkflowRole } from '../../shared/roundtable/workflow-template'
 
-export interface RegisteredAgent extends FixtureAgent {
+export interface RegisteredAgent extends RoundtableSeat {
   id: string
   role: WorkflowRole
   timeoutMs?: number

@@ -13,7 +13,7 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/fc8ba315-f289-423c-babc-2b048bc2726b"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bc53c6cc-29fb-59db-a0cf-1e32eaf2fc0a"}
   ],
-  "updated": "2026-11-11T04:21:31Z",
+  "updated": "2026-11-30T05:46:53Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -29,6 +29,8 @@
 Codex 指令头同时识别 `# AGENTS.md instructions for <path>` 和无路径、直接换行的 `# AGENTS.md instructions`（包括 CRLF 与文件结尾），且必须结束标题行，避免吞掉讨论 AGENTS.md 的普通句子。无 metadata 的记录继续按正文判别，兼容旧版真实提问；不能一律视为注入。加载 Codex 旧账本时清空注入形 firstPrompt/lastPrompt 并持久化，保留原回合与身份，再由重扫补回真实首问。原转录缺失时首问保持空值，界面使用默认标题，不从后续提问猜测首问。
 
 会话概括独立于 firstPrompt：扫描读取 Codex 同配置根的 `session_index.jsonl` 中 `thread_name`、Claude 的 `custom-title`/`ai-title`（自定义优先）、Pi 的 `session_info.name` 和 OpenCode session.title，存入独立 title 字段。Codex 索引每次扫描重读，转录缓存不阻止单独改名同步。账本摘要按新鲜度选取转录预览或 Hook 回合的最近问答作为 conversationPreview，排除注入形正文；卡片和详情标题使用提供方 title，缺失时使用引擎名，卡片另显示最近讨论预览。firstPrompt 仍保留在详情，不再用其截取内容充当概括；本路径不额外调用模型。
+
+侧栏可见时，主进程按最多四个本地终端的当前绑定同步提供方标题。Codex 从启动配置对应的线程索引按 ID 取名，Claude 与 Pi 增量读取绑定转录中的标题记录，OpenCode 与 Antigravity 按会话 ID 查询原生数据库。侧栏打开或窗口重新获得焦点时会检查一次，可见期间每次检查结束两秒后再查。读取遵循历史来源设置，返回时再次核对绑定。标题变更通过会话事件单独送达，保留访问顺序和回合时间。
 
 新增 `src/main/sessions/transcript-kernel.ts` 作为唯一记录分类内核：text 类块提取（工具与 thinking 天然排除）、多块换行拼接、Claude `isMeta`/`isSidechain`/`isCompactSummary` 与运行时通知排除、Codex `response_item` 源记录优先且镜像仅在无源记录的旧文件保留、用户文本过滤 `<command-name>`/`[Request interrupted by user]`/`<system-reminder>` 包装。Codex 真实输入以记录元数据判别：任何非空 `metadata`（`user_input_order`、`retained_source`、`client_authored`、`fallback_token_limit_override` 等）标记真实记录，空元数据 user 记录在存在标记记录的文件里视为环境注入丢弃；旧版无元数据记录回退内容判据（`# AGENTS.md instructions for`、`<ENVIRONMENT_CONTEXT>`、`<user_instructions>`、`<INSTRUCTIONS>` 前缀）。存量愈合：`importExternalSession` 重扫时对外部行按转录真值刷新错误首问（含种子回合与 lastPrompt），hook 行仅愈合空/注入形标题，不动已录回合。`external-session-scanner` 复用并 re-export 原有提取器（knowledge-transcript 导入路径不变），扫描与详情读取共用 `segmentTurns`：窗口读取按 head/tail 分段配对，缺口两侧不虚构问答。回合语义统一为一条用户提问一回合，连续 assistant 记录归并为同一回复，各引擎 turnCount 同口径。
 

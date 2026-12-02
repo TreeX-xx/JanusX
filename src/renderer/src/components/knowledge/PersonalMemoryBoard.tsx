@@ -1,3 +1,4 @@
+import { ScrollArea } from '@janusx/ui'
 import { useState } from 'react'
 import type { ComponentProps } from 'react'
 import { useI18n } from '@/i18n/useI18n'
@@ -42,16 +43,16 @@ export function PersonalMemoryBoard(props: ComponentProps<typeof UserPersonaCard
       </nav>
       <main className={styles.main}>
         <input className={styles.search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('knowledge:personalBoard.search')} aria-label={t('knowledge:personalBoard.search')} />
-        <div className={`${styles.grid} ${surface.grid} ${surface.enter}`}>
+        <ScrollArea className={`${styles.grid} ${surface.grid} ${surface.enter}`}>
           {visible.map(card => <button type="button" key={card.id} className={`${styles.card} ${surface.card}`} aria-pressed={selected?.id === card.id} onClick={() => select(card.id)}>
             <span className={styles.kind}>{label(card.category)}</span>
             <p>{card.content}</p>
             <span className={styles.meta}>{card.date ? (card.category === 'recent' ? t('knowledge:persona.expires', { date: card.date.slice(0, 10) }) : t('knowledge:personalBoard.updated', { date: card.date.slice(0, 10) })) : t('knowledge:personalBoard.details')}</span>
           </button>)}
           {!visible.length && <p className={styles.empty}>{t('knowledge:personalBoard.empty')}</p>}
-        </div>
+        </ScrollArea>
       </main>
-      {selected && <aside className={styles.detail} aria-label={t('knowledge:personalBoard.details')}>
+      {selected && <ScrollArea as="aside" className={styles.detail} aria-label={t('knowledge:personalBoard.details')}>
         <header><h3>{label(selected.category)}</h3><button type="button" onClick={() => select('')}>{t('knowledge:personalBoard.close')}</button></header>
         <p className={styles.fullText}>{selected.content}</p>
         {selected.date && <p className={styles.meta}>{selected.category === 'recent' ? t('knowledge:persona.expires', { date: selected.date.slice(0, 10) }) : t('knowledge:personalBoard.updated', { date: selected.date.slice(0, 10) })}</p>}
@@ -64,7 +65,7 @@ export function PersonalMemoryBoard(props: ComponentProps<typeof UserPersonaCard
           </>}
           {selected.episode && <button type="button" disabled={!selected.episode.contentHash} onClick={() => onForgetEpisode?.(selected.episode!)}>{t('knowledge:persona.forgetMemory')}</button>}
         </div>
-      </aside>}
+      </ScrollArea>}
     </div>
   </div>
 }

@@ -25,7 +25,7 @@ export interface TerminalStatusDefinition {
   background: string
 }
 
-/** 上下文用量三段刻度：empty 缺省色 + 0%/50%/85%/100% 四个插值锚点。 */
+/** 上下文用量色标：未知值用 empty，四种颜色依次对应 0%、70%、75%（柔红）、100%。 */
 export interface ContextScaleDefinition {
   empty: string
   stops: [string, string, string, string]
@@ -61,15 +61,23 @@ export interface ThemeDefinition {
 
 /* ── 共用视觉令牌与默认经典黑 ────────────────────────────────────────────── */
 
-// Shared visual constants preserve the existing component artwork.
+// Shared visual roles follow the active palette; masks retain their alpha geometry.
 const SHARED_UI_TOKENS = {
-  'startup-background': '#181818',
-  'startup-text': '#f2f2f2',
-  'startup-overline': '#a6a6a6',
-  'startup-muted': '#969696',
-  'startup-dot': '#bcbcbc',
-  'startup-track': '#303030',
-  'startup-scan': '#ffffffb0',
+  'workbench-input-surface': 'linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card))',
+  'workbench-input-shadow': 'inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent)',
+  'island-panel-background': 'var(--shell-canvas)',
+  'island-chat-gradient': 'none',
+  'island-chat-input-surface': 'var(--workbench-input-surface)',
+  'island-panel-border': 'var(--shell-border)',
+  'island-panel-radius': '18px',
+  'island-panel-shadow': 'var(--popover-shadow)',
+  'startup-background': 'var(--shell-pane)',
+  'startup-text': 'var(--shell-text)',
+  'startup-overline': 'var(--shell-muted)',
+  'startup-muted': 'var(--shell-muted)',
+  'startup-dot': 'var(--shell-muted)',
+  'startup-track': 'color-mix(in srgb, var(--shell-text) 12%, var(--shell-pane))',
+  'startup-scan': 'color-mix(in srgb, var(--shell-text) 70%, transparent)',
   'startup-mask-solid': '#000000',
   'startup-mask-soft': '#000000aa',
   'startup-mask-faint': '#00000022',
@@ -119,6 +127,7 @@ const SHARED_UI_TOKENS = {
   'usage-pi': '#a87c24',
   'usage-janus': '#587b35',
   'usage-dsh': '#416ac4',
+  'usage-agy': '#30744c',
   'usage-input': '#28769a',
   'usage-output': '#a9672e',
   'roundtable-paper': '#e8d4b0',
@@ -153,7 +162,25 @@ const SHARED_UI_TOKENS = {
 
 const DARK_TOKENS = {
   'interaction-accent': '#a1a1aa',
+  'design-create-mark': '#c4ace7',
+  'design-import-mark': '#87caca',
   ...SHARED_UI_TOKENS,
+  'transparency-preview-backdrop': [
+    'var(--preview-night-ridges, none)',
+    'radial-gradient(ellipse 115% 105% at 12% 146%, #293c55 59%, transparent 65%)',
+    'radial-gradient(ellipse 58% 110% at 86% 10%, #706587, transparent 90%)',
+    'linear-gradient(125deg, #293449, #505473 68%, #39425c)',
+  ].join(', '),
+  'island-chat-gradient': 'radial-gradient(ellipse 56% 46% at left top, rgb(68 66 70 / 22%), rgb(40 38 43 / 58%) 45%, #18181a), var(--workbench-sidebar-skin)',
+  'island-chat-input-surface': 'var(--workbench-composer)',
+  'workbench-sidebar-skin': 'radial-gradient(ellipse 165% 91% at 112% -7%, #29162e 0%, #2d152e 54%, transparent 72%), radial-gradient(ellipse 150% 92% at -6% 2%, #2e132c 0%, #251520 50%, transparent 70%), radial-gradient(ellipse 110% 72% at -14% 101%, #391e15 3%, #251a1b 63%, transparent 86%), linear-gradient(137deg, #24151f 5%, #191822 77%, #181822)',
+  'workbench-composer': '#1d1d1d',
+  'workbench-neutral': '#cecece',
+  'workbench-field-opacity': '1',
+  'usage-trend': '#2873f5',
+  'usage-cache-read': '#9bd5a2',
+  'usage-cache-write': '#c29adb',
+  'usage-generated': '#7fc8c9',
   'glow-core': '#ffffff',
   'glow-strength': '1',
   'usage-claude': '#e69a79',
@@ -162,6 +189,7 @@ const DARK_TOKENS = {
   'usage-pi': '#e2c06a',
   'usage-janus': '#a6c97e',
   'usage-dsh': '#7fa6f1',
+  'usage-agy': '#80c59c',
   'usage-input': '#7bb8dc',
   'usage-output': '#e5b67e',
   'on-accent': '#151517',
@@ -182,17 +210,13 @@ const DARK_TOKENS = {
   'cli-logo-light': '#f4f4f4',
   'cli-logo-dark': '#202024',
   'shell-void': '#101012',
-  'shell-canvas': '#151517',
+  'shell-canvas': '#0f0f0f',
   'shell-pane': '#191919',
   'shell-pane-chrome': '#1e1e1f',
   'shell-chrome': '#1e1e20',
   'shell-chrome-raised': '#252527',
   'shell-card': '#1c1c1f',
   'shell-drawer': '#0c0c0e',
-  'island-panel-background': 'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.045), transparent 30%), #030303',
-  'island-panel-border': 'rgba(255,255,255,0.075)',
-  'island-panel-radius': '26px',
-  'island-panel-shadow': 'inset 0 1px 0 rgba(255,255,255,0.045), 0 24px 64px rgba(0,0,0,0.6), 0 0 16px rgba(255,120,48,0.06)',
   'tool-canvas': '#1e1e20',
   'tool-card': '#1c1c1f',
   'tool-chrome': '#1e1e1f',
@@ -239,10 +263,10 @@ const DARK_TOKENS = {
 } as const
 
 const DARK_XTERM = {
-  background: '#151517',
+  background: '#000000',
   foreground: '#d4d4d4',
   cursor: '#ff7830',
-  cursorAccent: '#151517',
+  cursorAccent: '#000000',
   selectionBackground: 'rgba(255, 120, 48, 0.18)',
   black: '#1f1f23',
   red: '#e06c75',
@@ -318,7 +342,7 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
   },
   ctxScale: {
     empty: 'rgba(255,255,255,0.18)',
-    stops: ['#58a6ff', '#ff7830', '#ff5858', '#e02b2b'],
+    stops: ['#58a6ff', '#66c7b0', '#f29b8f', '#ff7474'],
   },
 }
 
@@ -327,7 +351,22 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
 
 const PLANCHE_TOKENS = {
   'interaction-accent': '#69665f',
+  'design-create-mark': '#645078',
+  'design-import-mark': '#315e60',
   ...SHARED_UI_TOKENS,
+  'transparency-preview-backdrop': [
+    'var(--preview-warm-dunes, none)',
+    'linear-gradient(153deg, transparent 60%, #c0ab85 62%, #dbc69e 68%, #ead9b4)',
+    'linear-gradient(25deg, #ccb58d 19%, #e3cfaa 24%, #f3e7cc 86%)',
+  ].join(', '),
+  'workbench-sidebar-skin': 'radial-gradient(ellipse 140% 77% at 5% 0%, #f0e5c9, transparent 88%), linear-gradient(154deg, #e8dbb7, #e3d5ac 62%, #ebddbd)',
+  'workbench-composer': '#f7eed5',
+  'workbench-neutral': '#434a49',
+  'workbench-field-opacity': '.55',
+  'usage-trend': '#416e90',
+  'usage-cache-read': '#527866',
+  'usage-cache-write': '#856f91',
+  'usage-generated': '#457575',
   'chat-error-background': 'var(--paper, var(--shell-canvas))',
   'chat-error-border': 'var(--shell-accent-border)',
   'chat-error-edge': 'var(--shell-accent-border)',
@@ -405,10 +444,6 @@ const PLANCHE_TOKENS = {
   'shell-chrome-raised': '#DCCFA8',
   'shell-card': '#EFE4C5',
   'shell-drawer': '#E7D9B4',
-  'island-panel-background': 'var(--shell-canvas)',
-  'island-panel-border': 'var(--shell-text)',
-  'island-panel-radius': '26px',
-  'island-panel-shadow': '3px 3px 0 var(--shell-text)',
   'tool-canvas': '#EFE4C5',
   'tool-card': '#F2E9D2',
   'tool-chrome': '#EAE0C6',
@@ -535,14 +570,30 @@ export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
   },
   ctxScale: {
     empty: 'rgba(28, 52, 59, 0.18)',
-    stops: ['#2E6B5E', '#E5A422', '#D43D2A', '#A3281C'],
+    stops: ['#2E6B5E', '#527044', '#A35A48', '#A3281C'],
   },
 }
 
-/** Neutral white surfaces, dark ink and a restrained orange accent. */
+/** Neutral white surfaces, graphite controls and dark text. */
 const WHITE_TOKENS = {
   'interaction-accent': '#71717a',
+  'design-create-mark': '#6b548a',
+  'design-import-mark': '#2c666c',
   ...SHARED_UI_TOKENS,
+  'transparency-preview-backdrop': [
+    'var(--preview-morning-lake, none)',
+    'radial-gradient(ellipse 108% 95% at 90% 134%, #b4cad9 56%, transparent 82%)',
+    'radial-gradient(ellipse 70% 115% at 0% 5%, #f4f0e8 8%, transparent 82%)',
+    'linear-gradient(118deg, #c3d9d7, #e1ebf0 56%, #afc7d9)',
+  ].join(', '),
+  'workbench-sidebar-skin': 'radial-gradient(ellipse 155% 86% at 105% -8%, #e8d8ed, transparent 79%), radial-gradient(ellipse 120% 65% at -12% 103%, #f2e4dd, transparent 83%), linear-gradient(148deg, #eee7ee, #eef0f3 59%, #e3e6ef)',
+  'workbench-composer': '#f3f4f6',
+  'workbench-neutral': '#464b50',
+  'workbench-field-opacity': '.55',
+  'usage-trend': '#2866c9',
+  'usage-cache-read': '#4e8f61',
+  'usage-cache-write': '#9272ba',
+  'usage-generated': '#327b7d',
   'effort-minimal-color': '#516679',
   'effort-minimal-glow': '#516679',
   'effort-minimal-highlight': '#a3b4c4',
@@ -620,10 +671,6 @@ const WHITE_TOKENS = {
   'shell-chrome-raised': '#ffffff',
   'shell-card': '#ffffff',
   'shell-drawer': '#f7f8fa',
-  'island-panel-background': 'var(--shell-canvas)',
-  'island-panel-border': 'var(--shell-border)',
-  'island-panel-radius': '26px',
-  'island-panel-shadow': '0 16px 48px rgba(16,24,40,0.12), 0 2px 6px rgba(16,24,40,0.06)',
   'tool-canvas': '#f4f5f7',
   'tool-card': '#ffffff',
   'tool-chrome': '#f7f8fa',
@@ -673,7 +720,7 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
   id: 'white',
   label: 'Pure White',
   base: 'light',
-  notes: 'Neutral white canvas, soft gray chrome, readable ink and orange focus accents.',
+  notes: 'Neutral white canvas, soft gray chrome and graphite interaction cues.',
   tokens: { ...WHITE_TOKENS },
   selection: WHITE_TOKENS['selection-background'],
   xterm: {
@@ -726,5 +773,5 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
     degraded: { color: '#7650a5', background: 'rgba(118,80,165,0.09)' },
     error: { color: '#be343e', background: 'rgba(190,52,62,0.09)' },
   },
-  ctxScale: { empty: '#d8dde5', stops: ['#175fbd', '#865b0a', '#be343e', '#96242d'] },
+  ctxScale: { empty: '#d8dde5', stops: ['#175fbd', '#19744e', '#ac6156', '#be343e'] },
 }
