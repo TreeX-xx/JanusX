@@ -112,11 +112,11 @@ export class AgentHookBridge {
       }
       try {
         const body = JSON.parse(await readRequestBody(request, 8192))
-        if (!body || (body.source !== null && typeof body.source !== 'string')) throw new Error('Expected a component path or null for the design home.')
+        if (!body || (body.source !== null && typeof body.source !== 'string')) throw new Error('Expected a design file path, local page address or null for the design home.')
         const accepted = await this.options.openDesign(id, auth.slice(7), body.source)
         sendJson(response, accepted ? 202 : 403, { ok: accepted })
       } catch {
-        if (!response.headersSent) sendJson(response, 400, { ok: false, error: 'Choose a JSX or TSX component in this worktree.' })
+        if (!response.headersSent) sendJson(response, 400, { ok: false, error: 'Choose a React, Vue or HTML file in this worktree, or a local project page address.' })
       }
       return
     }

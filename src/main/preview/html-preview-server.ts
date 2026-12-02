@@ -17,7 +17,7 @@ const MIME: Record<string, string> = {
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 }
 
-interface Entry { owner: number; root: string; document: string; content: string; runtime?: ExternalWorkspaceRuntime }
+interface Entry { owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
 
 function isInside(root: string, file: string): boolean {
   const path = relative(root, file)
@@ -51,6 +51,14 @@ export class HtmlPreviewServer {
   async open(owner: number, request: HtmlPreviewRequest): Promise<HtmlPreviewLease> {
     if (typeof request?.workspacePath !== 'string' || typeof request.documentPath !== 'string' || typeof request.content !== 'string') throw new Error('Invalid HTML preview request')
     if (Buffer.byteLength(request.content) > MAX_BYTES) throw new Error('HTML preview exceeds 64 MiB')
+    return this.openDocument(owner, request, request.content)
+  }
+
+  openFile(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, onRead?: (file: string) => void) {
+    return this.openDocument(owner, request, undefined, onRead)
+  }
+
+  private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void) {
     const remote = await resolveRuntimeResource(request.workspacePath)
     let root: string, document: string
     if (remote) {
@@ -69,7 +77,7 @@ export class HtmlPreviewServer {
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) throw new Error('Too many HTML previews')
     const origin = await this.start()
     const id = randomBytes(24).toString('hex')
-    this.entries.set(id, { owner, root, document, content: request.content, runtime: remote?.runtime })
+    this.entries.set(id, { owner, root, document, content, onRead, runtime: remote?.runtime })
     const path = (remote ? posix.relative(root, document).split('/') : relative(root, document).split(sep)).map(encodeURIComponent).join('/')
     return { id, url: `${origin}/${id}/${path}` }
   }
@@ -128,12 +136,13 @@ export class HtmlPreviewServer {
         const path = posix.relative(entry.root, file)
         const info = await runtimeRequest<{ isFile: boolean; size: number }>(entry.runtime, 'fs.stat', { root: entry.root, path })
         if (!info.isFile || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
-        body = file === entry.document ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
+        body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
       } else {
         const info = await stat(file)
         if (!info.isFile() || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
-        body = file === entry.document ? Buffer.from(entry.content) : await readFile(file)
+        body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : await readFile(file)
       }
+      if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
       if (body.length > MAX_BYTES) { response.writeHead(413).end(); return }
       response.writeHead(200, {
         'Content-Type': mime, 'Content-Length': body.length, 'Cache-Control': 'no-store',

@@ -3,6 +3,7 @@ import { ArrowUpRight, Scan } from 'lucide-react'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { setDesignSession, useDesignSessions, type DesignElement } from './session-state'
+import { isHtmlDesign, isProjectPage } from '../../../shared/design/targets'
 import styles from './DesignPanel.module.css'
 
 function isDesignElement(value: unknown): value is DesignElement {
@@ -13,40 +14,66 @@ function isDesignElement(value: unknown): value is DesignElement {
     && typeof item.selector === 'string' && item.selector.length > 0 && item.selector.length <= 4096
 }
 
-export function DesignPreview({ url, owner, source, lease, title, designing, visible, disconnected, attach, attachLabel }: {
+export function DesignPreview({ url, owner, source, lease, title, designing, visible, disconnected, retry, attach, attachLabel }: {
   url: string; owner: string; source: string; lease: string; title: string; designing: boolean; visible: boolean; disconnected: boolean
-  attach: (target: DesignElement) => void; attachLabel: string
+  retry: () => void; attach: (target: DesignElement) => void; attachLabel: string
 }) {
   const { t, currentLanguage } = useI18n()
   const theme = useThemeStore(s => s.theme)
-  const [initialUrl] = useState(() => url + '?' + new URLSearchParams({ theme, lang: currentLanguage }))
+  const externalDocument = isProjectPage(source) || isHtmlDesign(source)
+  const [reload, setReload] = useState(0)
+  const [documentFailed, setDocumentFailed] = useState(false)
+  const [initialUrl, setInitialUrl] = useState(() => externalDocument ? url : url + '?' + new URLSearchParams({ theme, lang: currentLanguage }))
   const [exports, setExports] = useState<{ names: string[]; chosen: string }>({ names: [], chosen: '' })
   const frame = useRef<HTMLIFrameElement>(null)
+  const inspector = useRef<MessagePort | null>(null)
   const [documentId, setDocumentId] = useState(0)
   const [readyDocument, setReadyDocument] = useState(0)
   const [selection, setSelection] = useState<DesignElement | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [precise, setPrecise] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const active = visible && designing && !disconnected
   useEffect(() => {
+    if (!isHtmlDesign(source)) return
+    let live = true
+    const off = window.electron.design!.onChanged(id => {
+      if (id !== lease) return
+      window.electron.design!.location(lease).then(href => {
+        if (!live) return
+        if (href) setInitialUrl(href)
+        setReload(n => n + 1)
+      }).catch(() => { if (live) setReload(n => n + 1) })
+    })
+    return () => { live = false; off() }
+  }, [source, lease])
+  useEffect(() => {
     if (!visible || !documentId || disconnected) return
+    if (externalDocument) {
+      let live = true
+      window.electron.design!.location(lease).then(href => {
+        if (live) { setDocumentFailed(!href); if (href) setReadyDocument(documentId) }
+      }).catch(() => { if (live) setDocumentFailed(true) })
+      return () => { live = false }
+    }
     const target = frame.current?.contentWindow
     const origin = new URL(url).origin
     function receive(event: MessageEvent) {
-      if (event.source !== target || event.origin !== origin || event.data?.type !== 'janusx:design-exports') return
+      if (event.source !== target || event.origin !== origin) return
+      if (event.data?.type === 'janusx:design-ready') { setReadyDocument(documentId); return }
+      if (event.data?.type !== 'janusx:design-exports') return
       const { names, chosen } = event.data
       if (typeof chosen !== 'string' || !Array.isArray(names) || !names.every(n => typeof n === 'string')) return
       setExports({ names, chosen })
-      setReadyDocument(documentId)
     }
     window.addEventListener('message', receive)
     target?.postMessage({ type: 'janusx:design-appearance', theme, lang: currentLanguage }, origin)
     return () => window.removeEventListener('message', receive)
-  }, [visible, documentId, url, theme, currentLanguage, disconnected])
+  }, [visible, documentId, url, theme, currentLanguage, disconnected, externalDocument, lease])
   useLayoutEffect(() => {
     if (frame.current) frame.current.inert = disconnected || (active && status !== 'ready')
-  }, [active, status, disconnected])
+  }, [active, status, disconnected, reload])
 
   useEffect(() => {
     const element = frame.current
@@ -56,12 +83,13 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     }))
     observer.observe(element)
     return () => observer.disconnect()
-  }, [active])
+  }, [active, reload])
 
   useEffect(() => {
     const target = frame.current?.contentWindow
     if (!active || !target || !documentId || readyDocument !== documentId) { setStatus('loading'); setSelection(null); return }
     const { port1, port2 } = new MessageChannel()
+    inspector.current = port1
     let live = true
     setStatus('loading')
     setSelection(null)
@@ -77,14 +105,24 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
       setSelection(element)
       setStatus('ready')
     }
-    target.postMessage({ type: 'janusx:inspect-design', previous: useDesignSessions.getState().sessions[owner]?.selection }, new URL(url).origin, [port2])
+    const connect = () => {
+      if (live) target.postMessage({ type: 'janusx:inspect-design', previous: useDesignSessions.getState().sessions[owner]?.selection }, new URL(url).origin, [port2])
+    }
+    if (externalDocument) window.electron.design!.inspect(lease).then(connect).catch(() => { if (live) setStatus('error') })
+    else connect()
     return () => {
       live = false
+      inspector.current = null
       window.clearTimeout(timer)
       port1.postMessage('stop')
       port1.close()
+      port2.close()
     }
-  }, [active, url, owner, source, documentId, readyDocument, attempt])
+  }, [active, url, owner, source, documentId, readyDocument, attempt, externalDocument, lease])
+
+  useEffect(() => {
+    if (status === 'ready') inspector.current?.postMessage(precise ? 'precise' : 'control')
+  }, [precise, status])
 
   return <>
     {exports.names.length > 1 && <label className={styles.exportChoice}>{t('common:design.exportChoice')}
@@ -95,8 +133,14 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     <div className={styles.stage} data-designing={designing || undefined}>
       {designing && <div className={styles.artboardCaption}>
         <span>{title}</span>{size.width > 0 && <small>{size.width} × {size.height}</small>}
+        <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
+          title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
+          <Scan aria-hidden="true" />{t('common:design.precisePick')}
+        </button>
       </div>}
-      <iframe ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
+      {documentFailed && <div role="alert" className={styles.status}>{t('common:design.pageUnavailable')}
+        <button onClick={retry}>{t('common:design.retry')}</button></div>}
+      <iframe key={reload} name={'janusx-design-' + lease} ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
         src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
         onLoad={() => { setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
     </div>
@@ -105,7 +149,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
       <span className={styles.inspectTarget} role="status" title={selection?.selector}>
         {status === 'error' ? t('common:design.inspectError') : selection
           ? <><code>{selection.tag}</code> {selection.label || selection.selector}</>
-          : t('common:design.inspectHint')}
+          : precise ? t('common:design.preciseHint') : t('common:design.inspectHint')}
       </span>
       {status === 'error'
         ? <button className={styles.secondary} onClick={() => setAttempt(n => n + 1)}>{t('common:design.retry')}</button>

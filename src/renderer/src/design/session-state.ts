@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { DesignScope } from '../../../shared/ipc/design'
 
-export type DesignPage = 'home' | 'preview' | 'create' | 'import'
+export type DesignPage = 'home' | 'preview' | 'create' | 'import' | 'projectPage'
 export type PreviewMode = 'design' | 'interaction'
 export interface DesignElement { tag: string; label: string; selector: string }
 export interface DesignSession {

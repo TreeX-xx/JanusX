@@ -3,7 +3,7 @@ import process from 'node:process'
 import { request } from 'node:http'
 
 const [target, ...rest] = process.argv.slice(2)
-const usage = 'Usage: node scripts/design-preview.mjs <worktree-relative.jsx|.tsx> | --home'
+const usage = 'Usage: node scripts/design-preview.mjs <worktree-relative .jsx/.tsx/.vue/.html/.htm file or local page URL> | --home'
 if (!target || rest.length || target === '--help') {
   console.log(usage)
   process.exit(target === '--help' ? 0 : 2)
@@ -26,7 +26,7 @@ try {
     call.on('error', reject)
     call.end(JSON.stringify({ source: target === '--home' ? null : target }))
   })
-  if (status !== 202) throw new Error('Request rejected (' + status + '). Check the session and component path.')
+  if (status !== 202) throw new Error('Request rejected (' + status + '). Check the session and the design file path or local page address.')
   console.log('Design request accepted for this session.')
 } catch (error) {
   console.error(error.message)

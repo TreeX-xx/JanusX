@@ -1,5 +1,8 @@
 // Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+import type { DesignPageService } from '../design/targets'
+
 export const DESIGN_CHANNELS = {
+  services: 'design:services', location: 'design:location', inspect: 'design:inspect', changed: 'design:changed',
   pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
@@ -16,6 +19,10 @@ export interface DesignLibraryAPI {
   save(scope: DesignScope, source: string, name: string): Promise<DesignEntry>
 }
 export interface DesignAPI extends DesignLibraryAPI {
+  services(scope: DesignScope): Promise<DesignPageService[]>
+  location(lease: string): Promise<string | null>
+  inspect(lease: string): Promise<void>
+  onChanged(callback: (lease: string) => void): () => void
   onStopped(callback: (lease: string) => void): () => void
   thumbnail(owner: string): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void

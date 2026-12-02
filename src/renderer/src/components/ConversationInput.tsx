@@ -144,7 +144,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.dataset.preview = reference.id
         previewButton.disabled = true
         previewButton.setAttribute('aria-label', `${t('conversation.images.preview')}: ${reference.name}`); previewButton.append(image, name); chip.append(previewButton)
-      } else if (reference.kind === 'file' || reference.kind === 'image' || reference.kind === 'diff' || reference.kind === 'element') {
+      } else if (reference.kind === 'file' || reference.kind === 'image' || reference.kind === 'diff' || (reference.kind === 'element' && !/^https?:\/\//i.test(reference.path))) {
         const button = document.createElement('button')
         button.type = 'button'; button.append(name); chip.append(button)
         fileButton(button, reference, reference.kind === 'image')

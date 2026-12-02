@@ -9,7 +9,12 @@ interface Service {
 }
 
 const services = new Map<string, Service>()
-const clients = new Map<string, { key: string; service: Service } | null>()
+type Client = { key: string; service: Service } | { document: string; resourcePrefix?: string; dispose: () => void }
+const clients = new Map<string, Client | null>()
+function ownedService(lease: string) {
+  const client = clients.get(lease)
+  return client && 'service' in client ? client.service : undefined
+}
 
 export function reservePreview(lease: string) {
   if (typeof lease !== 'string' || !/^[a-f0-9-]{36}$/.test(lease) || clients.has(lease)) throw new Error('Invalid preview request.')
@@ -36,21 +41,41 @@ export async function connectPreview(lease: string, workspaceId: string, root: s
   clients.set(lease, { key, service })
   try {
     const url = await service.ready
-    if (clients.get(lease)?.service !== service) throw new Error('Preview closed.')
+    if (ownedService(lease) !== service) throw new Error('Preview closed.')
     service.url = url
     return url
   } catch (error) {
-    if (clients.get(lease)?.service === service) closePreview(lease)
+    if (ownedService(lease) === service) closePreview(lease)
     throw error
   }
 }
 
-export function previewUrl(lease: string) { return clients.get(lease)?.service.url }
+export function connectDocument(lease: string, url: string, dispose: () => void, resourcePrefix?: string) {
+  if (!clients.has(lease)) { dispose(); throw new Error('Preview closed.') }
+  clients.set(lease, { document: url, dispose, resourcePrefix })
+  return url
+}
+
+export function previewUrl(lease: string) {
+  const client = clients.get(lease)
+  return client && 'document' in client ? client.document : ownedService(lease)?.url
+}
+
+export function matchesPreviewDocument(lease: string, href: string) {
+  const client = clients.get(lease)
+  const url = previewUrl(lease)
+  if (!client || !url || !URL.canParse(href)) return false
+  const target = new URL(href), expected = new URL(url)
+  if (target.origin !== expected.origin) return false
+  if ('service' in client) return target.pathname === expected.pathname
+  return !client.resourcePrefix || target.pathname.startsWith(client.resourcePrefix)
+}
 
 export function closePreview(lease: string) {
   const client = clients.get(lease)
   clients.delete(lease)
   if (!client) return
+  if ('document' in client) { client.dispose(); return }
   const { key, service } = client
   service.clients.delete(lease)
   if (service.clients.size === 0) { services.delete(key); service.controller.abort() }

@@ -5,26 +5,27 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import runner from './runner.mjs?asset'
 import inspector from './inspector.mjs?asset'
 
-export function requirePreviewDependencies(root: string) {
+export function requirePreviewDependencies(root: string, source = 'entry.tsx') {
   const resolveProject = createRequire(join(root, 'package.json')).resolve
-  for (const pkg of ['vite', 'react', 'react-dom/client']) {
-    try { resolveProject(pkg) } catch { throw new Error('DESIGN_DEPENDENCIES') }
+  const vue = /\.vue$/i.test(source)
+  for (const pkg of vue ? ['vite', 'vue', '@vitejs/plugin-vue'] : ['vite', 'react', 'react-dom/client']) {
+    try { resolveProject(pkg) } catch { throw new Error(vue ? 'DESIGN_VUE_DEPENDENCIES' : 'DESIGN_DEPENDENCIES') }
   }
 }
 
 export async function designSource(root: string, source: string): Promise<string> {
-  if (typeof source !== 'string' || isAbsolute(source) || !/\.(jsx|tsx)$/i.test(source)) throw new Error('Select a TSX or JSX component.')
+  if (typeof source !== 'string' || isAbsolute(source) || !/\.(jsx|tsx|vue|html?)$/i.test(source)) throw new Error('Choose a React, Vue or HTML file.')
   const path = await realpath(resolve(root, source)).catch(error => {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new Error('DESIGN_SOURCE_MISSING')
     throw error
   })
   const rel = relative(root, path)
-  if (rel.startsWith('..' + sep) || isAbsolute(rel) || !/\.(jsx|tsx)$/i.test(rel) || !(await stat(path)).isFile()) throw new Error('Select a component in this worktree.')
+  if (rel.startsWith('..' + sep) || isAbsolute(rel) || !/\.(jsx|tsx|vue|html?)$/i.test(rel) || !(await stat(path)).isFile()) throw new Error('Select a design file in this worktree.')
   return rel.split(sep).join('/')
 }
 
 export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void): Promise<string> {
-  requirePreviewDependencies(root)
+  requirePreviewDependencies(root, source)
   signal.throwIfAborted()
   const cache = await mkdtemp(join(tempRoot, 'janusx-design-'))
   const script = join(cache, 'preview.mjs')

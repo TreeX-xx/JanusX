@@ -102,7 +102,7 @@
 }
 .template strong { font-size: 14px; }
 .field, .location { display: grid; gap: 8px; margin-top: 20px; font-size: 12px; font-weight: 550; }
-.field input, .saveForm input { min-width: 0; padding: 9px 10px; border: 1px solid var(--shell-border); border-radius: 6px; color: var(--shell-text); background: var(--shell-canvas); font: inherit; }
+.field input, .field select, .saveForm input { min-width: 0; padding: 9px 10px; border: 1px solid var(--shell-border); border-radius: 6px; color: var(--shell-text); background: var(--shell-canvas); font: inherit; }
 .location summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--shell-muted); font-weight: 500; }
 .location summary::-webkit-details-marker { display: none; }
 .location summary svg:last-child { width: 12px; }
@@ -126,9 +126,13 @@
   background-image: radial-gradient(color-mix(in srgb, var(--shell-muted) 23%, transparent) .8px, transparent 1px);
   background-size: 12px 12px;
 }
-.artboardCaption { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: var(--shell-muted); font-size: 11px; }
-.artboardCaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artboardCaption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--shell-muted); font-size: 11px; }
+.artboardCaption span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artboardCaption small { flex: none; font: 10px var(--font-mono, monospace); }
+.precisePick { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--shell-border); border-radius: 4px; background: var(--shell-canvas); }
+.precisePick:hover, .precisePick[aria-pressed="true"] { color: var(--shell-text); background: var(--shell-active); }
+.precisePick[aria-pressed="true"] { border-color: var(--shell-text); }
+.precisePick svg { width: 12px; height: 12px; }
 .stage[data-designing] iframe { outline: 1px solid var(--shell-border); }
 .inspectBar { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--shell-border); }
 .inspectBar > svg { color: var(--shell-muted); }

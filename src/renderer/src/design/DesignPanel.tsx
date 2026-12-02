@@ -8,6 +8,8 @@ import type { Terminal } from '@/types'
 import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
 import { designSessionKey, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
 import { DesignHome } from './DesignHome'
+import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../shared/design/targets'
+import { DesignProjectPage } from './DesignProjectPage'
 import { DesignStart } from './DesignStart'
 import { useDesignService } from './useDesignService'
 import { DesignPreview } from './DesignPreview'
@@ -40,7 +42,9 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
   const [libraryRevision, refreshLibrary] = useState(0)
   useEffect(() => { setSaveSource(null); setError('') }, [source, page])
   const { workspaceId, worktree } = scope
-  const baseName = source.split('/').pop()?.replace(/\.(jsx|tsx)$/i, '') ?? ''
+  const routePreview = isProjectPage(source)
+  const label = designLabel(source)
+  const baseName = routePreview ? label : source.split('/').pop()?.replace(/\.(jsx|tsx|vue|html?)$/i, '') ?? ''
   const saved = items.find(item => item.source === source)
   const title = saved?.name ?? baseName
 
@@ -56,6 +60,10 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
 
   function errorMessage(err: unknown) {
     const message = String(err)
+    if (message.includes('DESIGN_VUE_DEPENDENCIES')) return t('common:design.vueDependencies')
+    if (message.includes('DESIGN_SERVICE_UNAVAILABLE')) return t('common:design.serviceUnavailable')
+    if (message.includes('DESIGN_PAGE_UNAVAILABLE')) return t('common:design.pageUnavailable')
+    if (message.includes('DESIGN_LOCAL_URL')) return t('common:design.invalidAddress')
     if (message.includes('DESIGN_DEPENDENCIES')) return t('common:design.dependencies')
     if (message.includes('DESIGN_ALREADY_SAVED')) return t('common:design.alreadyLinked')
     if (message.includes('EEXIST')) return t('common:design.exists')
@@ -109,16 +117,34 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
       setError(errorMessage(e))
     } finally { setBusy(false) }
   }
+  async function currentRoute() {
+    const href = await api.location(preview.lease)
+    if (!href) throw new Error(t('common:design.pageUnavailable'))
+    return new URL(href)
+  }
   async function save() {
     if (!saveSource || source !== saveSource) return
     setBusy(true)
-    try { await remember(saveSource, name); setSaveSource(current => current === saveSource ? null : current); setError('') }
+    try {
+      let target = saveSource
+      if (routePreview) {
+        const location = await currentRoute()
+        const run = readManagedPage(source)
+        target = run ? managedPage(run, designRoute(location)) : location.href
+      }
+      if (isHtmlDesign(source)) target = htmlDocumentSource(await currentRoute())
+      await remember(target, name)
+      if (source !== target && useDesignSessions.getState().sessions[owner]?.source === source) select(target)
+      setSaveSource(current => current === saveSource ? null : current)
+      setError('')
+    }
     catch (e) { setError(String(e)) }
     finally { setBusy(false) }
   }
 
   async function continueDesign(element?: DesignElement) {
-    const path = worktree.replace(/[\\/]$/, '') + '/' + source
+    const file = isHtmlDesign(source) ? htmlDocumentSource(await currentRoute()) : source
+    const path = routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
     const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
     const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
     if (!terminal) {
@@ -127,14 +153,14 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
       const result = await launchTerminalPreset({ workspaceId, cwd: worktree, workspacePath: worktree, preset,
         initialInput: preset === 'shell' ? undefined : t('common:design.context', { path: context }) })
       if (!result?.ok) throw new Error(result && !result.ok ? result.error : t('common:design.launchError'))
-      if (preset === 'shell' && element) pasteDesignContext(result.terminalId, context, true)
+      if (preset === 'shell' && (element || routePreview)) pasteDesignContext(result.terminalId, context, true)
       setDesignSession(designSessionKey(scope, result.terminalId), { source, page: 'preview' })
       return
     }
     const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
     if (conversation && conversation.mode === 'conversation') {
-      const kind = element ? 'element' : 'file'
-      const name = element ? element.label || element.tag : source.split('/').pop()!
+      const kind = element ? 'element' : routePreview ? 'page' : 'file'
+      const name = element ? element.label || element.tag : routePreview ? title : file.split('/').pop()!
       setConversationReferences(terminal.id, refs =>
         refs.some(ref => !ref.inline && ref.path === path && ref.kind === kind && ref.quote === quote)
           ? refs : [...refs, { id: crypto.randomUUID(), kind, name, path, quote }])
@@ -151,7 +177,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         <button className={styles.back} disabled={busy} onClick={() => navigate('home')}>
           <ArrowLeft />{t('common:design.home')}
         </button>
-        {showPreview && <><ChevronRight className={styles.crumb} /><strong title={source}>{title}</strong></>}
+        {showPreview && <><ChevronRight className={styles.crumb} /><strong title={label}>{title}</strong></>}
       </>}
       {showPreview && <>
         <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
@@ -160,8 +186,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
             {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
           </button>)}
         </div>
-        <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
-          onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>
+        {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
+          onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
         <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
           setName(title); setSaveSource(current => current === source ? null : source)
         }}>{saved ? <Check /> : <BookmarkPlus />}</button>
@@ -170,6 +196,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} source={source}
       title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select} /></div>}
+    {page === 'projectPage' && <div className={styles.scroll}><DesignProjectPage scope={scope} select={select} cancel={() => navigate('home')} /></div>}
     {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
       worktree={worktree} busy={busy} onSubmit={label => void start(label)} onCancel={() => navigate('home')} /></div>}
     {mountedSource && <div className={styles.canvas} hidden={!showPreview}>
@@ -178,13 +205,13 @@ export default function DesignPanel({ owner, scope, session, terminal, active }:
         <button type="button" className={styles.secondary} onClick={() => setSaveSource(null)}>{t('common:design.cancel')}</button>
         <button className={styles.primary} disabled={busy || !name.trim()}>{t('common:design.save')}</button>
       </form>}
-      <div className={styles.source}><FileCode2 /><span title={source}>{source}</span>
+      <div className={styles.source}><FileCode2 /><span title={label}>{label}</span>
         {mode === 'interaction' && <button className={styles.secondary} onClick={() => void continueDesign().catch(e => setError(String(e)))}>
           {t(terminal ? 'common:design.attach' : 'common:design.continue')}<ArrowUpRight /></button>}</div>
       {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
       {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} title={title}
-        disconnected={preview.disconnected} visible={active && showPreview} designing={mode === 'design'} attachLabel={t(terminal ? 'common:design.attach' : 'common:design.continue')}
+        disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={t(terminal ? 'common:design.attach' : 'common:design.continue')}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
           {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void recover(false)}>{t('common:design.relink')}</button>

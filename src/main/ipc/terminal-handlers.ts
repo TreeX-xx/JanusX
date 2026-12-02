@@ -5,6 +5,7 @@ import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
+import { isProjectPage, localPageUrl } from '../../shared/design/targets'
 import { designSource } from '../design/preview'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
@@ -504,7 +505,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     openDesign: async (id, token, source) => {
       const state = terminalStates.get(id)
       if (!state || state.designToken !== token || state.userKillRequested) return false
-      const selected = source === null ? null : await designSource(await realpath(state.cwd), source)
+      const selected = source === null ? null : isProjectPage(source) ? localPageUrl(source).href : await designSource(await realpath(state.cwd), source)
       const window = getMainWindow()
       if (terminalStates.get(id) !== state || state.userKillRequested || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
       window.webContents.send(DESIGN_CHANNELS.requested, {

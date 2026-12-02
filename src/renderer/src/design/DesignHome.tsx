@@ -1,11 +1,12 @@
-import { ArrowRight, Braces, ChevronRight, FilePlus2, FileUp, Folder, Library, MonitorPlay } from 'lucide-react'
+import { ArrowRight, Braces, ChevronRight, FilePlus2, FileUp, Folder, Globe, Library, MonitorPlay } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { DesignEntry } from '../../../shared/ipc/design'
+import { designLabel } from '../../../shared/design/targets'
 import styles from './DesignPanel.module.css'
 
-export function DesignFileIcon({ kind }: { kind: 'create' | 'import' }) {
+export function DesignFileIcon({ kind }: { kind: 'create' | 'import' | 'projectPage' }) {
   return <span aria-hidden="true" className={styles.actionIcon} data-design-mark={kind}>
-    {kind === 'create' ? <FilePlus2 /> : <FileUp />}
+    {kind === 'create' ? <FilePlus2 /> : kind === 'import' ? <FileUp /> : <Globe />}
   </span>
 }
 
@@ -16,7 +17,7 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
   title: string
   thumbnail?: string
   loading: boolean
-  openPage: (page: 'create' | 'import') => void
+  openPage: (page: 'create' | 'import' | 'projectPage') => void
   select: (path: string) => void
 }) {
   const { t, currentLanguage } = useI18n()
@@ -26,7 +27,7 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
       <span className={styles.project} title={worktree}><Folder />{worktree.split(/[\\/]/).filter(Boolean).pop()}</span>
     </header>
     <div className={styles.actions}>
-      {(['create', 'import'] as const).map(kind =>
+      {(['create', 'import', 'projectPage'] as const).map(kind =>
         <button key={kind} className={styles.action} onClick={() => openPage(kind)}>
           <DesignFileIcon kind={kind} />
           <span className={styles.actionCopy}>
@@ -40,7 +41,7 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
       <button className={styles.resume} onClick={() => select(source)}>
         {thumbnail ? <img className={styles.thumbnail} src={thumbnail} alt="" />
           : <span className={styles.monitor} aria-hidden="true"><MonitorPlay /></span>}
-        <span className={styles.fileText}><strong>{title}</strong><small title={source}>{source}</small></span>
+        <span className={styles.fileText}><strong>{title}</strong><small title={designLabel(source)}>{designLabel(source)}</small></span>
         <span className={styles.resumeLink}>{t('common:design.resume')}<ArrowRight /></span>
       </button>
     </section>}
@@ -51,7 +52,7 @@ export function DesignHome({ worktree, items, source, title, thumbnail, loading,
         : <ul className={styles.entries}>{items.map(item => <li key={item.source}>
           <button className={styles.item} onClick={() => select(item.source)}>
             <span className={styles.fileMark} aria-hidden="true"><Braces /></span>
-            <span className={styles.fileText}><strong>{item.name}</strong><small>{item.source}</small></span>
+            <span className={styles.fileText}><strong>{item.name}</strong><small>{designLabel(item.source)}</small></span>
             <time dateTime={item.updated} title={new Date(item.updated).toLocaleString(currentLanguage)}>
               {new Date(item.updated).toLocaleDateString(currentLanguage, { month: 'short', day: 'numeric' })}</time>
             <ChevronRight />

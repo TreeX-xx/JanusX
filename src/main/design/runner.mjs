@@ -12,8 +12,9 @@ const source = process.argv[2]
 const requireProject = createRequire(join(root, 'package.json'))
 const load = name => import(pathToFileURL(requireProject.resolve(name)).href)
 const { createServer, normalizePath, loadConfigFromFile } = await load('vite')
+const vue = /\.vue$/i.test(source)
 const renderer = join(root, 'src/renderer/src')
-const janus = existsSync(join(root, 'package.json')) && existsSync(join(renderer, 'lib/electron-api-fallback.ts')) &&
+const janus = !vue && existsSync(join(root, 'package.json')) && existsSync(join(renderer, 'lib/electron-api-fallback.ts')) &&
   JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name === 'janusx'
 const project = janus ? undefined : (await loadConfigFromFile({ command: 'serve', mode: 'development' }, undefined, root))?.config
 let reactPlugin
@@ -30,23 +31,7 @@ import '@/styles/themes.generated.css'
 installElectronApiFallback()
 await initI18n()
 ` : ''
-const entry = `
-import React from 'react'
-import { createRoot } from 'react-dom/client'
-import { flushSync } from 'react-dom'
-${adapter}
-let language = ''
-async function appearance(theme, lang) {
-  document.documentElement.dataset.theme = theme
-  if (language !== lang) {
-    language = lang
-    document.documentElement.lang = lang
-    ${janus ? 'await changeLanguage(lang)' : ''}
-  }
-}
-const params = new URLSearchParams(location.search)
-await appearance(params.get('theme') || 'dark', params.get('lang') === 'en' ? 'en' : 'zh-CN')
-let inspection
+const inspectionBridge = `let inspection
 window.addEventListener('message', async event => {
   const port = event.ports[0]
   if (parent === window || event.source !== parent || event.data?.type !== 'janusx:inspect-design' || !port) return
@@ -65,6 +50,24 @@ window.addEventListener('message', async event => {
     stop()
   }
 })
+`
+const reactEntry = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+${adapter}
+let language = ''
+async function appearance(theme, lang) {
+  document.documentElement.dataset.theme = theme
+  if (language !== lang) {
+    language = lang
+    document.documentElement.lang = lang
+    ${janus ? 'await changeLanguage(lang)' : ''}
+  }
+}
+const params = new URLSearchParams(location.search)
+await appearance(params.get('theme') || 'dark', params.get('lang') === 'en' ? 'en' : 'zh-CN')
+${inspectionBridge}
 const root = createRoot(document.querySelector('#root'))
 class PreviewBoundary extends React.Component {
   state = { error: null }
@@ -87,6 +90,11 @@ function isComponent(value) {
 function choices() {
   return Object.keys(exportsByName).filter(name => /^[A-Z]/.test(name) && isComponent(exportsByName[name]))
 }
+function reportReady(names) {
+  if (parent === window) return
+  parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
+  parent.postMessage({ type: 'janusx:design-ready' }, '*')
+}
 function render(mod) {
   exportsByName = mod
   const names = isComponent(mod.default) ? [] : choices()
@@ -95,10 +103,10 @@ function render(mod) {
   const content = isComponent(component)
     ? <PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>
     : language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。'
-  // The host restores a selector as soon as this document reports its exports.
+  // The host can restore the selected DOM node after the component has mounted.
   flushSync(() => root.render(content))
   rendered = true
-  if (parent !== window) parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
+  reportReady(names)
 }
 window.addEventListener('message', async event => {
   if (parent === window || event.source !== parent) return
@@ -107,7 +115,7 @@ window.addEventListener('message', async event => {
     await appearance(data.theme, data.lang === 'en' ? 'en' : 'zh-CN')
     if (!rendered) return
     const names = isComponent(exportsByName.default) ? [] : choices()
-    parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
+    reportReady(names)
   }
   if (data?.type === 'janusx:design-export' && choices().includes(data.name)) {
     chosen = data.name
@@ -117,14 +125,30 @@ window.addEventListener('message', async event => {
 render(await import('virtual:janus-design-component'))
 if (import.meta.hot) import.meta.hot.accept('virtual:janus-design-component', mod => { if (mod) render(mod) })
 `
+const vueEntry = `
+import { createApp, nextTick } from 'vue'
+import Component from 'virtual:janus-design-component'
+${inspectionBridge}
+createApp(Component).mount('#root')
+await nextTick()
+function ready() { parent.postMessage({ type: 'janusx:design-ready' }, '*') }
+window.addEventListener('message', event => {
+  if (event.source === parent && event.data?.type === 'janusx:design-appearance') ready()
+})
+ready()
+`
+const projectPlugins = vue ? (await Promise.all([project?.plugins ?? []].flat(Infinity))).filter(Boolean) : []
+const frameworkPlugins = vue
+  ? projectPlugins.some(plugin => plugin.name === 'vite:vue') ? projectPlugins : [...projectPlugins, (await load('@vitejs/plugin-vue')).default()]
+  : [reactPlugin && (await import(pathToFileURL(reactPlugin).href)).default()]
 const server = await createServer({
   root, configFile: false, envFile: false, publicDir: janus ? false : project?.publicDir, appType: 'custom',
   css: project?.css, define: project?.define, esbuild: { jsx: 'automatic' },
   cacheDir: process.env.JANUSX_DESIGN_CACHE,
-  resolve: { ...project?.resolve, alias: janus ? { '@': renderer } : project?.resolve?.alias, dedupe: [...new Set([...(project?.resolve?.dedupe ?? []), 'react', 'react-dom'])] },
-  optimizeDeps: { entries: [resolve(root, source)], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
+  resolve: { ...project?.resolve, alias: janus ? { '@': renderer } : project?.resolve?.alias, dedupe: [...new Set([...(project?.resolve?.dedupe ?? []), ...(vue ? ['vue'] : ['react', 'react-dom'])])] },
+  optimizeDeps: { entries: [resolve(root, source)], include: vue ? ['vue'] : ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
   server: { host: '127.0.0.1', port: 0, open: false, cors: false, fs: { strict: true } },
-  plugins: [reactPlugin && (await import(pathToFileURL(reactPlugin).href)).default(), {
+  plugins: [...frameworkPlugins, {
     name: 'janus-design-entry',
     resolveId(id) {
       if (id === mount) return mountId
@@ -132,7 +156,7 @@ const server = await createServer({
       if (id === 'virtual:janus-design-component') return componentFile
     },
     load(id) {
-      if (id === mountId) return entry
+      if (id === mountId) return vue ? vueEntry : reactEntry
       if (id === '/__janus_design_inspect.js') return readFile(new URL('./inspector.mjs', import.meta.url), 'utf8')
     },
     configureServer(host) {

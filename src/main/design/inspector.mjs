@@ -12,19 +12,26 @@ export function inspectDesign(port, previous, signal) {
   const selectedBox = marker(false)
   const hoverBox = marker(true)
   const embedded = document.createElement('style')
-  embedded.textContent = 'iframe, object, embed { pointer-events: none !important; interactivity: inert !important; }'
+  const embeddedRules = 'iframe, object, embed { pointer-events: none !important; interactivity: inert !important; }'
+  const iconRules = 'body :is(svg, img) { pointer-events: auto !important; } body svg * { pointer-events: visiblePainted !important; }'
+  embedded.textContent = embeddedRules
   document.head.append(embedded)
   let selected = null
   let reference = null
   let selectionDirty = false
   let hovered = null
+  let precise = false
+  let pickPoint = null
+  let pointerUp = null
   let animation = 0
 
   function paint(box, node) {
     if (!node?.isConnected) { box.style.display = 'none'; return }
     const rect = node.getBoundingClientRect()
-    Object.assign(box.style, { display: 'block', left: rect.x + 'px', top: rect.y + 'px',
-      width: rect.width + 'px', height: rect.height + 'px' })
+    // Horizontal and vertical SVG strokes can have a zero-height or zero-width DOM rect.
+    const width = Math.max(4, rect.width), height = Math.max(4, rect.height)
+    Object.assign(box.style, { display: 'block', left: (rect.x - (width - rect.width) / 2) + 'px',
+      top: (rect.y - (height - rect.height) / 2) + 'px', width: width + 'px', height: height + 'px' })
   }
   function draw() {
     animation = 0
@@ -76,6 +83,7 @@ export function inspectDesign(port, previous, signal) {
   function select(node) {
     resize.disconnect()
     selected = node
+    if (!node) pickPoint = null
     if (node) resize.observe(node)
     reference = node ? describe(node) : null
     port.postMessage(reference)
@@ -86,14 +94,44 @@ export function inspectDesign(port, previous, signal) {
     if (!(el instanceof Element) || el === document.body || el === document.documentElement) return null
     return el.closest('button,a[href],label,input,select,textarea,[role="button"],[role="radio"]') ?? el
   }
+  function* layersAt(x, y) {
+    for (const hit of document.elementsFromPoint(x, y)) {
+      if (hit === document.body || !document.body.contains(hit) ||
+          !hit.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      const svg = hit.closest('svg')
+      if (svg && svg !== hit) yield svg
+      yield hit
+    }
+  }
+  function samePoint(x, y) {
+    return pickPoint && Math.hypot(x - pickPoint.x, y - pickPoint.y) <= 3
+  }
+  function pickLayer(x, y) {
+    const repeat = samePoint(x, y)
+    // Use the first click's coordinates so a little pointer jitter doesn't lose a thin stroke.
+    if (!repeat) pickPoint = { x, y }
+    const layers = [...new Set(layersAt(pickPoint.x, pickPoint.y))]
+    const next = repeat ? layers.indexOf(selected) + 1 : 0
+    return layers[next] ?? layers[0] ?? null
+  }
   function block(event) {
     event.preventDefault()
     event.stopImmediatePropagation()
   }
   const options = { capture: true, signal }
-  window.addEventListener('pointermove', e => { hovered = target(e); schedule(); e.stopImmediatePropagation() }, options)
+  window.addEventListener('pointermove', e => {
+    if (precise) hovered = samePoint(e.clientX, e.clientY) ? selected : layersAt(e.clientX, e.clientY).next().value
+    else hovered = target(e)
+    schedule()
+    e.stopImmediatePropagation()
+  }, options)
   window.addEventListener('pointerout', e => { if (!e.relatedTarget) { hovered = null; schedule() } }, options)
-  for (const type of ['pointerdown','pointerup','mousedown','mouseup','dblclick','auxclick','contextmenu','dragstart','submit','beforeinput']) {
+  window.addEventListener('pointerup', e => {
+    // Chromium rounds click coordinates, but pointerup preserves subpixel positions on SVG strokes.
+    pointerUp = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    block(e)
+  }, options)
+  for (const type of ['pointerdown','mousedown','mouseup','dblclick','auxclick','contextmenu','dragstart','submit','beforeinput']) {
     window.addEventListener(type, block, options)
   }
   window.addEventListener('click', e => {
@@ -101,17 +139,29 @@ export function inspectDesign(port, previous, signal) {
     // The blocked pointerdown cannot move keyboard focus from the mode switch to this frame.
     window.focus()
     hovered = null
-    select(target(e))
+    const point = pointerUp && pointerUp.id === e.pointerId ? pointerUp : { x: e.clientX, y: e.clientY }
+    pointerUp = null
+    select(precise && e.detail > 0 ? pickLayer(point.x, point.y) : target(e))
   }, options)
   window.addEventListener('keydown', e => {
-    if (e.key === 'Tab') return
+    if (e.key === 'Tab') { pickPoint = null; return }
     if (e.key === 'Escape') { hovered = null; select(null) }
-    if (e.key === 'Enter' || e.key === ' ') { hovered = null; select(target(e)) }
+    if (e.key === 'Enter' || e.key === ' ') {
+      hovered = null
+      select(precise && pickPoint ? pickLayer(pickPoint.x, pickPoint.y) : target(e))
+    }
     block(e)
   }, options)
   window.addEventListener('keyup', e => { if (e.key !== 'Tab') block(e) }, options)
-  window.addEventListener('scroll', schedule, options)
-  window.addEventListener('resize', schedule, options)
+  function viewportChanged() { pickPoint = null; hovered = null; schedule() }
+  port.addEventListener('message', ({ data }) => {
+    if (data !== 'precise' && data !== 'control') return
+    precise = data === 'precise'
+    embedded.textContent = precise ? embeddedRules + iconRules : embeddedRules
+    viewportChanged()
+  }, { signal })
+  window.addEventListener('scroll', viewportChanged, options)
+  window.addEventListener('resize', viewportChanged, options)
   signal.addEventListener('abort', () => {
     changes.disconnect()
     resize.disconnect()

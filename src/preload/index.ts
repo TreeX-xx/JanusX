@@ -850,6 +850,10 @@ contextBridge.exposeInMainWorld('electron', {
   } satisfies ControlAPI,
   automations: automationsAPI,
   design: {
+    services: scope => ipcRenderer.invoke(DESIGN_CHANNELS.services, scope),
+    location: lease => ipcRenderer.invoke(DESIGN_CHANNELS.location, lease),
+    inspect: lease => ipcRenderer.invoke(DESIGN_CHANNELS.inspect, lease),
+    onChanged: callback => subscribeIpcEvent(DESIGN_CHANNELS.changed, callback),
     thumbnail: captureDesignThumbnail,
     onStopped: callback => subscribeIpcEvent(DESIGN_CHANNELS.stopped, callback),
     relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
