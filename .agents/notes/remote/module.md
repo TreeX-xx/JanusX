@@ -27,7 +27,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/github.ts", "symbol": "detectProvider", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/gitlab.ts", "symbol": "GitlabProvider", "role": "implementation"}
   ],
-  "updated": "2026-12-02T09:49:03Z",
+  "updated": "2026-12-02T10:01:35Z",
   "moduleState": "partial"
 }
 ---
@@ -46,7 +46,9 @@
 
 通用设置与工作区标题栏可打开同一个配对面板。扫码、审批和连接管理各有对应的首屏操作。[桌面手机远程面板](ideas/mobile-remote-panel.md)
 
-iPhone 原型的工作台显示当前工作区的终端，等待输入、审批和故障排在运行中与空闲之前。会话页沿用所选工作区，标题旁可以切换，每行用标题、最后一条消息和时间帮助用户接着聊。会话内按阶段更新执行进度，正文首段立即可见。[手机会话的执行进度与流式输出](mobile-conversation-updates.md)
+iPhone 原型的三个标签共用左上角的 JanusX 标识。工作台与设备页的大标题、副标题使用相同的起始位置和行高。会话导航位于会话页的操作区。
+
+工作台显示当前工作区的终端，等待输入、审批和故障排在运行中与空闲之前。会话页沿用所选工作区，标题旁可以切换，每行用标题、最后一条消息和时间帮助用户接着聊。会话内按阶段更新执行进度，正文首段立即可见。[手机会话的执行进度与流式输出](mobile-conversation-updates.md)
 
 [会话网关](remote-control.md)为飞书入口核验调用者、终端绑定和动作令牌。账号式 LAN 控制与早期浏览器试验的限制分别见[历史 LAN 方案](tob-lan-remote.md)和[连接试验](connection-lab.md)。[团队身份](tob-identity.md)、[团队同步](tob-transport.md)和[无账号协作](ideas/account-free-team-collaboration.md)涉及独立的成员与共享数据设计。
 
