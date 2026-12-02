@@ -4,6 +4,8 @@ import { supportsConversation as engineSupportsConversation } from '@janus-agent
 import { runtimeCapability } from './runtime/capabilities'
 import type { ConversationSnapshot as EngineSnapshot, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 
+export const CLAUDE_CLEAR_COMMANDS: readonly string[] = ['clear', 'new']
+
 export type CodexUpdateChoice = 'update' | 'skip' | 'dismiss'
 export interface CodexUpdatePrompt {
   id: string

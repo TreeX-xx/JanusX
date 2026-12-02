@@ -16,6 +16,26 @@ function setup() {
   return { controller, wire, emit }
 }
 describe('Claude conversation control and projection', () => {
+  it('keeps a typed reset bound to its original view while the command catalog loads', async () => {
+    const { controller, wire } = setup()
+    const load = Promise.withResolvers<void>()
+    vi.spyOn(wire, 'loadModels').mockReturnValue(load.promise)
+    const call = vi.spyOn(wire, 'call')
+    const write = vi.fn()
+    controller.setNativeInput(write)
+    try {
+      const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+      const reset = controller.command({ type: 'terminal-command', name: 'new', arguments: '', commandId: 'new', controlEpoch })
+      expect(controller.state.commandsLoading).toBe(true)
+      await controller.command({ type: 'mode', mode: 'terminal' })
+      load.resolve()
+      await expect(reset).rejects.toThrow('Stale conversation control')
+      expect(controller.state.threadId).toBe('session')
+      expect(call).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+    } finally { load.resolve(); await controller.dispose() }
+  })
+
   it('keeps denied tools distinct from errors and preserves bounded output metadata', async () => {
     const { controller, emit } = setup()
     emit('tool.start', { turnId: 't', toolUseId: 'denied', tool: 'Read' })

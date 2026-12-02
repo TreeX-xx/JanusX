@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, extname, join } from 'node:path'
-import { recordUnsuccessfulTurn, type ConversationCommand, type ConversationSnapshot, type ConversationItem } from '../../shared/conversation-display'
+import { CLAUDE_CLEAR_COMMANDS, recordUnsuccessfulTurn, type ConversationCommand, type ConversationSnapshot, type ConversationItem } from '../../shared/conversation-display'
 import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion } from '../../shared/conversation-questions'
 import modSource from './claude-mod.js?raw'
 import { readClaudeCatalog } from './claude-models'
@@ -48,6 +48,7 @@ export class ClaudeConversation {
   private cwd = ''
   private configDir = ''
   private short?: string
+  private workerSessionId: string | null = null
   private disposed = false
   private stopping?: Promise<void>
   private startup?: Promise<{ command: string; args: string[] }>
@@ -84,27 +85,32 @@ export class ClaudeConversation {
     this.catalog = new ConversationCatalog(this.session, async () => {
       await this.loadModels()
       if (this.state.modelsError) throw new Error(this.state.modelsError)
-      const commands = [...(this.nativeCommands ?? [])]
-      if (!commands.some(entry => entry.name === 'clear')) commands.push({ id: 'command:clear', name: 'clear', label: 'clear', description: 'Clear the native conversation', kind: 'command', source: 'claude', execution: 'native' })
-      return commands.map(entry => entry.name !== 'clear' ? entry : { ...entry, execution: 'native' as const,
-        invoke: async (args: string) => {
-          if (args.trim()) throw new Error('/clear does not accept arguments')
-          const previous = this.state.threadId
-          this.changingSession = true
-          try {
-            await this.call({ type: 'invoke', name: 'clear', arguments: '' })
-            for (let i = 0; i < 100 && this.state.threadId === previous; i++) await pause(100)
-            if (this.state.threadId === previous) {
-              this.fail('Native session reset was not confirmed; check the terminal before retrying')
-              throw new Error(this.state.error)
-            }
-          } finally { this.changingSession = false }
-        } })
+      const commands = this.nativeCommands ?? []
+      const resets = CLAUDE_CLEAR_COMMANDS.map(name => ({
+        id: 'command:' + name, name, label: name, kind: 'command' as const, source: 'claude', execution: 'native' as const,
+        description: commands.find(entry => entry.name === name)?.description ?? (name === 'new' ? 'Alias for /clear' : 'Clear the native conversation'),
+        invoke: (args: string) => this.clearConversation(name, args),
+      }))
+      return [...resets, ...commands.filter(entry => !CLAUDE_CLEAR_COMMANDS.includes(entry.name))]
     })
   }
   snapshot(): ConversationSnapshot { return this.session.snapshot() }
   setNativeInput(write: (text: string) => void): void { this.session.setNativeInput(write) }
   private changed(immediate = true): void { this.session.changed(immediate) }
+
+  private async clearConversation(name: string, args: string): Promise<void> {
+    if (args.trim()) throw new Error(`/${name} does not accept arguments`)
+    const previous = this.state.threadId
+    this.changingSession = true
+    try {
+      await this.call({ type: 'invoke', name: 'clear', arguments: '' })
+      for (let i = 0; i < 100 && this.state.threadId === previous; i++) await pause(100)
+      if (this.state.threadId === previous) {
+        this.fail('Native session reset was not confirmed; check the terminal before retrying')
+        throw new Error(this.state.error)
+      }
+    } finally { this.changingSession = false }
+  }
 
   private fail(message: string): void {
     if (this.disposed) return
@@ -221,7 +227,11 @@ export class ClaudeConversation {
     const job = jobs.find(value => value.id === this.short)
     if (!job?.pid || job.sessionId !== this.state.threadId) throw new Error('Claude background identity did not match its bridge')
     if (this.disposed) throw new Error('Claude launch cancelled')
-    if (localPlatform() === 'darwin') this.ownedTree = await darwinGroupLeader(job.pid)
+    if (localPlatform() === 'darwin') {
+      this.ownedTree = await darwinGroupLeader(job.pid)
+      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+      this.workerSessionId = job.sessionId
+    }
     if (this.managed) {
       this.ownedTree ??= await captureWindowsProcessTree(job.pid)
       await this.managed.onProcessTree(this.ownedTree)
@@ -275,7 +285,7 @@ export class ClaudeConversation {
   private reply(message: Json): Promise<Json> {
     return (async () => {
       const endpoint = localPlatform() === 'darwin'
-        ? await claudeDarwinControlEndpoint(this.configDir, this.state.threadId, this.ownedTree?.[0]?.pid)
+        ? await claudeDarwinControlEndpoint(this.configDir, this.workerSessionId, this.ownedTree?.[0]?.pid)
         : `\\\\.\\pipe\\cc-daemon-${(await readFile(join(this.configDir, 'daemon/pipe.key'), 'utf8')).trim()}-control`
       const auth = (await readFile(join(this.configDir, 'daemon/control.key'), 'utf8')).trim()
       return new Promise<Json>((resolve, reject) => {
@@ -593,6 +603,14 @@ export class ClaudeConversation {
       return this.snapshot()
     }
     this.session.guard(command, this.disposed || this.broken)
+    // A typed reset can arrive before the menu has discovered native commands.
+    if (command.type === 'terminal-command' && CLAUDE_CLEAR_COMMANDS.includes(command.name)) {
+      if (!this.state.commands || this.state.commandsLoading) {
+        await this.catalog.command({ type: 'commands', controlEpoch: command.controlEpoch })
+        this.session.guard(command, this.disposed || this.broken)
+      }
+      command = { ...command, type: 'invoke', entryId: 'command:' + command.name, catalogRevision: this.state.commandsRevision ?? 0 }
+    }
     if (command.type === 'terminal-command') { await this.session.terminalCommand(command); return this.snapshot() }
     if (command.type === 'answer') { await this.session.questions.answer(command.requestId, command.version, command.answer); return this.snapshot() }
     if (command.type === 'commands' || command.type === 'invoke') { await this.catalog.command(command); return this.snapshot() }

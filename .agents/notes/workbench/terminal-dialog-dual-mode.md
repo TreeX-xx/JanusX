@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-11-30T17:50:19Z",
+  "updated": "2026-12-02T09:19:14Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -143,11 +143,13 @@ macOS 上以 Codex CLI 0.172.0、隔离配置和本地协议夹具验证了实�
 
 | 引擎 | 本轮接入与会话同步 |
 | --- | --- |
-| Claude 2.1.318 | `/clear` 在同一 worker 用 Mods `command.run` 执行，读取真实 session ID 变化后清空投影并更新绑定，随后可直接继续对话。其余指令自动提交给终端。原生 clear/resume/branch 不保证发出 session.start，桥在交换前读取真实 ID，通过带认证的会话切换握手同步 |
+| Claude Code | 会话内的 `/clear` 和别名 `/new` 均由当前 worker 执行原生 `/clear`。即使在命令目录加载前提交，也等待原生会话 ID 变更，在同一标签清空消息并继续对话。桥在交换事件前读取实际 ID，通过已认证的会话切换请求更新绑定。 |
 | Codex 0.166.0 | 既有结构化 skill、设置和 `/new` 保持；其他原生命令走终端。`/new` 等待原生 thread 创建，`/status` 的终端输出与当前 thread 一致 |
 | OpenCode 2.2.5 | API command/skill 保持结构化执行；TUI 指令交给终端。`/new` 与 `/clear` 先进入原生首页，首条原生消息才创建新 session；此期间禁止对话回到旧会话，成功 create/view 并读回后恢复 |
 | Pi 0.85.1 | 合并安装包 BUILTIN_SLASH_COMMANDS 与运行中扩展／skill／模板目录；内置命令交给 TUI。终端新会话允许新扩展实例握手，旧实例退休后拒绝回流，待确认调用不重放 |
 | DSH / dsh-tui 0.12.0 | 合并原生 LOCAL_COMMANDS 与运行中 command registry，交给 TUI。新根 Agent 可能先创建、旧根后释放；旧根释放后只绑定唯一存活根，多个候选时保留终端处理，不猜前台身份 |
+
+macOS 上，Claude 重置对话 ID 后，daemon 仍以启动时的会话 ID 登记同一个 worker。发送消息时用启动时核验的 ID 和 PID 查找控制连接，展示和历史使用新的对话 ID。重置后的首轮先发布用户消息，再等待推理设置读取结束，以保持问答顺序。使用 Claude Code 2.1.332 和本地模型夹具验证了连续执行两个命令、每次重置后立即收发，以及模型收到的上下文。[真实 CLI 回归](../../../tests/unit/claude-macos-dialog-cli.test.ts)
 
 公共提交校验空闲状态、controlEpoch、问题／审批和 commandId。终端路径拒绝换行与控制字符，清除原生未提交输入，再以 bracketed paste 写入完整指令，间隔 150ms 提交回车；操作会替换终端输入框中未发送的草稿。回执 handedOff 只表示已交给终端，不表示原生命令成功或交互完成；异常标为 unknown，不自动重试。新会话重置旧消息、问题、计划和目录版本，旧控制不能继续操作。Claude 无法确认重置时停止对话控制。
 
@@ -1067,7 +1069,7 @@ Claude 后台探针最初因临时工作区未信任而无法启动，补入仅�
 | Codex | `skills/list` 刷新；显示名/说明采用原生 interface；`turn/start` 携带 text 与 skill 对象 | `codex-conversation-cli.test.ts` 的 structured skill 用例通过，localhost 请求同时含技能正文和参数，thread 不变 |
 | OpenCode | `/api/command`、`/api/skill`；嵌套命令走 `/command`，skill 走 `/prompt.skills`；空目录有界重读并允许手动刷新 | `opencode-conversation-cli.test.ts` 通过，`team/review` 参数和自建 skill 正文均进入本地模型；既有发送、设置、取消和原生终端互通回归通过 |
 | Pi | 通过现有认证桥读取运行中 `pi.getCommands()`；显式 invoke 才设置 `expandPromptTemplates: true`，原生侧再次检查名称/source | `pi-conversation-cli.test.ts` 通过，本地扩展命令写入标记且没有模型请求，普通发送与取消回归通过 |
-| Claude | 复用只读 SDK initialize 取得模型与 commands；`/clear` 用同 worker Mods command.run 执行并确认新 session，其余条目切换并提交给所属原生终端 | 早期 `claude-conversation-cli.test.ts` 90.1 秒验证目录、流式输入、审批、原生 Esc、Bash 停止和只关闭所属 worker；本轮实际指令执行验证见“原生指令执行与会话切换” |
+| Claude | 从只读 SDK initialize 获取模型与命令目录。会话重置使用 Mods command.run，其他目录命令交给所属原生终端。 | `claude-conversation-cli.test.ts` 覆盖目录、流式输入、审批、原生 Esc、Bash 停止和关闭所属 worker。重置命令见[原生指令执行与会话切换](#原生指令执行与会话切换)。 |
 
 命令回执表示 native API/扩展已接受调用，不表示模型完成任务。Pi 的 `pi.sendUserMessage` 是 void API，因此其 accepted 表示交给原生调度，不是扩展 handler 已完成；真实测试另检查 handler 的文件结果。请求异常保守记为 unknown，保留草稿及错误供用户检查，绝不自动重试。普通消息仍使用原生 user item 正文回显确认，不用技能展开正文去匹配原始斜杠文本。
 

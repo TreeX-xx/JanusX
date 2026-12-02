@@ -101,6 +101,20 @@ test('Claude terminal command submits the selected native command without a raw 
   expect(calls.commands.filter((c: any) => c.type === 'invoke')).toEqual([expect.objectContaining({ entryId: 'native-review', arguments: 'args' })])
 })
 
+for (const engine of ['claude', 'opencode']) {
+  test(`${engine}: reset commands show their execution mode before catalog discovery`, async ({ page }) => {
+    await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
+    await page.evaluate(() => (window as any).codexFixture.holdCatalog())
+    const input = page.locator('[data-conversation-input]')
+    for (const name of ['clear', 'new']) {
+      await input.fill('/' + name)
+      const option = page.getByRole('option').filter({ hasText: '/' + name })
+      await expect(option).toContainText(engine === 'claude' ? 'Start a new conversation when idle' : 'Run in the native terminal')
+    }
+    await page.evaluate(() => (window as any).codexFixture.releaseCatalog())
+  })
+}
+
 for (const engine of ['claude', 'codex', 'opencode', 'pi', 'dsh']) {
   test(`${engine}: a typed native command executes even outside the API catalog`, async ({ page }) => {
     await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)

@@ -419,10 +419,12 @@ export function register(on) {
   })
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
-      while (settingsBusy) await $.clock.sleep(20)
       blocked.clear(); currentTurn = e.turnId
       const inputs = userPrompts.map(value => value.text); userPrompts = []
       record('turn.start', { turnId: e.turnId, text: e.text, inputs, isMeta: metaPrompts.delete(e.text), model: await $.session.model() })
+      // After /clear, the native turn can stream while the effort probe is still finishing.
+      // Publish the prompt first so it precedes its answer in the conversation.
+      while (settingsBusy) await $.clock.sleep(20)
       if (planSource === 'tasks') await refreshTasks($, e.turnId)
       else if (lastTodos?.some(row => row.status !== 'completed')) recordPlan(e.turnId, lastTodos, 'todos')
     }

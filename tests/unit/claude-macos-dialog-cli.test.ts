@@ -52,6 +52,43 @@ it.skipIf(process.platform !== 'darwin' || !binary)('sends a Mac dialog turn and
   }
 }, 70000)
 
+it.skipIf(process.platform !== 'darwin' || !binary)('resets with /new and /clear and sends the next turn through the same Mac worker', async () => {
+  const fixture = await claudeConversationFixture()
+  const session = new ClaudeConversation('mac-dialog-reset', () => {})
+  const send = async (text: string) => {
+    await session.command({ type: 'send', text, commandId: text, controlEpoch: session.state.controlEpoch })
+    await expect.poll(() => !session.state.turnId && session.state.items.at(-1)?.text, { timeout: 15000 }).toBe(`First ${text} final`)
+    expect(session.state.items.map(item => item.type)).toEqual(['userMessage', 'agentMessage'])
+  }
+  try {
+    await startTrustedDialog(session, fixture, ['--tools', ''])
+    await send('CC_BEFORE_RESET')
+    const initial = session.snapshot()
+    // Exact input before the first command menu load.
+    expect(initial.commands).toBeUndefined()
+    const fresh = await session.command({ type: 'terminal-command', name: 'new', arguments: '', commandId: 'new', controlEpoch: initial.controlEpoch })
+    expect(fresh).toMatchObject({ mode: 'conversation', connection: 'ready', items: [], commandReceipts: [{ id: 'new', status: 'accepted' }] })
+    expect(fresh.threadId).not.toBe(initial.threadId)
+    await send('CC_AFTER_NEW')
+
+    const catalog = await session.command({ type: 'commands', controlEpoch: fresh.controlEpoch })
+    for (const name of ['clear', 'new']) {
+      expect(catalog.commands?.filter(entry => entry.name === name)).toEqual([expect.objectContaining({ id: 'command:' + name, execution: 'native' })])
+    }
+    const cleared = await session.command({ type: 'invoke', entryId: 'command:clear', catalogRevision: catalog.commandsRevision!,
+      arguments: '', commandId: 'clear', controlEpoch: catalog.controlEpoch })
+    expect(cleared).toMatchObject({ mode: 'conversation', connection: 'ready', items: [] })
+    expect(cleared.threadId).not.toBe(fresh.threadId)
+    await send('CC_AFTER_CLEAR')
+    const turns = fixture.requests.filter(request => request.stream)
+    expect(turns.map(request => request.marker)).toEqual(['CC_BEFORE_RESET', 'CC_AFTER_NEW', 'CC_AFTER_CLEAR'])
+    expect(JSON.stringify(turns[1].messages)).not.toContain('CC_BEFORE_RESET')
+    expect(JSON.stringify(turns[2].messages)).not.toContain('CC_AFTER_NEW')
+  } finally {
+    try { await session.dispose() } finally { await fixture.close() }
+  }
+}, 70000)
+
 it.skipIf(process.platform !== 'darwin' || !binary)('delivers rapid dialog input and clears a missed completion in the same native Mac Claude session', async () => {
   const fixture = await claudeConversationFixture()
   const id = 'mac-dialog-burst'

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { ArrowUp, Check, ChevronDown, Square, Sparkles, Terminal, FileText, Command, Plus, SlidersHorizontal, RefreshCw } from 'lucide-react'
-import { parseConversationSlashCommand, type ConversationCommand, type ConversationSnapshot, type ConversationSpeedTier } from '../../../shared/conversation-display'
+import { CLAUDE_CLEAR_COMMANDS, parseConversationSlashCommand, type ConversationCommand, type ConversationSnapshot, type ConversationSpeedTier } from '../../../shared/conversation-display'
 import styles from './AgentSessionPane.module.css'
 import { WorktreeSelect } from './WorktreeSelect'
 import { ConversationContext } from './ConversationContext'
@@ -252,10 +252,11 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }))
   // A CLI's interactive commands are not necessarily in its service catalog.
   // Hand an explicitly typed command to that CLI instead of sending it as chat.
+  const claudeReset = snapshot?.engine === 'claude' && CLAUDE_CLEAR_COMMANDS.includes(slash?.name ?? '')
   const terminalChoice: Choice[] = slash?.name && !commands.some(option => option.label === '/' + slash.name)
     && !(snapshot?.commands ?? []).some(entry => entry.name === slash.name) ? [{
-      id: 'terminal:' + slash.name, label: '/' + slash.name, icon: Terminal,
-      description: t('conversation.catalog.terminalRun'),
+      id: (claudeReset ? 'command:' : 'terminal:') + slash.name, label: '/' + slash.name, icon: claudeReset ? Command : Terminal,
+      description: t(claudeReset ? 'conversation.commands.new' : 'conversation.catalog.terminalRun'),
       disabled: !available || hasOutgoing || !!activeReferences.length || !!snapshot?.turnId || !!snapshot?.needsTerminal || !!snapshot?.approvals.length,
       run: () => {
         if (!snapshot) return
