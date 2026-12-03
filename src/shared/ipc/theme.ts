@@ -30,7 +30,12 @@ export const DEFAULT_SURFACE_TRANSPARENCY = 0
 export const UI_ZOOM_LEVELS = [75, 90, 100, 110, 125, 150] as const
 export type UiZoom = (typeof UI_ZOOM_LEVELS)[number]
 export const JANUS_OUTFITS = ['original', 'tree', 'kid', 'asuka'] as const
-export type JanusOutfit = (typeof JANUS_OUTFITS)[number]
+export type BuiltinJanusOutfit = (typeof JANUS_OUTFITS)[number]
+export type CustomJanusId = `custom:${string}`
+export type JanusOutfit = BuiltinJanusOutfit | CustomJanusId
+export function isCustomJanusId(value: unknown): value is CustomJanusId {
+  return typeof value === 'string' && /^custom:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+}
 export const DESKTOP_PET_SIZES = [64, 96, 128] as const
 export type DesktopPetSize = (typeof DESKTOP_PET_SIZES)[number]
 export const BACKPLATE_HEX = /^#[0-9a-f]{6}$/i
@@ -64,7 +69,7 @@ export function readAppearance(value: Partial<AppearancePreferences> = {}): Appe
     uiZoom: UI_ZOOM_LEVELS.find(level => level === value.uiZoom) ?? DEFAULT_APPEARANCE.uiZoom,
     janusDesktop: value.janusDesktop === true,
     janusDesktopSize: DESKTOP_PET_SIZES.find(size => size === value.janusDesktopSize) ?? 96,
-    janusOutfit: JANUS_OUTFITS.find(outfit => outfit === value.janusOutfit) ?? DEFAULT_APPEARANCE.janusOutfit,
+    janusOutfit: isCustomJanusId(value.janusOutfit) ? value.janusOutfit : JANUS_OUTFITS.find(outfit => outfit === value.janusOutfit) ?? DEFAULT_APPEARANCE.janusOutfit,
     janusBackplateColor: typeof value.janusBackplateColor === 'string' && BACKPLATE_HEX.test(value.janusBackplateColor)
       ? value.janusBackplateColor.toLowerCase() : null,
   }

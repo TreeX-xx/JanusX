@@ -23,8 +23,8 @@ export function AppearanceSettings() {
   const save = async (patch: Partial<AppearancePreferences>, section: 'display' | 'janus' = 'display') => {
     setError(null)
     setSaving(true)
-    try { await savePreferences(patch) }
-    catch { setError(section) }
+    try { await savePreferences(patch); return true }
+    catch { setError(section); return false }
     finally { setSaving(false) }
   }
   const bases = preferences.followSystemTheme ? ['light', 'dark'] as const : [undefined]
@@ -66,7 +66,7 @@ export function AppearanceSettings() {
       })}
       {error === 'display' && <div className={styles.generalHelp} role="alert">{t('general.preferenceSaveError')}</div>}
     </SettingsSection>
-    <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => void save(patch, 'janus')} />
+    <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => save(patch, 'janus')} />
     <SidebarToolsSettings />
     <SettingsSection heading={t('general.section.workspaceAppearance')}>
       <WorkspaceBackgroundSettings />

@@ -56,3 +56,20 @@
   border: 1px solid var(--shell-border);
   border-radius: 5px;
 }
+
+.customName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor { display: grid; gap: 12px; margin: 12px 0; padding: 0; min-width: 0; border: 0; }
+.tools, .action, .name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.name { font-weight: 500; }
+.name input { flex: 1; min-width: 8em; }
+.previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.previews figure { margin: 0; min-width: 0; text-align: center; }
+.previews figcaption { margin-top: 4px; font-size: 12px; color: var(--shell-muted); }
+.previewArea { height: 104px; display: grid; place-items: center; border-radius: 6px; background: var(--shell-chrome); }
+.previewDock, .previewHost, .previewPet { display: block; max-width: 100%; aspect-ratio: 1; }
+.previewDock { width: 32px; color: var(--shell-text); }
+.previewHost { width: 38px; }
+.previewPet { width: 96px; }
+.editor summary { cursor: pointer; color: var(--shell-muted); }
+.action { padding-block: 5px; border-bottom: 1px solid var(--shell-border-soft); }
+.action > span { margin-inline-end: auto; }

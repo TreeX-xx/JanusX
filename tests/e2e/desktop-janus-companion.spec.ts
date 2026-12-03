@@ -381,3 +381,123 @@ test('desktop placement, quick ask, drag and recall share the real workbench', a
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('a local character restores across windows and keeps each official dock design', async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'janus-custom-character-')))
+  const launch = () => electron.launch({
+    args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(directory, 'profile')],
+    env: createDesktopTestEnv(directory),
+  })
+  let app: ElectronApplication | undefined
+  try {
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    let page = await app.firstWindow()
+    await page.locator('[data-settings-trigger]').waitFor()
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
+    await page.reload()
+    const island = () => page.locator('.janus-island[data-stage=collapsed]')
+    const dock = () => page.locator('.janus-dock-backplate:enabled')
+    const openWardrobe = async () => {
+      await page.locator('[data-settings-trigger]').click()
+      await page.locator('[data-workbench-settings] [data-tab=appearance]').click()
+      return page.getByRole('region', { name: 'Janus 形象' })
+    }
+    const officialDesigns = async () => {
+      const designs = []
+      for (const outfit of JANUS_OUTFITS) {
+        await page.evaluate(id => window.electron.theme.updatePreferences({ janusOutfit: id }), outfit)
+        await expect(dock()).toHaveAttribute('data-outfit', outfit)
+        designs.push(await dock().locator('svg').evaluate(el => ({
+          artwork: el.outerHTML, fills: [...el.querySelectorAll('path,rect')].map(p => getComputedStyle(p).fill),
+        })))
+      }
+      return designs
+    }
+    await island().dblclick()
+    const official = await officialDesigns()
+    expect(new Set(official.map(mark => mark.artwork)).size).toBe(4)
+    await dock().click()
+    let wardrobe = await openWardrobe()
+    const upload = async (button: ReturnType<typeof page.getByRole>, file: Parameters<import('@playwright/test').FileChooser['setFiles']>[0]) => {
+      const choice = page.waitForEvent('filechooser')
+      await button.click()
+      await (await choice).setFiles(file)
+    }
+    // Two 4×4 WebP frames, 400 ms each, authored for this playback test.
+    const animation = Buffer.from('UklGRsAAAABXRUJQVlA4WAoAAAACAAAAAwAAAwAAQU5JTQYAAAAAAAAAAABBTk1GSAAAAAAAAAAAAAMAAAMAAJABAABWUDggMAAAANABAJ0BKgQABAABQCYloAJ0ugH4AAOwAP7y63/82BXNc+/3/9Lg/S4P0uD/0pAAAEFOTUZEAAAAAAAAAAAAAwAAAwAAkAEAAFZQOCAsAAAAkAEAnQEqBAAEAAFAJiWgAnS6AAOYAP7wUx/o+uEWRl/+xm/+ej/89H+oYAA=', 'base64')
+    await upload(wardrobe.getByRole('button', { name: '添加形象' }), { name: '我的猫.webp', mimeType: 'image/webp', buffer: animation })
+    await expect(wardrobe.getByLabel('形象名称')).toHaveValue('我的猫')
+    await wardrobe.getByRole('button', { name: '预览展开后的卡片' }).click()
+    await expect(wardrobe.locator('.janus-custom-dock-mark')).toBeVisible()
+    await wardrobe.getByRole('button', { name: '保存并使用' }).click()
+    const selected = wardrobe.getByRole('radio', { name: '我的猫' })
+    await expect(selected).toBeChecked()
+    const id = await selected.inputValue()
+    await page.keyboard.press('Escape')
+    await island().hover()
+    await expect(island().locator('[data-janus-image]')).toHaveAttribute('data-janus-image', 'base')
+    const displayedFrame = () => island().locator('picture').evaluate(el =>
+      el.querySelector('img')!.currentSrc === el.querySelector('source')!.srcset)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(displayedFrame).toBe(true)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect.poll(displayedFrame).toBe(false)
+    await island().dblclick()
+    await expect(dock().locator('.janus-custom-dock-mark')).toBeVisible()
+    const accent = await dock().evaluate(el => getComputedStyle(el).getPropertyValue('--janus-backplate-color').trim())
+    expect(accent).toMatch(/^#[a-f0-9]{6}$/)
+    await page.evaluate(() => window.electron.theme.updatePreferences({ janusBackplateColor: '#5588aa' }))
+    await expect(dock()).toHaveCSS('--janus-backplate-color', '#5588aa')
+    await page.evaluate(() => window.electron.theme.updatePreferences({ janusBackplateColor: null }))
+    await expect(dock()).toHaveCSS('--janus-backplate-color', accent)
+    expect(await officialDesigns()).toEqual(official)
+    await dock().click()
+    wardrobe = await openWardrobe()
+    await wardrobe.getByText('我的猫', { exact: true }).click()
+    await wardrobe.getByRole('button', { name: '编辑此形象' }).click()
+    await wardrobe.getByText('自定义动作（可选）').click()
+    for (const key of ['hover', 'play', 'land', 'request']) {
+      const row = wardrobe.locator(`[data-outfit-action="${key}"]`)
+      await upload(row.getByRole('button', { name: '上传图片' }), { name: key + '.webp', mimeType: 'image/webp', buffer: animation })
+      await row.getByRole('button', { name: '试播' }).click()
+      await expect(wardrobe.locator(`[data-janus-image="${key}"]`).first()).toBeVisible()
+    }
+    await wardrobe.getByRole('button', { name: '保存并使用' }).click()
+    await expect(wardrobe.getByRole('button', { name: '编辑此形象' })).toBeVisible()
+    await app.close()
+    app = await launch()
+    await seedIntroducedLearning(app.context())
+    page = await app.firstWindow()
+    await expect(island().locator('.janus-companion')).toHaveAttribute('data-outfit', id)
+    await island().hover()
+    await expect(island().locator('[data-janus-image=hover] img')).toBeVisible()
+    await island().click()
+    await expect(page.locator('.janus-face-mini [data-janus-image=play]')).toBeVisible()
+    await expect(page.locator('.janus-face-mini [data-janus-image=play]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    wardrobe = await openWardrobe()
+    const surfaceReady = app.waitForEvent('window')
+    await wardrobe.getByRole('button', { name: '放到桌面' }).click()
+    const surface = await surfaceReady
+    const pet = surface.locator('.janus-desktop-face')
+    await expect(pet.locator('.janus-companion')).toHaveAttribute('data-outfit', id)
+    await pet.getByRole('button').first().press('ArrowRight')
+    await expect(pet.locator('[data-janus-image=land] img')).toBeVisible()
+    await wardrobe.getByRole('button', { name: '编辑此形象' }).click()
+    await wardrobe.getByText('自定义动作（可选）').click()
+    await wardrobe.locator('[data-outfit-action=hover]').getByRole('button', { name: '移除' }).click()
+    await wardrobe.getByRole('button', { name: '保存并使用' }).click()
+    await pet.getByRole('button').first().hover()
+    await expect(pet.locator('[data-janus-image=base] img')).toBeVisible()
+    await wardrobe.getByRole('button', { name: '编辑此形象' }).click()
+    await wardrobe.getByRole('button', { name: '删除形象' }).click()
+    await wardrobe.getByRole('button', { name: '确认删除形象' }).click()
+    await expect(wardrobe.getByRole('radio', { name: '常用' })).toBeChecked()
+    await expect(wardrobe.getByRole('radio', { name: '我的猫' })).toHaveCount(0)
+    await expect(pet.locator('.janus-companion')).toHaveAttribute('data-outfit', 'original')
+  } finally {
+    await app?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

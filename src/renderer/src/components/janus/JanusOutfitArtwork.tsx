@@ -1,16 +1,16 @@
 import type { CSSProperties } from 'react'
-import type { JanusOutfit } from '../../../../shared/ipc/theme'
+import { isCustomJanusId, type BuiltinJanusOutfit, type JanusOutfit } from '../../../../shared/ipc/theme'
 import './JanusCharacterOutfits.css'
 import './JanusChristmasTree.css'
 
-export type SpecialOutfit = Exclude<JanusOutfit, 'original'>
+export type SpecialOutfit = Exclude<BuiltinJanusOutfit, 'original'>
 
 export const outfitBackplates = {
   tree: '#86483d', kid: '#293c70', asuka: '#492934',
 } satisfies Record<SpecialOutfit, string>
 
-export function backplateStyle(outfit: JanusOutfit, color?: string | null) {
-  const fill = color ?? (outfit === 'original' ? undefined : outfitBackplates[outfit])
+export function backplateStyle(outfit: JanusOutfit, color?: string | null, accent?: string) {
+  const fill = color ?? (isCustomJanusId(outfit) ? accent : outfit === 'original' ? undefined : outfitBackplates[outfit])
   return fill ? { '--janus-backplate-color': fill } as CSSProperties : undefined
 }
 

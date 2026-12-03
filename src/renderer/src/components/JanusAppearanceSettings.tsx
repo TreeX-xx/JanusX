@@ -1,8 +1,10 @@
 import { Button, SettingsRow, SettingsSection } from '@janusx/ui'
 import { Check } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { DESKTOP_PET_SIZES, JANUS_OUTFITS, type AppearancePreferences, type JanusOutfit } from '../../../shared/ipc/theme'
+import { DESKTOP_PET_SIZES, JANUS_OUTFITS, isCustomJanusId, type AppearancePreferences, type JanusOutfit } from '../../../shared/ipc/theme'
 import { useI18n } from '@/i18n/useI18n'
+import { CustomJanusEditor } from './CustomJanusEditor'
+import { loadOutfitLibrary, useOutfitLibrary } from '@/stores/janus-outfits'
 import { useThemeTokens } from '@/stores/theme'
 import { JanusCompanion } from './janus/JanusCompanion'
 import { outfitBackplates } from './janus/JanusOutfitArtwork'
@@ -14,7 +16,7 @@ interface Props {
   preferences: AppearancePreferences
   disabled: boolean
   error: boolean
-  onChange: (patch: Partial<AppearancePreferences>) => void
+  onChange: (patch: Partial<AppearancePreferences>) => void | Promise<boolean | void>
 }
 
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md
@@ -26,7 +28,12 @@ export function JanusAppearanceSettings({ preferences, disabled, error, onChange
   const picker = useRef<HTMLInputElement>(null)
   const tokens = useThemeTokens()
   const { janusOutfit, janusBackplateColor } = preferences
-  const color = janusBackplateColor ?? (janusOutfit === 'original' ? tokens['shell-accent'] : outfitBackplates[janusOutfit])
+  const library = useOutfitLibrary()
+  useEffect(() => { void loadOutfitLibrary() }, [])
+  const selected = library.outfits[janusOutfit]
+  const checkedOutfit = isCustomJanusId(janusOutfit) && library.ready && !selected ? 'original' : janusOutfit
+  const accent = isCustomJanusId(janusOutfit) ? selected?.base.accent : janusOutfit === 'original' ? undefined : outfitBackplates[janusOutfit]
+  const color = janusBackplateColor ?? accent ?? tokens['shell-accent']
   useEffect(() => {
     if (picker.current) picker.current.value = color
   }, [color, error])
@@ -40,20 +47,25 @@ export function JanusAppearanceSettings({ preferences, disabled, error, onChange
   }, [onChange])
   return <SettingsSection heading={t('wardrobe.heading')}>
     <fieldset className={styles.outfits} aria-label={t('wardrobe.outfit')} disabled={disabled}>
-      {JANUS_OUTFITS.map(outfit => {
+      {[...JANUS_OUTFITS, ...Object.values(library.outfits).map(item => item.id)].map(outfit => {
         const awake = hovered === outfit || focused === outfit
-        return <label key={outfit} className={cards.card} data-janus-outfit-preview={outfit} data-selected={outfit === janusOutfit}
+        return <label key={outfit} className={cards.card} data-janus-outfit-preview={outfit} data-selected={outfit === checkedOutfit}
           onPointerEnter={() => setHovered(outfit)} onPointerLeave={() => setHovered(null)}
           onFocus={() => setFocused(outfit)} onBlur={() => setFocused(null)}>
-          <input className={cards.radio} type="radio" name={group} value={outfit} checked={outfit === janusOutfit}
+          <input className={cards.radio} type="radio" name={group} value={outfit} checked={outfit === checkedOutfit}
             onChange={() => onChange({ janusOutfit: outfit })} />
           <span className={styles.stage} data-presence={awake ? 'active' : 'quiet'} aria-hidden="true">
-            <JanusCompanion behavior={awake ? 'play' : undefined} pose={awake ? 'listen' : 'idle'} direction={1} outfit={outfit} backplateColor={janusBackplateColor} />
+            <JanusCompanion action={awake ? 'hover' : 'base'} behavior={awake ? 'play' : undefined} pose={awake ? 'listen' : 'idle'} direction={1} outfit={outfit} backplateColor={janusBackplateColor} />
           </span>
-          <span className={cards.caption}>{t('wardrobe.' + outfit)}<Check size={13} className={cards.check} aria-hidden="true" /></span>
+          <span className={cards.caption}>
+            {isCustomJanusId(outfit) ? <span className={styles.customName} title={library.outfits[outfit].name}>{library.outfits[outfit].name}</span> : t('wardrobe.' + outfit)}
+            <Check size={13} className={cards.check} aria-hidden="true" />
+          </span>
         </label>
       })}
     </fieldset>
+    <CustomJanusEditor selected={selected} color={janusBackplateColor} disabled={disabled} onSelect={janusOutfit => onChange({ janusOutfit })} />
+    {library.error && <p role="alert">{t('wardrobe.libraryError')}</p>}
     <SettingsRow className={settings.generalRow}>
       <div className={settings.generalLabelCol}>
         <label className={settings.generalLabel} htmlFor={group + '-color'}>{t('wardrobe.backplate')}</label>

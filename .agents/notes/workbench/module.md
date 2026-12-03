@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-02T16:41:52Z",
+  "updated": "2026-12-03T06:08:38Z",
   "moduleState": "partial"
 }
 ---
@@ -41,7 +41,7 @@
 
 当前工作区尚无会话时，侧栏「新建会话」和快捷键聚焦终端区内的表单，点阵也限于该区域。已有会话时，同一入口在终端区左上角打开紧凑面板。用户选择工作区、分支、引擎及适用的启动视图后再启动，打开的工具仍可操作。[新建会话的呈现位置](requirements/session-launcher-placement.md)
 
-「设置 → 外观 → Janus 形象」可切换常用、圣诞树、怪盗基德和 EVA 明日香，并选择共用的背板颜色，重启后恢复。[Janus 桌宠与换装](ideas/janus-functional-character.md)记录四套形象的点击反馈、真实待办跳转、桌面大小和位置恢复。
+「设置 → 外观 → Janus 形象」可切换四款官方造型，也可用一张 PNG 或 WebP 创建完整角色。选择会同步到顶栏、桌宠和圆桌主持人，重启后恢复。[Janus 桌宠与换装](ideas/janus-functional-character.md)记录四套形象的点击反馈、真实待办跳转、桌面大小和位置恢复。
 
 [运行配置](run-config-island-cards.md)在主区编辑当前项目或工作树，支持差异审阅、助手对话、写入审批、测试和启动。
 

@@ -87,6 +87,7 @@ export function JanusIsland({
 }: JanusIslandProps) {
   const { t } = useI18n(['janus', 'git'])
   const pet = usePetSurface()
+  const { gesture } = pet
   const detached = useThemeStore(state => state.preferences.janusDesktop)
   const outfit = useThemeStore(state => state.preferences.janusOutfit)
   const backplateColor = useThemeStore(state => state.preferences.janusBackplateColor)
@@ -250,9 +251,9 @@ export function JanusIsland({
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     event.stopPropagation()
-    if (stage === 'collapsed') pet.gesture('play')
+    if (stage === 'collapsed') gesture('play')
     handleSingleTap()
-  }, [handleSingleTap, stage, pet.gesture])
+  }, [handleSingleTap, stage, gesture])
 
   const handleSwipeDown = useCallback(() => {
     // 下拉达到阈值后松手展开通知面板；面板已展开时保持展开。
@@ -267,9 +268,9 @@ export function JanusIsland({
 
   // Eye gestures keep their companion animation; only explicit controls dismiss a notice.
   const handleQuickTap = useCallback(() => {
-    if (stage === 'collapsed') pet.gesture('play')
+    if (stage === 'collapsed') gesture('play')
     else janusGazeRef.current?.react('flinch')
-  }, [stage, pet.gesture])
+  }, [stage, gesture])
 
   const {
     islandRef,
@@ -586,6 +587,7 @@ export function JanusIsland({
   if (reviewAnswer?.status === 'reading') pose = 'read'
   if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
   if (receiving) pose = 'receive'
+  const behavior = pet.motion ?? (pet.requests.length ? 'request' : undefined)
   const canGlance = pose === 'idle' || pose === 'listen'
   const glance = canGlance ? workspaceGlance : undefined
   const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
@@ -689,7 +691,9 @@ export function JanusIsland({
       >
         <div className="janus-collapsed-core">
           <div ref={eyeContainerRef} className="janus-face-mini">
-            <JanusCompanion key={pet.sequence} behavior={pet.motion ?? (pet.requests.length ? 'request' : undefined)} pose={pose} direction={reviewDirection} outfit={outfit} backplateColor={backplateColor} label={expanded ? modeLabel : undefined} />
+            <JanusCompanion key={pet.sequence} behavior={behavior} pose={pose} direction={reviewDirection}
+              action={behavior ?? (janusGaze.pointerNear || faceFocused ? 'hover' : 'base')}
+              outfit={outfit} backplateColor={backplateColor} label={expanded ? modeLabel : undefined} />
           </div>
         </div>
 

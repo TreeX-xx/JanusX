@@ -16,6 +16,7 @@ export default function JanusDesktopPet() {
   const [quick, setQuick] = useState<'closed' | 'opening' | 'open'>('closed')
   const [draft, setDraft] = useState('')
   const [failed, setFailed] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [sending, setSending] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const face = useRef<HTMLButtonElement>(null)
@@ -62,6 +63,7 @@ export default function JanusDesktopPet() {
     } finally { setSending(false) }
   }
   const interactive = useRef(true)
+  const behavior = motion ?? (pet.requests.length ? 'request' : undefined)
   let pose: CompanionPose = pointerNear ? 'listen' : 'idle'
   if (pet.requests.length) pose = 'attention'
   if (quick !== 'closed' || motion) pose = 'listen'
@@ -74,6 +76,7 @@ export default function JanusDesktopPet() {
     <div className="janus-desktop-face" style={{ left: layout.left, top: layout.top, width: layout.size, height: layout.size }}
       data-presence={pose === 'idle' ? 'quiet' : 'active'}>
       <button ref={face} type="button" aria-label={t('janus:wardrobe.interact')} aria-expanded={quick === 'open'}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onContextMenu={event => { event.preventDefault(); void pet.menu(true, () => setQuick('closed')) }}
         onKeyDown={event => {
           if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
@@ -94,7 +97,8 @@ export default function JanusDesktopPet() {
           drag.current = { x: event.screenX, y: event.screenY, offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top, moved: false }
           event.currentTarget.setPointerCapture(event.pointerId)
         }} onPointerMove={onMove} onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)}>
-        <JanusCompanion key={pet.sequence} pose={pose} behavior={motion ?? (pet.requests.length ? 'request' : undefined)}
+        <JanusCompanion key={pet.sequence} pose={pose} behavior={behavior}
+          action={behavior ?? (pointerNear || focused ? 'hover' : 'base')}
           direction={1} outfit={preferences.janusOutfit} backplateColor={preferences.janusBackplateColor} />
       </button>
       <JanusPetBadge count={pet.requests.length} onClick={() => { setQuick('closed'); pet.showPending() }} />

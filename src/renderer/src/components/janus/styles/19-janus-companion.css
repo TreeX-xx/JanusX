@@ -72,7 +72,7 @@
   stroke-width: 1.2;
 }
 .janus-dock-backplate:is(:hover, :focus-visible) { color: var(--shell-text); }
-.janus-dock-backplate:not([data-outfit="original"]) > svg > path:last-child {
+.janus-dock-backplate:not([data-outfit="original"]) > svg:not(.janus-custom-dock-mark) > path:last-child {
   stroke: white; filter: drop-shadow(0 .5px 1px #202024);
 }
 .janus-dock-backplate:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

@@ -1,4 +1,5 @@
 import { CornerDownRight, ExternalLink } from 'lucide-react'
+import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import type { AgentResultCard, RoundtableState } from '../../../../shared/roundtable/events'
 import { JanusCompanion } from './JanusCompanion'
@@ -14,6 +15,7 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
   state: RoundtableState; round: number; work: AgentWorkProjection; onSource(id: string): void
 }) {
   const { t } = useI18n('janus')
+  const { janusOutfit, janusBackplateColor } = useThemeStore(s => s.preferences)
   const cards = state.cards.filter(card => roundOf(card.roundId) === round)
   const workspaceNames = new Map(state.workspaceResources.map(resource => [resource.workspaceId, workspaceDisplayName(resource)]))
   const proposals = cards.filter(card => card.role === 'refiner' && !card.repliesTo?.length)
@@ -34,7 +36,7 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
     const tools = work.toolCalls.filter(call => call.roundId === card.roundId && call.agentId === card.agentId)
     return <article className="rt-statement" data-role={card.role} key={card.id}>
       <div className="rt-byline">
-        {reply ? <CornerDownRight size={14} /> : <JanusCompanion pose={card.role === 'challenger' ? 'read' : 'listen'} direction={card.role === 'challenger' ? -1 : 1} />}
+        {reply ? <CornerDownRight size={14} /> : <JanusCompanion still outfit={card.role === 'host' ? janusOutfit : undefined} backplateColor={card.role === 'host' ? janusBackplateColor : undefined} pose={card.role === 'challenger' ? 'read' : 'listen'} direction={card.role === 'challenger' ? -1 : 1} />}
         <strong>{reply ? t('room.replyBy', { role: label }) : label}</strong>{repeatedRole && <small>{card.agentId}</small>}
       </div>
       <p dir="auto">{card.summary}</p>
@@ -73,7 +75,7 @@ export function RoundtableDiscussion({ state, round, work, onSource }: {
       </details>)}
     {openingSeats.length > 0 ? <div className="rt-floor" role="status">
       {openingSeats.map(seat => <div className="rt-floor-seat" key={seat.id} data-role={seat.role}>
-        <div className="rt-byline"><JanusCompanion pose="listen" direction={seat.role === 'challenger' ? -1 : 1} />
+        <div className="rt-byline"><JanusCompanion outfit={seat.role === 'host' ? janusOutfit : undefined} backplateColor={seat.role === 'host' ? janusBackplateColor : undefined} pose="listen" direction={seat.role === 'challenger' ? -1 : 1} />
           <strong>{roleLabel(seat.role)}</strong>
           {state.participants.some(other => other.id !== seat.id && other.role === seat.role) && <small>{seat.id}</small>}
         </div>

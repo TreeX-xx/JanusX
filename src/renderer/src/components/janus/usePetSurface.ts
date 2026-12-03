@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { gestureDuration, useOutfitLibrary } from '@/stores/janus-outfits'
 import { useI18n } from '@/i18n/useI18n'
 import { useThemeStore } from '@/stores/theme'
 import type { PetState } from '../../../../shared/ipc/janus-pet'
@@ -28,7 +29,8 @@ export function usePetSurface() {
     // Only a repeated, still-playing gesture needs its keyframes restarted.
     if (value === motion) setSequence(n => n + 1)
     setMotion(value)
-    timer.current = setTimeout(() => setMotion(undefined), value === 'play' ? 1260 : 720)
+    const outfit = useOutfitLibrary.getState().outfits[useThemeStore.getState().preferences.janusOutfit]
+    timer.current = setTimeout(() => setMotion(undefined), gestureDuration(outfit, value))
   }, [motion])
   const { requests, deferred } = state
   const request = requests.find(item => item.key === manualKey) ?? requests.find(item => !deferred.includes(item.key))

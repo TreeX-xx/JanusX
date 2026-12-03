@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
 import { z } from 'zod'
-import { BACKPLATE_HEX, DESKTOP_PET_SIZES, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, normalizeAppTheme, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
+import { BACKPLATE_HEX, DESKTOP_PET_SIZES, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, isCustomJanusId, normalizeAppTheme, type CustomJanusId, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
 import { getThemeBase, resolveAppearanceTheme } from '../../shared/theme/registry'
 import { configService } from '../config/service'
 import { SerialQueue } from '../lib/atomic-file'
@@ -18,7 +18,7 @@ const appearancePatch = z.object({
   uiZoom: z.custom<AppearancePreferences['uiZoom']>(value => UI_ZOOM_LEVELS.some(level => level === value)),
   janusDesktop: z.boolean(),
   janusDesktopSize: z.custom<AppearancePreferences['janusDesktopSize']>(value => DESKTOP_PET_SIZES.some(size => size === value)),
-  janusOutfit: z.enum(JANUS_OUTFITS), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),
+  janusOutfit: z.union([z.enum(JANUS_OUTFITS), z.custom<CustomJanusId>(isCustomJanusId)]), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),
 }).partial().strict()
 
 export function workbenchZoomPreferences(): Pick<Electron.WebPreferences, 'zoomMode' | 'zoomFactor'> {

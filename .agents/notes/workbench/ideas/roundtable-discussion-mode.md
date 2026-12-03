@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-11-30",
-  "updated": "2026-12-02T01:24:28Z",
+  "updated": "2026-12-03T06:08:38Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce" },
@@ -45,7 +45,7 @@
 
 ![Janus 主持岛内讨论，原输入框用于回答](../../../../docs/assets/roundtable/island-discussion.png)
 
-**Janus 坐在主持席。** 角色沿用桌面 `JanusCompanion` 的切角小终端轮廓和双眼。主持人提问时，亮色面片面向用户，紧挨着问题。提案者和质疑者使用同一轮廓的较小席位像，通过视线、明暗和角色名彼此区分。角色名留在各自发言旁，静止画面也能读出是谁在说话。[现有角色组件](../../../../src/renderer/src/components/janus/JanusCompanion.tsx) · [组件渲染参考](../../../../docs/assets/roundtable/companion-reference.png)
+**Janus 坐在主持席。** 主持席和主持人提问沿用用户在外观中选择的 Janus。自定义角色遇到提问时可显示待办素材，主持发言记录显示默认图的静态首帧。素材与缺省规则见[用户形象](janus-functional-character.md#用户形象)。提案者和质疑者使用默认切角小终端的较小席位像，通过视线、明暗和角色名彼此区分。角色名留在各自发言旁，静止画面也能读出是谁在说话。[现有角色组件](../../../../src/renderer/src/components/janus/JanusCompanion.tsx) · [组件渲染参考](../../../../docs/assets/roundtable/companion-reference.png)
 
 本轮提案「进入会议时再加载」旁边放质疑「首次打开会等多久？」。主持人问「先测首次打开耗时，可以吗？」时，用户可以直接在底部写「可以，把首条发言的等待时间也算上」。这句话绑定当前会议、轮次和问题。讨论正文按实际引用关系排列，点击角色或论点可读原话和文件依据，多条质疑可以指向同一提案。
 
