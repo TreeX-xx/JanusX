@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-12-03",
-  "updated": "2026-12-03T12:42:00Z",
+  "updated": "2026-12-03T13:29:51Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["plugins","macos","ios"]
 }
@@ -19,4 +19,6 @@
 
 构建产物存放在插件私有目录，各工作树和工程使用独立的 DerivedData。取消任务、关闭所属页面或停用插件会中止插件发起的运行中命令，模拟器设备由 Xcode 管理。JanusX 通过宿主核验的工作树、独立原生服务和图像响应接入系统工具。[生命周期回归](../../../tests/unit/build-apple-apps.test.ts)
 
-隔离的 JanusX 桌面端已从测试签名包安装插件、打开工具箱、识别并编译 Swift Package。本机 Apple Silicon 和 Xcode 27.2 也已将 SwiftUI 工程编译成模拟器用的 `.app`。已验证无可用设备时的提示。安装 App、启动、抓帧和取消均有命令级测试，装有 iOS 运行时的设备画面待实测。[桌面验收脚本](../../../scripts/plugins/check-feishu-docs-apple-desktop.mjs) · [Open Vetta 产品参考](https://github.com/openvetta/vetta-official-marketplace/blob/f0a01853a90b5f48cda3c7b843b695ba063cd7c2/abilities/plugins/build-apple-apps/README.md)
+已在隔离的 JanusX 桌面端安装 0.1.0 测试签名包。工具箱能识别并编译 Swift Package，也能在没有可用 iPhone 时提示安装条件。[桌面回归脚本](../../../scripts/plugins/check-feishu-docs-apple-desktop.mjs) · [Open Vetta 产品参考](https://github.com/openvetta/vetta-official-marketplace/blob/f0a01853a90b5f48cda3c7b843b695ba063cd7c2/abilities/plugins/build-apple-apps/README.md)
+
+在 Apple Silicon、Xcode 27.2 和 iOS 27.2（24B8117）上，「构建并运行」已从关机状态启动 iPhone 18 Pro 模拟器，安装并打开 SwiftUI 测试应用。工作台收到了 414 × 900 像素的预览画面。暂停后工作台保留同一帧，恢复后显示新的时钟读数。单独点击「启动预览」也能重新显示正在运行的应用，「在模拟器中交互」可打开 Xcode Device Hub。[工作台实测截图](../../../docs/assets/build-apple-apps/simulator-preview.png)
