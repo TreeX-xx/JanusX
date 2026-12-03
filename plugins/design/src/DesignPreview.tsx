@@ -1,10 +1,11 @@
+import { designApi } from './client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Scan } from 'lucide-react'
-import { useThemeStore } from '@/stores/theme'
-import { useI18n } from '@/i18n/useI18n'
-import { setDesignSession, useDesignSessions, type DesignElement } from './session-state'
-import { isStandalone } from '../../../shared/design/standalone'
-import { isHtmlDesign, isProjectPage } from '../../../shared/design/targets'
+import { useThemeStore } from './client'
+import { useI18n } from './client'
+import { setDesignSession, useDesignSessions, type DesignElement } from './client'
+import { isStandalone } from '../../../src/shared/design/standalone'
+import { isHtmlDesign, isProjectPage } from '../../../src/shared/design/targets'
 import styles from './DesignPanel.module.css'
 
 function isDesignElement(value: unknown): value is DesignElement {
@@ -15,8 +16,8 @@ function isDesignElement(value: unknown): value is DesignElement {
     && typeof item.selector === 'string' && item.selector.length > 0 && item.selector.length <= 4096
 }
 
-export function DesignPreview({ url, owner, source, lease, title, designing, visible, disconnected, retry, attach, attachLabel }: {
-  url: string; owner: string; source: string; lease: string; title: string; designing: boolean; visible: boolean; disconnected: boolean
+export function DesignPreview({ url, owner, source, lease, designing, visible, disconnected, retry, attach, attachLabel }: {
+  url: string; owner: string; source: string; lease: string; designing: boolean; visible: boolean; disconnected: boolean
   retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
 }) {
   const { t, currentLanguage } = useI18n()
@@ -39,9 +40,9 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
   useEffect(() => {
     if (!isHtmlDesign(source) && !isStandalone(source)) return
     let live = true
-    const off = window.electron.design!.onChanged(id => {
+    const off = designApi.onChanged(id => {
       if (id !== lease) return
-      window.electron.design!.location(lease).then(href => {
+      designApi.location(lease).then(href => {
         if (!live) return
         if (href) setInitialUrl(href)
         setReload(n => n + 1)
@@ -53,7 +54,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     if (!visible || !documentId || disconnected) return
     if (externalDocument && !isStandalone(source)) {
       let live = true
-      window.electron.design!.location(lease).then(href => {
+      designApi.location(lease).then(href => {
         if (live) { setDocumentFailed(!href); if (href) setReadyDocument(documentId) }
       }).catch(() => { if (live) setDocumentFailed(true) })
       return () => { live = false }
@@ -70,7 +71,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     }
     let current = true
     if (isStandalone(source)) {
-      window.electron.design!.location(lease).then(href => { if (current) setDocumentFailed(!href) }).catch(() => { if (current) setDocumentFailed(true) })
+      designApi.location(lease).then(href => { if (current) setDocumentFailed(!href) }).catch(() => { if (current) setDocumentFailed(true) })
     }
     window.addEventListener('message', receive)
     target?.postMessage({ type: 'janusx:design-appearance', theme, lang: currentLanguage }, origin)
@@ -113,7 +114,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
     const connect = () => {
       if (live) target.postMessage({ type: 'janusx:inspect-design', previous: useDesignSessions.getState().sessions[owner]?.selection }, new URL(url).origin, [port2])
     }
-    if (externalDocument) window.electron.design!.inspect(lease).then(connect).catch(() => { if (live) setStatus('error') })
+    if (externalDocument) designApi.inspect(lease).then(connect).catch(() => { if (live) setStatus('error') })
     else connect()
     return () => {
       live = false
@@ -141,7 +142,7 @@ export function DesignPreview({ url, owner, source, lease, title, designing, vis
       </select></label>}
     <div className={styles.stage} data-designing={designing || undefined}>
       {designing && <div className={styles.artboardCaption}>
-        <span>{title}</span>{size.width > 0 && <small>{size.width} × {size.height}</small>}
+        {size.width > 0 && <small>{size.width} × {size.height}</small>}
         <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
           title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
           <Scan aria-hidden="true" />{t('common:design.precisePick')}

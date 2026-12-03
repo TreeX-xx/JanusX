@@ -14,7 +14,9 @@ import { designFileExtensions, isHtmlDesign, isProjectPage, localPageUrl, readMa
 import { designPageServices, resolveDesignPage } from '../design/pages'
 import { designFrame, inspectDocument } from '../design/document-frame'
 import { openDesignHtml } from '../design/html'
-import { StandaloneLibrary } from '../design/standalone-library'
+import { configureDesignPackage, designAvailable, designCall } from '../design/plugin'
+import type { PluginService } from '../plugins/service'
+import type { DesignEntry } from '../../shared/ipc/design'
 import { standaloneModule } from '../design/standalone-modules'
 import { isStandalone } from '../../shared/design/standalone'
 import { toViewBounds } from '../windows/view-bounds'
@@ -36,16 +38,16 @@ async function chooseDestination(window: BrowserWindow, root: string, filename: 
   return path
 }
 
-export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot) {
+export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot, service: PluginService) {
+  configureDesignPackage(service)
   function authorize(event: IpcMainInvokeEvent) {
     const window = main()
-    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Design requires the main application window.')
+    if (!designAvailable() || !window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Design requires the main application window.')
     return window
   }
-  const independent = new StandaloneLibrary(join(app.getPath('userData'), 'janusx', 'independent-designs'))
   const defaultParent = () => join(app.getPath('documents'), 'JanusX', 'Designs')
   const chosenParents = new Set<string>()
-  ipcMain.handle(channels.independentList, event => { authorize(event); return independent.list() })
+  ipcMain.handle(channels.independentList, event => { authorize(event); return designCall('library.list', {}) })
   ipcMain.handle(channels.independentParent, async (event, choose: boolean) => {
     const window = authorize(event)
     if (!choose) return defaultParent()
@@ -59,15 +61,16 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     authorize(event)
     if (parent === defaultParent()) await mkdir(parent, { recursive: true })
     else if (!chosenParents.has(parent)) throw new Error('Choose a destination folder')
-    return independent.create(parent, name)
+    return designCall('library.create', { parent, name })
   })
   ipcMain.handle(channels.independentFolder, async (event, original?: string) => {
     const window = authorize(event)
     const chosen = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
-    return chosen.canceled || !chosen.filePaths[0] ? null : independent.register(chosen.filePaths[0], original)
+    return chosen.canceled || !chosen.filePaths[0] ? null : designCall('library.register', { folder: chosen.filePaths[0], original: original ?? null })
   })
-  ipcMain.handle(channels.independentFile, (event, source: string) => { authorize(event); return independent.file(source) })
+  ipcMain.handle(channels.independentFile, (event, source: string) => { authorize(event); return designCall('library.file', { source }) })
   async function worktree(scope: DesignScope) {
+    if (!designAvailable(scope.workspaceId)) throw new Error('PLUGIN_DISABLED')
     const base = await workspaceRoot(scope.workspaceId)
     if (!base || parseRuntimeResource(base)) throw new Error('Choose a local workspace.')
     const root = await realpath(scope.worktree)
@@ -135,12 +138,12 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.remove, async (event, scope: DesignScope, source: string) => {
     authorize(event)
-    if (isStandalone(source)) return independent.remove(source)
+    if (isStandalone(source)) return designCall('library.remove', { source })
     return removeDesign(await worktree(scope), source)
   })
   ipcMain.handle(channels.reveal, async (event, scope: DesignScope, source: string) => {
     authorize(event)
-    if (isStandalone(source)) { shell.showItemInFolder((await independent.resolve(source)).folder); return }
+    if (isStandalone(source)) { shell.showItemInFolder((await designCall<DesignEntry & { folder: string }>('library.resolve', { source })).folder); return }
     const root = await worktree(scope)
     shell.showItemInFolder(join(root, await designSource(root, source)))
   })
@@ -162,7 +165,7 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     try {
       const changed = () => { if (!event.sender.isDestroyed()) event.sender.send(channels.changed, lease) }
       if (isStandalone(source)) {
-        const entry = await independent.resolve(source)
+        const entry = await designCall<DesignEntry & { folder: string }>('library.resolve', { source })
         const resource = await openDesignHtml(event.sender.id, entry.folder, 'index.html', changed, standaloneModule)
         return connectDocument(lease, resource.url, resource.dispose, resource.prefix)
       }

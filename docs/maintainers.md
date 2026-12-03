@@ -85,11 +85,24 @@ npm run publish:win
 
 `release-win` 只接受手动 `workflow_dispatch`，指定已有 `release_tag` 后构建和验证，上传保留 14 天的 Actions 附件，不创建或公开 Release。任务只有只读仓库权限，没有发布 token；同 tag 构建串行。附件含安装包、便携包、清单、blockmap 和 `win-unpacked`，下载解压后可在匹配 tag 的本地 checkout 中检查，并通过 `--release-dir` 上传草稿。手动构建在打包后使用触发 revision 的外部检查工具，不修改不可变应用 tag。平台构建失败不会影响已保存的本地 Windows 候选。
 
+### 官方插件独立发版
+
+插件源码在 JanusX 的 `plugins/` 目录维护。每个插件有独立版本，签名 `.jxp` 放在插件仓库的 Releases，桌面端从 JanusX 的签名目录发现兼容版本。[插件 Release 仓库](https://github.com/TreeX-xx/JanusX-Plugins/releases)
+
+1. 递增目标插件的 `manifest.json`、`package.json` 和已有 lock 文件中的版本，在 `release.json` 声明验收过的宿主版本和平台。审核后合入 `main`。
+2. 在 JanusX Actions 运行 **Release one official plugin**，选择 `package`，输入插件目录名。下载签名后的单个 `.jxp`。
+3. 在插件仓库创建公开 Release，标签用 `<插件>-v<版本>`，并上传这一个 `.jxp`。例如圆桌 `0.2.1` 使用 `roundtable-v0.2.1` 和 `official.roundtable-0.2.1.jxp`。已发布版本的附件按原字节保留。
+4. 对同一个插件选择 `catalog` 再运行工作流。它从公开下载地址验签和核对包内容，再将该条目合入现有目录并触发 Pages 构建。独立发布与每日续签串行更新目录。目录操作失败时可在该插件仍为相同源码版本时重试。
+
+旧桌面 Release 上的自包含签名包在插件仓库按原字节归档。新桌面优先读取归档地址，找不到同版本附件时使用签名目录记录的原地址。较早的桌面版本按签名目录里的地址下载。新签名包的下载地址直接指向插件仓库。
+
 ### macOS 官方插件打包
 
 在已安装依赖的 Mac 上运行 `npm run plugins:package:mac`，为官方插件生成独立的 `.jxp`、对应的 `.release.json` 和隔离测试宿主使用的 `trust.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。Build Apple Apps 仅声明 `darwin-arm64`。正式宿主使用预置的发布公钥。
 
 本地开发入口为 `npm run dev:feishu`、`npm run dev:feishu-docs` 和 `npm run dev:build-apple-apps`。它们在独立 profile 中加载测试签名包。Apple Silicon 上可用 `node scripts/plugins/check-feishu-docs-apple-desktop.mjs <测试包目录>` 验证后两个插件的桌面安装、项目入口、摘要预览和 Swift 构建。模拟器预览另需安装 iOS 运行时。
+
+从 0.9.13 起，桌面构建只包含插件宿主和官方市场公钥。设计插件独立构建、签名和发布，最低宿主版本为 0.9.13。Mac、Windows 和 Linux 打包均检查最终产物，`.jxp` 和 `bundled-plugins` 会使构建失败。
 
 正式签名前递增已发行插件各自的 manifest、package 和 lock 版本，并更新 release.json 的下载地址与平台，设置 `JANUSX_PLUGIN_KEY_ID` 与 `JANUSX_PLUGIN_SIGNING_KEY`，运行 `npm run plugins:package:mac -- --release-tag <新版本标签>`。正式包保留原平台声明，并默认加入构建机 Node.js 的 Mac 架构。可用 `--arch arm64` 或 `--arch x64` 指定已验收的目标，两种架构都验收后可传入两次。命令只生成本地文件，附件上传和目录签名另走正式发布流程。
 

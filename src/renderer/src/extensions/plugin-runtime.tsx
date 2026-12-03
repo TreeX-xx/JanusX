@@ -4,6 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
 import type { ExtensionViewProps } from './types'
 import { extensionRegistry } from './registry'
+import { DESIGN_PLUGIN } from '../../../shared/design/plugin'
+import { DesignSlot } from '@/design/launcher'
+import { DesignIcon } from '@/design/DesignIcon'
 import { manifestContribution } from './manifest'
 import { openExtensionView } from './workbench'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -54,7 +57,14 @@ export async function refreshPlugins(): Promise<void> {
     && (record.state !== 'error' || record.error === 'VIEW_LOAD_FAILED') && !mounted.has(record.manifest.id)) {
     const id = record.manifest.id
     const definition = manifestContribution(record.manifest, view => props => <PluginViewShell {...props} pluginId={id} localViewId={view.id} />)
-    mounted.set(id, { digest: record.digest, unregister: extensionRegistry.register(definition) })
+    if (id === DESIGN_PLUGIN && record.source.kind === 'official' && record.manifest.capabilities.required.includes('design.preview.v1') && record.manifest.native) {
+      const view = definition.views.find(item => item.id === 'preview')
+      if (view) { view.component = DesignSlot; view.icon = DesignIcon; view.launcher = 'tool-menu' }
+      const unregister = extensionRegistry.register(definition)
+      const localize = () => extensionRegistry.setViewTitle(id, 'preview', 'open', i18n.t('common:design.title'))
+      localize(); i18n.on('languageChanged', localize)
+      mounted.set(id, { digest: record.digest, unregister: () => { i18n.off('languageChanged', localize); unregister() } })
+    } else mounted.set(id, { digest: record.digest, unregister: extensionRegistry.register(definition) })
   }
   usePluginSnapshot.setState(next, true)
   void syncPluginContext().catch(console.error)

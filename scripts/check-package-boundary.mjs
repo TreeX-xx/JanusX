@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 const REQUIRED_TREE_EXCLUSIONS = [
   'src',
   'plugins',
+  'scripts/plugins',
+  'packages/plugin-sdk/template',
   'tests',
   'wiki',
   'design',
@@ -115,6 +117,7 @@ export function validateFilePatterns(patterns) {
   const EXTENSION_EXCLUSION = /^\*\*\/\*\.[A-Za-z0-9]{1,8}$/
   const allowedExclusion = (pattern) =>
     REQUIRED_TREE_EXCLUSIONS.includes(pattern) ||
+    pattern === '**/bundled-plugins' ||
     pattern === 'resources/officecli' || // Platform binary ships through extraResources, outside app.asar.
     pattern === 'resources/macos' || // Assets.car ships outside app.asar; only development reads the Dock PNG.
     pattern.startsWith('node_modules/') ||

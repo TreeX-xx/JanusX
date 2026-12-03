@@ -31,7 +31,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   inspect(lease: string): Promise<void>
   onChanged(callback: (lease: string) => void): () => void
   onStopped(callback: (lease: string) => void): () => void
-  thumbnail(owner: string): Promise<string | null>
+  thumbnail(owner: string, lease?: string, region?: import('../design/panel').DesignRegion): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void
   pick(scope: DesignScope): Promise<string | null>
   create(scope: DesignScope, name: string): Promise<string | null>

@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { compilePreviewStyles, previewStyles } from '../../src/main/design/preview-styles.mjs'
+import { compilePreviewStyles, previewStyles } from '../../plugins/design/runtime/preview-styles.mjs'
 
 it('reuses styles for matching worktree inputs and falls back when the pipeline changes', async () => {
   const original = process.cwd()

@@ -1,8 +1,10 @@
+import { designApi } from './client'
 import { useEffect, useState } from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
-import type { DesignScope } from '../../../shared/ipc/design'
-import { localPageUrl, managedPage, type DesignPageService } from '../../../shared/design/targets'
-import { useI18n } from '@/i18n/useI18n'
+import type { DesignScope } from '../../../src/shared/ipc/design'
+import { localPageUrl, managedPage, type DesignPageService } from '../../../src/shared/design/targets'
+import { useI18n } from './client'
+import { DesignFormHeading } from './DesignActionMark'
 import styles from './DesignPanel.module.css'
 
 function serviceKey(item: DesignPageService) {
@@ -20,7 +22,7 @@ export function DesignProjectPage({ scope, select, cancel }: { scope: DesignScop
   const { workspaceId, worktree } = scope
   useEffect(() => {
     let live = true
-    window.electron.design!.services({ workspaceId, worktree }).then(items => {
+    designApi.services({ workspaceId, worktree }).then(items => {
       if (live) {
         setServices(items)
         setServiceId(id => items.some(item => serviceKey(item) === id) ? id : '')
@@ -42,16 +44,17 @@ export function DesignProjectPage({ scope, select, cancel }: { scope: DesignScop
       select(unique ? target : new URL(route.trim(), selected.origin).href)
     } catch { setError(t(selected ? 'common:design.invalidRoute' : 'common:design.invalidAddress')) }
   }
-  return <div className={styles.content}>
-    <header className={styles.heading}><h1>{t('common:design.projectPage')}</h1></header>
+  return <div className={styles.formPage}>
+    <DesignFormHeading kind="projectPage" />
     <form className={styles.startForm} onSubmit={event => { event.preventDefault(); open() }}>
-      <label className={styles.field}>{t('common:design.service')}
+      <div className={styles.serviceRow}><label className={styles.field}>{t('common:design.service')}
         <select value={serviceId} onChange={event => { setServiceId(event.target.value); setError('') }}>
           <option value="">{t('common:design.manualAddress')}</option>
           {services.map(item => <option key={serviceKey(item)} value={serviceKey(item)}>{item.config} · {item.project} · {item.origin}</option>)}
         </select>
       </label>
-      <button className={styles.secondary} type="button" onClick={() => refresh(n => n + 1)}><RefreshCw />{t('common:design.refreshServices')}</button>
+      <button className={styles.icon} title={t('common:design.refreshServices')} aria-label={t('common:design.refreshServices')}
+        type="button" onClick={() => refresh(n => n + 1)}><RefreshCw /></button></div>
       <label className={styles.field}>{t(selected ? 'common:design.route' : 'common:design.localAddress')}
         {selected ? <input required value={route} placeholder="/settings" onChange={e => setRoute(e.target.value)} />
           : <input required autoFocus value={address} placeholder="http://localhost:5173/settings" onChange={e => setAddress(e.target.value)} />}

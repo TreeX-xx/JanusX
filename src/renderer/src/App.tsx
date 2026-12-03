@@ -47,7 +47,7 @@ import { useTerminalLifecycle } from '@/features/terminal/useTerminalLifecycle'
 import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { useDesignLauncher } from '@/design/launcher'
+import { useDesignRequests } from '@/design/launcher'
 import { findPaneContent } from '@/lib/workspace-pane'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
@@ -65,7 +65,7 @@ type IdleWindow = Window & {
 }
 
 export default function App() {
-  useDesignLauncher()
+  useDesignRequests()
   const { t } = useI18n()
   const workspaceReady = useWorkspaceBootstrap()
   useTerminalLifecycle()

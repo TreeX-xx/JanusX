@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "official.design",
+  "name": "Design · 设计",
+  "description": "预览当前工作树的组件、HTML 和本地项目页面，在会话中引用选中的设计元素。",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "^1.0.0" },
+  "capabilities": {
+    "required": ["design.preview.v1", "runtime.native", "views.workspace", "commands.openView", "menus.toolbox"],
+    "optional": []
+  },
+  "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],
+  "native": { "entry": "dist/service.cjs", "dataVersion": 1, "methods": ["module.transform", "library.list", "library.create", "library.register", "library.file", "library.remove", "library.resolve"] },
+  "contributes": {
+    "views": [{ "id": "preview", "title": "Design", "entry": "dist/panel.html", "location": "workspace", "scope": "application", "instancePolicy": "single", "icon": "file" }],
+    "commands": [{ "id": "open", "title": "Design", "action": { "type": "openView", "view": "preview" } }],
+    "menus": [{ "location": "toolbox", "command": "open" }]
+  }
+}

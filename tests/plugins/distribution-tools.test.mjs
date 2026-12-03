@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
-import { buildCatalog } from '../../scripts/plugins/build-catalog.mjs'
+import { buildCatalog, mergeCatalogRelease } from '../../scripts/plugins/build-catalog.mjs'
 import { distributionLibrary } from '../../scripts/plugins/distribution-library.mjs'
 
 test('release tools produce host-verifiable artifacts and enforce pinned signing identity and monotonic catalog', async t => {
@@ -36,4 +36,18 @@ test('release tools produce host-verifiable artifacts and enforce pinned signing
   const next = await buildCatalog({ ...signing, releases: [built.signed], sequence: 2, previous: first })
   assert.equal(api.verifyPluginCatalog(next, keys, 2).sequence, 2)
   await assert.rejects(buildCatalog({ ...signing, releases: [built.signed, built.signed], sequence: 3 }), /INVALID_PACKAGE/)
+
+  const sign = payload => api.signPluginPayload(payload, signing.keyId, pair.privateKey)
+  const other = sign({ ...release, id: 'official.other' })
+  const previous = await buildCatalog({ ...signing, releases: [built.signed, other], sequence: Math.floor(Date.now() / 1000) + 10 })
+  const envelope = sign({ ...release, version: '2.0.0' })
+  const merged = await mergeCatalogRelease({ ...signing, previous, envelope })
+  const before = api.verifyPluginCatalog(previous, keys)
+  const after = api.verifyPluginCatalog(merged, keys)
+  assert.equal(after.sequence, before.sequence + 1)
+  assert.deepEqual(after.releases.map(item => item.envelope), [envelope, other])
+  assert.equal(await mergeCatalogRelease({ ...signing, previous: merged, envelope }), merged)
+  await assert.rejects(mergeCatalogRelease({ ...signing, previous: merged, envelope: built.signed }), /must increase/)
+  await assert.rejects(mergeCatalogRelease({ ...signing, previous: merged,
+    envelope: sign({ ...release, version: '2.0.0', url: 'https://example.test/different.jxp' }) }), /must increase/)
 })

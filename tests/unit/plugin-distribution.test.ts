@@ -66,6 +66,55 @@ describe('official plugin distribution boundary', () => {
     expect(distribution.snapshot().entries[0].bytes).toBe(bytes.length)
     expect(download).toHaveBeenCalledTimes(2)
   })
+  it('keeps a running native release when the review is stale or the replacement cannot start', async () => {
+    const f = await fixture()
+    f.manifest.native = { entry: 'dist/service.cjs', dataVersion: 1, methods: ['echo'] }
+    f.manifest.capabilities.required.push('runtime.native')
+    f.manifest.permissions.push({ name: 'runtime.native' })
+    f.files.set('dist/service.cjs', Buffer.from('module.exports = {}'))
+    const signedVersion = async (version: string) => {
+      f.files.set('manifest.json', Buffer.from(JSON.stringify({ ...f.manifest, version })))
+      const bytes = await encodePluginArchive(f.files)
+      const envelope = signer({ ...f.release, version, bytes: bytes.length, sha256: sha(bytes), contentDigest: pluginContentDigest(f.files) })
+      return { bytes, envelope }
+    }
+    const createNativeService: NonNullable<PluginServiceDeps['createNativeService']> = (record, _directory, stopped) =>
+      new NativePluginService({ host: async () => null, stopped, spawn() {
+        if (record.manifest.version === '2.0.0') throw new Error('replacement cannot start')
+        let receive: (packet: unknown) => void = () => {}
+        return { listen: callback => { receive = callback; return () => {} }, exited: () => () => {}, terminate() {},
+          send(packet: NativePacket) {
+            if (packet.type === 'request') queueMicrotask(() => receive({ protocol: 1, generation: packet.generation, type: 'result', id: packet.id, value: packet.value }))
+          } }
+      } })
+    const { service, create } = await serviceFixture({ createNativeService,
+      official: { keys, hostVersion: '0.9.4', platform: 'win32-x64', nativePlugins: { [f.manifest.id]: ['release'] } } })
+    const original = await signedVersion('1.0.0'), replacement = await signedVersion('2.0.0')
+    await service.installOfficial(original.bytes, original.envelope)
+    await service.enable(f.manifest.id, [])
+    const { digest } = service.snapshot().plugins[0]
+    for (const target of [{ digest: '0'.repeat(64), version: '2.0.0' }, { digest, version: '1.9.0' }]) {
+      await expect(service.installOfficial(replacement.bytes, replacement.envelope, target)).rejects.toThrow('UPDATE_CHANGED')
+    }
+    await expect(service.installOfficial(replacement.bytes, replacement.envelope, { digest, version: '2.0.0' })).rejects.toThrow('replacement cannot start')
+    expect(service.officialNative(f.manifest.id)?.active).toBe(true)
+    service.dispose()
+    expect((await create()).snapshot().plugins[0]).toMatchObject({ digest, manifest: { version: '1.0.0' }, enabled: true })
+  })
+  it('reviews a newly declared capability even when the permission list stays the same', async () => {
+    const f = await fixture(), { service } = await serviceFixture()
+    await service.installOfficial(f.archive, signer(f.release))
+    await service.enable(f.manifest.id, [])
+    const { digest } = service.snapshot().plugins[0]
+    const version = '2.0.0'
+    f.manifest.version = version
+    f.manifest.capabilities.optional.push('ui.toast')
+    f.files.set('manifest.json', Buffer.from(JSON.stringify(f.manifest)))
+    const bytes = await encodePluginArchive(f.files)
+    const signed = signer({ ...f.release, version, bytes: bytes.length, sha256: sha(bytes), contentDigest: pluginContentDigest(f.files) })
+    await service.installOfficial(bytes, signed, { digest, version })
+    expect(service.snapshot().plugins[0]).toMatchObject({ enabled: false, manifest: { version } })
+  })
   it('rejects damaged, untrusted and incompatible imports without replacing the installed plugin', async () => {
     const f = await fixture(), host = await serviceFixture()
     const signed = signer({ ...f.release, packageFormat: 'jxp/2' })

@@ -35,6 +35,7 @@
 }
 
 /* A frame captures the release in its own document when a tab is dropped over its page. */
+[data-tab-drag-pending] .pane iframe,
 body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 
 .pane:has([data-session-canvas='conversation']) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }

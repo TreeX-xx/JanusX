@@ -26,6 +26,7 @@ async function importSuperAgentPlugin(application: ElectronApplication, page: Pa
       await application.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
       }, archive)
+      await page.evaluate(() => window.electron.plugins.request({ type: 'development', enabled: true }))
       expect(await page.evaluate(() => window.electron.plugins.request({ type: 'importPackage' }))).toMatchObject({ ok: true })
     } finally {
       await application.evaluate(({ dialog }, original) => { dialog.showOpenDialog = original }, selectFile)

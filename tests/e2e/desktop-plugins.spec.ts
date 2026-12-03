@@ -53,7 +53,15 @@ async function settings(page: Page) {
 async function importDirectory(app: ElectronApplication, page: Page, source: string, copied = false) {
   await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, source)
   await page.getByRole('tab', { name: 'Developer', exact: true }).click()
+  const development = page.getByRole('checkbox', { name: 'Enable local development mode', exact: true })
+  const wasEnabled = await development.isChecked()
+  if (!wasEnabled) await development.check()
   await page.getByRole('button', { name: copied ? 'Install directory copy' : 'Link development directory', exact: true }).click()
+  if (!wasEnabled) {
+    await page.getByRole('tab', { name: 'Developer', exact: true }).click()
+    await development.uncheck()
+    await page.getByRole('tab', { name: /^Installed/ }).click()
+  }
 }
 async function rawCall(frame: Frame | Page, method: string, params: unknown) {
   return frame.evaluate(({ method, params }) => new Promise(resolve => {
@@ -90,7 +98,7 @@ async function close(app: ElectronApplication | undefined) {
 async function enableFixture(app: ElectronApplication, page: Page, source: string, workspaceId: string, id = pluginId) {
   await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, source)
   await page.evaluate(async ({ pluginId, workspaceId }) => {
-    for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspaceId] }]) {
+    for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspaceId] }]) {
       const result = await (window as any).electron.plugins.request(input); if (!result.ok) throw new Error(result.code)
     }
   }, { pluginId: id, workspaceId })
@@ -1631,7 +1639,7 @@ test('a runaway plugin renderer can be removed while the host remains responsive
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, f.source)
     await page.evaluate(async ({ pluginId, workspace }) => {
       const api = (window as any).electron.plugins
-      for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
+      for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
         const result = await api.request(input); if (!result.ok) throw new Error(result.code)
       }
     }, { pluginId, workspace })
@@ -1715,7 +1723,7 @@ test('three native page handshake timeouts automatically disable the faulty plug
     await page.reload(); await page.getByText('Timeout project', { exact: true }).filter({ visible: true }).first().click()
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, f.source)
     await page.evaluate(async ({ pluginId, workspace }) => {
-      for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
+      for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
         const result = await (window as any).electron.plugins.request(input); if (!result.ok) throw new Error(result.code)
       }
     }, { pluginId, workspace })

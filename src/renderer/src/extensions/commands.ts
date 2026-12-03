@@ -44,6 +44,13 @@ export class ExtensionCommandRegistry {
         const preferences = raw as CommandPreferences
         if (preferences.menus && typeof preferences.menus === 'object' && !Array.isArray(preferences.menus)
           && preferences.keybindings && typeof preferences.keybindings === 'object' && !Array.isArray(preferences.keybindings)) {
+          for (const [entries, oldId, nextId] of [
+            [preferences.menus, 'menu:janusx.design/toolbox/open', 'menu:official.design/toolbox/open'],
+            [preferences.keybindings, 'command:janusx.design/open', 'command:official.design/open'],
+          ] as const) {
+            if (Object.hasOwn(entries, oldId) && !Object.hasOwn(entries, nextId)) Object.defineProperty(entries, nextId, { value: entries[oldId], enumerable: true })
+            delete entries[oldId]
+          }
           for (const [id, item] of Object.entries(preferences.menus)) {
             if (id.startsWith('menu:') && item && typeof item === 'object') this.preferences.menus[id] = {
               ...(typeof item.hidden === 'boolean' ? { hidden: item.hidden } : {}),

@@ -1,16 +1,12 @@
+import { attachPreview, designApi } from './client'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, ChevronRight, FileCode2, FolderOpen, PanelsTopLeft } from 'lucide-react'
-import { useI18n } from '@/i18n/useI18n'
-import { useWorkspaceStore } from '@/stores/workspace'
-import { setConversationReferences } from '@/stores/conversation-context'
-import { launchTerminalPreset } from '@/lib/terminal-launch'
-import type { Terminal } from '@/types'
-import type { DesignEntry, DesignScope } from '../../../shared/ipc/design'
-import { designSessionKey, recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './session'
-import { IndependentLibrary } from './IndependentLibrary'
-import { isStandalone, standaloneEntry } from '../../../shared/design/standalone'
+import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, MousePointer2, Scan } from 'lucide-react'
+import { useI18n } from './client'
+import type { DesignEntry, DesignScope } from '../../../src/shared/ipc/design'
+import { recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './client'
+import { isStandalone } from '../../../src/shared/design/standalone'
 import { DesignHome } from './DesignHome'
-import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../shared/design/targets'
+import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../src/shared/design/targets'
 import { DesignProjectPage } from './DesignProjectPage'
 import { DesignStart } from './DesignStart'
 import { invalidateDesignLibrary, readDesignLibraries, useLibraryRevision } from './library-cache'
@@ -18,18 +14,11 @@ import { useDesignService } from './useDesignService'
 import { DesignPreview } from './DesignPreview'
 import styles from './DesignPanel.module.css'
 
-function pasteDesignContext(id: string, json: string, shell: boolean) {
-  // Keep paths and selectors valid JSON while making shell expansions and pasted control characters literal.
-  const text = shell ? json.replace(/\\(["\\])|[$\x60%!\x7f-\x9f\u2028\u2029]/g, (match, escaped?: string) =>
-    '\\u' + (escaped ?? match).charCodeAt(0).toString(16).padStart(4, '0')) : json
-  window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
-}
-
 export default function DesignPanel({ owner, scope, session, terminal, active, mountedSource }: {
-  owner: string; scope: DesignScope; session: DesignSession; terminal?: Terminal; active: boolean; mountedSource: string
+  owner: string; scope: DesignScope; session: DesignSession; terminal?: boolean; active: boolean; mountedSource: string
 }) {
   const { t } = useI18n()
-  const api = window.electron.design!
+  const api = designApi
   const [independentItems, setIndependentItems] = useState<DesignEntry[]>([])
   const [items, setItems] = useState<DesignEntry[]>([])
   const [loadingLibrary, setLoadingLibrary] = useState(true)
@@ -184,61 +173,44 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   }
 
   async function continueDesign(element?: DesignElement) {
-    const file = independent ? standaloneEntry : isHtmlDesign(source) ? htmlDocumentSource(await currentRoute()) : source
-    const path = independent ? await api.independentFile(source) : routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
-    const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
-    const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
-    if (!terminal) {
-      const ws = useWorkspaceStore.getState().workspaces.find(item => item.id === workspaceId)
-      const preset = ws?.lastTerminalType ?? 'codex'
-      const result = await launchTerminalPreset({ workspaceId, cwd: worktree, workspacePath: worktree, preset,
-        initialInput: preset === 'shell' ? undefined : t('common:design.context', { path: context }) })
-      if (!result?.ok) throw new Error(result && !result.ok ? result.error : t('common:design.launchError'))
-      if (preset === 'shell' && (element || routePreview)) pasteDesignContext(result.terminalId, context, true)
-      setDesignSession(designSessionKey(scope, result.terminalId), { source, page: 'preview' })
-      return
-    }
-    const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
-    if (conversation && conversation.mode === 'conversation') {
-      const kind = element ? 'element' : routePreview ? 'page' : 'file'
-      const name = element ? element.label || element.tag : routePreview ? title : file.split('/').pop()!
-      setConversationReferences(terminal.id, refs =>
-        refs.some(ref => !ref.inline && ref.path === path && ref.kind === kind && ref.quote === quote)
-          ? refs : [...refs, { id: crypto.randomUUID(), kind, name, path, quote }])
-    } else {
-      pasteDesignContext(terminal.id, context, terminal.preset === 'shell')
-    }
+    await attachPreview(preview.lease, title, element)
   }
   const mode = session.mode ?? 'interaction'
   const url = preview.source === source ? preview.url : ''
   const missing = preview.error.includes('DESIGN_SOURCE_MISSING')
+  const attachLabel = t(terminal ? 'common:design.attach' : 'common:design.continue')
   return <aside hidden={!active} className={styles.panel + ' neutral-text-selection'} aria-label={t('common:design.title')}>
-    <header className={styles.bar}>
-      {page === 'home' ? <><span className={styles.brand}><PanelsTopLeft /></span><strong>{t('common:design.title')}</strong></> : <>
-        <button className={styles.back} disabled={busy} onClick={() => navigate('home')}>
-          <ArrowLeft />{t('common:design.home')}
-        </button>
-        {showPreview && <><ChevronRight className={styles.crumb} /><strong title={label}>{title}</strong></>}
-      </>}
+    {page !== 'home' && <header className={styles.bar}>
+      <button className={showPreview ? styles.icon : styles.back} title={t('common:design.home')} aria-label={t('common:design.home')}
+        disabled={busy} onClick={() => navigate('home')}><ArrowLeft />{!showPreview && t('common:design.home')}</button>
       {showPreview && <>
-        <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
-          {(['design', 'interaction'] as const).map(value => <button key={value} type="button"
-            aria-pressed={mode === value} onClick={() => setDesignSession(owner, { mode: value })}>
-            {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
-          </button>)}
+        <div className={styles.identity}>
+          <strong title={title}>{title}</strong>
+          <span className={styles.source}><FileCode2 /><span title={label}>{label}</span></span>
         </div>
-        {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
-          onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
-        {!independent && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
-          setName(title); setSaveSource(current => current === source ? null : source)
-        }}>{saved ? <Check /> : <BookmarkPlus />}</button>}
+        <div className={styles.previewTools}>
+          <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
+            {(['design', 'interaction'] as const).map(value => <button key={value} type="button"
+              aria-pressed={mode === value} onClick={() => setDesignSession(owner, { mode: value })}>
+              {value === 'design' ? <Scan aria-hidden="true" /> : <MousePointer2 aria-hidden="true" />}
+              {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
+            </button>)}
+          </div>
+          {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
+            onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
+          {!independent && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
+            setName(title); setSaveSource(current => current === source ? null : source)
+          }}>{saved ? <Check /> : <BookmarkPlus />}</button>}
+          {mode === 'interaction' && (!independent || terminal) && <button className={styles.attach} title={attachLabel} aria-label={attachLabel}
+            onClick={() => void continueDesign().catch(e => setError(String(e)))}><span>{attachLabel}</span><ArrowUpRight /></button>}
+        </div>
       </>}
-    </header>
+    </header>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} independentItems={independentItems} source={source}
       recent={session.recent} title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select}
-      busy={busy} remove={path => void updateLibraryEntry(path, 'remove')} />
-      <IndependentLibrary items={independentItems} busy={busy} select={select} register={() => void openFolder()} remove={path => void forgetFolder(path)} /></div>}
+      busy={busy} remove={path => void updateLibraryEntry(path, 'remove')}
+      registerFolder={() => void openFolder()} forgetFolder={path => void forgetFolder(path)} /></div>}
     {page === 'projectPage' && <div className={styles.scroll}><DesignProjectPage scope={scope} select={select} cancel={() => navigate('home')} /></div>}
     {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
       worktree={worktree} busy={busy} onSubmit={(label, parent) => void start(label, parent)} onError={err => setError(errorMessage(err))} onCancel={() => navigate('home')} /></div>}
@@ -248,13 +220,10 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         <button type="button" className={styles.secondary} onClick={() => setSaveSource(null)}>{t('common:design.cancel')}</button>
         <button className={styles.primary} disabled={busy || !name.trim()}>{t('common:design.save')}</button>
       </form>}
-      <div className={styles.source}><FileCode2 /><span title={label}>{label}</span>
-        {mode === 'interaction' && (!independent || terminal) && <button className={styles.secondary} onClick={() => void continueDesign().catch(e => setError(String(e)))}>
-          {t(terminal ? 'common:design.attach' : 'common:design.continue')}<ArrowUpRight /></button>}</div>
       {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
-      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} title={title}
-        disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : t(terminal ? 'common:design.attach' : 'common:design.continue')}
+      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease}
+        disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : attachLabel}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
           {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : updateLibraryEntry(source, 'relink'))}>{t('common:design.relink')}</button>

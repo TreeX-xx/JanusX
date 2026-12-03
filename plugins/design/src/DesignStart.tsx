@@ -1,8 +1,9 @@
+import { designApi } from './client'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronDown, Folder, FolderOpen } from 'lucide-react'
-import { useI18n } from '@/i18n/useI18n'
-import { designDestination } from '../../../shared/design/standalone'
-import { DesignFileIcon } from './DesignHome'
+import { useI18n } from './client'
+import { designDestination } from '../../../src/shared/design/standalone'
+import { DesignFormHeading } from './DesignActionMark'
 import styles from './DesignPanel.module.css'
 
 export function DesignStart({ page, worktree, busy, onSubmit, onCancel, onError }: {
@@ -21,31 +22,26 @@ export function DesignStart({ page, worktree, busy, onSubmit, onCancel, onError 
   useEffect(() => {
     if (!creating || !independent || parent) return
     let current = true
-    window.electron.design!.independentParent(false).then(value => { if (current && value) setParent(value) }).catch(error => { if (current) onError(error) })
+    designApi.independentParent(false).then(value => { if (current && value) setParent(value) }).catch(error => { if (current) onError(error) })
     return () => { current = false }
   }, [creating, independent, parent, onError])
   async function chooseParent() {
     try {
-      const selected = await window.electron.design!.independentParent(true)
+      const selected = await designApi.independentParent(true)
       if (selected) setParent(selected)
     } catch (error) { onError(error) }
   }
-  return <div className={styles.content}>
-    <header className={styles.heading}><h1>{t('common:design.' + page)}</h1></header>
+  return <div className={styles.formPage}>
+    <DesignFormHeading kind={page} />
     <form className={styles.startForm} onSubmit={e => { e.preventDefault(); onSubmit(name.trim(), creating && independent ? parent : undefined) }}>
-      {creating && worktree && <label className={styles.field}>{t('common:design.place')}
-        <select value={independent ? 'independent' : 'project'} onChange={e => setIndependent(e.target.value === 'independent')}>
-          <option value="project">{t('common:design.worktree')}</option><option value="independent">{t('common:design.independentOption')}</option>
-        </select></label>}
-      <div className={styles.template}>
-        <DesignFileIcon kind={page} />
-        <div><strong>{t(creating ? 'common:design.blank' : 'common:design.component')}</strong>
-          <p>{t(creating ? 'common:design.blankHelp' : 'common:design.componentHelp')}</p></div>
-      </div>
       {creating && <label className={styles.field}>{t('common:design.name')}
         <input autoFocus placeholder={t('common:design.namePlaceholder')} maxLength={100}
           required value={name} onChange={event => setName(event.target.value)} />
       </label>}
+      {creating && worktree && <label className={styles.field}>{t('common:design.place')}
+        <select value={independent ? 'independent' : 'project'} onChange={e => setIndependent(e.target.value === 'independent')}>
+          <option value="project">{t('common:design.worktree')}</option><option value="independent">{t('common:design.independentOption')}</option>
+        </select></label>}
       {creating && independent ? <div className={styles.location}>
         <span>{t('common:design.destination')}</span>
         <output>{parent && (name.trim() ? designDestination(parent, name) : parent)}</output>

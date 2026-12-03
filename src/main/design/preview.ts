@@ -1,11 +1,8 @@
 import { createRequire } from 'node:module'
 import { fork } from 'node:child_process'
-import { copyFile, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import runner from './runner.mjs?asset'
-import inspector from './inspector.mjs?asset'
-import previewStyles from './preview-styles.mjs?asset'
-import { designRuntimeDirectory } from './standalone-modules'
+import { designAsset } from './plugin'
 
 // Checked against the worktree inputs again by each new runner.
 const recentStyles = new Map<string, string>()
@@ -37,13 +34,12 @@ export async function startDesignPreview(root: string, source: string, tempRoot:
   let child: ReturnType<typeof fork>
   try {
     const files = [
-      copyFile(runner, script),
-      copyFile(inspector, join(cache, 'inspector.mjs')),
-      copyFile(previewStyles, join(cache, 'preview-styles.mjs')),
+      writeFile(script, designAsset('runtime/runner.mjs')),
+      writeFile(join(cache, 'inspector.mjs'), designAsset('runtime/inspector.mjs')),
+      writeFile(join(cache, 'preview-styles.mjs'), designAsset('runtime/preview-styles.mjs')),
     ]
-    // The child runs outside Electron's archive. Both stylesheets are optional.
-    const runtime = designRuntimeDirectory()
-    if (runtime) files.push(copyFile(join(runtime, 'preview-styles.json'), join(cache, 'bundled-styles.json')).catch(() => {}))
+    const styles = designAsset('runtime/preview-styles.json', false)
+    if (styles) files.push(writeFile(join(cache, 'bundled-styles.json'), styles))
     const previous = recentStyles.get(root)
     if (previous) files.push(writeFile(join(cache, 'worktree-styles.json'), previous).catch(() => {}))
     await Promise.all(files)

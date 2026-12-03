@@ -2,8 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
-import { standalonePrefix, standaloneEntry, designFolderName } from '../../shared/design/standalone'
-import type { DesignEntry } from '../../shared/ipc/design'
+import { standalonePrefix, standaloneEntry, designFolderName } from '../../../src/shared/design/standalone'
+import type { DesignEntry } from '../../../src/shared/ipc/design'
 
 const marker = 'janusx.design.json'
 const validId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i

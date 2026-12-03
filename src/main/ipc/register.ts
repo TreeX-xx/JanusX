@@ -105,7 +105,6 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
     return
   }
   applicationIpcRegistered = true
-  registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot)
   registerWorkspaceStorageHandlers(options.getAllowedWindows)
 
   registerWorkspaceHandlers(getCurrentMainWindow, {
@@ -126,6 +125,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
+  registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, pluginService)
   initializeBrowserTerminalClients(registerLocalIntegrationHandlers(options.getAllowedWindows, options.resolveWorkspaceRoot, () => pluginService))
   registerGitHandlers()
   registerAgentHandlers(getCurrentMainWindow)

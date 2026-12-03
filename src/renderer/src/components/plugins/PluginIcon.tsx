@@ -1,5 +1,6 @@
 // Note: .agents/notes/planning/blueprint-official-plugin.md
 import { useState } from 'react'
+import designIcon from '@/assets/plugins/design.svg'
 import cpaIcon from '@/assets/plugins/cpa.jpg'
 import dockerIcon from '@/assets/plugins/docker.svg'
 import blueprintIcon from '@/assets/plugins/blueprint.svg'
@@ -8,6 +9,7 @@ import superagentIcon from '@/assets/plugins/superagent.svg'
 import styles from './PluginSettingsPanel.module.css'
 
 const officialIcons: Record<string, string> = {
+  'official.design': designIcon,
   'official.cpa': cpaIcon,
   'official.docker': dockerIcon,
   'official.blueprint': blueprintIcon,

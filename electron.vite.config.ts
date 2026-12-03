@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { transformWithEsbuild } from 'vite'
 import { build as bundleBackend } from 'esbuild'
-import { designReactAssets } from './scripts/design-react-assets'
 import { pdfAssets } from './scripts/pdf-assets'
 import { workbenchGlass } from './scripts/workbench-glass'
 
@@ -32,7 +31,7 @@ export default defineConfig(async ({ command }) => {
   return {
     main: {
       define: remoteDefine,
-      plugins: [designReactAssets(__dirname), workbenchGlass(__dirname), { name: 'workspace-linux-backend', async buildStart() {
+      plugins: [workbenchGlass(__dirname), { name: 'workspace-linux-backend', async buildStart() {
         const result = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/workspace/backend-entry.ts')],
           bundle: true, platform: 'node', format: 'cjs', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))

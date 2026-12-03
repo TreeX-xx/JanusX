@@ -2,10 +2,11 @@ import { mkdtemp, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
-import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
+import { designPanel, installDesign, test } from './fixtures/design-market'
+import { expect, type ElectronApplication } from './fixtures/desktop-test'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
-test('independent designs open offline without a project, follow terminals, and survive a restart and folder move', async () => {
+test('independent designs open offline without a project, follow terminals, and survive a restart and folder move', async ({ market }) => {
   test.setTimeout(120_000)
   const temp = await mkdtemp(join(await realpath(tmpdir()), 'janus-independent-'))
   const docs = join(temp, 'Documents')
@@ -17,12 +18,13 @@ test('independent designs open offline without a project, follow terminals, and 
     const executablePath = process.env.JANUSX_DESIGN_TEST_EXECUTABLE
     const args = ['--user-data-dir=' + join(temp, 'profile')]
     if (!executablePath) args.unshift(resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'))
-    app = await electron.launch({ executablePath, args, env: createDesktopTestEnv(temp) })
+    app = await market.launch({ executablePath, args, env: createDesktopTestEnv(temp) })
     await app.evaluate(({ app }, docs) => app.setPath('documents', docs), docs)
     if (executablePath) expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true)
     await app.context().route(/^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/, route => route.abort('internetdisconnected'))
     await seedIntroducedLearning(app.context())
     const page = await app.firstWindow()
+    await installDesign(page)
     page.setDefaultTimeout(10000)
     await page.getByRole('button', { name: /^(设置|Settings)$/i }).first().waitFor()
     await page.evaluate(() => window.electron.system.setLanguage('en'))
@@ -36,7 +38,7 @@ test('independent designs open offline without a project, follow terminals, and 
       await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
     }
     await openTool()
-    let panel = page.getByRole('complementary', { name: 'Design', exact: true })
+    let panel = designPanel(page, 'Design')
     await panel.getByRole('button', { name: /New design/ }).click()
     await panel.getByRole('textbox', { name: 'Design name' }).fill('Mobile canvas')
     await expect(panel.locator('output')).toHaveText(folder)
@@ -79,7 +81,7 @@ test('independent designs open offline without a project, follow terminals, and 
     await rename(folder, moved)
     page = await launch()
     await openTool()
-    panel = page.getByRole('complementary', { name: 'Design', exact: true })
+    panel = designPanel(page, 'Design')
     frame = panel.frameLocator('iframe')
     const library = () => panel.getByRole('region', { name: 'Independent designs' })
     await library().getByRole('button', { name: /^Mobile canvas/ }).click()

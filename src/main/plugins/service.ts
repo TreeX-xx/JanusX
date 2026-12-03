@@ -1,3 +1,5 @@
+import type { PluginUpdateTarget } from '../../shared/ipc/plugins'
+import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
@@ -58,6 +60,7 @@ export interface PluginServiceDeps {
   resolveProject(id: string, scopePath: string | null): Promise<{ root: string; name: string }>
   worktrees?(projectId: string): Promise<Array<{ root: string; name: string; branch: string | null; isMain: boolean }>>
   changed(): void
+  revoked?(id: string): void
   closed?(instanceId: string): void
   event(instanceId: string, packet: JsonValue): void
   /** Host renderer only: these packets contain canonical paths and must never enter the plugin port. */
@@ -266,13 +269,14 @@ export class PluginService {
     try { await collectPluginPackages(this.deps.directory, this.retainedPackages()) }
     catch { this.log('PACKAGE_CLEANUP_DEFERRED') }
   }
-  async installPackage(bytes: Buffer): Promise<void> {
+  async installPackage(bytes: Buffer): Promise<string> {
     const { envelope } = decodeSignedPluginPackage(bytes)
     const release = verifyPluginRelease(envelope, this.deps.official?.keys ?? {})
     if (release.packageFormat !== 'jxp/2') error('INVALID_REQUEST', 'Select a self-contained signed plugin package.')
     await this.installOfficial(bytes, envelope)
+    return release.id
   }
-  installOfficial(archive: Buffer, envelope: SignedPluginPayload): Promise<void> {
+  installOfficial(archive: Buffer, envelope: SignedPluginPayload, update?: PluginUpdateTarget): Promise<void> {
     return this.queue.run(() => withPluginPackageLock(this.deps.directory, async () => {
       const official = this.deps.official
       if (!official) error('SOURCE_UNAVAILABLE', 'Official distribution is not configured.')
@@ -288,7 +292,8 @@ export class PluginService {
       const pkg = await decodePluginArchive(archive, release)
       const old = this.records.get(release.id)
       if (old && old.source.kind !== 'official') error('DUPLICATE_PLUGIN', 'Remove the development source before installing its official release.')
-      if (old?.enabled) error('INVALID_REQUEST', 'Disable the plugin before updating to preserve active work.')
+      if (update && (old?.digest !== update.digest || release.version !== update.version)) throw new Error('UPDATE_CHANGED')
+      if (old?.enabled && !update) error('INVALID_REQUEST', 'Disable the plugin before updating to preserve active work.')
       if (old && semver.lte(release.version, old.manifest.version)) error('INVALID_REQUEST', 'Use rollback to restore an earlier version; releases are immutable.')
       if (old?.manifest.native?.dataVersion !== pkg.manifest.native?.dataVersion && old) error('INVALID_REQUEST', 'This update requires a supported data migration.')
       const used = await collectPluginPackages(this.deps.directory, this.retainedPackages())
@@ -296,6 +301,7 @@ export class PluginService {
         error('PACKAGE_LIMIT_EXCEEDED', 'Plugin storage is full. Close unused MCP clients or uninstall unused plugins, then retry.')
       }
       const packageDirectory = join(this.deps.directory, 'packages', randomUUID())
+      let committed = false
       try {
         for (const [path, bytes] of pkg.files) {
           const target = join(packageDirectory, path)
@@ -308,10 +314,35 @@ export class PluginService {
           enabled: false, projectScope: 'all', projects: old?.projects ?? [], grant: old?.grant ?? '', state: 'disabled', failures: 0,
           ...(old ? { previous } : {}) }
         const verified = await this.readPackage(record)
+        const restart = old?.enabled && old.grant === permissionFingerprint(verified.manifest)
+          && (['required', 'optional'] as const).every(group =>
+            verified.manifest.capabilities[group].every(capability => old.manifest.capabilities[group].includes(capability)))
+        if (restart) { this.requiredDependencies(verified.manifest); record.enabled = true; record.state = 'ready' }
         this.records.set(release.id, record)
         try { await this.persist() } catch (cause) { if (old) this.records.set(release.id, old); else this.records.delete(release.id); throw cause }
+        committed = true
         this.rememberPackage(verified)
-      } catch (cause) { await rm(packageDirectory, { recursive: true, force: true }).catch(() => {}); throw cause }
+        if (old?.enabled) {
+          this.revokePlugin(release.id)
+          try {
+            await this.nativeStops.get(release.id)
+            if (release.id === ROUNDTABLE_PLUGIN_ID) await this.roundtable.drained
+            if (restart) await this.startNative(record)
+          } catch (cause) {
+            // Restore the previously verified release and its grant when the replacement cannot start.
+            this.records.set(release.id, old)
+            try { this.rememberPackage(await this.readPackage(old)); await this.startNative(old) }
+            catch { this.disableRecord(old, 'SOURCE_UNAVAILABLE') }
+            await this.persist()
+            committed = false
+            this.publish()
+            throw cause
+          }
+        }
+      } catch (cause) {
+        if (!committed) await rm(packageDirectory, { recursive: true, force: true }).catch(() => {})
+        throw cause
+      }
       await this.collectPackages()
       this.log('INSTALLED_OFFICIAL', { pluginId: release.id }); this.publish()
     }))
@@ -401,6 +432,12 @@ export class PluginService {
     if (projectId && !hasPluginProjectAccess(record, projectId)) return
     try { this.allowed(record) } catch { return }
     return native
+  }
+  /** Return only the bytes already verified on activation, never read executable assets from a renderer-supplied path. */
+  designPackage(projectId?: string) {
+    const record = this.records.get(DESIGN_PLUGIN)
+    if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
+    return this.packages.get(DESIGN_PLUGIN)
   }
   /** Shared services may call an installed feature through the same declared contract as its isolated UI. */
   async nativeCall(id: string, method: string, input: JsonValue, projectId: string | null = null, scopePath: string | null = null, signal?: AbortSignal, instanceId?: string): Promise<JsonValue> {
@@ -677,6 +714,7 @@ export class PluginService {
   }
   private clearRecovery(id: string): void { clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id) }
   private revokePlugin(id: string, reason?: string): void {
+    this.deps.revoked?.(id)
     if (id === ROUNDTABLE_PLUGIN_ID) this.roundtable.revoke()
     const native = this.nativeServices.get(id)
     this.nativeServices.delete(id)

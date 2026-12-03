@@ -20,7 +20,7 @@ export const PLUGIN_CAPABILITIES = [
   'remote.sessions.v1', 'runtime.native', 'agent.personal-memory.v1', 'agent.superagent.v1', 'desktop.native', 'desktop.containers', 'models.agent.progress', 'workspace.handoff',
   'documents.viewers', 'documents.readText', 'documents.applyEdit', 'documents.draft',
   'configuration.settings', 'configuration.open', 'configuration.migrations', 'configuration.customViews',
-  'agent.roundtable.v1', 'tasks.declarative', 'tasks.inputBindings', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'agent.workflows', 'models.generate', 'agent.skills', 'agent.context',
+  'design.preview.v1', 'agent.roundtable.v1', 'tasks.declarative', 'tasks.inputBindings', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'agent.workflows', 'models.generate', 'agent.skills', 'agent.context',
 ] as const
 export const PLUGIN_PERMISSION_NAMES = ['workspace.directories.list', 'workspace.context.read', 'workspace.files.read', 'roundtable.run', 'roundtable.attachments.read', 'plugin.storage', 'ui.views.open', 'ui.workspace', 'ui.toast', 'ui.island', 'documents.read', 'documents.edit', 'documents.draft', 'configuration.read', 'configuration.propose', 'tasks.run', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'models.generate', 'agent.skills', 'agent.context', 'ui.windows', 'ui.themes', 'memory.personal', 'remote.sessions', 'runtime.native'] as const
 const identifier = (min: number, max: number) => z.string().min(min).max(max).regex(/^[a-z][a-z0-9.-]*$/).refine((value) => !value.endsWith('.') && !value.includes('..'))

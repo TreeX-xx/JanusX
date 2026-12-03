@@ -2,10 +2,11 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { stripVTControlCharacters } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
+import { designPanel, installDesign, test } from './fixtures/design-market'
+import { expect, type ElectronApplication } from './fixtures/desktop-test'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
-test('design files and project routes stay live and attach the selected element to the active terminal', async () => {
+test('design files and project routes stay live and attach the selected element to the active terminal', async ({ market }) => {
   test.setTimeout(120_000)
   const temp = await mkdtemp(join(await realpath(tmpdir()), 'janus-formats-'))
   const root = join(temp, 'project')
@@ -20,9 +21,10 @@ test('design files and project routes stay live and attach the selected element 
   await writeFile(join(root, 'look.css'), 'h1{color:rgb(1, 2, 3)}')
   let app: ElectronApplication | undefined
   try {
-    app = await electron.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(temp, 'profile')], env: createDesktopTestEnv(temp) })
+    app = await market.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(temp, 'profile')], env: createDesktopTestEnv(temp) })
     await seedIntroducedLearning(app.context())
     const page = await app.firstWindow()
+    await installDesign(page)
     await page.getByRole('button', { name: /^(设置|Settings)$/i }).first().waitFor()
     const workspace = await page.evaluate(async path => {
       await window.electron.system.setLanguage('en')
@@ -38,7 +40,7 @@ test('design files and project routes stay live and attach the selected element 
       await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
     }
     await showTool()
-    const panel = page.getByRole('complementary', { name: 'Design', exact: true })
+    const panel = designPanel(page, 'Design')
     const frame = panel.frameLocator('iframe')
     async function importFile(path: string) {
       await app!.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, join(root, path))
@@ -138,7 +140,7 @@ test('design files and project routes stay live and attach the selected element 
     await showTool()
     await expect(frame.getByRole('heading')).toHaveText('Updated route')
     await goHome()
-    await panel.locator('section').filter({ has: page.getByRole('heading', { name: 'Design library' }) }).getByRole('button', { name: /^Saved route/ }).click()
+    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^Saved route/ }).click()
     await expect(frame.locator('body')).toBeVisible()
     await expect.poll(() => frame.locator('body').evaluate(() => location.origin)).toBe(newOrigin)
     expect(await frame.locator('body').evaluate(() => location.search + location.hash)).toBe('?tab=colors#icon')

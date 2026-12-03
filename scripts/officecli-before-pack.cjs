@@ -1,7 +1,14 @@
 'use strict'
 
 // Note: .agents/notes/desktop/officecli-bundled.md
+const verifiedBuilders = new WeakSet()
 module.exports = async function beforePack(context) {
+  // Older local builder configs still call this shared hook, including those that supply their own extraResources.
+  const { packager } = context
+  if (packager.config.afterPack !== './scripts/check-packaged-plugins.cjs' && !verifiedBuilders.has(packager.info)) {
+    packager.info.onAfterPack(require('./check-packaged-plugins.cjs'))
+    verifiedBuilders.add(packager.info)
+  }
   require('./electron-before-pack.cjs').beforePack(context)
   const platform = context.electronPlatformName
   // Linux OfficeCLI support is not part of the bundled platform contract yet.

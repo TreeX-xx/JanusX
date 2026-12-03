@@ -44,6 +44,7 @@ export type PluginManageRequest =
   | { type: 'list' }
   | { type: 'catalogRefresh' | 'installCancel' | 'importPackage' }
   | { type: 'installOfficial'; id: string }
+  | ({ type: 'updateOfficial'; id: string } & PluginUpdateTarget)
   | { type: 'development'; enabled: boolean }
   | { type: 'import'; kind: 'linked' | 'copied' }
   | { type: 'enable'; id: string; projects?: string[] }
@@ -69,3 +70,5 @@ export interface PluginHostAPI {
   onChanged(callback: () => void): () => void
   onEvent(callback: (event: PluginHostEvent) => void): () => void
 }
+
+export interface PluginUpdateTarget { digest: string; version: string }

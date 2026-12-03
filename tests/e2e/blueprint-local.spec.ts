@@ -1,3 +1,4 @@
+import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
 import { test, expect, electron, type ElectronApplication } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -212,15 +213,16 @@ test('local signed build installs disabled, opens in the full desktop and serves
         return { canceled: !path, filePaths: path ? [path] : [] }
       }
     })
-    const importButton = page.getByRole('button', { name: 'Import plugin package', exact: true })
-    await importButton.click()
-    await expect(importButton).toBeEnabled()
+    await (await developerPackageButton(page)).click()
+    await expect(await developerPackageButton(page)).toBeEnabled()
+    await page.getByRole('tab', { name: /^Installed/ }).click()
     await expect(card).toContainText(build.version)
     const invalidPackage = join(directory, 'invalid.jxp')
     await writeFile(invalidPackage, 'invalid package')
     await app.evaluate((_electron, path) => { (globalThis as any).pluginImportPath = path }, invalidPackage)
-    await importButton.click()
+    await (await developerPackageButton(page)).click()
     await expect(page.getByRole('alert')).toContainText('incomplete, corrupt or unsupported')
+    await page.getByRole('tab', { name: /^Installed/ }).click()
     await expect(card).toContainText(build.version)
     expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'importPackage', path: 'C:/untrusted.jxp' }))).toMatchObject({ ok: false, code: 'INVALID_REQUEST' })
     await page.evaluate(() => (window as any).electron.plugins.request({ type: 'uninstall', id: 'official.blueprint' }))
@@ -228,12 +230,13 @@ test('local signed build installs disabled, opens in the full desktop and serves
     const standalonePackage = join(directory, 'blueprint.jxp')
     await cp(build.archive, standalonePackage)
     await app.evaluate((_electron, path) => { (globalThis as any).pluginImportPath = path }, standalonePackage)
-    await importButton.click()
+    await (await developerPackageButton(page)).click()
     await expect(page.getByRole('status')).toContainText('Plugin package installed')
+    await expect(page.getByRole('tab', { name: /^Installed/ })).toHaveAttribute('aria-selected', 'true')
     await expect(card).toContainText(build.version)
-    expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'list' }))).toMatchObject({ ok: true, data: { developmentMode: false, plugins: [{ enabled: false }] } })
-    await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
+    expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'list' }))).toMatchObject({ ok: true, data: { developmentMode: true, plugins: [{ enabled: false }] } })
     const review = page.getByRole('region', { name: 'Review permissions' })
+    if (!await review.isVisible()) await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
     await page.locator('[data-tab="extension:official.blueprint/settings"]').click()
     const guest = async () => {

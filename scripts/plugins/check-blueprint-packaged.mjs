@@ -1,3 +1,4 @@
+import { developerPackageButton } from './desktop-development.mjs'
 // Note: .agents/notes/planning/blueprint-official-plugin.md — real production package and resource evidence.
 // Run after packaging: node scripts/plugins/check-blueprint-packaged.mjs RELEASE_DIR PACKAGE [BASELINE_DIR] [--compatibility | --faults]
 import { _electron, expect } from '@playwright/test'
@@ -117,7 +118,7 @@ try {
   await application.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
   }, resolve(archive))
-  await page.getByRole('button', { name: 'Import plugin package', exact: true }).click()
+  await (await developerPackageButton(page)).click()
   let card = page.locator('[data-plugin-id="official.blueprint"]')
   await expect(card).toContainText(manifest.version, { timeout: 60_000 })
   const disabled = await sample(page, 'installed-disabled')
@@ -178,7 +179,7 @@ try {
       await application.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
       }, path)
-      await page.getByRole('button', { name: 'Import plugin package', exact: true }).click()
+      await (await developerPackageButton(page)).click()
       await expect(page.getByRole('alert')).toHaveText(item.message)
       const result = await registry(page)
       expect(result.ok).toBe(true)
@@ -189,7 +190,7 @@ try {
       faultChecks.push({ name: item.name, code: item.code, sha256: createHash('sha256').update(item.bytes).digest('hex'), persistentFilesUnchanged: true })
     }
     await application.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }) })
-    await page.getByRole('button', { name: 'Import plugin package', exact: true }).click()
+    await (await developerPackageButton(page)).click()
     await expect(page.getByRole('button', { name: 'Import plugin package', exact: true })).toBeEnabled()
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect(await persistent()).toEqual(before)
@@ -231,7 +232,7 @@ try {
       await application.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
       }, path)
-      await page.getByRole('button', { name: 'Import plugin package', exact: true }).click()
+      await (await developerPackageButton(page)).click()
     }
     const settings = async () => {
       await page.locator('[data-tab="extension:official.blueprint/settings"]').click()

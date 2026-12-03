@@ -1,13 +1,9 @@
 import { create } from 'zustand'
 import type { DesignScope } from '../../../shared/ipc/design'
 
-export type DesignPage = 'home' | 'preview' | 'create' | 'import' | 'projectPage'
-export type PreviewMode = 'design' | 'interaction'
-export interface DesignElement { tag: string; label: string; selector: string }
-export interface DesignSession {
-  source: string; selection?: DesignElement; page: DesignPage; thumbnail?: string; mode?: PreviewMode
-  recent: string[]
-}
+import type { DesignSession } from '../../../shared/design/panel'
+export type { DesignPage, PreviewMode, DesignElement, DesignSession } from '../../../shared/design/panel'
+
 export const initialDesignSession: DesignSession = { source: '', page: 'home', recent: [] }
 export const useDesignSessions = create<{ sessions: Record<string, DesignSession> }>(() => ({ sessions: {} }))
 export function setDesignSession(key: string, patch: Partial<DesignSession>) {

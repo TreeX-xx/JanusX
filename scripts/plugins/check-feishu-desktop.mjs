@@ -63,6 +63,7 @@ try {
   expect(desktop.hasRemoteConnection).toBe(true)
   expect(desktop).not.toHaveProperty('remote')
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(stage, packed.basename + '.jxp'))
+  await manage({ type: 'development', enabled: true })
   await manage({ type: 'importPackage' })
   expect(await processes()).toBe(0)
   await manage({ type: 'enable', id })

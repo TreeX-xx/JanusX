@@ -2,7 +2,7 @@
 import { Button } from '@janusx/ui'
 import { ArrowLeft, ArrowUpRight, Download, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import semver from 'semver'
+import { hasPluginUpdate } from './catalog-update'
 import type { InstalledPlugin, PluginCatalogEntry, PluginDistributionSnapshot } from '../../../../shared/ipc/plugins'
 import { openExtensionView } from '@/extensions/workbench'
 import { useExtensionViews } from '@/extensions/react'
@@ -51,7 +51,7 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
   const project = useWorkspaceStore(state => state.activeWorkspaceId)
   const views = useExtensionViews().filter(view => view.extensionId === entry.id && (view.scope === 'application' || project))
   const launch = views.find(view => view.location === 'workbench' || view.location === 'workspace') ?? views.find(view => view.location === 'settings')
-  const update = installed?.source.kind === 'official' && semver.gt(entry.version, installed.manifest.version)
+  const update = hasPluginUpdate(installed, entry)
   const usage = usageKeys[entry.id]
   const smallPackage = entry.bytes < 1_000_000
   const size = new Intl.NumberFormat(currentLanguage, {
@@ -66,8 +66,8 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
     </div></div>
     <p className={styles.description}>{description}</p>
     {children || <div ref={actions} className={styles.actions}>
-      {(!installed || update) && <Button variant={installed ? 'secondary' : 'primary'} disabled={busy || !canInstall || !entry.compatible || Boolean(installed?.enabled)} onClick={onInstall}>
-        <Download aria-hidden="true" size={14} />{t(update ? 'plugins:update' : 'plugins:install')}
+      {(!installed || update) && <Button variant={installed ? 'secondary' : 'primary'} disabled={busy || !canInstall || !entry.compatible} onClick={onInstall}>
+        <Download aria-hidden="true" size={14} />{update ? t('plugins:updateTo', { version: entry.version }) : t('plugins:install')}
       </Button>}
       {installed && !installed.enabled && <Button variant="primary" disabled={busy || installed.source.kind !== 'official' && !developmentMode}
         onClick={() => onAuthorize(installed)}><ShieldCheck aria-hidden="true" size={14} />{t('plugins:authorize')}</Button>}
@@ -80,7 +80,6 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
       <progress value={operation.percent} max={100} /></label>{operation.phase === 'downloading' && <Button onClick={onCancel}>{t('plugins:cancel')}</Button>}</div>}
     {!entry.compatible && <p role="status">{t('plugins:incompatible')}</p>}
     {entry.id === 'official.build-apple-apps' && <p>{t('plugins:appleSimulatorRequirements')}</p>}
-    {update && installed.enabled && <p role="status">{t('plugins:stopBeforeUpdate')}</p>}
     {usage && <section className={styles.usage}><h4>{t('plugins:tryPlugin')}</h4><p>{t('plugins:' + usage)}</p>
       {entry.id === 'official.blueprint' && <img width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
     </section>}

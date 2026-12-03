@@ -39,6 +39,7 @@ try {
     const result = await page.evaluate(req => window.electron.plugins.request(req), request)
     expect(result.ok, JSON.stringify(result)).toBe(true)
   }
+  await management({ type: 'development', enabled: true })
   const archives = await readdir(packages)
   for (const id of ['official.feishu-docs', 'official.build-apple-apps']) {
     const filename = archives.find(name => name.startsWith(id + '-') && name.endsWith('.jxp'))

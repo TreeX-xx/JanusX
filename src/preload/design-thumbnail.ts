@@ -1,8 +1,10 @@
 import { ipcRenderer, type Rectangle } from 'electron'
 import { DESIGN_CHANNELS } from '../shared/ipc/design'
 
-function visibleRegion(frame: HTMLIFrameElement): Rectangle | null {
-  const rect = frame.getBoundingClientRect()
+function visibleRegion(frame: HTMLIFrameElement, local?: Rectangle): Rectangle | null {
+  const outer = frame.getBoundingClientRect()
+  const rect = local ? { x: outer.x + local.x, y: outer.y + local.y, width: local.width, height: local.height } : outer
+  if (local && (local.x < 0 || local.y < 0 || local.x + local.width > outer.width + 1 || local.y + local.height > outer.height + 1)) return null
   // Exclude the resize handles along the split and the outer window edge.
   const inset = 8
   const x = rect.x + inset
@@ -19,20 +21,20 @@ function visibleRegion(frame: HTMLIFrameElement): Rectangle | null {
 }
 
 // Resolve the preview in the trusted host document. Only the resulting thumbnail crosses the preload bridge.
-export async function captureDesignThumbnail(owner: string): Promise<string | null> {
-  const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[data-design-lease]'))
-    .find(item => item.dataset.designOwner === owner)
+export async function captureDesignThumbnail(owner: string, lease?: string, local?: Rectangle): Promise<string | null> {
+  if (!lease || !local) return null
+  const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[data-design-panel]'))
+    .find(item => item.dataset.designPanel === owner)
   if (!frame) return null
-  const region = visibleRegion(frame)
+  const region = visibleRegion(frame, local)
   if (!region) return null
-  const lease = frame.dataset.designLease
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const image = await Promise.race([
       ipcRenderer.invoke(DESIGN_CHANNELS.thumbnail, lease, region),
       new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 350) }),
     ])
-    const after = image && frame.isConnected && frame.dataset.designLease === lease && visibleRegion(frame)
+    const after = image && frame.isConnected && visibleRegion(frame, local)
     return after && after.x === region.x && after.y === region.y && after.width === region.width && after.height === region.height ? image : null
   } finally {
     clearTimeout(timer)

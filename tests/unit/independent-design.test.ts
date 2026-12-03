@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile, cp } from 'no
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { StandaloneLibrary } from '../../src/main/design/standalone-library'
+import { StandaloneLibrary } from '../../plugins/design/src/standalone-library'
 import { designDestination } from '../../src/shared/design/standalone'
 
 let root: string

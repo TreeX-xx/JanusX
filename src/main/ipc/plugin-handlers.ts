@@ -1,5 +1,7 @@
 import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron'
 import { join, basename } from 'node:path'
+import { stopDesignPreviews } from '../design/services'
+import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { NativeDesktop } from '../plugins/native-desktop'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
@@ -49,6 +51,7 @@ const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('catalogRefresh') }).strict(),
   z.object({ type: z.literal('installCancel') }).strict(),
   z.object({ type: z.literal('installOfficial'), id: text }).strict(),
+  z.object({ type: z.literal('updateOfficial'), id: text, digest: z.string().regex(/^[a-f0-9]{64}$/), version: text }).strict(),
   z.object({ type: z.literal('importPackage') }).strict(),
   z.object({ type: z.literal('development'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('import'), kind: z.enum(['linked', 'copied']) }).strict(),
@@ -170,6 +173,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       })).map(result => result.catch(() => null)))).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
       return roots.length ? roots : [{ root: project.root, name: project.name, branch: null, isMain: true }]
     },
+    revoked: id => { if (id === DESIGN_PLUGIN) stopDesignPreviews() },
     changed: () => {
       syncProfileTools(workspaceAgentRuntime.registry)
       if (!service.officialNative(PERSONAL_PROFILE_PLUGIN)) pendingMemories = 0
@@ -192,7 +196,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
   const distribution = new PluginDistributionService({
     directory: join(app.getPath('userData'), 'janusx', 'plugins'), catalogUrl: officialTrust.catalogUrl, keys: officialTrust.keys,
     hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}`,
-    download: downloadHostAsset, install: (bytes, release) => service.installOfficial(bytes, release), changed: () => send(PLUGIN_CHANNELS.changed),
+    download: downloadHostAsset, install: (bytes, release, update) => service.installOfficial(bytes, release, update), changed: () => send(PLUGIN_CHANNELS.changed),
   })
   const ready = Promise.all([service.initialize(), distribution.initialize()]).then(async () => {
     syncProfileTools(workspaceAgentRuntime.registry)
@@ -214,7 +218,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       if (!checked.success) throw new PluginError('INVALID_REQUEST', 'Invalid plugin management request.')
       const request = checked.data as PluginManageRequest
       let data: unknown = null
-      if (['disable', 'reload', 'uninstall'].includes(request.type) && 'id' in request && request.id === 'official.superagent' && prepareRemoval) {
+      if (['disable', 'reload', 'uninstall', 'updateOfficial'].includes(request.type) && 'id' in request && request.id === 'official.superagent' && prepareRemoval) {
         const activation = service.officialNative(request.id)
         if (activation) {
           const proceed = await prepareRemoval(async works => {
@@ -237,17 +241,22 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'catalogRefresh': await distribution.refresh(); break
         case 'installCancel': distribution.cancel(); break
         case 'installOfficial': await distribution.install(request.id); break
+        case 'updateOfficial': await distribution.install(request.id, { digest: request.digest, version: request.version }); break
         case 'importPackage': {
+          if (!service.snapshot().developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Enable development mode to import a local package.')
           const selection = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'JanusX plugin', extensions: ['jxp'] }] })
           if (selection.canceled || !selection.filePaths[0]) { data = { imported: false }; break }
-          await service.installPackage(await readPluginImport(selection.filePaths[0]))
-          data = { imported: true }
+          const id = await service.installPackage(await readPluginImport(selection.filePaths[0]))
+          data = { imported: true, id }
           break
         }
         case 'development': await service.setDevelopment(request.enabled); break
         case 'import': {
+          if (!service.snapshot().developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Enable development mode to import a local directory.')
           const selection = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
-          if (!selection.canceled && selection.filePaths[0]) await service.import(selection.filePaths[0], request.kind)
+          if (selection.canceled || !selection.filePaths[0]) { data = { imported: false }; break }
+          await service.import(selection.filePaths[0], request.kind)
+          data = { imported: true }
           break
         }
         case 'enable': {
@@ -296,7 +305,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       return { ok: true, data }
     } catch (cause) {
       const distributionRequest = typeof input === 'object' && input !== null && 'type' in input
-        && ['catalogRefresh', 'installOfficial', 'importPackage', 'installCancel', 'rollback'].includes(String(input.type))
+        && ['catalogRefresh', 'installOfficial', 'updateOfficial', 'importPackage', 'installCancel', 'rollback'].includes(String(input.type))
       const code = cause instanceof PluginError ? cause.code : distributionRequest && cause instanceof Error && /^[A-Z_]+$/.test(cause.message) ? cause.message : 'INTERNAL_ERROR'
       service.log(code)
       return { ok: false, code, message: code }

@@ -71,6 +71,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
   const cleanup = () => {
     if (disposed) return
     disposed = true
+    root.removeAttribute('data-tab-drag-pending')
     cancelAnimationFrame(frame)
     window.removeEventListener('pointermove', move, true)
     window.removeEventListener('pointerup', up, true)
@@ -277,6 +278,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
   document.addEventListener('visibilitychange', visibility)
   source.addEventListener('lostpointercapture', cleanup)
   // Keep the gesture with the tab from the first press, including a fast move off the strip.
+  root.setAttribute('data-tab-drag-pending', '')
   source.setPointerCapture(pointerId)
   return cleanup
 }

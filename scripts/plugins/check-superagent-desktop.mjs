@@ -125,6 +125,7 @@ try {
   await expect.poll(available).toBe(false)
   expect((await read()).text).toBe(input.text)
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(stage, upgrade.basename + '.jxp'))
+  await request({ type: 'development', enabled: true })
   expect(await request({ type: 'importPackage' })).toMatchObject({ ok: true })
   expect((await request({ type: 'list' })).data.plugins[0]).toMatchObject({ previousVersion: version, enabled: false, manifest: { version: upgradeVersion } })
   expect(await request({ type: 'rollback', id })).toMatchObject({ ok: true })

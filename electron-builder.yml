@@ -16,6 +16,7 @@ directories:
 beforeBuild: ./scripts/electron-before-pack.cjs
 # Note: .agents/notes/desktop/officecli-bundled.md
 beforePack: ./scripts/officecli-before-pack.cjs
+afterPack: ./scripts/check-packaged-plugins.cjs
 afterSign: ./scripts/verify-macos-signature.cjs
 
 files:
@@ -60,6 +61,10 @@ files:
   # Downloadable features have their own signed packages, including build caches
   # and vendor archives. Host compatibility code is still bundled under out/.
   - "!plugins{,/**/*}"
+  - "!scripts/plugins{,/**/*}"
+  - "!packages/plugin-sdk/template{,/**/*}"
+  - "!**/*.jxp"
+  - "!**/bundled-plugins{,/**/*}"
   - "!test-results{,/**/*}"
   - "!tests{,/**/*}"
   - "!wiki{,/**/*}"

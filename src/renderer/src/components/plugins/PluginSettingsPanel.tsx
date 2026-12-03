@@ -11,14 +11,15 @@ import { useExtensionCommands } from '@/extensions/react'
 import { extensionCommands } from '@/extensions/commands'
 import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from '@/stores/workspace'
-import type { InstalledPlugin, PluginManageRequest } from '../../../../shared/ipc/plugins'
+import type { InstalledPlugin, PluginCatalogEntry, PluginManageRequest } from '../../../../shared/ipc/plugins'
 import styles from './PluginSettingsPanel.module.css'
 import { PluginConfigurationForm } from './PluginConfigurationForm'
 import { PluginBackgroundPanel } from './PluginBackgroundPanel'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 import { openExtensionView } from '@/extensions/workbench'
 import { pluginConfigurationDrafts } from '@/extensions/plugin-configuration-drafts'
-import { PluginCatalog } from './PluginCatalog'
+import { hasPluginUpdate } from './catalog-update'
+import { PluginCatalog, PluginDistributionError } from './PluginCatalog'
 import { PluginIcon } from './PluginIcon'
 
 function PluginThemes({ manifest }: { manifest: InstalledPlugin['manifest'] }) {
@@ -122,7 +123,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     locatedAuthorization.current = authorizationTarget
     setTab('installed'); setQuery(''); setAuthorize(record)
   }, [authorizationTarget, snapshot.plugins, workspaces])
-  const [confirmation, setConfirmation] = useState<{ id: string; type: 'uninstall' | 'deleteData' | 'rollback' } | null>(null)
+  const [confirmation, setConfirmation] = useState<{ id: string; type: 'uninstall' | 'deleteData' | 'rollback' } | Extract<PluginManageRequest, { type: 'updateOfficial' }> | null>(null)
   const [logsOpen, setLogsOpen] = useState(false)
   const [shortcuts, setShortcuts] = useState<Record<string, string>>({})
   const actionSection = useRef<HTMLElement>(null)
@@ -138,6 +139,10 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       const result = await pluginRequest<{ imported?: boolean }>(request)
       if (request.type === 'deleteData' || request.type === 'uninstall') pluginConfigurationDrafts.clearPlugin(request.id)
       await refreshPlugins(); setAuthorize(null); setConfirmation(null)
+      if (request.type === 'updateOfficial') {
+        const updated = usePluginSnapshot.getState().plugins.find(plugin => plugin.manifest.id === request.id)
+        if (updated && updated.manifest.version === request.version && !updated.enabled) setAuthorize(updated)
+      }
       if (request.type === 'enable' && request.id === authorizationTarget?.pluginId) onOpened?.()
       if (request.type === 'import' || request.type === 'importPackage') { setTab('installed'); setQuery('') }
       if (request.type === 'importPackage') setImported(Boolean(result?.imported))
@@ -155,6 +160,25 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     finally { setBusy(false) }
   }
   useEffect(() => { void refreshPlugins().catch(cause => setFailure(cause.message)) }, [])
+  const checkedInstalled = useRef(false)
+  const [checking, setChecking] = useState(false)
+  const checkUpdates = async () => {
+    setChecking(true)
+    try { await pluginRequest({ type: 'catalogRefresh' }) }
+    catch { /* The distribution snapshot owns the localized error. */ }
+    finally { await refreshPlugins().catch(() => {}); setChecking(false) }
+  }
+  useEffect(() => {
+    if (tab !== 'installed' || !snapshot.distribution?.configured || checkedInstalled.current) return
+    checkedInstalled.current = true
+    void checkUpdates()
+  }, [tab, snapshot.distribution?.configured])
+  const updatePlugin = (record: InstalledPlugin, entry: PluginCatalogEntry) => {
+    const request = { type: 'updateOfficial', id: record.manifest.id, digest: record.digest, version: entry.version } as const
+    setAuthorize(null)
+    if (record.enabled) setConfirmation(request)
+    else void run(request)
+  }
   const preference = (update: () => void) => { try { update(); setFailure('') } catch (cause) { setFailure(cause instanceof Error ? cause.message : 'STORAGE_UNAVAILABLE') } }
   const conflicts = extensionCommands.resolveKeybindings(/Mac/.test(navigator.platform), projectOpen).diagnostics
   const preferences = extensionCommands.getPreferences()
@@ -179,9 +203,9 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       <div className={styles.actions}><SettingsButton variant="primary" className={styles.primary} disabled={busy} onClick={() => { void run({ type: 'enable', id: authorize.manifest.id }) }}>{t('plugins:confirmEnable')}</SettingsButton>
         <SettingsButton onClick={() => setAuthorize(null)}>{t('plugins:cancel')}</SettingsButton></div>
     </section>}
-    {confirmation && <section ref={actionSection} tabIndex={-1} className={`${styles.card} ${styles.review}`} role="alertdialog" aria-label={t(`plugins:${confirmation.type}`)}>
+    {confirmation && <section ref={actionSection} tabIndex={-1} className={`${styles.card} ${styles.review}`} role="alertdialog" aria-label={t(confirmation.type === 'updateOfficial' ? 'plugins:update' : `plugins:${confirmation.type}`)}>
       <span className={styles.label}>{snapshot.plugins.find(record => record.manifest.id === confirmation.id)?.manifest.name ?? confirmation.id}</span>
-      <p className={styles.description}>{confirmation.type === 'uninstall' ? t('plugins:uninstallHint') : confirmation.type === 'rollback' ? t('plugins:rollbackHint') : t('plugins:deleteHint')}</p>
+      <p className={styles.description}>{confirmation.type === 'updateOfficial' ? t('plugins:updateRestart', { version: confirmation.version }) : confirmation.type === 'uninstall' ? t('plugins:uninstallHint') : confirmation.type === 'rollback' ? t('plugins:rollbackHint') : t('plugins:deleteHint')}</p>
       <div className={styles.actions}><SettingsButton variant="primary" className={styles.primary} disabled={busy} onClick={() => { void run({ ...confirmation }) }}>{t('plugins:confirm')}</SettingsButton>
         <SettingsButton onClick={() => setConfirmation(null)}>{t('plugins:cancel')}</SettingsButton></div>
     </section>}
@@ -199,7 +223,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {failure && <p role="alert" className={styles.error}>{failure}</p>}
     {tab === 'installed' && previouslyEnabled && !snapshot.plugins.some(record => record.manifest.id === 'official.personal-profile')
       && <p className={styles.hint}>{t('plugins:personalProfileMigration')} <button type="button" onClick={() => setTab('discover')}>{t('plugins:discover')}</button></p>}
-    {tab === 'discover' && <div role="tabpanel" id="plugin-panel-discover" aria-labelledby="plugin-tab-discover"><PluginCatalog
+    {tab === 'discover' && <div role="tabpanel" id="plugin-panel-discover" aria-labelledby="plugin-tab-discover"><PluginCatalog onUpdate={updatePlugin}
       pending={busy} onNavigate={clearActions} onAuthorize={record => { clearActions(); setAuthorize(record) }}
       onUninstall={id => { clearActions(); setConfirmation({ type: 'uninstall', id }) }}
       onManage={id => { clearActions(); setQuery(id); setTab('installed') }} onOpened={onOpened}
@@ -213,8 +237,9 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     </label>
     <p className={styles.hint}>{t('plugins:hostBoundary')}</p>
     <div className={styles.actions}>
-      <SettingsButton disabled={busy} onClick={() => { void run({ type: 'import', kind: 'linked' }) }}>{t('plugins:link')}</SettingsButton>
-      <SettingsButton disabled={busy} onClick={() => { void run({ type: 'import', kind: 'copied' }) }}>{t('plugins:copy')}</SettingsButton>
+      <SettingsButton title={t('plugins:importPackageHint')} disabled={busy || !snapshot.developmentMode || Boolean(snapshot.distribution?.operation)} onClick={() => { void run({ type: 'importPackage' }) }}><Upload size={14} aria-hidden="true" />{t('plugins:importPackage')}</SettingsButton>
+      <SettingsButton disabled={busy || !snapshot.developmentMode} onClick={() => { void run({ type: 'import', kind: 'linked' }) }}>{t('plugins:link')}</SettingsButton>
+      <SettingsButton disabled={busy || !snapshot.developmentMode} onClick={() => { void run({ type: 'import', kind: 'copied' }) }}>{t('plugins:copy')}</SettingsButton>
       <SettingsButton disabled={busy} aria-pressed={logsOpen} onClick={() => { setLogsOpen(value => !value); void refreshPlugins() }}>{t('plugins:logs')}</SettingsButton>
     </div>
     {logsOpen && <section className={styles.card}><div className={styles.toolbar}><span className={styles.label}>{t('plugins:logs')}</span><SettingsButton onClick={() => { void refreshPlugins() }}>{t('plugins:refresh')}</SettingsButton></div>
@@ -223,8 +248,10 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {tab === 'installed' && <div className={styles.root} role="tabpanel" id="plugin-panel-installed" aria-labelledby="plugin-tab-installed">
     <div className={styles.marketToolbar}>
       <InputGroup as="label" className={styles.search}><Search size={15} aria-hidden="true" /><SettingsInput type="search" aria-label={t('plugins:searchInstalled')} placeholder={t('plugins:searchInstalled')} value={query} onChange={event => setQuery(event.target.value)} /></InputGroup>
-      <SettingsButton title={t('plugins:importPackageHint')} disabled={busy || Boolean(snapshot.distribution?.operation)} onClick={() => { void run({ type: 'importPackage' }) }}><Upload size={14} aria-hidden="true" />{t('plugins:importPackage')}</SettingsButton>
+      <SettingsButton disabled={checking || busy || !snapshot.distribution?.configured || Boolean(snapshot.distribution.operation)}
+        onClick={() => { void checkUpdates() }}>{t('plugins:checkUpdates')}</SettingsButton>
     </div>
+    <PluginDistributionError code={snapshot.distribution?.error} />
     <div className={styles.collectionHeading}><strong>{t('plugins:installedCollection')}</strong><span>{visiblePlugins.length}</span></div>
     {imported && <p role="status">{t('plugins:importSucceeded')}</p>}
     {!visiblePlugins.length && <div className={styles.emptyState} role="status"><Package size={28} aria-hidden="true" /><strong>{t(snapshot.plugins.length ? 'plugins:noSearchResults' : 'plugins:emptyTitle')}</strong>
@@ -234,6 +261,8 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {visiblePlugins.map(record => {
       const ownMenus = extensionRegistry.getDefinitions().find(definition => definition.id === record.manifest.id)?.menus ?? []
       const ownCommands = commands.commands.filter(command => command.id.startsWith(`command:${record.manifest.id}/`))
+      const entry = snapshot.distribution?.entries.find(item => item.id === record.manifest.id)
+      const operation = snapshot.distribution?.operation
       const source = record.source.kind === 'official' ? t('plugins:official') : record.source.kind === 'linked' ? t('plugins:linked') : t('plugins:copied')
       return <section key={record.manifest.id} className={`${styles.card} ${styles.marketCard}`} data-plugin-id={record.manifest.id}>
         <div className={styles.cardHeader}>
@@ -247,6 +276,9 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
         {record.manifest.description && <p className={styles.description}>{record.manifest.description}</p>}
         {record.error && <p role="status" className={styles.error}>{record.error}</p>}
         <div className={styles.actions}>
+          {operation?.id === record.manifest.id ? <span role="status">{t('plugins:installing')} · {operation.percent}%</span>
+            : hasPluginUpdate(record, entry) && <SettingsButton disabled={busy || Boolean(operation) || !entry.compatible || snapshot.distribution?.expired}
+              onClick={() => updatePlugin(record, entry)}>{t('plugins:updateTo', { version: entry.version })}</SettingsButton>}
           {!record.enabled && <SettingsButton variant="primary" className={styles.primary} disabled={busy || record.source.kind !== 'official' && !snapshot.developmentMode} onClick={() => { setAuthorize(record) }}>{t('plugins:authorize')}</SettingsButton>}
           {record.manifest.contributes.views.filter(view => view.location === 'settings').map(view => <SettingsButton key={view.id} disabled={busy || !record.enabled}
             onClick={() => openExtensionView(`extension:${record.manifest.id}/${view.id}`)}>{view.title}</SettingsButton>)}
@@ -255,6 +287,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
           {record.previousVersion && <SettingsButton disabled={busy || record.enabled} onClick={() => setConfirmation({ type: 'rollback', id: record.manifest.id })}>{t('plugins:rollback')} · {record.previousVersion}</SettingsButton>}
           <SettingsButton variant="danger" className={styles.danger} disabled={busy} onClick={() => setConfirmation({ type: 'uninstall', id: record.manifest.id })}>{t('plugins:uninstall')}</SettingsButton>
         </div>
+        {(authorize?.manifest.id === record.manifest.id || confirmation?.id === record.manifest.id) && actions}
         <details className={styles.management} data-plugin-management><summary>{t('plugins:manageDetails')}</summary>
         <div className={styles.sections}>
         <details><summary>{t('plugins:permissions')}</summary><ScrollArea as="pre" className={styles.path}>{JSON.stringify(record.manifest.permissions, null, 2)}</ScrollArea></details>
@@ -304,7 +337,6 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       </section>
     })}
     </div>
-    {actions}
     {conflicts.map(conflict => <p key={conflict.key} role="status" className={styles.error}>KEYBINDING_CONFLICT · {conflict.key} · {conflict.commandIds.join(', ')}</p>)}
     </div>}
   </div>

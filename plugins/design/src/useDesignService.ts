@@ -1,12 +1,13 @@
+import { designApi } from './client'
 import { useEffect, useState } from 'react'
-import type { DesignScope } from '../../../shared/ipc/design'
+import type { DesignScope } from '../../../src/shared/ipc/design'
 
 export function useDesignService({ workspaceId, worktree }: DesignScope, source: string) {
   const [preview, setPreview] = useState({ source: '', url: '', lease: '', error: '', disconnected: false })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!source) return
-    const api = window.electron.design!
+    const api = designApi
     const lease = crypto.randomUUID()
     let live = true
     setPreview({ source, url: '', lease, error: '', disconnected: false })
