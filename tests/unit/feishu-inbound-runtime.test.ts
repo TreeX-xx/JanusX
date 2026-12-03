@@ -1,18 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteNotificationSettings } from '../../src/shared/notifications'
 import { FEISHU_CONTROL_DEFAULTS } from '../../src/shared/notifications'
-import type { FeishuInboundChannel } from '../../src/main/remote-notifications/feishu-inbound/types'
+import type { FeishuInboundChannel } from '../../plugins/feishu/src/inbound/types'
 
-const { getUserDataPath } = vi.hoisted(() => ({ getUserDataPath: vi.fn(() => '.') }))
 const sdk = vi.hoisted(() => ({ loaded: vi.fn(), create: vi.fn() }))
-vi.mock('../../src/main/remote-notifications/feishu-inbound/sdk-channel', () => {
+vi.mock('../../plugins/feishu/src/inbound/sdk-channel', () => {
   sdk.loaded()
   return { createFeishuSdkChannel: sdk.create }
 })
-vi.mock('electron', () => ({ app: { getPath: getUserDataPath } }))
-vi.mock('../../src/main/ipc/terminal-handlers', () => ({ submitCompanionTerminalLine: vi.fn() }))
 
-import { FeishuInboundRuntime } from '../../src/main/remote-notifications/feishu-inbound/runtime'
+import { FeishuInboundRuntime } from '../../plugins/feishu/src/inbound/runtime'
 
 type ChannelOverrides = Partial<FeishuInboundChannel> & { connectReject?: Error }
 
@@ -49,8 +46,6 @@ describe('FeishuInboundRuntime', () => {
   let factory: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
-    getUserDataPath.mockReset()
-    getUserDataPath.mockReturnValue('.')
     channels = []
     factory = vi.fn(() => {
       const channel = makeChannel()
@@ -62,8 +57,7 @@ describe('FeishuInboundRuntime', () => {
   it('loads the SDK only when inbound control is enabled, then disconnects when disabled', async () => {
     const channel = makeChannel()
     sdk.create.mockReturnValue(channel)
-    const runtime = new FeishuInboundRuntime()
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() })
     await runtime.reconfigure(settings('app-1', false))
     expect(sdk.loaded).not.toHaveBeenCalled()
     expect(sdk.create).not.toHaveBeenCalled()
@@ -81,11 +75,10 @@ describe('FeishuInboundRuntime', () => {
     let finishLoad!: (channel: FeishuInboundChannel) => void
     let started!: () => void
     const loading = new Promise<void>((resolve) => { started = resolve })
-    const runtime = new FeishuInboundRuntime(() => {
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, () => {
       started()
       return new Promise((resolve) => { finishLoad = resolve })
     })
-    runtime.configure({} as never)
     const enabling = runtime.reconfigure(settings())
     await loading
     const disabling = runtime.reconfigure(settings('app-1', false))
@@ -98,8 +91,7 @@ describe('FeishuInboundRuntime', () => {
   it('retries after an asynchronous channel load failure', async () => {
     const channel = makeChannel()
     const load = vi.fn().mockRejectedValueOnce(new Error('SDK unavailable')).mockResolvedValueOnce(channel)
-    const runtime = new FeishuInboundRuntime(load)
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, load)
     await runtime.reconfigure(settings())
     expect(runtime.getStatus()).toEqual({ state: 'failed', error: 'SDK unavailable' })
     await runtime.reconfigure(settings())
@@ -108,8 +100,7 @@ describe('FeishuInboundRuntime', () => {
   })
 
   it('starts once, reconfigures changed credentials, and stops idempotently', async () => {
-    const runtime = new FeishuInboundRuntime(factory)
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, factory)
     await runtime.reconfigure(settings())
     await runtime.reconfigure(settings())
     expect(factory).toHaveBeenCalledOnce()
@@ -127,8 +118,7 @@ describe('FeishuInboundRuntime', () => {
   })
 
   it('does not start for webhook or disabled control', async () => {
-    const runtime = new FeishuInboundRuntime(factory)
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, factory)
     const disabled = settings()
     disabled.providers.feishu.mode = 'webhook'
     await runtime.reconfigure(disabled)
@@ -139,30 +129,13 @@ describe('FeishuInboundRuntime', () => {
 
   it('reports startup failure without rejecting application reconfiguration', async () => {
     factory.mockImplementationOnce(() => makeChannel({ connectReject: new Error('network unavailable') }))
-    const runtime = new FeishuInboundRuntime(factory)
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, factory)
     await expect(runtime.reconfigure(settings())).resolves.toBeUndefined()
     expect(runtime.getStatus()).toEqual({ state: 'failed', error: 'network unavailable' })
   })
 
-  it('contains gateway construction failure and retries the same configuration', async () => {
-    getUserDataPath.mockImplementationOnce(() => { throw new Error('secret gateway failed') })
-    const runtime = new FeishuInboundRuntime(factory)
-    runtime.configure({} as never)
-
-    await expect(runtime.reconfigure(settings())).resolves.toBeUndefined()
-    expect(factory).not.toHaveBeenCalled()
-    expect(runtime.getStatus()).toEqual({ state: 'failed', error: '[redacted] gateway failed' })
-    expect(runtime.getControlStatus()).toMatchObject({ state: 'error', error: '[redacted] gateway failed' })
-
-    await expect(runtime.reconfigure(settings())).resolves.toBeUndefined()
-    expect(factory).toHaveBeenCalledOnce()
-    expect(runtime.getStatus()).toEqual({ state: 'connected' })
-  })
-
   it('contains factory and partial listener-construction failures', async () => {
-    const factoryFailure = new FeishuInboundRuntime(vi.fn(() => { throw new Error('factory failed') }))
-    factoryFailure.configure({} as never)
+    const factoryFailure = new FeishuInboundRuntime({ execute: vi.fn() }, vi.fn(() => { throw new Error('factory failed') }))
     await expect(factoryFailure.reconfigure(settings())).resolves.toBeUndefined()
     expect(factoryFailure.getStatus()).toEqual({ state: 'failed', error: 'factory failed' })
 
@@ -174,8 +147,7 @@ describe('FeishuInboundRuntime', () => {
       connect: vi.fn(),
       disconnect,
     })
-    const listenerFailure = new FeishuInboundRuntime(() => partialChannel)
-    listenerFailure.configure({} as never)
+    const listenerFailure = new FeishuInboundRuntime({ execute: vi.fn() }, () => partialChannel)
     await expect(listenerFailure.reconfigure(settings())).resolves.toBeUndefined()
     expect(disposeMessage).toHaveBeenCalledOnce()
     expect(disconnect).toHaveBeenCalledOnce()
@@ -204,8 +176,7 @@ describe('FeishuInboundRuntime', () => {
         connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn().mockResolvedValue(undefined),
         receipts: { send: vi.fn().mockResolvedValue(undefined) },
       }))
-    const runtime = new FeishuInboundRuntime(factory)
-    runtime.configure({} as never)
+    const runtime = new FeishuInboundRuntime({ execute: vi.fn() }, factory)
     const configured = settings(rawAppId)
     configured.providers.feishu.appSecret = rawSecret
     await runtime.reconfigure(configured)

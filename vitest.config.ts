@@ -27,6 +27,7 @@ export default defineConfig({
       })),
       { find: '@janusx/llm-core/mac-system-proxy', replacement: resolve(__dirname, 'packages/llm-core/src/utils/mac-system-proxy.ts') },
       { find: '@janusx/llm-core/model-registry', replacement: resolve(__dirname, 'packages/llm-core/src/registry/model-registry.ts') },
+      { find: '@janusx/plugin-sdk/remote-notifications', replacement: resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts') },
       { find: '@janusx/plugin-sdk/native', replacement: resolve(__dirname, 'packages/plugin-sdk/src/native.ts') },
       { find: '@janusx/plugin-sdk', replacement: resolve(__dirname, 'packages/plugin-sdk/src/index.ts') },
       { find: '@', replacement: resolve(__dirname, 'src/renderer/src') },

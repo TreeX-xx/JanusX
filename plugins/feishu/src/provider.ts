@@ -1,14 +1,14 @@
 import type {
   FeishuRemoteProviderConfig,
-} from '../../../shared/notifications'
-import type { CompanionCommand, CompanionRequestContext } from '../../companion/contracts'
-import type { CompanionTerminalMetadata } from '../../companion/session-state'
+} from '@janusx/plugin-sdk/remote-notifications'
+import type { CompanionCommand, CompanionRequestContext } from '@janusx/plugin-sdk/remote-notifications'
+import type { CompanionTerminalMetadata } from '@janusx/plugin-sdk/remote-notifications'
 import { basename } from 'node:path'
 import type {
   RemoteNotificationEvent,
   RemoteNotificationProvider,
   RemoteProviderSendOptions,
-} from '../types'
+} from '@janusx/plugin-sdk/remote-notifications'
 
 const FEISHU_OPEN_API_BASE = 'https://open.feishu.cn/open-apis'
 
@@ -17,10 +17,10 @@ type ActionTokenIssuer = (
   terminalId: string,
   action: CompanionCommand['type'],
   expiresAt: number,
-) => string | undefined
+) => string | undefined | Promise<string | undefined>
 
 let actionTokenIssuer: ActionTokenIssuer | undefined
-let workspaceActionTokenIssuer: ((context: Pick<CompanionRequestContext, 'provider' | 'operatorOpenId' | 'chatId' | 'threadId'>, workspaceId: string, engine: 'claude' | 'codex' | 'opencode', expiresAt: number) => string | undefined) | undefined
+let workspaceActionTokenIssuer: ((context: Pick<CompanionRequestContext, 'provider' | 'operatorOpenId' | 'chatId' | 'threadId'>, workspaceId: string, engine: 'claude' | 'codex' | 'opencode', expiresAt: number) => string | undefined | Promise<string | undefined>) | undefined
 
 export function configureFeishuCardActionTokenIssuer(issuer?: ActionTokenIssuer): void {
   actionTokenIssuer = issuer
@@ -32,6 +32,7 @@ export function configureFeishuWorkspaceActionTokenIssuer(issuer?: typeof worksp
 interface FeishuApiResponse {
   code?: number
   msg?: string
+  data?: { chat_id?: string }
   tenant_access_token?: string
 }
 
@@ -44,7 +45,7 @@ export class FeishuRemoteNotificationProvider implements RemoteNotificationProvi
     options: RemoteProviderSendOptions,
   ): Promise<void> {
     validateConfig(config)
-    const card = buildFeishuCard(event, config)
+    const card = await buildFeishuCard(event, config)
 
     if (config.mode === 'app') {
       await this.sendAppMessage(config, card, options)
@@ -57,7 +58,7 @@ export class FeishuRemoteNotificationProvider implements RemoteNotificationProvi
         msg_type: 'interactive',
         card,
       },
-      options.timeoutMs,
+      options,
     )
     assertFeishuOk(response, 'send webhook')
   }
@@ -81,18 +82,18 @@ export class FeishuRemoteNotificationProvider implements RemoteNotificationProvi
     )
   }
 
-  private async sendAppMessage(
+  async sendAppMessage(
     config: FeishuRemoteProviderConfig,
     card: unknown,
     options: RemoteProviderSendOptions,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const tokenResponse = await postJson<FeishuApiResponse>(
       `${FEISHU_OPEN_API_BASE}/auth/v3/tenant_access_token/internal`,
       {
         app_id: config.appId.trim(),
         app_secret: config.appSecret.trim(),
       },
-      options.timeoutMs,
+      options,
     )
     assertFeishuOk(tokenResponse, 'get tenant access token')
 
@@ -106,12 +107,13 @@ export class FeishuRemoteNotificationProvider implements RemoteNotificationProvi
         msg_type: 'interactive',
         content: JSON.stringify(card),
       },
-      options.timeoutMs,
+      options,
       {
         Authorization: `Bearer ${token}`,
       },
     )
     assertFeishuOk(sendResponse, 'send message')
+    return sendResponse.data?.chat_id
   }
 }
 
@@ -134,11 +136,12 @@ function assertFeishuOk(response: FeishuApiResponse, action: string): void {
 async function postJson<T = unknown>(
   url: string,
   body: unknown,
-  timeoutMs: number,
+  options: RemoteProviderSendOptions,
   headers: Record<string, string> = {},
 ): Promise<T> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs)
+  const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
 
   try {
     const response = await fetch(url, {
@@ -148,7 +151,8 @@ async function postJson<T = unknown>(
         ...headers,
       },
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal,
+      redirect: 'error',
     })
     const text = await response.text()
     const parsed = text ? JSON.parse(text) : {}
@@ -163,11 +167,11 @@ async function postJson<T = unknown>(
   }
 }
 
-export function buildFeishuCard(
+export async function buildFeishuCard(
   event: RemoteNotificationEvent,
   config: FeishuRemoteProviderConfig,
-): Record<string, unknown> {
-  const actions = buildCardActions(event, config)
+): Promise<Record<string, unknown>> {
+  const actions = await buildCardActions(event, config)
   return {
     config: {
       wide_screen_mode: true,
@@ -205,11 +209,11 @@ export function buildFeishuCard(
 }
 
 /** Card used by /terminals. Metadata is intentionally bounded and paths are reduced to a safe display form. */
-export function buildFeishuTerminalDiscoveryCard(
+export async function buildFeishuTerminalDiscoveryCard(
   input: unknown[],
   context: Pick<CompanionRequestContext, 'provider' | 'operatorOpenId' | 'chatId' | 'threadId'>,
   workspaces: Array<{ id: string; name: string; path: string }> = [],
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const terminals = input.filter(isTerminalMetadata).slice(0, 50)
   const groups = new Map<string, CompanionTerminalMetadata[]>()
   for (const terminal of terminals) groups.set(terminal.workspaceId, [...(groups.get(terminal.workspaceId) ?? []), terminal])
@@ -219,21 +223,22 @@ export function buildFeishuTerminalDiscoveryCard(
   for (const [workspaceId, entries] of groups) {
     const workspace = workspaces.find((item) => item.id === workspaceId)
     elements.push({ tag: 'div', text: { tag: 'lark_md', content: `**Workspace** ${workspace?.name ?? workspaceId}\n${safeWorkspace(workspace?.path ?? entries[0]?.cwd ?? workspaceId)}` } })
-    const actions = entries.flatMap((terminal) => {
-      const token = actionTokenIssuer?.(context, terminal.terminalId, 'bind', Date.now() + 10 * 60 * 1000)
-      if (!token) return []
-      return [{ tag: 'button', type: 'primary', text: { tag: 'plain_text', content: `Bind ${terminal.engine} (running)` }, value: {
+    const actions = []
+    for (const terminal of entries) {
+      const token = await actionTokenIssuer?.(context, terminal.terminalId, 'bind', Date.now() + 10 * 60 * 1000)
+      if (!token) continue
+      actions.push({ tag: 'button', type: 'primary', text: { tag: 'plain_text', content: `${terminal.engine} · ${terminal.terminalId.slice(0, 8)}` }, value: {
         janusx: 1, action: 'bind', terminalId: terminal.terminalId, token, ...(context.threadId ? { threadId: context.threadId } : {}),
-      } }]
-    })
-    const createActions = workspace ? (['claude', 'codex', 'opencode'] as const).flatMap((engine) => {
-      const token = workspaceActionTokenIssuer?.(context, workspaceId, engine, Date.now() + 10 * 60 * 1000)
-      if (!token) return []
-      return [{ tag: 'button', text: { tag: 'plain_text', content: `New ${engine}` }, value: {
+      } })
+    }
+    if (workspace) for (const engine of ['claude', 'codex', 'opencode'] as const) {
+      const token = await workspaceActionTokenIssuer?.(context, workspaceId, engine, Date.now() + 10 * 60 * 1000)
+      if (!token) continue
+      actions.push({ tag: 'button', text: { tag: 'plain_text', content: `新建 ${engine}` }, value: {
         janusx: 1, action: 'create-terminal', workspaceId, engine, token,
-      } }]
-    }) : []
-    elements.push({ tag: 'action', actions: [...actions, ...createActions] })
+      } })
+    }
+    elements.push({ tag: 'action', actions })
   }
   return { config: { wide_screen_mode: true }, header: { template: 'blue', title: { tag: 'plain_text', content: 'JanusX terminals' } }, elements }
 }
@@ -249,10 +254,10 @@ function safeWorkspace(cwd: string): string {
   return basename(cwd.replace(/[\\/]+$/, '')) || 'workspace'
 }
 
-function buildCardActions(
+async function buildCardActions(
   event: RemoteNotificationEvent,
   config: FeishuRemoteProviderConfig,
-): Record<string, unknown>[] {
+): Promise<Record<string, unknown>[]> {
   if (
     config.mode !== 'app'
     || !config.inboundControlEnabled
@@ -266,8 +271,9 @@ function buildCardActions(
   const actionNames: Array<'bind' | 'stop' | 'approve' | 'reject'> = event.type === 'approval'
     ? ['bind', 'approve', 'reject', 'stop']
     : ['bind', 'stop']
-  return actionNames.flatMap((action) => {
-    const token = actionTokenIssuer?.(
+  const actions = []
+  for (const action of actionNames) {
+    const token = await actionTokenIssuer?.(
       {
         provider: 'feishu',
         operatorOpenId: config.allowedOpenIds[0],
@@ -277,18 +283,24 @@ function buildCardActions(
       action,
       Date.now() + config.actionTokenTtlMinutes * 60 * 1000,
     )
-    if (!token) return []
-    return [{
+    if (!token) continue
+    actions.push({
       tag: 'button',
       text: { tag: 'plain_text', content: actionLabel(action) },
       type: action === 'reject' || action === 'stop' ? 'danger' : action === 'approve' ? 'primary' : 'default',
       value: { janusx: 1, action, terminalId: event.terminalId, token },
-    }]
-  })
+    })
+  }
+  if (actions.length) actions.push(switchSessionButton())
+  return actions
+}
+
+export function switchSessionButton() {
+  return { tag: 'button', text: { tag: 'plain_text', content: '切换会话' }, value: { janusx: 1, action: 'terminals' } }
 }
 
 function actionLabel(action: 'bind' | 'stop' | 'approve' | 'reject'): string {
-  return { bind: 'Bind', stop: 'Stop', approve: 'Approve', reject: 'Reject' }[action]
+  return { bind: '继续此会话', stop: '停止任务', approve: '批准', reject: '拒绝' }[action]
 }
 
 function headerTemplate(event: RemoteNotificationEvent): string {

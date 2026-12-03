@@ -204,45 +204,51 @@ export class ConfigService {
 
   async updateNotificationSettings(
     partial: Partial<AgentNotificationSettings>,
+    options: { clearStoredSecret?: boolean } = {},
   ): Promise<AgentNotificationSettings> {
-    const current = await this.getNotificationSettings()
-    const requestedSecret = partial.remote?.providers?.feishu?.appSecret
-    const requestedFeishu = partial.remote?.providers?.feishu
-    if (
-      requestedFeishu?.groupPromptPrefix !== undefined
-      && !isValidFeishuGroupPrefix(requestedFeishu.groupPromptPrefix)
-    ) throw new Error('Group prompt prefix must be a non-reserved /name value')
+    return this.writeQueue.run(async () => {
+      const config = await this.get()
+      const current = normalizeAgentNotificationSettings(config.notificationSettings)
+      const requestedFeishu = partial.remote?.providers?.feishu
+      const savedProvider = current.remote.providers.feishu
+      const resetSecret = options.clearStoredSecret || (requestedFeishu?.appId !== undefined && requestedFeishu.appId !== savedProvider.appId)
+      const appSecret = requestedFeishu?.appSecret?.trim() || (resetSecret ? '' : savedProvider.appSecret)
+      if (
+        requestedFeishu?.groupPromptPrefix !== undefined
+        && !isValidFeishuGroupPrefix(requestedFeishu.groupPromptPrefix)
+      ) throw new Error('Group prompt prefix must be a non-reserved /name value')
 
-    const notificationSettings = normalizeAgentNotificationSettings({
-      ...current,
-      ...partial,
-      remote: normalizeRemoteNotificationSettings({
-        ...current.remote,
-        ...partial.remote,
-        providers: {
-          ...current.remote.providers,
-          ...partial.remote?.providers,
-          feishu: {
-            ...current.remote.providers.feishu,
-            ...partial.remote?.providers?.feishu,
-            appSecret: requestedSecret?.trim()
-              ? requestedSecret
-              : current.remote.providers.feishu.appSecret,
+      const notificationSettings = normalizeAgentNotificationSettings({
+        ...current,
+        ...partial,
+        remote: normalizeRemoteNotificationSettings({
+          ...current.remote,
+          ...partial.remote,
+          providers: {
+            ...current.remote.providers,
+            ...partial.remote?.providers,
+            feishu: {
+              ...current.remote.providers.feishu,
+              ...partial.remote?.providers?.feishu,
+              appSecret,
+            },
           },
-        },
-      }),
+        }),
+      })
+      const feishu = notificationSettings.remote.providers.feishu
+      if (
+        requestedFeishu?.enabled === false
+        || requestedFeishu?.mode === 'webhook'
+        || (Array.isArray(requestedFeishu?.allowedOpenIds) && feishu.allowedOpenIds.length === 0
+          && current.remote.providers.feishu.inboundControlEnabled)
+      ) feishu.inboundControlEnabled = false
+      const validationError = validateFeishuControlConfig(feishu)
+      if (validationError) throw new Error(validationError)
+      const next = { ...config, notificationSettings }
+      await writeFileAtomic(this.configPath, JSON.stringify(next, null, 2))
+      this.config = next
+      return notificationSettings
     })
-    const feishu = notificationSettings.remote.providers.feishu
-    if (
-      requestedFeishu?.enabled === false
-      || requestedFeishu?.mode === 'webhook'
-      || (Array.isArray(requestedFeishu?.allowedOpenIds) && feishu.allowedOpenIds.length === 0
-        && current.remote.providers.feishu.inboundControlEnabled)
-    ) feishu.inboundControlEnabled = false
-    const validationError = validateFeishuControlConfig(feishu)
-    if (validationError) throw new Error(validationError)
-    await this.update({ notificationSettings })
-    return notificationSettings
   }
 
   async getRemoteNotificationSettings(): Promise<RemoteNotificationSettings> {

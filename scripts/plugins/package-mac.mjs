@@ -48,14 +48,17 @@ async function main() {
     previousCatalog = api.verifyPluginCatalog(await readJson(catalogPath), keys, 0, Date.now(), true)
   }
 
-  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma'].map(async name => {
+  const names = ['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma', 'feishu', 'feishu-docs',
+    ...(macPlatforms.includes('darwin-arm64') ? ['build-apple-apps'] : [])]
+  const plugins = await Promise.all(names.map(async name => {
     const directory = join(repository, 'plugins', name)
     const manifest = await readJson(join(directory, 'manifest.json'))
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
+    const targets = name === 'build-apple-apps' ? ['darwin-arm64'] : macPlatforms
     if (!releaseTag) return { directory, manifest, metadata: {
       ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
-      publisher: 'Local macOS test build', platforms: macPlatforms, url: `https://local.invalid/${filename}`,
+      publisher: 'Local macOS test build', platforms: targets, url: `https://local.invalid/${filename}`,
     } }
 
     const publishedUrl = new URL(metadata.url)
@@ -65,8 +68,8 @@ async function main() {
     if (publishedVersion && !semver.gt(manifest.version, publishedVersion)) {
       throw new Error(`Increase ${name}'s manifest and package version above the published ${publishedVersion} before release signing.`)
     }
-    const url = new URL(`../${releaseTag}/${filename}`, publishedUrl).href
-    const platforms = [...new Set([...metadata.platforms, ...macPlatforms])]
+    const url = `https://github.com/TreeX-xx/JanusX/releases/download/${releaseTag}/${filename}`
+    const platforms = [...new Set([...metadata.platforms, ...targets])]
     return { directory, manifest, metadata: { ...metadata, url, platforms } }
   }))
 
@@ -100,7 +103,7 @@ async function main() {
       const bytes = await readFile(join(output, `${artifact}.jxp`))
       const { archive, envelope } = api.decodeSignedPluginPackage(bytes)
       const verified = api.verifyPluginRelease(envelope, trust.keys)
-      for (const platform of macPlatforms) api.assertPluginCompatibility(verified, hostVersion, PLUGIN_API_VERSION, platform)
+      for (const platform of verified.platforms) api.assertPluginCompatibility(verified, hostVersion, PLUGIN_API_VERSION, platform)
       await api.decodePluginArchive(archive, verified)
       console.log(`Verified ${artifact}.jxp (${bytes.length} bytes, ${verified.platforms.join(', ')})`)
     }

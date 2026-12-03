@@ -158,6 +158,41 @@ describe('CompanionGateway', () => {
     expect(respondToApproval).toHaveBeenCalledWith('term-1', false)
   })
 
+  it('routes consecutive chat inputs to the terminal selected by the most recent signed card', async () => {
+    vi.mocked(terminals.getTerminal).mockImplementation(terminalId => ({
+      terminalId, engine: 'codex', workspaceId: 'ws-1', cwd: '/project',
+    }))
+    async function select(terminalId: string) {
+      const token = gateway.issueActionToken(context(), terminalId, 'bind', NOW + 10_000)
+      const result = await execute({ type: 'bind', terminalId }, { context: context({ eventId: 'bind-' + terminalId }), actionToken: token })
+      expect(result.ok).toBe(true)
+    }
+    async function send(text: string) {
+      const result = await execute({ type: 'follow-up', text }, { context: context({ eventId: 'input-' + text.replaceAll(' ', '-') }) })
+      expect(result.ok).toBe(true)
+    }
+    await select('term-one')
+    await send('run the tests')
+    await send('show the failures')
+    await select('term-two')
+    await send('continue')
+    expect(submitLine.mock.calls).toEqual([['term-one', 'run the tests'], ['term-one', 'show the failures'], ['term-two', 'continue']])
+  })
+
+  it('rejects a previous approval card when the same terminal is waiting on a different request', async () => {
+    await bind()
+    pendingApproval = true
+    let current = 'first'
+    terminals.getPendingApprovalId = () => current
+    const oldCard = gateway.issueActionToken(context(), 'term-1', 'approve', NOW + 10_000)
+    current = 'second'
+    expect((await execute({ type: 'approve' }, { actionToken: oldCard })).code).toBe('token-scope-mismatch')
+    expect(respondToApproval).not.toHaveBeenCalled()
+    const newCard = gateway.issueActionToken(context(), 'term-1', 'approve', NOW + 10_000)
+    expect((await execute({ type: 'approve' }, { actionToken: newCard, context: context({ eventId: 'new-card' }) })).ok).toBe(true)
+    expect(respondToApproval).toHaveBeenCalledOnce()
+  })
+
   it('authenticates action tokens and rejects tampering, expiry, scope mismatch, and replay', async () => {
     await bind()
     const token = gateway.issueActionToken(context(), 'term-1', 'stop', NOW + 10_000)

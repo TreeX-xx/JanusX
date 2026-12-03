@@ -6,7 +6,7 @@
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./native": { "types": "./dist/native.d.ts", "import": "./dist/native.js" }, "./theme.css": "./theme.css" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./native": { "types": "./dist/native.d.ts", "import": "./dist/native.js" }, "./remote-notifications": { "types": "./dist/remote-notifications.d.ts", "import": "./dist/remote-notifications.js" }, "./theme.css": "./theme.css" },
   "bin": { "janusx-plugin": "./tools/cli.mjs" },
   "files": ["dist", "tools", "template", "examples", "README.md", "theme.css"],
   "scripts": {

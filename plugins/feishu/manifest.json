@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "official.feishu",
+  "name": "飞书 · Feishu",
+  "description": "任务通知、会话输入与审批 / Task notifications and remote session control in Feishu.",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "runtime.native",
+      "remote.sessions.v1",
+      "views.settings"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "runtime.native"
+    },
+    {
+      "name": "remote.sessions"
+    },
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "native": {
+    "entry": "dist/service.cjs",
+    "dataVersion": 1,
+    "methods": [
+      "settings.read",
+      "settings.save",
+      "settings.test",
+      "connection.start",
+      "connection.status",
+      "connection.cancel"
+    ]
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "settings",
+        "title": "飞书 · Feishu",
+        "entry": "dist/settings.html",
+        "location": "settings",
+        "scope": "application",
+        "instancePolicy": "single",
+        "icon": "list"
+      }
+    ]
+  }
+}

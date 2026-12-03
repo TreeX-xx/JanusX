@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FeishuInboundRouter } from '../../src/main/remote-notifications/feishu-inbound/router'
-import { configureFeishuCardActionTokenIssuer, configureFeishuWorkspaceActionTokenIssuer } from '../../src/main/remote-notifications/providers/feishu-provider'
-import type { FeishuInboundCardAction, FeishuInboundMessage } from '../../src/main/remote-notifications/feishu-inbound/types'
+import { FeishuInboundRouter } from '../../plugins/feishu/src/inbound/router'
+import { configureFeishuCardActionTokenIssuer, configureFeishuWorkspaceActionTokenIssuer } from '../../plugins/feishu/src/provider'
+import type { FeishuInboundCardAction, FeishuInboundMessage } from '../../plugins/feishu/src/inbound/types'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -10,7 +10,7 @@ import { CompanionAuditStore } from '../../src/main/companion/audit-store'
 import { CompanionBindingStore } from '../../src/main/companion/binding-store'
 import { CompanionDedupe } from '../../src/main/companion/dedupe'
 import { CompanionGateway } from '../../src/main/companion/gateway'
-import { normalizeFeishuCardAction } from '../../src/main/remote-notifications/feishu-inbound/normalize'
+import { normalizeFeishuCardAction } from '../../plugins/feishu/src/inbound/normalize'
 
 const context = { provider: 'feishu' as const, eventId: 'm-1', operatorOpenId: 'ou-1', chatId: 'oc-1', timestamp: 1_800_000_000_000 }
 const discovery: FeishuInboundMessage = { kind: 'message', context, messageId: 'm-1', chatType: 'p2p', mentionedBot: false, mentionKeys: [], text: '/terminals' }
@@ -34,7 +34,7 @@ describe('Feishu discovery create refresh flow', () => {
     await router.handle(create)
     expect(sendCard).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(sendCard.mock.calls[1][2])).toContain('term-new')
-    expect(JSON.stringify(sendCard.mock.calls[1][2])).toContain('Bind codex (running)')
+    expect(JSON.stringify(sendCard.mock.calls[1][2])).toContain('codex ·')
   })
 
   it('sends a bounded receipt when refresh listing fails', async () => {

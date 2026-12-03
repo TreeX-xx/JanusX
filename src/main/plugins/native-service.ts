@@ -56,11 +56,11 @@ export class NativePluginService {
       catch (cause) { this.stop('SERVICE_START_FAILED'); throw cause }
     })()
   }
-  async call(method: string, value: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+  async call(method: string, value: JsonValue, signal?: AbortSignal, timeoutMs?: number): Promise<JsonValue> {
     if (!this.startup || this.stopReason || this.shutdownFlight) throw new NativeServiceError('SERVICE_STOPPED')
     await this.startup
     if (this.stopReason || !this.peer) throw new NativeServiceError('SERVICE_STOPPED')
-    return this.peer.call(method, value, signal)
+    return this.peer.call(method, value, signal, timeoutMs)
   }
   onEvent(listener: (name: string, value: JsonValue) => void): () => void {
     if (!this.peer) throw new NativeServiceError('SERVICE_STOPPED')

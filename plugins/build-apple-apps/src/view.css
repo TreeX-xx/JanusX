@@ -1,0 +1,8 @@
+.apple header, .apple .actions { display: flex; justify-content: flex-start; align-items: center; gap: 10px; }
+.apple header { justify-content: space-between; }
+.apple header h1, .apple .actions h2 { margin: 0; }
+.apple .fields { margin: 18px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.device-screen { display: block; max-height: 66vh; max-width: 100%; margin: 10px auto; border-radius: 10px; background: black; }
+.apple details { margin-top: 14px; }
+.apple summary { cursor: pointer; }
+.apple details pre { padding: 12px; border: 1px solid var(--shell-border); max-height: 32vh; overflow: auto; font-size: 12px; }

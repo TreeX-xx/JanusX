@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "official.feishu-docs",
+  "name": "飞书文档 · Feishu Docs",
+  "description": "预览项目迭代摘要，确认后发布到指定飞书文件夹。",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "runtime.native",
+      "views.workspace",
+      "commands.openView",
+      "menus.toolbox",
+      "context.project",
+      "desktop.native",
+      "views.settings"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "runtime.native"
+    },
+    {
+      "name": "ui.views.open"
+    },
+    {
+      "name": "workspace.context.read"
+    }
+  ],
+  "native": {
+    "entry": "dist/service.cjs",
+    "dataVersion": 1,
+    "methods": [
+      "account.status",
+      "account.save",
+      "account.remove",
+      "summary.read",
+      "publication.read",
+      "publication.prepare",
+      "publication.publish",
+      "publication.open"
+    ]
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "summary",
+        "title": "飞书文档 · Feishu Docs",
+        "entry": "dist/summary.html",
+        "location": "workspace",
+        "scope": "project",
+        "instancePolicy": "single",
+        "icon": "file"
+      },
+      {
+        "id": "settings",
+        "title": "飞书文档 · Feishu Docs",
+        "entry": "dist/settings.html",
+        "location": "settings",
+        "scope": "application",
+        "instancePolicy": "single",
+        "icon": "list"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "飞书文档 · Feishu Docs",
+        "action": {
+          "type": "openView",
+          "view": "summary"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open",
+        "when": "projectOpen"
+      }
+    ]
+  }
+}

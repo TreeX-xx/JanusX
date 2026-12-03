@@ -6,7 +6,7 @@ vi.mock('@larksuiteoapi/node-sdk', () => ({
   LoggerLevel: { warn: 'warn' },
 }))
 
-import { createFeishuSdkChannel } from '../../src/main/remote-notifications/feishu-inbound/sdk-channel'
+import { createFeishuSdkChannel } from '../../plugins/feishu/src/inbound/sdk-channel'
 
 describe('Feishu SDK channel adapter', () => {
   beforeEach(() => createLarkChannel.mockReset())

@@ -1,26 +1,6 @@
-import { localDefaultShell } from '../../platform/local-shell'
 import { createHash } from 'node:crypto'
-import { app, type BrowserWindow } from 'electron'
-import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
-import type {
-  FeishuControlStatus,
-  FeishuRemoteProviderConfig,
-  RemoteNotificationSettings,
-} from '../../../shared/notifications'
-import { configService } from '../../config/service'
-import {
-  CompanionActionTokens,
-  CompanionAuditStore,
-  CompanionBindingStore,
-  CompanionDedupe,
-  CompanionGateway,
-  MainProcessTerminalControl,
-} from '../../companion'
-import { createCompanionTerminal, submitCompanionTerminalLine } from '../../ipc/terminal-handlers'
-import { listRegisteredWorkspaces, resolveRegisteredWorkspace } from '../../companion/workspace-registry'
-import { configureFeishuCardActionTokenIssuer, configureFeishuWorkspaceActionTokenIssuer } from '../providers/feishu-provider'
-import { redactErrorText } from '../secret-redaction'
+import type { FeishuControlStatus, FeishuRemoteProviderConfig, RemoteNotificationSettings, RemoteSessionGateway } from '@janusx/plugin-sdk/remote-notifications'
+import { redactErrorText } from '../redact'
 import { FeishuInboundClient } from './client'
 import type { FeishuSdkChannelConfig } from './sdk-channel'
 import type { FeishuConnectionStatus, FeishuInboundChannel } from './types'
@@ -35,9 +15,7 @@ const createChannelOnDemand: ChannelFactory = async (config) => {
 }
 
 export class FeishuInboundRuntime {
-  private mainWindow: BrowserWindow | null = null
   private client: FeishuInboundClient | null = null
-  private gateway: CompanionGateway | null = null
   private currentConfig: FeishuRemoteProviderConfig | null = null
   private configKey = ''
   private queue = Promise.resolve()
@@ -45,30 +23,19 @@ export class FeishuInboundRuntime {
   private statusUpdatedAt = Date.now()
   private controlEnabled = false
 
-  constructor(private readonly channelFactory: ChannelFactory = createChannelOnDemand) {}
+  constructor(private readonly gateway: RemoteSessionGateway, private readonly channelFactory: ChannelFactory = createChannelOnDemand) {}
 
-  configure(mainWindow: BrowserWindow): void {
-    this.mainWindow = mainWindow
-    configureFeishuCardActionTokenIssuer((context, terminalId, action, expiresAt) => (
-      this.gateway?.issueActionToken(context, terminalId, action, expiresAt)
-    ))
-    configureFeishuWorkspaceActionTokenIssuer((context, workspaceId, engine, expiresAt) => (
-      this.gateway?.issueWorkspaceActionToken(context, workspaceId, engine, expiresAt)
-    ))
-  }
-
-  reconfigure(settings?: RemoteNotificationSettings): Promise<void> {
+  reconfigure(settings: RemoteNotificationSettings): Promise<void> {
     const operation = this.queue.then(async () => {
-      const resolved = settings ?? await configService.getRemoteNotificationSettings()
+      const resolved = settings
       const config = resolved.providers.feishu
       this.currentConfig = config
       const enabled = resolved.enabled && config.enabled && config.mode === 'app'
         && config.inboundControlEnabled && Boolean(config.appId.trim() && config.appSecret.trim())
       this.controlEnabled = enabled
       const key = enabled ? fingerprint(config) : ''
-      if (!enabled || !this.mainWindow) {
+      if (!enabled) {
         await this.stopClient()
-        this.gateway = null
         this.setStatus('disabled')
         return
       }
@@ -78,7 +45,6 @@ export class FeishuInboundRuntime {
       let channel: FeishuInboundChannel | null = null
       let client: FeishuInboundClient | null = null
       try {
-        this.gateway = this.createGateway(config)
         channel = await this.channelFactory({ appId: config.appId.trim(), appSecret: config.appSecret.trim() })
         client = new FeishuInboundClient(
           channel,
@@ -95,7 +61,6 @@ export class FeishuInboundRuntime {
         this.configKey = ''
         if (client) await client.stop().catch(() => undefined)
         else if (channel) await channel.disconnect().catch(() => undefined)
-        this.gateway = null
         this.updateStatus({ state: 'failed', error: message })
       }
     })
@@ -107,7 +72,6 @@ export class FeishuInboundRuntime {
     const operation = this.queue.then(async () => {
       await this.stopClient()
       this.currentConfig = null
-      this.gateway = null
       this.controlEnabled = false
       this.setStatus('disabled')
     })
@@ -142,47 +106,6 @@ export class FeishuInboundRuntime {
     this.client = null
     this.configKey = ''
     if (client) await client.stop()
-  }
-
-  private createGateway(config: FeishuRemoteProviderConfig): CompanionGateway {
-    const root = join(app.getPath('userData'), 'janusx', 'companion')
-    return new CompanionGateway({
-      policy: () => ({
-        enabled: Boolean(this.currentConfig?.inboundControlEnabled),
-        mode: this.currentConfig?.mode ?? 'webhook',
-        allowedOpenIds: this.currentConfig?.allowedOpenIds ?? [],
-        maxPromptLength: this.currentConfig?.maxPromptLength,
-      }),
-      bindings: new CompanionBindingStore(join(root, 'bindings.json')),
-      tokens: new CompanionActionTokens(createHash('sha256').update(
-        `janusx:${config.appId}:${config.appSecret}`,
-      ).digest('hex')),
-      dedupe: new CompanionDedupe(join(root, 'dedupe.json')),
-      audit: new CompanionAuditStore(
-        join(root, 'audit.jsonl'),
-        config.auditRetentionDays * 24 * 60 * 60 * 1000,
-      ),
-      terminals: new MainProcessTerminalControl((id, text) => submitCompanionTerminalLine(id, text)),
-      createTerminal: async (workspaceId, engine) => {
-        const rootDir = join(app.getPath('userData'), 'janusx', 'workspaces')
-        const record = await resolveRegisteredWorkspace(rootDir, workspaceId)
-        const workspacePath = record.path
-        const terminalId = randomUUID()
-        await createCompanionTerminal({
-          id: terminalId,
-          workspaceId,
-          cwd: workspacePath,
-          shell: localDefaultShell(),
-          preset: engine,
-        })
-        return terminalId
-      },
-      listWorkspaces: async () => {
-        const rootDir = join(app.getPath('userData'), 'janusx', 'workspaces')
-        return listRegisteredWorkspaces(rootDir)
-      },
-      bindingTtlMs: config.bindingTtlMinutes * 60 * 1000,
-    })
   }
 
   private setStatus(state: FeishuConnectionStatus['state']): void {
@@ -225,5 +148,3 @@ function redactStatus(
 ): FeishuConnectionStatus {
   return status.error ? { ...status, error: redactError(status.error, config) } : status
 }
-
-export const feishuInboundRuntime = new FeishuInboundRuntime()

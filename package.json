@@ -28,6 +28,10 @@
     "dev": "npm run build:note-tools && npm run build:llm-core && electron-vite dev --outDir .cache --entry scripts/dev-entry.mjs",
     "dev:cpa": "node scripts/plugins/cpa-dev.mjs",
     "dev:docker": "node scripts/plugins/docker-dev.mjs",
+    "dev:feishu": "node scripts/plugins/blueprint-dev.mjs --feishu",
+    "dev:feishu-docs": "node scripts/plugins/blueprint-dev.mjs --feishu-docs",
+    "dev:build-apple-apps": "node scripts/plugins/blueprint-dev.mjs --build-apple-apps",
+    "test:feishu:desktop": "npm run build:plugin-sdk && npm run build:llm-core && node scripts/plugins/check-feishu-desktop.mjs",
     "dev:figma": "node scripts/plugins/blueprint-dev.mjs --figma",
     "dev:blueprint": "node scripts/plugins/blueprint-dev.mjs",
     "build": "npm run build:ui && npm run build:note-tools && npm run build:llm-core && electron-vite build",
@@ -121,7 +125,6 @@
     "@janusx/llm-core": "file:packages/llm-core",
     "@janusx/note-tools": "file:packages/note-tools",
     "@janusx/plugin-sdk": "file:packages/plugin-sdk",
-    "@larksuiteoapi/node-sdk": "^1.71.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-virtual": "^3.14.25",
@@ -163,6 +166,7 @@
     "@janusx/ui": "file:packages/ui"
   },
   "devDependencies": {
+    "@larksuiteoapi/node-sdk": "1.71.1",
     "@electron/asar": "^3.4.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.48.0",

@@ -87,7 +87,9 @@ npm run publish:win
 
 ### macOS 官方插件打包
 
-在已安装项目依赖的 Mac 上运行 `npm run plugins:package:mac`，构建 Blueprint、CPA、Docker 和 SuperAgent，生成四份自包含的 `.jxp` 和对应的 `.release.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。测试包默认声明 Apple Silicon 和 Intel 两种架构，输出的 `trust.json` 提供隔离测试宿主所需的公钥和 native 白名单。正式宿主使用仓库内预置的发布公钥。
+在已安装依赖的 Mac 上运行 `npm run plugins:package:mac`，为官方插件生成独立的 `.jxp`、对应的 `.release.json` 和隔离测试宿主使用的 `trust.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。Build Apple Apps 仅声明 `darwin-arm64`。正式宿主使用预置的发布公钥。
+
+本地开发入口为 `npm run dev:feishu`、`npm run dev:feishu-docs` 和 `npm run dev:build-apple-apps`。它们在独立 profile 中加载测试签名包。Apple Silicon 上可用 `node scripts/plugins/check-feishu-docs-apple-desktop.mjs <测试包目录>` 验证后两个插件的桌面安装、项目入口、摘要预览和 Swift 构建。模拟器预览另需安装 iOS 运行时。
 
 正式签名前递增已发行插件各自的 manifest、package 和 lock 版本，并更新 release.json 的下载地址与平台，设置 `JANUSX_PLUGIN_KEY_ID` 与 `JANUSX_PLUGIN_SIGNING_KEY`，运行 `npm run plugins:package:mac -- --release-tag <新版本标签>`。正式包保留原平台声明，并默认加入构建机 Node.js 的 Mac 架构。可用 `--arch arm64` 或 `--arch x64` 指定已验收的目标，两种架构都验收后可传入两次。命令只生成本地文件，附件上传和目录签名另走正式发布流程。
 

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { CompanionCommand } from '../../companion/contracts'
+import type { CompanionCommand } from '@janusx/plugin-sdk/remote-notifications'
 import type { FeishuInboundCardAction, FeishuInboundMessage } from './types'
 
 const messageSchema = z.object({
@@ -59,6 +59,11 @@ export function normalizeFeishuMessage(raw: unknown): FeishuInboundMessage | nul
 export function normalizeFeishuCardAction(raw: unknown, now = Date.now): FeishuInboundCardAction | null {
   const card = cardSchema.safeParse(raw)
   if (!card.success) return null
+  if (z.object({ janusx: z.literal(1), action: z.literal('terminals') }).strict().safeParse(card.data.action.value).success) {
+    return { kind: 'card-action', messageId: card.data.messageId, command: { type: 'terminals' },
+      context: { provider: 'feishu', eventId: randomUUID(),
+        operatorOpenId: card.data.operator.openId, chatId: card.data.chatId, timestamp: now() } }
+  }
   const value = actionValueSchema.safeParse(card.data.action.value)
   if (!value.success) return null
   if (value.data.action === 'create-terminal' && (!value.data.workspaceId || !value.data.engine)) return null

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { normalizeFeishuCardAction, normalizeFeishuMessage } from '../../src/main/remote-notifications/feishu-inbound/normalize'
-import { FeishuInboundRouter, parseCommand } from '../../src/main/remote-notifications/feishu-inbound/router'
-import type { FeishuInboundMessage } from '../../src/main/remote-notifications/feishu-inbound/types'
+import { normalizeFeishuCardAction, normalizeFeishuMessage } from '../../plugins/feishu/src/inbound/normalize'
+import { FeishuInboundRouter, parseCommand } from '../../plugins/feishu/src/inbound/router'
+import type { FeishuInboundMessage } from '../../plugins/feishu/src/inbound/types'
 
 const NOW = 1_800_000_000_000
 

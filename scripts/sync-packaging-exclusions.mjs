@@ -132,7 +132,7 @@ if (process.argv.includes('--print')) {
 for (const [name, reason] of [
   ['monaco-editor', 'bundled into out/renderer'],
   ['electron', 'resolves to the Electron built-in module at runtime'],
-  ['typescript', 'declared by the MCP and Lark SDKs, never required at runtime'],
+  ['typescript', 'declared by the MCP SDK, never required at runtime'],
 ]) {
   if (existsSync(join(root, 'node_modules', name, 'package.json')) && closureTopLevel.has(name)) {
     console.log(`note: ${name} is in the production closure and stays excluded — ${reason}`)

@@ -98,7 +98,9 @@ export class CompanionGateway {
     action: CompanionCommand['type'],
     expiresAt: number,
   ): string {
-    return this.options.tokens.issue({ ...context, terminalId, action, exp: expiresAt })
+    const approvalId = action === 'approve' || action === 'reject'
+      ? this.options.terminals.getPendingApprovalId?.(terminalId) : undefined
+    return this.options.tokens.issue({ ...context, terminalId, approvalId, action, exp: expiresAt })
   }
 
   issueWorkspaceActionToken(
@@ -188,7 +190,9 @@ export class CompanionGateway {
       this.options.terminals.clearPendingApproval(binding.terminalId)
       return denied('terminal-unavailable', 'The bound terminal is no longer available', binding.terminalId)
     }
-    const tokenError = await this.verifyActionToken(request, binding.terminalId)
+    const signedApproval = !!request.actionToken && (request.command.type === 'approve' || request.command.type === 'reject')
+    const approvalId = signedApproval ? this.options.terminals.getPendingApprovalId?.(binding.terminalId) : undefined
+    const tokenError = await this.verifyActionToken(request, binding.terminalId, approvalId)
     if (tokenError) return tokenError
 
     switch (request.command.type) {
@@ -203,6 +207,10 @@ export class CompanionGateway {
       case 'reject':
         if (!this.options.terminals.hasPendingApproval(binding.terminalId)) {
           return denied('approval-not-pending', 'No approval is pending for this terminal', binding.terminalId)
+        }
+        if (signedApproval && this.options.terminals.getPendingApprovalId
+          && (!approvalId || this.options.terminals.getPendingApprovalId(binding.terminalId) !== approvalId)) {
+          return denied('approval-not-pending', 'This approval request has changed', binding.terminalId)
         }
         await this.options.terminals.respondToApproval(binding.terminalId, request.command.type === 'approve')
         return allowed(request.command.type === 'approve' ? 'Approval sent' : 'Rejection sent', binding.terminalId)
@@ -253,7 +261,7 @@ export class CompanionGateway {
     return allowed('Follow-up submitted', terminalId, { length: normalized.length })
   }
 
-  private async verifyActionToken(request: CompanionRequest, terminalId: string): Promise<CompanionResult | null> {
+  private async verifyActionToken(request: CompanionRequest, terminalId: string, approvalId?: string): Promise<CompanionResult | null> {
     if (!request.actionToken) return null
     const verification = this.options.tokens.verify(request.actionToken, {
       provider: request.context.provider,
@@ -261,6 +269,7 @@ export class CompanionGateway {
       chatId: request.context.chatId,
       threadId: request.context.threadId,
       terminalId,
+      approvalId,
       action: request.command.type,
       ...(request.context.userId ? { userId: request.context.userId } : {}),
       ...(request.context.tenantId ? { tenantId: request.context.tenantId } : {}),

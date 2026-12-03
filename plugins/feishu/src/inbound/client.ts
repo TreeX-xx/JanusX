@@ -1,4 +1,4 @@
-import type { CompanionGateway } from '../../companion/gateway'
+import type { RemoteSessionGateway } from '@janusx/plugin-sdk/remote-notifications'
 import { normalizeFeishuCardAction, normalizeFeishuMessage } from './normalize'
 import { FeishuInboundRouter } from './router'
 import type { FeishuConnectionStatus, FeishuInboundChannel } from './types'
@@ -9,7 +9,7 @@ export class FeishuInboundClient {
 
   constructor(
     private readonly channel: FeishuInboundChannel,
-    gateway: Pick<CompanionGateway, 'execute'>,
+    gateway: RemoteSessionGateway,
     private readonly onStatus?: (status: FeishuConnectionStatus) => void,
     groupPromptPrefix = '/p',
   ) {

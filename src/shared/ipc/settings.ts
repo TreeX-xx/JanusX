@@ -1,10 +1,4 @@
-import type {
-  AgentNotificationSettings,
-  AgentNotificationSettingsView,
-  FeishuControlStatus,
-  RemoteNotificationSettings,
-  RemoteSendResult,
-} from '../notifications'
+import type { AgentNotificationSettings } from '../notifications'
 import type { AgentApprovalMode } from './agent-runtime'
 
 export const AGENT_SETTINGS_CHANNELS = {
@@ -20,13 +14,11 @@ export interface AgentSettingsAPI {
 export const NOTIFICATION_SETTINGS_CHANNELS = {
   get: 'settings:notifications:get',
   update: 'settings:notifications:update',
-  testFeishu: 'settings:notifications:test-feishu',
-  feishuControlStatus: 'settings:notifications:feishu-control-status',
 } as const
 
+export type DesktopNotificationSettings = Omit<AgentNotificationSettings, 'remote'>
+
 export interface NotificationSettingsAPI {
-  get(): Promise<AgentNotificationSettingsView>
-  update(settings: Partial<AgentNotificationSettings>): Promise<AgentNotificationSettingsView>
-  testFeishu(settings: RemoteNotificationSettings): Promise<RemoteSendResult>
-  getFeishuControlStatus(): Promise<FeishuControlStatus>
+  get(): Promise<DesktopNotificationSettings & { hasRemoteConnection?: boolean }>
+  update(settings: Partial<DesktopNotificationSettings>): Promise<DesktopNotificationSettings>
 }

@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-03T07:29:44Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5"
 }
 ---
@@ -35,7 +35,7 @@
 
 ## Decision
 
-飞书入站运行时通过 `CompanionGateway` 处理允许的会话操作。网关结合调用方策略、终端绑定、动作令牌、请求去重和审计后交给宿主执行。具体入口为[飞书运行时](../../../src/main/remote-notifications/feishu-inbound/runtime.ts)和[网关](../../../src/main/companion/gateway.ts)。
+飞书插件将入站消息与卡片转换为会话操作。桌面只接受已启用且具有远程会话权限的签名官方插件请求，并核验项目范围。会话网关再核验操作人、终端绑定、动作令牌和重复请求，执行后记录结果。[飞书运行时](../../../plugins/feishu/src/inbound/runtime.ts) · [宿主接口](../../../src/main/companion/plugin-channel.ts) · [会话网关](../../../src/main/companion/gateway.ts)
 
 Android 使用[手机宿主](../../../src/main/remote/mobile-host.ts)及独立的 `MobileSession` 路径，按设备审批、终端所有权、请求身份和序号控制操作与输出恢复。[Android 配对握手](android-pairing-handshake.md)维护连接条件。
 

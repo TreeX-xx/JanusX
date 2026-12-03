@@ -1,14 +1,14 @@
-import type { CompanionCommand, CompanionRequest } from '../../companion/contracts'
-import type { CompanionGateway } from '../../companion/gateway'
+import type { CompanionCommand, CompanionRequest } from '@janusx/plugin-sdk/remote-notifications'
+import type { RemoteSessionGateway } from '@janusx/plugin-sdk/remote-notifications'
 import type { FeishuInboundEvent, FeishuInboundMessage, FeishuReceiptSender } from './types'
 import { receiptText } from './types'
-import { buildFeishuTerminalDiscoveryCard } from '../providers/feishu-provider'
+import { buildFeishuTerminalDiscoveryCard } from '../provider'
 
 const HELP = 'Commands: /terminals, /status, /bind <terminal-id>, /unbind, /stop, /p <text>'
 
 export class FeishuInboundRouter {
   constructor(
-    private readonly gateway: Pick<CompanionGateway, 'execute'>,
+    private readonly gateway: RemoteSessionGateway,
     private readonly receipts: FeishuReceiptSender,
     private readonly groupPromptPrefix = '/p',
   ) {}
@@ -35,7 +35,7 @@ export class FeishuInboundRouter {
         return
       }
       try {
-        await this.receipts.sendCard(event.context.chatId, event.messageId, buildFeishuTerminalDiscoveryCard(
+        await this.receipts.sendCard(event.context.chatId, event.messageId, await buildFeishuTerminalDiscoveryCard(
           Array.isArray(listing.data?.terminals) ? listing.data.terminals : [],
           event.context,
           Array.isArray(listing.data?.workspaces) ? listing.data.workspaces : [],
@@ -51,7 +51,7 @@ export class FeishuInboundRouter {
         await this.receipts.sendCard(
           event.context.chatId,
           event.messageId,
-          buildFeishuTerminalDiscoveryCard(terminals, event.context, Array.isArray(result.data?.workspaces) ? result.data.workspaces : []),
+          await buildFeishuTerminalDiscoveryCard(terminals, event.context, Array.isArray(result.data?.workspaces) ? result.data.workspaces : []),
         )
       } catch {
         await this.safeReceipt(event, 'Failed: terminal discovery card could not be sent')

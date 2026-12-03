@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { normalizeHookLifecycle } from '../notifications/agent-hook-lifecycle'
 import {
   type AgentHookSemantic,
@@ -15,7 +16,7 @@ export interface CompanionTerminalMetadata {
 
 export class CompanionSessionState {
   private readonly terminals = new Map<string, CompanionTerminalMetadata>()
-  private readonly pendingApprovals = new Set<string>()
+  private readonly pendingApprovals = new Map<string, string>()
 
   registerTerminal(metadata: CompanionTerminalMetadata): void {
     this.terminals.set(metadata.terminalId, metadata)
@@ -35,7 +36,13 @@ export class CompanionSessionState {
   }
 
   setPendingApproval(terminalId: string): void {
-    if (this.terminals.has(terminalId)) this.pendingApprovals.add(terminalId)
+    if (this.terminals.has(terminalId) && !this.pendingApprovals.has(terminalId)) {
+      this.pendingApprovals.set(terminalId, randomUUID())
+    }
+  }
+
+  getPendingApprovalId(terminalId: string): string | undefined {
+    return this.pendingApprovals.get(terminalId)
   }
 
   clearPendingApproval(terminalId: string): void {

@@ -1,0 +1,9 @@
+{
+  "publisher": "JanusX",
+  "firstRelease": "0.1.0",
+  "host": ">=0.9.12 <1.0.0",
+  "platforms": [
+    "darwin-arm64"
+  ],
+  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/build-apple-apps-v0.1.0/official.build-apple-apps-0.1.0.jxp"
+}

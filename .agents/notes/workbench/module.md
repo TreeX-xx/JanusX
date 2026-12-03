@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-03T06:08:38Z",
+  "updated": "2026-12-03T12:27:00Z",
   "moduleState": "partial"
 }
 ---
@@ -48,6 +48,8 @@
 「工具箱 → 设计」在本地会话中提供设计主页、React、Vue 组件与 HTML 文件导入、项目路由预览和工作树内的空白画布。同一工作树的同一组件共享预览服务，近期会话各自保留交互状态。组件预览可以在「交互」试用与「设计」点选间切换，回到主页后可从「最近预览」重开本会话看过的组件。选中的元素可主动引用到会话草稿。保存到设计库的组件可跨会话找回，从库中移除条目会保留源文件。受管 Agent 可通过会话专用接口打开组件，源码修改由右侧预览实时显示。[设计插件](requirements/design-plugin-live-preview.md)
 
 设计画布与浏览器共用全局工具区的标签和分屏。切换终端时，可见画布跟随当前终端，浏览器和收起状态保持。「新建设计」也能在普通文件夹中创建独立 React 画布。没有工作区时仍可创建或从独立设计库打开，桌面包提供离线预览依赖。风格库保留为后续规划，用于浏览视觉示例和从选定风格新建作品，目录和创建接口已定义。[下一阶段开发重点](requirements/design-plugin-live-preview.md#下一阶段开发重点) · [设计主页的风格库](ideas/design-style-catalog.md)
+
+工具箱中的[飞书文档](feishu-docs.md)可预览当前迭代摘要，再发布到指定飞书文件夹。[Build Apple Apps](build-apple-apps.md)使用所选 Xcode 工程与 iPhone 模拟器构建、运行和预览 iOS 应用。
 
 ## Design
 

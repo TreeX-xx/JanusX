@@ -1,5 +1,13 @@
 {
+  "manageFeishuConnection": "Manage existing Feishu connection in Plugins",
+  "appleSimulatorRequirements": "Requires an Apple Silicon Mac and full Xcode. For iPhone preview, install an iOS Simulator runtime in Xcode Settings → Components.",
+  "usageAppleApps": "Open Build Apple Apps from the toolbox. Choose a project, scheme and iPhone, then build and run.",
+  "usageFeishu": "Connect from Feishu settings and scan the QR code. Select remote control during setup to reply to a session or approve requests.",
+  "usageFeishuDocs": "Connect a Feishu app with document write access in plugin settings. Open Feishu Docs in your project's toolbox, edit the summary and confirm the destination folder.",
   "catalogSummary": {
+    "feishu": "Receive task notifications and control a selected session from Feishu.",
+    "feishu-docs": "Preview an iteration summary and publish it to a Feishu Drive folder.",
+    "build-apple-apps": "Build iOS projects and preview an iPhone simulator in the workspace.",
     "blueprint": "Explore project notes, architecture and reviews in one workbench.",
     "cpa": "Manage a local CLIProxyAPI gateway or connect to an existing one.",
     "docker": "Inspect local containers, read logs and open a container terminal.",

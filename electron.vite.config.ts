@@ -50,7 +50,7 @@ export default defineConfig(async ({ command }) => {
       } }, externalizeDepsPlugin({
         exclude: ['@janusx/llm-core', '@janusx/llm-core/mac-system-proxy', '@janusx/llm-core/model-registry', '@janusx/plugin-sdk', '@janusx/note-tools', 'proxy-chain']
       })],
-      resolve: { alias: { '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts') } },
+      resolve: { alias: { '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts'), '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts') } },
       build: {
         rollupOptions: {
           external: ['original-fs'],
@@ -102,7 +102,7 @@ export default defineConfig(async ({ command }) => {
       },
       resolve: {
         alias: {
-          '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts'),
+          '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts'), '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts'),
           '@': resolve(__dirname, 'src/renderer/src')
         }
       },

@@ -11,6 +11,7 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
     alias: {
       '@janusx/plugin-sdk/theme.css': resolve(__dirname, '../../packages/plugin-sdk/theme.css'),
+      '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, '../../packages/plugin-sdk/src/remote-notifications.ts'),
       '@janusx/plugin-sdk': resolve(__dirname, '../../packages/plugin-sdk/src/index.ts'),
       '@': resolve(__dirname, '../../src/renderer/src'),
     },

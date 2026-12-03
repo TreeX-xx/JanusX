@@ -49,6 +49,7 @@ export interface PluginServiceDeps {
   encryption?: PluginEncryption
   networkTransport?: PluginNetworkTransport
   modelBackend?: PluginModelBackend
+  resetHostData?(id: string): Promise<void>
   protectedDirectories?: string[]
   legacyCredentials?: Readonly<Record<string, ReadonlyArray<{ slot: string; origin: string; path: string }>>>
   official?: { keys: PluginTrustKeys; hostVersion: string; platform: string; nativePlugins?: Readonly<Record<string, readonly string[]>> }
@@ -1171,6 +1172,7 @@ export class PluginService {
       if (await pluginDataInUse(this.deps.directory, id)) error('INVALID_REQUEST', 'Close the independent MCP clients using this plugin before deleting its data.')
       this.disableRecord(record); await this.nativeStops.get(id); await this.persist(); this.publish()
       await markPluginDataReset(this.deps.directory, id)
+      if (record.source.kind === 'official') await this.deps.resetHostData?.(id)
       await this.storage.deletePlugin(id)
       const dataRoot = resolve(this.deps.directory, 'data'), nativeData = resolve(dataRoot, record.manifest.id)
       if (relative(dataRoot, nativeData) !== record.manifest.id) error('INVALID_REQUEST', 'Invalid plugin data directory.')

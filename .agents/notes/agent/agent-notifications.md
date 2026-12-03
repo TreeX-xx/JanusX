@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-11-27T09:49:36Z",
+  "updated": "2026-12-03T07:29:44Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
@@ -47,11 +47,9 @@ Hook bridges normalize Claude, Codex, and OpenCode events and the headless start
 
 ## Consequences
 
-Desktop notifications default to enabled; remote notifications, the Feishu provider and inbound control default to disabled. Normalization preserves explicit user switches. These defaults already existed; the 2026-10-19 optimization changes loading rather than overwriting persisted preferences.
+Desktop notifications default to enabled. Feishu delivery and remote input require the optional official Feishu plugin. Its settings reuse the user's saved preferences and credentials. Desktop startup leaves the Feishu SDK and its network client in the separate plugin package. [Feishu plugin](../../../plugins/feishu/) · [Notification dispatch](../../../src/main/remote-notifications/dispatcher.ts)
 
-`FeishuInboundRuntime` loads `sdk-channel` and the Feishu SDK only after remote notifications, provider App mode, inbound control and credentials pass the enablement gate. Desktop-only startup, disabled control and outbound-only webhook use do not load that SDK through the runtime. Async loading stays inside the existing serialized reconfiguration queue: disable/stop runs after a pending load and closes its client; loading failures become the existing redacted failure status and allow retry. Enabling once retains the imported module in Node's cache even after disconnect, so this primarily avoids cold-start cost for users who never enable control. Main-window setup now configures the runtime once rather than twice.
-
-Validation: 22 targeted tests passed across runtime, defaults/normalization, SDK adapter, settings IPC and outbound dispatch; TypeScript passed. The isolated production build emits the SDK adapter as a separate dynamically imported chunk. No real notifications were sent and no existing profile settings were changed.
+The plugin opens an inbound connection when App delivery and remote control are enabled with valid credentials. The desktop checks project access and the operator before executing input or card actions. Disabling the plugin stops its process. The isolated Electron regression covers signed import, existing webhook delivery, disable, restart and data removal. [Host control](../../../src/main/companion/plugin-channel.ts) · [Desktop regression](../../../scripts/plugins/check-feishu-desktop.mjs)
 
 - **Gains**: Every terminal state needing attention raises a notification with a click path back to its terminal; hook normalization covers all three engines plus headless runs.
 - **Costs and limits**: macOS system banners depend on a signed bundle and notification permission. The existing renderer receives a failed post while the current Space stays active. Focus modes and Notification Center determine whether an accepted post appears as a banner.

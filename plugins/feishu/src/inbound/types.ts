@@ -1,4 +1,4 @@
-import type { CompanionCommand, CompanionRequestContext, CompanionResult } from '../../companion/contracts'
+import type { CompanionCommand, CompanionRequestContext, CompanionResult } from '@janusx/plugin-sdk/remote-notifications'
 
 export interface FeishuInboundMessage {
   kind: 'message'
@@ -15,7 +15,7 @@ export interface FeishuInboundCardAction {
   context: CompanionRequestContext
   messageId: string
   command: CompanionCommand
-  actionToken: string
+  actionToken?: string
 }
 
 export type FeishuInboundEvent = FeishuInboundMessage | FeishuInboundCardAction
@@ -44,7 +44,9 @@ export interface FeishuConnectionStatus {
 
 export function receiptText(result: CompanionResult): string {
   if (result.replayed) return `Duplicate: ${result.message}`
-  if (result.ok) return `Accepted: ${result.message}`
+  if (result.ok) return result.targetTerminalId
+    ? `Accepted: ${result.message} · ${result.targetTerminalId}`
+    : `Accepted: ${result.message}`
   const prefix: Partial<Record<CompanionResult['code'], string>> = {
     'expired-binding': 'Expired',
     'expired-token': 'Expired',

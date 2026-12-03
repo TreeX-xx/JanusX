@@ -1,0 +1,22 @@
+@import '@janusx/plugin-sdk/theme.css';
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--shell-canvas); color: var(--shell-text); font: 14px/1.55 system-ui, sans-serif; }
+main { width: min(100%, 880px); margin: 0 auto; padding: clamp(16px, 4vw, 36px); }
+h1 { font-size: 22px; letter-spacing: -.03em; margin: 0 0 18px; }
+h2 { font-size: 16px; margin: 18px 0 10px; }
+p { margin: 8px 0; }
+form, .fields { display: grid; gap: 14px; }
+label { display: grid; gap: 5px; font-weight: 550; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea { width: 100%; border: 1px solid var(--shell-border); border-radius: 6px; padding: 7px 10px; background: var(--shell-card); }
+textarea { resize: vertical; }
+button { cursor: pointer; border: 1px solid var(--shell-border); background: var(--shell-card); padding: 6px 12px; border-radius: 6px; }
+button.primary { color: var(--shell-canvas); background: var(--shell-text); font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.hint, output { color: var(--shell-muted); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.preview { border: 1px solid var(--shell-border); background: var(--shell-card); border-radius: 8px; padding: 14px; overflow-wrap: anywhere; }
+.preview pre { font: inherit; }
+[role=alert] { color: var(--status-error, var(--shell-text)); }
+:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }

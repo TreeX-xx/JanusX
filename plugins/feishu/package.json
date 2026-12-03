@@ -1,0 +1,13 @@
+{
+  "name": "@janusx/official-feishu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "1.71.1",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -16,6 +16,7 @@ const usageKeys: Record<string, string> = {
   'official.blueprint': 'usageBlueprint', 'official.cpa': 'usageCpa',
   'official.personal-profile': 'usagePersonalProfile',
   'official.docker': 'usageDocker', 'official.superagent': 'usageSuperAgent',
+  'official.feishu': 'usageFeishu', 'official.feishu-docs': 'usageFeishuDocs', 'official.build-apple-apps': 'usageAppleApps',
 }
 
 interface DetailProps {
@@ -78,6 +79,7 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
     {operation && <div role="status"><label>{t(operation.phase === 'downloading' ? 'plugins:downloading' : 'plugins:installing')} · {operation.percent}%
       <progress value={operation.percent} max={100} /></label>{operation.phase === 'downloading' && <Button onClick={onCancel}>{t('plugins:cancel')}</Button>}</div>}
     {!entry.compatible && <p role="status">{t('plugins:incompatible')}</p>}
+    {entry.id === 'official.build-apple-apps' && <p>{t('plugins:appleSimulatorRequirements')}</p>}
     {update && installed.enabled && <p role="status">{t('plugins:stopBeforeUpdate')}</p>}
     {usage && <section className={styles.usage}><h4>{t('plugins:tryPlugin')}</h4><p>{t('plugins:' + usage)}</p>
       {entry.id === 'official.blueprint' && <img width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FeishuInboundClient } from '../../src/main/remote-notifications/feishu-inbound/client'
-import type { FeishuInboundChannel } from '../../src/main/remote-notifications/feishu-inbound/types'
+import { FeishuInboundClient } from '../../plugins/feishu/src/inbound/client'
+import type { FeishuInboundChannel } from '../../plugins/feishu/src/inbound/types'
 
 function fakeChannel() {
   let message: (event: unknown) => void | Promise<void> = () => undefined

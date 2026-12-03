@@ -1,0 +1,13 @@
+@import '@janusx/plugin-sdk/theme.css';
+body { margin: 0; padding: 1.4rem; color: var(--text-primary, CanvasText); background: var(--bg-primary, Canvas); font: 14px/1.55 system-ui, sans-serif; }
+section { max-width: 42rem; margin-inline: auto; }
+h1 { margin: 0; font-size: 1.22rem; }
+fieldset { display: grid; gap: .85rem; margin: .75rem 0; padding: 0; border: 0; }
+label { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+label > input:not([type=checkbox]), label > textarea, label > select { flex: 1 1 12rem; min-width: 0; }
+input, textarea, select, button { color: inherit; font: inherit; }
+button, select, textarea, input:not([type=checkbox]) { border: 1px solid var(--border-default, GrayText); border-radius: 5px; padding: .35rem .65rem; background: var(--bg-surface, Canvas); }
+button { justify-self: start; cursor: pointer; }
+button:disabled { opacity: .6; }
+summary { cursor: pointer; }
+details { margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid var(--border-default, GrayText); }

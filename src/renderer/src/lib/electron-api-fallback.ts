@@ -376,8 +376,6 @@ export function installElectronApiFallback(): void {
     notificationSettings: {
       get: unavailable,
       update: unavailable,
-      testFeishu: unavailable,
-      getFeishuControlStatus: unavailable,
     },
     agentSettings: {      get: () => Promise.resolve({ approvalMode: 'per-action' as const, agentMaxSteps: 40, safeCompileAutoAllow: true }),
       update: (settings: { approvalMode?: unknown; agentMaxSteps?: unknown; safeCompileAutoAllow?: unknown }) => {

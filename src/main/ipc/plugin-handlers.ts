@@ -7,6 +7,9 @@ import { PluginError, messageSchema } from '@janusx/plugin-sdk'
 import { PLUGIN_CHANNELS, type PluginManageRequest, type PluginHostResult } from '../../shared/ipc/plugins'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { listRegisteredWorkspaces, resolveRegisteredWorkspace } from '../companion/workspace-registry'
+import { connectRemoteNotifications } from '../remote-notifications/dispatcher'
+import { hasPluginProjectAccess } from '../../shared/plugin-project-access'
+import type { NativeHandler } from '@janusx/plugin-sdk'
 import { PluginService } from '../plugins/service'
 import { PluginRuntime } from '../plugins/runtime'
 import { hostPluginModelBackend } from '../plugins/model-backend'
@@ -96,8 +99,18 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     directory: join(app.getPath('userData'), 'janusx', 'plugins'),
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
     createNativeService: (record, directory, stopped, credentials) => {
+      let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
+        if (record.manifest.id === 'official.feishu' && method.startsWith('remote.')) {
+          if (native.signal.aborted || !record.enabled || !record.manifest.permissions.some(p => p.name === 'remote.sessions')) {
+            throw new PluginError('PERMISSION_DENIED', 'Remote sessions require an enabled official plugin.')
+          }
+          const { createRemoteSessionHost } = await import('../companion/plugin-channel')
+          remoteHost ??= createRemoteSessionHost(() => !native.signal.aborted && record.enabled,
+            projectId => hasPluginProjectAccess(record, projectId))
+          return remoteHost(method, value, signal)
+        }
         if (record.manifest.id === 'official.superagent' && method.startsWith('superagent.') && superAgentCall) {
           if (!native.active) throw new PluginError('PERMISSION_DENIED', 'Inactive SuperAgent plugin.')
           return superAgentCall(method, value, signal)
@@ -136,6 +149,15 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         return safeStorage.decryptString(value)
       },
     },
+    async resetHostData(id) {
+      if (id === 'official.feishu') {
+        const { DEFAULT_AGENT_NOTIFICATION_SETTINGS } = await import('../../shared/notifications')
+        await configService.updateNotificationSettings({ remote: DEFAULT_AGENT_NOTIFICATION_SETTINGS.remote }, { clearStoredSecret: true })
+        const { rm } = await import('node:fs/promises')
+        const directory = join(app.getPath('userData'), 'janusx', 'companion')
+        await Promise.all(['bindings.json', 'dedupe.json', 'audit.jsonl'].map(file => rm(join(directory, file), { force: true })))
+      }
+    },
     protectedDirectories: [app.getPath('userData'), app.getPath('sessionData')],
     legacyCredentials: { 'official.blueprint': [{ slot: 'jev', origin: 'https://api.typesafe.ai', path: join(app.getPath('userData'), 'janusx', 'knowledge-jev.credential') }] },
     resolveProject: resolvePluginProject,
@@ -160,6 +182,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     openView: (pluginId, viewId, instanceKey) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'openView', pluginId, viewId, ...(instanceKey ? { instanceKey } : {}) } }),
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
+  connectRemoteNotifications(projectId => service.officialNative('official.feishu', projectId, 'remote.sessions'))
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!

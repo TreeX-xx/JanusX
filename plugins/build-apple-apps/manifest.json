@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "official.build-apple-apps",
+  "name": "Build Apple Apps",
+  "description": "Build iOS apps and preview an iPhone simulator in your workspace. Requires an Apple Silicon Mac, full Xcode and an iOS Simulator runtime for preview.",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "runtime.native",
+      "views.workspace",
+      "commands.openView",
+      "menus.toolbox",
+      "context.project",
+      "agent.skills"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "runtime.native"
+    },
+    {
+      "name": "ui.views.open"
+    },
+    {
+      "name": "workspace.context.read"
+    },
+    {
+      "name": "agent.skills"
+    }
+  ],
+  "native": {
+    "entry": "dist/service.cjs",
+    "dataVersion": 1,
+    "methods": [
+      "environment.read",
+      "schemes.list",
+      "build.start",
+      "build.status",
+      "build.cancel",
+      "simulator.start",
+      "simulator.frame",
+      "simulator.open"
+    ]
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "simulator",
+        "title": "Build Apple Apps",
+        "entry": "dist/simulator.html",
+        "location": "workspace",
+        "scope": "project",
+        "instancePolicy": "single",
+        "icon": "file"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Build Apple Apps",
+        "action": {
+          "type": "openView",
+          "view": "simulator"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open",
+        "when": "projectOpen"
+      }
+    ],
+    "skills": [
+      {
+        "id": "swiftui-development",
+        "title": "SwiftUI app development",
+        "description": "Build and check a SwiftUI app in the selected Xcode scheme and iPhone simulator.",
+        "scope": "project",
+        "version": 1,
+        "instructions": "Inspect the current project's .xcworkspace, .xcodeproj or Package.swift and use the shared app scheme. For SwiftUI changes, reuse the project's navigation and state ownership. Check Dynamic Type and VoiceOver labels with representative content. Use xcodebuild -list to confirm schemes and xcrun simctl list devices available to select an iPhone. Build for the simulator destination and inspect the first compiler error before changing code. Install the built .app on the selected simulator and launch its CFBundleIdentifier. Use the Build Apple Apps panel to inspect the resulting screen, then interact in Simulator to check navigation, input and layout. Report the scheme, destination and checks actually run.",
+        "services": []
+      }
+    ]
+  }
+}

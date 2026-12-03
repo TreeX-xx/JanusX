@@ -1,5 +1,13 @@
 {
+  "manageFeishuConnection": "在插件中管理已有飞书连接",
+  "appleSimulatorRequirements": "运行要求：搭载 Apple 芯片的 Mac 和完整版 Xcode。预览 iPhone 前，请在 Xcode 设置 → 组件中安装 iOS 模拟器运行时。",
+  "usageAppleApps": "在项目工具箱打开 Build Apple Apps，选择工程、构建方案和 iPhone，再点击「构建并运行」。",
+  "usageFeishu": "在飞书插件设置中扫码连接。如需回复会话或处理审批，连接时勾选远程操作。",
+  "usageFeishuDocs": "在插件设置连接有文档写权限的飞书应用。从项目工具箱打开飞书文档，编辑摘要并确认目标文件夹后发布。",
   "catalogSummary": {
+    "feishu": "在飞书接收任务通知，向选中的会话输入、审批或停止任务。",
+    "feishu-docs": "预览迭代摘要，确认后发布到选定的飞书云盘文件夹。",
+    "build-apple-apps": "在工作台构建 iOS 工程并预览 iPhone 模拟器。",
     "blueprint": "在蓝图工作台中浏览项目架构、工程笔记和审阅记录。",
     "cpa": "管理本地 CLIProxyAPI 网关，或连接已有实例。",
     "docker": "查看本地容器、跟踪日志并打开容器终端。",

@@ -221,7 +221,8 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             {activeTab === 'about' && <AboutSettingsPanel />}
             {activeTab === 'terminal' && <TerminalManagerPanel />}
             {activeTab === 'plugins' && <PluginSettingsPanel configurationTarget={pluginConfiguration} authorizationTarget={pluginAuthorization} onOpened={onClose} />}
-            {activeTab === 'notifications' && <NotificationSettingsPanel />}
+            {activeTab === 'notifications' && <NotificationSettingsPanel openRemotePlugin={() =>
+              setActiveTab(pluginPages.find(page => page.id === 'extension:official.feishu/settings')?.id ?? 'plugins')} />}
             {activeTab === 'agent' && <AgentSettingsPanel />}
             {activeTab === 'llm' && <LlmConfigModal embedded />}
             {activeTab === 'usage' && <UsageStatsPanel embedded />}

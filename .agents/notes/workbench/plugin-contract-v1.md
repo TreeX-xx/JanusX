@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-11-24T14:31:00Z",
+  "updated": "2026-12-03T07:29:44Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
@@ -553,3 +553,7 @@ P6 与 AC-15 按 Windows 开发构建中的声明式范围闭合：已有工具�
 workbench 视图可声明 frame=plugin，必须同时声明 views.workbench.frame 能力及 ui.views.open 权限；其它位置拒绝该字段。宿主省略自己的标题栏和内边距，原生离线页面绘制完整工作台，context.workbenchFrame 标识已授权声明。此契约解决 WebContentsView 无法与宿主标题控件正常重叠、导致旧蓝图两栏被拆开的实际问题；宿主默认框架仍适用于其它工作台。
 
 views.getFrame 另需 workspace.context.read，只返回最多 128 个已授权项目名称／ID 及当前 projectId，不提供路径。views.requestFrame 仅接受 close 或 selectProject（项目作用域且目标已授权）。服务在异步读取后复核授权，宿主处理事件时核对当前工作台、项目及根，迟到／撤销事件不导航；requested=true 只表示请求已转交。切项目沿用工作台作用域改变后关闭的现有生命周期。声明进入授权指纹，旧宿主不识别必需能力时拒绝加载；没有增加任意窗口控制或插件 ID 特判。验证入口为 plugin-runtime、plugin-surfaces 单元测试及 blueprint-plugin／blueprint-local Electron 回归。
+
+## 远程会话权限
+
+签名官方飞书插件通过 `remote.sessions.v1` 能力和 `remote.sessions` 权限请求有限的会话操作。启用插件后，宿主按用户授予的项目范围分发任务通知，并在输入、审批和停止前核验操作人、终端绑定及授权状态。插件设置可复用旧连接。停用时宿主撤销该插件进程的调用权限。[宿主接口](../../../src/main/companion/plugin-channel.ts) · [飞书插件需求](../remote/requirements/feishu-session-control.md)
