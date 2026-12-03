@@ -29,6 +29,22 @@ async function fixture() {
 }
 
 describe('official catalog lifecycle', () => {
+  it.each(['mirror', 'original', 'independent'] as const)('installs the same signed envelope from the %s release location', async source => {
+    const f = await fixture()
+    const original = 'https://github.com/TreeX-xx/JanusX/releases/download/v0.9.12/official.cpa-1.0.0.jxp'
+    const independent = 'https://github.com/TreeX-xx/JanusX-Plugins/releases/download/cpa-v1.0.0/official.cpa-1.0.0.jxp'
+    const selected = sign({ ...release, id: 'official.cpa', url: source === 'independent' ? independent : original, packageFormat: 'jxp/2' })
+    const bytes = Buffer.from('package')
+    f.download.mockImplementation(async url => {
+      if (url === f.deps.catalogUrl) return Buffer.from(JSON.stringify(catalog(1, undefined, [selected])))
+      if (url === independent && source === 'original') throw new Error('DOWNLOAD_NOT_FOUND')
+      return bytes
+    })
+    await f.service.install('official.cpa')
+    const urls = f.download.mock.calls.map(([url]) => url)
+    expect(urls).toEqual([f.deps.catalogUrl, independent, ...(source === 'original' ? [original] : [])])
+    expect(f.install).toHaveBeenCalledExactlyOnceWith(bytes, selected)
+  })
   it('reports an unpublished catalog or package without changing installed plugins', async () => {
     const f = await fixture()
     f.download.mockRejectedValue(new Error('DOWNLOAD_NOT_FOUND'))
