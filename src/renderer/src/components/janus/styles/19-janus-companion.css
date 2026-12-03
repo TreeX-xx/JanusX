@@ -105,42 +105,47 @@
 @keyframes janus-companion-blink { 0%, 67%, 100% { transform: scaleY(1); } 32% { transform: scaleY(.12); } }
 @keyframes janus-companion-nod { 34% { transform: translateY(2px) rotate(4deg); } 68% { transform: translateY(-.7px) rotate(-2deg); } }
 
-/* The eyes lead the front pane toward the sidebar. The back pane trails
-   on the opposite edge and can reverse from its current position. */
+/* Keep a continuous pose when the user steps through the workspace list. */
 @media (prefers-reduced-motion: no-preference) {
-  .janus-companion-gesture {
-    transform-origin: 50% 58%;
-    transition: translate 200ms ease-out, rotate 200ms ease-out;
+  .janus-companion-gesture { transform-origin: 50% 58%; }
+  .janus-companion-lids { transition: color 120ms ease; }
+  .janus-face-mini {
+    --janus-glance-ease: cubic-bezier(.35, 0, .2, 1);
+    --janus-rear-travel: 360ms var(--janus-glance-ease);
   }
-  .janus-companion-lids { transition: translate 160ms ease-out, color 120ms ease; }
-  [data-workspace-glance] { --janus-pane-spread: 4.5px; }
+  .janus-face-mini .janus-companion-gaze {
+    transition: transform 120ms ease-out, translate 260ms var(--janus-glance-ease);
+  }
+  .janus-face-mini :is(.janus-companion-gesture, .janus-companion > picture) {
+    transition: translate 340ms var(--janus-glance-ease), rotate 340ms var(--janus-glance-ease);
+  }
+  .janus-face-mini .janus-companion > picture { display: block; height: 100%; transform-origin: 50% 58%; }
   [data-workspace-glance="up"] { --janus-workspace-step: -1; }
   [data-workspace-glance="down"] { --janus-workspace-step: 1; }
-  [data-glance-tucked] { --janus-pane-spread: 1.5px; }
-  [data-workspace-glance] .janus-companion,
+  [data-workspace-glance] .janus-face-mini {
+    --janus-rear-travel: 380ms var(--janus-glance-ease) 100ms;
+  }
+  [data-workspace-glance] .janus-face-mini .janus-companion,
   [data-workspace-glance] .janus-companion-gaze { transform: none; }
   [data-workspace-glance] .janus-companion[data-outfit="original"][data-pose="idle"] .janus-companion-pane {
     fill: var(--shell-chrome-raised);
     stroke: var(--shell-muted);
   }
   [data-workspace-glance] .janus-companion[data-outfit="original"][data-pose="idle"] .janus-companion-lids { color: var(--shell-text); }
-  [data-workspace-glance] .janus-companion-lids {
-    translate: -2.75px calc(var(--janus-workspace-step) * 2px);
-    transition-duration: 80ms, 120ms;
+  [data-workspace-glance] .janus-face-mini .janus-companion-gaze {
+    translate: -2px calc(var(--janus-workspace-step) * 1.5px);
+    transition-duration: 120ms, 220ms;
   }
-  [data-workspace-glance] .janus-companion-gesture {
-    translate: -1.5px calc(var(--janus-workspace-step) * 1.75px);
-    rotate: calc(var(--janus-workspace-step) * -7deg);
-    transition-duration: 150ms;
-    transition-delay: 20ms;
+  [data-workspace-glance] .janus-face-mini :is(.janus-companion-gesture, .janus-companion > picture) {
+    translate: -1px calc(var(--janus-workspace-step) * 1px);
+    rotate: calc(var(--janus-workspace-step) * -4deg);
+    transition-delay: 65ms;
   }
-  [data-workspace-glance] .janus-outfit-rear {
-    translate: calc(var(--janus-pane-spread) * .45) calc(-.45 * var(--janus-workspace-step) * var(--janus-pane-spread));
+  [data-workspace-glance] .janus-face-mini :is(.janus-companion-accent, .janus-outfit-rear) {
+    translate: 1.2px calc(var(--janus-workspace-step) * -1.2px);
   }
-  [data-workspace-glance] .janus-companion-accent {
-    transform: translate(var(--janus-pane-spread), calc(-1 * var(--janus-workspace-step) * var(--janus-pane-spread)))
-      rotate(calc(var(--janus-workspace-step) * 4deg));
-    transition: transform 170ms cubic-bezier(.2,.8,.25,1) 35ms, opacity 100ms ease;
+  [data-workspace-glance] .janus-face-mini :is(.janus-kid-hat, .janus-kid-cape, .janus-pilot-clip) {
+    transition-timing-function: var(--janus-glance-ease);
   }
 }
 

@@ -15,8 +15,8 @@
 .janus-companion[data-outfit="tree"] .janus-fir-front { transition: d 420ms cubic-bezier(.3,0,.2,1), fill 340ms ease, stroke 340ms ease; }
 .janus-fir-tree { transition: transform 480ms cubic-bezier(.25,0,.24,1); }
 [data-presence="active"] .janus-companion[data-outfit="tree"] .janus-fir-tree { transform: translate(-.7px,-.7px); }
-[data-outfit="tree"] .janus-outfit-rear { transform-origin: 12px 36px; transform: translate(-2px,-1px) scale(.72,.82); opacity: 0; transition: transform 270ms ease, opacity 160ms ease, translate 170ms ease; }
-[data-presence="active"] .janus-companion[data-outfit="tree"] .janus-outfit-rear { transform: translate(1px,.1px) rotate(-4deg); opacity: 1; transition: transform 490ms cubic-bezier(.24,0,.2,1) 40ms, opacity 190ms ease 45ms, translate 170ms ease; }
+[data-outfit="tree"] .janus-outfit-rear { transform-origin: 12px 36px; transform: translate(-2px,-1px) scale(.72,.82); opacity: 0; transition: transform 270ms ease, opacity 160ms ease, translate var(--janus-rear-travel, 170ms ease); }
+[data-presence="active"] .janus-companion[data-outfit="tree"] .janus-outfit-rear { transform: translate(1px,.1px) rotate(-4deg); opacity: 1; transition: transform 490ms cubic-bezier(.24,0,.2,1) 40ms, opacity 190ms ease 45ms, translate var(--janus-rear-travel, 170ms ease); }
 .janus-fir-trunk { fill: var(--wood); stroke: var(--wood-edge); }
 .janus-fir-facet { stroke: var(--facet); opacity: .6; }
 .janus-fir-lights { opacity: .42; transition: opacity 300ms; }

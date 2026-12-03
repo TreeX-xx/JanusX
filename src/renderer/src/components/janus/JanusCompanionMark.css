@@ -20,7 +20,7 @@
   transform-box: fill-box;
   transform-origin: center;
   transform: translate(3.6px, -3.4px);
-  transition: transform 170ms ease-out, fill 140ms ease, visibility 0s var(--janus-chat-morph-duration, 0s);
+  transition: translate var(--janus-rear-travel, 170ms ease), transform 170ms ease-out, fill 140ms ease, visibility 0s var(--janus-chat-morph-duration, 0s);
 }
 .janus-companion-pane {
   fill: var(--shell-text);

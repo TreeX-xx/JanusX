@@ -52,8 +52,8 @@
   .janus-companion:not([data-outfit="original"]) { --travel: cubic-bezier(.3,0,.2,1); }
   .janus-companion:not([data-outfit="original"]) .janus-outfit-front-surface { transition: d 340ms var(--travel), fill 260ms ease, stroke 260ms ease; }
   [data-presence="quiet"] .janus-outfit-front-surface { transition-delay: 60ms; }
-  .janus-outfit-rear { transition: transform 260ms var(--travel), opacity 170ms ease 70ms, translate 170ms ease; }
-  [data-presence="active"] .janus-outfit-rear { transition: transform 470ms var(--travel) 60ms, opacity 190ms ease 60ms, translate 170ms ease; }
+  .janus-outfit-rear { transition: transform 260ms var(--travel), opacity 170ms ease 70ms, translate var(--janus-rear-travel, 170ms ease); }
+  [data-presence="active"] .janus-outfit-rear { transition: transform 470ms var(--travel) 60ms, opacity 190ms ease 60ms, translate var(--janus-rear-travel, 170ms ease); }
   .janus-outfit-front-detail { transition: opacity 190ms ease, transform 270ms var(--travel); }
   [data-presence="active"] .janus-outfit-front-detail { transition-delay: 55ms; }
   .janus-pilot-armor-left, .janus-pilot-armor-right { transition: transform 300ms var(--travel); }

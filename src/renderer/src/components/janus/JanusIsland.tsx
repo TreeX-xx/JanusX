@@ -588,7 +588,7 @@ export function JanusIsland({
   if (speaking || notifOpen || reviewAnswer?.status === 'error') pose = 'attention'
   if (receiving) pose = 'receive'
   const behavior = pet.motion ?? (pet.requests.length ? 'request' : undefined)
-  const canGlance = pose === 'idle' || pose === 'listen'
+  const canGlance = stage === 'collapsed' && !detached && !hostCovered && !quickOpen && !behavior && (pose === 'idle' || pose === 'listen')
   const glance = canGlance ? workspaceGlance : undefined
   const activateFace = stage === 'collapsed' || (stage === 'peek' && !splitCapsule)
 
@@ -632,7 +632,7 @@ export function JanusIsland({
         <button className="rt-reminder" title={reminder.text} aria-label={t('room.reminder') + ' · ' + reminder.text} onClick={() => {
           setRequestedQuestion({ ...reminder }); setView('roundtable'); handleDoubleTap()
         }}>{t('room.reminder')}</button>}
-      {stage === 'collapsed' && !hostCovered && !quickOpen && canGlance && activeWorkspace &&
+      {canGlance && activeWorkspace &&
         <JanusWorkspaceHint workspace={activeWorkspace} />}
       <div
         ref={islandRef}
@@ -640,8 +640,7 @@ export function JanusIsland({
         data-stage={stage}
         className="janus-island"
         data-presence={pose === 'idle' && !glance ? 'quiet' : 'active'}
-        data-workspace-glance={glance?.direction}
-        data-glance-tucked={glance?.tucked || undefined}
+        data-workspace-glance={glance}
         role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
         tabIndex={activateFace ? 0 : undefined}
         aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}
