@@ -5,6 +5,7 @@ import { PLUGIN_API_VERSION } from '@janusx/plugin-sdk'
 import type { PluginCatalogEntry, PluginDistributionSnapshot } from '../../../shared/ipc/plugins'
 import { SerialQueue, writeFileAtomic } from '../../lib/atomic-file'
 import { assertPluginCompatibility, pluginDownloadBytes, verifyPluginCatalog, type PluginTrustKeys, type SignedPluginPayload } from './package'
+import { legacyPluginMirrorUrl } from './release-location'
 
 export interface PluginDownload {
   (url: string, limit: number, signal: AbortSignal, progress?: (value: number) => void): Promise<Buffer>
@@ -78,9 +79,15 @@ export class PluginDistributionService {
         const entry = this.catalog?.releases.find(item => item.release.id === id)
         if (!entry) throw new Error('PLUGIN_NOT_IN_CATALOG')
         assertPluginCompatibility(entry.release, this.deps.hostVersion, PLUGIN_API_VERSION, this.deps.platform)
-        const bytes = await this.deps.download(entry.release.url, pluginDownloadBytes(entry.release, entry.envelope), controller.signal, percent => {
+        const download = (url: string) => this.deps.download(url, pluginDownloadBytes(entry.release, entry.envelope), controller.signal, percent => {
           if (this.operation?.controller === controller && Number.isFinite(percent)) { this.operation.percent = Math.max(0, Math.min(99, Math.floor(percent))); this.deps.changed() }
         })
+        const mirror = legacyPluginMirrorUrl(entry.release)
+        // Both locations must deliver the exact signed release selected by the catalog.
+        const bytes = mirror ? await download(mirror).catch(cause => {
+          if (controller.signal.aborted || distributionErrorCode(cause) !== 'DOWNLOAD_NOT_FOUND') throw cause
+          return download(entry.release.url)
+        }) : await download(entry.release.url)
         controller.signal.throwIfAborted()
         this.operation!.phase = 'installing'; this.operation!.percent = 100; this.deps.changed()
         await this.deps.install(bytes, entry.envelope)

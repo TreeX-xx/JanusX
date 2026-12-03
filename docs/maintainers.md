@@ -85,6 +85,17 @@ npm run publish:win
 
 `release-win` 只接受手动 `workflow_dispatch`，指定已有 `release_tag` 后构建和验证，上传保留 14 天的 Actions 附件，不创建或公开 Release。任务只有只读仓库权限，没有发布 token；同 tag 构建串行。附件含安装包、便携包、清单、blockmap 和 `win-unpacked`，下载解压后可在匹配 tag 的本地 checkout 中检查，并通过 `--release-dir` 上传草稿。手动构建在打包后使用触发 revision 的外部检查工具，不修改不可变应用 tag。平台构建失败不会影响已保存的本地 Windows 候选。
 
+### 官方插件独立发版
+
+插件源码在 JanusX 的 `plugins/` 目录维护。每个插件有独立版本，签名 `.jxp` 放在插件仓库的 Releases，桌面端从 JanusX 的签名目录发现兼容版本。[插件 Release 仓库](https://github.com/TreeX-xx/JanusX-Plugins/releases)
+
+1. 递增目标插件的 `manifest.json`、`package.json` 和已有 lock 文件中的版本，在 `release.json` 声明验收过的宿主版本和平台。审核后合入 `main`。
+2. 在 JanusX Actions 运行 **Release one official plugin**，选择 `package`，输入插件目录名。下载签名后的单个 `.jxp`。
+3. 在插件仓库创建公开 Release，标签用 `<插件>-v<版本>`，并上传这一个 `.jxp`。例如圆桌 `0.2.1` 使用 `roundtable-v0.2.1` 和 `official.roundtable-0.2.1.jxp`。已发布版本的附件按原字节保留。
+4. 对同一个插件选择 `catalog` 再运行工作流。它从公开下载地址验签和核对包内容，再将该条目合入现有目录并触发 Pages 构建。独立发布与每日续签串行更新目录。目录操作失败时可在该插件仍为相同源码版本时重试。
+
+旧桌面 Release 上的自包含签名包在插件仓库按原字节归档。新桌面优先读取归档地址，找不到同版本附件时使用签名目录记录的原地址。较早的桌面版本按签名目录里的地址下载。新签名包的下载地址直接指向插件仓库。
+
 ### macOS 官方插件打包
 
 在已安装项目依赖的 Mac 上运行 `npm run plugins:package:mac`，构建 Blueprint、CPA、Docker 和 SuperAgent，生成四份自包含的 `.jxp` 和对应的 `.release.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。测试包默认声明 Apple Silicon 和 Intel 两种架构，输出的 `trust.json` 提供隔离测试宿主所需的公钥和 native 白名单。正式宿主使用仓库内预置的发布公钥。

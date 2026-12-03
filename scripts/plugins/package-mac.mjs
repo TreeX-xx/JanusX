@@ -14,13 +14,17 @@ const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
 
 async function main() {
   const { values, positionals } = parseArgs({
-    options: { 'release-tag': { type: 'string' }, arch: { type: 'string', multiple: true } }, allowPositionals: true,
+    options: { 'release-tag': { type: 'string' }, 'release-plugin': { type: 'string' }, arch: { type: 'string', multiple: true } },
+    allowPositionals: true,
   })
   const releaseTag = values['release-tag']
-  const architectures = values.arch ?? (releaseTag ? [process.arch] : macArchitectures)
+  const releasePlugin = values['release-plugin']
+  const official = releaseTag !== undefined || releasePlugin !== undefined
+  const architectures = values.arch ?? (official ? [process.arch] : macArchitectures)
   if (positionals.length > 1 || (releaseTag !== undefined && (!releaseTag.startsWith('v') || !semver.valid(releaseTag)))
+    || (releasePlugin !== undefined && (releaseTag !== undefined || values.arch || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(releasePlugin)))
     || architectures.some(arch => !macArchitectures.includes(arch))) {
-    throw new Error('Usage: npm run plugins:package:mac -- [OUTPUT_ROOT] [--release-tag vX.Y.Z] [--arch arm64|x64]')
+    throw new Error('Usage: npm run plugins:package:mac -- [OUTPUT_ROOT] [--release-tag vX.Y.Z] [--arch arm64|x64] or [OUTPUT_ROOT] --release-plugin NAME')
   }
   const buildPlatform = `${process.platform}-${process.arch}`
   if (process.platform !== 'darwin' || !macArchitectures.includes(process.arch)) {
@@ -42,21 +46,35 @@ async function main() {
   // A release.json can already point at the candidate. Compare it with the
   // signed public catalog to prevent repackaging an existing plugin version.
   const catalogPath = process.env.JANUSX_PLUGIN_PREVIOUS_CATALOG
-  let previousCatalog
-  if (releaseTag && catalogPath) {
-    const { keys } = await readJson(join(repository, 'plugins/catalog/trust.json'))
-    previousCatalog = api.verifyPluginCatalog(await readJson(catalogPath), keys, 0, Date.now(), true)
-  }
+  if (releasePlugin && !catalogPath) throw new Error('Provide the current production catalog in JANUSX_PLUGIN_PREVIOUS_CATALOG.')
+  const pinnedTrust = official ? await readJson(join(repository, 'plugins/catalog/trust.json')) : undefined
+  const previousCatalog = official && catalogPath
+    ? api.verifyPluginCatalog(await readJson(catalogPath), pinnedTrust.keys, 0, Date.now(), true)
+    : undefined
 
-  const plugins = await Promise.all(['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma'].map(async name => {
+  const names = releasePlugin ? [releasePlugin] : ['blueprint', 'cpa', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma']
+  const plugins = await Promise.all(names.map(async name => {
     const directory = join(repository, 'plugins', name)
     const manifest = await readJson(join(directory, 'manifest.json'))
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
-    if (!releaseTag) return { directory, manifest, metadata: {
+    if (!official) return { directory, manifest, metadata: {
       ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
       publisher: 'Local macOS test build', platforms: macPlatforms, url: `https://local.invalid/${filename}`,
     } }
+
+    if (releasePlugin) {
+      const location = api.officialPluginReleaseLocation(manifest.id, manifest.version)
+      const packageJson = await readJson(join(directory, 'package.json'))
+      if (!location || manifest.id !== `official.${name}` || packageJson.version !== manifest.version) {
+        throw new Error(`Invalid independent release identity or mismatched package version for ${name}.`)
+      }
+      const current = previousCatalog.releases.find(({ release }) => release.id === manifest.id)?.release
+      if (current && !semver.gt(manifest.version, current.version)) {
+        throw new Error(`Increase ${name}'s version above the published ${current.version} before release signing.`)
+      }
+      return { directory, manifest, metadata: { ...metadata, url: location.url } }
+    }
 
     const publishedUrl = new URL(metadata.url)
     const publishedVersion = previousCatalog
@@ -70,10 +88,10 @@ async function main() {
     return { directory, manifest, metadata: { ...metadata, url, platforms } }
   }))
 
-  const keyId = releaseTag ? releaseKeyId : 'mac-package-test'
+  const keyId = official ? releaseKeyId : 'mac-package-test'
   let trust, privateKey
-  if (releaseTag) {
-    trust = await readJson(join(repository, 'plugins/catalog/trust.json'))
+  if (official) {
+    trust = pinnedTrust
     if (!releaseKey || !keyId || plugins.some(({ manifest }) => manifest.native && !trust.nativePlugins[manifest.id]?.includes(keyId))) {
       throw new Error('Set JANUSX_PLUGIN_KEY_ID and JANUSX_PLUGIN_SIGNING_KEY for a trusted official plugin signer.')
     }
@@ -87,7 +105,7 @@ async function main() {
 
   const outputRoot = resolve(positionals[0] ?? join(repository, 'artifacts/plugins/macos'))
   await mkdir(outputRoot, { recursive: true })
-  const output = await mkdtemp(join(outputRoot, releaseTag ? 'release-' : 'test-'))
+  const output = await mkdtemp(join(outputRoot, official ? 'release-' : 'test-'))
   const staging = join(output, 'build')
   try {
     for (const { directory, manifest, metadata } of plugins) {
@@ -100,17 +118,19 @@ async function main() {
       const bytes = await readFile(join(output, `${artifact}.jxp`))
       const { archive, envelope } = api.decodeSignedPluginPackage(bytes)
       const verified = api.verifyPluginRelease(envelope, trust.keys)
-      for (const platform of macPlatforms) api.assertPluginCompatibility(verified, hostVersion, PLUGIN_API_VERSION, platform)
+      for (const platform of releasePlugin ? verified.platforms : macPlatforms) {
+        api.assertPluginCompatibility(verified, hostVersion, PLUGIN_API_VERSION, platform)
+      }
       await api.decodePluginArchive(archive, verified)
       console.log(`Verified ${artifact}.jxp (${bytes.length} bytes, ${verified.platforms.join(', ')})`)
     }
-    if (!releaseTag) await writeFile(join(output, 'trust.json'), JSON.stringify(trust, null, 2) + '\n')
+    if (!official) await writeFile(join(output, 'trust.json'), JSON.stringify(trust, null, 2) + '\n')
     await rm(staging, { recursive: true })
   } catch (cause) {
     await rm(output, { recursive: true, force: true })
     throw cause
   }
-  console.log(`${releaseTag ? 'Release-signed' : 'Test-signed'} plugin packages built on ${buildPlatform}: ${output}`)
+  console.log(`${official ? 'Release-signed' : 'Test-signed'} plugin packages built on ${buildPlatform}: ${output}`)
 }
 
 main().catch(cause => {

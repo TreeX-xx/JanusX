@@ -6,6 +6,8 @@ import { z } from 'zod'
 import semver from 'semver'
 import { parsePluginManifest, validatePluginPath, type PluginManifest } from '@janusx/plugin-sdk'
 
+export { officialPluginReleaseLocation } from './release-location'
+
 export const PACKAGE_LIMIT = 50 * 1024 * 1024
 export const ARCHIVE_LIMIT = 70 * 1024 * 1024
 const PACKAGE_MAGIC = Buffer.from('JANUSX-PLUGIN/2\n')
