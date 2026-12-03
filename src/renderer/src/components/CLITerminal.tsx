@@ -37,7 +37,6 @@ import {
   type TerminalGeometrySize,
 } from '@/lib/terminal-viewport-resize'
 import { createTerminalOutputScheduler } from '@/lib/terminal-output-scheduler'
-import { useAppStore } from '@/stores/app'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useThemeDefinition, useThemeStore } from '@/stores/theme'
 import type { TerminalDataEvent, TerminalReplayResult } from '../../../shared/ipc/terminal'
@@ -78,8 +77,6 @@ export const CLITerminal = memo(function CLITerminal({
     const terminal = s.terminals.find((item) => item.id === terminalId)
     return Boolean(terminal?.errorMessage) || terminal?.exitCode !== undefined
   })
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
-  const panelCollapsed = useAppStore((s) => s.panelCollapsed)
   const themeDefinition = useThemeDefinition()
 
   const applyTelemetryPatch = useCallback((telemetry: RuntimeTelemetrySnapshot) => {
@@ -171,12 +168,6 @@ export const CLITerminal = memo(function CLITerminal({
       visibilityRecoveryTimerRef.current = null
     }
   }, [workspaceVisible])
-
-  // Side panel collapse/expand changes the center grid width; force a late refit
-  // after the transition, matching the manual "toggle panel to recover" workaround.
-  useEffect(() => {
-    fitRef.current?.()
-  }, [sidebarCollapsed, panelCollapsed])
 
   // 主题切换：热更新 xterm palette，无需重启 PTY、不丢 replay。
   // 已运行的 TUI 应用缓存了启动色，切换后需 pane 重绘/重启以纠正对比。
@@ -447,6 +438,7 @@ export const CLITerminal = memo(function CLITerminal({
     // Recheck after committed frames because surrounding layout may still settle.
     scheduleRecovery()
 
+    // Panel folding and native window zoom both change the host box before they settle.
     const observer = new ResizeObserver(() => {
       scheduleRecovery()
     })

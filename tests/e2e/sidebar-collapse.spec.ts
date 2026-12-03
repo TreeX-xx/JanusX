@@ -16,8 +16,15 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await page.goto('/onboarding.html?existing')
   const panel = page.locator('.workspace-sidebar')
   const slot = page.locator('.workbench-sidebar-slot')
-  for (const [windowWidth, sidebarWidth] of [[1100, 216], [1280, 240], [1440, 270], [1920, 280]]) {
+  await slot.evaluate(slot => {
+    window.addEventListener('resize', () => {
+      // Sample the new viewport before a ResizeObserver/React round trip can catch up.
+      slot.setAttribute('data-resize-sample', `${innerWidth}:${slot.getBoundingClientRect().width}`)
+    })
+  })
+  for (const [windowWidth, sidebarWidth] of [[1100, 216], [1280, 240], [1440, 270], [1920, 280], [1280, 240]]) {
     await page.setViewportSize({ width: windowWidth, height: 800 })
+    await expect(slot).toHaveAttribute('data-resize-sample', `${windowWidth}:${sidebarWidth}`)
     await expect(panel).toHaveCSS('width', `${sidebarWidth}px`)
     await expect(slot).toHaveCSS('width', `${sidebarWidth}px`)
   }

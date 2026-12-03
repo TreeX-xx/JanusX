@@ -49,12 +49,14 @@ body {
     --sidebar-text-shadow: color-mix(in srgb, var(--shell-canvas) var(--sidebar-transparency), transparent);
   }
   html[data-sidebar-material] .workspace-sidebar {
-    text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
     --shell-hover: color-mix(in srgb, var(--shell-text) 9%, transparent);
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
   }
-  html[data-sidebar-material] .workspace-sidebar button { text-shadow: inherit; }
-  html[data-sidebar-material] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
+  html[data-sidebar-material] [data-sidebar-glass] .workspace-sidebar {
+    text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
+  }
+  html[data-sidebar-material] [data-sidebar-glass] .workspace-sidebar button { text-shadow: inherit; }
+  html[data-sidebar-material] [data-sidebar-glass] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
     filter: drop-shadow(0 0 1px var(--sidebar-text-shadow));
   }
 }
@@ -742,7 +744,7 @@ textarea::placeholder {
 /* Note: .agents/notes/terminal/terminal-sidebar-states.md
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
-  --workbench-expanded-width: clamp(216px, 18.75vw, 280px);
+  --workbench-expanded-width: round(nearest, clamp(216px, calc((100vw - 2 * var(--window-frame-inset)) * .1875), 280px), 1px);
   --sidebar-fold-motion: 260ms cubic-bezier(.35, .04, .18, 1);
   --workbench-page: var(--shell-canvas);
   --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
@@ -756,8 +758,10 @@ textarea::placeholder {
 .workbench-shell {
   --window-edge-width: 1px;
   --window-edge-radius: 0px;
-  padding: var(--window-edge-width);
+  --window-frame-inset: var(--window-edge-width);
+  padding: var(--window-frame-inset);
 }
+.workbench-shell[data-platform='darwin'] { --window-frame-inset: 1px; }
 html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform='mac']) { --window-edge-radius: 12px; }
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
@@ -834,6 +838,20 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-sidebar-slot, .workbench-location {
   --sidebar-live-width: calc(var(--workbench-expanded-width, 220px) * (1 - var(--sidebar-fold)) + var(--workbench-compact-width, 48px) * var(--sidebar-fold));
 }
+/* On an opaque canvas only the sidebar material edge needs to move. */
+.workbench-shell:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::after {
+  grid-column: 1 / -1;
+  inset: 0;
+  z-index: -2;
+  border: 0;
+  background: var(--workbench-page);
+  transition: none;
+}
+.workbench-shell:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::before {
+  clip-path: inset(0 var(--compact-rail-cover, 0px) 0 0);
+  transition: clip-path var(--sidebar-fold-motion);
+}
+.workbench-shell[data-sidebar-folded] { --compact-rail-cover: var(--workbench-compact-width, 48px); }
 .workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-location) {
   --sidebar-live-width: 0px;
   transition: none;
@@ -932,6 +950,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }
 @media (prefers-reduced-motion: reduce) {
   .workbench-panel-toggle-fill { transition: none; }
+  .workbench-shell::before,
   .workbench-shell::after,
   .workbench-shell :is(.workbench-sidebar-slot, .workbench-location, .workspace-sidebar, .workspace-sidebar__expanded, [data-sidebar-label], .workbench-panel-toggle) { transition: none !important; }
 }

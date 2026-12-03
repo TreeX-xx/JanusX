@@ -100,7 +100,7 @@ export interface TerminalRecoveryScheduler {
   cancel: () => void
 }
 
-/** Coalesce bursts into one latest recovery after two committed animation frames. */
+/** Fit after the host has stopped changing for two frames, including native window zoom. */
 export function createTerminalRecoveryScheduler(
   requestFrame: (callback: FrameRequestCallback) => number = globalThis.requestAnimationFrame,
   cancelFrame: (handle: number) => void = globalThis.cancelAnimationFrame,
@@ -120,7 +120,11 @@ export function createTerminalRecoveryScheduler(
   return {
     schedule(callback) {
       pending = callback
-      if (firstFrame !== null || secondFrame !== null) return
+      if (firstFrame !== null) return
+      if (secondFrame !== null) {
+        cancelFrame(secondFrame)
+        secondFrame = null
+      }
       firstFrame = requestFrame(() => {
         firstFrame = null
         secondFrame = requestFrame(() => {

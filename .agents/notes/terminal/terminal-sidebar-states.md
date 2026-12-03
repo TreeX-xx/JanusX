@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-30T16:00:24Z",
+  "updated": "2026-12-03T06:33:16Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "relations": [
     {
@@ -68,6 +68,8 @@ The workspace tree tints each terminal visible in the active split with a transl
 At window widths of 1100px and above, the expanded sidebar takes 18.75% of the workbench grid, with a 216px minimum and a 280px maximum. This gives nested branch and session names more room. Above the cap, extra width goes to the workspace and its terminal or editor panes.
 
 Folding contracts the sidebar to a 48px navigation rail over 260ms. The workspace canvas slides under the rail from its right edge. At rest, the compact rail and titlebar share the workspace color from top to bottom. Expanding reveals the glass at the saved sidebar transparency. New session, history, toolbox and the footer settings button keep their icon centers at 24px. Text and the project tree fade out as the rail contracts. The titlebar toggle stays within reach of the macOS window controls. Reduced motion applies the final layout immediately.
+
+The titlebar and sidebar derive the expanded width from the same CSS viewport measurement during native zoom and restore. The workbench subscribes to changes in the resulting inspector layout. On a plain opaque canvas, the workspace background stays fixed while the sidebar material edge retracts. Native backdrop width updates are needed only for visible frost. Terminal fitting waits for two settled frames before publishing the final PTY dimensions. [Sidebar motion](../../../src/renderer/src/styles/globals.css) · [Dock layout](../../../src/renderer/src/hooks/useWorkspaceDockLayout.ts) · [Terminal fitting](../../../src/renderer/src/lib/terminal-viewport-resize.ts)
 
 Below 1100px the same tree floats below the titlebar with an 8px inset and a maximum width of 198px. Clicking the toggle or activating it from the keyboard opens or closes the overlay. Hover shows the next action in a tooltip. Pressing Escape returns focus to the trigger. Outside clicks and terminal or page selection dismiss the overlay. Opening it reserves zero workspace width. Resizing back to a wider window restores the saved dock preference. Reduced motion disables both transitions. The titlebar button stays in place as the sidebar changes width. Inside the rounded window icon, the left pane fills from the left edge when the sidebar opens and retracts to an outline when it closes. Its background stays transparent. Hover increases the icon contrast and keyboard focus adds an outline. The History navigation item opens the page with its session search field.
 

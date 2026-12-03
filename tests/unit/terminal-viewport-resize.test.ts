@@ -90,7 +90,12 @@ describe('terminal viewport resize', () => {
     frames.get(1)?.(0)
     frames.delete(1)
     expect(latest).not.toHaveBeenCalled()
-    frames.get(2)?.(16)
+    // A new width arrived between frames. Discard the fit for the intermediate size.
+    scheduler.schedule(latest)
+    expect(frames.has(2)).toBe(false)
+    frames.get(3)?.(16)
+    expect(latest).not.toHaveBeenCalled()
+    frames.get(4)?.(32)
 
     expect(stale).not.toHaveBeenCalled()
     expect(latest).toHaveBeenCalledOnce()

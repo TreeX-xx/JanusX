@@ -28,7 +28,7 @@ import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
-import { getWorkspaceDockLayout } from '@/lib/auxiliary-layout'
+import { useWorkspaceDockLayout } from '@/hooks/useWorkspaceDockLayout'
 import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
@@ -89,7 +89,20 @@ export default function App() {
     if (!slot || document.documentElement.dataset.sidebarMaterial !== 'native') return
     // The native frost ends at the sidebar, including during its width animation.
     const effects = matchMedia('(prefers-reduced-transparency: no-preference) and (forced-colors: none)')
-    const sync = () => window.electron.theme.setSidebarTransparency?.(effects.matches ? transparency : 0, slot.getBoundingClientRect().right)
+    const setMaterial = window.electron.theme.setSidebarTransparency
+    if (transparency === 0 || transparency === 100) {
+      setMaterial?.(transparency, 0)
+      return
+    }
+    let lastWidth = -1
+    let lastScale = 0
+    const sync = () => {
+      const width = effects.matches ? slot.getBoundingClientRect().right : 0
+      if (width === lastWidth && devicePixelRatio === lastScale) return
+      lastWidth = width
+      lastScale = devicePixelRatio
+      setMaterial?.(effects.matches ? transparency : 0, width)
+    }
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(slot)
@@ -135,29 +148,13 @@ export default function App() {
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const [rightDockResizing, setRightDockResizing] = useState(false)
-  const appGridRef = useRef<HTMLDivElement | null>(null)
-  const [appGridWidth, setAppGridWidth] = useState(() => window.innerWidth)
-  // Docked sizing matches the CSS fallback. See .agents/notes/terminal/terminal-sidebar-states.md.
-  const expandedWidth = Math.round(Math.min(280, Math.max(216, appGridWidth * 0.1875)))
-  const sidebarWidth = sidebar.docked ? expandedWidth : sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0
-  const rightDockLayout = getWorkspaceDockLayout({
-    availableWidth: appGridWidth - sidebarWidth,
+  const { gridRef: appGridRef, layout: rightDockLayout } = useWorkspaceDockLayout(sidebar.docked, sidebar.compact, {
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
     hasActiveTool: rightToolActiveId !== null,
     hasProject: !!launcher || activeWorkspaceId !== null || projectTree !== null, projectTree,
     reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || (hasSuperAgent && (!!launcher || projectTree !== null || terminalLauncher))),
   })
   useLayoutEffect(connectEditorToolPane, [])
-
-  useLayoutEffect(() => {
-    const grid = appGridRef.current
-    if (!grid) return
-    const updateWidth = () => setAppGridWidth(grid.getBoundingClientRect().width)
-    updateWidth()
-    const observer = new ResizeObserver(updateWidth)
-    observer.observe(grid)
-    return () => observer.disconnect()
-  }, [])
 
   // Note: .agents/notes/workbench/unified-file-window.md
   useEffect(() => {
@@ -226,7 +223,6 @@ export default function App() {
       style={{
         gridTemplateColumns: `auto minmax(0, 1fr) ${rightDockLayout.dockWidth}px`,
         '--workbench-compact-width': COMPACT_SIDEBAR_WIDTH + 'px',
-        '--workbench-expanded-width': expandedWidth + 'px',
         '--conversation-image': wallpaper ? `url("${wallpaper}")` : undefined,
         '--sidebar-transparency': transparency + '%',
         '--conversation-transparency': conversationTransparency + '%',
