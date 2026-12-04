@@ -1064,6 +1064,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
 
   function renderWorkspace(ws: Workspace) {
     const isActive = ws.id === activeWorkspaceId
+    const blueprintPressed = isActive && blueprintActive && page === 'workspace' && !detailOpen
     const group = ws.sidebarGroup
     const workspaceTerminals = (isActive ? terminals : terminalSnapshots[ws.id]?.terminals ?? []).filter(
       (terminal) => terminal.workspaceId === ws.id
@@ -1150,12 +1151,17 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
               className="shrink-0 text-[9px] font-mono"
               style={{ color: 'var(--shell-muted)' }}
             >{ws.runtime.kind.toUpperCase()}</span>}
-            {blueprintAvailable && <ThemedTooltip label={t('janus:island.capsule.action.openBlueprint')}>
+            {blueprintAvailable && <ThemedTooltip label={t(blueprintPressed ? 'plugins:returnToWorkspace' : 'janus:island.capsule.action.openBlueprint')}>
               <button type="button" className={styles.blueprintButton} data-workspace-blueprint={ws.id}
-                aria-label={`${t('janus:island.capsule.action.openBlueprint')} · ${ws.name}`}
-                aria-pressed={isActive && blueprintActive} draggable={false}
+                aria-label={`${t('common:workbench.blueprint')} · ${ws.name}`}
+                aria-pressed={blueprintPressed} draggable={false}
                 onPointerDown={event => event.stopPropagation()} onDragStart={event => event.stopPropagation()}
-                onClick={event => { event.stopPropagation(); closeOverlay?.(); openWorkspaceBlueprint(ws.id) }}>
+                onClick={event => {
+                  event.stopPropagation()
+                  closeOverlay?.()
+                  if (blueprintPressed) parkWorkspaceBlueprint()
+                  else openWorkspaceBlueprint(ws.id)
+                }}>
                 <WorkbenchIcon id="blueprint" size={15} />
               </button>
             </ThemedTooltip>}

@@ -48,7 +48,8 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     }), { workspace, terminalId, processPlatformShell: process.platform === 'win32' ? 'powershell.exe' : '/bin/sh' })
     expect(await page.evaluate(({ id, projects }) => (window as any).electron.plugins.request({ type: 'enable', id, projects }),
       { id: build.id, projects: [workspace.id, otherWorkspace.id] })).toMatchObject({ ok: true })
-    await page.locator(`[data-workspace-blueprint="${workspace.id}"]`).click()
+    const blueprintEntry = page.locator(`[data-workspace-blueprint="${workspace.id}"]`)
+    await blueprintEntry.click()
     await expect.poll(() => app!.context().pages().some(candidate => candidate.url().startsWith('janusx-plugin:'))).toBe(true)
     const plugin = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:'))!
     const loaded = async (title: string) => {
@@ -136,6 +137,17 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(terminal).toHaveAttribute('aria-current', 'true')
     await expect(page.locator('[data-plugin-workbench]')).toHaveCount(0)
     await page.locator(`[data-workspace-blueprint="${workspace.id}"]`).click()
+    await expect(plugin.getByRole('button', { name: 'Switch worktree', exact: true })).toContainText('blueprint-feature')
+    await expect(draft).toHaveValue('Feature branch draft')
+    await expect(blueprintEntry).toHaveAttribute('aria-pressed', 'true')
+    await terminal.hover()
+    await blueprintEntry.hover()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Return to previous view' })).toBeVisible()
+    await blueprintEntry.click()
+    await expect(blueprintEntry).toHaveAttribute('aria-pressed', 'false')
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('main[data-workbench-covered]')).toHaveAttribute('data-workbench-covered', 'false')
+    await blueprintEntry.click()
     await expect(plugin.getByRole('button', { name: 'Switch worktree', exact: true })).toContainText('blueprint-feature')
     await expect(draft).toHaveValue('Feature branch draft')
     await plugin.getByRole('button', { name: 'Node Detail', exact: true }).click()
