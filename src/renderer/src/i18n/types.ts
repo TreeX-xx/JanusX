@@ -1470,6 +1470,8 @@ export type TypedI18nKey =
   | 'common:toolGroup.toolsNeedSpace'
   | 'common:toolGroup.triggerAction'
   | 'common:trafficLight.close'
+  | 'common:trafficLight.enterFullScreen'
+  | 'common:trafficLight.exitFullScreen'
   | 'common:trafficLight.maximize'
   | 'common:trafficLight.minimize'
   | 'common:trafficLight.restore'

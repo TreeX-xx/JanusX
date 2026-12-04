@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-20",
-  "updated": "2026-12-03T06:33:16Z",
+  "updated": "2026-12-04T17:23:06Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "codeRefs": [
@@ -19,6 +19,7 @@
       "path": "src/main/windows/register-window-ipc.ts",
       "role": "implementation"
     },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/windows/main-window.ts", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/windows/main-window-resize.ts", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/MainWindowResize.tsx", "role": "implementation" }
   ]
@@ -41,7 +42,11 @@ On macOS the 14-point lights sit on 23-point centers with a 9-point leading inse
 
 The macOS main window reserves a 7-point strip inside each edge and combines adjacent strips at the corners. These handles provide an alternate gesture when the system frame does not pick up the drag. During a gesture the renderer captures the pointer and sends screen-coordinate deltas at most once per frame. The host accepts them only from the main window's top frame, anchors the opposite edge, clamps dimensions to native limits and the starting display, and ignores resize gestures while maximized or fullscreen. Losing capture or focus ends the gesture. The resize handles share the existing custom titlebar layout.
 
-Window IPC targets the requesting webContents rather than whichever window currently has focus. An initial query and native maximize/unmaximize events keep the restore affordance synchronized, including external window changes. The macOS main window reserves the same content inset through zoom and restore so the titlebar controls stay aligned as the frame outline changes. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport during the same gesture. Close callbacks retain the main exit confirmation and editor unsaved-file guard.
+Window IPC targets the requesting webContents. An initial query and native maximize and unmaximize events keep the renderer synchronized with system window changes. The close action retains the main exit confirmation and editor unsaved-file guard.
+
+The macOS main window's green button enters and exits native fullscreen in a macOS Space. The fullscreen command accepts a boolean from the current main window's top frame. An initial query and the native enter and leave events keep the button label, edge styles and resize handles in sync, including after a renderer reload or a system fullscreen action. Auxiliary windows use maximize and restore.
+
+The normal macOS main window reserves 1 CSS pixel for its outline and clips its corners to 12 points. Native fullscreen and system maximize remove both from the workbench so it fills the available window. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport as the window changes size.
 
 Window IPC is registered once during application bootstrap; its main-window getter follows replacements. Dock activation and a second-instance request share the main-window restore path: create a missing window after readiness, otherwise restore/show/focus it, and do nothing during shutdown. Hidden auxiliary windows do not block this path. The [Mac compatibility Note](./macos-compatibility.md) owns implementation status and the remaining native Mac acceptance.
 
@@ -57,9 +62,11 @@ Keeping traffic lights everywhere preserves the previous appearance but conflict
 
 The macOS Electron regression uses a fresh profile and renderer pointer input. It checks actual `BrowserWindow` bounds after corner and edge drags, the minimum width, and hidden handles while maximized. It also covers closing and reopening the main window. Physical pointer input and the installed application were outside this run.
 
+On macOS 27 arm64, the headed window-control regression verifies native fullscreen against the display bounds, zero inset, renderer reload, native fullscreen events, and restoration of the original window bounds. In Planche, a desktop Electron probe sampled the four edges and corners and measured the AppKit corner radius. Maximized and fullscreen samples were opaque with a radius of zero. Restoring the window returned the radius to 12 points.
+
 The window-lifecycle change passed 21 scoped unit tests and the new desktop-window-reopen Electron test on Windows. The desktop test keeps a hidden auxiliary window, closes/reopens the main window three times, checks that editor event listener counts stay at one, exercises maximize state round trips, and restores minimized/hidden windows. The Mac arm64/x64 source probe passed 18 window checks, including ten reopen cycles per architecture. TypeScript, build:check and scoped entry ESLint passed. Evidence is in artifacts/macos-window-fix; the Windows fixture temporarily keeps only its own test process alive, so real macOS Dock and native focus remain not-run.
 
-Custom Windows buttons do not provide the native maximize-hover Snap Layout flyout. macOS green retains maximize/restore rather than native fullscreen. macOS styling is tested with a simulated platform, not on a macOS machine. Native titlebar double-click is not covered by browser-synthesized pointer input. Revisit if native fullscreen or Snap Layout support becomes a requirement.
+The Windows maximize-hover Snap Layout flyout remains outside the custom control. Native titlebar double-click still needs physical input coverage.
 
 Verification is in tests/e2e/window-controls.spec.ts: four platform/theme combinations exercise placement, state labels, guarded close, panel actions and keyboard dialog dismissal; a Windows Electron case exercises native maximize events, restore, minimize and exit-confirmation cancellation. All five window-control cases passed. The editor window-sharing and native-close/save-failure/discard cases also passed. npm run typecheck, npm run build:app, npm run theme:check, npm run i18n:check, npm run check:notes and scoped ESLint passed (Notes reported existing cross-repository link diagnostics). The existing planche unit suite has an unrelated FileEditor filetab-close source assertion that no longer matches the pre-existing unified-editor refactor.
 

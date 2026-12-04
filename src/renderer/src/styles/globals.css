@@ -761,12 +761,11 @@ textarea::placeholder {
   --window-frame-inset: var(--window-edge-width);
   padding: var(--window-frame-inset);
 }
-.workbench-shell[data-platform='darwin'] { --window-frame-inset: 1px; }
 html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform='mac']) { --window-edge-radius: 12px; }
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
 }
-.workbench-shell:has(> .workbench-titlebar .window-controls[data-maximized='true']) { --window-edge-width: 0px; }
+.workbench-shell:has(> .workbench-titlebar .window-controls:is([data-maximized='true'], [data-fullscreen='true'])) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
 .workbench-shell > .workbench-titlebar::after {
   content: '';

@@ -223,7 +223,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       className="workbench-titlebar select-none"
       data-collapsed={!sidebar.docked}
     >
-      <WindowControls onClose={handleCloseClick} />
+      <WindowControls mainWindow onClose={handleCloseClick} />
       <WorkspaceSidebarToggle layout={sidebar} />
       <div className="workbench-location">
         {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {

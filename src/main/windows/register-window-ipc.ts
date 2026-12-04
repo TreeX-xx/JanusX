@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
 import { type EditorWindowManager, type EditorWindowPayload } from './editor-window'
 import type { BrowserSurfaceManager } from '../browser/surface-manager'
@@ -6,7 +6,8 @@ import { EditorRouting } from './editor-routing'
 import { registerMainWindowResize } from './main-window-resize'
 
 export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWindow: () => BrowserWindow | null, browser: BrowserSurfaceManager): void {
-  if (process.platform === 'darwin') registerMainWindowResize(getMainWindow)
+  const mac = process.platform === 'darwin'
+  if (mac) registerMainWindowResize(getMainWindow)
   const routing = new EditorRouting(editorWindows, getMainWindow)
   ipcMain.on(SYSTEM_CHANNELS.minimizedEditors, event => {
     if (event.sender === getMainWindow()?.webContents) editorWindows.publishMinimized()
@@ -30,8 +31,22 @@ export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWin
       }
       window.on('maximize', publish)
       window.on('unmaximize', publish)
+      if (mac && window === getMainWindow()) {
+        window.on('enter-full-screen', publish)
+        window.on('leave-full-screen', publish)
+      }
     }
     return window.isMaximized()
+  })
+  const fullScreenWindow = (event: IpcMainInvokeEvent) => {
+    const window = mac ? getMainWindow() : null
+    if (!window || window.isDestroyed() || event.sender !== window.webContents ||
+        event.senderFrame !== window.webContents.mainFrame) return null
+    return window
+  }
+  ipcMain.handle(SYSTEM_CHANNELS.getFullScreen, event => fullScreenWindow(event)?.isFullScreen() ?? false)
+  ipcMain.handle(SYSTEM_CHANNELS.setFullScreen, (event, fullScreen: unknown) => {
+    if (typeof fullScreen === 'boolean') fullScreenWindow(event)?.setFullScreen(fullScreen)
   })
   const focusObserved = new WeakSet<BrowserWindow>()
   ipcMain.handle(SYSTEM_CHANNELS.getFocused, event => {

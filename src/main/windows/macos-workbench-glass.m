@@ -47,7 +47,8 @@
     [super layout];
     // Clip the content itself, without a titled window's bezel or a second outline.
     NSWindow *window = self.window;
-    window.contentView.layer.cornerRadius = (window.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 12;
+    BOOL fillsScreen = (window.styleMask & NSWindowStyleMaskFullScreen) || window.isZoomed;
+    window.contentView.layer.cornerRadius = fillsScreen ? 0 : 12;
     window.contentView.layer.masksToBounds = YES;
 }
 @end

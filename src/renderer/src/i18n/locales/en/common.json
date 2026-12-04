@@ -404,7 +404,9 @@
     "close": "Close",
     "minimize": "Minimize",
     "restore": "Restore",
-    "maximize": "Maximize"
+    "maximize": "Maximize",
+    "enterFullScreen": "Enter Full Screen",
+    "exitFullScreen": "Exit Full Screen"
   },
   "mobileRemote": {
     "lanTestHint": "In the LAN test build, the phone must be able to reach the computer on the same network. If pairing fails, check the selected interface and the computer’s firewall.",
