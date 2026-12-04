@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-11-14",
-  "updated": "2026-11-23T01:45:29Z",
+  "updated": "2026-12-04T17:33:49Z",
   "class": "architecture",
   "tags": ["macos", "cli", "sessions", "compatibility"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
@@ -25,6 +25,7 @@
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/external-cli/managed-runtime.ts","role":"implementation"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/external-cli/service.ts","role":"implementation"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/terminal-handlers.ts","role":"entry"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/terminal/claude-conversation.ts","role":"implementation"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/terminal/extension-conversation.ts","role":"implementation"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/notifications/agent-engine-capabilities.ts","role":"implementation"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/sessions/external-session-scanner.ts","role":"implementation"},
@@ -81,6 +82,12 @@ macOS 上，形如 `~/.local/bin/codex` 的旧启动脚本只在脚本确实指�
 从 Finder 启动时，登录 PATH 可能只包含指向 node 和 npm 的软链接。JanusX 在恢复登录环境后查询当前 npm 的全局前缀，将其 bin 目录追加到应用内的命令搜索路径。安装器验证前缀与包目录后也会刷新这个位置。已有 PATH 命令保留优先级；验证安装目标时，指向同一实际文件的软链接视为同一安装。
 
 在 Apple Silicon Mac 的 0.9.9 打包应用中，通过桌面 IPC 将真实 Claude Code 2.1.327 安装到隔离的 npm 前缀，安装后与重启后的版本和路径一致。桌面 CLI 链路测试另用隔离的 Pi 夹具验证 PTY 启动、输入、输出和退出。
+
+## macOS Claude 会话的更新策略
+
+macOS 的 Claude 终端、对话后台进程和受管 Worker 通过 JanusX 提供的进程环境和会话设置接收 `DISABLE_AUTOUPDATER=1`。后台更新曾在会话运行中替换 npm 安装的二进制，导致 Claude 后台进程重启失败，随后新会话的安装检测也失败。更新由用户在终端管理中显式发起，或通过 Claude 的手动更新入口执行。外部进程更新同一套共享安装时，已有会话仍可能中断。 [Claude Code 更新设置](https://code.claude.com/docs/en/setup#disable-auto-updates)
+
+Apple Silicon 实机验证覆盖普通 PTY 的进程环境、对话启动时生成的会话设置，以及 Claude Code 2.1.336 从对话和终端两个入口续接同一原生会话。隔离的 Claude 2.1.336 会话空闲 75 秒后保持同一原生会话 ID，并通过本地模型夹具完成下一轮对话。
 
 ## 系统安装策略验证（2026-11-15）
 

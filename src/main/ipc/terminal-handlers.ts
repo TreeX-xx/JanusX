@@ -16,7 +16,7 @@ import { CODEX_INPUT_CONFIG, DesktopCodexConversation } from '../terminal/codex-
 import type { QuotaReadReason } from '../../shared/codex-quota'
 import { openCodexSideChat } from '../terminal/codex-side-chat'
 import { NativeSideChats, validateSideChatCommand } from '../terminal/native-side-chat'
-import { ClaudeConversation } from '../terminal/claude-conversation'
+import { ClaudeConversation, claudeSessionUpdateEnv } from '../terminal/claude-conversation'
 import { PiConversation, DshConversation } from '../terminal/extension-conversation'
 import { OpenCodeConversation } from '../terminal/opencode-conversation'
 import { supportsConversation } from '../../shared/conversation-display'
@@ -874,6 +874,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const launchEnv = {
         ...runtimeContext.env,
         ...hookEnv,
+        ...(engine === 'claude' ? claudeSessionUpdateEnv() : {}),
         ...(recoveryEnv?.claudeConfigDir ? { CLAUDE_CONFIG_DIR: recoveryEnv.claudeConfigDir } : {}),
         ...(recoveryEnv?.codexHome ? { CODEX_HOME: recoveryEnv.codexHome } : {}),
       }

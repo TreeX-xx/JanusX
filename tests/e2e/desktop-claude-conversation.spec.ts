@@ -1,12 +1,41 @@
 import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { dirname, join, resolve } from 'node:path'
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
-import { seedIntroducedLearning } from './desktop-test-env'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 const binary = process.env.JANUSX_TEST_CLAUDE_BIN
+
+test('macOS Claude terminal starts with background updates disabled', async () => {
+  test.skip(process.platform !== 'darwin', 'macOS Claude update protection')
+  const root = await mkdtemp(join(tmpdir(), 'janusx-claude-update-'))
+  const profile = join(root, 'profile')
+  const command = join(root, 'claude')
+  let application: ElectronApplication | undefined
+  try {
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ registeredCLIs: [{ id: 'claude-code', command }] }))
+    await writeFile(command, '#!/bin/sh\nprintf "%s" "$DISABLE_AUTOUPDATER" > update-guard\n', { mode: 0o755 })
+    application = await electron.launch({
+      args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`],
+      env: { ...createDesktopTestEnv(root), CLAUDE_CONFIG_DIR: join(root, 'config'), DISABLE_AUTOUPDATER: '0' },
+    })
+    const page = await application.firstWindow()
+    await page.waitForFunction(() => Boolean(window.electron?.terminal))
+    const created = await page.evaluate(async cwd => {
+      const workspace = await window.electron.workspace.create({ name: 'Claude update fixture', path: cwd })
+      return window.electron.terminal.create({ id: 'claude-update', workspaceId: workspace.id, cwd, preset: 'claude', shell: '/bin/sh' })
+    }, root)
+    expect(created.pid).toBeGreaterThan(0)
+    await expect.poll(() => readFile(join(root, 'update-guard'), 'utf8').catch(() => '')).toBe('1')
+  } finally {
+    await application?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('Claude conversation-first startup confirms native folder trust entirely inline', async () => {
   test.skip(!binary || process.platform !== 'win32', 'Requires the explicitly selected native Windows Claude binary')

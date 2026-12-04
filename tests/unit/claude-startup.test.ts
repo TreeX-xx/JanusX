@@ -15,6 +15,21 @@ async function fixture() {
   return { root, cwd, directory, env, file, close: () => rm(root, { recursive: true, force: true }) }
 }
 
+it.skipIf(process.platform !== 'darwin')('disables updates in macOS Claude session settings without changing the caller environment', async () => {
+  const f = await fixture()
+  const controller = new ClaudeConversation('upgrade-protection', vi.fn())
+  const env = { ...f.env, DISABLE_AUTOUPDATER: '0' }
+  try {
+    const launch = await controller.start({
+      command: '/fixture/claude', args: ['--settings', JSON.stringify({ env: { KEEP_SETTING: 'yes' } })],
+      cwd: f.cwd, env, assetsDir: join(f.root, 'assets'), foreground: true,
+    })
+    const settings = JSON.parse(await readFile(launch.args[1], 'utf8'))
+    expect(settings.env).toMatchObject({ DISABLE_AUTOUPDATER: '1', KEEP_SETTING: 'yes' })
+    expect(env.DISABLE_AUTOUPDATER).toBe('0')
+  } finally { await controller.dispose(); await f.close() }
+})
+
 describe('Claude native workspace consent storage', () => {
   it('preserves unrelated settings and project fields, including equivalent Windows keys', async () => {
     const f = await fixture()

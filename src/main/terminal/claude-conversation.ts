@@ -32,6 +32,11 @@ type LaunchOptions = {
   foreground?: boolean; resumeSessionId?: string; resumeTranscriptPath?: string
 }
 
+// Note: .agents/notes/terminal/macos-cli-sessions.md
+export function claudeSessionUpdateEnv(platform = localPlatform()): NodeJS.ProcessEnv {
+  return platform === 'darwin' ? { DISABLE_AUTOUPDATER: '1' } : {}
+}
+
 export function resolveClaudeBinary(command: string): string {
   if (localPlatform() !== 'win32' || extname(command).toLowerCase() === '.exe') return command
   const binary = join(dirname(command), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
@@ -142,7 +147,8 @@ export class ClaudeConversation {
     // on-disk path. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
     this.cwd = claudeTrustDirectory(options.cwd)
     this.session.configureImages(join(options.assetsDir, 'images'), this.cwd)
-    this.binary = resolveClaudeBinary(options.command); this.env = { ...options.env }
+    this.binary = resolveClaudeBinary(options.command)
+    this.env = { ...options.env, ...claudeSessionUpdateEnv(platform) }
     const pathKey = Object.keys(this.env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
     if (options.pathDir) this.env[pathKey] = `${options.pathDir}${delimiter}${this.env[pathKey] ?? ''}`
     this.configDir = this.env.CLAUDE_CONFIG_DIR || join(this.env.USERPROFILE || this.env.HOME || homedir(), '.claude')
