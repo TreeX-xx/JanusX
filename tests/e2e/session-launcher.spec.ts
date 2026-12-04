@@ -20,6 +20,17 @@ async function openWorkbench(page: Page) {
   await expect(toolTab(page)).toBeVisible()
 }
 
+test('inline workspace controls remain hoverable at their left edge', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&en&launcher')
+  for (const name of ['Choose workspace', 'Switch branch']) {
+    const control = inline(page).getByRole('combobox', { name })
+    await expect(control).toBeVisible()
+    const { x, y, height } = (await control.boundingBox())!
+    await page.mouse.move(x + 2, y + height / 2)
+    expect(await control.evaluate(element => element.matches(':hover')), name).toBe(true)
+  }
+})
+
 test('empty workspace keeps its inline launcher and the selected global tool side by side', async ({ page }) => {
   await openWorkbench(page)
   const original = await activeSession(page).getAttribute('data-sidebar-terminal')
