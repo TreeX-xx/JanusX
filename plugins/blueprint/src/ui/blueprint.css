@@ -832,8 +832,8 @@
 }
 
 .bp-node-card--selected {
-  border-color: var(--janus-order, var(--primary));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent), 0 2px 12px color-mix(in srgb, var(--primary) 25%, transparent);
+  border-color: var(--interaction-accent);
+  box-shadow: 0 0 0 1px var(--interaction-accent);
 }
 
 .bp-node-card--matched {
@@ -2426,16 +2426,6 @@
   }
 }
 
-.bp-maintenance-controls {
-  flex: 0 0 auto;
-  min-height: 0;
-  max-height: 38%;
-  padding: 10px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  font-size: 11px;
-  color: var(--shell-text);
-  overflow-wrap: anywhere;
-}
 .bp-maintenance-controls small { display: block; color: var(--shell-muted); font-size: 10px; line-height: 1.5; }
 .bp-maintenance-context { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .bp-maintenance-context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2451,12 +2441,6 @@
 .bp-maintenance-settings textarea { resize: vertical; min-height: 52px; max-height: 130px; }
 .bp-maintenance-workspace-picker > label { display: block; margin: 7px 0; }
 .bp-maintenance-controls input[type='checkbox'] { accent-color: var(--primary); margin-right: 6px; }
-.bp-maintenance-controls button {
-  font: inherit; color: var(--shell-text); background: var(--shell-chrome-raised); border: 1px solid var(--shell-border);
-  border-radius: 4px; padding: 6px 8px; margin: 4px 5px 4px 0; cursor: pointer;
-}
-.bp-maintenance-controls button:hover:not(:disabled) { border-color: var(--primary); color: var(--shell-accent); }
-.bp-maintenance-controls button:disabled { opacity: .45; cursor: default; }
 .bp-maintenance-controls [role='alert'] { color: var(--status-danger); white-space: pre-wrap; }
 .bp-maintenance-approval { padding: 10px 0; border-top: 1px solid var(--shell-border); }
 .bp-maintenance-approval-group, .bp-maintenance-audits article { padding: 8px 0; border-bottom: 1px solid var(--shell-border); }
@@ -3490,8 +3474,8 @@
 }
 
 [data-theme='planche'] .bp-node-card--selected {
-  border-color: var(--shell-accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shell-accent) 60%, transparent);
+  border-color: var(--interaction-accent);
+  box-shadow: 0 0 0 1px var(--interaction-accent);
 }
 
 [data-theme='planche'] .bp-node-card--matched {
@@ -4244,11 +4228,6 @@
 }
 
 /* ── 维护面板（右列对话 + 控件）：纸面全收敛 ── */
-[data-theme='planche'] .bp-maintenance-controls {
-  border-bottom: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-  color: var(--ink, var(--shell-text));
-}
-
 [data-theme='planche'] .bp-maintenance-controls small,
 [data-theme='planche'] .bp-maintenance-context > span {
   color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
@@ -4294,16 +4273,10 @@
   color: var(--ink-faint, color-mix(in srgb, var(--shell-text) 38%, transparent));
 }
 
-[data-theme='planche'] .bp-maintenance-controls button,
 [data-theme='planche'] .bp-maintenance-compose button {
   background: transparent;
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
   color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
-}
-
-[data-theme='planche'] .bp-maintenance-controls button:hover:not(:disabled) {
-  border-color: var(--planche-red, var(--shell-accent));
-  color: var(--planche-red, var(--shell-accent));
 }
 
 [data-theme='planche'] .bp-maintenance-compose .bp-maintenance-compose__proposal {

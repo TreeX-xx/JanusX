@@ -215,6 +215,21 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     const sendButton = page.getByRole('button', { name: '发送', exact: true })
     const scopeButton = page.getByRole('button', { name: /^模型服务 · 维护范围 ·/ })
     const scopePanel = page.getByRole('region', { name: /^模型服务 · 维护范围 ·/ })
+    const providerPicker = scopePanel.getByRole('combobox', { name: '模型服务', exact: true })
+    const modelPicker = scopePanel.getByRole('combobox', { name: '模型', exact: true })
+    const scopePicker = scopePanel.getByRole('combobox', { name: '维护范围', exact: true })
+    const checkDropdown = async (picker: typeof scopePicker) => {
+      const trigger = (await picker.boundingBox())!
+      await picker.click()
+      const list = scopePanel.getByRole('listbox')
+      await expect(list).toBeVisible()
+      const bounds = (await list.boundingBox())!
+      expect(Math.abs(bounds.x - trigger.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(bounds.width - trigger.width)).toBeLessThanOrEqual(1)
+      expect(bounds.y >= trigger.y + trigger.height || bounds.y + bounds.height <= trigger.y).toBe(true)
+      return list
+    }
+    await expect(scopeButton).toContainText('当前工作区')
     await expect(sendButton).toBeDisabled()
     await discussionInput.fill('这个模块的修改会影响哪些 Note？')
     await discussionInput.press('Shift+Enter')
@@ -224,6 +239,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     for (const id of ['dark', 'planche', 'white']) {
       const definition = await setTheme(id)
       await expect(sendButton).toHaveCSS('background-color', rgb(definition.tokens['shell-text']))
+      await expect(page.locator('.bp-node-card--selected')).toHaveCSS('border-color', rgb(definition.tokens['interaction-accent']))
       const foreground = await page.evaluate(() => {
         const probe = document.createElement('span')
         probe.style.color = 'var(--bg-deep)'
@@ -244,9 +260,18 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await expect(page.getByRole('button', { name: '重新读取讨论（保留输入）', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await scopeButton.click()
-    await scopePanel.getByRole('button', { name: '模型服务', exact: true }).click()
-    await scopePanel.getByRole('option', { name: 'Fixture provider', exact: true }).click()
-    await scopePanel.getByLabel('模型', { exact: true }).fill('fixture')
+    await expect(scopePicker).toHaveText('当前工作区')
+    await (await checkDropdown(providerPicker)).getByRole('option', { name: 'Fixture provider', exact: true }).click()
+    await (await checkDropdown(modelPicker)).getByRole('option', { name: '手动输入模型 ID', exact: true }).click()
+    await scopePanel.getByRole('textbox', { name: '手动输入模型 ID' }).fill('unlisted-model')
+    await modelPicker.click()
+    await scopePanel.getByRole('option', { name: 'Fixture model', exact: true }).click()
+    await expect(modelPicker).toHaveText('Fixture model')
+    await expect(scopePanel.getByRole('textbox', { name: '手动输入模型 ID' })).toHaveCount(0)
+    const workspaceList = await checkDropdown(scopePicker)
+    await expect(workspaceList.getByRole('option', { name: '当前工作区' })).toHaveAttribute('aria-selected', 'true')
+    await workspaceList.getByRole('option', { name: '当前 Note', exact: true }).click()
+    await expect(scopePicker).toHaveText('当前 Note')
     await expect(scopePanel).toBeVisible()
     await page.screenshot({ path: 'artifacts/plugins/blueprint-maintenance-scope.png' })
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
@@ -257,7 +282,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
       expect(panel.y).toBeGreaterThanOrEqual(0)
       expect(panel.y + panel.height).toBeLessThanOrEqual(input.y)
       expect(send.y + send.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight))
-      for (const field of await scopePanel.locator('.fields :is(input, [data-jx-control=select])').all()) {
+      for (const field of await scopePanel.getByRole('combobox').all()) {
         const bounds = (await field.boundingBox())!
         expect(bounds.x).toBeGreaterThanOrEqual(panel.x)
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(panel.x + panel.width)
@@ -269,10 +294,14 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await checkScopeFits()
     await scopePanel.locator('p').scrollIntoViewIfNeeded()
     await expect(scopePanel.locator('p')).toBeInViewport()
+    const compactScopeList = await checkDropdown(scopePicker)
+    await compactScopeList.getByRole('option', { name: '当前模块及下级', exact: true }).click({ trial: true })
+    await scopePicker.press('End')
+    await scopePicker.press('Enter')
+    await expect(scopePicker).toHaveText('当前模块及下级')
     await page.screenshot({ path: 'artifacts/plugins/blueprint-maintenance-scope-compact.png' })
     await app.evaluate((_electron, size) => (globalThis as any).blueprintProbe.resize(size.width, size.height), viewport)
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(viewport.height)
-    await page.getByLabel('维护范围', { exact: true }).selectOption('subtree')
     const beforeCollapse = (await discussionInput.boundingBox())!.y
     await page.keyboard.press('Escape')
     await expect(scopePanel).toBeHidden()
@@ -309,7 +338,9 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await expect.poll(() => app!.evaluate(() => (globalThis as any).blueprintProbe.notifications.some((item: any) => item.type === 'terminalDraft' && item.text.includes('Queue survives restart')))).toBe(true)
     expect(await readFile(join(project, '.agents/notes/module.md'), 'utf8')).toBe(note)
     await page.getByRole('button', { name: '整理修改', exact: true }).click()
-    await expect(page.getByLabel('维护范围', { exact: true })).toBeDisabled()
+    await scopeButton.click()
+    await expect(scopePicker).toBeDisabled()
+    await page.keyboard.press('Escape')
     await expect(page.locator('.proposal').filter({ has: page.getByRole('heading', { name: '审核文件修改', exact: true }) })).toContainText('A persistent queue is planned.')
     expect(await readFile(join(project, '.agents/notes/module.md'), 'utf8')).toBe(note)
     await page.getByRole('button', { name: '确认写入已选文件', exact: true }).click()

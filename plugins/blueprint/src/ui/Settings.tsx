@@ -29,49 +29,64 @@ export function ModelSelect({
   models,
   value,
   change,
-  disabled,
+  getPortalContainer,
 }: {
   models: Models
   value: { providerId: string; modelId: string }
   change(value: { providerId: string; modelId: string }): void
-  disabled?: boolean
+  getPortalContainer(): HTMLElement | null
 }) {
-  const list = useId()
-  const fields = useRef<HTMLDivElement>(null)
+  const [editModelId, setEditModelId] = useState(false)
+  const availableModels = models.find(provider => provider.id === value.providerId)?.models ?? []
+  const customModel = editModelId || Boolean(value.modelId && !availableModels.some(model => model.id === value.modelId))
+  const manualLabel = t('手动输入模型 ID')
   return (
-    <div className="fields" ref={fields}>
-      <label>
+    <>
+      <label className="bp-maintenance-field">
         {t('模型服务')}
         <Select
+          role="combobox"
           ariaLabel={t('模型服务')}
-          getPortalContainer={() => fields.current?.closest<HTMLElement>('[popover]') ?? null}
-          disabled={disabled}
+          getPortalContainer={getPortalContainer}
+          showValueTitle
           value={value.providerId}
-          onChange={providerId => change({ providerId, modelId: '' })}
+          onChange={providerId => {
+            if (providerId === value.providerId) return
+            setEditModelId(false)
+            change({ providerId, modelId: '' })
+          }}
           options={[{ value: '', label: t('选择服务') }, ...models.map(provider => ({ value: provider.id, label: provider.name }))]}
         />
       </label>
-      <label>
+      <label className="bp-maintenance-field">
         {t('模型')}
+        <Select
+          role="combobox"
+          ariaLabel={t('模型')}
+          getPortalContainer={getPortalContainer}
+          showValueTitle
+          value={customModel ? 'manual' : value.modelId && `model:${value.modelId}`}
+          disabled={!value.providerId}
+          placeholder={t('选择模型')}
+          onChange={selection => {
+            setEditModelId(selection === 'manual')
+            if (selection !== 'manual') change({ ...value, modelId: selection.slice('model:'.length) })
+          }}
+          options={[
+            ...availableModels.map(model => ({ value: `model:${model.id}`, label: model.name })),
+            { value: 'manual', label: manualLabel },
+          ]}
+        />
+      </label>
+      {customModel && value.providerId && <label className="bp-maintenance-field">
+        {manualLabel}
         <SettingsInput
-          aria-label={t('模型')}
-          disabled={disabled}
-          list={list}
+          aria-label={manualLabel}
           value={value.modelId}
           onChange={(event) => change({ ...value, modelId: event.target.value })}
-          placeholder={t('选择或输入模型 ID')}
         />
-        <datalist id={list}>
-          {models
-            .find((provider) => provider.id === value.providerId)
-            ?.models.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name}
-              </option>
-            ))}
-        </datalist>
-      </label>
-    </div>
+      </label>}
+    </>
   )
 }
 

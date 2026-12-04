@@ -14,11 +14,13 @@ import { call, job, plugin } from './client'
 import { Draft } from './draft'
 import { Markdown } from './Markdown'
 import { ModelSelect, type Models } from './Settings'
+import { Select } from './Select'
 import { ArrowUp, ChevronRight, Folder, MessageSquare, Square, X } from './WorkbenchIcons'
 import { ToolbarMore } from './ToolbarMore'
 import { WorkbenchPopover } from './WorkbenchPopover'
 import './discussion-composer.css'
 
+// Note: .agents/notes/blueprint/maintenance/module.md — discussion scope and task binding.
 export function Maintenance({
   visible,
   models,
@@ -47,7 +49,9 @@ export function Maintenance({
     [selected, setSelected] = useState<string[]>([]),
     [deletes, setDeletes] = useState<string[]>([])
   const [preview, setPreview] = useState<BlueprintMaintenancePreview>()
-  const [scope, setScope] = useState<'node' | 'subtree' | 'blueprint'>('node')
+  const [scope, setScope] = useState<'node' | 'subtree' | 'blueprint'>('blueprint')
+  const controls = useRef<HTMLDivElement>(null)
+  const getPortalContainer = () => controls.current?.closest<HTMLElement>('[popover]') ?? null
   const [progress, setProgress] = useState<NativeAgentProgress>(),
     [pendingQuestion, setPendingQuestion] = useState('')
   const controller = useRef<AbortController>(),
@@ -215,7 +219,7 @@ export function Maintenance({
     }
   }, [task?.changeSet?.id, selectedKey, history?.id])
   const canSend = Boolean(history && model.providerId && model.modelId && message.trim() && !busy)
-  const scopeTitle = currentScope.type === 'blueprint' ? t('整个工作区')
+  const scopeTitle = currentScope.type === 'blueprint' ? t('当前工作区')
     : (scopeNode?.title ?? t('来源已不可用')) + (currentScope.type === 'subtree' ? t('及其下级') : '')
   const destructive = task?.changeSet?.operations.filter((op) => selected.includes(op.operationId) && op.type === 'delete-node') ?? []
   return (
@@ -409,24 +413,23 @@ export function Maintenance({
             <WorkbenchPopover placement="above" className="bp-composer-scope"
               label={t('模型服务') + ' · ' + t('维护范围') + ' · ' + scopeTitle}
               triggerContent={<><Folder size={14} /><span>{model.providerId && model.modelId ? scopeTitle : t('模型服务')}</span><ChevronRight size={12} /></>}>
-              <div className="bp-maintenance-controls">
-                <div className="bp-maintenance-models"><ModelSelect models={models} value={model} change={setModel} /></div>
-                <label>
+              <div className="bp-maintenance-controls" ref={controls}>
+                <ModelSelect models={models} value={model} change={setModel} getPortalContainer={getPortalContainer} />
+                <label className="bp-maintenance-field">
                   {t('维护范围')}
-                  <select
-                    aria-label={t('维护范围')}
+                  <Select
+                    role="combobox"
+                    ariaLabel={t('维护范围')}
+                    getPortalContainer={getPortalContainer}
                     value={currentScope.type}
                     disabled={Boolean(busy) || Boolean(activeTask)}
-                    onChange={(event) => setScope(event.target.value as typeof scope)}
-                  >
-                    <option value="node" disabled={!node}>
-                      {t('当前 Note')}
-                    </option>
-                    <option value="subtree" disabled={!node}>
-                      {t('当前模块及下级')}
-                    </option>
-                    <option value="blueprint">{t('整个工作区')}</option>
-                  </select>
+                    onChange={value => setScope(value as typeof scope)}
+                    options={[
+                      { value: 'blueprint', label: t('当前工作区') },
+                      { value: 'node', label: t('当前 Note'), disabled: !node },
+                      { value: 'subtree', label: t('当前模块及下级'), disabled: !node },
+                    ]}
+                  />
                 </label>
                 <p className="muted">
                   {currentScope.type === 'blueprint'
