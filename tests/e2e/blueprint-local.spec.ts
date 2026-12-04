@@ -49,6 +49,12 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     expect(await page.evaluate(({ id, projects }) => (window as any).electron.plugins.request({ type: 'enable', id, projects }),
       { id: build.id, projects: [workspace.id, otherWorkspace.id] })).toMatchObject({ ok: true })
     const blueprintEntry = page.locator(`[data-workspace-blueprint="${workspace.id}"]`)
+    const otherBlueprintEntry = page.locator(`[data-workspace-blueprint="${otherWorkspace.id}"]`)
+    await page.mouse.move(0, 0)
+    const idleBlueprintColor = await blueprintEntry.evaluate(element => getComputedStyle(element).color)
+    await page.getByRole('button', { name: 'Scope project, drag to reorder or group', exact: true }).hover()
+    await expect(blueprintEntry).not.toHaveCSS('color', idleBlueprintColor)
+    await expect(otherBlueprintEntry).toHaveCSS('color', idleBlueprintColor)
     await blueprintEntry.click()
     await expect.poll(() => app!.context().pages().some(candidate => candidate.url().startsWith('janusx-plugin:'))).toBe(true)
     const plugin = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:'))!
@@ -141,7 +147,9 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(draft).toHaveValue('Feature branch draft')
     await expect(blueprintEntry).toHaveAttribute('aria-pressed', 'true')
     await terminal.hover()
+    await expect(blueprintEntry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await blueprintEntry.hover()
+    await expect(blueprintEntry).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(page.getByRole('tooltip').filter({ hasText: 'Return to previous view' })).toBeVisible()
     await blueprintEntry.click()
     await expect(blueprintEntry).toHaveAttribute('aria-pressed', 'false')
