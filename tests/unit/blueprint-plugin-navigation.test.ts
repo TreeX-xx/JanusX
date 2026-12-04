@@ -69,13 +69,13 @@ beforeAll(async () => {
       window.historyState = history;
       const select = id => setHistory(previous => navigateNote(previous, blueprint, id));
       return <div style={{height: '100vh', display: 'flex', flexDirection: 'column'}}>
-        <nav><button disabled={history.index <= 0} onClick={() => setHistory(h => ({...h, index: h.index - 1}))}>Back</button>
-        <button disabled={history.index >= history.entries.length - 1} onClick={() => setHistory(h => ({...h, index: h.index + 1}))}>Forward</button>
+        <nav><button disabled={history.index >= history.entries.length - 1} onClick={() => setHistory(h => ({...h, index: h.index + 1}))}>Forward</button>
         <button onClick={() => select('${id(6)}')}>Locate writer document</button>
         <button onClick={() => setSource(structuredClone(blueprint))}>Refresh graph</button></nav>
         <button onClick={() => setNarrow(value => !value)}>Toggle side card</button>
         <div style={{display: 'flex', flex: 1, minHeight: 0, width: narrow ? 'calc(100% - 680px)' : '100%'}}>
         <Graph blueprint={source} navigation={history.entries[history.index]} navigationKey={history.index}
+          canGoBack={history.index > 0} back={() => setHistory(h => ({...h, index: h.index - 1}))}
           select={select} enter={(scopeId, nodeId) => setHistory(h => pushNavigation(h, {scopeId, nodeId}))}
           remember={viewport => setHistory(h => rememberViewport(h, viewport))} save={() => {}}
           suggestions={{'${id(5)}': 2}} query="" matches={source.nodeIds.map(id => id)} />
@@ -193,7 +193,18 @@ it('enters nested modules and restores selected nodes and zoom on back and forwa
     const previous = await current(page)
     await card(4).getByRole('button', { name: 'Enter module Nested reader', exact: true }).click()
     await expect.poll(() => current(page)).toMatchObject({ nodeId: id(4), scopeId: id(4) })
-    await page.getByRole('button', { name: 'Back', exact: true }).first().click()
+    const back = page.getByRole('button', { name: 'Back', exact: true })
+    await back.hover()
+    const neutralHover = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      probe.style.backgroundColor = 'var(--shell-hover)'
+      document.body.append(probe)
+      const color = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return color
+    })
+    await expect.poll(() => back.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(neutralHover)
+    await back.click()
     await expect.poll(() => current(page)).toEqual(previous)
     await expect.poll(() => page.locator('.react-flow__viewport').evaluate(el => {
       const matrix = new DOMMatrix(getComputedStyle(el).transform)

@@ -18,11 +18,10 @@
 .bp-workspace-project:has(+ *)::after { content: '/'; margin: 0 2px; opacity: .5; }
 .bp-project-workspace .blueprint-workbench-switch__select { max-width: min(38vw, 260px); }
 .bp-project-workspace .blueprint-workbench-topbar .blueprint-review-activity {
-  width: auto; min-width: 0; padding: 4px 8px; gap: 6px; background: transparent; border: 0; box-shadow: none;
+  width: auto; min-width: 0;
 }
-.bp-project-workspace .blueprint-review-activity:hover { background: var(--shell-hover); }
-.bp-audit-count, .bp-card-review { color: var(--status-warning); font-variant-numeric: tabular-nums; }
-.bp-audit-count { padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--status-warning) 12%, transparent); }
+.bp-card-review { color: var(--status-warning); font-variant-numeric: tabular-nums; }
+.bp-audit-count { padding: 0 5px; border-radius: 4px; background: var(--shell-hover); color: var(--shell-text); font-variant-numeric: tabular-nums; }
 .bp-audit-modes { flex-wrap: wrap; padding: 4px 0 8px; }
 .bp-audit-modes button[aria-pressed='true'] { background: var(--shell-selected, var(--shell-hover)); color: var(--shell-text); }
 .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] {
@@ -81,7 +80,6 @@
 .bp-map-heading .bp-canvas-title { margin: 0; }
 .bp-map-heading button { font-size: 11px; padding: 4px 8px; border: 0; color: var(--shell-muted); background: transparent; }
 .bp-map-heading button:hover { color: var(--shell-text); background: var(--shell-hover); }
-.bp-project-workspace .bp-browser-navigation button { padding: 2px 5px; border: 0; color: var(--shell-muted); background: transparent; }
 .bp-project-workspace .bp-note-wiki .bp-note-review { border-inline: 0; border-radius: 0; box-shadow: none; background: transparent; }
 @media (max-width: 620px) {
   .bp-project-workspace .blueprint-workbench-topbar { flex-wrap: wrap; }

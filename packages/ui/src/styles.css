@@ -1,5 +1,11 @@
 @import './scrollbars.css';
 
+:not(pre) > [data-jx-markdown-code] { color: var(--shell-accent-strong); background: transparent; border: 0; padding: 0; overflow-wrap: break-word; }
+pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; white-space: pre; }
+.markdown-preview .task-list-item { list-style-type: none; }
+.markdown-preview .md-tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
+.markdown-preview .md-tr:hover td { background: var(--shell-accent-soft); }
+
 /* Note: .agents/notes/workbench/settings-layout.md. Public, theme-token based controls; no brand accent. */
 :root, [data-jx-surface='settings'] {
   --jx-settings-surface: color-mix(in srgb, var(--shell-pane-chrome) 75%, var(--shell-canvas));
