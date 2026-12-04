@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronDown, ChevronRight, Ellipsis, Minimize2, PanelRightClose, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
+import { returnToSuperAgent } from '@/design/open-preview'
 import { PaneContentLabel, PaneContentPicker, type PaneContentPickerProps } from './PaneContentPicker'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
@@ -853,6 +854,12 @@ function PaneActionsMenu({
   )
 }
 
+function FigmaCompanionReturn() {
+  const companion = useGlobalToolsStore(s => s.figmaCompanion && getLeafPanes(s.paneTree).some(pane => pane.tabs.some(tab => tab.type === 'superagent')))
+  const { t } = useI18n('terminal')
+  return companion ? <button type="button" className="shrink-0 px-2 text-xs" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button> : null
+}
+
 function LeafPane({
   menuScope,
   paneHeading = false,
@@ -1222,6 +1229,7 @@ function LeafPane({
           <div data-tab-drag-slot="" aria-hidden="true" className={styles.slot} />
         </ScrollArea>
         {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} className={styles.headingAccessory} />}
+        {activeTab?.type === 'extension' && activeTab.viewId === 'extension:official.figma/design' && <FigmaCompanionReturn />}
         <div className={styles.controls}>
           {inlineToolsToggle && <AuxiliaryPanelCollapseButton label={t('common:toolGroup.collapseTools')}
             onCollapse={() => useGlobalToolsStore.getState().setCollapsed(true)} />}

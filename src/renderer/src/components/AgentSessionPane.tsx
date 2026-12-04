@@ -44,6 +44,8 @@ import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/Co
 import styles from './AgentSessionPane.module.css'
 import { AgyUsageNotice } from './AgyUsageNotice'
 import { boundedConversationPrompt, activeConversationReferences, CONVERSATION_NATIVE_IMAGE_BUDGET, supportsNativeConversationImage, type ConversationReference } from '../../../shared/conversation-context'
+import { capabilityPrompt, plainCapabilityText, selectedConversationCapabilities, terminalDesignInstruction } from '../../../shared/conversation-capabilities'
+import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
 import type { ConversationInputHandle } from './ConversationInput'
 import { useConversationContext, setConversationReferences } from '../stores/conversation-context'
 import { inputHistoryScope, rememberConversationInput } from '../stores/conversation-input-history'
@@ -298,12 +300,14 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }
   const canSend = snapshot?.capabilities.submit && snapshot.connection === 'ready' && !snapshot.turnId && !snapshot.submitting && !snapshot.settingsUpdating && !snapshot.approvals.length && !hasBlockingQuestions(snapshot) && !snapshot.needsTerminal && !busy && !switching
   const canEnqueue = snapshot?.capabilities.submit && snapshot.connection === 'ready' && !snapshot.needsTerminal && !busy && !switching && outgoing.length < 100
-  const send = async (delivery?: 'queue' | 'steer') => {
+  const send = async (delivery?: 'queue' | 'steer', figma?: FigmaCapabilityContext) => {
     if (editing || !canEnqueue || !snapshot || busyRef.current || switchLocked.current) return
     // Read synchronously: a second Enter before React renders must not send the old draft again.
     const text = findTerminalInState(useWorkspaceStore.getState(), terminalId)?.conversationDraft ?? ''
     const refs = activeConversationReferences(text, useConversationContext.getState().entries[terminalId] ?? [])
-    const prompt = boundedConversationPrompt(text, refs)
+    const capabilities = selectedConversationCapabilities(text)
+    const prompt = capabilityPrompt(boundedConversationPrompt(capabilities.length ? plainCapabilityText(text) : text, refs),
+      capabilities, { design: terminalDesignInstruction, figma })
     if (prompt.length > 32000) { setError(t('conversation.context.tooLong')); return }
     const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.flatMap(ref => {
       const path = ref.kind === 'element' ? ref.screenshotPath : ref.kind === 'image' ? ref.path : undefined

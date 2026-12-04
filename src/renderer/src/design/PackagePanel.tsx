@@ -9,7 +9,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import type { Terminal } from '@/types'
 import { readDesignLibraries, invalidateDesignLibrary, useLibraryRevision } from './library-cache'
 import { attachDesign } from './attach'
-import { setDesignSession, useDesignSessions, type DesignSession } from './session-state'
+import { setDesignSession, useDesignSessions, type DesignSession, type WorkerDesignTarget } from './session-state'
 
 const element = z.object({ tag: z.string().max(64), label: z.string().max(80), selector: z.string().max(4096) }).strict()
 const path = z.string().max(8192)
@@ -18,7 +18,7 @@ const patch = z.object({ source: path, page: z.enum(['preview', 'home', 'create'
   thumbnail: z.string().max(1024 * 1024).startsWith('data:image/jpeg;base64,') }).partial().strict()
 const region = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().positive(), height: z.number().positive() }).strict()
 const themeTokens = ['--design-create-mark', '--design-import-mark', '--dot', '--dot-grid', '--font-mono', '--gutter', '--interaction-accent', '--shell-active', '--shell-border', '--shell-canvas', '--shell-diff-del', '--shell-hover', '--shell-muted', '--shell-pane', '--shell-text', '--theme-color-scheme']
-export default function PackagePanel(props: { owner: string; scope: DesignScope; terminal?: Terminal; active: boolean; session: DesignSession; mountedSource: string }) {
+export default function PackagePanel(props: { owner: string; scope: DesignScope; terminal?: Terminal; worker?: WorkerDesignTarget; active: boolean; session: DesignSession; mountedSource: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [load, setLoad] = useState(0)
   const latest = useRef(props)
@@ -31,7 +31,8 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
   const context = useRef<DesignPanelContext>()
   useEffect(() => {
     const styles = getComputedStyle(document.documentElement)
-    context.current = { ...props, session: useDesignSessions.getState().sessions[props.owner] ?? props.session, terminal: Boolean(props.terminal), language: currentLanguage, theme, libraryRevision,
+    const { owner, scope, active, mountedSource, terminal, worker, session } = props
+    context.current = { owner, scope, active, mountedSource, session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
       tokens: Object.fromEntries(themeTokens.map(name => [name, styles.getPropertyValue(name).trim()])) }
     channel.current?.postMessage({ context: context.current, sessionRevision: acceptedRevision.current })
   }, [props, theme, currentLanguage, libraryRevision])
@@ -47,7 +48,7 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
     const stopped = api.onStopped(lease => { if (leases.has(lease)) port1.postMessage({ event: 'stopped', lease }) })
     const changed = api.onChanged(lease => { if (leases.has(lease)) port1.postMessage({ event: 'changed', lease }) })
     async function invoke(method: string, args: unknown[]) {
-      const { scope, terminal, active, owner, session } = latest.current
+      const { scope, terminal, worker, active, owner, session } = latest.current
       const [a,b,c] = args
       switch (method) {
         case 'independentList': return (await readDesignLibraries(scope))[1]
@@ -68,7 +69,7 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
           if (method === 'inspect') return api.inspect(lease)
           if (method === 'thumbnail') return api.thumbnail(owner, lease, region.parse(b))
           if (terminal && useWorkspaceStore.getState().activeTerminalId !== terminal.id) throw new Error('Session changed')
-          return attachDesign(scope, terminal, source, z.string().max(512).parse(b), lease, element.optional().parse(c))
+          return attachDesign(scope, terminal, source, z.string().max(512).parse(b), lease, element.optional().parse(c), worker)
         }
       }
       if (!active) throw new Error('Design panel is inactive')

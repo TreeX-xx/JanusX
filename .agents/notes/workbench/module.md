@@ -26,7 +26,7 @@
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
     {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
   ],
-  "updated": "2026-12-03T17:40:59Z",
+  "updated": "2026-12-04T09:49:51Z",
   "moduleState": "partial"
 }
 ---
@@ -60,6 +60,8 @@
 [预览编辑窗口显示风格与外壳 UI 对齐方向](./preview-editor-display-style.md)记录 opencode 文件编辑显示调研：diff 与普通编辑显示同批向“行号色带 + 超淡行底色 + 不变区折叠”收敛（正常显示同批适配），与无色块设计语言同构。外壳 UI 对齐（滑动指示块 tab、共享控件的中性选中态、MonacoViewer 令牌化）与 A–D（正文薄纱/gutter 色带/词强调 1:4、编辑行高 24px、比较行高 20px、缩进 2 空格、不变区折叠、改动代码与行号同色、同源 +N/−N 徽标）已落地，竖条与缩进参考线经视觉复核撤除/禁用、tab 关闭钮可见性与悬浮反馈补齐；文件树红绿 git 状态色保持独立。
 
 普通终端对话与 SuperAgent 复用输入和展示组件，各自按真实会话能力提供命令和操作。[双模式专题](terminal-dialog-dual-mode.md)维护各引擎的适配、审批、恢复与历史读取。分页历史沿用对话排版，同轮过程默认折叠，长消息可原位展开。[长对话显示与滚动](long-session-performance.md)
+
+[会话工具快捷选择与 SuperAgent 设计预览](ideas/conversation-tool-shortcuts.md)维护普通终端和 SuperAgent 的 `#` 能力标签、按 Worker 工作树打开预览，以及工具区内会话与预览并排或返回的规则。
 
 Codex 原生计划和 Claude 任务共用只读计划卡。每轮回复下方保留最新计划和已修改文件的数量。悬停回复底部的文件摘要可预览路径，点击「查看改动」在右侧按回执顺序列出文件，首次打开时全部收起，点文件名查看差异。Codex 还能从已确认的原生回执恢复历史计划，并在分页历史内按轮次显示文件。数据边界与验证见[轮次附件](./terminal-dialog-dual-mode.md#轮次附件的显示与历史恢复)。
 

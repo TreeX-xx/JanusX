@@ -459,6 +459,19 @@
     "hold": "Hold to keep scrolling"
   },
   "conversation": {
+    "capabilities": {
+      "design": "Design preview",
+      "designHint": "Use the current work's design preview on send",
+      "figma": "Figma",
+      "figmaHint": "Use the linked or specified Figma design on send",
+      "designUnavailable": "Design preview requires the enabled Design plugin and a local worktree.",
+      "figmaLinkNeeded": "Paste a link to a Figma file or frame, or associate a design with this project.",
+      "figmaUnavailable": "This conversation could not read Figma. Check access or switch to a conversation with Figma connected.",
+      "figmaLookupIssue": "The workbench could not read the design. This request carries the link. Connect Figma if the Worker also needs access.",
+      "openPreview": "View preview",
+      "previewTargetNeeded": "Name the page you want to see or choose a preview from the work card.",
+      "returnToChat": "Back to SuperAgent"
+    },
     "agyStopping": "Stopping Antigravity…",
     "agyMode": "Antigravity execution mode",
     "agyObserved": "Native usage as of {{time}}",

@@ -850,6 +850,7 @@ contextBridge.exposeInMainWorld('electron', {
   automations: automationsAPI,
   design: {
     independentList: () => ipcRenderer.invoke(DESIGN_CHANNELS.independentList),
+    figmaContext: (workspaceId, worktree, text, read) => ipcRenderer.invoke(DESIGN_CHANNELS.figmaContext, workspaceId, worktree, text, read),
     independentParent: choose => ipcRenderer.invoke(DESIGN_CHANNELS.independentParent, choose),
     independentCreate: (name, parent) => ipcRenderer.invoke(DESIGN_CHANNELS.independentCreate, name, parent),
     independentFolder: original => ipcRenderer.invoke(DESIGN_CHANNELS.independentFolder, original),
@@ -863,6 +864,7 @@ contextBridge.exposeInMainWorld('electron', {
     relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
     remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),
     onRequested: callback => subscribeIpcEvent(DESIGN_CHANNELS.requested, callback),
+    onWorkerPreview: callback => subscribeIpcEvent(DESIGN_CHANNELS.workerPreview, callback),
     pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
     create: (scope, name) => ipcRenderer.invoke(DESIGN_CHANNELS.create, scope, name),
     list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),

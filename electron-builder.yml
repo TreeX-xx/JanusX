@@ -517,6 +517,7 @@ files:
 asarUnpack:
   - node_modules/node-pty/**/*
   - out/main/workbench-glass.node
+  - scripts/design-preview.mjs
 
 publish:
   provider: github

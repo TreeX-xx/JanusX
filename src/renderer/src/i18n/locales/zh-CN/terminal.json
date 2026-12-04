@@ -459,6 +459,19 @@
     "hold": "按住连续滚动"
   },
   "conversation": {
+    "capabilities": {
+      "design": "设计预览",
+      "designHint": "发送时使用当前工作的设计预览",
+      "figma": "Figma",
+      "figmaHint": "发送时使用项目或指定的 Figma 稿",
+      "designUnavailable": "设计预览需要已启用的设计插件和本地工作树。",
+      "figmaLinkNeeded": "请粘贴 Figma 文件或画框链接，或先关联项目的设计稿。",
+      "figmaUnavailable": "当前会话未能读取 Figma。请检查授权或换用已连接 Figma 的会话。",
+      "figmaLookupIssue": "工作台暂未读取到设计稿，本轮请求会携带链接。若 Worker 也缺少权限，请先连接 Figma。",
+      "openPreview": "查看预览",
+      "previewTargetNeeded": "请说明要查看的页面或从工作卡选择预览。",
+      "returnToChat": "返回 SuperAgent"
+    },
     "agyStopping": "正在停止 Antigravity…",
     "agyMode": "Antigravity 执行模式",
     "agyObserved": "原生用量更新于 {{time}}",

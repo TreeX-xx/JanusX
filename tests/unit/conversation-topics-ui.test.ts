@@ -37,6 +37,8 @@ beforeAll(async () => {
     import {useGlobalToolsStore} from './src/renderer/src/stores/global-tools'
     import {getLeafPanes} from './src/renderer/src/lib/workspace-pane'
     import {useWorkspaceStore} from './src/renderer/src/stores/workspace'
+    import {extensionRegistry} from './src/renderer/src/extensions/registry'
+    import {useWorkerDesignTarget} from './src/renderer/src/design/session-state'
     import './src/renderer/src/styles/themes.generated.css'
     import './src/renderer/src/styles/globals.css'
     import './src/renderer/src/components/janus/janus-island.css'
@@ -51,6 +53,10 @@ beforeAll(async () => {
     window.openSuperAgent=openSuperAgent
     window.hasAgentPane=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).some(p=>p.tabs.some(t=>t.type==='superagent'))
     const noEvents=()=>()=>{}
+    window.workerDesignTarget=()=>useWorkerDesignTarget.getState().target
+    window.previewToolPanes=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).map(pane=>pane.activeTabId)
+    window.installDesignView=()=>extensionRegistry.register({id:'official.design',views:[{id:'preview',title:'Design',location:'workspace',scope:'application',component:()=>null}]})
+    window.electron.design={...window.electron.design,onWorkerPreview:callback=>{window.emitWorkerPreview=callback;return()=>{delete window.emitWorkerPreview}}}
     window.fixtureHost={available:async()=>true,onChanged:noEvents,onEnvironmentsChanged:noEvents,onWorkerChanged:noEvents,onScheduleChanged:noEvents,
       snapshot:async()=>({works:[],reports:[],inputs:[]}),workers:async()=>[],environments:async()=>({operations:[],environments:[]}),schedule:async()=>({entries:[],occupied:0,maxConcurrentWorkers:2})}
     if (!ordinaryProfile) window.electron.superAgent=window.fixtureHost
@@ -2005,6 +2011,57 @@ it('keeps local Worker panel hover and keyboard feedback consistent across theme
       await toggle.press('Enter')
       await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false')
     }
+  } finally { await page.close() }
+})
+
+it('carries a Design tag to the coordinator and opens only the preview for that submission', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      (window as any).previewWorkers()
+      ;(window as any).installDesignView()
+      const fixture = window as any
+      fixture.electron.superAgent.workerPolicy = async () => ({ enabled: ['codex'], defaultBackend: 'codex' })
+      fixture.electron.superAgent.snapshot = async () => ({ works: [fixture.previewWork], executions: [], reports: [], inputs: [] })
+      fixture.electron.superAgent.continueWorker = async (input: unknown) => { fixture.directPreviewInput = input; return {} }
+      const tools = document.createElement('div')
+      tools.id = 'global-tools-region'
+      tools.style.width = '850px'
+      document.body.append(tools)
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    await composer.fill('Move the login button up #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.locator('[data-capability="design"]').waitFor()
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+    await composer.press('Enter')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    const content = await page.evaluate(() => (window as any).requests[0].messages.at(-1).content as string)
+    expect(content).toContain('Move the login button up')
+    expect(content).toContain('janus_worker.report_work')
+    const requestId = /janusx-preview:([\da-f-]+):/.exec(content)![1]
+    await page.evaluate(async id => {
+      const fixture = window as any
+      const event = { workspaceId: 'preview', workId: 'worker-login', worktree: '/fixture/login-worktree', title: 'Login page',
+        branch: 'feat/login', source: 'Login.tsx' }
+      fixture.emitWorkerPreview({ ...event, requestId: crypto.randomUUID() })
+      if (fixture.workerDesignTarget()) throw new Error('Unrelated preview opened')
+      fixture.emitWorkerPreview({ ...event, requestId: id })
+    }, requestId)
+    await page.waitForFunction(() => (window as any).workerDesignTarget()?.worktree === '/fixture/login-worktree')
+    expect(await page.evaluate(() => (window as any).previewToolPanes())).toEqual(['superagent', expect.stringContaining('official.design')])
+    await composer.fill('@Refine')
+    await page.getByRole('option', { name: /Refine conversation layout/ }).waitFor()
+    await composer.press('Enter')
+    await composer.fill('Check the revised layout #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.press('Enter')
+    await page.waitForFunction(() => !!(window as any).directPreviewInput)
+    expect(await page.evaluate(() => (window as any).directPreviewInput)).toEqual(expect.objectContaining({
+      workId: 'W-01', text: expect.stringContaining('JANUSX_DESIGN_CLIENT'),
+    }))
   } finally { await page.close() }
 })
 

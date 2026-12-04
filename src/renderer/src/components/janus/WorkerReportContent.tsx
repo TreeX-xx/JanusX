@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
+import { readWorkerPreview } from '../../../../shared/conversation-capabilities'
 import { MarkdownContent } from '../chat/ChatContent'
 import styles from './WorkerReportCard.module.css'
 
@@ -41,7 +42,7 @@ function ReportSections({ document }: { document: WorkerReportDocument }) {
       {check.evidence.length > 0 && <ul className={styles.references} aria-label={t('superagent.reportEvidence')}>{check.evidence.map((ref, j) => <li key={j}><code>{ref}</code></li>)}</ul>}
     </li>)}</ul></section>
     <section><h3>{t('superagent.reportArtifacts')}</h3>{report.artifacts.length
-      ? <ul className={styles.artifacts}>{report.artifacts.map((item, i) => <li key={i}><span>{item.label}</span><code>{item.reference}</code></li>)}</ul>
+      ? <ul className={styles.artifacts}>{report.artifacts.map((item, i) => <li key={i}><span>{item.label}</span><code>{readWorkerPreview(item.reference)?.source ?? item.reference}</code></li>)}</ul>
       : <p className={styles.caption}>{t('superagent.reportNoArtifacts')}</p>}</section>
     <section><h3>{t('superagent.reportLimitations')}</h3>{report.limitations.length
       ? <ul>{report.limitations.map((item, i) => <li key={i}><MarkdownContent content={item} variant="conversation" /></li>)}</ul>

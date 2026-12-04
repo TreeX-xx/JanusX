@@ -6,8 +6,23 @@ import { ConversationAttachmentImporter, selectNativeConversationImages } from '
 import { conversationPrompt, boundedConversationPrompt, activeConversationReferences, referenceToken,
   CONVERSATION_ATTACHMENT_CHUNK_BYTES } from '../../src/shared/conversation-context'
 import { validateConversationDelivery, type ConversationSnapshot } from '../../src/shared/conversation-display'
+import { capabilityPrompt, capabilityPromptParts, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../src/shared/conversation-capabilities'
+import { normalizeMessageContext } from '../../src/shared/conversation-context'
 
 describe('conversation context and delivery boundaries', () => {
+  it('preserves capability selections as structured turn context and leaves ordinary hash text alone', () => {
+    expect(selectedConversationCapabilities('#123, # Design, https://localhost/#figma')).toEqual([])
+    const draft = 'Implement [[capability:figma]] and show [[capability:design]]'
+    const capabilities = selectedConversationCapabilities(draft)
+    const context = normalizeMessageContext({ text: plainCapabilityText(draft), references: [], capabilities })
+    expect(context?.capabilities).toEqual(['design', 'figma'])
+    const prompt = capabilityPrompt(context!.text, capabilities, { design: 'Publish the verified page.', figma: { url: 'https://figma.com/design/File1' } })
+    expect(prompt).toContain('Publish the verified page.')
+    expect(prompt).toContain('https://figma.com/design/File1')
+    expect(capabilityPromptParts(prompt)).toEqual({ text: context!.text, capabilities })
+    expect(designViewRequest('打开 src/Login.tsx')).toEqual({ source: 'src/Login.tsx' })
+    expect(designViewRequest('修改 src/Login.tsx 并打开预览')).toBeUndefined()
+  })
   it('expands inline references in authored order and omits deleted attachments', () => {
     const first = { id: 'one', path: 'C:/one.png', name: 'one.png', kind: 'image' as const, inline: true }
     const second = { ...first, id: 'two', path: 'C:/two.png', name: 'two.png' }

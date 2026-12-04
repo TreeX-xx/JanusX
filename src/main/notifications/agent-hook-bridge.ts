@@ -8,6 +8,7 @@ export interface AgentHookBridgeEnv {
   JANUSX_HOOK_PORT: string
   JANUSX_HOOK_TOKEN: string
   JANUSX_HOOK_DESIGN_TOKEN?: string
+  JANUSX_DESIGN_CLIENT?: string
 }
 
 interface AgentHookBridgeOptions {

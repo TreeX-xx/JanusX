@@ -1,0 +1,66 @@
+---
+{
+  "schema": "harness-note/2",
+  "id": "593eea88-a44d-4d72-ae2d-fb1ca5a890f4",
+  "kind": "decision",
+  "lifecycle": "implemented",
+  "created": "2026-12-04",
+  "updated": "2026-12-04T09:49:26Z",
+  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
+  "relations": [
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bf633171-c560-4352-bb19-85298d662537"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/57c74036-6700-47ea-abcc-1710c3962b5e"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/f818911a-9077-46c0-9117-8e1fc1298eb3"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bd06538e-063f-4de8-a3da-11b0dccd41d5"}
+  ]
+}
+---
+
+# 会话工具快捷选择与 SuperAgent 设计预览
+
+## Problem
+
+让用户在写消息或等 Worker 开发时直接查看页面，选中元素后回到原草稿继续反馈。普通会话已有工具箱、常驻工具和按终端绑定的设计预览。SuperAgent 的 Worker 可以在各自的工作树里开发，设计面板当前从桌面的活动终端或工作树取目录。SuperAgent 与设计、Figma 共用全局工具区，同一窗格内打开另一个工具会切换当前标签。[设计预览](../requirements/design-plugin-live-preview.md) · [全局工具布局](../global-tool-layout.md) · [SuperAgent 界面](../../agent/superagent-interface.md) · [当前预览目录选择](../../../../src/renderer/src/design/session.ts)
+
+## Decision
+
+普通终端和 SuperAgent 的会话界面共用 `#` 能力条目、搜索和确认方式。确认后在草稿中插入可移除的标签。发送时，普通终端按当前终端和工作树解析能力。SuperAgent 保留结构化的标签和用户原文，将能力要求随本轮指令交给实际执行的 Worker。SuperAgent 的「指定引擎」条目沿用现有编排。[普通终端输入框](../../../../src/renderer/src/components/AgentComposer.tsx) · [SuperAgent 输入框](../../../../src/renderer/src/components/janus/SuperAgentWorkspace.tsx) · [共享选择器](../../../../src/renderer/src/components/janus/useWorkerShortcuts.tsx)
+
+| 输入 | 发送后的动作 |
+| --- | --- |
+| `#预览`、`#设计` | 让本轮使用设计预览。「给我看登录页」在目标已知时由宿主直接打开。「把登录按钮往上移，改完给我看」由 Agent 或 Worker 完成修改并上报预览目标，宿主再打开对应页面。普通终端使用当前工作树，SuperAgent 使用实际执行工作的工作树。 |
+| `#figma` | 让本轮把用户指定或项目已关联的设计稿作为任务输入。执行方具备 Figma 读取能力时，优先读取相关画框。需要链接或连接时，提示用户补齐，再按现有授权流程继续。[Figma 集成](../service-integrations.md#figma-direction) |
+| `#codex`、`#claude` | 按 SuperAgent 草稿中的标签选择执行引擎。 |
+
+输入 `#` 或继续键入名称时只筛选候选。点击或按 Enter 确认后将触发片段换成标签，其余草稿保留。Esc 收起菜单并保留文字。Markdown 标题、Issue 编号、链接锚点和粘贴内容照常编辑，中文输入法组合期间的按键交给输入法。只想打开界面时，可以从输入框的 `+` 菜单或工作卡的「查看预览」直接打开。
+
+### 发送与能力调用
+
+可由宿主确定目标和动作时，发送后直接调用现有能力。需要 Agent 判断页面、读取画框或修改文件时，把结构化能力意图、适用目标及可用的工具交给当前 Agent 或被分派的 Worker，并明确提示在哪一步使用。项目有多个可能的页面或画框时，提示用户选择。缺少授权或当前引擎缺少所需工具时，明确说明原因并给出可用的下一步。状态区根据实际回执显示已调用、待选择或待连接。
+
+已知的纯预览操作由宿主直接打开。普通受管会话可使用桌面注入的 `JANUSX_DESIGN_CLIENT` 从其他仓库请求预览。Figma 优先使用消息里的链接，其次读取已授权的项目关联。托管 Codex 保留当前线程的检查和交互授权。其他终端引擎和 SuperAgent 可使用官方 Figma 插件返回的图层摘要，无法读取时提示缺少访问或把链接交给执行方使用已有能力。摘要以引用数据发送，令牌留在原授权边界。[受管设计接口](../requirements/design-plugin-live-preview.md#agent-从会话中打开设计) · [Codex 连接检查](../../../../src/renderer/src/components/useCodexFigma.tsx) · [项目 Figma 解析](../../../../src/main/ipc/design-handlers.ts)
+
+## Worker 开发中的预览
+
+Worker 可在开发中用桌面预览客户端提交组件入口或本机页面路由，并在结构化报告中留下相同目标。实时入口绑定当前执行及其检出目录。报告入口用报告所属执行记录恢复工作树。工作卡显示入口，预览标题显示工作名和分支。后台结果保留在所属工作；当前会话只自动打开仍匹配本轮请求的结果。[Worker 预览桥](../../../../src/main/janus/superagent/worker-preview.ts) · [预览回流](../../../../src/renderer/src/design/worker-previews.ts)
+
+预览中点「引用到会话」时，把元素定位和工作归属带回发起操作的草稿。开发服务的错误和状态沿用设计面板。Worker 自检可使用执行环境里的浏览器和截图工具，实际检查结果归现有结构化报告。[Worker 报告](../../agent/superagent-workers.md)
+
+## SuperAgent 与工具并排
+
+从会话内的直接打开入口、工作卡或本轮能力调用发起预览时，以会话所在窗格为起点。用户仍在查看该会话且目标仍匹配时，可以自动打开。用户已切换会话或收起该预览时，晚到的结果留在原工作的卡片中供打开。工具箱继续按现有方式打开或定位全局工具。
+
+- 打开时工具区宽度达到 760 px，复用已有独立窗格或创建相邻分栏，SuperAgent 保持可见。设计和 Figma 可在相邻窗格切换。项目区和终端布局保持原位。
+- 空间不足时，在当前窗格显示预览，顶部提供「返回 SuperAgent」。返回时恢复原会话、草稿、滚动位置和输入焦点。「引用到会话」可带着元素直接返回原草稿。
+
+## Alternatives considered
+
+继续用工具箱即可手动浏览页面。输入框旁的 `+` 保留直接打开的路径。用能力标签随轮次提交后，执行方能在修改前读取 Figma，或在修改后打开对应工作树的预览。额外的提交和结果关联由两种会话共用的能力约定承担。
+
+## Consequences
+
+实时发布依赖执行环境可运行桌面客户端并访问本机桥。结构化报告提供同一目标的回看入口。Figma 读取受当前线程或插件已授权范围约束，标签作用于提交该标签的轮次。760 px 是打开时的布局阈值。
+
+## Verification
+
+定向单元测试覆盖结构化能力、原有发送和引擎交互，以及实时 Worker 预览的凭据、工作树边界和执行退出。浏览器夹具覆盖普通终端的能力标签、Figma 项目上下文和授权续发，以及 SuperAgent 的标签提交和按来源接收预览。Electron 主进程、preload 和 renderer 构建通过。真实私有 Figma 账号及封装发行版中的双引擎运行留待实机验收。

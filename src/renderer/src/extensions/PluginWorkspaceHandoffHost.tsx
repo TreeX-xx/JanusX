@@ -23,9 +23,10 @@ function currentProject(projectId: string, root: string) {
 function currentCodex(draft: Draft) {
   if (draft.pluginId !== 'official.figma') return
   const state = useWorkspaceStore.getState()
-  const row = state.terminals.find(terminal => terminal.id === state.activeTerminalId)
-  return row?.preset === 'codex' && row.conversationEnabled && row.pid &&
-    row.exitCode == null && row.workspaceId === draft.projectId && canonical(row.cwd) === canonical(draft.root) ? row : undefined
+  const candidates = state.terminals.filter(terminal => terminal.preset === 'codex' && terminal.conversationEnabled && terminal.pid
+    && terminal.exitCode == null && terminal.workspaceId === draft.projectId && canonical(terminal.cwd) === canonical(draft.root))
+  return candidates.find(terminal => terminal.id === state.activeTerminalId)
+    ?? (!state.activeTerminalId && candidates.length === 1 ? candidates[0] : undefined)
 }
 
 /** All terminal creation stays behind an editable host dialog and a fresh user click. */

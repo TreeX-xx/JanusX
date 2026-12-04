@@ -1,6 +1,7 @@
 // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { capabilityPromptParts, capabilityToken } from '../../../shared/conversation-capabilities'
 
 export interface InputHistoryEntry { text: string; time: number }
 export const inputHistoryScope = (workspace: string, cwd: string, engine: string) => JSON.stringify([workspace, cwd, engine])
@@ -37,10 +38,13 @@ export function rememberConversationInput(scope: string, text: string): void {
 
 export function mergeInputHistory(local: InputHistoryEntry[], native: InputHistoryEntry[]): string[] {
   const seen = new Set<string>()
-  return [...local, ...native].sort((a, b) => b.time - a.time).filter(row => {
-    if (seen.has(row.text)) return false
-    seen.add(row.text); return true
-  }).slice(0, 200).reverse().map(row => row.text)
+  return [...local, ...native].sort((a, b) => b.time - a.time).map(row => {
+    const { text, capabilities } = capabilityPromptParts(row.text)
+    return capabilities.length ? [...capabilities.map(capabilityToken), text].join(' ') : text
+  }).filter(text => {
+    if (seen.has(text)) return false
+    seen.add(text); return true
+  }).slice(0, 200).reverse()
 }
 
 /** A browsing snapshot keeps incoming turns from shifting the cursor. */

@@ -8,6 +8,7 @@ import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
 import { isProjectPage, localPageUrl } from '../../shared/design/targets'
 import { designSource } from '../design/preview'
 import { designAvailable } from '../design/plugin'
+import { designClientPath } from '../design/client-path'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
@@ -839,6 +840,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       ])
 
       designToken = hookEnvBase?.JANUSX_HOOK_DESIGN_TOKEN
+      if (hookEnvBase && designToken) {
+        hookEnvBase.JANUSX_DESIGN_CLIENT = designClientPath()
+      }
       const launchProgramError = resolvedProgram && 'error' in resolvedProgram ? resolvedProgram.error : undefined
       const launchProgramResolved = resolvedProgram && 'command' in resolvedProgram ? resolvedProgram : undefined
 

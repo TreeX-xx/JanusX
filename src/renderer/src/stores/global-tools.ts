@@ -25,6 +25,7 @@ interface GlobalToolsStore {
   projectRatio: number
   browserSurfaceId: string | null
   markdownScopeId: string | null
+  figmaCompanion?: boolean
   openContent: (content: PaneContent, background?: boolean) => void
   openBrowser: (url?: string) => Promise<void>
   attachBrowser: (surfaceId: string) => void
@@ -126,7 +127,8 @@ export const useGlobalToolsStore = create<GlobalToolsStore>((set, get) => ({
     const tab = findLeafPane(currentTree, paneId)?.tabs.find(tab => tab.id === tabId)
     if (tab?.type === 'superagent' && reason !== 'unavailable') useSuperAgentUIStore.getState().rememberTabClosed()
     const paneTree = closePaneTab(currentTree, paneId, tabId)
-    set({ ...treeState(paneTree, paneId, null), ...(!paneTree ? { focused: false } : {}) })
+    set({ ...treeState(paneTree, paneId, null), ...(!paneTree ? { focused: false } : {}),
+      ...(tab?.type === 'extension' && tab.viewId === 'extension:official.figma/design' ? { figmaCompanion: false } : {}) })
   },
   collapsePaneLayout: () => {
     const state = get()

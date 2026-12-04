@@ -26,6 +26,7 @@ import { WorkerReportMessage } from './WorkerReportCard'
 import { SuperAgentMessage } from './SuperAgentPresentation'
 import { TranscriptNavigation } from './TranscriptNavigation'
 import { useWorkerShortcuts } from './useWorkerShortcuts'
+import { plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
 import { SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
 import { QuestionAnswerInput } from '../QuestionAnswerInput'
@@ -547,7 +548,7 @@ export function JanusChat({
   const transcriptContentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const richInputRef = useRef<ConversationInputHandle>(null)
-  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef)
+  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef, Boolean(workerShortcuts && visible))
   const [sendingShortcut, setSendingShortcut] = useState(false)
   const shortcutSendRef = useRef(false)
   const contextConversations = useOptionalJanusChatController()
@@ -928,12 +929,18 @@ export function JanusChat({
       }
       const restore = () => setInput(current => current ? `${text}\n\n${current}` : text)
       const activeRefs = referenceComposer ? activeConversationReferences(text, references) : []
-      const prompt = referenceComposer ? boundedConversationPrompt(text, activeRefs) : text
-      const context = activeRefs.length || shortcuts.selected ? { text:activeRefs.reduce((plain, ref) => plain.replaceAll(referenceToken(ref), ''),text).trim(), references:activeRefs.map(ref => ({...ref})), worker: shortcuts.selected } : undefined
-      if (shortcuts.selected) { shortcutSendRef.current = true; setSendingShortcut(true) }
+      const capabilities = workerShortcuts ? selectedConversationCapabilities(text) : []
+      const plain = capabilities.length ? plainCapabilityText(text) : text
+      const prompt = referenceComposer ? boundedConversationPrompt(plain, activeRefs) : plain
+      const context = activeRefs.length || capabilities.length || shortcuts.selected ? {
+        text: activeRefs.reduce((value, ref) => value.replaceAll(referenceToken(ref), ''), plain).trim(),
+        references: activeRefs.map(ref => ({ ...ref })), ...(capabilities.length ? { capabilities } : {}), worker: shortcuts.selected,
+      } : undefined
+      const preparing = Boolean(shortcuts.selected || capabilities.length)
+      if (preparing) { shortcutSendRef.current = true; setSendingShortcut(true) }
       try { void Promise.resolve(onSend(prompt, context)).then(() => { if (shortcuts.selected) shortcuts.clear() }).catch(restore)
-        .finally(() => { if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } })
-      } catch { restore(); if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } }
+        .finally(() => { if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } })
+      } catch { restore(); if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } }
     },
     [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts]
   )
@@ -1893,12 +1900,12 @@ export function JanusChat({
       {showContextIndicator && <ChatContextIndicator controller={conversations} />}
 
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
-      <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
+      <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu || shortcuts.open}>
       {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
         {shortcuts.control}
         <div className="janus-chat-composer-row">
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
-          {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts}
+          {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts} capabilityShortcuts={!!workerShortcuts}
             placeholder={inputPlaceholderOverride ?? t('janus:chat.inputPlaceholder')} label={t('janus:chat.inputPlaceholder')} title=""
             onChange={value => { setInput(value); setHistoryIndex(null) }} onKeyDown={handleKeyDown} /> : <textarea
             ref={inputRef}

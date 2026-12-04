@@ -18,6 +18,13 @@ import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type Compo
 import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
+import { useWorkerShortcuts } from './janus/useWorkerShortcuts'
+import { designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
+import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
+import { openTerminalDesign } from '@/design/open-preview'
+import { openExtensionView } from '@/extensions/workbench'
+import { useExtensionViews } from '@/extensions/react'
+import { DESIGN_VIEW } from '../../../shared/design/plugin'
 
 // Interaction contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
 type Panel = 'commands' | 'model' | 'effort' | 'speed'
@@ -37,14 +44,16 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   hasOutgoing: boolean
   busy: boolean
   switching: boolean
-  send(delivery?: 'queue' | 'steer'): Promise<void>
+  send(delivery?: 'queue' | 'steer', figma?: FigmaCapabilityContext): Promise<void>
   action(command: ConversationCommand): Promise<boolean>
   changeMode(mode: 'terminal' | 'conversation'): Promise<void>
 }) {
   const { t } = useTranslation('terminal')
   const draft = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.conversationDraft ?? '')
+  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching)
   const projectId = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.workspaceId)
-  const figma = useCodexFigma(terminalId, snapshot, draft, visible, canSend, send)
+  const toolViews = useExtensionViews()
+  const figma = useCodexFigma(terminalId, snapshot, draft, visible, canSend, context => send(undefined, context), projectId, workspacePath)
   const activeReferences = activeConversationReferences(draft, references)
   const hasDraft = Boolean(draft.trim() || activeReferences.length)
   const localHistory = useConversationInputHistory(state => state.entries[historyScope])
@@ -59,6 +68,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }, [terminalId, historyScope, snapshot?.mode, snapshot?.threadId])
   const [importing, setImporting] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
+  const [designError, setDesignError] = useState(false)
+  useEffect(() => { setDesignError(false) }, [draft, terminalId])
   const [panel, setPanel] = useState<Panel | null>(null)
   const [search, setSearch] = useState('')
   const [modelProvider, setModelProvider] = useState('')
@@ -315,7 +326,22 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         setDraft(activeChoice.completion ?? activeChoice.label + ' '); return
       }
       if (activeChoice && !activeChoice.disabled) activeChoice.run()
-    } else if (!importing) { setAcceptedCommand(null); void figma.submit() }
+    } else if (!importing) {
+      setAcceptedCommand(null)
+      const capabilities = selectedConversationCapabilities(draft)
+      if (capabilities.includes('design') && !toolViews.some(view => view.id === DESIGN_VIEW)) {
+        setDesignError(true)
+        return
+      }
+      const preview = capabilities.length === 1 && capabilities[0] === 'design' && !activeReferences.length
+        ? designViewRequest(plainCapabilityText(draft)) : undefined
+      if (preview && canSend) {
+        if (openTerminalDesign(terminalId, preview.source)) setDraft('')
+        else setDesignError(true)
+        return
+      }
+      void figma.submit()
+    }
   }
   const keyboard = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLDivElement>) => {
     if (insertConversationNewline(event, text => { setDraft(text); setPanel(null); setDismissed(null) })) return
@@ -323,6 +349,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       if (event.key === 'Enter' && event.currentTarget.tagName === 'INPUT') event.preventDefault()
       return
     }
+    if (!currentPanel && event.target === inputRef.current?.element && shortcuts.keyDown(event)) return
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !currentPanel && event.target === inputRef.current?.element && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
       const input = inputRef.current!
       const text = input.isHistoryBoundary(event.key)
@@ -351,7 +378,9 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }
 
   return <form ref={root} className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
+    {shortcuts.control}
     {figma.notice}
+    {designError && <p role="alert" className={styles.pickerMessage}>{t('conversation.capabilities.designUnavailable')}</p>}
     {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}
     {showSpeed && <span className="sr-only" role="status">{speedPhase && t(speedPending ? 'conversation.speedChanging' : 'conversation.speedChanged', { speed: t(`conversation.speed.${speedIcon}`) })}</span>}
     {effortFeedback.id > 0 && <EffortActivation key={effortFeedback.id} effort={effortFeedback.effort} suppressed={Boolean(currentPanel || speedFeedback)}
@@ -381,9 +410,13 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     </ComposerOptions>}
     {acceptedCommand && !draft && !snapshot?.turnId && <p className={styles.pickerMessage} role="status">{t('conversation.catalog.accepted', { command: acceptedCommand })}</p>}
     {snapshot?.engine === 'codex' && <CodexQuotaNotice id={terminalId} />}
-    <ConversationContext inputRef={inputRef} terminalId={terminalId} workspacePath={workspacePath} references={references} draft={draft} setDraft={setDraft} disabled={busy || switching} onImporting={setImporting} open={contextOpen} onOpenChange={changeContextOpen} pickerActive={Boolean(currentPanel)}>
+    <ConversationContext inputRef={inputRef} terminalId={terminalId} workspacePath={workspacePath} references={references} draft={draft} setDraft={setDraft} disabled={busy || switching} onImporting={setImporting} open={contextOpen} onOpenChange={changeContextOpen} pickerActive={Boolean(currentPanel || shortcuts.open)}
+      extraMenu={close => <>
+        {toolViews.some(view => view.id === DESIGN_VIEW) && <button className={styles.commandOption} type="button" onClick={() => { setDesignError(!openTerminalDesign(terminalId)); close() }}>{t('conversation.capabilities.openPreview')}</button>}
+        {projectId && toolViews.some(view => view.id === 'extension:official.figma/design') && <button className={styles.commandOption} type="button" onClick={() => { openExtensionView('extension:official.figma/design'); close() }}>{t('conversation.capabilities.figma')}</button>}
+      </>}>
     {addControl => <>
-    <ConversationInput ref={inputRef} references={references} value={draft} disabled={switching} workspacePath={workspacePath} onChange={text => { setDraft(text); setContextOpen(false); setPanel(null); setDismissed(null) }}
+    <ConversationInput ref={inputRef} references={references} value={draft} disabled={switching} workspacePath={workspacePath} capabilityShortcuts onChange={text => { setDraft(text); setContextOpen(false); setPanel(null); setDismissed(null) }}
       aria-autocomplete="list" aria-expanded={Boolean(currentPanel && !panel)} aria-controls={currentPanel && !panel ? listId : undefined}
       aria-activedescendant={currentPanel && !panel && activeChoice ? `${listId}-${Math.min(active, choices.length - 1)}` : undefined}
       label={t('conversation.prompt', { agent: snapshot ? t(`provider.${snapshot.engine}`) : '' })} placeholder={t('conversation.placeholder')} title={t('conversation.inputHint')} onKeyDown={keyboard} />

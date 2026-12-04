@@ -117,7 +117,7 @@ export class TopicScheduler {
     }
     if (this.ports.read().length >= 95) throw new Error('Conversation storage limit reached')
     const needsRouting = scope.some(c => this.busy(c) || c.topic!.state === 'routing')
-    const provisional: Conversation = { id, title: content.replace(/\s+/g, ' ').slice(0, 80), createdAt: now, updatedAt: now,
+    const provisional: Conversation = { id, title: (context?.text || content).replace(/\s+/g, ' ').slice(0, 80), createdAt: now, updatedAt: now,
       messages: [], attachedWorkspaceIds: workspaceId ? [workspaceId] : [], toolTraces: [],
       providerId: settings.providerId, modelId: settings.modelId, engineeringContext: structuredClone(root.engineeringContext),
       topic: { rootId, workspaceId, base: [],

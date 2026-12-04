@@ -7,6 +7,8 @@ import type { DesignScope } from '../../../shared/ipc/design'
 import { htmlDocumentSource, isHtmlDesign, isProjectPage } from '../../../shared/design/targets'
 import { isStandalone, standaloneEntry } from '../../../shared/design/standalone'
 import { designSessionKey, setDesignSession, type DesignElement } from './session-state'
+import type { WorkerDesignTarget } from './session-state'
+import { returnToSuperAgent } from './open-preview'
 
 function pasteDesignContext(id: string, json: string, shell: boolean) {
   // Keep paths and selectors valid JSON while making shell expansions and pasted control characters literal.
@@ -15,7 +17,7 @@ function pasteDesignContext(id: string, json: string, shell: boolean) {
   window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
 }
 
-export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement) {
+export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: WorkerDesignTarget) {
   const { workspaceId, worktree } = scope
   const api = window.electron.design!
   const independent = isStandalone(source), routePreview = isProjectPage(source)
@@ -29,6 +31,15 @@ export async function attachDesign(scope: DesignScope, terminal: Terminal | unde
   const path = independent ? await api.independentFile(source) : routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
   const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
   const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
+  const kind = element ? 'element' : routePreview ? 'page' : 'file'
+  const name = element ? element.label || element.tag : routePreview ? title : file.split('/').pop()!
+  if (worker) {
+    const id = `superagent:${worker.conversationId}:${workspaceId}`
+    setConversationReferences(id, refs => [...refs, { id: crypto.randomUUID(), kind, name, path,
+      quote: JSON.stringify({ workId: worker.workId, work: worker.title, branch: worker.branch, selector: element?.selector }) }])
+    returnToSuperAgent()
+    return
+  }
   if (!terminal) {
     const ws = useWorkspaceStore.getState().workspaces.find(item => item.id === workspaceId)
     const preset = ws?.lastTerminalType ?? 'codex'
@@ -41,8 +52,6 @@ export async function attachDesign(scope: DesignScope, terminal: Terminal | unde
   }
   const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
   if (conversation && conversation.mode === 'conversation') {
-    const kind = element ? 'element' : routePreview ? 'page' : 'file'
-    const name = element ? element.label || element.tag : routePreview ? title : file.split('/').pop()!
     setConversationReferences(terminal.id, refs =>
       refs.some(ref => !ref.inline && ref.path === path && ref.kind === kind && ref.quote === quote)
         ? refs : [...refs, { id: crypto.randomUUID(), kind, name, path, quote }])

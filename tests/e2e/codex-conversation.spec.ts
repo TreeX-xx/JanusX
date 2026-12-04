@@ -1,5 +1,49 @@
 import { test, expect } from '@playwright/test'
 
+test('an explicit Design tag opens a known page directly without starting an Agent turn', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&designCapability')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('show src/Login.tsx #des')
+  await page.getByRole('option', { name: /Design preview.*current work/ }).waitFor()
+  await input.press('Enter')
+  await expect(input.locator('[data-capability="design"]')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).capabilityDesignSessions())).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).capabilityDesignSessions())).toEqual([
+    expect.objectContaining({ page: 'preview', source: 'src/Login.tsx' }),
+  ])
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})
+
+test('a Figma capability tag resolves the project reference and checks the native thread on send', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toBeVisible()
+  const url = 'https://www.figma.com/design/File123/Settings?node-id=1-2'
+  await page.evaluate(link => {
+    const fixture = window as typeof window & { capabilityCalls: unknown[] }
+    fixture.capabilityCalls = []
+    Object.assign(window.electron, { design: { ...window.electron.design, figmaContext: async () => {
+      fixture.capabilityCalls.push('lookup')
+      return { url: link }
+    } } })
+    window.electron.terminal.codexFigma = async (_id, threadId, epoch, action) => {
+      fixture.capabilityCalls.push([threadId, epoch, action])
+      return 'ready'
+    }
+  }, url)
+  await input.fill('Implement settings #fig')
+  await expect(page.getByRole('option', { name: /Figma.*specified Figma design/ })).toBeVisible()
+  await input.press('Enter')
+  await expect(input.locator('[data-capability="figma"]')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).capabilityCalls)).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends[0])).toContain(url)
+  expect(await page.evaluate(() => (window as any).capabilityCalls)).toEqual(['lookup', ['native-thread', 0, 'check']])
+  await expect(page.locator('[data-prompt-capability="figma"]')).toBeVisible()
+  await expect(page.getByText('Capabilities selected for this request', { exact: false })).toHaveCount(0)
+})
+
 test('Ctrl+J inserts a newline at the selection without sending, with spellcheck disabled', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })

@@ -22,6 +22,8 @@ import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
 import type { NativePluginService } from '../plugins/native-service'
 import { SuperAgentRemoval, type ChooseRemoval } from '../janus/superagent/removal'
 import { WorkerModelCatalog } from '../janus/superagent/worker-model-catalog'
+import { WorkerPreviewBridge } from '../janus/superagent/worker-preview'
+import { DESIGN_CHANNELS, type WorkerPreviewEvent } from '../../shared/ipc/design'
 
 // Note: .agents/notes/agent/superagent-plugin-migration.md — construct orchestration on first use.
 
@@ -33,7 +35,7 @@ interface SuperAgentHandlerOptions {
   workerSettings?: WorkerSettingsEngines
 }
 
-function createService(options: SuperAgentHandlerOptions, settings: WorkerSettingsEngines): SuperAgentService {
+function createService(options: SuperAgentHandlerOptions, settings: WorkerSettingsEngines, onPreview: (event: WorkerPreviewEvent) => void): SuperAgentService {
   const directory = join(app.getPath('userData'), 'janusx', 'superagent')
   const store = new SuperAgentStore(new SuperAgentPersistence(directory))
   const environments = new SuperAgentEnvironments(new SuperAgentEnvironmentStore(directory), store, options.resolveWorkspaceRoot, options.getOccupiedPaths)
@@ -48,9 +50,13 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
     try { await access(mcpEntry) } catch { throw new Error('The packaged Worker MCP entry is missing: ' + mcpEntry) }
     return { backend: selected, command: binary.path, env: managedCliEnv(), mcpCommand: process.execPath, mcpEntry }
   }
-  const workers = new SuperAgentWorkers(store, environments, directory, resolveLaunch, settings.create, undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
+  const workerPreviews = new WorkerPreviewBridge(store, environments, onPreview)
+  const workers = new SuperAgentWorkers(store, environments, directory, resolveLaunch,
+    (id, publish, backend) => workerPreviews.attach(id, settings.create(id, publish, backend)),
+    undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
   const service = new DesktopSuperAgentService(store, options.resolveWorkspaceRoot, environments, workers)
   service.workerPolicy = settings.defaults
+  service.workerPreviews = workerPreviews
   service.requireBackend = async backend => { await resolveLaunch(backend) }
   return service
 }
@@ -94,7 +100,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     const activation = options.activation?.(workspaceId)
     if (!available(workspaceId)) throw new Error('SuperAgent is unavailable')
     if (service) return service
-    const current = injected ?? createService(options, settings ??= new WorkerSettingsEngines(defaults()))
+    const current = injected ?? createService(options, settings ??= new WorkerSettingsEngines(defaults()), preview => publish(DESIGN_CHANNELS.workerPreview, preview))
     if (activation && current instanceof DesktopSuperAgentService) {
       current.activation = activation
       removal = new SuperAgentRemoval(current, activation)

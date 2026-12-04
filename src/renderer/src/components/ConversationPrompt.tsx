@@ -4,14 +4,18 @@ import { useTranslation } from 'react-i18next'
 import styles from './ConversationInput.module.css'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { getFileName } from '../lib/file-classification'
+import { capabilityPromptParts } from '../../../shared/conversation-capabilities'
 
 // Display contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
 // Native history contains the expanded prompt, not the editor's reference IDs.
 // Recognize only the quoted path syntax emitted by conversationPrompt; keep the
 // original message untouched for copying, editing and delivery reconciliation.
-export function ConversationPrompt({ text, workspacePath }: { text: string; workspacePath?: string }) {
+export function ConversationPrompt({ text: prompt, workspacePath }: { text: string; workspacePath?: string }) {
   const { t } = useTranslation('terminal')
-  const parts: ReactNode[] = []
+  const { text, capabilities } = capabilityPromptParts(prompt)
+  const parts: ReactNode[] = capabilities.map(id => <span key={id} className={`${styles.reference} ${styles.promptReference}`} data-prompt-capability={id}>
+    <span>#{t(`conversation.capabilities.${id}`)}</span>
+  </span>)
   const pattern = /\b(file|directory|image|diff|element): ("(?:[^"\\\r\n]|\\.)*")|\[\[engine:(codex|claude)\]\]/g
   let offset = 0
   for (const match of text.matchAll(pattern)) {

@@ -2,6 +2,7 @@ import { openFileForReading } from '@/lib/file-utils'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type AriaAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { referenceToken, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
+import { capabilityToken, displayCapabilityText, type ConversationCapability } from '../../../shared/conversation-capabilities'
 import { loadLocalAssetDataUrl } from './viewers/local-asset'
 import { LOCAL_ASSET_MAX_BYTES } from '../lib/local-asset-resolver'
 import styles from './ConversationInput.module.css'
@@ -22,6 +23,7 @@ export interface ConversationInputHandle {
   isHistoryBoundary(key: 'ArrowUp' | 'ArrowDown'): boolean
   insertReferences(refs: ConversationReference[], range?: [number, number]): void
   insertEngine(backend: 'codex' | 'claude', range: [number, number]): void
+  insertCapability(id: ConversationCapability, range: [number, number]): void
   captureInsertionRange(): () => [number, number]
   setDropPoint(x: number, y: number): void
 }
@@ -104,8 +106,9 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   value: string; references: ConversationReference[]; disabled: boolean; placeholder: string; label: string; title: string; className?: string
   workspacePath?: string
   engineShortcuts?: boolean
+  capabilityShortcuts?: boolean
   onChange(value: string): void; onKeyDown(event: KeyboardEvent<HTMLDivElement>): void
-} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, workspacePath, engineShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
+} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
   const { t } = useTranslation('terminal')
   const root = useRef<HTMLDivElement>(null)
   const caret = useRef<[number, number]>([value.length, value.length])
@@ -126,9 +129,12 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   const remember = () => { if (root.current) caret.current = offsets(root.current) ?? caret.current }
   const fragment = (text: string, refs = latest.current.references) => {
     const result = document.createElement('div')
-    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\])/g)) {
+    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma)\]\])/g)) {
       const backend = engineShortcuts ? /^\[\[engine:(codex|claude)\]\]$/.exec(part)?.[1] as 'codex' | 'claude' | undefined : undefined
-      const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const } : refs.find(item => referenceToken(item) === part)
+      const capability = capabilityShortcuts && /^\[\[capability:(design|figma)\]\]$/.exec(part)?.[1]
+      const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const }
+        : capability ? { id: part, name: '#' + t(`conversation.capabilities.${capability}`), path: capability, kind: 'capability' as const }
+          : refs.find(item => referenceToken(item) === part)
       if (!reference) { result.append(document.createTextNode(part)); continue }
       const chip = document.createElement('span')
       chip.contentEditable = 'false'; chip.draggable = true; chip.className = styles.reference
@@ -140,6 +146,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         if (backend === 'codex') icon.style.filter = 'var(--sidebar-codex-filter)'
         chip.append(icon)
       }
+      if (capability) chip.dataset.capability = capability
       if (reference.kind === 'element' && reference.screenshotPath || reference.kind === 'image' && (reference.size === undefined || reference.size <= LOCAL_ASSET_MAX_BYTES)) {
         const image = document.createElement('img'); image.alt = reference.name; image.hidden = true
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.dataset.preview = reference.id
@@ -234,6 +241,12 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
       insert(token, latest.current.references, range)
       if (root.current) { select(root.current, range[0] + token.length, range[0] + token.length); remember() }
     },
+    insertCapability(id, range) {
+      if (!capabilityShortcuts) return
+      const token = capabilityToken(id) + ' '
+      insert(token, latest.current.references, range)
+      if (root.current) { select(root.current, range[0] + token.length, range[0] + token.length); remember() }
+    },
     captureInsertionRange() {
       const editor = root.current!
       remember()
@@ -310,18 +323,18 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         event.preventDefault(); remember()
         const internal = event.clipboardData.getData('application/x-janusx-reference-text')
         const known = internal && [...internal.matchAll(/\[\[ref:[^\]]+\]\]/g)].every(([token]) => latest.current.references.some(r => referenceToken(r) === token))
-        insert(known ? internal : event.clipboardData.getData('text/plain'))
+        insert(known ? internal : displayCapabilityText(event.clipboardData.getData('text/plain')))
       }}
       onCopy={event => {
         const selection = window.getSelection(); if (!selection?.rangeCount) return
         const text = read(selection.getRangeAt(0).cloneContents())
-        event.preventDefault(); event.clipboardData.setData('text/plain', conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r)))))
+        event.preventDefault(); event.clipboardData.setData('text/plain', displayCapabilityText(conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r))))))
         event.clipboardData.setData('application/x-janusx-reference-text', text)
       }}
       onCut={event => {
         const selection = window.getSelection(); if (!selection?.rangeCount || disabled) return
         const text = read(selection.getRangeAt(0).cloneContents())
-        event.preventDefault(); event.clipboardData.setData('text/plain', conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r)))))
+        event.preventDefault(); event.clipboardData.setData('text/plain', displayCapabilityText(conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r))))))
         event.clipboardData.setData('application/x-janusx-reference-text', text)
         remember(); insert('')
       }}

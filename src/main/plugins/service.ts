@@ -439,6 +439,16 @@ export class PluginService {
     if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
     return this.packages.get(DESIGN_PLUGIN)
   }
+  async figmaProjectLink(projectId: string, scopePath?: string): Promise<string | undefined> {
+    const plugin = 'official.figma'
+    if (!this.officialNative(plugin, projectId, 'plugin.storage')) return
+    for (const path of scopePath ? [scopePath, undefined] : [undefined]) {
+      const project = await this.deps.resolveProject(projectId, path ?? null)
+      const scope = `${projectId}:${createHash('sha256').update(project.root).digest('hex')}`
+      const link = await this.storage.get(plugin, scope, 'design-link')
+      if (this.officialNative(plugin, projectId, 'plugin.storage') && typeof link.value === 'string') return link.value
+    }
+  }
   /** Shared services may call an installed feature through the same declared contract as its isolated UI. */
   async nativeCall(id: string, method: string, input: JsonValue, projectId: string | null = null, scopePath: string | null = null, signal?: AbortSignal, instanceId?: string): Promise<JsonValue> {
     const record = this.record(id)

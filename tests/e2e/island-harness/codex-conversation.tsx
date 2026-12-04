@@ -486,6 +486,17 @@ Object.assign(window, { codexFixture: {
   },
 } })
 const handoffFixture = new URLSearchParams(location.search).has('figmaHandoff')
+if (new URLSearchParams(location.search).has('designCapability')) {
+  useWorkspaceStore.setState({ workspaces: [
+    { id: 'ws', name: 'Fixture', path: 'C:/fixture', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' },
+  ] })
+  const { extensionRegistry } = await import('../../../src/renderer/src/extensions/registry')
+  const { useDesignSessions } = await import('../../../src/renderer/src/design/session-state')
+  extensionRegistry.register({ id: 'official.design', views: [
+    { id: 'preview', title: 'Design', location: 'workspace', scope: 'application', component: () => null },
+  ] })
+  Object.assign(window, { capabilityDesignSessions: () => Object.values(useDesignSessions.getState().sessions) })
+}
 const Handoff = handoffFixture ? (await import('../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost')).PluginWorkspaceHandoffHost : undefined
 if (handoffFixture) {
   const { usePluginSnapshot } = await import('../../../src/renderer/src/extensions/plugin-snapshot')

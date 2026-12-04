@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { DESIGN_CHANNELS as channels, type DesignScope } from '../../shared/ipc/design'
+import { findFigmaDesignLink, type FigmaCapabilityContext } from '../../shared/codex-figma'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { listWorktrees } from '../git/worktrees'
@@ -40,6 +41,24 @@ async function chooseDestination(window: BrowserWindow, root: string, filename: 
 
 export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot, service: PluginService) {
   configureDesignPackage(service)
+  ipcMain.handle(channels.figmaContext, async (event, workspaceId: unknown, scopePath: unknown, text: unknown, read: unknown): Promise<FigmaCapabilityContext> => {
+    const window = main()
+    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Figma requires the main application window.')
+    if (typeof workspaceId !== 'string' || typeof text !== 'string' || text.length > 100_000
+      || (scopePath !== undefined && typeof scopePath !== 'string') || typeof read !== 'boolean') throw new Error('Invalid Figma context request.')
+    const url = findFigmaDesignLink(text) ?? findFigmaDesignLink(await service.figmaProjectLink(workspaceId, scopePath).catch(() => undefined) ?? '')
+    if (!url) return { issue: 'missing-link' }
+    if (!read) return { url }
+    if (!service.officialNative('official.figma', workspaceId)) return { url, issue: 'unavailable' }
+    try {
+      const result = await service.nativeCall('official.figma', 'design.read', { url }, workspaceId)
+      if (result && typeof result === 'object' && !Array.isArray(result)) {
+        if (typeof result.outline === 'string' && result.outline) return { url, outline: result.outline.slice(0, 8000) }
+        if (typeof result.error === 'string') return { url, issue: result.error }
+      }
+    } catch { /* The caller may still have its own authorized Figma tool. */ }
+    return { url, issue: 'unavailable' }
+  })
   function authorize(event: IpcMainInvokeEvent) {
     const window = main()
     if (!designAvailable() || !window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Design requires the main application window.')

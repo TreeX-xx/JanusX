@@ -1,5 +1,6 @@
 // Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
 import type { DesignPageService } from '../design/targets'
+import type { FigmaCapabilityContext } from '../codex-figma'
 
 export const DESIGN_CHANNELS = {
   services: 'design:services', location: 'design:location', inspect: 'design:inspect', changed: 'design:changed',
@@ -8,10 +9,19 @@ export const DESIGN_CHANNELS = {
   pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
+  figmaContext: 'design:figma-context',
+  workerPreview: 'design:worker-preview',
 } as const
 
 export interface DesignScope { workspaceId: string; worktree: string }
 export interface DesignRequest extends DesignScope { terminalId: string; source: string | null }
+export interface WorkerPreviewEvent extends DesignScope {
+  workId: string
+  requestId: string
+  title: string
+  branch: string
+  source: string
+}
 export interface DesignEntry { source: string; name: string; updated: string; folder?: string }
 /** The user's saved components, scoped to a single worktree. */
 export interface DesignLibraryAPI {
@@ -21,6 +31,7 @@ export interface DesignLibraryAPI {
   save(scope: DesignScope, source: string, name: string): Promise<DesignEntry>
 }
 export interface DesignAPI extends DesignLibraryAPI {
+  figmaContext(workspaceId: string, worktree: string | undefined, text: string, read: boolean): Promise<FigmaCapabilityContext>
   independentList(): Promise<DesignEntry[]>
   independentParent(choose: boolean): Promise<string | null>
   independentCreate(name: string, parent: string): Promise<DesignEntry>
@@ -33,6 +44,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   onStopped(callback: (lease: string) => void): () => void
   thumbnail(owner: string, lease?: string, region?: import('../design/panel').DesignRegion): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void
+  onWorkerPreview(callback: (preview: WorkerPreviewEvent) => void): () => void
   pick(scope: DesignScope): Promise<string | null>
   create(scope: DesignScope, name: string): Promise<string | null>
   open(scope: DesignScope, source: string, lease: string): Promise<string>
