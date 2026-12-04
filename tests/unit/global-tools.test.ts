@@ -4,8 +4,9 @@ import { useWorkspaceStore } from '../../src/renderer/src/stores/workspace'
 import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
 import { useDraftCardStore } from '../../src/renderer/src/stores/draft-card'
 import { initBrowserEventSubscriptions, useBrowserStore } from '../../src/renderer/src/stores/browser'
-import { createTerminalPaneContent, getLeafPanes, type WorkspacePaneNode } from '../../src/renderer/src/lib/workspace-pane'
+import { createTerminalPaneContent, getLeafPanes, type ExtensionPaneContent, type WorkspacePaneNode } from '../../src/renderer/src/lib/workspace-pane'
 import type { BrowserSurfaceState } from '../../src/shared/ipc/browser'
+import { findSuperAgentPreviewSplit } from '../../src/renderer/src/lib/superagent-preview-split'
 
 const tools = () => useGlobalToolsStore.getState()
 const workspace = () => useWorkspaceStore.getState()
@@ -33,7 +34,8 @@ beforeEach(() => {
   browser.getState.mockResolvedValue(null)
   vi.stubGlobal('window', { electron: { browser } })
   useGlobalToolsStore.setState({ paneTree: null, focusedPaneId: null, focusedTabId: null,
-    browserSurfaceId: null, markdownScopeId: null, collapsed: false, focused: false, projectRatio: 0.62 })
+    browserSurfaceId: null, markdownScopeId: null, collapsed: false, focused: false, projectRatio: 0.62,
+    superAgentPreviewSplitId: null, figmaCompanion: false })
   useWorkspaceStore.setState({ paneTree: null, activeWorkspaceId: null, terminals: [], terminalSnapshots: {},
     focusedPaneId: null, focusedTabId: null, activeTerminalId: null, workspaces: [] })
   useDraftCardStore.getState().clearAll()
@@ -42,6 +44,48 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('independent global tool layout', () => {
+  const design: ExtensionPaneContent = { type: 'extension', id: 'design', viewId: 'extension:official.design/preview', scope: 'application', projectId: null }
+  const figma: ExtensionPaneContent = { type: 'extension', id: 'figma', viewId: 'extension:official.figma/design', scope: 'project', projectId: null }
+
+  it('anchors automatic previews beside SuperAgent and restores its pane when the last preview closes', () => {
+    const project = seedProject('A')
+    tools().openContent({ type: 'superagent', id: 'superagent' })
+    const home = tools().focusedPaneId!
+    tools().attachBrowser('browser')
+    tools().dropContent('browser:browser', home, 'left', 0.32)
+    const originalLayout = tools().paneTree
+    tools().setCollapsed(true)
+    expect(tools().openSuperAgentPreview(design, true)).toBe(true)
+    const paired = findSuperAgentPreviewSplit(tools().paneTree, tools().superAgentPreviewSplitId)!
+    expect(paired.first.id).toBe(home)
+    expect(paired.first.activeTabId).toBe('superagent')
+    expect(tools().focusedPaneId).toBe(paired.second.id)
+    expect(tools().collapsed).toBe(false)
+    tools().openSuperAgentPreview(figma, false)
+    expect(tools().focusedPaneId).toBe(home)
+    expect(getLeafPanes(tools().paneTree).find(leaf => leaf.id === paired.second.id)?.tabs).toEqual([design, figma])
+    tools().setPaneTab(paired.second.id, 'design')
+    tools().closePaneTab(paired.second.id, 'design')
+    expect(tools().focusedTabId).toBe('figma')
+    tools().closePaneTab(paired.second.id, 'figma')
+    expect(tools().paneTree).toEqual(originalLayout)
+    expect(tools().superAgentPreviewSplitId).toBeNull()
+    expect(tools().focusedPaneId).toBe(home)
+    expect(workspace().paneTree).toBe(project)
+  })
+
+  it('keeps an explicitly split preview pane in the manual layout', () => {
+    tools().openContent({ type: 'superagent', id: 'superagent' })
+    const home = tools().focusedPaneId!
+    tools().openContent(design)
+    tools().dropContent('design', home, 'bottom', 0.63)
+    const split = tools().paneTree
+    expect(tools().openSuperAgentPreview(figma, true)).toBe(true)
+    expect(tools().superAgentPreviewSplitId).toBeNull()
+    expect(tools().paneTree).toMatchObject({ id: split?.id, direction: 'vertical', ratio: 0.63 })
+    expect(getLeafPanes(tools().paneTree)[1].tabs).toEqual([design, figma])
+  })
+
   it('keeps the Figma design tool beside the selected project and out of restored terminal panes', () => {
     const view = 'extension:official.figma/design'
     const unregister = extensionRegistry.register({ id: 'official.figma', views: [

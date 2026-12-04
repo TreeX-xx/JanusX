@@ -19,6 +19,12 @@ import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { BrowserBounds, BrowserSurfaceState } from '../../../src/shared/ipc/browser'
+import { openBesideSuperAgent } from '@/design/open-preview'
+import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
+import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
+import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
+import { openSuperAgent } from '@/lib/superagent-navigation'
+import type { InstalledPlugin } from '@janusx/plugin-sdk'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/styles/theme-hovers.css'
@@ -62,6 +68,20 @@ workspace.openMarkdownInWorkspace()
 const draft = useDraftCardStore.getState().addDraft('A')
 useDraftCardStore.getState().updateDraft('A', draft, { content: 'Document from project A', title: 'Project A notes' })
 useGlobalToolsStore.getState().attachBrowser('browser')
+const withCompanion = new URLSearchParams(location.search).has('companion')
+if (withCompanion) {
+  usePluginSnapshot.setState({ plugins: [{
+    manifest: { id: 'official.superagent' }, source: { kind: 'official' }, projectScope: 'all', enabled: true, state: 'ready',
+  } as InstalledPlugin] })
+  extensionRegistry.register({ id: 'official.design', views: [{
+    id: 'preview', title: 'Design', location: 'workspace', scope: 'application', component: () => <input aria-label="Design preview draft" />,
+  }] })
+  extensionRegistry.register({ id: 'official.figma', views: [{
+    id: 'design', title: 'Figma', location: 'workspace', scope: 'project', component: () => <input aria-label="Figma preview draft" />,
+  }] })
+  useGlobalToolsStore.getState().setProjectRatio(.30)
+  openSuperAgent()
+}
 if (new URLSearchParams(location.search).has('overflow')) {
   const titles = ['Component design library', 'Plugin configuration editor', 'Container management']
   extensionRegistry.register({ id: 'fixture.tools', views: titles.map((title, index) => ({
@@ -78,6 +98,7 @@ function MeasuredTerminalArea() {
   return <Profiler id="terminal-area" onRender={(_id, _phase, duration) => { renderWork.push(duration) }}><TerminalArea /></Profiler>
 }
 Object.assign(window, { toolsFixture: {
+  openPreview: (view: 'design' | 'figma') => openBesideSuperAgent(view === 'design' ? 'extension:official.design/preview' : 'extension:official.figma/design', 'A'),
   resizeTools: (ratio: number) => useGlobalToolsStore.getState().setProjectRatio(ratio),
   resetRenderWork: () => { renderWork.length = 0 },
   renderWork: () => renderWork,
@@ -127,8 +148,7 @@ function WorkspaceWithDock() {
 }
 await initI18n()
 await changeLanguage(language)
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+const workbench =
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
       <nav style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24, padding: 12 }}>
         {['A', 'B', 'Empty'].map((id) => <button key={id} onClick={() => workspace.setActiveWorkspace(id)}>Project {id}</button>)}
@@ -139,5 +159,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       </nav>
       {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}
     </div>
-  </React.StrictMode>,
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>{withCompanion
+    ? <JanusChatProvider><SuperAgentWorkbenchProvider>{workbench}</SuperAgentWorkbenchProvider></JanusChatProvider>
+    : workbench}</React.StrictMode>,
 )

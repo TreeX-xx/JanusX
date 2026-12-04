@@ -5,6 +5,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { ChevronDown, ChevronRight, Ellipsis, Minimize2, PanelRightClose, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
 import { returnToSuperAgent } from '@/design/open-preview'
+import { findSuperAgentPreviewSplit, SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
+import { PANEL_RESTORE_MARGIN } from '@/lib/auxiliary-layout'
 import { PaneContentLabel, PaneContentPicker, type PaneContentPickerProps } from './PaneContentPicker'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
@@ -334,8 +336,31 @@ function PaneTreeView(props: PaneTreeViewProps) {
 }
 
 function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { split: WorkspacePaneSplit }) {
+  const { t } = useI18n('terminal')
   const containerRef = useRef<HTMLDivElement>(null)
   const [resizing, setResizing] = useState(false)
+  const pairedId = useGlobalToolsStore(s => props.toolsRegion ? s.superAgentPreviewSplitId : null)
+  const pair = findSuperAgentPreviewSplit(split, pairedId === split.id ? pairedId : null)
+  const focusedPaneId = useGlobalToolsStore(s => pair ? s.focusedPaneId : null)
+  const previousSide = useRef(false)
+  const [compact, setCompact] = useState(false)
+  const adapt = pair !== null
+  useLayoutEffect(() => {
+    if (!adapt) { setCompact(false); return }
+    const element = containerRef.current!
+    const measure = () => {
+      if (element.clientWidth) setCompact(previous => element.clientWidth < SUPERAGENT_PREVIEW_MIN_WIDTH + (previous ? PANEL_RESTORE_MARGIN : 0))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    measure()
+    return () => observer.disconnect()
+  }, [adapt])
+  const selectedSide = pair && focusedPaneId === pair.second.id ? true : pair && focusedPaneId === pair.first.id ? false : previousSide.current
+  useLayoutEffect(() => { previousSide.current = selectedSide }, [selectedSide])
+  const singlePane = adapt && compact
+  const hideConversation = singlePane && selectedSide
+  const hidePreview = singlePane && !selectedSide
   const isHorizontal = split.direction === 'horizontal'
 
   const resizeFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -356,12 +381,21 @@ function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { spli
   return (
     <div
       ref={containerRef}
-      className={`flex h-full w-full min-h-0 min-w-0 ${isHorizontal ? 'flex-row' : 'flex-col'}`}
+      id={adapt ? superAgentPreviewSplitElementId(split.id) : undefined}
+      data-companion-compact={adapt ? singlePane : undefined}
+      className={`flex h-full w-full min-h-0 min-w-0 ${isHorizontal && !singlePane ? 'flex-row' : 'flex-col'}`}
     >
-      <div className="min-h-0 min-w-0" style={{ flexBasis: `calc((100% - var(--pane-divider-size)) * ${split.ratio})`, flexGrow: 0, flexShrink: 0 }}>
-        <PaneTreeView {...props} node={split.first} onResize={onResize} />
+      {singlePane && pair && <div className={styles.companionSwitch}>
+        <button type="button" onClick={() => {
+          if (selectedSide) returnToSuperAgent()
+          else if (pair.second.activeTabId) props.onTabSelect(pair.second.id, pair.second.activeTabId)
+        }}>{t(selectedSide ? 'conversation.capabilities.returnToChat' : 'conversation.capabilities.openPreview')}</button>
+      </div>}
+      <div hidden={hideConversation} className={`min-h-0 min-w-0 ${singlePane ? 'flex-1' : ''}`}
+        style={singlePane ? undefined : { flexBasis: `calc((100% - var(--pane-divider-size)) * ${split.ratio})`, flexGrow: 0, flexShrink: 0 }}>
+        <PaneTreeView {...props} workspaceVisible={props.workspaceVisible && !hideConversation} node={split.first} onResize={onResize} />
       </div>
-      <div className={styles.divider} data-direction={split.direction}>
+      <div className={styles.divider} data-direction={split.direction} style={singlePane ? { display: 'none' } : undefined}>
         <div
           role="separator"
           aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
@@ -395,8 +429,8 @@ function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { spli
           }}
         />
       </div>
-      <div className="min-h-0 min-w-0 flex-1">
-        <PaneTreeView {...props} node={split.second} onResize={onResize} />
+      <div hidden={hidePreview} className="min-h-0 min-w-0 flex-1">
+        <PaneTreeView {...props} workspaceVisible={props.workspaceVisible && !hidePreview} node={split.second} onResize={onResize} />
       </div>
     </div>
   )
@@ -857,7 +891,7 @@ function PaneActionsMenu({
 function FigmaCompanionReturn() {
   const companion = useGlobalToolsStore(s => s.figmaCompanion && getLeafPanes(s.paneTree).some(pane => pane.tabs.some(tab => tab.type === 'superagent')))
   const { t } = useI18n('terminal')
-  return companion ? <button type="button" className="shrink-0 px-2 text-xs" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button> : null
+  return companion ? <button type="button" data-companion-return="" className="shrink-0 px-2 text-xs" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button> : null
 }
 
 function LeafPane({

@@ -5,7 +5,9 @@ import { extensionRegistry } from '@/extensions/registry'
 import { openExtensionView } from '@/extensions/workbench'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { createExtensionPaneContent, findPaneContent, getLeafPanes } from '@/lib/workspace-pane'
+import { createExtensionPaneContent, findPaneContent } from '@/lib/workspace-pane'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
+import { SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
 import { revealSuperAgent } from '@/lib/superagent-navigation'
 import { designSessionKey, setDesignSession, useDesignSessions, useWorkerDesignTarget, workerDesignSessionKey, type WorkerDesignTarget } from './session-state'
 
@@ -14,20 +16,13 @@ export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView
   if (!content) return false
   const tools = useGlobalToolsStore.getState()
   const agent = findPaneContent(tools.paneTree, 'superagent')
-  if (agent.paneId && viewId === 'extension:official.figma/design') useGlobalToolsStore.setState({ figmaCompanion: true })
-  if (!agent.paneId || (document.getElementById('global-tools-region')?.clientWidth ?? 0) < 760) return openExtensionView(viewId)
-  tools.openContent(content, true)
-  const latest = useGlobalToolsStore.getState()
-  const current = findPaneContent(latest.paneTree, content.id)
-  if (current.paneId === agent.paneId) {
-    const companion = getLeafPanes(latest.paneTree).find(pane => pane.id !== agent.paneId
-      && pane.tabs.some(tab => tab.type === 'extension' && (tab.viewId === DESIGN_VIEW || tab.viewId === 'extension:official.figma/design')))
-    if (companion) latest.movePaneTabToIndex(content.id, companion.id, companion.tabs.length)
-    else latest.dropContent(content.id, agent.paneId, 'right')
-  }
-  else if (current.paneId) latest.setPaneTab(current.paneId, content.id)
-  latest.setFocusedPane(agent.paneId)
-  return true
+  if (!agent.paneId) return openExtensionView(viewId)
+  const paired = tools.superAgentPreviewSplitId ? document.getElementById(superAgentPreviewSplitElementId(tools.superAgentPreviewSplitId)) : null
+  const anchor = document.querySelector<HTMLElement>(`[data-pane-id="${CSS.escape(agent.paneId)}"]`)
+  const width = paired?.clientWidth || anchor?.clientWidth || document.getElementById('global-tools-region')?.clientWidth || 0
+  const compact = paired?.dataset.companionCompact === 'true' || width < SUPERAGENT_PREVIEW_MIN_WIDTH
+  focusWorkspaceFront()
+  return tools.openSuperAgentPreview(content, compact)
 }
 
 export function openWorkerDesign(target: WorkerDesignTarget, source: string): boolean {

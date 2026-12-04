@@ -80,7 +80,7 @@ export function DesignSlot({ active: visible }: ExtensionViewProps) {
   // LRU order controls eviction; the physical order stays stable across focus changes.
   return <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
     {worker && <div className="flex items-center gap-2 px-3 py-1">
-      <button type="button" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button>
+      <button type="button" data-companion-return="" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button>
       <span className="truncate">{[worker.title, worker.branch].filter(Boolean).join(' · ')}</span>
     </div>}
     <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>

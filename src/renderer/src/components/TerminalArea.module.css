@@ -101,6 +101,20 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .headingButton:hover .headingMore, .headingButton:focus-visible .headingMore { opacity: 1; }
 .headingAccessory { flex: none; }
 
+.companionSwitch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--shell-border-soft);
+  color: var(--shell-text);
+  font-size: 12px;
+}
+.companionSwitch button { padding: 3px 8px; border-radius: 6px; }
+.companionSwitch button:hover { background: var(--shell-hover); }
+:global([data-companion-compact="true"] [data-companion-return]) { display: none; }
+
 .headingAccessory [data-superagent-toolbar] {
   padding-inline-end: 8px;
   margin-inline-end: 4px;
