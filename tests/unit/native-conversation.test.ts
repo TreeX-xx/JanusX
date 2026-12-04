@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { NativeConversation, type NativeEvent } from '../../src/main/terminal/native-conversation'
 import { PiConversation } from '../../src/main/terminal/extension-conversation'
 import { supportsConversation } from '../../src/shared/conversation-display'
@@ -122,5 +123,32 @@ describe('native conversation controls', () => {
       expect((await post({ sessionId: 'resumed', instanceId: 'replacement', events: [{ seq: 4, event: { type: 'start' } }] })).status).toBe(409)
       expect(c.state.connection).toBe('disconnected')
     } finally { await c.dispose(); await rm(root, { recursive: true, force: true }) }
+  })
+  it('reads the selected Pi branch into the conversation without submitting its messages again', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'janus-pi-resume-'))
+    const c = new PiConversation('pi-resume', () => {})
+    const callbacks = new Map<string, (event: unknown, context?: unknown) => void>()
+    const sendUserMessage = vi.fn()
+    try {
+      const file = join(root, 'original.jsonl')
+      const launch = await c.start({ command: join(root, 'pi'), args: ['--session', file], cwd: root, env: {}, assetsDir: root, resumeSessionId: 'original' })
+      const extension = await import(/* @vite-ignore */ pathToFileURL(launch.args.at(-1)!).href)
+      extension.default({ on: callbacks.set.bind(callbacks), sendUserMessage })
+      callbacks.get('session_start')!({}, { sessionManager: {
+        getSessionId: () => 'original', getSessionFile: () => file, getBranch: () => [
+          { type: 'message', id: 'prompt', message: { role: 'user', content: 'past question' } },
+          { type: 'message', id: 'answer', message: { role: 'assistant', content: [{ type: 'text', text: 'past answer' }] } },
+        ],
+      } })
+      await expect.poll(() => c.state.items.map(item => [item.turnId, item.text])).toEqual([
+        ['history:prompt', 'past question'], ['history:prompt', 'past answer'],
+      ])
+      expect(c.state.threadId).toBe('original')
+      expect(sendUserMessage).not.toHaveBeenCalled()
+    } finally {
+      callbacks.get('session_shutdown')?.({ reason: 'quit' })
+      await c.dispose()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

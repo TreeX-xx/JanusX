@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
 import pty from 'node-pty'
@@ -14,6 +16,39 @@ vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => '/unused' }
 const { AgentHookConfigManager } = await import('../../src/main/notifications/agent-hook-config')
 
 const bin = process.env.JANUSX_TEST_CODEX_BIN
+
+it.skipIf(!bin)('resumes the saved thread in the remote TUI and reads its earlier turn', async () => {
+  const f = await hookCliFixture()
+  const controller = new DesktopCodexConversation('resume', () => {})
+  let terminal: pty.IPty | undefined
+  try {
+    await writeFile(join(f.env.CODEX_HOME!, 'config.toml'), [
+      'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      '[model_providers.local]', 'name="Local fixture"', 'base_url=' + JSON.stringify(f.url + '/v1'),
+      'wire_api="responses"', 'requires_openai_auth=false',
+      '[projects.' + JSON.stringify(f.cwd) + ']', 'trust_level="trusted"',
+    ].join('\n'))
+    const seed = promisify(execFile)(bin!, ['exec', '--json', '--skip-git-repo-check', 'BEFORE_RESUME'], { cwd: f.cwd, env: f.env, timeout: 20000 })
+    seed.child.stdin?.end()
+    const { stdout } = await seed
+    const threadId = stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)).find(event => event.type === 'thread.started')?.thread_id
+    expect(threadId).toBeTruthy()
+    const launch = await controller.start({ command: bin!, args: [], cwd: f.cwd, env: f.env, resumeSessionId: threadId })
+    terminal = pty.spawn(launch.command, launch.args, { cwd: f.cwd, env: { ...f.env, ...launch.env }, cols: 120, rows: 35 })
+    terminal.onData(data => { if (data.includes('\x1b[6n')) terminal?.write('\x1b[1;1R') })
+    await expect.poll(() => controller.state.connection, { timeout: 15000 }).toBe('ready')
+    expect(controller.state.threadId).toBe(threadId)
+    await expect.poll(() => controller.state.items.filter(item => item.type === 'userMessage').map(item => item.text)).toContain('BEFORE_RESUME')
+    const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+    await controller.command({ type: 'send', commandId: 'follow-up', text: 'AFTER_RESUME', controlEpoch })
+    await expect.poll(() => f.responseRequests.some(({ input }) => input.includes('BEFORE_RESUME') && input.includes('AFTER_RESUME'))).toBe(true)
+  } finally {
+    terminal?.kill()
+    await controller.dispose()
+    await f.close()
+    await rm(f.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+}, 45000)
 
 it.skipIf(!bin)('retains a streamed tool call across live inputs and can continue the same thread after a 400', async () => {
   const fixture = await hookCliFixture()

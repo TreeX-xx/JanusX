@@ -166,7 +166,13 @@ function taskMissing(error, taskId) {
 async function execute($, command) {
   try {
     let result
-    if (command.type === 'invoke') {
+    if (command.type === 'send') {
+      result = await $.prompt.submit({ text: command.text, asUser: true })
+      if (result?.drop === 'the session was stopped and nobody has sent input since') {
+        throw new Error('Claude paused plugin input after a stop. Send the next message in the terminal to continue.')
+      }
+      if (result?.drop) throw new Error(String(result.drop))
+    } else if (command.type === 'invoke') {
       if (command.name !== 'clear' || command.arguments) throw new Error('Use the native terminal for this command')
       if (currentTurn || settingsBusy) throw new Error('Wait until Claude is idle')
       await resetSettings($)

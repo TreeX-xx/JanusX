@@ -37,6 +37,7 @@ test('recent sessions pair titles with muted terminal icons and reveal details o
 })
 
 test('recent sessions keep closed conversations readable and resume only on explicit action', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('janusx-conversation-launch', JSON.stringify({ version: 1, state: { initialView: 'conversation' } })))
   await page.goto('/onboarding.html?existing&recentSessions&theme=dark')
   const recent = page.getByRole('region', { name: '最近会话', exact: true })
   const closed = recent.getByRole('button', { name: '补齐工作台使用说明', exact: true })
@@ -83,7 +84,7 @@ test('recent sessions keep closed conversations readable and resume only on expl
   await reader.getByRole('button', { name: '继续会话' }).click()
   await expect(reader).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([
-    { sessionId: 'recent-closed', mode: 'resume', workspaceId: 'intro-project' },
+    { sessionId: 'recent-closed', mode: 'resume', workspaceId: 'intro-project', initialView: 'conversation' },
   ])
   await expect(closed).toHaveAccessibleDescription(/空闲/)
   await expect(closed).toHaveAttribute('aria-current', 'true')

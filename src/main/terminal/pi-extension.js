@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers'
 import { bridge } from './native-bridge.mjs'
+import { resumeSessionId } from './connection.mjs'
 import { nativeQuestions } from './native-questions.mjs'
 import { storeConversationImage } from './conversation-images.mjs'
 import { fileURLToPath, URL } from 'node:url'
@@ -116,7 +117,18 @@ export default function (pi) {
   pi.on('session_start', (_event, ctx) => {
     context = ctx
     wrapUI(ctx.ui)
-    link.emit({ type: 'session', sessionId: ctx.sessionManager.getSessionId(), path: ctx.sessionManager.getSessionFile(), model: ctx.model?.id })
+    const sessionId = ctx.sessionManager.getSessionId()
+    const messages = resumeSessionId === sessionId ? (ctx.sessionManager.getBranch?.() ?? [])
+      .filter(entry => entry.type === 'message' && ['user', 'assistant'].includes(entry.message.role)) : []
+    link.emit({ type: 'session', sessionId, path: ctx.sessionManager.getSessionFile(), model: ctx.model?.id, truncated: messages.length > 100 })
+    let group = 'history'
+    for (const { id, message } of messages.slice(-100)) {
+      const user = message.role === 'user'
+      if (user) group = 'history:' + id
+      const text = typeof message.content === 'string' ? message.content : (message.content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n')
+      if (text) link.emit({ type: 'item', item: { id: 'history:' + id, turnId: group, type: user ? 'userMessage' : 'agentMessage',
+        text, status: message.stopReason === 'aborted' ? 'interrupted' : message.stopReason === 'error' ? 'failed' : 'completed', receivedAt: message.timestamp } })
+    }
   })
   pi.on('agent_start', (_event, ctx) => {
     context = ctx

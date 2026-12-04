@@ -20,13 +20,17 @@ import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion }
 import modSource from './claude-mod.js?raw'
 import { readClaudeCatalog } from './claude-models'
 import { acceptClaudeWorkspaceTrust, claudeTrustDirectory } from './claude-trust'
+import { readTranscriptSnapshot } from '../sessions/transcript-snapshot'
 
 type Json = Record<string, any> // Native versioned Mods/daemon boundary; normalized before IPC.
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const MAX_TEXT = 32000
 const caps = { submit: true, cancel: true, settings: true, approvals: true, liveText: true, liveInput: true }
 type ManagedHooks = { onProcessTree(tree: WindowsProcessTree): Promise<void>; onEvent(event: Json): void }
-type LaunchOptions = { managed?: ManagedHooks; command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; pathDir?: string; assetsDir: string }
+type LaunchOptions = {
+  managed?: ManagedHooks; command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; pathDir?: string; assetsDir: string
+  foreground?: boolean; resumeSessionId?: string; resumeTranscriptPath?: string
+}
 
 export function resolveClaudeBinary(command: string): string {
   if (localPlatform() !== 'win32' || extname(command).toLowerCase() === '.exe') return command
@@ -67,6 +71,8 @@ export class ClaudeConversation {
   private resumedFrom?: string
   resumedHistorySource(): string | undefined { return this.resumedFrom }
   private managed?: ManagedHooks
+  private foreground = false
+  private expectedSessionId?: string
   private ownedTree?: WindowsProcessTree
   private dispatchUnknown = false
   private lastTurnInputs: string[] = []
@@ -121,6 +127,8 @@ export class ClaudeConversation {
   async start(options: LaunchOptions): Promise<{ command: string; args: string[] }> {
     if (this.startup || this.disposed) throw new Error('Claude session already started or closed')
     this.managed = options.managed
+    this.foreground = options.foreground === true
+    this.expectedSessionId = options.resumeSessionId
     this.startup = this.launch(options)
     try { return await this.startup } catch (error) {
       await this.dispose()
@@ -177,7 +185,15 @@ export class ClaudeConversation {
     this.catalogSettings = join(this.directory, 'catalog-settings.json')
     await writeFile(this.catalogSettings, JSON.stringify({ ...settings, disableAllHooks: true }), { mode: 0o600 })
     if (this.disposed) throw new Error('Claude launch cancelled')
-    const dispatchArgs = [...args, '--settings', settingsPath, '--plugin-dir', plugin, '--bg']
+    const bridgeArgs = ['--settings', settingsPath, '--plugin-dir', plugin]
+    // A background resume with new launch settings can fork the saved job.
+    // Keep the provider ID by loading the bridge in the actual resumed TUI.
+    if (this.foreground) {
+      if (options.resumeTranscriptPath && options.resumeSessionId) void this.loadResumedHistory(options.resumeTranscriptPath, options.resumeSessionId)
+      this.state.needsTerminal = true
+      return { command: this.binary, args: [...bridgeArgs, ...args] }
+    }
+    const dispatchArgs = [...args, ...bridgeArgs, '--bg']
     let dispatch
     let restoreTerminalAfterTrust = false
     for (;;) {
@@ -238,10 +254,30 @@ export class ClaudeConversation {
     }
     this.state.connection = 'ready'; this.bind(this.state.threadId); this.changed()
     void this.loadModels()
+    this.monitorBridge()
+    return { command: this.binary, args: ['attach', this.short] }
+  }
+  private monitorBridge(): void {
     this.heartbeat = setInterval(() => {
       if (Date.now() - this.lastSeen > 6000 && this.state.connection === 'ready') this.fail('Claude event bridge disconnected. Commands will not be resent; use the terminal.')
     }, 1000)
-    return { command: this.binary, args: ['attach', this.short] }
+  }
+  private async loadResumedHistory(path: string, sessionId: string): Promise<void> {
+    // Start the fixed-size transcript read before spawning the TUI. A large
+    // history should neither delay the pane nor include a newly submitted turn.
+    const history = await readTranscriptSnapshot(path, 'claude')
+    if (!history || this.disposed || this.broken || (this.state.threadId && this.state.threadId !== sessionId)) return
+    const items: ConversationItem[] = []
+    for (const [index, turn] of history.turns.entries()) {
+      const turnId = `history:${index}`
+      for (const [type, text] of [['userMessage', turn.prompt], ['agentMessage', turn.excerpt]] as const) {
+        if (text) items.push({ id: turnId + ':' + type, type, turnId,
+          text: text.slice(0, MAX_TEXT), truncated: text.length > MAX_TEXT, status: 'completed' })
+      }
+    }
+    this.state.truncated ||= history.truncated || items.length + this.state.items.length > 500
+    this.state.items = [...items, ...this.state.items].slice(-500)
+    this.changed()
   }
   /** Native queue acceptance is delivery, never proof that a supplement was incorporated. */
   openSideChat(threadId: string, signal: AbortSignal) {
@@ -324,6 +360,8 @@ export class ClaudeConversation {
           (body.sessionId !== this.state.threadId && (body.previousSessionId !== this.state.threadId || (!this.changingSession && this.state.mode !== 'terminal')))) {
           this.json(response, {}, 409); return
         }
+        // First identity and readiness belong to the authenticated exchange.
+        if (this.foreground && !this.state.threadId) { this.json(response, {}); return }
         if (body.sessionId !== this.state.threadId) {
           this.session.resetThread(); this.tools.clear(); this.finishedTasks.clear(); this.questionReplies.clear()
           this.state.backgroundTasks = 0; this.state.settingsOverride = false
@@ -355,7 +393,17 @@ export class ClaudeConversation {
         if (this.state.mode === 'terminal' || (question && question.status !== 'pending')) finish()
         return
       }
-      if (request.url !== '/exchange' || body.terminalId !== this.id || typeof body.sessionId !== 'string') { this.json(response, {}, 400); return }
+      if (request.url !== '/exchange' || body.terminalId !== this.id || typeof body.sessionId !== 'string' || !body.sessionId) { this.json(response, {}, 400); return }
+      if (this.broken) { this.json(response, {}, 409); return }
+      if (this.foreground && !this.state.threadId) {
+        if (this.expectedSessionId && this.expectedSessionId !== body.sessionId) {
+          this.broken = true; this.fail('Claude opened a different session. Check the native terminal.'); this.json(response, {}, 409); return
+        }
+        this.state.threadId = body.sessionId; this.state.connection = 'ready'; this.state.needsTerminal = false
+        this.bind(body.sessionId)
+        this.monitorBridge()
+        void this.loadModels()
+      }
       if (this.state.threadId && body.sessionId !== this.state.threadId) { this.broken = true; this.fail('Claude session changed. Open a new conversation to bind it safely.'); this.json(response, {}, 409); return }
       this.state.threadId = body.sessionId; this.lastSeen = Date.now()
       if (body.overflow) { this.broken = true; this.fail('Claude event buffer overflowed; use the terminal.'); this.json(response, {}, 409); return }
@@ -597,7 +645,7 @@ export class ClaudeConversation {
       this.changed(); return this.snapshot()
     }
     if (command.type === 'mode') {
-      if (this.startup && this.state.connection === 'starting' && command.mode !== this.state.mode) throw new Error('Complete startup before switching views')
+      if (!this.foreground && this.startup && this.state.connection === 'starting' && command.mode !== this.state.mode) throw new Error('Complete startup before switching views')
       this.session.mode(command, this.disposed)
       if (this.server && this.state.connection === 'ready' && !this.broken) await this.call({ type: 'display-mode', mode: command.mode })
       return this.snapshot()
@@ -639,8 +687,12 @@ export class ClaudeConversation {
         const echo = liveInput ? undefined : { text: command.text, afterSequence: this.sequence, observed: false }
         this.pendingDialogEcho = echo
         try {
-          const ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput })
-          if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+          if (this.foreground) {
+            await this.call({ type: 'send', text: command.text })
+          } else {
+            const ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput })
+            if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+          }
           // The native queue accepts live input before the user message is echoed.
           if (!echo) return
           for (let i = 0; i < 100 && !echo.observed && !this.disposed && !this.broken; i++) await pause(100)

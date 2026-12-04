@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { conversationState } from '../../src/main/terminal/conversation-session'
 import {
   deliverHandoff,
+  deliverConversationHandoff,
   waitForComposerReady,
   type HandoffTransport,
 } from '../../src/main/sessions/handoff-delivery'
@@ -32,6 +34,36 @@ function fakeTransport(overrides: Partial<HandoffTransport> = {}) {
 }
 
 const instantSleep = async (): Promise<void> => {}
+
+describe('conversation handoff', () => {
+  it('waits for native identity and submits once to the selected view', async () => {
+    const state = conversationState('terminal', 'pi')
+    state.mode = 'conversation'
+    const command = vi.fn(async () => state)
+    const delivery = deliverConversationHandoff({ state, command }, 'saved task', () => true)
+    expect(command).not.toHaveBeenCalled()
+    state.threadId = 'provider-id'
+    state.connection = 'ready'
+    await expect(delivery).resolves.toEqual({ verdict: 'delivered' })
+    expect(command.mock.calls).toHaveLength(1)
+    expect(command).toHaveBeenCalledWith({ type: 'send', text: 'saved task', delivery: 'queue', controlEpoch: state.controlEpoch, commandId: expect.any(String) })
+  })
+
+  it('leaves the handoff pending when control changes or the provider acknowledgment is lost', async () => {
+    const state = conversationState('terminal', 'dsh')
+    state.mode = 'conversation'
+    const command = vi.fn().mockRejectedValue(new Error('ack lost'))
+    const delivery = deliverConversationHandoff({ state, command }, 'saved task', () => true)
+    state.controlEpoch++
+    state.threadId = 'provider-id'
+    state.connection = 'ready'
+    expect((await delivery).verdict).toBe('failed')
+    expect(command).not.toHaveBeenCalled()
+    const result = await deliverConversationHandoff({ state, command }, 'saved task', () => true)
+    expect(result.verdict).toBe('unconfirmed')
+    expect(command).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('waitForComposerReady', () => {
   it('resolves on the bracketed-paste handshake even across chunks', async () => {

@@ -1,15 +1,15 @@
 import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { dirname, join, resolve } from 'node:path'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
 import { seedIntroducedLearning } from './desktop-test-env'
 
 const binary = process.env.JANUSX_TEST_CLAUDE_BIN
-test.skip(!binary || process.platform !== 'win32', 'Requires the explicitly selected native Claude binary')
 
 test('Claude conversation-first startup confirms native folder trust entirely inline', async () => {
+  test.skip(!binary || process.platform !== 'win32', 'Requires the explicitly selected native Windows Claude binary')
   const fixture = await claudeConversationFixture()
   let application: ElectronApplication | undefined
   try {
@@ -67,7 +67,80 @@ test('Claude conversation-first startup confirms native folder trust entirely in
     await fixture.close()
   }
 })
+
+for (const initialView of ['conversation', 'terminal'] as const) test(`history reopens a closed Claude worker in ${initialView} view with the original conversation`, async () => {
+  test.skip(!binary || !['darwin', 'win32'].includes(process.platform), 'Requires a native Claude binary')
+  test.setTimeout(120_000)
+  const fixture = await claudeConversationFixture()
+  let application: ElectronApplication | undefined
+  const cwd = await realpath(fixture.cwd)
+  try {
+    const profile = join(fixture.root, 'profile')
+    await mkdir(join(profile, 'janusx'), { recursive: true })
+    await writeFile(join(profile, 'janusx', 'config.json'), JSON.stringify({ registeredCLIs: [{ id: 'claude-code', command: binary }] }))
+    const settings = join(fixture.config, '.claude.json')
+    await writeFile(settings, JSON.stringify({ ...JSON.parse(await readFile(settings, 'utf8')),
+      customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] }, projects: { [cwd.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }))
+    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + profile],
+      env: { ...fixture.env, ELECTRON_RENDERER_URL: '', NODE_ENV: 'production', ANTHROPIC_MODEL: 'claude-sonnet-4-6', JANUSX_KNOWLEDGE_ROOT: join(fixture.root, 'knowledge') } })
+    const page = await application.firstWindow()
+    await page.locator('.workspace-sidebar').waitFor()
+    await seedIntroducedLearning(page)
+    await page.addInitScript(initialView => localStorage.setItem('janusx-conversation-launch', JSON.stringify({ version: 1, state: { initialView } })), initialView)
+    const workspace = await page.evaluate(async path => {
+      await window.electron.system.setLanguage('en')
+      return window.electron.workspace.create({ name: 'Claude history', path })
+    }, cwd)
+    await page.reload()
+    await page.locator('.ws').filter({ hasText: 'Claude history' }).first().click()
+    const original = await page.evaluate(async ({ cwd, workspaceId }) => {
+      const terminal = window.electron.terminal
+      const id = crypto.randomUUID()
+      await terminal.create({ id, cwd, workspaceId, shell: window.electron.platform === 'darwin' ? '/bin/sh' : 'powershell.exe',
+        preset: 'claude', initialView: 'conversation', conversationEnabled: true })
+      const snapshot = (await terminal.conversation(id))!
+      await terminal.conversationCommand(id, { type: 'send', controlEpoch: snapshot.controlEpoch, commandId: crypto.randomUUID(), text: 'CC_BEFORE_RESUME' })
+      return { id, threadId: snapshot.threadId }
+    }, { cwd, workspaceId: workspace.id })
+    await expect.poll(() => page.evaluate(async id => (await window.electron.terminal.conversation(id))?.items.some(item =>
+      item.type === 'agentMessage' && item.status === 'completed' && item.text.includes('CC_BEFORE_RESUME')), original.id), { timeout: 20000 }).toBe(true)
+    const sessionId = await page.evaluate(async ({ cwd, threadId }) => (await window.electron.session.list({ cwd })).find(s => s.providerSessionId === threadId)!.id, { cwd, threadId: original.threadId })
+    await page.evaluate(id => window.electron.terminal.kill(id), original.id)
+    await page.getByRole('button', { name: 'Session history', exact: true }).click()
+    const card = page.locator('[data-session-id="' + sessionId + '"]')
+    await card.getByRole('button', { name: 'Expand', exact: true }).click()
+    await card.getByRole('button', { name: 'Continue in New Session', exact: true }).click()
+    await page.getByRole('button', { name: 'Resume conversation', exact: true }).click()
+    const initialPane = page.locator(`[data-session-terminal] [data-session-canvas="${initialView}"]`)
+    await expect(initialPane).toBeVisible()
+    if (initialView === 'terminal') await page.locator('[data-session-terminal]').getByRole('button', { name: 'Switch to conversation view' }).click()
+    const pane = page.locator('[data-session-terminal] [data-session-canvas="conversation"]')
+    await expect(pane.getByText('CC_BEFORE_RESUME', { exact: true })).toBeVisible({ timeout: 20000 })
+    const restored = (await pane.getAttribute('data-agent-session'))!
+    const snapshot = () => page.evaluate(id => window.electron.terminal.conversation(id), restored)
+    await expect.poll(async () => {
+      const s = await snapshot()
+      return [s?.connection, s?.threadId]
+    }, { timeout: 25000 }).toEqual(['ready', original.threadId])
+    await pane.getByRole('button', { name: 'Switch to terminal view' }).click()
+    await page.getByRole('button', { name: 'Switch to conversation view' }).click()
+    const input = pane.locator('[data-conversation-input]')
+    await input.fill('CC_AFTER_RESUME')
+    await input.press('Enter')
+    await expect(pane.getByText('First CC_AFTER_RESUME final', { exact: true })).toBeVisible({ timeout: 20000 })
+    const request = fixture.requests.find(row => row.marker === 'CC_AFTER_RESUME')
+    expect(JSON.stringify(request?.messages)).toContain('CC_BEFORE_RESUME')
+    expect((await snapshot())?.threadId).toBe(original.threadId)
+  } finally {
+    await application?.close()
+    await promisify(execFile)(binary!, ['daemon', 'stop', '--any'], { env: fixture.env, cwd, windowsHide: true, timeout: 10000 }).catch(() => {})
+    await fixture.close()
+    await rm(fixture.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+})
+
 test('Claude launches with both views by default and keeps one native session across both views', async () => {
+  test.skip(!binary || process.platform !== 'win32', 'Requires the explicitly selected native Windows Claude binary')
   const fixture = await claudeConversationFixture()
   let application: ElectronApplication | undefined
   try {

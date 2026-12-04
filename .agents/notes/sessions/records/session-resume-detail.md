@@ -48,7 +48,7 @@
       }
     }
   },
-  "updated": "2026-11-30T17:27:56Z",
+  "updated": "2026-12-04T02:24:48Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -71,9 +71,20 @@
 | 交接记录借用外部原会话身份 | 新会话等待新 Hook 身份，不借用旧 ID/路径 |
 | Hook 补上 ID 后确认弹窗仍显示旧交接提示 | 弹窗跟随最新记录，防止文案与主进程分流不一致 |
 
-交接的 delivered 只表示观察到输入就绪并向 PTY 写入文本和 Enter，不证明提供方接受了 prompt。用户报告的输入框现象与旧交接路径一致，其精确提交故障没有在真实 Codex 会话中复现。此次原生恢复移除了这条路径的首条 prompt 注入。
+终端视图的交接以输入就绪后写入文本和 Enter 为投递依据。会话视图的交接等候原生身份就绪，再向当前适配器提交一次。投递结果不确定时，记录保留交接文本供用户核查。
 
 ## Decision
+
+会话历史和侧栏最近会话在点击续接时读取同一份启动视图偏好。主进程根据目标引擎和本机平台决定是否开启双视图。支持时，选择“终端”也可以在打开后切到“会话”。远程记录由所属运行时恢复，普通 Shell 和 Janus CLI 使用终端视图。
+
+| 本地引擎 | 续接后如何加载 |
+| --- | --- |
+| Claude（macOS、Windows） | 前台原生 CLI 以 `--resume <id>` 和本次显示桥启动。首次握手核对 ID，会话视图显示原转录里的近期问答。前台进程接收显式发送，原生停止后若 Claude 拒绝插件输入，可在终端发送下一条。 |
+| Codex | 隔离 app-server 使用原配置目录，原生 TUI 收到 `--remote … resume <id>`。若恢复响应省略回合，会话视图从同一线程读取最近一页。 |
+| OpenCode | 服务先按 ID 读回原会话并核对工作目录，TUI 与对话读取共用该 ID。 |
+| Agy | 终端使用 `--conversation <id>`，对话通过 ACP 的 `session/load` 加载原记录。 |
+| Pi | 导入记录可按转录文件显式恢复，对话显示该文件活动分支的近期消息。普通“在新会话中继续”使用任务交接。 |
+| DSH | 新建所选视图并交接任务。 |
 
 `src/shared/ipc/session.ts` 的恢复参数同时供 Copy、前端判断及主进程使用。Claude 使用 `--resume <id>`，Codex 使用 `resume <id>`，Opencode 使用 `--session <id>`。同引擎、已有提供方 ID 的 Continue 和显式 Resume 都在新终端继续同一个提供方对话，不自动发送首条 prompt 或交接。无 ID 的 Continue 明确说明并保留交接；切换引擎也属于交接。显式 Resume 拒绝引擎切换或缺少身份。
 
@@ -95,13 +106,15 @@ Codex 的分页历史使用 `rollout-…-<线程 ID>_<分页 ID>.jsonl`。处于
 
 ## Consequences
 
-恢复同一对话、创建原生分支、交接新会话是三种操作。此次实现前者，原生 Fork、Pi、Janus CLI、DSH 及应用冷启动自动恢复仍待后续，矩阵归 [引擎能力](session-engine-capabilities.md)。恢复对话不会恢复仓库文件或旧检查点；同一对话可被多个终端打开，并发写入语义由 CLI 决定。
+原生恢复沿用提供方历史，任务交接建立新会话。用户从历史发起续接后，工作区文件和检查点继续由各自的操作管理。各引擎的发现、读取与启动能力见[引擎能力](session-engine-capabilities.md)。
 
 相比重放首条 prompt，原生恢复能加载已有上下文；相比只改白名单，统一主进程分流、前端入口与前置校验能避免按钮仍走错路径。严格校验会在不可读/锁定的 Opencode 数据库上要求稍后重试。JSONL 校验定位、权限和文件身份，不完整验证文件内容；CLI 版本、账户认证、服务可用性及外部 shell 的全部环境没有逐会话保存。历史迁移后记录路径失效会报错，不自动替换来源。
 
 参考 [Orca 恢复命令](https://github.com/stablyai/orca/blob/08b65edc5c7d2fb07a00c9f22777344e5e365044/src/shared/ai-vault-resume-command.ts#L204) 与 [Codex 来源处理](https://github.com/stablyai/orca/blob/08b65edc5c7d2fb07a00c9f22777344e5e365044/src/main/codex/codex-session-resume-home.ts#L18)：恢复绑定提供方 ID，并定位历史所属配置来源。
 
 ## 验证
+
+2026-12-03，macOS 隔离 Electron 的 Claude 回归覆盖两种默认视图、从历史恢复后双向切换、原生 ID 一致及新一轮模型请求包含旧上下文。真实 Codex TUI 恢复已关闭的线程并读取旧消息，真实 Agy ACP 重新加载已有对话，两者均使用本地模型服务。桌面协议夹具另外覆盖 OpenCode 按 ID 选择会话、Pi 的转录恢复，以及 Pi、DSH 新会话的单次交接。
 
 macOS 隔离账本使用两页故障历史的副本复演。扫描将两条旧冲突记录还原为一条终端记录，详情读回七轮。桌面确认后创建一个终端，测试 CLI 收到原逻辑线程的 `resume <id>` 参数及副本的原生配置目录。
 

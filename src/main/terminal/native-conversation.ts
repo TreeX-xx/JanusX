@@ -6,7 +6,7 @@ import { recordUnsuccessfulTurn } from '../../shared/conversation-display'
 import type { ConversationCommand, ConversationEngine, ConversationItem, ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationQuestionAnswer, ConversationQuestionRequest } from '../../shared/conversation-questions'
 
-export type NativeEvent = { type: 'session' | 'start' | 'end' | 'item' | 'attention' | 'error' | 'question' | 'question-resolved'; sessionId?: string; path?: string; model?: string; turnId?: string; item?: ConversationItem; pending?: boolean; error?: string; outcome?: 'completed' | 'interrupted' | 'failed'; request?: Omit<ConversationQuestionRequest, 'version' | 'status'>; requestId?: string | number }
+export type NativeEvent = { type: 'session' | 'start' | 'end' | 'item' | 'attention' | 'error' | 'question' | 'question-resolved'; sessionId?: string; path?: string; model?: string; truncated?: boolean; turnId?: string; item?: ConversationItem; pending?: boolean; error?: string; outcome?: 'completed' | 'interrupted' | 'failed'; request?: Omit<ConversationQuestionRequest, 'version' | 'status'>; requestId?: string | number }
 export type NativeCommand = { id: string; type: 'send' | 'interrupt' | 'answer'; text?: string; sessionId: string; turnId: string | null; requestId?: string | number; answer?: ConversationQuestionAnswer }
 export type NativeLaunch = { command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; assetsDir: string; pathDir?: string }
 
@@ -41,6 +41,7 @@ export abstract class NativeConversation {
         this.session.resetThread(); this.nativeAttention = false
       }
       if (!this.state.threadId) { this.state.threadId = event.sessionId; this.bind(event.sessionId, event.path) }
+      if (event.truncated) this.state.truncated = true
       this.state.model = event.model ?? this.state.model; this.state.connection = 'ready'
     } else if (event.type === 'start') {
       if (!this.state.turnId) { this.state.turnId = event.turnId ?? randomUUID(); this.state.turnStartedAt = Date.now() }

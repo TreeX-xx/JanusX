@@ -3,6 +3,8 @@
 // .agents/notes/sessions/records/session-resume-detail.md
 // Conversation titles and recent discussion preview:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
+import type { ConversationDisplayMode } from '../conversation-display'
+
 export const SESSION_CHANNELS = {
   list: 'session:list',
   recent: 'session:recent',
@@ -120,6 +122,8 @@ export interface SessionContinueInput {
   sessionId: string
   engine?: string
   mode?: SessionContinueMode
+  /** Desktop view preference. Legacy callers can still request a plain CLI launch. */
+  initialView?: ConversationDisplayMode
   /**
    * Workspace the new terminal should show in. External rows carry no
    * workspace of their own, so the caller passes the one it is viewing.

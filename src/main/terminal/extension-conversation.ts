@@ -34,13 +34,13 @@ class ExtensionConversation extends NativeConversation {
   private sideListeners = new Map<string, (event: DshSideUpdate) => void>()
   private pending = new Map<string, { command: unknown; resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
   constructor(id: string, engine: 'pi' | 'dsh', publish: (value: ConversationSnapshot) => void, bind?: (id: string, path?: string) => void) { super(id, engine, publish, bind); this.state.capabilities.commands = true; this.state.capabilities.questions = true }
-  start(options: NativeLaunch): Promise<{ command: string; args: string[] }> {
+  start(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[] }> {
     if (this.startup || this.disposed) throw new Error('Native session already started')
     this.launchOptions = options
     this.startup = this.launch(options)
     return this.startup
   }
-  private async launch(options: NativeLaunch): Promise<{ command: string; args: string[] }> {
+  private async launch(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[] }> {
     this.session.configureImages(join(options.assetsDir, 'images'), options.cwd)
     // CLI versions are not launch gates; the live extension handshake owns readiness.
     // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md — CLI version policy.
@@ -74,6 +74,7 @@ class ExtensionConversation extends NativeConversation {
         }
         this.instanceId = body.instanceId
         if (typeof body.sessionId !== 'string' || !body.sessionId || body.overflow) throw new Error('Native session changed or bridge overflowed')
+        if (!this.state.threadId && options.resumeSessionId && body.sessionId !== options.resumeSessionId) throw new Error('Pi did not resume the selected session')
         if (this.state.threadId && this.state.threadId !== body.sessionId && (this.state.mode !== 'terminal' ||
           !body.events?.some((entry: any) => entry.seq > this.seq && entry.event?.type === 'session' && entry.event.sessionId === body.sessionId))) throw new Error('Unconfirmed native session change')
         this.lastSeen = Date.now()
@@ -97,7 +98,7 @@ class ExtensionConversation extends NativeConversation {
     this.server.on('error', error => this.fail(error.message))
     const address = this.server.address()
     if (!address || typeof address === 'string') throw new Error('Native bridge unavailable')
-    await writeFile(join(this.directory, 'connection.mjs'), `export const endpoint=${JSON.stringify(`http://127.0.0.1:${address.port}`)};export const token=${JSON.stringify(this.token)};`, { mode: 0o600 })
+    await writeFile(join(this.directory, 'connection.mjs'), `export const endpoint=${JSON.stringify(`http://127.0.0.1:${address.port}`)};export const token=${JSON.stringify(this.token)};export const resumeSessionId=${JSON.stringify(options.resumeSessionId ?? null)};`, { mode: 0o600 })
     await writeFile(join(this.directory, 'native-bridge.mjs'), bridgeSource)
     await writeFile(join(this.directory, 'native-questions.mjs'), questionSource)
     await writeFile(join(this.directory, 'conversation-images.mjs'), imageSource)

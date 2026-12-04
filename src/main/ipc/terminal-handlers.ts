@@ -32,7 +32,7 @@ import { requestWorkspaceMaintenance } from '../storage/service'
 import type { CheckpointEngine } from '@janus-agent/agent-core'
 import { agentSessionRegistry, type AgentSessionRecord } from '../sessions/session-registry'
 import { buildContinueHandoff } from '../sessions/continue-handoff'
-import { deliverHandoff, type HandoffTransport } from '../sessions/handoff-delivery'
+import { deliverHandoff, deliverConversationHandoff, type HandoffTransport } from '../sessions/handoff-delivery'
 import { prepareSessionRecovery, type SessionRecoveryEnvironment } from '../sessions/session-recovery'
 import { isTerminalPreset, resolveTerminalLaunchProgram } from '../../shared/terminalLaunch'
 import { resolveCLIPath } from '../janus-runner/cli-resolver'
@@ -75,7 +75,7 @@ import {
   type TerminalWarmupRequest,
 } from '../../shared/ipc/terminal'
 import { AGENT_CHANNELS } from '../../shared/ipc/janus-runner'
-import { buildContinueResumeArgs, buildProviderResumeArgs, isNativeResumeEngine } from '../../shared/ipc/session'
+import { buildContinueResumeArgs, buildProviderResumeArgs, isNativeResumeEngine, type SessionContinueInput } from '../../shared/ipc/session'
 import { companionSessionState } from '../companion/session-state'
 import { rollbackTerminalCreation } from '../companion/terminal-creation-rollback'
 import { terminalContextCoordinator } from '../runtime-telemetry/coordinator'
@@ -122,12 +122,12 @@ function configuredClaudeCommand(command: string): string {
   return command
 }
 
-export type ContinueSessionOptions = {
-  engine?: string
-  /** Native engines keep the original conversation; otherwise Continue sends a handoff. */
-  mode?: 'resume' | 'continue'
-  /** Target workspace for the new terminal when the source row carries none (external rows). */
-  workspaceId?: string
+export type ContinueSessionOptions = Omit<SessionContinueInput, 'sessionId'>
+
+/** Only session:continue resolves these arguments and paths from the original record. */
+interface SessionContinuation {
+  initialView?: SessionContinueInput['initialView']
+  resume?: { args: string[]; id: string; transcriptPath?: string; environment?: SessionRecoveryEnvironment }
 }
 
 let continueSessionImpl:
@@ -164,11 +164,14 @@ function clearHandoffDeliveryForTerminal(terminalId: string): void {
  * write is a real signal instead of the silent best-effort `terminalManager.write`.
  */
 function buildHandoffTransport(terminalId: string): HandoffTransport {
+  const owner = conversations.get(terminalId)
+  const epoch = owner?.state.controlEpoch
   return {
     isAlive: () => Boolean(terminalManager.getInstance(terminalId)),
     write: (data) => {
       const instance = terminalManager.getInstance(terminalId)
-      if (!instance) return false
+      if (!instance || conversations.get(terminalId) !== owner ||
+          (owner && (owner.state.mode !== 'terminal' || owner.state.controlEpoch !== epoch))) return false
       try {
         instance.pty.write(data)
         return true
@@ -193,6 +196,13 @@ function buildHandoffTransport(terminalId: string): HandoffTransport {
   }
 }
 
+function deliverSessionHandoff(terminalId: string, handoff: string) {
+  const conversation = conversations.get(terminalId)
+  return conversation?.state.mode === 'conversation'
+    ? deliverConversationHandoff(conversation, handoff, () => conversations.get(terminalId) === conversation)
+    : deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+}
+
 /**
  * Redeliver a focused handoff that landed nowhere or whose delivery could not
  * be confirmed. The card keeps the text until a delivery is confirmed, so this
@@ -207,12 +217,14 @@ export async function resendSessionHandoff(
   if (!handoff) throw new Error('Session has no pending handoff to resend')
   const terminalId = record.terminalIds.at(-1)
   if (!terminalId) throw new Error('Session has no terminal to deliver into')
+  if (handoffDeliveries.has(sessionId)) throw new Error('Session handoff is already being delivered')
 
   const delivery: { cancelled: boolean } = { cancelled: false }
   handoffDeliveries.set(sessionId, delivery)
-  const result = await deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+  const result = await deliverSessionHandoff(terminalId, handoff).finally(() => {
+    if (handoffDeliveries.get(sessionId) === delivery) handoffDeliveries.delete(sessionId)
+  })
   if (delivery.cancelled) return { delivered: false, verdict: 'failed' }
-  handoffDeliveries.delete(sessionId)
 
   if (result.verdict === 'delivered') {
     agentSessionRegistry.notePrompt(terminalId, handoff)
@@ -660,8 +672,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     try { return await pending } finally { remoteCreations.delete(config.id) }
   }
 
-  const createTerminalLifecycle = async (config: TerminalCreateRequest, recoveryEnv?: SessionRecoveryEnvironment) => {
-    if (config.conversationEnabled && (!supportsConversation(config.preset ?? '', localSystem().platform) || parseRuntimeResource(config.cwd) || config.extraArgs?.length || recoveryEnv)) {
+  const createTerminalLifecycle = async (config: TerminalCreateRequest, continuation?: SessionContinuation) => {
+    if (config.conversationEnabled && (!supportsConversation(config.preset ?? '', localSystem().platform) || parseRuntimeResource(config.cwd) || config.extraArgs?.length)) {
       throw new Error('Dual mode requires a new local supported agent session')
     }
     if (parseRuntimeResource(config.cwd)) return createRemoteLifecycle(config)
@@ -672,6 +684,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     const workspaceId = typeof config.workspaceId === 'string' ? config.workspaceId : ''
     const engine: CheckpointEngine =
       isTerminalPreset(preset) && preset !== 'shell' ? preset : 'shell'
+    const resume = continuation?.resume
+    const recoveryEnv = resume?.environment
+    const initialView = continuation?.initialView ?? config.initialView
+    const managedContinuation = (continuation?.initialView === 'conversation' || continuation?.initialView === 'terminal')
+      && supportsConversation(engine, localSystem().platform)
     const launchHookManager = hookConfigManager
 
     // AC6: per-id creation lock. Concurrent terminal:create with the same id
@@ -859,9 +876,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: programArgs }))
       Object.assign(launchEnv, providerLaunch.env)
       let runtimeProgram = launchProgramResolved?.command
-      let runtimeArgs = providerLaunch.args
+      let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]
       const runtimeStartedAt = performance.now()
-      if (config.conversationEnabled || engine === 'agy') {
+      if (config.conversationEnabled || managedContinuation || engine === 'agy') {
         if (!runtimeProgram || (!hookEnvBase && engine !== 'agy') || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
         if (!supportsConversation(engine, runtimeContext.identity.platform ?? 'unknown')) throw new Error('Conversation mode is unavailable for this engine on this platform. Open a terminal session instead.')
         const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation, agy: AgyConversation }[engine]
@@ -899,10 +916,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           }
         }
         conversations.set(id, conversation)
-        if (config.initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
-        const managedLaunch = { command: runtimeProgram, args: runtimeArgs, cwd,
+        if (initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
+        const managedLaunch = { command: runtimeProgram, args: providerLaunch.args, cwd,
           env: { ...process.env, ...launchEnv }, pathDir: office.pathDir, assetsDir: resolve(app.getPath('userData'), 'janusx', 'conversations') }
-        const remote = await managed.start(managedLaunch)
+        // Codex and OpenCode own a server and select the history on its client.
+        // The other adapters run the original CLI with its provider resume arguments.
+        const remote = await managed.start({
+          ...managedLaunch,
+          args: managed instanceof DesktopCodexConversation || managed instanceof OpenCodeConversation ? providerLaunch.args : runtimeArgs,
+          resumeSessionId: resume?.id,
+          resumeTranscriptPath: resume?.transcriptPath,
+          foreground: managedContinuation,
+        })
         if (!(managed instanceof AgyConversation)) nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
           ? openCodexSideChat({ ...managedLaunch,
             env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))),
@@ -1219,23 +1244,19 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       throw error
     }
   }
-  // Provider-native resume shared by internal and external Claude/Codex/Opencode.
-  // See .agents/notes/sessions/records/session-resume-detail.md
-  // rows with a resumable id: the recorded engine preset starts in the recorded
-  // cwd with the resume argv appended, so hook wiring follows the engine and
-  // turns track live from the resume point. A failed spawn archives the new
-  // row instead of leaving a ghost card.
+  // History supplies the provider identity and recovery environment. The desktop
+  // supplies the preferred view. See .agents/notes/sessions/records/session-resume-detail.md.
   const spawnResumeTerminal = async (
     source: AgentSessionRecord,
     resumeArgs: string[],
     shell: string,
-    workspaceIdFallback?: string,
+    opts?: ContinueSessionOptions,
   ): Promise<{ sessionId: string; terminalId: string }> => {
     const prepared = isNativeResumeEngine(source.engine) ? await prepareSessionRecovery(source) : undefined
     const preset = isTerminalPreset(source.engine) ? source.engine : undefined
     // External rows carry no workspace of their own; without a fallback the
     // created terminal lands in an empty workspace snapshot and never shows.
-    const workspaceId = source.workspaceId || workspaceIdFallback || ''
+    const workspaceId = source.workspaceId || opts?.workspaceId || ''
     const terminalId = randomUUID()
     const record = agentSessionRegistry.createSession({
       terminalId,
@@ -1259,8 +1280,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         preset,
         // 普通终端沿用记录里的启动行：continue 不会把旧终端换成当前默认 shell。
         ...(preset === 'shell' ? { shellCommand: shell } : {}),
-        extraArgs: resumeArgs,
-      }, prepared?.environment)
+      }, { initialView: opts?.initialView, resume: { args: resumeArgs, id: source.providerSessionId!.trim(),
+        transcriptPath: prepared?.transcriptPath ?? source.transcriptPath, environment: prepared?.environment } })
     } catch (err) {
       agentSessionRegistry.discardTerminal(terminalId)
       throw err
@@ -1300,11 +1321,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       if (!resumeArgs) {
         throw new Error(`Native resume is unavailable for this ${source.engine} session; its original history identity is missing`)
       }
-      return spawnResumeTerminal(source, resumeArgs, source.shell ?? getDefaultShellCommand(), opts?.workspaceId)
+      return spawnResumeTerminal(source, resumeArgs, source.shell ?? getDefaultShellCommand(), opts)
     }
     const nativeResumeArgs = buildContinueResumeArgs(source, opts?.engine)
     if (nativeResumeArgs) {
-      return spawnResumeTerminal(source, nativeResumeArgs, source.shell ?? getDefaultShellCommand(), opts?.workspaceId)
+      return spawnResumeTerminal(source, nativeResumeArgs, source.shell ?? getDefaultShellCommand(), opts)
     }
     const engine = (opts?.engine ?? source.engine) as CheckpointEngine
     // External rows carry no shell capture: their terminals were never ours.
@@ -1340,7 +1361,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         preset,
         command: source.command,
         args: source.args,
-      })
+      }, { initialView: opts?.initialView })
     } catch (err) {
       agentSessionRegistry.discardTerminal(terminalId)
       throw err
@@ -1351,7 +1372,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     handoffDeliveries.set(record.id, delivery)
     // Fire and forget: the panel reads the verdict off the record, and a dead
     // terminal at any point leaves the handoff there for manual resend.
-    void deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+    void deliverSessionHandoff(terminalId, handoff)
       .then(({ verdict, reason }) => {
         if (delivery.cancelled) return
         handoffDeliveries.delete(record.id)

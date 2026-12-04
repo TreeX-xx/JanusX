@@ -67,12 +67,12 @@ export class OpenCodeConversation extends NativeConversation {
     this.state.capabilities.commands = true
     this.state.capabilities.questions = true
   }
-  start(options: NativeLaunch): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
+  start(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
     if (this.startup || this.disposed) throw new Error('OpenCode session already started')
     this.startup = this.launch(options)
     return this.startup
   }
-  private async launch(options: NativeLaunch): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
+  private async launch(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
     const terminalConfig = openCodeTerminalConfig(options.env.OPENCODE_CLI_CONFIG_CONTENT)
     this.session.configureImages(join(options.assetsDir, 'images'), options.cwd)
     this.directory = options.cwd
@@ -90,10 +90,14 @@ export class OpenCodeConversation extends NativeConversation {
     this.child.on('exit', () => this.fail('OpenCode server exited; create a new terminal.'))
     for (let i = 0; i < 200 && !this.endpoint && this.child.exitCode === null && !this.disposed; i++) await delay(50)
     if (!this.endpoint || this.disposed) throw new Error(`OpenCode server did not start: ${log}`)
-    const info = await this.api('/api/session', { location: { directory: options.cwd } })
-    if (typeof info?.data?.id !== 'string') throw new Error('OpenCode returned an invalid session')
-    this.receive({ type: 'session', sessionId: info.data.id })
-    this.updateSettings(info.data.model)
+    if (options.resumeSessionId) {
+      await this.confirmNativeSelection(options.resumeSessionId, this.nativeSelectionRevision)
+    } else {
+      const info = await this.api('/api/session', { location: { directory: options.cwd } })
+      if (typeof info?.data?.id !== 'string') throw new Error('OpenCode returned an invalid session')
+      this.receive({ type: 'session', sessionId: info.data.id })
+      this.updateSettings(info.data.model)
+    }
     void this.loadModels()
     // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
     // History reads may be previews. Only successful create/view operations
@@ -164,7 +168,7 @@ export class OpenCodeConversation extends NativeConversation {
     this.proxy.on('error', error => this.fail(error.message))
     const proxyAddress = this.proxy.address() as { port: number }
     this.polling = this.poll()
-    return { command: binary, args: ['--server', `http://127.0.0.1:${proxyAddress.port}`, '--session', info.data.id, options.cwd],
+    return { command: binary, args: ['--server', `http://127.0.0.1:${proxyAddress.port}`, '--session', this.state.threadId!, options.cwd],
       env: { OPENCODE_SERVER_PASSWORD: this.password, OPENCODE_CLI_CONFIG_CONTENT: terminalConfig } }
   }
   private async api(path: string, body?: unknown, method?: string): Promise<Json> {

@@ -31,13 +31,35 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   private reportSince = 0
   private reportTimer?: ReturnType<typeof setTimeout>
   private settingsProvider?: string
+  private resumeSessionId?: string
   private readonly allowance = new CodexQuotaSession(this.id, (method, params) => this.call(method, params),
     (quota, recheck) => this.onQuota?.({ id: this.id, quota, recheck }))
 
-  override start(options: Parameters<NativeCodexConversation['start']>[0]) {
+  override async start(options: Parameters<NativeCodexConversation['start']>[0] & { resumeSessionId?: string }) {
     this.quotaLaunch = quotaLaunchRoute(options.env)
     this.quotaCwd = this.quotaLaunch === 'unsupported' ? undefined : options.cwd
-    return super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
+    this.resumeSessionId = options.resumeSessionId
+    const client = await super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
+    if (options.resumeSessionId) client.args.push('resume', options.resumeSessionId)
+    return client
+  }
+
+  /** The TUI can resume with excludeTurns and page its own history separately. */
+  private async loadResumedHistory(threadId: string): Promise<void> {
+    if (this.state.threadId !== threadId || this.state.connection !== 'ready' || this.state.items.length) return
+    try {
+      const page = await super.readHistory({ type: 'page', threadId })
+      if (page.type !== 'page' || this.state.threadId !== threadId || this.state.connection !== 'ready') return
+      const seen = new Set(this.state.items.map(item => item.id))
+      this.state.items = [...page.items.filter(item => !seen.has(item.id)), ...this.state.items].slice(-500)
+      this.state.truncated ||= Boolean(page.olderCursor)
+    } catch {
+      if (this.state.threadId !== threadId || this.state.connection !== 'ready') return
+      // Keep the native history reader available if the initial page could not be read.
+      this.state.truncated = true
+    }
+    this.state.revision++
+    this.publishSnapshot(this.snapshot())
   }
 
   syncQuotaThread(): void {
@@ -140,9 +162,14 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       return { ...snapshot, plans: plansFor(snapshot.threadId, visible) }
     }
     super(id, snapshot => publishSnapshot(project(snapshot)), (threadId, transcriptPath) => {
+      if (this.resumeSessionId && this.resumeSessionId !== threadId) throw new Error('Codex did not open the selected thread')
       this.settingsProvider = undefined
       this.transcriptPath = transcriptPath ?? (threadId === scope ? this.transcriptPath : undefined)
       bind?.(threadId, transcriptPath)
+      if (threadId === this.resumeSessionId) {
+        this.resumeSessionId = undefined
+        queueMicrotask(() => void this.loadResumedHistory(threadId))
+      }
       if (scope !== threadId) {
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1
         this.restoring = Promise.resolve()

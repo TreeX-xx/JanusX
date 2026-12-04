@@ -109,7 +109,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const readingPending = switching || (readingSnapshot && !snapshot)
   const targetView = conversation ? 'terminal' : 'conversation'
   const modeSwitchDisabled = switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
-    !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')
+    !snapshot || ((snapshot.engine === 'codex' || snapshot.engine === 'claude' && !snapshot.needsTerminal) && snapshot.connection === 'starting')
   const switchLabel = t(conversation ? 'conversation.switchToTerminal' : 'conversation.switchToConversation')
   const ViewIcon = conversation ? TerminalSquare : MessageSquare
   const agyMode = conversation ? snapshot?.agyMode : undefined

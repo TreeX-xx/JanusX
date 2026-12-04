@@ -5,9 +5,11 @@
 // .agents/notes/sessions/requirements/workspace-session-checkpoint-continue.md
 import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { existsSync } from 'node:fs'
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ExperimentalAPI } from '../../src/shared/ipc/experimental'
 import type { SessionAPI, AgentSessionSummary } from '../../src/shared/ipc/session'
@@ -46,7 +48,34 @@ const FAKE_AGENT_JS = [
   '',
 ].join('\n')
 
-const FAKE_AGENT_CMD = '@echo off\r\nnode "%~dp0fake-agent.js" %*\r\n'
+const fixtureShell = process.platform === 'win32' ? 'powershell.exe' : '/bin/sh'
+const cliName = (name: string) => process.platform === 'win32' ? name + '.exe' : name
+
+/** Managed adapters launch an executable directly, including the server process. */
+async function writeFixtureClis(dir: string, engines: string[], script: string) {
+  if (process.platform !== 'win32') {
+    for (const engine of engines) await writeFile(join(dir, engine),
+      '#!' + process.execPath + '\nprocess.argv.splice(1, 1, ' + JSON.stringify(join(dir, script)) + ', ' + JSON.stringify(engine) + ');require(process.argv[1]);\n', { mode: 0o755 })
+    return
+  }
+  const source = join(dir, 'cli.cs')
+  const executable = join(dir, 'cli.exe')
+  const literal = (value: string) => '@"' + value.replaceAll('"', '""') + '"'
+  await writeFile(source, `using System; using System.IO; using System.Diagnostics;
+class Fixture {
+  static int Main() {
+    string cmd = Environment.CommandLine.TrimStart();
+    int end = cmd[0] == '"' ? cmd.IndexOf('"', 1) + 1 : cmd.IndexOf(' ');
+    string args = end < 0 ? "" : cmd.Substring(end);
+    string engine = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]);
+    var start = new ProcessStartInfo(${literal(process.execPath)}, ${literal('"' + join(dir, script) + '" ')} + engine + args);
+    start.UseShellExecute = false;
+    using (var child = Process.Start(start)) { child.WaitForExit(); return child.ExitCode; }
+  }
+}`)
+  execFileSync(join(process.env.WINDIR!, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', '/out:' + executable, source])
+  for (const engine of engines) await copyFile(executable, join(dir, cliName(engine)))
+}
 
 function claudeUser(text: string, sessionId: string, cwd: string, timestamp: string) {
   return { type: 'user', message: { role: 'user', content: text }, sessionId, cwd, timestamp }
@@ -67,15 +96,16 @@ function fixtureEnv(fixtureRoot: string, binDir: string): NodeJS.ProcessEnv {
   const env = createDesktopTestEnv(fixtureRoot)
   const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
   const cleaned = (env[pathKey] ?? '')
-    .split(';')
+    .split(delimiter)
     .filter(Boolean)
     .filter((entry) => {
-      for (const shim of ['claude.cmd', 'claude.exe', 'codex.cmd', 'codex.exe', 'opencode.cmd', 'opencode.exe', 'pi.cmd', 'pi.exe']) {
+      for (const shim of ['claude', 'codex', 'opencode', 'pi'].flatMap(name => [name, name + '.cmd', name + '.exe'])) {
         if (existsSync(join(entry, shim))) return false
       }
       return true
     })
-  env[pathKey] = [binDir, ...cleaned].join(';')
+  env[pathKey] = [binDir, ...cleaned].join(delimiter)
+  env.JANUSX_FIXTURE_WS = createRequire(import.meta.url).resolve('ws')
   // Removing a fixture CLI must leave it absent, including known-directory
   // fallbacks outside PATH; never launch the developer's global installation.
   env.APPDATA = join(fixtureRoot, 'appdata')
@@ -163,7 +193,7 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
 
   try {
     await accessFixture(entry)
-    fixtureRoot = await mkdtemp(join(tmpdir(), 'janusx-session-continue-'))
+    fixtureRoot = await realpath(await mkdtemp(join(tmpdir(), 'janusx-session-continue-')))
     const binDir = join(fixtureRoot, 'bin')
     const userDataDir = join(fixtureRoot, 'user-data')
     const workspacePath = join(fixtureRoot, 'workspace')
@@ -178,8 +208,7 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     ])
     await Promise.all([
       writeFile(join(binDir, 'fake-agent.js'), FAKE_AGENT_JS, 'utf-8'),
-      writeFile(join(binDir, 'claude.cmd'), FAKE_AGENT_CMD, 'utf-8'),
-      writeFile(join(binDir, 'pi.cmd'), FAKE_AGENT_CMD, 'utf-8'),
+      writeFixtureClis(binDir, ['claude', 'pi'], 'fake-agent.js'),
       writeFile(
         transcriptPath,
         [
@@ -223,15 +252,15 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
 
     // Source row: an agent terminal mints its session exactly once.
     await page.evaluate(
-      ({ workspaceId, workspacePath }) =>
+      ({ workspaceId, workspacePath, shell }) =>
         (window as DesktopWindow).electron.terminal.create({
           id: 'source-terminal',
           workspaceId,
           cwd: workspacePath,
-          shell: 'powershell.exe',
+          shell,
           preset: 'claude',
         }),
-      { workspaceId: workspace.id, workspacePath },
+      { workspaceId: workspace.id, workspacePath, shell: fixtureShell },
     )
     const source = (await listLive(page)).find((row) => row.engine === 'claude' && row.external !== true)
     expect(source, 'source terminal mints one internal claude row').toBeTruthy()
@@ -280,10 +309,11 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     await expect(workspaceRow).toBeVisible({ timeout: 10_000 })
     await workspaceRow.click()
     await page.getByRole('button', { name: '会话历史', exact: true }).click()
-    await expect(page.getByRole('region', { name: /会话/ })).toBeVisible()
+    const historyRegion = page.getByRole('region', { name: '会话历史', exact: true })
+    await expect(historyRegion).toBeVisible()
 
     // Count live cards, since actions are only rendered for the expanded card.
-    const sessionCards = page.getByRole('region', { name: /会话/ }).locator('[data-session-id]')
+    const sessionCards = historyRegion.locator('[data-session-id]')
     await expect(sessionCards).toHaveCount(3, { timeout: 10_000 })
     // Collapsed cards mount prompt details only after expansion. Locate the
     // exact minted identity rather than searching an unmounted prompt body.
@@ -362,19 +392,20 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
 
     // A create that never comes up archives its empty row: no ghost card.
     await page.evaluate(
-      ({ workspaceId, doomedPath }) =>
+      ({ workspaceId, doomedPath, shell }) =>
         (window as DesktopWindow).electron.terminal.create({
           id: 'doomed-terminal',
           workspaceId,
           cwd: doomedPath,
-          shell: 'powershell.exe',
+          shell,
           preset: 'pi',
         }),
-      { workspaceId: workspace.id, doomedPath },
+      { workspaceId: workspace.id, doomedPath, shell: fixtureShell },
     )
     const doomed = (await listLive(page)).find((row) => row.engine === 'pi' && row.external !== true)
     expect(doomed, 'doomed source row exists before its resume argv can fail').toBeTruthy()
-    await rm(join(binDir, 'pi.cmd'), { force: true })
+    await page.evaluate(() => window.electron.terminal.kill('doomed-terminal'))
+    await rm(join(binDir, cliName('pi')), { force: true })
     const beforeFailed = (await listLive(page)).length
     let failedCreate = false
     try {
@@ -476,9 +507,9 @@ async function seedRecoveryFixture(fixtureRoot: string, cwd: string) {
     codex: { id: 'codex-native', transcriptPath: join(fixtureRoot, 'original-codex', 'sessions', '2026', 'rollout-date-codex-native.jsonl') },
     opencode: { id: 'ses_native', transcriptPath: join(fixtureRoot, '.local', 'share', 'opencode', 'opencode.db') },
   }
-  for (const [engine, source] of Object.entries(manifest)) {
+  await writeFixtureClis(binDir, Object.keys(manifest), 'recovery-agent.cjs')
+  for (const source of Object.values(manifest)) {
     await mkdir(resolve(source.transcriptPath, '..'), { recursive: true })
-    await writeFile(join(binDir, engine + '.cmd'), `@echo off\r\nnode "%~dp0recovery-agent.cjs" ${engine} %*\r\n`)
   }
   await writeFile(join(binDir, 'recovery-agent.cjs'), await readFile(resolve('tests/fixtures/session-recovery-agent.cjs')))
   await writeFile(join(binDir, 'recovery-manifest.json'), JSON.stringify(manifest))
@@ -513,7 +544,7 @@ async function submitFixturePrompt(page: Page, id: string, prompt: string) {
 
 test('Claude, Codex and Opencode restore native history and track follow-up turns', async () => {
   test.setTimeout(150_000)
-  const fixtureRoot = await mkdtemp(join(tmpdir(), 'janusx-native-recovery-'))
+  const fixtureRoot = await realpath(await mkdtemp(join(tmpdir(), 'janusx-native-recovery-')))
   let application: ElectronApplication | undefined
   let page: Page | undefined
   const terminalIds: string[] = []
@@ -535,8 +566,8 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
     for (const engine of ['claude', 'codex', 'opencode'] as const) {
       const sourceTerminal = 'source-' + engine
       terminalIds.push(sourceTerminal)
-      await page.evaluate(({ id, cwd, workspaceId, preset }) => (window as DesktopWindow).electron.terminal.create({ id, cwd, workspaceId, preset, shell: 'powershell.exe' }),
-        { id: sourceTerminal, cwd, workspaceId: workspace.id, preset: engine })
+      await page.evaluate(config => (window as DesktopWindow).electron.terminal.create(config),
+        { id: sourceTerminal, cwd, workspaceId: workspace.id, preset: engine, shell: fixtureShell })
       await expect.poll(async () => existsSync(join(binDir, 'launch-' + sourceTerminal + '.json'))).toBe(true)
       const source = (await listLive(page)).find((row) => row.engine === engine && !row.external && !row.continuedFrom)!
       expect(source).toBeTruthy()
@@ -584,7 +615,9 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
         await expect.poll(async () => existsSync(join(binDir, 'launch-' + result.terminalId + '.json'))).toBe(true)
         const launch = JSON.parse(await readFile(join(binDir, 'launch-' + result.terminalId + '.json'), 'utf8'))
         expect(launch).toMatchObject({ cwd, transcriptPath: manifest[engine].transcriptPath, hooksInstalled: true })
-        expect(launch.args.slice(-argv.length)).toEqual(argv)
+        const resumeFlag = launch.args.indexOf(argv[0])
+        expect(launch.args.slice(resumeFlag, resumeFlag + argv.length)).toEqual(argv)
+        expect((await page.evaluate(id => window.electron.terminal.conversation(id), result.terminalId))?.mode).toBe('terminal')
         if (engine !== 'codex') expect(launch.hooksPath).toContain(join(fixtureRoot, 'user-data'))
         expect(launch.history).toContain('seed ' + (engine === 'claude' ? 'Claude' : engine === 'codex' ? 'Codex' : 'Opencode') + ' history')
         expect(existsSync(join(binDir, 'input-' + result.terminalId + '.txt')), 'native restore must not inject a prompt').toBe(false)

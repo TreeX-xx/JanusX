@@ -1,14 +1,20 @@
 import { create } from 'zustand'
 import { shallow } from 'zustand/shallow'
 import { useWorkspaceStore } from './workspace'
+import { useConversationPreferences } from './conversation-preferences'
 import type {
   AgentSessionDetail,
   AgentSessionSummary,
+  SessionContinueInput,
   SessionContinueMode,
   SessionFilter,
 } from '../../../shared/ipc/session'
 
 export type { AgentSessionDetail, AgentSessionSummary }
+
+export function continueDesktopSession(input: SessionContinueInput) {
+  return window.electron.session.continue({ ...input, initialView: useConversationPreferences.getState().initialView })
+}
 
 interface SessionStore {
   scopeKey: string | null
@@ -149,7 +155,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     try {
       // External rows carry no workspace; the new terminal must show in the
       // workspace the user is looking at, so pass the active one as fallback.
-      const result = await window.electron.session.continue({
+      const result = await continueDesktopSession({
         sessionId,
         engine,
         mode,

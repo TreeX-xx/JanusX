@@ -91,6 +91,7 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     return continueAgentSession(input.sessionId, {
       engine: input.engine,
       mode: input.mode,
+      initialView: input.initialView,
       workspaceId: input.workspaceId,
     })
   })

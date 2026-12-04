@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-02T09:19:14Z",
+  "updated": "2026-12-04T02:24:48Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -429,7 +429,7 @@ ACP adapter 是 Claude 完整结构化对话的一条候选路线，复用公共
 
 ### Claude 当前实现
 
-2026-10-31 接入 `src/main/terminal/claude-conversation.ts` 与原始 Mods 源码 `claude-mod.js`。新建本地 Claude 默认使用 AgentSessionPane 和 AgentComposer，以无提示词 `--bg` 创建一个原生 worker，终端通过真实 `attach` 接入，对话显式发送使用认证 daemon `reply(nextTurn:true)`，Mods 提供结构化正文、工具、取消及原生任务停止。启动不触发模型请求，切换不重建 worker。Windows 原生 2.1.316 精确门控；旧终端、恢复会话、远端和带自定义 extraArgs 的入口不迁移。第一次使用的原生登录与目录信任仍需先完成，可在普通 Shell 中运行 Claude 初始化；产品不代替用户确认信任。
+2026-10-31 接入 `src/main/terminal/claude-conversation.ts` 与原始 Mods 源码 `claude-mod.js`。新建本地 Claude 默认使用 AgentSessionPane 和 AgentComposer，以无提示词 `--bg` 创建一个原生 worker，终端通过真实 `attach` 接入，对话显式发送使用认证 daemon `reply(nextTurn:true)`，Mods 提供结构化正文、工具、取消及原生任务停止。启动不触发模型请求，切换不重建 worker。Windows 原生 2.1.316 精确门控；当时仅接入新建会话。现有历史的前台恢复方式见[转录详情与原生恢复](../sessions/records/session-resume-detail.md)。第一次使用的原生登录与目录信任仍需先完成，可在普通 Shell 中运行 Claude 初始化；产品不代替用户确认信任。
 
 主进程按 terminalId、原生 sessionId、daemon job/PID 和每会话随机 token 绑定事件流。插件与附加 settings 位于 userData 下的临时会话目录，保留既有启动 Hook，并将身份环境与 HTTP PermissionRequest Hook 注入当前 worker；不改用户全局 settings 或插件安装。关闭只执行自有 job 的 `claude stop <id>`，不停止共享 daemon；启动中关闭会等待在途 dispatch 后再清理。原生停止失败会报告未关闭并保留资产，不声称后台任务已退出。
 
@@ -726,7 +726,7 @@ adapter 负责实际进程/连接与原生 TUI attach、会话/轮次/调用身�
 
 ### P1 当前实现：Codex 实验双模式
 
-空工作区的终端选择器与 pane 新建菜单均不再提供“对话模式”开关。公共 launchTerminalPreset 对新建本地 Codex、Claude、OpenCode、Pi、DSH 默认创建具备终端和对话两种形态的会话；设置 → 通用 → 会话启动习惯只选择“新会话默认视图”，默认终端，也可选择对话。偏好即时保存，只作用于之后新建的会话，不迁移或切换正在运行的会话；旧开关无论开启或关闭均迁移为终端优先。远端、attach-only、Shell、Janus 及既有原生恢复入口继续按实际能力运行，不伪造双形态支持。
+设置 → 通用 → 会话启动习惯选择“新会话默认视图”，初始为终端，也可选择对话。启动器、会话历史和侧栏最近会话在创建本地终端时读取这项偏好。支持双视图的引擎包括 Codex、Claude（macOS、Windows）、OpenCode、Pi、DSH 和 Agy。切换偏好只影响之后打开的会话。Shell、Janus CLI 和远端会话使用终端视图，已打开的会话保留其当前视图。
 
 初始视图随单次创建请求传入，主进程在 adapter 启动前确定控制权，renderer 的启动占位沿用同一选择。失败重试保留该会话创建时的选择；重挂载以运行快照为准，不重新套用全局偏好。带初始提示词的启动在对话优先时填入对话草稿，终端优先时沿用 PTY 预填，两者均不自动发送。用户点击普通 Codex 卡片即创建一个终端身份，由 `src/main/terminal/codex-conversation.ts` 管理独立 loopback app-server 与本地 WebSocket 转发连接，真实原生 TUI 以 `--remote` 接入。`AgentSessionPane` 在原终端区域提供终端／对话切换，任一时刻只显示一种。Claude 使用上文独立 adapter；以下协议与模型控制细节仅指 Codex。
 
@@ -740,7 +740,7 @@ Codex 原生 remote 传输会读取代理环境变量，127.0.0.1 也可能被�
 
 2026-11-01 现场定位启动期 `Max payload size exceeded`：原生 TUI 的 `plugin/list` 单条响应为 26,304,472 字节（约 25.09 MiB），其中 `openai-curated-remote` 返回 10,689 条目录记录。旧桥接两端的 16 MiB 限额在接收后端响应时断开连接；以该限额直接请求接口复现 `WS_ERR_UNSUPPORTED_MESSAGE_LENGTH`。两端现统一为有限的 100 MiB，与 `ws` 默认值及独立探针一致，原生报文完整转发，不受对话展示裁剪影响。代价是单次接收、字符串转换和 JSON 解析可占用更多内存；若目录继续增长接近上限，应重新评估上游分页和转发成本。`npx vitest run tests/unit/codex-conversation.test.ts --project=unit` 十二项通过，新增真实 loopback WebSocket 回归发送超过 25 MiB 的插件目录，验证原文转发、后续轮次事件与连接存活；该用例在旧限额下失败。本轮未重跑完整 Electron 交互回归。
 
-新路径把现有 inline Hook 配置、terminal/workspace 身份环境、工作目录及 Office 环境传入自有 app-server，移除该后端命令中不适用的 --no-daemon。原 Hook manager 的默认参数未更改，不连接用户共享 daemon，不复制用户登录或原生 home。Hook 准备失败时新双模式启动失败并显示错误，避免悄悄运行无归属会话；原生信任仍在 TUI 由用户审阅。不再设置版本门控，此处历史实测版本为 0.166.0；Windows npm shim 会解析到原生 codex.exe，不能以 shell 字符串拼接 Hook TOML。仅接受新建本地 Codex，会话恢复参数与远程路径明确拒绝。
+新路径把现有 inline Hook 配置、terminal/workspace 身份环境、工作目录及 Office 环境传入自有 app-server，移除该后端命令中不适用的 --no-daemon。原 Hook manager 的默认参数未更改，不连接用户共享 daemon，不复制用户登录或原生 home。Hook 准备失败时新双模式启动失败并显示错误，避免悄悄运行无归属会话；原生信任仍在 TUI 由用户审阅。不再设置版本门控，此处历史实测版本为 0.166.0；Windows npm shim 会解析到原生 codex.exe，不能以 shell 字符串拼接 Hook TOML。桌面原生恢复由会话管理校验历史身份，再把恢复参数交给本地 TUI。直接创建终端的自定义参数和远程路径仍按各自的启动约束处理。
 
 显示切换不创建/取消/resume 轮次，原生 PTY/xterm 保持挂载；隐藏视图设为 inert，主进程同时拒绝隐藏终端的普通输入、原生主线程发送/中断与审批回复。显示控制代次让切换前的迟到对话操作失效。对话发送使用 commandId 去重，超时/断线不自动重发，运行中禁止再开一轮；原生终端继续保留它自己的补充输入语义。正文完成并不意味着轮结束，停止与忙碌状态以 turn 事件为准。对话草稿和阅读位置放在已有终端状态，终端草稿由原生 TUI 保留，两边不自动互拷。
 

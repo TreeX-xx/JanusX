@@ -7,6 +7,7 @@ import { sessionEnginePreset } from '@/lib/session-engine-preset'
 import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
 import { useAppStore } from '@/stores/app'
 import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
+import { continueDesktopSession } from '@/stores/session'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
@@ -69,7 +70,7 @@ export function RecentSessionReader({ destination }: { destination: Destination 
     setResuming(true)
     setResumeError('')
     try {
-      const result = await window.electron.session.continue({ sessionId: session.id, mode: 'resume', workspaceId: workspace.id })
+      const result = await continueDesktopSession({ sessionId: session.id, mode: 'resume', workspaceId: workspace.id })
       if (useWorkbenchNavigation.getState().sessionReader !== destination) return
       useRecentSessions.getState().visit(sessionRecentKey(result.sessionId), true)
       const state = useWorkspaceStore.getState()
