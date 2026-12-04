@@ -1,5 +1,5 @@
 // Original attention panel DOM, styling and ordering; plugin-owned reads/writes.
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, Check, RefreshCw, X } from './WorkbenchIcons'
@@ -127,10 +127,10 @@ export function BlueprintAttention({ blueprint, review, busy: operationBusy, act
   }
   const selectedIndex = displayRows.findIndex(row => row.key === selected)
   return <div className="bp-attention">
-    {activityTrigger && <button type="button" className="blueprint-review-activity" aria-label={t('review.title')}
+    {activityTrigger && <Button variant="tab" size="small" className="blueprint-review-activity" aria-label={t('review.title')}
       aria-expanded={Boolean(mode)} onClick={event => mode ? close() : open(suggestions ? 'suggestions' : 'automatic', event.currentTarget)}>
       {activityTrigger}{suggestionsReady && suggestions > 0 && <span className="bp-audit-count">{suggestions}</span>}
-    </button>}
+    </Button>}
     {mode && createPortal(<div ref={panel} className="bp-attention-panel" style={position} role="dialog" aria-label={t('attention.' + mode)}>
       <header><strong>{t('attention.' + mode)}</strong><button type="button" onClick={close} aria-label={t('attention.close')}><X size={15} /></button></header>
       <div className="bp-attention__triggers bp-audit-modes">

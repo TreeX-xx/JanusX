@@ -14,37 +14,18 @@
 .bp-note-wiki__scope, .bp-note-wiki__identity { display: flex; flex-direction: column; gap: 3px; padding-bottom: 10px; overflow-wrap: anywhere; }
 .bp-note-wiki__scope strong { color: var(--shell-accent); letter-spacing: .05em; }
 .bp-note-wiki small, .bp-note-wiki__identity { color: var(--shell-muted); font-size: 10px; }
-.bp-note-diagnostic { padding: 7px 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .bp-note-wiki__tabs { display: flex; gap: 4px; padding-bottom: 12px; }
 .bp-note-wiki__tabs [aria-selected=true] { color: var(--shell-accent); border-color: var(--shell-accent); background: var(--shell-pane); }
 .bp-note-wiki__metadata { display: grid; grid-template-columns: 88px 1fr; gap: 4px; }
 .bp-note-wiki__metadata dt { color: var(--shell-muted); }
 .bp-note-wiki__metadata dd { margin: 0; }
 .bp-note-wiki__actions { display: flex; gap: 5px; margin: 10px 0; }
-.bp-note-wiki .bp-note-link { color: var(--shell-accent); background: transparent; border: 0; padding: 0; text-align: left; overflow-wrap: anywhere; }
-/* Note: inline navigation keeps prose spacing and baseline — see .agents/notes/blueprint/documents/module.md */
 .bp-note-wiki .markdown-preview .bp-note-link {
-  display: inline-block;
-  max-width: calc(100% - 1.6em);
-  margin: .12em .3em;
-  padding: .04em .4em;
-  border: 1px solid var(--shell-accent-border, var(--shell-accent));
-  border-radius: 4px;
-  background: var(--shell-accent-soft, var(--shell-pane));
-  font: inherit;
-  line-height: 1.35;
-  vertical-align: baseline;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  max-width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent;
+  font: inherit; color: var(--shell-accent-strong); text-align: inherit; vertical-align: baseline; overflow-wrap: anywhere;
 }
-.bp-note-wiki .markdown-preview .bp-note-link:is(:hover, :focus-visible) {
-  border-color: var(--shell-accent);
-  background: var(--accent-mid, color-mix(in srgb, var(--shell-accent) 18%, transparent));
-  color: var(--shell-text);
-}
-@media (prefers-reduced-motion: reduce) {
-  .bp-note-wiki .markdown-preview .bp-note-link { transition: none; }
+.bp-note-wiki .markdown-preview .bp-note-link:is(:hover, :focus-visible):enabled {
+  color: var(--shell-accent-strong); background: transparent; text-decoration: underline; text-underline-offset: 2px;
 }
 .bp-note-source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--shell-pane); padding: 10px; border: 1px solid var(--shell-border); border-radius: 5px; font-size: 11px; max-height: 520px; }
 .bp-note-wiki__group { border-top: 1px solid var(--shell-border); padding-top: 10px; margin-top: 12px; }
@@ -53,7 +34,6 @@
 .bp-note-warning { border-left: 2px solid var(--shell-accent); padding: 8px; margin: 8px 0; background: var(--shell-pane); overflow-wrap: anywhere; }
 .bp-note-warning button { margin-left: 5px; }
 .bp-note-wiki details details, .bp-note-wiki__group details { margin: 8px 0; }
-.bp-note-wiki .markdown-preview { font-size: 12px; overflow-wrap: anywhere; }
 .bp-note-wiki--compact { padding: 12px 14px; }
 .bp-note-wiki--compact .bp-note-wiki__scope { padding-bottom: 8px; color: var(--shell-muted); font-size: 10px; }
 .bp-note-wiki__provenance { margin: 0 0 10px; font-size: 11px; color: var(--shell-muted); }
@@ -86,7 +66,6 @@
   background: var(--shell-accent-soft);
 }
 [data-theme='planche'] .bp-note-wiki__metadata dt { color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent)); }
-[data-theme='planche'] .bp-note-wiki .bp-note-link { color: var(--shell-accent); }
 [data-theme='planche'] .bp-note-source {
   background: var(--paper-deep, var(--shell-hover));
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
@@ -144,26 +123,15 @@
 .bp-note-wiki .bp-note-toc nav button[aria-current] { background: var(--shell-accent-soft); color: var(--shell-text); }
 @keyframes bp-toc-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bp-note-toc:popover-open { animation: none; } }
-.bp-note-reader .markdown-preview { font-size: 13px; line-height: 1.75; }
-.bp-note-reader .markdown-preview :is(h1,h2,h3,h4,h5,h6) { color: var(--shell-text); font-weight: 650; line-height: 1.4; margin: 20px 0 10px; overflow-wrap: anywhere; }
-.bp-note-reader .markdown-preview h1 { font-size: 22px; }
-.bp-note-reader .markdown-preview h2 { font-size: 18px; }
-.bp-note-reader .markdown-preview h3 { font-size: 15px; }
-.bp-note-reader .markdown-preview :is(h4,h5,h6) { font-size: 13px; }
-.bp-note-chapter { border-top: 1px solid var(--shell-border); padding: 8px 0; }
-.bp-note-chapter > summary { color: var(--shell-muted); }
-.bp-note-reader .markdown-preview .bp-note-chapter > summary > :is(h1,h2,h3,h4,h5,h6) { min-width: 0; flex: 1; margin: 0; }
-.bp-note-chapter[open] > summary { margin-bottom: 12px; }
-.bp-note-reader .markdown-preview :is(strong, em, mark),
-.bp-note-reader .markdown-preview :not(pre) > code { color: var(--shell-accent-strong); }
-.bp-note-reader .markdown-preview :is(mark, :not(pre) > code) { background: transparent; }
-.bp-note-reader .markdown-preview blockquote { border-left-color: var(--shell-accent); }
-.bp-note-reader .markdown-preview pre { max-width: 100%; }
+.bp-note-reader .markdown-preview { min-width: 0; font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.bp-note-reader .bp-note-chapter > summary { padding: 0; color: var(--shell-muted); }
+.bp-note-chapter > summary::before { order: 1; }
+.bp-note-chapter > summary > :is(h1,h2,h3,h4,h5,h6) { min-width: 0; flex: 1; }
 .bp-note-reader .bp-note-external-link { color: var(--shell-accent-strong, var(--shell-accent)); text-underline-offset: 3px; }
 .bp-note-reader .bp-note-external-link:is(:hover, :focus-visible) { color: var(--shell-text); }
 .bp-note-relations > section { margin: 18px 0; }
-.bp-note-relations h3 { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12px; color: var(--shell-muted); }
-.bp-note-relations h3 > span { font-weight: 400; }
+.bp-note-relations > section > h3 { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12px; color: var(--shell-muted); }
+.bp-note-relations > section > h3 > span { font-weight: 400; }
 .bp-note-relation-card { margin: 8px 0; }
 .bp-note-relation-card .bp-reader-card__description { margin: 5px 0 0 22px; }
 .bp-note-relation-card .bp-note-relation-card__warning { color: var(--shell-accent); }

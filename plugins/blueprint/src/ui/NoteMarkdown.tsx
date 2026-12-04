@@ -1,16 +1,16 @@
-import { ScrollArea } from '@janusx/ui'
+import { MarkdownHeading, markdownPreviewElements, ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, X } from './WorkbenchIcons'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Element, Root } from 'hast'
 import type { NoteBodySource } from './note-body'
-const MARKDOWN_COMPONENTS: Components = {
-  img: ({ alt }) => <span>[{alt ?? 'Image'}]</span>,
-  pre: ({ children }) => <ScrollArea as="pre">{children}</ScrollArea>,
-  table: ({ children }) => <ScrollArea axis="x"><table>{children}</table></ScrollArea>,
-}
 import { blueprintText as t } from './blueprint-text'
+
+const MARKDOWN_COMPONENTS: Components = {
+  ...markdownPreviewElements,
+  img: ({ alt }) => <span>[{alt ?? 'Image'}]</span>,
+}
 
 // Note: keep one Markdown tree so references and fenced code survive folding — see .agents/notes/blueprint/documents/module.md
 function sectionize() {
@@ -85,7 +85,7 @@ export function NoteMarkdown({ source, link }: { source: NoteBodySource; link?: 
   const components = useMemo(() => {
     const headings: Components = {}
     for (const Tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const) {
-      headings[Tag] = ({ node, children }) => <Tag data-note-anchor={source.view.headings.find(heading => heading.line === node?.position?.start.line)?.anchor}>{children}</Tag>
+      headings[Tag] = ({ node, children }) => <MarkdownHeading as={Tag} data-note-anchor={source.view.headings.find(heading => heading.line === node?.position?.start.line)?.anchor}>{children}</MarkdownHeading>
     }
     return { ...MARKDOWN_COMPONENTS, ...headings, ...(link ? { a: link } : {}) }
   }, [source.view.headings, link])

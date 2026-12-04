@@ -3,6 +3,7 @@ import { forwardRef, type ButtonHTMLAttributes, type FieldsetHTMLAttributes, typ
 import './styles.css'
 import { ScrollArea } from './ScrollArea.js'
 export { ScrollArea, MonacoScrollArea, type ScrollAreaProps } from './ScrollArea.js'
+export { MarkdownHeading, MarkdownCodeBlock, markdownLinkStyle, markdownPreviewElements } from './MarkdownPreview.js'
 export { Select, type SelectProps, type SelectOption } from './Select.js'
 export { settingsStyles } from './settings-styles.js'
 

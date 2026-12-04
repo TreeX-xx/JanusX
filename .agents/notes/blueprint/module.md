@@ -88,7 +88,7 @@
       "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/41a64d3c-2811-4dc8-a1ab-2c5c541ec123"
     }
   ],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-04T02:53:56Z",
   "moduleState": "partial"
 }
 ---
@@ -105,7 +105,7 @@
 
 [维护对话](maintenance/module.md)将只读讨论与文件预览、确认写入分开。[建议管理](maintenance/suggestions/module.md)按来源版本维护当前意见，目标删除后清理建议。外部客户端可通过[Note MCP](note-mcp.md)访问获准的工作区。
 
-官方插件独立提供 UI、设置和受信后台；宿主提供通用插件和共享 Note 接口。插件清单与仓库的[0.9.10 发布记录](../../../docs/releases/v0.9.10.md)均列出 Blueprint 1.0.9。本地调试入口为 `npm run dev:blueprint`，分发、验证范围与尚待验收的场景见[插件实施计划](../planning/blueprint-official-plugin.md)。
+官方插件独立提供 UI、设置和受信后台；宿主提供通用插件和共享 Note 接口。Blueprint 1.0.11 使用独立插件发布流程。版本与平台声明见[插件清单](../../../plugins/blueprint/manifest.json)和[发布配置](../../../plugins/blueprint/release.json)。本地调试入口为 `npm run dev:blueprint`，分发、验证范围与尚待验收的场景见[插件实施计划](../planning/blueprint-official-plugin.md)。
 
 ## 当前演进方向
 

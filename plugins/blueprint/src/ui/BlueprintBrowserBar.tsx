@@ -1,5 +1,5 @@
 // Note: one navigation model for canvas, search and Chat — see .agents/notes/blueprint/navigation/requirements/module-browsing.md
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { ArrowLeft, ChevronRight } from './WorkbenchIcons'
 import type { Blueprint } from '../shared/janus/types'
 import { blueprintText as t } from './blueprint-text'
@@ -20,11 +20,11 @@ export function BlueprintBrowserBar({ source, trail, showOverview, canGoBack, on
   </ScrollArea>
   return <div className="bp-browser-bar">
     <nav className="bp-browser-navigation" aria-label={t('blueprint:browse.navigation')}>
-      <button className="blueprint-btn" onClick={onBack} disabled={!canGoBack} aria-label={t('blueprint:browse.back')}><ArrowLeft size={14} />{t('blueprint:browse.back')}</button>
-      {showOverview && <button className="blueprint-btn" onClick={() => onScope(null)} aria-current={!trail.length ? 'page' : undefined}>{t('blueprint:browse.overview')}</button>}
+      <Button variant="tab" size="small" onClick={onBack} disabled={!canGoBack}><ArrowLeft size={14} />{t('blueprint:browse.back')}</Button>
+      {showOverview && <Button variant="tab" size="small" onClick={() => onScope(null)} aria-current={!trail.length ? 'page' : undefined}>{t('blueprint:browse.overview')}</Button>}
       {trail.map((id, index) => <span className="bp-browser-crumb" key={id}>
         {(showOverview || index > 0) && <ChevronRight size={12} aria-hidden="true" />}
-        <button className="blueprint-btn" aria-current={index === trail.length - 1 ? 'page' : undefined} onClick={() => onScope(id)}>{source.nodes[id].title}</button>
+        <Button variant="tab" size="small" aria-current={index === trail.length - 1 ? 'page' : undefined} onClick={() => onScope(id)}>{source.nodes[id].title}</Button>
       </span>)}
     </nav>
     {!hasModules && <p className="bp-browser-hint">{t('blueprint:browse.noModules')}</p>}

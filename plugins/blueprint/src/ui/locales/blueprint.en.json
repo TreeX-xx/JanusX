@@ -61,6 +61,14 @@
       "empty": "No completed records"
     }
   },
+  "readIssues": {
+    "title": "Note reading issues",
+    "configuration": "Check that the notes and project configuration use a format supported by this version of Blueprint, then reload.",
+    "document": "Some notes or connections may be missing from the map. Check the affected files’ headers, module assignments and references.",
+    "access": "Some files could not be read. Check that they are still in this workspace and that you have permission to open them.",
+    "other": "Blueprint found a problem while reading notes. Expand the details to see the cause, then refresh after fixing it.",
+    "details": "Technical details ({{count}})"
+  },
   "sourceInfo": {
     "title": "Data sources",
     "attention": "Needs attention",
