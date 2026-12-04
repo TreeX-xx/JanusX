@@ -229,16 +229,17 @@ type ContentCloseProps = Pick<PaneTreeViewProps, 'onKillTerminalFromTab' | 'onCl
   paneId: string
   dismissMenu?: () => void
   disabled?: boolean
+  tabIndex?: number
 }
 
 // Workspace contents share hold-to-close. See .agents/notes/workbench/service-integrations.md.
-function PaneContentClose({ tab, paneId, dismissMenu, disabled, onKillTerminalFromTab, onCloseBrowserTab, onCloseMarkdownTab }: ContentCloseProps) {
+function PaneContentClose({ tab, paneId, dismissMenu, disabled, tabIndex, onKillTerminalFromTab, onCloseBrowserTab, onCloseMarkdownTab }: ContentCloseProps) {
   const { t } = useI18n('terminal')
   const label = tab.type === 'terminal' ? t(dismissMenu ? 'terminal:tab.killCurrentTerminal' : 'terminal:tab.closeTerminal')
     : tab.type === 'browser' ? t('terminal:tab.closeBrowser')
     : tab.type === 'markdown' ? t('terminal:tab.closeMarkdown') : t('common:action.close')
   return <HoldToConfirm as={dismissMenu ? 'button' : 'span'} role={dismissMenu ? 'menuitem' : undefined}
-    data-tab-close="true" label={label} disabled={disabled}
+    data-tab-close="true" label={label} disabled={disabled} tabIndex={tabIndex}
     className={dismissMenu ? styles.paneHold : "ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[13px] leading-none opacity-0 transition-[opacity,color,background] group-hover/tab:opacity-45 hover:!opacity-100 focus:opacity-100 hover:bg-[color-mix(in_srgb,var(--shell-text)_12%,transparent)]"}
     style={dismissMenu ? undefined : { color: tab.type === 'terminal' ? 'var(--shell-diff-del)' : 'var(--shell-muted)' }}
     onConfirm={() => {
@@ -267,26 +268,21 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
   useExtensionViews()
   const tabVisual = terminal ? getTerminalStatusVisual(terminal.status) : undefined
   const tabStatusLabel = tabVisual ? t(tabVisual.labelKey) : undefined
+  const tooltipLabel = terminal && tabStatusLabel
+    ? `${providerLabel(terminal.preset, t)} · ${tabStatusLabel} · ${terminal.cwd}`
+    : tab.type === 'browser' ? t('common:toolGroup.browser')
+    : tab.type === 'file-preview' ? t('editor:fileEditor.previewTab')
+    : tab.type === 'superagent' ? 'Janus SuperAgent'
+    : tab.type === 'markdown' ? t('terminal:tab.view.note')
+    : tab.type === 'extension' ? extensionRegistry.getView(tab.viewId)?.title ?? tab.viewId
+    : tab.terminalId
   return (
-    <ThemedTooltip
-      label={
-        terminal && tabStatusLabel
-          ? `${providerLabel(terminal.preset, t)} · ${tabStatusLabel} · ${terminal.cwd}`
-          : tab.type === 'browser'
-            ? t('common:toolGroup.browser')
-            : tab.type === 'file-preview' ? t('editor:fileEditor.previewTab')
-            : tab.type === 'superagent' ? 'Janus SuperAgent'
-            : tab.type === 'markdown'
-              ? t('terminal:tab.view.note')
-              : tab.type === 'extension'
-                ? extensionRegistry.getView(tab.viewId)?.title ?? tab.viewId
-                : tab.terminalId
-      }
-    >
+    <ThemedTooltip label={tooltipLabel}>
     <div
       role={toolTab ? 'tab' : 'button'}
       id={toolTab ? `tool-tab-${tab.id}` : undefined}
       aria-controls={toolTab ? `tool-panel-${paneId}` : undefined}
+      aria-label={toolTab ? (tab.type === 'superagent' ? 'SuperAgent' : tooltipLabel) : undefined}
       tabIndex={toolTab && !isActive ? -1 : 0}
       draggable={false}
       data-tab-id={tab.id}
@@ -312,8 +308,8 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
         <TerminalStatusLight status={terminal.status} compact />
       )}
       <PaneContentLabel tab={tab} terminal={terminal} isActive={isActive} toolTab={toolTab} />
-      {!toolTab && <PaneContentClose tab={tab} paneId={paneId} onKillTerminalFromTab={onKillTerminalFromTab}
-        onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
+      <PaneContentClose tab={tab} paneId={paneId} tabIndex={toolTab && !isActive ? -1 : undefined}
+        onKillTerminalFromTab={onKillTerminalFromTab} onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />
     </div>
     </ThemedTooltip>
   )

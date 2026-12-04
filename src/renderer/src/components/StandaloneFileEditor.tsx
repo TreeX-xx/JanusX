@@ -1,6 +1,7 @@
 import { WindowControls } from './WindowControls'
 import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type Ref, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useEditorCloseDialog } from './EditorCloseDialog'
 import { FileViewerContent } from '@/components/FileViewerContent'
 import { FileTypeIcon } from './FileTypeIcon'
@@ -402,7 +403,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
           </div>
         )}
       </div>
-      {closeDialog}
+      {embedded ? createPortal(closeDialog, document.body) : closeDialog}
     </div>
     </ViewerToolbarTarget.Provider>
     </ViewerActive.Provider>

@@ -25,7 +25,7 @@ for (const tool of ['Browser', 'Markdown']) {
       const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
       await expect(toggle).toBeDisabled()
       const tab = page.locator(`[data-tab-id^="${tool.toLowerCase()}:"]`)
-      const close = page.locator('[role="menu"]:visible [data-tab-close]')
+      const close = tab.locator('[data-tab-close]')
       const open = async () => {
         await trigger.click()
         await page.getByRole('menuitem', { name: tool === 'Browser' ? 'Open the workspace browser' : 'Open a Markdown document', exact: true }).click()
@@ -44,7 +44,6 @@ for (const tool of ['Browser', 'Markdown']) {
       await open()
       await expect(toggle).toHaveAttribute('aria-expanded', 'true')
       const tabId = await tab.getAttribute('data-tab-id')
-      await page.locator('[data-tool-pane-actions]').click()
       await close.click()
       await expect(tab).toHaveCount(1)
       // Leaving midway must cancel the timer, even after its original deadline.
@@ -68,7 +67,7 @@ for (const tool of ['Browser', 'Markdown']) {
       }
       await open()
       await page.locator('[data-tool-pane-actions]').click()
-      await close.click({ delay: 1500 })
+      await page.getByRole('menu').locator('[data-tab-close]').click({ delay: 1500 })
       await expect(tab).toHaveCount(0)
     } finally {
       if (app) await app.close()

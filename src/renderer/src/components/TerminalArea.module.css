@@ -196,7 +196,16 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   white-space: nowrap;
 }
 [data-tool-pane] .tab svg { flex-shrink: 0; }
+[data-tool-pane] .tab[data-active='true'] [data-tab-close] { opacity: 0.65; }
+[data-tool-pane] [data-tab-close]:focus-visible {
+  outline: 1px solid var(--shell-muted);
+  outline-offset: -1px;
+}
 [data-tool-pane] .controls { height: 28px; padding-left: 2px; }
+
+@media (hover: none) {
+  [data-tool-pane] .tab [data-tab-close] { opacity: 0.65; }
+}
 
 @container tool-pane (max-width: 380px) {
   [data-tool-pane] > .header:has([data-superagent-toolbar]) { flex-wrap: wrap; height: auto; }
