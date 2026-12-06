@@ -765,7 +765,9 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
 }
-.workbench-shell:has(> .workbench-titlebar .window-controls:is([data-maximized='true'], [data-fullscreen='true'])) { --window-edge-width: 0px; }
+/* Note: .agents/notes/desktop/window-controls.md */
+.workbench-shell:not([data-platform='darwin']):has(> .workbench-titlebar .window-controls[data-maximized='true']),
+.workbench-shell:has(> .workbench-titlebar .window-controls[data-fullscreen='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
 .workbench-shell > .workbench-titlebar::after {
   content: '';

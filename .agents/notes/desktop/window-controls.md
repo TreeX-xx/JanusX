@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-20",
-  "updated": "2026-12-04T17:23:06Z",
+  "updated": "2026-12-06T07:16:37Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "codeRefs": [
@@ -20,6 +20,8 @@
       "role": "implementation"
     },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/windows/main-window.ts", "role": "implementation" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/windows/macos-workbench-glass.m", "role": "implementation" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/styles/globals.css", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/windows/main-window-resize.ts", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/MainWindowResize.tsx", "role": "implementation" }
   ]
@@ -46,7 +48,7 @@ Window IPC targets the requesting webContents. An initial query and native maxim
 
 The macOS main window's green button enters and exits native fullscreen in a macOS Space. The fullscreen command accepts a boolean from the current main window's top frame. An initial query and the native enter and leave events keep the button label, edge styles and resize handles in sync, including after a renderer reload or a system fullscreen action. Auxiliary windows use maximize and restore.
 
-The normal macOS main window reserves 1 CSS pixel for its outline and clips its corners to 12 points. Native fullscreen and system maximize remove both from the workbench so it fills the available window. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport as the window changes size.
+The macOS main window reserves 1 CSS pixel for its outline and clips its corners to 12 points in both normal and zoomed states. The draggable titlebar delegates double-click to AppKit, which determines the window bounds. Native fullscreen removes the outline and corner clipping to fill the display. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport as the window changes size.
 
 Window IPC is registered once during application bootstrap; its main-window getter follows replacements. Dock activation and a second-instance request share the main-window restore path: create a missing window after readiness, otherwise restore/show/focus it, and do nothing during shutdown. Hidden auxiliary windows do not block this path. The [Mac compatibility Note](./macos-compatibility.md) owns implementation status and the remaining native Mac acceptance.
 
@@ -62,7 +64,7 @@ Keeping traffic lights everywhere preserves the previous appearance but conflict
 
 The macOS Electron regression uses a fresh profile and renderer pointer input. It checks actual `BrowserWindow` bounds after corner and edge drags, the minimum width, and hidden handles while maximized. It also covers closing and reopening the main window. Physical pointer input and the installed application were outside this run.
 
-On macOS 27 arm64, the headed window-control regression verifies native fullscreen against the display bounds, zero inset, renderer reload, native fullscreen events, and restoration of the original window bounds. In Planche, a desktop Electron probe sampled the four edges and corners and measured the AppKit corner radius. Maximized and fullscreen samples were opaque with a radius of zero. Restoring the window returned the radius to 12 points.
+On macOS 27 arm64, the headed window-control regression verifies a 12-point AppKit corner radius and a 1-pixel inset in normal and maximized states. It verifies native fullscreen against the display bounds with zero corner radius and inset, then checks renderer reload, native fullscreen events and restoration. A separate AppKit event probe double-clicked the blank titlebar to zoom to the work area and double-clicked again to restore the original bounds. Both windowed states kept the outline and rounded corners.
 
 The window-lifecycle change passed 21 scoped unit tests and the new desktop-window-reopen Electron test on Windows. The desktop test keeps a hidden auxiliary window, closes/reopens the main window three times, checks that editor event listener counts stay at one, exercises maximize state round trips, and restores minimized/hidden windows. The Mac arm64/x64 source probe passed 18 window checks, including ten reopen cycles per architecture. TypeScript, build:check and scoped entry ESLint passed. Evidence is in artifacts/macos-window-fix; the Windows fixture temporarily keeps only its own test process alive, so real macOS Dock and native focus remain not-run.
 

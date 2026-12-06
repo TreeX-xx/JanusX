@@ -1,7 +1,8 @@
 import { expect, test, electron, visibleDesktopStep } from './fixtures/desktop-test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 for (const platform of ['win32', 'darwin']) {
@@ -61,8 +62,19 @@ test('native window state and close confirmation follow the shared controls', as
     const controls = page.locator('.window-controls')
     const shell = page.locator('.workbench-shell')
     const main = await app.browserWindow(page)
+    const id = await main.evaluate(w => w.id)
+    const addon = join(root, 'macos-window.node')
+    const readCornerRadius = () => app!.evaluate(({ BrowserWindow }, { id, addon }) => {
+      const { createRequire } = process.getBuiltinModule('node:module') as typeof import('node:module')
+      const windowID = Number(BrowserWindow.fromId(id)!.getMediaSourceId().split(':')[1])
+      return createRequire(addon)(addon).cornerRadius(windowID) as number
+    }, { id, addon })
     await expect(controls).toHaveAttribute('data-platform', process.platform === 'darwin' ? 'mac' : 'windows')
     if (process.platform === 'darwin') {
+      const headers = join(process.env.npm_config_nodedir ?? resolve(dirname(await realpath(process.execPath)), '..'), 'include/node')
+      execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup', '-framework', 'AppKit',
+        '-framework', 'ScreenCaptureKit', '-I', headers, resolve('tests/e2e/fixtures/macos-composited-windows.m'), '-o', addon])
+      await expect.poll(readCornerRadius).toBe(12)
       const lights = controls.locator('button > span')
       const positions = await lights.evaluateAll(nodes => {
         const left = nodes[0].closest('.workbench-titlebar')!.getBoundingClientRect().left
@@ -89,7 +101,11 @@ test('native window state and close confirmation follow the shared controls', as
     await expect(controls).toHaveAttribute('data-maximized', 'false')
     await main.evaluate(w => w.maximize())
     await expect(controls).toHaveAttribute('data-maximized', 'true')
-    await expect(shell).toHaveCSS('padding', '0px')
+    await expect(shell).toHaveCSS('padding', process.platform === 'darwin' ? '1px' : '0px')
+    if (process.platform === 'darwin') {
+      await expect.poll(readCornerRadius).toBe(12)
+      await expect(page.locator('[data-main-window-resize="e"]')).toBeHidden()
+    }
     if (process.platform === 'darwin') await main.evaluate(w => w.unmaximize())
     else await controls.locator('[data-window-action="maximize"]').click()
     await expect.poll(() => main.evaluate(w => w.isMaximized())).toBe(false)
@@ -97,7 +113,6 @@ test('native window state and close confirmation follow the shared controls', as
     if (process.platform === 'darwin') {
       await visibleDesktopStep('The green traffic light toggles edge-to-edge native fullscreen', async () => {
         const normalBounds = await main.evaluate(w => w.getBounds())
-        const id = await main.evaluate(w => w.id)
         await controls.getByRole('button', { name: 'Enter Full Screen', exact: true }).click()
         await expect(controls).toHaveAttribute('data-fullscreen', 'true')
         const geometry = await app!.evaluate(({ BrowserWindow, screen }, id) => {
@@ -109,6 +124,7 @@ test('native window state and close confirmation follow the shared controls', as
         expect(geometry.bounds).toEqual(geometry.display)
         expect(geometry.content).toEqual(geometry.display)
         await expect(shell).toHaveCSS('padding', '0px')
+        await expect.poll(readCornerRadius).toBe(0)
         await expect(page.locator('[data-main-window-resize="e"]')).toBeHidden()
 
         await page.reload()
@@ -117,6 +133,7 @@ test('native window state and close confirmation follow the shared controls', as
         await expect(controls).toHaveAttribute('data-fullscreen', 'false')
         await expect.poll(() => main.evaluate(w => w.getBounds())).toEqual(normalBounds)
         await expect(shell).toHaveCSS('padding', '1px')
+        await expect.poll(readCornerRadius).toBe(12)
 
         await main.evaluate(w => w.setFullScreen(true))
         await expect(controls.getByRole('button', { name: 'Exit Full Screen', exact: true })).toBeVisible()

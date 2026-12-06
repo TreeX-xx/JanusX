@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/CALayer.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <limits.h>
 #include <node_api.h>
@@ -72,11 +73,28 @@ static napi_value click(napi_env env, napi_callback_info info) {
     return result;
 }
 
+static napi_value cornerRadius(napi_env env, napi_callback_info info) {
+    size_t count = 1;
+    napi_value arg, result;
+    uint32_t windowID = 0;
+    napi_get_cb_info(env, info, &count, &arg, NULL, NULL);
+    napi_get_value_uint32(env, arg, &windowID);
+    CALayer *layer = [NSApp windowWithWindowNumber:windowID].contentView.layer;
+    if (!layer) {
+        napi_throw_error(env, NULL, "Fixture window content layer unavailable");
+        return NULL;
+    }
+    napi_create_double(env, layer.cornerRadius, &result);
+    return result;
+}
+
 NAPI_MODULE_INIT() {
     napi_value fn;
     napi_create_function(env, "capture", NAPI_AUTO_LENGTH, capture, NULL, &fn);
     napi_set_named_property(env, exports, "capture", fn);
     napi_create_function(env, "click", NAPI_AUTO_LENGTH, click, NULL, &fn);
     napi_set_named_property(env, exports, "click", fn);
+    napi_create_function(env, "cornerRadius", NAPI_AUTO_LENGTH, cornerRadius, NULL, &fn);
+    napi_set_named_property(env, exports, "cornerRadius", fn);
     return exports;
 }
