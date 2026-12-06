@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { parseSrcset, stringifySrcset } from 'srcset'
+import { withinRuntimePath } from '../../../../shared/runtime/path-identity'
 import {
   LOCAL_ASSET_DOC_LIMIT,
   LOCAL_ASSET_MAX_BYTES,
@@ -16,6 +17,39 @@ export const MarkdownAssetContext = createContext<MarkdownAssetContextValue>({})
 
 const dataUrlCache = new Map<string, string>()
 const inflightLoads = new Map<string, Promise<string | null>>()
+const assetSubscribers = new Map<() => void, readonly string[]>()
+let unsubscribeFileChanges: (() => void) | undefined
+
+// Note: workspace events invalidate preview assets — .agents/notes/workbench/markdown-preview-local-assets.md
+function watchAssetChanges(): void {
+  if (unsubscribeFileChanges || typeof window === 'undefined') return
+  unsubscribeFileChanges = window.electron?.fileTree?.onChanged?.(({ workspacePath, changedFilePath }) => {
+    const affects = (path: string) => withinRuntimePath(path, changedFilePath ?? workspacePath)
+    for (const path of dataUrlCache.keys()) {
+      if (affects(path)) dataUrlCache.delete(path)
+    }
+    for (const path of inflightLoads.keys()) {
+      if (affects(path)) inflightLoads.delete(path)
+    }
+    for (const [refresh, paths] of assetSubscribers) {
+      if (paths.some(affects)) refresh()
+    }
+  })
+}
+
+import.meta.hot?.dispose(() => unsubscribeFileChanges?.())
+
+function useAssetRevision(paths: readonly string[]): number {
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    if (!paths.length) return
+    watchAssetChanges()
+    const refresh = () => setRevision(value => value + 1)
+    assetSubscribers.set(refresh, paths)
+    return () => { assetSubscribers.delete(refresh) }
+  }, [paths])
+  return revision
+}
 
 function pruneCache(): void {
   while (dataUrlCache.size > 120) {
@@ -30,34 +64,39 @@ export function peekCachedAssetDataUrl(absolutePath: string): string | undefined
 }
 
 export function loadLocalAssetDataUrl(absolutePath: string): Promise<string | null> {
+  watchAssetChanges()
   const cached = dataUrlCache.get(absolutePath)
   if (cached) return Promise.resolve(cached)
   const inflight = inflightLoads.get(absolutePath)
   if (inflight) return inflight
-  const request = (async () => {
-    try {
-      const api = window.electron?.file
-      if (!api) return null
-      const result = await api.readBinary(absolutePath)
-      if (!result || typeof result !== 'object' || !('base64' in result)) return null
-      const binary = result as { base64?: string; mimeType?: string; size?: number; error?: string }
-      if (typeof binary.error === 'string' && binary.error) return null
-      if (!binary.base64) return null
-      if (typeof binary.size === 'number' && binary.size > LOCAL_ASSET_MAX_BYTES) return null
-      // Base64 inflates ~4/3; reject oversized payloads that slipped past `size`.
-      if (binary.base64.length > Math.ceil((LOCAL_ASSET_MAX_BYTES * 4) / 3) + 64) return null
-      const dataUrl = `data:${binary.mimeType ?? 'application/octet-stream'};base64,${binary.base64}`
+  const request = readAssetDataUrl(absolutePath).then(dataUrl => {
+    // A read started before invalidation must not put stale bytes back in the cache.
+    if (inflightLoads.get(absolutePath) !== request) return loadLocalAssetDataUrl(absolutePath)
+    inflightLoads.delete(absolutePath)
+    if (dataUrl) {
       dataUrlCache.set(absolutePath, dataUrl)
       pruneCache()
-      return dataUrl
-    } catch {
-      return null
-    } finally {
-      inflightLoads.delete(absolutePath)
     }
-  })()
+    return dataUrl
+  })
   inflightLoads.set(absolutePath, request)
   return request
+}
+
+async function readAssetDataUrl(absolutePath: string): Promise<string | null> {
+  try {
+    const result = await window.electron?.file?.readBinary(absolutePath)
+    if (!result || typeof result !== 'object' || !('base64' in result)) return null
+    const binary = result as { base64?: string; mimeType?: string; size?: number; error?: string }
+    if (typeof binary.error === 'string' && binary.error) return null
+    if (!binary.base64) return null
+    if (typeof binary.size === 'number' && binary.size > LOCAL_ASSET_MAX_BYTES) return null
+    // Base64 inflates ~4/3; reject oversized payloads that slipped past `size`.
+    if (binary.base64.length > Math.ceil((LOCAL_ASSET_MAX_BYTES * 4) / 3) + 64) return null
+    return `data:${binary.mimeType ?? 'application/octet-stream'};base64,${binary.base64}`
+  } catch {
+    return null
+  }
 }
 
 export function useLocalAssetAbsolutePath(
@@ -76,30 +115,21 @@ export function useLocalAssetAbsolutePath(
 /** Resolve a local asset `src` to a `data:` URL; remote URLs pass through untouched. */
 export function useLocalAssetUrl(src: string | undefined): string | undefined {
   const absolutePath = useLocalAssetAbsolutePath(src)
-  const [dataUrl, setDataUrl] = useState<string | undefined>(() =>
-    absolutePath ? peekCachedAssetDataUrl(absolutePath) : undefined,
-  )
+  const paths = useMemo(() => absolutePath ? [absolutePath] : [], [absolutePath])
+  const revision = useAssetRevision(paths)
+  const [resolved, setResolved] = useState<{ path: string; url: string | undefined }>()
   useEffect(() => {
-    if (!absolutePath) {
-      setDataUrl(undefined)
-      return
-    }
-    const cached = peekCachedAssetDataUrl(absolutePath)
-    if (cached) {
-      setDataUrl(cached)
-      return
-    }
+    if (!absolutePath) return
     let disposed = false
-    setDataUrl(undefined)
-    void loadLocalAssetDataUrl(absolutePath).then((resolved) => {
-      if (!disposed && resolved) setDataUrl(resolved)
+    void loadLocalAssetDataUrl(absolutePath).then(url => {
+      if (!disposed) setResolved({ path: absolutePath, url: url ?? undefined })
     })
     return () => {
       disposed = true
     }
-  }, [absolutePath])
+  }, [absolutePath, revision])
   if (!absolutePath) return src
-  return dataUrl
+  return resolved?.path === absolutePath ? resolved.url : peekCachedAssetDataUrl(absolutePath)
 }
 
 export interface HtmlAssetScope {
@@ -110,12 +140,16 @@ export interface HtmlAssetScope {
 export function useLocalAssetSrcSet(srcSet: string | undefined): string | undefined {
   const { workspacePath, documentDir } = useContext(MarkdownAssetContext)
   const key = JSON.stringify([srcSet, workspacePath, documentDir])
-  const candidates = useMemo(() => parseSrcset(srcSet ?? '').filter(candidate => isPreviewImageUrl(candidate.url)), [srcSet])
+  const candidates = useMemo(() => parseSrcset(srcSet ?? '')
+    .filter(candidate => isPreviewImageUrl(candidate.url))
+    .map(candidate => ({ candidate, path: resolveLocalAssetAbsolutePath(candidate.url, { workspacePath, documentDir }) })),
+  [srcSet, workspacePath, documentDir])
+  const paths = useMemo(() => candidates.flatMap(({ path }) => path ? [path] : []), [candidates])
+  const revision = useAssetRevision(paths)
   const [resolved, setResolved] = useState({ key: '', value: '' })
   useEffect(() => {
     let disposed = false
-    void Promise.all(candidates.map(async candidate => {
-      const path = resolveLocalAssetAbsolutePath(candidate.url, { workspacePath, documentDir })
+    void Promise.all(candidates.map(async ({ candidate, path }) => {
       if (!path) return candidate
       const data = await loadLocalAssetDataUrl(path)
       return data ? { ...candidate, url: data } : null
@@ -123,8 +157,8 @@ export function useLocalAssetSrcSet(srcSet: string | undefined): string | undefi
       if (!disposed) setResolved({ key, value: stringifySrcset(values.filter(value => value !== null)) })
     })
     return () => { disposed = true }
-  }, [candidates, workspacePath, documentDir, key])
-  return (resolved.key === key ? resolved.value : stringifySrcset(candidates.filter(candidate => !resolveLocalAssetAbsolutePath(candidate.url, { workspacePath, documentDir })))) || undefined
+  }, [candidates, key, revision])
+  return (resolved.key === key ? resolved.value : stringifySrcset(candidates.flatMap(({ candidate, path }) => path ? [] : [candidate]))) || undefined
 }
 
 function rewriteHtmlAssetUrls(html: string, rewrite: (src: string) => string | null): string {
@@ -149,20 +183,22 @@ export function useResolvedHtmlSrcDoc(
   scope: HtmlAssetScope,
 ): string {
   const { workspacePath, documentDir } = scope
-  const [resolved, setResolved] = useState(rawHtml)
-  useEffect(() => {
-    let disposed = false
-    if (!workspacePath && !documentDir) {
-      setResolved(rawHtml)
-      return
-    }
+  const targets = useMemo(() => {
     const targets = new Map<string, string>()
+    if (!workspacePath && !documentDir) return targets
     rewriteHtmlAssetUrls(rawHtml, (src) => {
       const absolute = resolveLocalAssetAbsolutePath(src, { workspacePath, documentDir })
       if (!absolute || targets.has(src) || targets.size >= LOCAL_ASSET_DOC_LIMIT) return null
       targets.set(src, absolute)
       return absolute
     })
+    return targets
+  }, [rawHtml, workspacePath, documentDir])
+  const paths = useMemo(() => [...targets.values()], [targets])
+  const revision = useAssetRevision(paths)
+  const [resolved, setResolved] = useState(rawHtml)
+  useEffect(() => {
+    let disposed = false
     if (targets.size === 0) {
       setResolved(rawHtml)
       return
@@ -185,6 +221,6 @@ export function useResolvedHtmlSrcDoc(
     return () => {
       disposed = true
     }
-  }, [rawHtml, workspacePath, documentDir])
+  }, [rawHtml, targets, revision])
   return resolved
 }

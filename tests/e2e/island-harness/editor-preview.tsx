@@ -22,6 +22,7 @@ const markdown = Array.from({ length: 45 }, (_, index) =>
   (index % 6 === 0 ? '![Tall image](data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="400"%3E%3Crect width="300" height="400" fill="orange"/%3E%3C/svg%3E)\n\n' : ''),
 ).join('')
 const files: Record<string, string> = { 'C:/fixture/notes.md': markdown, 'C:/fixture/code.ts': 'export const value = 2\n' }
+const fileChangeListeners = new Set<Parameters<typeof window.electron.fileTree.onChanged>[0]>()
 const harness = {
   baselines: {} as Record<string, string>,
   baselineCalls: 0, saves: [] as string[], links: [] as string[], closed: 0, failSave: false,
@@ -30,6 +31,9 @@ const harness = {
   diffEditors: () => monaco.editor.getDiffEditors(),
   state: () => useEditorStore.getState(),
   setTheme: (theme: 'dark' | 'planche') => useThemeStore.getState().applyExternal(theme),
+  emitFileChange: (payload: Parameters<Parameters<typeof window.electron.fileTree.onChanged>[0]>[0]) => {
+    fileChangeListeners.forEach(listener => listener(payload))
+  },
   open: async (name: string, content?: string) => {
     const path = `C:/fixture/${name}`
     if (content !== undefined) files[path] = content
@@ -39,6 +43,10 @@ const harness = {
 }
 ;(window as any).previewHarness = harness
 installElectronApiFallback()
+window.electron.fileTree.onChanged = listener => {
+  fileChangeListeners.add(listener)
+  return () => { fileChangeListeners.delete(listener) }
+}
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
   writeText: async (value: string) => {
     if (harness.failPathAction) throw new Error('Fixture: clipboard unavailable')

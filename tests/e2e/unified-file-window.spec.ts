@@ -1,5 +1,5 @@
 import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:http'
@@ -12,9 +12,10 @@ test('linked Markdown images open in the workbench and leave the main window rec
     const workspacePath = join(root, 'project')
     await mkdir(join(workspacePath, 'assets'), { recursive: true })
     const filePath = join(workspacePath, 'README.md')
+    const imagePath = join(workspacePath, 'assets', 'diagram one.svg')
     await Promise.all([
       writeFile(filePath, '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked diagram" /></a>'),
-      writeFile(join(workspacePath, 'assets/diagram one.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>'),
+      writeFile(imagePath, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>'),
     ])
     app = await electron.launch({
       args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'data')}`],
@@ -26,12 +27,20 @@ test('linked Markdown images open in the workbench and leave the main window rec
     await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
     const result = await main.evaluate(async ({ workspacePath, filePath }) => {
       await window.electron.workspace.create({ path: workspacePath, name: 'Links' })
+      await window.electron.fileTree.load(workspacePath)
       return window.electron.window.openEditor({ filePath, workspacePath })
     }, { workspacePath, filePath })
     expect(result).toMatchObject({ success: true })
     const shellUrl = main.url()
     const editor = main.locator('[data-editor-host="embedded"]')
-    await editor.getByRole('img', { name: 'Linked diagram' }).click()
+    const linkedImage = editor.getByRole('img', { name: 'Linked diagram' })
+    const imageWidth = () => expect.poll(() => linkedImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    await imageWidth().toBe(80)
+    const replacement = join(workspacePath, 'assets', 'replacement.svg')
+    await writeFile(replacement, '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="40"><rect width="144" height="40" fill="blue"/></svg>')
+    await rename(replacement, imagePath)
+    await imageWidth().toBe(144)
+    await linkedImage.click()
     await expect(editor.getByRole('img', { name: 'diagram one.svg' })).toBeVisible()
     await expect(editor.locator('[data-editor-tab]')).toHaveCount(2)
     await expect(main).toHaveURL(shellUrl)

@@ -58,6 +58,50 @@ test('resolves Markdown and HTML local images and source sets and strips executa
   expect(await page.evaluate(() => (window as any).previewExecutable)).toBeUndefined()
 })
 
+test('refreshes changed local images and source sets in an open preview', async ({ page }) => {
+  await page.evaluate(async () => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths = { 'replace.svg': 120, 'steady.svg': 100 }
+    harness.imageReads = []
+    window.electron.file.readBinary = async (path: string) => {
+      const file = path.split(/[\\/]/).at(-1)!
+      const width = harness.imageWidths[file]
+      harness.imageReads.push(file)
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="80"/>`
+      return { base64: btoa(svg), mimeType: 'image/svg+xml', size: svg.length }
+    }
+    await harness.open('docs/images.md', [
+      '![Markdown image](./replace.svg)',
+      '<picture><source srcset="./replace.svg"/><img src="./steady.svg" alt="Picture"/></picture>',
+      '![Unchanged image](./steady.svg)',
+    ].join('\n\n'))
+  })
+
+  const imageWidth = (name: string) => expect.poll(() => page.locator('.markdown-preview').getByRole('img', { name, exact: true })
+    .evaluate((image: HTMLImageElement) => image.naturalWidth))
+  await imageWidth('Markdown image').toBe(120)
+  await imageWidth('Picture').toBe(120)
+  await imageWidth('Unchanged image').toBe(100)
+
+  await page.evaluate(() => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths['replace.svg'] = 200
+    harness.emitFileChange({ workspacePath: 'C:/fixture', changedFilePath: 'C:\\fixture\\docs\\replace.svg' })
+  })
+  await imageWidth('Markdown image').toBe(200)
+  await imageWidth('Picture').toBe(200)
+  await imageWidth('Unchanged image').toBe(100)
+  expect((await page.evaluate(() => (window as any).previewHarness.imageReads as string[])).sort())
+    .toEqual(['replace.svg', 'replace.svg', 'steady.svg'])
+
+  await page.evaluate(() => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths['steady.svg'] = 160
+    harness.emitFileChange({ workspacePath: 'C:/fixture', changedFilePath: null })
+  })
+  await imageWidth('Unchanged image').toBe(160)
+})
+
 test('routes preview links from the document scope and keeps fragments in the page', async ({ page }) => {
   const markdown = [
     '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked image" /></a>',
