@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, type WebContents } from 'electron'
+import { BrowserWindow, type WebContents } from 'electron'
 import { join, normalize } from 'node:path'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 import { loadRendererWindow } from './renderer-loader'
@@ -139,10 +139,6 @@ export class EditorWindowManager {
     window.on('closed', () => {
       if (this.windows.get(workspaceKey)?.window === window) this.windows.delete(workspaceKey)
       this.publishMinimized()
-    })
-    window.webContents.setWindowOpenHandler((details) => {
-      void shell.openExternal(details.url)
-      return { action: 'deny' }
     })
     this.windows.set(workspaceKey, { window, ready: false, allowClose: false, pending: payload.requestId ? [payload] : [] })
     void loadRendererWindow(

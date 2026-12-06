@@ -5,6 +5,67 @@ import { join, resolve } from 'node:path'
 import { createServer } from 'node:http'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
+test('linked Markdown images open in the workbench and leave the main window recoverable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-markdown-link-'))
+  let app: ElectronApplication | undefined
+  try {
+    const workspacePath = join(root, 'project')
+    await mkdir(join(workspacePath, 'assets'), { recursive: true })
+    const filePath = join(workspacePath, 'README.md')
+    await Promise.all([
+      writeFile(filePath, '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked diagram" /></a>'),
+      writeFile(join(workspacePath, 'assets/diagram one.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>'),
+    ])
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'data')}`],
+      env: createDesktopTestEnv(root),
+    })
+    await seedIntroducedLearning(app.context())
+    const main = await app.firstWindow()
+    await main.reload()
+    await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
+    const result = await main.evaluate(async ({ workspacePath, filePath }) => {
+      await window.electron.workspace.create({ path: workspacePath, name: 'Links' })
+      return window.electron.window.openEditor({ filePath, workspacePath })
+    }, { workspacePath, filePath })
+    expect(result).toMatchObject({ success: true })
+    const shellUrl = main.url()
+    const editor = main.locator('[data-editor-host="embedded"]')
+    await editor.getByRole('img', { name: 'Linked diagram' }).click()
+    await expect(editor.getByRole('img', { name: 'diagram one.svg' })).toBeVisible()
+    await expect(editor.locator('[data-editor-tab]')).toHaveCount(2)
+    await expect(main).toHaveURL(shellUrl)
+
+    const native = await app.browserWindow(main)
+    await native.evaluate(window => { window.hide() })
+    await app.evaluate(({ app }) => { app.emit('activate') })
+    await expect.poll(() => native.evaluate(window => window.isVisible())).toBe(true)
+    await editor.locator('[data-editor-tab]').filter({ hasText: 'README.md' }).click()
+    await expect(editor.getByRole('img', { name: 'Linked diagram' })).toBeVisible()
+
+    // Observe the canceled navigation in Electron since Playwright can wait for a commit that never comes.
+    const navigation = await native.evaluate(async window => {
+      const contents = window.webContents
+      const attempted = new Promise<boolean>(resolve => {
+        contents.once('will-navigate', event => resolve(event.defaultPrevented))
+      })
+      await contents.executeJavaScript(`{
+        const link = document.createElement('a')
+        link.href = './index.html?unexpected=1'
+        document.body.append(link)
+        link.click()
+        link.remove()
+      }`)
+      const prevented = await attempted
+      return { prevented, url: contents.getURL() }
+    })
+    expect(navigation).toEqual({ prevented: true, url: shellUrl })
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('default embedded opens, whole-session float and re-embed preserve drafts and subsequent routing', async ({}, testInfo) => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-unified-files-'))
   let app: ElectronApplication | undefined

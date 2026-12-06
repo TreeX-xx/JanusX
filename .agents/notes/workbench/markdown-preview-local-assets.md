@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-10-19T02:23:35Z",
+  "updated": "2026-12-06T12:32:11Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -38,6 +38,10 @@ Markdown documents that reference workspace-local images (`![](./assets/a.png)`,
 A pure path resolver maps each local asset `src` to an absolute workspace file path: document-relative segments resolve against the open document directory with `.`/`..` normalization, a leading `/` resolves workspace-root-relative while a workspace is known, Windows absolute paths and `file://` URLs pass through, and URL encoding, angle-bracket destinations, and query/hash suffixes are normalized before filesystem lookup. Remote, `data:`, `blob:`, and anchor URLs never enter resolution and render untouched.
 
 Markdown image rendering loads the resolved path through `file:readBinary` and swaps in a `data:` URL, with in-flight deduplication and a bounded success cache shared by every preview surface. File and product previews parse and sanitize embedded HTML, resolve local candidates in img/source `srcset`, preserve image dimensions, and select picture theme branches from the application theme. Assets above 8MB stay unresolved rather than risking renderer memory pressure. Chat messages and QuickNote cards provide no workspace scope and keep the previous pass-through rendering; chat does not enable raw HTML parsing.
+
+File editor Markdown previews route linked images and text links through the same path. Document-relative and workspace-root-relative links reuse the asset resolver and open a tab through the current file editor routing. In-page fragments use normal anchor behavior. HTTP(S) links open in the system browser and `mailto:` links open in the system mail client. Unsupported destinations appear as text or images without an active link. A link routing error appears next to the link. The [desktop window loader](../desktop/module.md#design) protects the application document if a link falls through to Chromium.
+
+A macOS Electron regression exercises the embedded README, opens a linked SVG in a second tab, activates the hidden main window, and verifies that Chromium cancels a direct attempt to replace the application document. The browser fixture checks keyboard and middle-button activation, document-relative paths, workspace-root paths, and failed link routing.
 
 HTML previews now use the workspace-scoped read-only HTTP resource service documented in [file editor experience](./file-editor-experience.md). Native relative stylesheets, module imports, CSS assets and fetch requests resolve against the original document location, including unsaved drafts. Only the unavailable-service fallback rewrites `img/source/video/audio` `src` and `poster` to data URLs, capped at 30 assets; this fallback does not support general CSS or script dependency loading.
 

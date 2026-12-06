@@ -1,7 +1,8 @@
-import { type BrowserWindow } from 'electron'
+import { shell, type BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'node:path'
 import { registerWorkbenchZoom } from './appearance'
+import { externalLinkUrl } from '../../shared/external-link'
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -55,7 +56,18 @@ export async function loadRendererWindow(
   configureUrl?: (url: URL) => void,
   fileQuery?: Record<string, string>,
 ): Promise<void> {
-  if (fileQuery?.desktopToast !== '1' && fileQuery?.janusPet !== '1') registerWorkbenchZoom(window.webContents)
+  const { webContents } = window
+  // Note: .agents/notes/desktop/module.md
+  webContents.on('will-navigate', event => event.preventDefault())
+  webContents.setWindowOpenHandler(({ url, postBody }) => {
+    const target = externalLinkUrl(url)
+    const origin = URL.parse(webContents.getURL())?.origin
+    if (!postBody && target && (target.protocol === 'mailto:' || target.origin !== origin)) {
+      void shell.openExternal(target.href).catch(error => console.warn('[renderer] Could not open external link', error))
+    }
+    return { action: 'deny' }
+  })
+  if (fileQuery?.desktopToast !== '1' && fileQuery?.janusPet !== '1') registerWorkbenchZoom(webContents)
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(await resolveDevRendererUrl(process.env['ELECTRON_RENDERER_URL']))
     configureUrl?.(url)

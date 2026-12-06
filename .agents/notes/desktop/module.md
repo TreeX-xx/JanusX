@@ -16,7 +16,7 @@
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/index.ts","role":"entry"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/register.ts","role":"implementation"}
   ],
-  "updated": "2026-11-30T16:56:25Z",
+  "updated": "2026-12-06T12:32:11Z",
   "moduleState": "partial"
 }
 ---
@@ -30,6 +30,8 @@
 ## Design
 
 主窗口、独立编辑器、独立浏览器外壳与桌面通知窗口使用沙箱渲染进程。它们共用一个打包为 CommonJS 的 preload，通过 Electron IPC 调用宿主。Windows 驻留内存和四类窗口的桥接验证见[工作台启动实测](../workbench/long-session-performance.md#工作台启动内存优化)。
+
+共用窗口加载器阻止 renderer 发起的顶层跨文档导航，避免文件或链接替换工作台。系统浏览器和邮件客户端处理允许的 HTTP(S) 和 `mailto:` 弹窗请求，应用本身的同源弹窗和表单提交弹窗被拒绝。页面内的片段跳转、预览 iframe 和独立浏览器的网页内容由各自的宿主处理。[Markdown 预览链接](../workbench/markdown-preview-local-assets.md)记录预览如何解析文档路径并打开文件标签。
 
 启动及退出时按[应用配置目录](application-profile.md)和[退出顺序](application-shutdown.md)组织宿主服务。工作区私有状态按稳定身份保存在应用数据目录；迁移条件、旧目录清理和恢复限制见[工作区存储](workspace-state-storage.md)。[窗口控件](window-controls.md)与[平台边界](platform-runtime-boundaries.md)维护 Windows 和 macOS 的差异。
 

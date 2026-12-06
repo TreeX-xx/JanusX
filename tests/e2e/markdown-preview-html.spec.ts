@@ -57,3 +57,39 @@ test('resolves Markdown and HTML local images and source sets and strips executa
   await expect(preview.locator('script, iframe, style, [onerror]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).previewExecutable)).toBeUndefined()
 })
+
+test('routes preview links from the document scope and keeps fragments in the page', async ({ page }) => {
+  const markdown = [
+    '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked image" /></a>',
+    '[Workspace file](/guide.md)',
+    '[Sibling file](../README.md)',
+    '[On this page](#preview-target)',
+    '[Unsupported](irc://example.org/channel)',
+  ].join('\n\n')
+  await page.evaluate(content => {
+    const harness = (window as any).previewHarness
+    harness.filesOpened = []
+    window.electron.window.openEditor = async request => {
+      harness.filesOpened.push(request)
+      return request.filePath?.endsWith('guide.md') ? { success: false, error: 'Fixture: file unavailable' } : { success: true }
+    }
+    return harness.open('docs/README.md', content)
+  }, markdown)
+  const preview = page.locator('.markdown-preview')
+  const initialUrl = page.url()
+  await preview.getByRole('link', { name: 'Linked image' }).focus()
+  await page.keyboard.press('Enter')
+  await preview.getByRole('link', { name: 'Sibling file' }).click({ button: 'middle' })
+  await preview.getByRole('link', { name: 'Workspace file' }).click()
+  await expect(preview.getByRole('alert')).toHaveText('Fixture: file unavailable')
+  expect(await page.evaluate(() => (window as any).previewHarness.filesOpened)).toEqual([
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/docs/assets/diagram one.svg' },
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/README.md' },
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/guide.md' },
+  ])
+  await expect(preview.getByText('Unsupported')).toBeVisible()
+  await expect(preview.getByRole('link', { name: 'Unsupported' })).toHaveCount(0)
+  await expect(page).toHaveURL(initialUrl)
+  await preview.getByRole('link', { name: 'On this page' }).click()
+  await expect(page).toHaveURL(`${initialUrl}#preview-target`)
+})

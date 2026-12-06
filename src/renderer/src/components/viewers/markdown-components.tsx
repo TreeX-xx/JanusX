@@ -8,10 +8,13 @@
  */
 
 import { ScrollArea } from '@janusx/ui'
-import { isValidElement, useState, type CSSProperties, type ReactNode, type ImgHTMLAttributes } from 'react'
-import type { Components } from 'react-markdown'
-import { useLocalAssetAbsolutePath, useLocalAssetUrl, useLocalAssetSrcSet } from './local-asset'
+import { isValidElement, useContext, useState, type CSSProperties, type ReactNode, type ImgHTMLAttributes, type ComponentPropsWithoutRef } from 'react'
+import type { Components, ExtraProps } from 'react-markdown'
+import { MarkdownAssetContext, useLocalAssetAbsolutePath, useLocalAssetUrl, useLocalAssetSrcSet } from './local-asset'
+import { resolveLocalAssetAbsolutePath } from '@/lib/local-asset-resolver'
+import { useI18n } from '@/i18n/useI18n'
 import { useThemeStore } from '@/stores/theme'
+import { externalLinkUrl } from '../../../../shared/external-link'
 import { getThemeDefinition } from '../../../../shared/theme/registry'
 
 const CODE_FONT = "'Cascadia Code', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -341,18 +344,48 @@ export const MARKDOWN_COMPONENTS: Components = {
   td: ({ children }) => <td style={tdStyle}>{children}</td>,
 }
 
-/** File previews may contain raw HTML; external links leave the editor intact. */
+// Note: .agents/notes/workbench/markdown-preview-local-assets.md
+function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
+  const scope = useContext(MarkdownAssetContext)
+  const { t } = useI18n('editor')
+  const [error, setError] = useState('')
+  const destination = href?.trim() ?? ''
+  const fragment = destination.startsWith('#')
+  const external = externalLinkUrl(destination.startsWith('//') ? `https:${destination}` : destination)
+  const filePath = !external && !/^[\w+.-]+:/.test(destination)
+    ? resolveLocalAssetAbsolutePath(destination, scope)
+    : null
+  const workspacePath = scope.workspacePath ?? scope.documentDir
+  const open = async () => {
+    setError('')
+    try {
+      if (external) {
+        await window.electron.file.openPreviewLink(external.href)
+      } else if (filePath && workspacePath) {
+        const result = await window.electron.window.openEditor({ filePath, workspacePath })
+        if (!result.success) throw new Error(result.error)
+      }
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message ? reason.message : t('editor:fileTree.operationFailed'))
+    }
+  }
+  return <>
+    <a {...props} href={fragment || external || (filePath && workspacePath) ? destination : undefined} style={{ color: 'var(--shell-accent-strong)', textDecoration: 'none', overflowWrap: 'break-word' }}
+      onClick={event => {
+        if (fragment) return
+        event.preventDefault()
+        void open()
+      }}
+      onAuxClick={event => {
+        if (event.button !== 1) return
+        event.preventDefault()
+        if (!fragment) void open()
+      }}>{children}</a>
+    {error && <span role="alert">{error}</span>}
+  </>
+}
+
 export const FILE_MARKDOWN_COMPONENTS: Components = {
   ...MARKDOWN_COMPONENTS,
-  a: ({ href, children, title }) => {
-    const external = Boolean(href && /^(?:https?:)?\/\//i.test(href))
-    return <a href={href} title={title} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}
-      style={{ color: 'var(--shell-accent-strong)', textDecoration: 'none', overflowWrap: 'break-word' }}
-      onClick={event => {
-        if (!external || !href) return
-        event.preventDefault()
-        const url = href.startsWith('//') ? `https:${href}` : href
-        void window.electron.file.openPreviewLink(url).catch(error => console.error('Could not open preview link', error))
-      }}>{children}</a>
-  },
+  a: FileMarkdownLink,
 }

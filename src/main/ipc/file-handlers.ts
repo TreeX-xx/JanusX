@@ -12,6 +12,7 @@ import { htmlPreviewServer } from '../preview/html-preview-server'
 import { saveEditorText } from '../lib/editor-save'
 import type { ConversationAttachmentImport, HtmlPreviewRequest } from '../../shared/ipc/workspace'
 import { editorTextByteLimit } from '../../shared/editor'
+import { externalLinkUrl } from '../../shared/external-link'
 
 const MIME_MAP: Record<string, string> = {
   '.png': 'image/png',
@@ -56,9 +57,10 @@ export function registerFileHandlers(authorize: RendererActionAuthorizer = autho
     }
     return result
   })
-  ipcMain.handle(FILE_CHANNELS.openPreviewLink, async (_event, value: string) => {
-    const url = new URL(value)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Invalid preview link')
+  ipcMain.handle(FILE_CHANNELS.openPreviewLink, async (event, value: string) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error('Preview links require the application frame')
+    const url = externalLinkUrl(value)
+    if (!url) throw new Error('Invalid preview link')
     await shell.openExternal(url.href)
   })
   const previewOwners = new Set<number>()
