@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-04T02:24:48Z",
+  "updated": "2026-12-06T13:47:41Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "tags": ["terminal", "conversation", "agent", "dual-mode"],
   "relations": [
@@ -131,7 +131,7 @@ Claude 对话优先启动时，原生 `--bg` 返回明确的目录未信任错�
 
 ## 对话交互卡片
 
-登录、目录信任、启动钩子和升级使用阅读区中央的卡片，长表单在卡片内滚动。Codex 已有对话内容时，需要终端处理的请求在消息末尾提供「切换到终端」。用户可以直接回看历史和编辑草稿。处理期间暂停发送，收到原生完成通知后恢复。空会话的终端提示仍可居中。其他引擎的居中提示保留「查看对话」和「返回待处理提示」入口。
+登录、目录信任、启动钩子和升级使用阅读区中央的专用卡片，长表单在卡片内滚动。六种受管终端的普通交接提示和操作卡放在消息流末尾，空会话也采用同样的布局。用户可以在处理期间查看历史、编辑草稿或切换到原生终端。适配器确认原生请求完成后移除交接提示并恢复可用操作。
 
 桌面 Codex 的客户端验证和账号令牌刷新由已连接的原生客户端处理。桌面适配器转发其成功或失败回执，审批、提问和其他未适配的请求继续按原生请求 ID 跟踪。切到终端后，已连接过的 Codex 由原生终端显示断线，视图切换本身失败仍由桌面提示。[协议回归](../../../tests/unit/codex-conversation.test.ts)和[界面回归](../../../tests/e2e/conversation-notices.spec.ts)覆盖后台回调、终端交接与草稿保留。
 
@@ -170,18 +170,23 @@ macOS 上，Claude 重置对话 ID 后，daemon 仍以启动时的会话 ID 登�
 | 引擎 | 当前对话内处理范围 | 原生答复路径 |
 | --- | --- | --- |
 | Codex | 命令／文件审批的允许一次、会话允许、拒绝、拒绝并停止；原生提议的命令／网络持久规则；request_user_input 多题、单选、Other、无选项文字及密码遮罩 | JSON-RPC request ID；文字按原生 user_note 前缀编码 |
-| Claude | Write／Edit／Bash 允许一次或拒绝；AskUserQuestion 多题、单选、多选及自定义文字 | Mods API 长轮询等待人工回答，原生工具完成确认；PermissionRequest 只消费问题内容和答案都相符的唯一待答回执 |
+| Claude | Bash、Read、Write、Edit、WebSearch、WebFetch 的允许一次或拒绝；AskUserQuestion 多题、单选、多选及自定义文字 | PermissionRequest HTTP 决策和 Mods API 长轮询。审批优先使用原生工具 ID，并核对命令、路径、搜索词或 URL；缺少 ID 时要求当前回合只有一个匹配的活跃调用 |
 | OpenCode | 权限 once／always／reject；简单字符串、单选、多选、自定义文字、布尔和数值表单 | 原生 session permission/form reply；表单取消使用 DELETE，选项值与标签分开保存 |
 | Pi | 扩展 UI confirm、select、input、editor | 原 ExtensionUIContext 回调的布尔值、选项文字、输入文字或取消值 |
 | DSH | 当前根 Agent 的 approval/request 和无计时 user-questions/request；多选可附加自定义文字 | 原生 approval 结果词汇及结构化 selected/custom 答案 |
+| Antigravity | ACP 提供的原生审批选项和单题提问；多题及原生终端提示由 TUI 处理 | ACP 请求 ID 与 optionId；会话与终端切换遵守原生空闲边界 |
 
 公共 ConversationQuestions 管理请求版本和 pending／submitting／unknown 状态。主进程在消费回调前校验问题集合、选项、单多选约束、必填与原生表单范围；旧版本、已处理请求和重复点击均拒绝。原生解决通知、工具完成、会话切换会清除对应请求；传输失败按确认未知处理，禁用再次回答并保留终端核查入口，不自动重试。提交期间禁止模式切换。界面使用原生 radio／checkbox、中文输入法组合态保护及独立取消按钮，授权范围可换行，适配深浅主题与窄 pane。
 
 Claude／Pi／DSH 的新请求按已同步的显示模式选择一个回答方；切回终端或桥失联会把尚未回答的请求交给原生 UI，避免两个未能取消的原生对话框同时消费答案。已经在终端打开的这些原生弹窗仍在终端完成。Codex／OpenCode 使用可同步的原生请求身份，切换后继续以原生待处理状态为准。
 
-尚未通用化任意 TUI：Claude 的计划模式确认和并发匹配歧义、Pi custom UI、DSH 带 claim／超时续答的 timed questions、OpenCode 条件／隐藏／外部表单及带 pattern／format 的字段，以及 Codex 未识别的请求仍提示原生处理。普通 shell 及未接入的 CLI 不通过解析 ANSI 猜测问题。此范围只针对受管本地双模式会话；没有改用户全局权限规则，也没有给各家增加原生不存在的多选能力。
+Claude 的计划模式确认、持久授权和无法唯一归属的交互保留在终端。识别到工具的交接提示只随所属调用结算，在活动回合内仍无法识别工具的审批随回合结算。切换到原生终端会撤下会话中的待处理审批，原生工具完成、失败或当前回合结束均可清除关联状态。HTTP 回调早于 Mods 事件时短暂等待工具记录。回合间收到的回调须匹配新观察到的调用，并排除与上一回合调用的歧义。问答的原生放行仍要求问题和答案与唯一待答回执都相符。
 
-协议依据为本机 Codex generate-json-schema、OpenCode /openapi.json、Pi／DSH 已安装扩展类型，以及 [Codex 原生回答编码](https://github.com/openai/codex/blob/main/codex-rs/app-server-test-client/src/request_user_input.rs)。Claude 的真实测试确认 PermissionRequest 会调整 JSON 对象键顺序，因此按结构比较问题与答案，不能按 JSON 字符串顺序关联。
+Pi custom UI、DSH 带 claim 或超时续答的 timed questions、OpenCode 条件、隐藏、外部及带 pattern 或 format 的表单和 Codex 未识别的原生请求也由终端处理。OpenCode 通过原生待处理列表收敛提示，DSH 绑定新根 Agent 时同步原生对话等待状态。普通 shell 与未接入的 CLI 使用自己的终端交互。
+
+协议依据为本机 Codex generate-json-schema、OpenCode /openapi.json、Pi／DSH 已安装扩展类型和原生协议文档。Claude 的 PermissionRequest 可能省略工具 ID，permission_suggestions 也只是授权建议。会话提供逐次决策，持久授权沿用原生菜单。问答按结构比较问题与答案，兼容原生回调调整 JSON 键顺序。[Claude Hook 参考](https://code.claude.com/docs/en/hooks#permissionrequest) · [Codex 原生回答编码](https://github.com/openai/codex/blob/main/codex-rs/app-server-test-client/src/request_user_input.rs)
+
+2026-12-06 在 macOS Claude Code 2.1.336 上使用隔离配置和本地模型夹具实测。两条并发 WebSearch 分别在会话中拒绝，随后将 Write 审批交给原生终端，按 Enter 确认后同一会话恢复并拒绝旧卡片操作。六引擎浏览器夹具覆盖窄窗、空会话、有历史记录和草稿保留。[Claude 实机测试](../../../tests/unit/claude-macos-dialog-cli.test.ts) · [界面回归](../../../tests/e2e/conversation-notices.spec.ts)
 
 验证（2026-11-03）：11 个相关单测文件共 89 项通过，覆盖校验、过期、重复、未知回执、桥模式交接、队列门禁及既有编辑／命令控制。tests/unit/{codex,claude,opencode,pi,dsh}-conversation-cli.test.ts 中本次问答用例均以已安装 Windows CLI、隔离配置与本地模型／服务跑通：实际工具结果包含所选标签和中文文字；Claude 无需附加终端即可恢复工具，OpenCode 表单保存并清除待处理，Pi 返回原 UI 回调值，DSH 原生审批与问答结果一致。Codex 测试仅在隔离配置开启 default_mode_request_user_input，产品不替用户开启该实验功能。
 
@@ -437,7 +442,7 @@ ACP adapter 是 Claude 完整结构化对话的一条候选路线，复用公共
 
 产品 Bridge 在取消 Hook 之外定时发送有序批次，按 seq 确认与去重；传输失败只重发事件，不重发模型请求。缓冲上限 4000 事件／约 200 万字符，溢出、序号缺口或会话变更即关闭对话控制并提示使用终端。短暂失联可恢复同一事件流，进程重启与持久重放未实现。发送按 commandId 去重，除 daemon ack 外必须观察到新原生 turn；未知送达锁住再次发送，保留终端核查入口。显示最多 500 项，单项文本约 32000 字符；尚无长会话性能验收。
 
-Write/Edit/Bash 的 HTTP 审批只在能唯一关联当前工具时展示“允许一次／拒绝”；AskUserQuestion 已接入[对话内问答](#对话内审批选项和文字回答)，并发歧义及计划模式确认仍交还原生终端。原生批准或工具结束会使旧审批失效。模型与强度已接入公共选择器和 `/model`、`/effort` 预览，修改当前会话后续主对话请求；其它未适配指令仍提示去终端。设置只在空闲时提交，等待原生事件更新显示；提交期间阻止新发送及终端输入，失败保留原选择，超时标记结果未知并关闭对话控制。
+HTTP 审批与原生交接按[对话内审批选项和文字回答](#对话内审批选项和文字回答)执行。模型与强度已接入公共选择器和 `/model`、`/effort` 预览，修改当前会话后续主对话请求。其他未适配指令提示去终端。设置只在空闲时提交并等待原生事件确认。提交期间暂停新发送及终端输入，失败保留原选择，超时标记结果未知并关闭对话控制。
 
 #### Claude 执行过程摘要与阶段回复
 

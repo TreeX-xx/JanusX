@@ -54,6 +54,7 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
     const latest = body.messages.at(-1)?.content
     const hasResult = (Array.isArray(latest) && latest.some((item: any) => item.type === 'tool_result')) || JSON.stringify(latest).includes('<task-notification>')
     const plans: Record<string, { name: string; input: object }> = {
+      CC_WEB_SEARCH: { name: 'WebSearch', input: { query: 'JanusX isolated approval fixture' } },
       CC_WORKER_REPORT: { name: 'mcp__janus_worker__report_work', input: { reportId: randomUUID(), kind: 'ready', summary: 'Worker fixture finished', report: fixtureWorkerReport('Native Claude MCP report') } },
       CC_QUESTION: { name: 'AskUserQuestion', input: { questions: [
         { header: 'Deploy', question: 'Deploy now?', options: [{ label: 'Yes', description: 'Deploy once' }, { label: 'No', description: 'Keep current version' }], multiSelect: false },
@@ -78,19 +79,29 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
       command: marker === 'CC_BACKGROUND' ? 'node -e "setTimeout(()=>console.log(123),2500)"' : `node "${join(root, 'delay.cjs').replaceAll('\\', '/')}"`,
       description: 'Isolated delayed command', timeout: 20000, ...(marker === 'CC_BACKGROUND' ? { run_in_background: true } : {}),
     } } : { type: 'tool_use', id: `toolu_${n}`, name: 'Write', input: { file_path: join(cwd, marker + '.txt'), content: marker } }
+    const toolCalls = marker === 'CC_WEB_SEARCH'
+      ? [tool, { ...tool, id: `toolu_${n}_second`, input: { query: 'Second isolated approval fixture' } }]
+      : [tool]
     const message = { id: `msg_${n}`, type: 'message', role: 'assistant', model: body.model,
-      content: toolCase ? [tool] : [{ type: 'text', text: `First ${marker} final` }], stop_reason: toolCase ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 8, output_tokens: 4 } }
+      content: toolCase ? toolCalls : [{ type: 'text', text: `First ${marker} final` }], stop_reason: toolCase ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 8, output_tokens: 4 } }
     if (!body.stream) { json({ ...message, content: [{ type: 'text', text: '{"summary":"Local fixture"}' }], stop_reason: 'end_turn' }); request.finishedAt = Date.now(); return }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const event = (type: string, value: object) => { if (!res.destroyed) res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`) }
     event('message_start', { message: { ...message, content: [], stop_reason: null } })
-    event('content_block_start', { index: 0, content_block: toolCase ? { ...tool, input: {} } : { type: 'text', text: '' } })
-    event('content_block_delta', { index: 0, delta: toolCase ? { type: 'input_json_delta', partial_json: JSON.stringify(tool.input) } : { type: 'text_delta', text: `First ${marker}` } })
-    if (!toolCase) {
+    if (toolCase) {
+      for (const [index, call] of toolCalls.entries()) {
+        event('content_block_start', { index, content_block: { ...call, input: {} } })
+        event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } })
+        event('content_block_stop', { index })
+      }
+    } else {
+      event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+      event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: `First ${marker}` } })
       await new Promise(resolve => setTimeout(resolve, marker === 'CC_CANCEL' ? 8000 : 600))
       event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: ' final' } })
+      event('content_block_stop', { index: 0 })
     }
-    event('content_block_stop', { index: 0 }); event('message_delta', { delta: { stop_reason: message.stop_reason, stop_sequence: null }, usage: { output_tokens: 4 } })
+    event('message_delta', { delta: { stop_reason: message.stop_reason, stop_sequence: null }, usage: { output_tokens: 4 } })
     event('message_stop', {}); res.end(); request.finishedAt = Date.now()
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

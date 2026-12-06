@@ -617,6 +617,7 @@
     },
     "approveFile": "Allow these file changes?",
     "approveCommand": "Allow this command?",
+    "approveTool": "Allow {{tool}}?",
     "decline": "Decline",
     "accept": "Allow once",
     "agyAuth": {
@@ -634,7 +635,8 @@
     "reviewContext": "View conversation",
     "returnToInteraction": "Return to pending requests",
     "codexTerminalRequest": "Codex is waiting for your response.",
-    "useTerminal": "Finish setup or answer this request in the terminal.",
+    "terminalRequest": "Continue this request in the terminal.",
+    "useTerminal": "Finish setup in the terminal.",
     "prompt": "Message {{agent}}",
     "placeholder": "Ask anything, or / for commands",
     "chooseModel": "Choose model",

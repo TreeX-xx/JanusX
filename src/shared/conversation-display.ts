@@ -31,7 +31,8 @@ export interface AgyNativeUsage {
   buckets: Array<{ id: string; fraction?: number; amount?: number; reset?: string }>
   cost?: { totalUsd: number; subagentUsd?: number; estimated: boolean }
 }
-export type ConversationSnapshot = EngineSnapshot & {
+export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals'> & {
+  approvals: Array<EngineSnapshot['approvals'][number] & { toolName?: string }>
   /** Recent native failures and stops survive coalesced snapshots and pane remounts. */
   unsuccessfulTurns?: { threadId: string; ids: string[] }
   codexUpdatePrompt?: CodexUpdatePrompt

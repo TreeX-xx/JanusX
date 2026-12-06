@@ -89,6 +89,7 @@ export function apply(ctx) {
     if (active && active !== agent) return
     active = agent
     link.emit({ type: 'session', sessionId: String(agent.session.id), model: agent.options?.model })
+    link.emit({ type: 'attention', pending: nativeDialogs > 0 })
   }
   const item = (id, type, value, status = 'inProgress') => link.emit({ type: 'item', item: { id, turnId, type, text: value, status } })
   ctx.on('agent/created', ({ agent }) => bind(agent))

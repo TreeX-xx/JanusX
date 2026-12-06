@@ -476,20 +476,22 @@ export function register(on) {
     // Only display known descriptive fields, never whole tool inputs or child prompts.
     const target = [e.command, e.file_path ?? e.path, e.pattern ?? e.query, e.description, e.subject]
       .find(value => typeof value === 'string' && value.trim())
+    const permissionTarget = e.tool === 'WebSearch' ? e.query : e.tool === 'WebFetch' ? e.url : undefined
     const activity = [e.tool, target].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 240)
     record('tool.start', { turnId, toolUseId: e.tool_use_id, tool: e.tool,
       activity,
+      permissionTarget: typeof permissionTarget === 'string' ? permissionTarget.slice(0, 16000) : undefined,
       command: e.command?.slice(0, 16000), path: e.file_path, old: e.old_string?.slice(0, 16000), text: (e.new_string ?? e.content)?.slice(0, 16000) })
     try {
       let input = e
       let cancelled = false
-      if (e.tool === 'AskUserQuestion' && displayMode === 'conversation' && Array.isArray(e.questions) && e.questions.length > 0 && e.questions.length <= 20 && e.questions.every(q => typeof q.question === 'string' && Array.isArray(q.options) && q.options.every(o => typeof o.label === 'string'))) {
+      if (e.tool === 'AskUserQuestion' && displayMode === 'conversation' && Array.isArray(e.questions) && e.questions.length > 0 && e.questions.length <= 20 && e.questions.every(q => typeof q?.question === 'string' && Array.isArray(q.options) && q.options.every(o => typeof o?.label === 'string'))) {
         const reply = await askQuestion($, e, next.signal)
         if (next.signal?.aborted) return { deny: 'The question was interrupted.' }
         if (reply.native) record('question.native', { toolUseId: e.tool_use_id })
         else if (reply.cancelled) cancelled = true
         else input = { ...e, answers: reply.answers }
-      }
+      } else if (e.tool === 'AskUserQuestion') record('question.native', { toolUseId: e.tool_use_id })
       const result = cancelled ? { deny: 'The user cancelled this question.' } : await next(input)
       if (result.result?.backgroundTaskId && !finishedTasks.has(result.result.backgroundTaskId)) activeTools.set(e.tool_use_id, { turnId, taskId: result.result.backgroundTaskId })
       else activeTools.delete(e.tool_use_id)

@@ -1,6 +1,7 @@
 import { it, expect, vi } from 'vitest'
-import { realpath, writeFile } from 'node:fs/promises'
+import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import pty from 'node-pty'
 import { ClaudeConversation } from '../../src/main/terminal/claude-conversation'
 import { conversationOutbox, enqueueConversationMessage, observeConversationOutbox } from '../../src/renderer/src/stores/conversation-outbox'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
@@ -13,9 +14,51 @@ async function startTrustedDialog(session: ClaudeConversation, fixture: Awaited<
     customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] },
     projects: { [cwd]: { hasTrustDialogAccepted: true } } }))
   await session.command({ type: 'mode', mode: 'conversation' })
-  await session.start({ command: binary!, args: ['--model', 'claude-sonnet-4-6', ...toolArgs],
+  return session.start({ command: binary!, args: ['--model', 'claude-sonnet-4-6', ...toolArgs],
     cwd, env: fixture.env, assetsDir: join(fixture.root, 'assets') })
 }
+
+it.skipIf(process.platform !== 'darwin' || !binary)('declines WebSearch in conversation and resolves a handed-off approval in the terminal', async () => {
+  const fixture = await claudeConversationFixture()
+  const session = new ClaudeConversation('mac-dialog-approval', () => {})
+  let terminal: pty.IPty | undefined
+  let output = ''
+  const send = (text: string) => session.command({ type: 'send', text, commandId: text, controlEpoch: session.state.controlEpoch })
+  const untilFinished = (marker: string) => expect.poll(() => !session.state.turnId &&
+    session.state.items.some(item => item.type === 'agentMessage' && item.text.includes(`First ${marker} final`)),
+  { timeout: 15000 }).toBe(true)
+  try {
+    const launch = await startTrustedDialog(session, fixture, ['--tools', 'WebSearch,Write', '--permission-mode', 'manual'])
+    await send('CC_WEB_SEARCH')
+    await expect.poll(() => session.state.approvals.map(approval => [approval.toolName, approval.description]).sort(), { timeout: 10000 })
+      .toEqual([['WebSearch', 'JanusX isolated approval fixture'], ['WebSearch', 'Second isolated approval fixture']])
+    for (const approval of session.state.approvals) {
+      await session.command({ type: 'approve', requestId: approval.id, decision: 'decline', controlEpoch: session.state.controlEpoch })
+    }
+    await untilFinished('CC_WEB_SEARCH')
+    expect(session.snapshot()).toMatchObject({ approvals: [], needsTerminal: false })
+
+    terminal = pty.spawn(launch.command, launch.args, { cwd: fixture.cwd, env: fixture.env, cols: 130, rows: 36 })
+    terminal.onData(data => { output = (output + data).slice(-64000) })
+    const terminalText = () => output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\s/g, '')
+    await expect.poll(terminalText, { timeout: 10000 }).toContain('FirstCC_WEB_SEARCHfinal')
+    await send('CC_NATIVE_APPROVAL')
+    await expect.poll(() => session.state.approvals.length, { timeout: 10000 }).toBe(1)
+    const requestId = session.state.approvals[0].id
+    await session.command({ type: 'mode', mode: 'terminal' })
+    expect(session.snapshot()).toMatchObject({ approvals: [], needsTerminal: true })
+    await expect.poll(terminalText, { timeout: 10000 }).toContain('Doyouwanttocreate')
+    terminal.write('\r')
+    await untilFinished('CC_NATIVE_APPROVAL')
+    await session.command({ type: 'mode', mode: 'conversation' })
+    expect(session.snapshot()).toMatchObject({ needsTerminal: false, approvals: [], connection: 'ready' })
+    expect(await readFile(join(fixture.cwd, 'CC_NATIVE_APPROVAL.txt'), 'utf8')).toBe('CC_NATIVE_APPROVAL')
+    await expect(session.command({ type: 'approve', requestId, decision: 'accept', controlEpoch: session.state.controlEpoch })).rejects.toThrow('expired')
+  } finally {
+    terminal?.kill()
+    try { await session.dispose() } finally { await fixture.close() }
+  }
+}, 60000)
 
 it.skipIf(process.platform !== 'darwin' || !binary)('sends a Mac dialog turn and retains the session across view switches', async () => {
   const fixture = await claudeConversationFixture()

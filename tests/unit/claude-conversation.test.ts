@@ -385,6 +385,7 @@ describe('Claude conversation control and projection', () => {
   it('expires a pending approval when the native tool finishes and stops only its recorded daemon job', async () => {
     const { controller, wire, emit } = setup()
     const response = { writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() }
+    const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
     emit('turn.start', { turnId: 't', text: 'file' })
     emit('tool.start', { turnId: 't', toolUseId: 'write', tool: 'Write', path: '/file', text: 'content' })
     await wire.permission({ session_id: 'session', tool_name: 'Write', tool_input: { file_path: '/file' } }, response)
@@ -393,11 +394,78 @@ describe('Claude conversation control and projection', () => {
     emit('tool.complete', { toolUseId: 'write', text: 'done' })
     expect(controller.state.approvals).toHaveLength(0)
     expect(response.end).toHaveBeenCalledWith('{}')
-    const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
     await expect(controller.command({ type: 'approve', requestId: approval.id, decision: 'accept', controlEpoch })).rejects.toThrow('expired')
     wire.short = 'abcd1234'
     const cli = vi.spyOn(wire, 'cli').mockResolvedValue({ stdout: '', stderr: '' })
     await controller.dispose(); await controller.dispose()
     expect(cli).toHaveBeenCalledExactlyOnceWith(['stop', 'abcd1234'], 10000)
+  })
+
+  it('routes distinct parallel Claude web approvals independently and clears each native handoff on completion', async () => {
+    const { controller, wire, emit } = setup()
+    const first = { writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() }
+    const second = { writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() }
+    const third = { writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() }
+    try {
+      const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+      emit('turn.start', { turnId: 't', text: 'search' })
+      for (const [toolUseId, query] of [['one', 'first'], ['two', 'second'], ['three', 'third']]) {
+        emit('tool.start', { turnId: 't', toolUseId, tool: 'WebSearch', permissionTarget: query })
+      }
+      for (const [query, response] of [['first', first], ['second', second], ['third', third]] as const) {
+        await wire.permission({ session_id: 'session', tool_name: 'WebSearch', tool_input: { query } }, response)
+      }
+      const [one, two] = controller.state.approvals
+      expect(controller.state.approvals.map(approval => [approval.itemId, approval.toolName, approval.description]))
+        .toEqual([['tool:one', 'WebSearch', 'first'], ['tool:two', 'WebSearch', 'second'], ['tool:three', 'WebSearch', 'third']])
+      expect(controller.state.needsTerminal).toBe(false)
+      await controller.command({ type: 'approve', requestId: one.id, decision: 'accept', controlEpoch })
+      expect(JSON.parse(first.end.mock.calls[0][0]).hookSpecificOutput.decision).toEqual({ behavior: 'allow' })
+      expect(second.end).not.toHaveBeenCalled()
+      await controller.command({ type: 'mode', mode: 'terminal' })
+      expect(second.end).toHaveBeenCalledWith('{}')
+      expect(third.end).toHaveBeenCalledWith('{}')
+      expect(controller.snapshot()).toMatchObject({ needsTerminal: true, approvals: [] })
+      const restored = await controller.command({ type: 'mode', mode: 'conversation' })
+      await expect(controller.command({ type: 'approve', requestId: two.id, decision: 'accept', controlEpoch: restored.controlEpoch })).rejects.toThrow('expired')
+      emit('tool.complete', { toolUseId: 'two', denied: true })
+      expect(controller.state.needsTerminal).toBe(true)
+      emit('tool.error', { toolUseId: 'three', text: 'Native activity failed' })
+      expect(controller.snapshot()).toMatchObject({ turnId: 't', needsTerminal: false })
+    } finally { await controller.dispose() }
+  })
+
+  it('keeps an ambiguous native approval in the terminal and ignores a late callback after its turn', async () => {
+    const { controller, wire, emit } = setup()
+    const response = () => ({ writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() })
+    try {
+      await controller.command({ type: 'mode', mode: 'conversation' })
+      emit('turn.start', { turnId: 't', text: 'search' })
+      for (const toolUseId of ['one', 'two']) emit('tool.start', { turnId: 't', toolUseId, tool: 'WebSearch', permissionTarget: 'same' })
+      const ambiguous = response()
+      await wire.permission({ session_id: 'session', tool_name: 'WebSearch', tool_input: { query: 'same' } }, ambiguous)
+      expect(ambiguous.end).toHaveBeenCalledWith('{}')
+      expect(controller.snapshot()).toMatchObject({ approvals: [], needsTerminal: true })
+      emit('tool.complete', { toolUseId: 'one' })
+      expect(controller.state.needsTerminal).toBe(true)
+      emit('tool.complete', { toolUseId: 'two' })
+      expect(controller.state.needsTerminal).toBe(false)
+
+      const stale = response()
+      const permission = wire.permission({ session_id: 'session', tool_name: 'UnobservedTool', tool_input: {} }, stale)
+      emit('turn.complete', { turnId: 't' })
+      const idle = response()
+      const idlePermission = wire.permission({ session_id: 'session', tool_name: 'WebSearch', tool_input: { query: 'same' } }, idle)
+      const fresh = response()
+      const earlyPermission = wire.permission({ session_id: 'session', tool_name: 'WebSearch', tool_input: { query: 'new' } }, fresh)
+      emit('turn.start', { turnId: 'next', text: 'next' })
+      emit('tool.start', { turnId: 'next', toolUseId: 'next-call', tool: 'WebSearch', permissionTarget: 'same' })
+      emit('tool.start', { turnId: 'next', toolUseId: 'new-call', tool: 'WebSearch', permissionTarget: 'new' })
+      await Promise.all([permission, idlePermission, earlyPermission])
+      expect(stale.end).toHaveBeenCalledWith('{}')
+      expect(idle.end).toHaveBeenCalledWith('{}')
+      expect(fresh.end).not.toHaveBeenCalled()
+      expect(controller.snapshot()).toMatchObject({ turnId: 'next', approvals: [{ itemId: 'tool:new-call' }], needsTerminal: false })
+    } finally { await controller.dispose() }
   })
 })

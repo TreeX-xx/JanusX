@@ -48,6 +48,44 @@ test('a terminal request stays with the conversation through a round trip and re
   }
 })
 
+for (const engine of ['claude', 'codex', 'opencode', 'pi', 'dsh', 'agy']) test(`${engine} puts terminal handoff in the message flow`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto(`/codex-conversation.html?initialView=conversation&engine=${engine}`)
+  const history = page.getByRole('region', { name: 'Conversation history', exact: true })
+  const handoff = history.getByRole('button', { name: 'Switch to terminal', exact: true })
+  const input = page.locator('[data-conversation-input]')
+  const send = page.getByRole('button', { name: 'Send', exact: true })
+  const show = (needsTerminal: boolean, withHistory: boolean) => page.evaluate(({ needsTerminal, withHistory }) => {
+    (window as any).codexFixture.progressSnapshot({ turnId: null, needsTerminal, items: withHistory
+      ? [{ type: 'agentMessage', id: 'earlier', turnId: 'fixture', text: 'Previous response', status: 'completed' }]
+      : [] })
+  }, { needsTerminal, withHistory })
+  await input.fill('Keep my draft')
+  for (const withHistory of [false, true]) {
+    await show(true, withHistory)
+    await expect(handoff).toBeInViewport()
+    await expect(page.locator('[data-conversation-interactions]')).toHaveCount(0)
+    await expect(send).toBeDisabled()
+    if (withHistory) await expect(history.getByText('Previous response')).toBeVisible()
+    await show(false, withHistory)
+    await expect(handoff).toHaveCount(0)
+    await expect(input).toHaveText('Keep my draft')
+    await expect(send).toBeEnabled()
+  }
+})
+
+test('Claude identifies a WebSearch approval and leaves its options in the message flow', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&engine=claude')
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({ turnId: 't', needsTerminal: false, items: [],
+    approvals: [{ id: 'search', itemId: 'tool:search', kind: 'command', toolName: 'WebSearch', description: 'JanusX approval fixture' }] }))
+  const approval = page.getByRole('region', { name: 'Conversation history', exact: true }).getByRole('group', { name: 'Pending approval' })
+  await expect(approval.getByText('Allow WebSearch?')).toBeVisible()
+  await expect(approval.getByText('JanusX approval fixture')).toBeVisible()
+  await expect(approval.getByRole('button', { name: 'Allow once', exact: true })).toBeEnabled()
+  await expect(approval.getByRole('button', { name: 'Decline', exact: true })).toBeEnabled()
+  await expect(page.locator('[data-conversation-interactions]')).toHaveCount(0)
+})
+
 test('native reasoning and tool starts restore the running footer before any reply text', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await expect(page.getByRole('combobox')).toBeVisible()

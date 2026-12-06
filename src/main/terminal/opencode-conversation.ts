@@ -258,7 +258,8 @@ export class OpenCodeConversation extends NativeConversation {
       if (typeof permission.id !== 'string' || permission.sessionID !== sessionId || typeof permission.action !== 'string') { unsupported = true; continue }
       const id = `permission:${permission.id}`
       pending.add(id)
-      const options = [{ id: 'once', label: 'Allow once' }, ...(permission.save?.length ? [{ id: 'always', label: `Always allow: ${permission.save.join(', ')}` }] : []), { id: 'reject', label: 'Reject' }]
+      const canSave = Array.isArray(permission.save) && permission.save.length > 0 && permission.save.every(pattern => typeof pattern === 'string')
+      const options = [{ id: 'once', label: 'Allow once' }, ...(canSave ? [{ id: 'always', label: `Always allow: ${permission.save.join(', ')}` }] : []), { id: 'reject', label: 'Reject' }]
       this.session.questions.ask({ id, itemId: permission.source?.id, cancelable: false, questions: [{ id: 'decision', header: 'Permission', text: permission.message ?? permission.action,
         detail: Array.isArray(permission.resources) ? permission.resources.join('\n') : undefined, options }] }, async answer => {
         this.interactionRevision++
@@ -281,7 +282,7 @@ export class OpenCodeConversation extends NativeConversation {
       })
     }
     for (const request of this.state.questions ?? []) if (!pending.has(String(request.id))) this.session.questions.resolve(request.id)
-    this.receive({ type: 'attention', pending: unsupported || !!this.state.questions?.some(request => request.status === 'unknown') })
+    this.receive({ type: 'attention', pending: unsupported })
   }
   private pauseNativeSelection(error: string): void {
     if (this.disposed) return

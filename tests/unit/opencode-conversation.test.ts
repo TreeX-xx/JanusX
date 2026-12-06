@@ -162,6 +162,20 @@ describe('OpenCode session settings', () => {
   })
 })
 
+it('keeps OpenCode permission choices usable and clears terminal fallback on native readback', async () => {
+  const { controller, wire } = await setup()
+  try {
+    const permission = { id: 'permission', sessionID: 'session', action: 'read', save: 'unsupported rule list' }
+    wire.syncInteractions([permission], [{ id: 'native', sessionID: 'session' }])
+    expect(controller.state.needsTerminal).toBe(true)
+    expect(controller.state.questions?.[0].questions[0].options.map(option => option.id)).toEqual(['once', 'reject'])
+    await controller.command({ type: 'mode', mode: 'terminal' })
+    wire.syncInteractions([], [])
+    await controller.command({ type: 'mode', mode: 'conversation' })
+    expect(controller.snapshot()).toMatchObject({ questions: [], needsTerminal: false })
+  } finally { await controller.dispose() }
+})
+
 it('cuts the side branch before an active OpenCode prompt and addresses the child only', async () => {
   const { controller, wire } = await setup()
   const permissions = [{ action: '*', resource: '*', effect: 'deny' }]

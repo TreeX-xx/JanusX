@@ -638,6 +638,7 @@
     },
     "approveFile": "允许这些文件修改？",
     "approveCommand": "允许执行此命令？",
+    "approveTool": "允许使用 {{tool}}？",
     "decline": "拒绝",
     "accept": "允许一次",
     "agyAuth": {
@@ -655,7 +656,8 @@
     "reviewContext": "查看对话",
     "returnToInteraction": "返回待处理提示",
     "codexTerminalRequest": "Codex 正在等待你的回应。",
-    "useTerminal": "请在终端完成初始化或处理此请求。",
+    "terminalRequest": "请在终端继续处理此请求。",
+    "useTerminal": "请在终端完成初始化。",
     "prompt": "向 {{agent}} 发送消息",
     "placeholder": "描述你的任务，或输入 / 查看指令",
     "chooseModel": "选择模型",
