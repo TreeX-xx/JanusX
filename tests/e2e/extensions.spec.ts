@@ -58,8 +58,8 @@ test('opens registered workspace views from the existing menu and holds to close
 test('tool-menu extensions inherit hold-to-close and can reopen without reactivation', async ({ page }) => {
   await page.goto('/extensions.html')
   const tab = page.locator('[data-tab-id*="/overview:"]')
-  await page.locator('[data-tool-pane-actions]').click()
-  const close = page.locator('[role="menu"]:visible [data-tab-close]')
+  const close = tab.locator('[data-tab-close]')
+  await expect(close).toBeVisible()
   await close.focus()
   await close.press('Enter')
   await expect(tab).toHaveCount(1)
@@ -68,7 +68,6 @@ test('tool-menu extensions inherit hold-to-close and can reopen without reactiva
   await page.locator('button[data-id="tool-menu"]').click()
   await page.getByRole('menuitem', { name: 'Example overview', exact: true }).click()
   await expect(tab).toHaveCount(1)
-  await page.locator('[data-tool-pane-actions]').click()
   await close.click({ delay: 1100 })
   await expect(tab).toHaveCount(0)
   expect((await state(page)).activations).toBe(1)

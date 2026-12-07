@@ -15,8 +15,7 @@ const toolsDivider = (page: Page) => page.locator('[data-global-tools-layout] > 
 
 async function closeDesign(page: Page) {
   await designTab(page).click()
-  await designTab(page).locator('xpath=ancestor::*[@data-pane-id][1]').locator('[data-tool-pane-actions]').click()
-  await page.locator('[role="menu"]:visible [data-tab-close]').press('Space', { delay: 1100 })
+  await designTab(page).locator('[data-tab-close]').press('Space', { delay: 1100 })
   await expect(designTab(page)).toHaveCount(0)
 }
 

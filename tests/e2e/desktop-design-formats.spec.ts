@@ -127,8 +127,7 @@ test('design files and project routes stay live and attach the selected element 
     await panel.getByRole('textbox', { name: 'Design name' }).fill('Saved route')
     await panel.getByRole('textbox', { name: 'Design name' }).press('Enter')
     await expect(panel.locator('header strong')).toHaveText('Saved route')
-    await page.locator('[data-tool-pane-actions]').click()
-    await page.locator('[role="menu"]:visible [data-tab-close]').press('Space', { delay: 1100 })
+    await page.locator('[data-tab-id*="official.design/preview"] [data-tab-close]').press('Space', { delay: 1100 })
     await expect(panel).toHaveCount(0)
     expect((await fetch(origin + '/react/settings')).ok).toBe(true)
     await page.evaluate(async () => {

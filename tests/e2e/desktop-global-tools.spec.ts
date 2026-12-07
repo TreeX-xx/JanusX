@@ -66,8 +66,7 @@ for (const tool of ['Browser', 'Markdown']) {
           BrowserWindow.getAllWindows()[0].contentView.children.length)).toBe(0)
       }
       await open()
-      await page.locator('[data-tool-pane-actions]').click()
-      await page.getByRole('menu').locator('[data-tab-close]').click({ delay: 1500 })
+      await close.click({ delay: 1500 })
       await expect(tab).toHaveCount(0)
     } finally {
       if (app) await app.close()

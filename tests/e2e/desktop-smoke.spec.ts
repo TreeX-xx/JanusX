@@ -1468,8 +1468,8 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expect(addressBar).toHaveValue(url)
     await expect.poll(nativeViews).toHaveLength(0)
 
-    await page.locator('[data-tool-pane-actions]').click()
-    await page.locator('[role="menu"]:visible [data-tab-close]').click({ delay: 1100 })
+    const closeBrowser = page.locator('[data-pane-region="tools"] [data-tab-id^="browser:"] [data-tab-close]')
+    await closeBrowser.click({ delay: 1100 })
     await expect(error).toHaveCount(0)
     await expectBrowserEntryAvailable()
     expect(await page.evaluate((id) => (window as DesktopWindow).electron.browser.getState(id), surfaceId)).toBeNull()
@@ -1511,8 +1511,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expect(page.locator('[data-workbench-settings]')).toHaveCount(0)
     await expect.poll(nativeViews).toHaveLength(1)
 
-    await page.locator('[data-tool-pane-actions]').click()
-    await page.locator('[role="menu"]:visible [data-tab-close]').click({ delay: 1100 })
+    await closeBrowser.click({ delay: 1100 })
     await expect.poll(nativeViews).toHaveLength(0)
     await expectBrowserEntryAvailable()
     expect(await page.evaluate((id) => (window as DesktopWindow).electron.browser.getState(id), surfaceId)).toBeNull()

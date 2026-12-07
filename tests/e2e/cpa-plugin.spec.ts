@@ -46,8 +46,7 @@ async function guest(app: ElectronApplication, origin: string): Promise<Page> {
 }
 async function close(page: Page): Promise<void> {
   const tab = page.locator('[data-tab-id*="official.cpa"]')
-  await page.locator('[data-tool-pane-actions]').click()
-  await page.locator('[role="menu"]:visible [data-tab-close]').hover(); await page.mouse.down()
+  await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
   try { await expect(tab).toHaveCount(0) } finally { await page.mouse.up() }
 }
 async function shutdown(app: ElectronApplication) {

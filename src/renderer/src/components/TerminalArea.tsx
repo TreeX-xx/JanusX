@@ -2,7 +2,7 @@ import { ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronDown, ChevronRight, Ellipsis, Minimize2, PanelRightClose, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis, Minimize2, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
 import { returnToSuperAgent } from '@/design/open-preview'
 import { findSuperAgentPreviewSplit, SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
@@ -693,7 +693,7 @@ function PaneActionsMenu({
           >
             {pane && (pane.overflowIds ? pane.overflowIds.length > 0 : pane.leaf.tabs.length > 1) && <>
               <PaneContentPicker {...pane} onClose={onClose} />
-              <div role="separator" className={styles.menuDivider} />
+              {(!pane.tools || !!pane.commands) && <div role="separator" className={styles.menuDivider} />}
             </>}
             {pane && !pane.tools && <button type="button" role="menuitem" className={styles.paneMenuItem}
               aria-expanded={presetsExpanded} onClick={() => setPresetsExpanded(value => !value)}>
@@ -933,6 +933,8 @@ function LeafPane({
   const [tabInsertIndex, setTabInsertIndex] = useState<number | null>(null)
   const tabNodeRefs = useRef(new Map<string, HTMLDivElement>())
   const tabStripRef = useRef<HTMLDivElement>(null)
+  const toolMenuSlotRef = useRef<HTMLDivElement>(null)
+  const [toolTabsOverflow, setToolTabsOverflow] = useState(false)
   const [overflowIds, setOverflowIds] = useState<string[]>([])
   const tabDragInFlight = useWorkspaceStore((state) => state.tabDragInFlight)
   const isFocused = leaf.id === focusedPaneId
@@ -942,7 +944,14 @@ function LeafPane({
   // Sidebar and pane tab ownership are defined in .agents/notes/workbench/pane-tab-reorder.md.
   const actionsHost = !paneHeading && activeTerminal ? sessionActionsHost : null
   const menuId = menuScope + '/' + leaf.id
-  const terminalMenuOpen = workspaceVisible && paneMenuOwner === menuId
+  const showToolMenu = showFocusChrome || toolTabsOverflow
+  const terminalMenuOpen = workspaceVisible && paneMenuOwner === menuId && (!toolsRegion || showToolMenu)
+
+  useLayoutEffect(() => {
+    if (!toolsRegion || showToolMenu || paneMenuOwner !== menuId) return
+    onClosePaneMenu(menuId)
+    if (activeTabId) tabNodeRefs.current.get(activeTabId)?.focus({ preventScroll: true })
+  }, [activeTabId, menuId, onClosePaneMenu, paneMenuOwner, showToolMenu, toolsRegion])
 
   // A menu and its hold-to-end action belong to one visible session and anchor.
   useLayoutEffect(() => () => {
@@ -1006,17 +1015,31 @@ function LeafPane({
     const strip = tabStripRef.current
     return strip ? attachWheelScrollX(strip) : undefined
   }, [actionsHost, paneHeading])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const strip = tabStripRef.current
     if (!strip || !workspaceVisible) return
-    const reveal = () => revealStripItem(strip, 'data-tab-id', activeTabId)
-    reveal()
+    const update = () => {
+      if (toolsRegion && strip.clientWidth && !tabDragInFlight && tabInsertIndex === null) {
+        const lastId = leaf.tabs.at(-1)?.id
+        const lastTab = lastId ? tabNodeRefs.current.get(lastId) : undefined
+        const menuSlot = toolMenuSlotRef.current
+        // Measure against the space available without the button, so it cannot create its own overflow.
+        const availableRight = strip.getBoundingClientRect().right + (menuSlot?.getBoundingClientRect().width ?? 0)
+        const overflow = !!lastTab && lastTab.getBoundingClientRect().right + strip.scrollLeft > availableRight + 1
+        if (!overflow && !showFocusChrome && activeTabId && menuSlot?.contains(document.activeElement)) {
+          tabNodeRefs.current.get(activeTabId)?.focus({ preventScroll: true })
+        }
+        setToolTabsOverflow(overflow)
+      }
+      revealStripItem(strip, 'data-tab-id', activeTabId)
+    }
+    update()
     if (!toolsRegion) return
-    const observer = new ResizeObserver(reveal)
+    const observer = new ResizeObserver(update)
     observer.observe(strip)
     for (const tab of tabNodeRefs.current.values()) observer.observe(tab)
     return () => observer.disconnect()
-  }, [actionsHost, paneHeading, activeTabId, leaf.tabs, toolsRegion, workspaceVisible])
+  }, [actionsHost, activeTabId, leaf.tabs, paneHeading, showFocusChrome, tabDragInFlight, tabInsertIndex, toolsRegion, workspaceVisible])
 
   /*-- 按指针 X 落在哪个 tab 中线左侧决定插入位；被拖 tab 先摘除再算 --*/
   const computeTabInsertIndex = useCallback((clientX: number, draggedId: string | null) => {
@@ -1127,17 +1150,13 @@ function LeafPane({
       onCloseMarkdownTab={onCloseMarkdownTab} />
   )
 
-  const paneCommands = (paneHeading || toolsRegion) && <>
+  const paneCommands = (paneHeading || (toolsRegion && showFocusChrome)) && <>
     {showFocusChrome && <HoldToConfirm role="menuitem" label={t('terminal:tab.mergePanes')}
       className={styles.paneHold} disabled={!terminalMenuOpen} onConfirm={() => { onClosePaneMenu(); onCollapseLayout() }}>
       <Minimize2 size={14} strokeWidth={1.6} aria-hidden="true" />
       {t('terminal:tab.mergePanes')}<span className={styles.holdHint}>{t('terminal:tab.holdHint')}</span>
     </HoldToConfirm>}
-    {toolsRegion && <button type="button" role="menuitem" className={styles.paneMenuItem}
-      onClick={() => { onClosePaneMenu(); useGlobalToolsStore.getState().setCollapsed(true) }}>
-      <PanelRightClose size={14} aria-hidden="true" />{t('common:toolGroup.collapseTools')}
-    </button>}
-    {activeTab && <PaneContentClose tab={activeTab} paneId={leaf.id} dismissMenu={onClosePaneMenu}
+    {!toolsRegion && activeTab && <PaneContentClose tab={activeTab} paneId={leaf.id} dismissMenu={onClosePaneMenu}
       disabled={!terminalMenuOpen} onKillTerminalFromTab={onKillTerminalFromTab}
       onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
   </>
@@ -1272,7 +1291,7 @@ function LeafPane({
               <Minimize2 size={13} strokeWidth={1.6} aria-hidden="true" />
             </HoldToConfirm>
           )}
-          {terminalMenu}
+          {toolsRegion ? <div ref={toolMenuSlotRef}>{showToolMenu && terminalMenu}</div> : terminalMenu}
           {!toolsRegion && <HoldToConfirm
             label={t('terminal:tab.killCurrentTerminal')}
             disabled={!activeTerminal}
