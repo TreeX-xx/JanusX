@@ -6,7 +6,7 @@ export const DESIGN_CHANNELS = {
   services: 'design:services', location: 'design:location', inspect: 'design:inspect', changed: 'design:changed',
   independentList: 'design:independent-list', independentParent: 'design:independent-parent', independentCreate: 'design:independent-create',
   independentFolder: 'design:independent-folder', independentFile: 'design:independent-file',
-  pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
+  sources: 'design:sources', pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
   figmaContext: 'design:figma-context',
@@ -45,6 +45,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   thumbnail(owner: string, lease?: string, region?: import('../design/panel').DesignRegion): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void
   onWorkerPreview(callback: (preview: WorkerPreviewEvent) => void): () => void
+  sources(scope: DesignScope): Promise<string[]>
   pick(scope: DesignScope): Promise<string | null>
   create(scope: DesignScope, name: string): Promise<string | null>
   open(scope: DesignScope, source: string, lease: string): Promise<string>

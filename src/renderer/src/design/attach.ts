@@ -7,7 +7,7 @@ import type { DesignScope } from '../../../shared/ipc/design'
 import { htmlDocumentSource, isHtmlDesign, isProjectPage } from '../../../shared/design/targets'
 import { isStandalone, standaloneEntry } from '../../../shared/design/standalone'
 import { designSessionKey, setDesignSession, type DesignElement } from './session-state'
-import type { WorkerDesignTarget } from './session-state'
+import type { SuperAgentDesignTarget } from './session-state'
 import { returnToSuperAgent } from './open-preview'
 
 function pasteDesignContext(id: string, json: string, shell: boolean) {
@@ -17,7 +17,7 @@ function pasteDesignContext(id: string, json: string, shell: boolean) {
   window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
 }
 
-export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: WorkerDesignTarget) {
+export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: SuperAgentDesignTarget) {
   const { workspaceId, worktree } = scope
   const api = window.electron.design!
   const independent = isStandalone(source), routePreview = isProjectPage(source)
@@ -36,7 +36,7 @@ export async function attachDesign(scope: DesignScope, terminal: Terminal | unde
   if (worker) {
     const id = `superagent:${worker.conversationId}:${workspaceId}`
     setConversationReferences(id, refs => [...refs, { id: crypto.randomUUID(), kind, name, path,
-      quote: JSON.stringify({ workId: worker.workId, work: worker.title, branch: worker.branch, selector: element?.selector }) }])
+      quote: worker.workId ? JSON.stringify({ workId: worker.workId, work: worker.title, branch: worker.branch, selector: element?.selector }) : quote }])
     returnToSuperAgent()
     return
   }

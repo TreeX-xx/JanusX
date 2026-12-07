@@ -4,9 +4,9 @@ import type { DesignScope } from '../../../shared/ipc/design'
 import type { DesignSession } from '../../../shared/design/panel'
 export type { DesignPage, PreviewMode, DesignElement, DesignSession } from '../../../shared/design/panel'
 
-export interface WorkerDesignTarget extends DesignScope { conversationId: string; workId: string; title: string; branch?: string }
-export const workerDesignSessionKey = (target: WorkerDesignTarget) => designSessionKey(target, `superagent:${target.conversationId}:${target.workId}`)
-export const useWorkerDesignTarget = create<{ target?: WorkerDesignTarget }>(() => ({}))
+export interface SuperAgentDesignTarget extends DesignScope { conversationId: string; workId?: string; title: string; branch?: string }
+export const superAgentDesignSessionKey = (target: SuperAgentDesignTarget) => designSessionKey(target, `superagent:${target.conversationId}:${target.workId ?? 'project'}`)
+export const useSuperAgentDesignTarget = create<{ target?: SuperAgentDesignTarget }>(() => ({}))
 
 export const initialDesignSession: DesignSession = { source: '', page: 'home', recent: [] }
 export const useDesignSessions = create<{ sessions: Record<string, DesignSession> }>(() => ({ sessions: {} }))

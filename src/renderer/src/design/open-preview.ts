@@ -1,5 +1,5 @@
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
-import { isProjectPage, localPageUrl } from '../../../shared/design/targets'
+import { isProjectPage, localPageUrl, readManagedPage } from '../../../shared/design/targets'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { extensionRegistry } from '@/extensions/registry'
 import { openExtensionView } from '@/extensions/workbench'
@@ -9,7 +9,7 @@ import { createExtensionPaneContent, findPaneContent } from '@/lib/workspace-pan
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
 import { revealSuperAgent } from '@/lib/superagent-navigation'
-import { designSessionKey, setDesignSession, useDesignSessions, useWorkerDesignTarget, workerDesignSessionKey, type WorkerDesignTarget } from './session-state'
+import { designSessionKey, setDesignSession, useDesignSessions, useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 
 export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView>[0], workspaceId: string): boolean {
   const content = createExtensionPaneContent(viewId, workspaceId)
@@ -25,13 +25,13 @@ export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView
   return tools.openSuperAgentPreview(content, compact)
 }
 
-export function openWorkerDesign(target: WorkerDesignTarget, source: string): boolean {
+export function openSuperAgentDesign(target: SuperAgentDesignTarget, source: string): boolean {
   if (useWorkspaceStore.getState().activeWorkspaceId !== target.workspaceId || !extensionRegistry.getView(DESIGN_VIEW)) return false
   if (source && isProjectPage(source)) {
-    try { source = localPageUrl(source).href } catch { return false }
+    try { if (!readManagedPage(source)) source = localPageUrl(source).href } catch { return false }
   }
-  useWorkerDesignTarget.setState({ target })
-  setDesignSession(workerDesignSessionKey(target), { page: 'preview', source })
+  useSuperAgentDesignTarget.setState({ target })
+  setDesignSession(superAgentDesignSessionKey(target), { page: 'preview', source })
   return openBesideSuperAgent(DESIGN_VIEW, target.workspaceId)
 }
 
@@ -49,7 +49,7 @@ export function openTerminalDesign(terminalId: string, source?: string): boolean
   }
   const key = designSessionKey({ workspaceId: project.id, worktree: terminal.cwd }, terminal.id)
   const selected = source ?? useDesignSessions.getState().sessions[key]?.source
-  useWorkerDesignTarget.setState({ target: undefined })
+  useSuperAgentDesignTarget.setState({ target: undefined })
   setDesignSession(key, selected ? { page: 'preview', source: selected } : { page: 'home' })
   return openExtensionView(DESIGN_VIEW)
 }

@@ -507,9 +507,9 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
       </ScrollArea>
       </WorkerDisclosure>
       </div>
+    <WorkerPreviewActions workspaceId={work.workspaceId} workId={work.id} resourceId={latestReport?.resourceId} conversationId={conversationId} />
     <div className={styles.workerTools}>
     {worker && <WorkerModelControls key={worker.executionId} worker={worker} />}
-    <WorkerPreviewActions workspaceId={work.workspaceId} workId={work.id} resourceId={latestReport?.resourceId} conversationId={conversationId} />
     <button type="button" className={styles.workerToggle} title={t('superagent.latestPrompt')} aria-label={t('superagent.latestPrompt')} aria-expanded={expanded} aria-controls={`worker-prompt-${work.id}`} onClick={() => setExpanded(value => !value)}>
       <FileText size={12} aria-hidden="true" /><span>{t('superagent.promptLabel')}</span><ChevronDown size={11} data-open={expanded} aria-hidden="true" />
     </button>

@@ -868,6 +868,7 @@ contextBridge.exposeInMainWorld('electron', {
     remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),
     onRequested: callback => subscribeIpcEvent(DESIGN_CHANNELS.requested, callback),
     onWorkerPreview: callback => subscribeIpcEvent(DESIGN_CHANNELS.workerPreview, callback),
+    sources: scope => ipcRenderer.invoke(DESIGN_CHANNELS.sources, scope),
     pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
     create: (scope, name) => ipcRenderer.invoke(DESIGN_CHANNELS.create, scope, name),
     list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),

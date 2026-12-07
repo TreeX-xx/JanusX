@@ -38,7 +38,7 @@ beforeAll(async () => {
     import {getLeafPanes} from './src/renderer/src/lib/workspace-pane'
     import {useWorkspaceStore} from './src/renderer/src/stores/workspace'
     import {extensionRegistry} from './src/renderer/src/extensions/registry'
-    import {useWorkerDesignTarget} from './src/renderer/src/design/session-state'
+    import {useSuperAgentDesignTarget,useDesignSessions} from './src/renderer/src/design/session-state'
     import './src/renderer/src/styles/themes.generated.css'
     import './src/renderer/src/styles/globals.css'
     import './src/renderer/src/components/janus/janus-island.css'
@@ -53,7 +53,8 @@ beforeAll(async () => {
     window.openSuperAgent=openSuperAgent
     window.hasAgentPane=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).some(p=>p.tabs.some(t=>t.type==='superagent'))
     const noEvents=()=>()=>{}
-    window.workerDesignTarget=()=>useWorkerDesignTarget.getState().target
+    window.previewSource=()=>Object.values(useDesignSessions.getState().sessions).at(-1)?.source
+    window.workerDesignTarget=()=>useSuperAgentDesignTarget.getState().target
     window.previewToolPanes=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).map(pane=>pane.activeTabId)
     window.installDesignView=()=>extensionRegistry.register({id:'official.design',views:[{id:'preview',title:'Design',location:'workspace',scope:'application',component:()=>null}]})
     window.electron.design={...window.electron.design,onWorkerPreview:callback=>{window.emitWorkerPreview=callback;return()=>{delete window.emitWorkerPreview}}}
@@ -2130,7 +2131,7 @@ it('carries a Design tag to the coordinator and opens only the preview for that 
     const requestId = /janusx-preview:([\da-f-]+):/.exec(content)![1]
     await page.evaluate(async id => {
       const fixture = window as any
-      const event = { workspaceId: 'preview', workId: 'worker-login', worktree: '/fixture/login-worktree', title: 'Login page',
+      const event = { workspaceId: 'preview', workId: 'W-01', worktree: '/fixture/login-worktree', title: '查看高保真手机前端图',
         branch: 'feat/login', source: 'Login.tsx' }
       fixture.emitWorkerPreview({ ...event, requestId: crypto.randomUUID() })
       if (fixture.workerDesignTarget()) throw new Error('Unrelated preview opened')
@@ -2138,6 +2139,15 @@ it('carries a Design tag to the coordinator and opens only the preview for that 
     }, requestId)
     await page.waitForFunction(() => (window as any).workerDesignTarget()?.worktree === '/fixture/login-worktree')
     expect(await page.evaluate(() => (window as any).previewToolPanes())).toEqual(['superagent', expect.stringContaining('official.design')])
+    await page.locator('#superagent-workers-toggle').click()
+    const card = page.locator('#superagent-workers article[data-work-id="W-01"]')
+    await card.locator('[data-worker-header] button[aria-expanded]').first().click()
+    const preview = card.getByRole('button', { name: 'View preview · 高保真手机前端图' })
+    await preview.waitFor()
+    const previewBox = (await preview.boundingBox())!
+    const toolBox = (await card.getByRole('button', { name: 'Latest dispatched prompt' }).boundingBox())!
+    expect(toolBox.y).toBeGreaterThanOrEqual(previewBox.y + previewBox.height)
+    await page.locator('#superagent-workers-toggle').click()
     await composer.fill('@Refine')
     await page.getByRole('option', { name: /Refine conversation layout/ }).waitFor()
     await composer.press('Enter')
@@ -2254,3 +2264,81 @@ it('saves a one-off plan through the composer and edits current rules from a pin
     expect(await page.evaluate(() => (window as any).requests[1].projectWorkflow)).toEqual({ workspaceId: 'preview', action: 'edit', id, name: 'Current rules', version: 3 })
   } finally { await page.close() }
 }, 30000)
+
+it('opens a named design in SuperAgent without starting work and offers separate actions for ambiguous names', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      w.installDesignView()
+      w.electron.superAgent.snapshot = async () => ({ works: [], reports: [], inputs: [], executions: [], deliveries: [] })
+      w.electron.design.list = async () => []
+      w.electron.design.sources = async () => ['design/iphone-workbench/Workbench.tsx', 'design/Desktop.tsx']
+      w.electron.llm.chat = async (request: any) => {
+        const { entries, description } = JSON.parse(request.messages.at(-1).content)
+        if (description !== '高保真手机前端图') throw new Error('Unexpected description')
+        return JSON.stringify(entries.filter((entry: any[]) => entry[2].includes('iphone')).map((entry: any[]) => entry[0]))
+      }
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    const send = async (name: string) => {
+      await composer.fill('打开 ' + name + ' #design')
+      await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+      await composer.press('Enter')
+      await composer.locator('[data-capability="design"]').waitFor()
+      await composer.press('Enter')
+    }
+    await send('高保真手机前端图')
+    const action = page.locator('.janus-chat-transcript-content').getByRole('button', { name: 'View preview · Workbench.tsx' })
+    await action.waitFor()
+    expect(await page.evaluate(() => (window as any).workerDesignTarget())).toMatchObject({ worktree: '/fixture', title: 'Workbench.tsx' })
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('design/iphone-workbench/Workbench.tsx')
+    expect(await action.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el.parentElement!).color)).toBe(true)
+    expect(await action.evaluate(el => el.closest('[data-work-id]') === null)).toBe(true)
+    await page.evaluate(() => {
+      (window as any).electron.design.list = async () => ['a', 'b'].map(dir => ({ name: '同名很长的设计稿'.repeat(6), source: dir + '/View.tsx' }))
+    })
+    await page.setViewportSize({ width: 540, height: 760 })
+    await send('同名很长的设计稿')
+    const buttons = page.getByRole('button', { name: /View preview · 同名/ })
+    await buttons.nth(1).waitFor()
+    const first = await buttons.first().boundingBox(), second = await buttons.nth(1).boundingBox()
+    expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
+    await buttons.nth(1).click()
+    await page.locator('.janus-chat-transcript-content').getByRole('button', { name: /View preview · 同名/ }).waitFor()
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('b/View.tsx')
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+  } finally { await page.close() }
+})
+
+it('reopens a named artifact from a prior Worker report in the originating checkout', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      w.installDesignView()
+      const conversationId = w.registry.getController().conversationId
+      const work = { ...w.previewWork, title: '查看高保真手机前端图', latestReportId: 'report' }
+      w.electron.superAgent.snapshot = async () => ({
+        works: [work], inputs: [{ id: work.sourceInputId, conversationId }], deliveries: [],
+        executions: [{ id: 'run', workId: work.id, cwd: '/other/checkout' }],
+        reports: [{ id: 'report', workId: work.id, executionId: 'run', resourceId: 'report-body' }],
+      })
+      w.electron.superAgent.readResource = async () => ({ text: JSON.stringify({ schema: 'janus-worker-report/1', kind: 'ready',
+        summary: 'Preview ready', report: { completed: [], checks: [{ method: 'Design client', status: 'passed', result: 'Accepted', evidence: [] }], limitations: [], questions: [], details: '',
+          artifacts: [{ label: 'iPhone 工作台', reference: 'janusx-preview:' + crypto.randomUUID() + ':design/iphone-workbench/Workbench.tsx' }] } }) })
+      w.electron.design.list = async () => []
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    await composer.fill('打开 高保真手机前端图 #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.locator('[data-capability="design"]').waitFor()
+    await composer.press('Enter')
+    await page.locator('[data-conversation-previews]').getByRole('button', { name: 'View preview · iPhone 工作台' }).waitFor()
+    expect(await page.evaluate(() => (window as any).workerDesignTarget())).toMatchObject({ worktree: '/other/checkout', workId: 'W-01' })
+    expect(await page.evaluate(() => (window as any).requests)).toEqual([])
+  } finally { await page.close() }
+})

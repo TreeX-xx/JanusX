@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-12-04",
-  "updated": "2026-12-04T10:07:52Z",
+  "updated": "2026-12-07T15:31:46Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bf633171-c560-4352-bb19-85298d662537"},
@@ -24,7 +24,7 @@
 
 ## Decision
 
-普通终端和 SuperAgent 的会话界面共用 `#` 能力条目、搜索和确认方式。确认后在草稿中插入可移除的标签。发送时，普通终端按当前终端和工作树解析能力。SuperAgent 保留结构化的标签和用户原文，将能力要求随本轮指令交给实际执行的 Worker。SuperAgent 的「指定引擎」条目沿用现有编排。[普通终端输入框](../../../../src/renderer/src/components/AgentComposer.tsx) · [SuperAgent 输入框](../../../../src/renderer/src/components/janus/SuperAgentWorkspace.tsx) · [共享选择器](../../../../src/renderer/src/components/janus/useWorkerShortcuts.tsx)
+普通终端和 SuperAgent 的会话界面共用 `#` 能力条目、搜索和确认方式。确认后在草稿中插入可移除的标签。发送时，普通终端按当前终端和工作树解析能力。SuperAgent 使用结构化标签区分查看与开发。纯查看由桌面定位并打开；开发要求随本轮指令交给实际执行的 Worker。SuperAgent 的「指定引擎」条目沿用现有编排。[普通终端输入框](../../../../src/renderer/src/components/AgentComposer.tsx) · [SuperAgent 输入框](../../../../src/renderer/src/components/janus/SuperAgentWorkspace.tsx) · [共享选择器](../../../../src/renderer/src/components/janus/useWorkerShortcuts.tsx)
 
 | 输入 | 发送后的动作 |
 | --- | --- |
@@ -38,11 +38,13 @@
 
 可由宿主确定目标和动作时，发送后直接调用现有能力。需要 Agent 判断页面、读取画框或修改文件时，把结构化能力意图、适用目标及可用的工具交给当前 Agent 或被分派的 Worker，并明确提示在哪一步使用。项目有多个可能的页面或画框时，提示用户选择。缺少授权或当前引擎缺少所需工具时，明确说明原因并给出可用的下一步。状态区根据实际回执显示已调用、待选择或待连接。
 
-已知的纯预览操作由宿主直接打开。普通受管会话可使用桌面注入的 `JANUSX_DESIGN_CLIENT` 从其他仓库请求预览。Figma 优先使用消息里的链接，其次读取已授权的项目关联。托管 Codex 保留当前线程的检查和交互授权。其他终端引擎和 SuperAgent 可使用官方 Figma 插件返回的图层摘要，无法读取时提示缺少访问或把链接交给执行方使用已有能力。摘要以引用数据发送，令牌留在原授权边界。[受管设计接口](../requirements/design-plugin-live-preview.md#agent-从会话中打开设计) · [Codex 连接检查](../../../../src/renderer/src/components/useCodexFigma.tsx) · [项目 Figma 解析](../../../../src/main/ipc/design-handlers.ts)
+在 SuperAgent 中发送「#设计预览 打开 高保真手机前端图」时，桌面先按名称、路径和工作项标题匹配当前会话的预览及工作树设计库。历史报告保留产物所属执行的检出目录。名称未命中时，再检索工作树中的 React、Vue 和 HTML 文件。自然语言定位最多将 160 个候选的名称和路径交给当前模型，模型只能从候选中选择。唯一匹配直接打开，多项匹配显示名称、路径和工作树供选择。没有匹配时保留草稿并提示补充目标。这条查看路径不创建 Worker。[候选解析](../../../../src/renderer/src/design/resolve-preview.ts) · [项目入口检索](../../../../src/main/design/preview-sources.ts)
+
+普通受管会话可使用桌面注入的 `JANUSX_DESIGN_CLIENT` 从其他仓库请求预览。Figma 优先使用消息里的链接，其次读取已授权的项目关联。托管 Codex 保留当前线程的检查和交互授权。其他终端引擎和 SuperAgent 可使用官方 Figma 插件返回的图层摘要，无法读取时提示缺少访问或把链接交给执行方使用已有能力。摘要以引用数据发送，令牌留在原授权边界。[受管设计接口](../requirements/design-plugin-live-preview.md#agent-从会话中打开设计) · [Codex 连接检查](../../../../src/renderer/src/components/useCodexFigma.tsx) · [项目 Figma 解析](../../../../src/main/ipc/design-handlers.ts)
 
 ## Worker 开发中的预览
 
-Worker 可在开发中用桌面预览客户端提交组件入口或本机页面路由，并在结构化报告中留下相同目标。实时入口绑定当前执行及其检出目录。报告入口用报告所属执行记录恢复工作树。工作卡显示入口，预览标题显示工作名和分支。后台结果保留在所属工作；当前会话只自动打开仍匹配本轮请求的结果。[Worker 预览桥](../../../../src/main/janus/superagent/worker-preview.ts) · [预览回流](../../../../src/renderer/src/design/worker-previews.ts)
+Worker 可在开发中用桌面预览客户端提交组件入口或本机页面路由，并在结构化报告中留下相同目标。实时入口绑定当前执行及其检出目录。报告入口用报告所属执行记录恢复工作树。会话中以独立一行显示产物名称和带颜色的「查看预览」操作，展开工作卡也能从单独一行回看。报告抵达后使用产物标签，候选和长标题在窄栏内换行。后台结果保留在所属工作；当前会话只自动打开仍匹配本轮请求的结果。[Worker 预览桥](../../../../src/main/janus/superagent/worker-preview.ts) · [预览回流](../../../../src/renderer/src/design/worker-previews.ts)
 
 预览中点「引用到会话」时，把元素定位和工作归属带回发起操作的草稿。开发服务的错误和状态沿用设计面板。Worker 自检可使用执行环境里的浏览器和截图工具，实际检查结果归现有结构化报告。[Worker 报告](../../agent/superagent-workers.md)
 

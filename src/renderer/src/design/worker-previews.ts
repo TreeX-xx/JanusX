@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { parseWorkerReport } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
-import { readWorkerPreview, workerPreviewReference } from '../../../shared/conversation-capabilities'
+import { readWorkerPreview, superAgentDesignViewRequest, workerPreviewReference } from '../../../shared/conversation-capabilities'
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
 import type { SuperAgentWorkerSnapshot } from '../../../shared/superagent-worker'
 import { getLeafPanes } from '@/lib/workspace-pane'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { openWorkerDesign } from './open-preview'
-import type { WorkerDesignTarget } from './session-state'
+import { openSuperAgentDesign } from './open-preview'
+import type { SuperAgentDesignTarget } from './session-state'
 
-export interface WorkerPreview { target: WorkerDesignTarget; source: string; label: string; requestId: string }
+export interface WorkerPreview { target: SuperAgentDesignTarget & { workId: string }; source: string; label: string; requestId: string }
 export const useLiveWorkerPreviews = create<{ entries: WorkerPreview[] }>(() => ({ entries: [] }))
+
+export function reportPreviewArtifacts(text: string) {
+  const document = parseWorkerReport(text)
+  if (!document) return []
+  return document.report.artifacts.flatMap(item => {
+    const preview = readWorkerPreview(item.reference)
+    return preview ? [{ ...preview, label: item.label }] : []
+  })
+}
 
 export async function workerReportPreviews(workspaceId: string, workId: string, resourceId: string, conversationId: string, verifyInput = false): Promise<WorkerPreview[]> {
   const api = window.electron.superAgent
@@ -18,12 +27,8 @@ export async function workerReportPreviews(workspaceId: string, workId: string, 
   const [detail, resource] = await Promise.all([api.workDetail(workspaceId, workId), api.readResource(workspaceId, resourceId)])
   const report = detail.reports.find(row => row.resourceId === resourceId && row.workId === workId)
   const execution = detail.executions.find(row => row.id === report?.executionId && row.workId === workId)
-  const document = parseWorkerReport(resource.text)
-  if (!execution || !document) return []
-  const artifacts = document.report.artifacts.flatMap(item => {
-    const preview = readWorkerPreview(item.reference)
-    return preview ? [{ ...preview, label: item.label }] : []
-  })
+  if (!execution) return []
+  const artifacts = reportPreviewArtifacts(resource.text)
   if (!artifacts.length) return []
   if (verifyInput) {
     const relevant = detail.inputs.filter(input => report?.availableInputIds?.includes(input.id)).slice(-16)
@@ -84,7 +89,7 @@ export function useWorkerPreviews(conversationId: string, workspaceId: string | 
       setPreviews(previous => [...admitted, ...previous.filter(item => item.target.workId !== first.target.workId)].slice(0, 20))
       const ticket = tickets.current.get(first.requestId)
       if (ticket?.automatic && latest.current.visible && latest.current.workspaceId === workspaceId) {
-        openWorkerDesign(first.target, first.source)
+        openSuperAgentDesign(first.target, first.source)
         ticket.automatic = false
       }
     }
@@ -101,7 +106,7 @@ export function useWorkerPreviews(conversationId: string, workspaceId: string | 
       const ticket = tickets.current.get(event.requestId)
       if (!ticket || ticket.workspaceId !== event.workspaceId || ticket.workId && ticket.workId !== event.workId) return
       const { source, requestId, ...work } = event
-      const item = { target: { ...work, conversationId: ticket.conversationId }, source, requestId, label: work.title }
+      const item = { target: { ...work, conversationId: ticket.conversationId }, source, requestId, label: superAgentDesignViewRequest(work.title)?.name || work.title }
       useLiveWorkerPreviews.setState(({ entries }) => ({
         entries: [item, ...entries.filter(old => old.target.workspaceId !== event.workspaceId || old.target.workId !== work.workId)].slice(0, 40),
       }))

@@ -1,4 +1,6 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { previewSources } from '../../src/main/design/preview-sources'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -42,4 +44,18 @@ it('accepts a live Worker preview only for the current execution and its own wor
     await bridge.close()
     await rm(worktree, { recursive: true, force: true })
   }
+})
+
+it('locates project preview entries in plain folders and respects repository ignores in Git worktrees', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janus-design-lookup-'))
+  try {
+    await mkdir(join(root, 'design'))
+    await writeFile(join(root, 'design', 'Phone.tsx'), '')
+    await writeFile(join(root, 'Other.html'), '')
+    await writeFile(join(root, 'Ignored.vue'), '')
+    expect(await previewSources(root)).toEqual(['design/Phone.tsx', 'Ignored.vue', 'Other.html'])
+    execFileSync('git', ['init', '-q', root])
+    await writeFile(join(root, '.gitignore'), 'Ignored.vue')
+    expect(await previewSources(root)).toEqual(['design/Phone.tsx', 'Other.html'])
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

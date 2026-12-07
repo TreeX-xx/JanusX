@@ -8,6 +8,7 @@ import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { listWorktrees } from '../git/worktrees'
 import { designSource, requirePreviewDependencies } from '../design/preview'
+import { previewSources } from '../design/preview-sources'
 import { listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
 import { reservePreview, connectDocument, connectPreview, closePreview, previewUrl } from '../design/services'
 export { stopDesignPreviews } from '../design/services'
@@ -131,6 +132,10 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     ].join('\n')
     await writeFile(path, component, { flag: 'wx' })
     return designSource(root, relative(root, path))
+  })
+  ipcMain.handle(channels.sources, async (event, scope: DesignScope) => {
+    authorize(event)
+    return previewSources(await worktree(scope))
   })
   ipcMain.handle(channels.list, async (event, scope: DesignScope) => {
     authorize(event)

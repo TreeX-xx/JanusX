@@ -6,7 +6,7 @@ import { ConversationAttachmentImporter, selectNativeConversationImages } from '
 import { conversationPrompt, boundedConversationPrompt, activeConversationReferences, referenceToken,
   CONVERSATION_ATTACHMENT_CHUNK_BYTES } from '../../src/shared/conversation-context'
 import { validateConversationDelivery, type ConversationSnapshot } from '../../src/shared/conversation-display'
-import { capabilityPrompt, capabilityPromptParts, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../src/shared/conversation-capabilities'
+import { capabilityPrompt, capabilityPromptParts, designViewRequest, superAgentDesignViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../src/shared/conversation-capabilities'
 import { normalizeMessageContext } from '../../src/shared/conversation-context'
 
 describe('conversation context and delivery boundaries', () => {
@@ -21,6 +21,9 @@ describe('conversation context and delivery boundaries', () => {
     expect(prompt).toContain('https://figma.com/design/File1')
     expect(capabilityPromptParts(prompt)).toEqual({ text: context!.text, capabilities })
     expect(designViewRequest('打开 src/Login.tsx')).toEqual({ source: 'src/Login.tsx' })
+    expect(superAgentDesignViewRequest('打开 高保真手机前端图')).toEqual({ name: '高保真手机前端图' })
+    expect(superAgentDesignViewRequest('打开手机首页并调整按钮')).toBeUndefined()
+    expect(superAgentDesignViewRequest('Open the login page and fix the spacing')).toBeUndefined()
     expect(designViewRequest('修改 src/Login.tsx 并打开预览')).toBeUndefined()
   })
   it('expands inline references in authored order and omits deleted attachments', () => {

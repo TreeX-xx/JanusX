@@ -46,6 +46,18 @@ export function designViewRequest(text: string): { source?: string } | undefined
   return source ? { source } : undefined
 }
 
+/** SuperAgent can resolve descriptive names against its conversation and project. */
+export function superAgentDesignViewRequest(text: string): { source?: string; name?: string } | undefined {
+  const direct = designViewRequest(text)
+  if (direct) return direct
+  const value = text.trim().replace(/[。.!！]$/, '')
+  const name = /^(?:请\s*)?(?:打开|查看|预览|给我看(?:看)?|(?:open|preview|show)(?: me)?\s+)\s*(.+)$/i.exec(value)?.[1].trim()
+  const compound = /[，,。；;\n]|然后|顺便|并|再|以及|\b(?:and|then|also)\b/i
+  const change = /修改|改成|调整|创建|实现|换成|删除|新增|添加|\b(?:change|edit|create|update|fix)\b/i
+  if (!name || compound.test(name) || change.test(name)) return undefined
+  return { name }
+}
+
 export const workerPreviewReference = (requestId: string) => `janusx-preview:${requestId}:`
 
 export const terminalDesignInstruction = 'Use the JanusX Design preview when inspecting the result or showing it to the user. Run node with the script path in JANUSX_DESIGN_CLIENT and the worktree-relative JSX, TSX, Vue or HTML file or a running localhost page URL as its single argument. Use the actual target after making requested changes; if preview is unavailable, report why.'

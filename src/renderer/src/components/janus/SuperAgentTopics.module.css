@@ -17,7 +17,7 @@
 :global([data-superagent-workspace] .janus-chat-transcript-viewport:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; overflow:hidden; }
 :global([data-superagent-workspace] .janus-chat-messages:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; padding:0!important; overflow:hidden; scrollbar-gutter:auto; }
 :global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; flex-direction:column; }
-:global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes']) > :not([data-superagent-topics]):not([role='alert'])) { display:none; }
+:global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes']) > :not([data-superagent-topics]):not([data-conversation-previews]):not([role='alert'])) { display:none; }
 :global([data-superagent-workspace] .janus-chat:has([data-superagent-topics][data-topics-view='panes']) > .janus-chat-main > .janus-chat-latest-anchor),
 :global([data-superagent-workspace] .janus-chat-transcript-viewport:has([data-superagent-topics][data-topics-view='panes']) > [data-input-navigation]) { display:none; }
 /* Clip the card without taking over the transcript's sticky controls. */

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { openWorkerDesign } from '@/design/open-preview'
+import { PreviewAction } from './PreviewAction'
+import { openSuperAgentDesign } from '@/design/open-preview'
 import { useLiveWorkerPreviews, workerReportPreviews, type WorkerPreview } from '@/design/worker-previews'
 
 export function WorkerPreviewActions({ workspaceId, workId, resourceId, conversationId }: {
@@ -20,12 +21,10 @@ export function WorkerPreviewActions({ workspaceId, workId, resourceId, conversa
     return () => { live = false }
   }, [workspaceId, workId, resourceId, conversationId])
   const saved = result?.resource === resourceId ? result?.items ?? [] : []
-  const items = livePreview ? [livePreview, ...saved.filter(item => item.source !== livePreview.source)] : saved
+  const items = livePreview && !saved.some(item => item.source === livePreview.source && item.target.worktree === livePreview.target.worktree) ? [livePreview, ...saved] : saved
   if (!items.length) return null
   return <>
-    {items.map(item => <button key={item.source} type="button" onClick={() => setFailed(!openWorkerDesign(item.target, item.source))}>
-      {t('conversation.capabilities.openPreview')} · {item.label}
-    </button>)}
+    {items.map(item => <PreviewAction key={item.target.worktree + ':' + item.source} item={item} open={() => setFailed(!openSuperAgentDesign(item.target, item.source))} />)}
     {failed && <span role="alert">{t('conversation.capabilities.designUnavailable')}</span>}
   </>
 }

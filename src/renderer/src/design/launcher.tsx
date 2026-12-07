@@ -8,7 +8,7 @@ import { designSessionKey, initialDesignSession, setDesignSession, useDesignScop
 
 import { DESIGN_VIEW as designViewId } from '../../../shared/design/plugin'
 import PackagePanel from './PackagePanel'
-import { useWorkerDesignTarget, workerDesignSessionKey, type WorkerDesignTarget } from './session-state'
+import { useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 import { returnToSuperAgent } from './open-preview'
 import { useTranslation } from 'react-i18next'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -26,14 +26,14 @@ export function useDesignRequests() {
     if (request.source) setDesignSession(key, { page: 'preview', source: request.source })
     else if (window.dispatchEvent(new CustomEvent('janusx:design-home', { detail: key, cancelable: true }))) setDesignSession(key, { page: 'home' })
     if (workspace.activeWorkspaceId === request.workspaceId && workspace.activeTerminalId === terminal.id
-      && !(useWorkerDesignTarget.getState().target && useGlobalToolsStore.getState().focused)) {
-      useWorkerDesignTarget.setState({ target: undefined })
+      && !(useSuperAgentDesignTarget.getState().target && useGlobalToolsStore.getState().focused)) {
+      useSuperAgentDesignTarget.setState({ target: undefined })
       openExtensionView(designViewId)
     }
   }), [])
 }
 
-interface Resident { key: string; scope: DesignScope; terminalId?: string; worker?: WorkerDesignTarget; canvas: string }
+interface Resident { key: string; scope: DesignScope; terminalId?: string; worker?: SuperAgentDesignTarget; canvas: string }
 
 function ResidentPanel({ item, active, evict }: { item: Resident; active: boolean; evict: (key: string) => void }) {
   const session = useDesignSessions(s => s.sessions[item.key] ?? initialDesignSession)
@@ -53,9 +53,9 @@ export function DesignSlot({ active: visible }: ExtensionViewProps) {
   const { t } = useTranslation('terminal')
   const scope = useDesignScope()
   const currentWorkspace = useWorkspaceStore(s => s.activeWorkspaceId)
-  const worker = useWorkerDesignTarget(s => s.target?.workspaceId === currentWorkspace ? s.target : undefined)
+  const worker = useSuperAgentDesignTarget(s => s.target?.workspaceId === currentWorkspace ? s.target : undefined)
   const { workspaceId, worktree } = worker ?? scope.scope
-  const key = worker ? workerDesignSessionKey(worker) : scope.key
+  const key = worker ? superAgentDesignSessionKey(worker) : scope.key
   const available = Boolean(worker || scope.available)
   const active = visible
   const terminalId = available && !worker ? scope.terminal?.id : undefined
