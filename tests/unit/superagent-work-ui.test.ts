@@ -545,7 +545,8 @@ beforeAll(async () => {
     window.changeLanguage=language=>i18n.changeLanguage(language)
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{janus,terminal,settings},'zh-CN':{janus:zhJanus,terminal:zhTerminal,settings:zhSettings}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<App/>))
   ` }, bundle: true, write: false, outfile: 'superagent-ui.js', loader: { '.svg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'isolated-workspace', setup(builder) {
-    builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {useSyncExternalStore} from 'react';let state={activeWorkspaceId:'workspace',workspaces:[{id:'workspace',name:'Fixture project'}]};const listeners=new Set();window.switchWorkspace=id=>{state={...state,activeWorkspaceId:id};listeners.forEach(fn=>fn())};export const useWorkspaceStore=selector=>selector(useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>state))", loader: 'ts' }))
+    builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
+    builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {useSyncExternalStore} from 'react';let state={activeWorkspaceId:'workspace',workspaces:[{id:'workspace',name:'Fixture project'}]};const listeners=new Set();window.switchWorkspace=id=>{state={...state,activeWorkspaceId:id};listeners.forEach(fn=>fn())};export const findTerminalInState=()=>undefined;export const useWorkspaceStore=selector=>selector(useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>state))", loader: 'ts' }))
     builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' }))
   } }] })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
@@ -655,7 +656,7 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
       const w = window as any; w.deferDefaults = true; w.defaultSettings = { terminal: 'codex', model: 'native', effort: 'medium' }; w.mountWorkerDefaults()
     })
     const panel = page.locator('#worker-defaults'), model = panel.locator('#worker-model-codex')
-    await panel.getByRole('status').filter({ hasText: 'Loading settings' }).waitFor(); expect(await model.count()).toBe(0)
+    await panel.getByRole('status').filter({ hasText: 'Loading…' }).waitFor(); expect(await model.count()).toBe(0)
     await page.waitForFunction(() => typeof (window as any).resolveDefaults === 'function')
     await page.evaluate(() => { const w = window as any; w.deferDefaults = false; w.resolveDefaults() })
     await page.waitForFunction(() => document.getElementById('worker-model-codex')?.textContent?.includes('native'))

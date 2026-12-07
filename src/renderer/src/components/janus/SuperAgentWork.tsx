@@ -11,6 +11,7 @@ import { useWorkspaceStore } from '../../stores/workspace'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { ConversationStartupPanel } from '../ConversationStartupPanel'
 import { ConversationQuestions } from '../ConversationQuestions'
+import { CardSkeleton } from '../shared/CardFrame'
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { WorkerSummaryHeader } from './WorkerSummaryHeader'
 import { WorkerMonitorBody } from './WorkerMonitor'
@@ -28,6 +29,7 @@ import { WorkerBranch, WorkerElapsed } from './WorkerMetadata'
 import { WorkerQueueControls } from './WorkerQueueControls'
 import { WorkerScheduleContext } from './WorkerScheduleContext'
 import { useSuperAgentAvailability } from './useSuperAgentAvailability'
+import '../shared/CardFrame.css'
 import styles from './SuperAgentWork.module.css'
 
 export const WorkerPanelActive = createContext(true)
@@ -106,10 +108,14 @@ function useWorkState(enabled: boolean) {
     if (workFocus && !workFocus.handled && workspaceId === workFocus.workspaceId && !visibleWorks.current.has(workFocus.workId)) void refresh()
   }, [workspaceId, workFocus, refresh])
 
-  useEffect(() => {
-    const epoch = ++generation.current
+  // Reset only when the source changes. Keep visible cards mounted during pagination and refreshes.
+  useLayoutEffect(() => {
     setViews([]); setWorkers([]); setTotal(0); setSchedule(undefined); setWorkflows([]); setRefreshError('')
     visibleWorks.current.clear()
+  }, [api, workspaceId])
+
+  useEffect(() => {
+    const epoch = ++generation.current
     if (!api || !workspaceId) return
     const read = () => { void refresh() }
     read()
@@ -129,7 +135,8 @@ function useWorkState(enabled: boolean) {
     return () => { generation.current = epoch + 1; window.clearInterval(ageing); records(); runtime(); environments(); scheduling(); workflows?.() }
   }, [api, workspaceId, refresh])
 
-  return { api, workspaceId, workspace, railFocus: railFocus.current, views, workers, schedule, workflows,
+  const loading = Boolean(enabled && workspaceId && (available === undefined || (api && !schedule && !refreshError)))
+  return { api, workspaceId, workspace, loading, railFocus: railFocus.current, views, workers, schedule, workflows,
     setLimit, total, error: refreshError, refresh }
 }
 
@@ -160,8 +167,10 @@ export function SuperAgentMonitorRail({ toolbarHost, expanded, compact, onToggle
       running, attention, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
       report: latest ? { title: work.title, summary: view.report ?? latest.summary, workspaceId: work.workspaceId, resourceId: latest.resourceId } : undefined }
   })
+  const emptyMessage = state.error || t(!state.workspaceId ? 'superagent.chooseWorkspace'
+    : state.loading ? 'superagent.loadingContent' : 'superagent.noWorkers')
   return <WorkerDockRail toolbarHost={toolbarHost} focus={state.railFocus} entries={entries} expanded={expanded} compact={compact} onToggle={onToggle}
-    emptyMessage={state.error || (!state.workspaceId ? t('superagent.chooseWorkspace') : t('superagent.noWorkers'))} reveal={row => presentation.focusWork(row.id, row.decision ? 'decisions' : undefined)}
+    emptyMessage={emptyMessage} reveal={row => presentation.focusWork(row.id, row.decision ? 'decisions' : undefined)}
     openReport={(entry, trigger) => { if (entry.report) presentation.openReport(entry.id, entry.report, trigger) }} />
 }
 
@@ -185,13 +194,17 @@ export function SuperAgentWork({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation('janus')
   const state = useContext(WorkContext)
   if (!state) return <SuperAgentWorkProvider><SuperAgentWork conversationId={conversationId} /></SuperAgentWorkProvider>
-  const { api, workspaceId, views, workers, schedule, workflows,
+  const { api, workspaceId, loading, views, workers, schedule, workflows,
     setLimit, total, error, refresh } = state
 
+  if (loading) return <section className={styles.work} aria-label={t('superagent.heading')}>
+    <div className={styles.loading} data-worker-loading=""><CardSkeleton label={t('superagent.loadingContent')} /></div>
+  </section>
   if (!api || !workspaceId) return <p className={styles.empty}>{t('superagent.chooseWorkspace')}</p>
-  return <section className={styles.work} aria-label={t('superagent.heading')}>
-    {!views.length && <div className={styles.empty} data-worker-empty=""><Box size={24} aria-hidden="true" /><strong>{t('superagent.noWorkers')}</strong><p>{t('superagent.startHint')}</p></div>}
-    {(error || schedule?.diagnostic) && <p role="alert">{error || schedule?.diagnostic}</p>}
+  const diagnostic = error || schedule?.diagnostic
+  return <section className={`${styles.work} ${styles.workReady}`} aria-label={t('superagent.heading')}>
+    {!views.length && !workflows.length && !diagnostic && <div className={styles.empty} data-worker-empty=""><Box size={24} aria-hidden="true" /><strong>{t('superagent.noWorkers')}</strong><p>{t('superagent.startHint')}</p></div>}
+    {diagnostic && <p role="alert">{diagnostic}</p>}
     <div className={styles.workList}>
     {workflows.map(flow => <WorkflowCard key={flow.id} flow={flow} refresh={refresh}>
       {flow.nodes.map(node => { const view = views.find(row => row.detail.work.id === node.workId); return view && <WorkCard key={view.detail.work.id} view={view} mode="status"
@@ -339,7 +352,7 @@ function needsDecision(view: WorkView, worker?: SuperAgentWorkerSnapshot) {
 export function useSuperAgentWelcomeState(conversationId: string) {
   const state = useContext(WorkContext)
   return {
-    loading: Boolean(state?.api && state.workspaceId && !state.schedule && !state.error),
+    loading: Boolean(state?.loading),
     hasContent: Boolean(state?.error || state?.workflows.some(flow => flow.conversationId === conversationId)
       || state?.views.some(view => needsDecision(view, state.workers.find(row => row.workId === view.detail.work.id)))),
   }

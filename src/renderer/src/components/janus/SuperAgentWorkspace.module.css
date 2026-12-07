@@ -11,10 +11,34 @@
 .workspace button:focus-visible, .toolbarButton:focus-visible, .launch:focus-visible, .launchCompact:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: -1px; }
 .body { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .body[hidden] { display: none; }
-.workerLayout { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
-.workerLayout > [inert] { visibility: hidden; }
-.workerDock { flex: none; min-height: 0; background: var(--shell-canvas); }
-.workerLayout[data-compact=true] > .workerDock { position: absolute; inset: 0; }
+@property --superagent-worker-reveal {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.workerLayout { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; overflow: clip; }
+.chat[inert] { visibility: hidden; }
+.workerSlot {
+  --worker-slot-width: calc(var(--worker-panel-width) + 9px);
+  --worker-motion: 240ms cubic-bezier(.25, .7, .25, 1);
+  display: flex;
+  flex: 0 0 var(--worker-slot-width);
+  min-height: 0;
+  margin-inline-end: calc((var(--superagent-worker-reveal) - 1) * var(--worker-slot-width));
+  visibility: hidden;
+  transition: --superagent-worker-reveal var(--worker-motion), visibility 0s 240ms;
+}
+.workerSlot[data-expanded=true] { --superagent-worker-reveal: 1; visibility: visible; transition-delay: 0s; }
+.workerDock { flex: none; width: var(--worker-panel-width); min-height: 0; background: var(--shell-canvas); }
+.workerLayout[data-compact=true] > .workerSlot {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: var(--superagent-worker-reveal);
+  transform: translateX(calc((1 - var(--superagent-worker-reveal)) * 16px));
+}
+.workerLayout[data-compact=true] .workerDock { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .workerSlot { transition: none; } }
 .workerDivider { position: relative; flex: 0 0 9px; cursor: col-resize; touch-action: none; }
 .workerDivider::after { content: ''; position: absolute; inset: 0 4px; background: var(--shell-border); }
 .workerDivider:is(:hover, :focus-visible)::after { background: var(--shell-muted); }

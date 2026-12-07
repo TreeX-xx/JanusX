@@ -1194,6 +1194,78 @@ it('centers empty saved work inside its pane and returns to the current draft', 
   } finally { await page.close() }
 })
 
+it('reveals Workers smoothly and shows loading only until the first snapshot settles', async () => {
+  const page = await open('worker-rail')
+  try {
+    await page.evaluate(() => {
+      const fixture = window as any
+      fixture.previewWorkers()
+      const api = fixture.electron.superAgent, detail = api.workDetail
+      const availability = new Promise(resolve => { fixture.releaseWorkerAvailability = resolve })
+      const records = new Promise(resolve => { fixture.releaseWorkerRecords = resolve })
+      api.available = () => availability
+      api.workDetail = async (...args: unknown[]) => { fixture.workerReads = (fixture.workerReads ?? 0) + 1; await records; return detail(...args) }
+    })
+    const toggle = page.locator('#superagent-workers-toggle')
+    const panel = page.locator('#superagent-workers')
+    const slot = page.locator('[data-worker-slot]')
+    const input = page.locator('[data-superagent-design] .janus-chat-input')
+    await input.fill('Keep my draft')
+    const opening = await toggle.evaluate(async button => {
+      const chat = document.querySelector('[data-superagent-design]')!
+      const panel = document.getElementById('superagent-workers')!
+      const initialWidth = chat.getBoundingClientRect().width
+      const widths = []
+      const started = performance.now()
+      ;(button as HTMLButtonElement).click()
+      while (performance.now() - started < 350) {
+        await new Promise(requestAnimationFrame)
+        widths.push({ chat: chat.getBoundingClientRect().width, panel: panel.getBoundingClientRect().width })
+      }
+      return { initialWidth, widths }
+    })
+    const finalWidth = opening.widths.at(-1)!.chat
+    expect(opening.widths.some(frame => frame.chat < opening.initialWidth - 1 && frame.chat > finalWidth + 1)).toBe(true)
+    expect(new Set(opening.widths.map(frame => frame.panel)).size).toBe(1)
+    const loading = panel.locator('[data-worker-loading]')
+    await loading.getByRole('status', { name: 'Loading…' }).waitFor()
+    expect(await panel.locator('[data-worker-empty]').count()).toBe(0)
+    await page.evaluate(() => (window as any).releaseWorkerAvailability(true))
+    await page.waitForFunction(() => (window as any).workerReads === 1)
+    expect(await loading.isVisible()).toBe(true)
+    await mkdir(`${artifactRoot}/worker-panel`, { recursive: true })
+    await panel.screenshot({ path: `${artifactRoot}/worker-panel/loading.png` })
+    await page.evaluate(() => (window as any).releaseWorkerRecords())
+    const worker = panel.locator('[data-presentation="status"][data-work-id="W-01"]')
+    const disclosure = worker.locator('[data-worker-header] button').first()
+    await disclosure.click()
+    expect(await loading.count()).toBe(0)
+
+    await disclosure.focus()
+    await toggle.evaluate(el => (el as HTMLButtonElement).click())
+    expect(await slot.evaluate(el => (el as HTMLElement).inert)).toBe(true)
+    expect(await toggle.evaluate(el => el === document.activeElement)).toBe(true)
+    await toggle.evaluate(el => (el as HTMLButtonElement).click())
+    expect(await slot.evaluate(el => (el as HTMLElement).inert)).toBe(false)
+    expect(await disclosure.getAttribute('aria-expanded')).toBe('true')
+    expect(await page.evaluate(() => (window as any).workerReads)).toBe(1)
+
+    await toggle.click()
+    await panel.waitFor({ state: 'hidden' })
+    await page.setViewportSize({ width: 390, height: 850 })
+    await expect.poll(() => page.locator('[data-worker-layout]').getAttribute('data-compact')).toBe('true')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await toggle.press('Enter')
+    await worker.waitFor()
+    expect(await input.isVisible()).toBe(false)
+    expect(await slot.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s')
+    expect(await disclosure.getAttribute('aria-expanded')).toBe('true')
+    await toggle.press('Space')
+    await panel.waitFor({ state: 'hidden' })
+    expect(await input.textContent()).toBe('Keep my draft')
+  } finally { await page.close() }
+}, 15000)
+
 it('keeps Saved work and Workers aligned in the pane toolbar across width and view changes', async () => {
   const page = await open('worker-rail')
   try {
