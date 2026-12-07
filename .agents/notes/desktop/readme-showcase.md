@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-10-03",
   "class": "simplification",
-  "updated": "2026-12-01T18:46:04Z",
+  "updated": "2026-12-06T12:35:59Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -19,15 +19,20 @@ README 演示需要独立调整单个功能的步骤、文案与节奏。分屏�
 
 ## Decision
 
-### 当前 README 的三个场景
+### 当前 README 展示
 
-两版 README 使用同一个 Fieldnotes 示例项目串起三个场景，每种语言展示两张截图和一段动图。工作区名、分支和源文件名共用，产品界面、问题、示例回复和纪要分别使用中英文。两版均可点击素材查看原图。[中文介绍](../../../README.zh-CN.md) · [English README](../../../README.md)
+两版 README 使用 Fieldnotes 示例工作区。JanusX 字标和语言切换位于页面顶部，工作台截图放在下载链接下方。后文有三段右侧工具 GIF 和三张插件截图。七份产品素材都将 1920 × 980 的经典黑界面放在 2040 × 1100 画布的 (60, 56) 处，共用抽象背景，点击可打开全尺寸版本。[中文介绍](../../../README.zh-CN.md) · [English README](../../../README.md) · [共享背景](../../../docs/assets/readme/hero-background.jpg)
 
-- **会话与设计预览。** 从包含本地改动的工作树重新构建 Electron，在独立配置目录打开 Codex 会话，导入实际的 React 清单组件。Codex CLI 连接本地示例回复服务。预览旁的四项重试测试在示例项目中运行通过。原图为 2340 × 1440。[中文截图](../../../docs/assets/readme/zh-CN/workbench.png) · [英文截图](../../../docs/assets/readme/en/workbench.png)
+- **多终端分屏。** 左侧是空闲的 Claude Code 原生终端（Opus 5.5），右侧是新建的 Codex 会话（GPT-6.2 Astra）。最近会话列出这两个会话。截图按本机工作台窗口尺寸和 100% 界面缩放拍摄，录制时两个会话均无输入或模型请求。[中文首图](../../../docs/assets/readme/zh-CN/workbench-hero.png) · [英文首图](../../../docs/assets/readme/en/workbench-hero.png)
+- **右侧工具。** 文件树搜索并打开发布清单（7.61 秒）。Git 查看 `src/retry.ts` 的工作区差异，暂存改动并打开提交详情（13.64 秒）。自动化将发布提醒间隔从 30 分钟改为 45 分钟，手动运行，检查真实运行结果（11.45 秒）。每段由实际 Electron 操作画面合成，叠加指针，循环播放。[文件树](../../../docs/assets/readme/zh-CN/file-tree.gif) · [Git](../../../docs/assets/readme/zh-CN/git.gif) · [自动化](../../../docs/assets/readme/zh-CN/automations.gif)
+- **插件截图。** SuperAgent 用本地示例回复和 Worker 状态呈现四个并行话题与三个 Worker 卡片，实际会话组件按独立输入形成 2 × 2 分屏。蓝图读取 13 篇有效 Note，视图显示项目根节点、六个模块和六份按类型分组的文档，详情区打开发布条件。设计在右侧从现成的 JanusX iPhone 工作台原型 `design/iphone-workbench/SessionsPreview.tsx` 实时渲染会话页，深色画布上完整显示手机外框、三个终端及底部导航。两版截图的桌面界面分别使用中英文，手机原型沿用原有中文界面。三张图使用本地签名的项目插件构建和独立的应用配置。[SuperAgent](../../../docs/assets/readme/zh-CN/superagent.png) · [蓝图](../../../docs/assets/readme/zh-CN/blueprint.png) · [设计](../../../docs/assets/readme/zh-CN/design-iphone-workbench.png)
+
+六个 GIF 均逐帧解码核对尺寸、时长和循环，留边像素逐帧一致。三组静态图与原始界面主体逐像素核对。本地 Chromium 在 1280px 和 375px 的浅色和深色视口中渲染两版 README，核对首图位置、图片、全尺寸链接和横向溢出。三组 GIF 均在 Chromium 验证播放。
+
+### 安装页沿用的素材
+
 - **解释 Git 差异。** 用同一桌面构建录制暂存区的单行改动。从顶栏向 Janus 提问，本地服务收到实际文件路径和差异。点击回答的行号后核对高亮行。GIF 从原帧裁出操作区，叠加指针，共 26 帧、7.34 秒、936 × 624。[中文动图](../../../docs/assets/readme/zh-CN/git-review.gif) · [英文动图](../../../docs/assets/readme/en/git-review.gif)
 - **圆桌与纪要。** 浏览器加载当前圆桌组件和官方插件清单，以本地示例会议数据展示配对的提案、质疑、主持人追问及纪要草稿。截取讨论区和纪要面板，原图为 2276 × 1084。[中文截图](../../../docs/assets/readme/zh-CN/roundtable.png) · [英文截图](../../../docs/assets/readme/en/roundtable.png)
-
-本地 Chromium 渲染两版 Markdown，在 1280px 和 375px 视口分别检查明暗主题。头图、三份素材、原图链接和仓库内链接均已核对，页面无横向溢出。
 
 ### 2026 年 11 月的 README 改版审阅素材
 

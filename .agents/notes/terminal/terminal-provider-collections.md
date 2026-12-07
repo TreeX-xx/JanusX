@@ -27,7 +27,7 @@
       }
     }
   },
-  "updated": "2026-10-19T09:59:08Z",
+  "updated": "2026-12-04T08:44:15Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
@@ -41,9 +41,11 @@ Maintaining five independent provider collections duplicates endpoint, credentia
 
 The first phase stores one channel catalog in `llm-config.json` v3 under `providers`, with independent `bindings` for Janus, Claude, Codex, OpenCode and Pi. A binding selects a channel ID and model ID, or uses the external Agent's native configuration. Janus resolves its chosen model for chat and background features before adapter defaults. Channel IDs remain distinct even when they offer the same model.
 
-The settings surface has Agent and Channel pages. Agent rows show “model · channel”; selecting an Agent exposes its source and model controls. A new channel starts from the OpenAI preset, and preset buttons fill its endpoint, protocol and name. The editor keeps multiple model IDs, a visible default-model choice when needed, masked credentials, connection testing and Vertex authentication options. OpenAI-compatible and Anthropic channels can request the provider's live `/models` list through Electron's network stack; users can still enter IDs manually, and Vertex remains manual. Model discovery does not prove that a particular model accepts the user's key, so connection testing still uses the selected default model. Agent model choices are shown directly for short lists and in a bounded menu for long lists. Editing drafts survive page switches. A referenced channel cannot be deleted until its Agents switch sources. The surface uses existing shell/settings tokens in light and dark themes.
+The settings surface has Agent and Channel pages. Agent rows show “model · channel”; selecting an Agent exposes its source and model controls. A new channel starts from the OpenAI preset, and preset buttons fill its endpoint, protocol and name. The editor keeps multiple model IDs, a visible default-model choice when needed, masked credentials, connection testing and Vertex authentication options. The Vertex private key and service account JSON each have a visibility toggle. Both fields open masked and preserve multiline input when toggled. OpenAI-compatible and Anthropic channels can request the provider's live `/models` list through Electron's network stack; users can still enter IDs manually, and Vertex remains manual. Model discovery does not prove that a particular model accepts the user's key, so connection testing still uses the selected default model. Agent model choices are shown directly for short lists and in a bounded menu for long lists. Editing drafts survive page switches. A referenced channel cannot be deleted until its Agents switch sources. The surface uses existing shell/settings tokens in light and dark themes.
 
 Channels declare their actual protocol. Janus supports Chat Completions, Responses, Anthropic and Vertex; Claude requires Anthropic Messages, Codex requires Responses, and OpenCode/Pi accept the first three. Incompatible or disabled channels cannot be applied. The OpenAI adapter explicitly selects `chat()` or `responses()`; SDK v3's default Responses behavior must not redirect generic Chat Completions relays. Tests send a small request to the declared endpoint using the configured model.
+
+Vertex AI uses the channel proxy for both OAuth token exchange and model requests. On macOS, it uses the system's static HTTP and HTTPS proxy settings when the channel and process environment leave proxy selection to the system. The adapter respects host bypass rules supported by Undici, refreshes routing for cached models, and keeps this system route local to Vertex AI.
 
 Applying an external selection writes its connection and model, verifies the managed fields, then persists the binding. Claude receives its endpoint, API key and model; Codex receives a dedicated Responses provider and selection; OpenCode receives a dedicated provider, models and selection; Pi receives its model-provider definition and default provider/model. The reserved namespace is `janusx_managed`. Existing unrelated settings and JSONC comments remain. Codex edits root assignments and a marked provider table, parses the resulting TOML and refuses unsupported edits.
 

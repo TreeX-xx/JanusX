@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-11-28T17:56:12Z",
+  "updated": "2026-12-04T03:09:59Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
@@ -116,7 +116,7 @@ SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendo
 
 ## 代码维护与发布归属
 
-建议首版同 Git 仓库维护，插件拥有独立包边界、版本、构建和发布产物。这样可以在同一变更中审阅宿主契约与蓝图消费方，同时通过干净的仓库外构建证明插件没有偷用私有实现。以后需要独立团队或发布权限时再拆仓库，公开接口不因源码位置改变。
+插件源码现阶段在 JanusX 的 `plugins/` 目录维护，各插件拥有独立的包边界、版本、构建和发布产物。宿主契约与蓝图消费方可以在同一变更中审阅，仓库外构建用于验证插件仅依赖公开接口。
 
 | 责任 | 当前位置 | 建议目标位置与约束 |
 | --- | --- | --- |
@@ -126,7 +126,11 @@ SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendo
 | 蓝图 UI、投影、建议与审阅策略 | `plugins/blueprint/src/{main,ui,shared}/` | main 持有后台、旧 JSON 转换、共享引擎适配及 MCP，ui 持有隔离 React 页面，shared 持有插件内部 DTO。宿主只保留拒绝旧调用的兼容通道；完整功能矩阵未验收。 |
 | 通用文档作者与工作区初始化 | `packages/note-tools/` | 宿主圆桌与插件共同消费公开包；只适配共享 NoteService，不持有蓝图图身份、布局、存储或业务。图身份映射由插件薄适配保留。 |
 | 共享 Note／Agent 引擎 | 外部 `janus-agentX` 共享包及宿主适配 | 保留[既有归属](../blueprint/agentx-harness-inheritance.md)。解析、身份、事务、缓存、监听和撤销不在插件复制第二份；若其它功能仍依赖，不为减包而移除。共享实现修改应回到其所属仓库，并固定消费修订。 |
-| 官方目录及发布脚本 | `plugins/catalog/`、`scripts/plugins/` 已有本地签名／目录工具 | 10-26 交付签名公钥已预置；生产目录及独立发布 workflow 待配置，插件产物独立于应用 Release。 |
+| 官方目录及发布脚本 | JanusX 的 `plugins/catalog/`、`scripts/plugins/` 和 `gh-pages` 签名目录 | 插件仓库按 `<插件>-v<版本>` 保存各版本的 `.jxp`。[JanusX-Plugins](https://github.com/TreeX-xx/JanusX-Plugins) |
+
+独立发版从已合入 JanusX `main` 的源码单独构建和签名。维护者上传到插件仓库后，目录任务下载并验证公开包，在现有签名目录中更新该插件条目。目录序列递增，其余条目的签名字节保留。目录任务与日常续签串行运行。新发布的包内签名直接绑定插件仓库地址。已有自包含签名包逐字节复制，桌面优先读取新仓库的同版本附件，附件缺失时使用原签名地址。安装继续验证目录选中的签名和包内容。[维护者指南](../../../docs/maintainers.md#官方插件独立发版)
+
+已归档市场中的 7 个当前版本和 9 个历史版本。16 个公开附件的 SHA-256 均与原包一致，7 个当前版本可直接下载并通过生产目录验签。用测试密钥签名圆桌候选，验证单包构建、目录合并和目录任务重试。[归档运行](https://github.com/TreeX-xx/JanusX-Plugins/actions/runs/47066195207)
 
 `plugins/blueprint/` 已有独立 manifest、package.json、tsconfig 和 build.mjs，分别输出 service.cjs、note-mcp.cjs 和 ui/index.html；构建元数据拒绝宿主 src 输入，并检查单文件 5 MiB 限额。package-lock.json 固定安装树，build-dependencies.lock.json 现在固定九个公开包归档；本次只新增 @janusx/note-tools，原八个归档的哈希未变，复核见 artifacts/plugins/migration-dependency-lock-review.json。`plugins:blueprint:verify` 按 npm 发布文件规则打包公开依赖，在仓库外临时项目执行 `npm ci --ignore-scripts`、类型检查和构建，并检查依赖锁可迁移且构建输入未越出临时项目。本地插件构建仍可解析根 node_modules，只作为快速迭代。依赖不通过宿主私有别名、源码相对导入或修改 node_modules 获得。
 
@@ -461,4 +465,12 @@ src/main/harness/service.ts 直接继承共享 NoteService，保留冷读合并�
 
 ## Discovery card artwork
 
-Discovery and installed cards share PluginIcon, which maps the official IDs for CPA, Docker, Blueprint and SuperAgent to artwork bundled with the host. The designs and their sources are recorded in `src/renderer/src/assets/plugins/SOURCES.md`. Unknown IDs and failed loads fall back to the name initial. This keeps offline discovery independent of plugin installation and remote image services. Adding official artwork requires a host update.
+Discovery cards, detail pages and installed cards share PluginIcon. The host bundles artwork for CPA, Docker, Figma, Blueprint, Personal Profile, SuperAgent and Roundtable. The Figma design view uses the same full-color Figma mark in the toolbox and pinned sidebar shortcut. Unknown IDs and failed loads fall back to the name initial. Offline discovery uses the bundled artwork, and adding an icon requires a host update. [Artwork sources](../../../src/renderer/src/assets/plugins/SOURCES.md)
+
+## Blueprint 1.0.11 发布
+
+本版将笔记读取诊断移入“更多”，在读取失败页提供原因与重试入口。笔记正文和关联预览使用共享 Markdown 排版，返回、面包屑及审核控件使用主题样式。插件发布分支以当前 `main` 的 0.9.12 为基线，保留 Windows x64 与 macOS arm64 的平台声明。[发布 PR #17](https://github.com/TreeX-xx/JanusX/pull/17)
+
+发布分支已通过独立安装依赖、类型检查、构建、macOS Electron 测试签名安装，以及 44 项蓝图导航和分发定向测试。0.9.13 开发宿主另通过两项完整桌面回归。维护者批准本次审核例外，发布 PR 合并为 `535af66f`。生产 `.jxp` 已上传至插件仓库，签名目录序列 `1796353746` 已公开。使用宿主验证器核对了生产签名、市场条目、公开附件和本地通过测试的构建文件。公开包 `1952143` 字节，SHA-256 为 `ecee1ba6150aa2f1205133f95e2c38e48dcfc0db1a18fd90a8184baf49def8e1`。[插件发布](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.11) · [生产签名](https://github.com/TreeX-xx/JanusX/actions/runs/47255793878) · [目录发布](https://github.com/TreeX-xx/JanusX/actions/runs/47256864042)
+
+本次 Windows 实机安装尚未复验。

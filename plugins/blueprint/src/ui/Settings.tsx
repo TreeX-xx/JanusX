@@ -1,5 +1,5 @@
 import { InputGroup } from '@janusx/ui'
-import { Input as SettingsInput, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
+import { Input as SettingsInput, SettingsLoading, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
 import { t } from './i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -237,7 +237,7 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
     }, 800)
     return () => { clearTimeout(timer); controller.abort() }
   }, [base, dirty, saving, providers, checkRevision, credentialError, saveState?.phase])
-  if (!settings || !base) return <p role="status">{notice || t('正在读取设置…')}</p>
+  if (!settings || !base) return notice ? <p role="status">{notice}</p> : <SettingsLoading label={t('加载中…')} />
   const change = (value: BlueprintReviewSettings) => {
     setStatus(null)
     setSettings(value, value.automatic.enabled !== settings.automatic.enabled || value.jev.enabled !== settings.jev.enabled ? 0 : 350)

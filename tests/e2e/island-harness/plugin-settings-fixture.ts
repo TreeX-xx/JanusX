@@ -3,12 +3,15 @@ import blueprint from '../../../plugins/blueprint/manifest.json'
 import superagent from '../../../plugins/superagent/manifest.json'
 import cpa from '../../../plugins/cpa/manifest.json'
 import docker from '../../../plugins/docker/manifest.json'
+import profile from '../../../plugins/personal-profile/manifest.json'
+import figma from '../../../plugins/figma/manifest.json'
+import roundtable from '../../../plugins/roundtable/manifest.json'
 import { parsePluginManifest } from '../../../packages/plugin-sdk/src/index'
 import type { PluginHostSnapshot } from '../../../src/shared/ipc/plugins'
 
 export function installPluginSettingsFixture() {
   const gallery = new URLSearchParams(location.search).has('plugin-gallery')
-  const manifests = (gallery ? [blueprint, superagent, cpa, docker] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
+  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, docker, cpa, figma] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
     developmentMode: false, plugins: [], logs: [],
     distribution: { configured: true, entries: manifests.map(manifest => ({
@@ -19,16 +22,19 @@ export function installPluginSettingsFixture() {
   window.electron.plugins = {
     onChanged: () => () => {}, onEvent: () => () => {},
     request: async input => {
-      if (input.type === 'installOfficial') {
-        const manifest = manifests.find(item => item.id === input.id)
+      if (input.type === 'import') return { ok: true, data: { imported: false } }
+      if (input.type === 'installOfficial' || input.type === 'importPackage') {
+        const manifest = input.type === 'importPackage' ? manifests[0] : manifests.find(item => item.id === input.id)
         if (!manifest) throw new Error('Unknown fixture plugin')
         snapshot.plugins.push({ manifest, enabled: false, state: 'disabled', digest: 'synthetic-fixture',
-          projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture' } })
+          projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture', publisher: 'JanusX' } })
+        if (input.type === 'importPackage') return { ok: true, data: { imported: true, id: manifest.id } }
       }
+      if (input.type === 'development') snapshot.developmentMode = input.enabled
       if (input.type === 'uninstall') snapshot.plugins = snapshot.plugins.filter(item => item.manifest.id !== input.id)
       if (input.type === 'enable' || input.type === 'disable') snapshot.plugins = snapshot.plugins.map(plugin => plugin.manifest.id !== input.id ? plugin
         : { ...plugin, enabled: input.type === 'enable', state: input.type === 'enable' ? 'ready' : 'disabled' })
-      if (!['list', 'context', 'catalogRefresh', 'installOfficial', 'uninstall', 'enable', 'disable'].includes(input.type)) {
+      if (!['list', 'context', 'catalogRefresh', 'installOfficial', 'uninstall', 'enable', 'disable', 'development'].includes(input.type)) {
         throw new Error(`Unsupported fixture request: ${input.type}`)
       }
       return { ok: true, data: structuredClone(snapshot) }

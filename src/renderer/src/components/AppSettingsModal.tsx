@@ -13,7 +13,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
-import { ScrollArea, Select, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Select, SettingsLoading, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
 
 const TerminalManagerPanel = lazy(() => import('./TerminalManagerPanel').then(m => ({ default: m.TerminalManagerPanel })))
 const LlmConfigModal = lazy(() => import('./LlmConfigModal').then(m => ({ default: m.LlmConfigModal })))
@@ -205,12 +205,12 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
       </aside>
 
       <section className={styles.content}>
-        <header className={styles.header}>
+        {activeTab !== 'plugins' && <header className={styles.header}>
           <h2 className={styles.title}>{title}</h2>
-        </header>
+        </header>}
 
-        <SettingsSurface as="main" scrollable className={`${styles.body} ${pluginPage ? styles.pluginBody : ''}`}>
-          <Suspense fallback={<div role="status">{tCommon('common:status.loading')}</div>}>
+        <SettingsSurface as="main" scrollable className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage ? styles.pluginBody : ''}`}>
+          <Suspense fallback={<SettingsLoading label={tCommon('common:status.loading')} />}>
             {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
             {activeTab === 'general' && <GeneralSettingsPanel />}
             {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}

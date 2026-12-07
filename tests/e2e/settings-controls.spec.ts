@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test'
 
+for (const plugin of ['blueprint', 'superagent', 'feishu']) {
+  test(`${plugin} centers the loading hint while reading settings`, async ({ page }) => {
+    await page.setViewportSize({ width: 560, height: 760 })
+    await page.goto(`/settings-plugins.html?plugin=${plugin}&lang=zh-CN&settings-only&hold-settings`)
+    const frame = page.frameLocator('iframe')
+    const hint = frame.getByRole('status').filter({ hasText: /^加载中…$/ })
+    try {
+      await expect(hint).toBeVisible()
+      const offset = await hint.evaluate(element => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const rect = range.getBoundingClientRect()
+        return { x: Math.abs(rect.x + rect.width / 2 - innerWidth / 2), y: Math.abs(rect.y + rect.height / 2 - innerHeight / 2) }
+      })
+      expect(offset.x).toBeLessThan(2)
+      expect(offset.y).toBeLessThan(2)
+    } finally { await page.evaluate(() => window.dispatchEvent(new Event('release-fixture-settings'))) }
+    await expect(hint).toHaveCount(0)
+    if (plugin === 'feishu') await expect(frame.getByRole('heading', { name: '飞书通知与远程操作' })).toBeVisible()
+    else await expect(frame.getByRole('checkbox').first()).toBeVisible()
+  })
+}
+
 test('settings select supports keyboard selection and Escape without closing settings', async ({ page }) => {
   await page.goto('/settings.html?tab=notifications&theme=dark')
   await page.getByRole('checkbox', { name: '启用远程提醒', exact: true }).check()

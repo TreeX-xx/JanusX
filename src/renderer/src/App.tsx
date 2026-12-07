@@ -18,6 +18,7 @@ import { Titlebar } from '@/components/Titlebar'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useSessionEntryMotion } from '@/hooks/useSessionEntryMotion'
+import { AppSettingsModal } from '@/components/AppSettingsModal'
 import { Sidebar } from '@/components/Sidebar'
 import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '@/hooks/useWorkspaceSidebar'
 import { LocalCliSetup } from '@/components/LocalCliSetup'
@@ -54,7 +55,6 @@ import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
 
 const ProjectLauncher = lazy(() => import('@/components/ProjectLauncher'))
-const AppSettingsModal = lazy(() => import('@/components/AppSettingsModal').then(m => ({ default: m.AppSettingsModal })))
 const SessionPanel = lazy(() => import('@/components/SessionPanel').then(m => ({ default: m.SessionPanel })))
 const RecentSessionReader = lazy(() => import('@/components/RecentSessionReader').then(m => ({ default: m.RecentSessionReader })))
 const TerminalArea = lazy(() => import('@/components/TerminalArea').then(m => ({ default: m.TerminalArea })))
@@ -292,11 +292,9 @@ export default function App() {
           </Suspense>
         </div>}
         {settings && <div className="workbench-page workbench-settings">
-          <Suspense fallback={loading}>
-            <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
-              initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
-              pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
-          </Suspense>
+          <AppSettingsModal isOpen navigationRequest={settings} initialTab={settings.tab}
+            initialIntegrationWorkspaceId={settings.integrationWorkspaceId} pluginConfiguration={settings.pluginConfiguration}
+            pluginAuthorization={settings.pluginAuthorization} onClose={useWorkbenchNavigation.getState().closeSettings} />
         </div>}
         <BackgroundCliInstall host={installStatusHost} onOpenTerminal={activeWorkspace && !isExternalWorkspaceRuntime(activeWorkspace.runtime) ? openInstalledCli : undefined} />
       </div>

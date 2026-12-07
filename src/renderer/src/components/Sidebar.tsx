@@ -1082,105 +1082,103 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         {group && (
           <div className="pointer-events-none absolute bottom-0 left-0 top-0 w-px bg-[color-mix(in_srgb,_var(--surface-tint)_7.5%,_transparent)]" />
         )}
-        <ThemedTooltip label={t('common:workspace.wsTitle', { prefix: group ? `${group.name} · ` : '', name: ws.name })}>
-          <div
-            draggable
-            data-sidebar-action-row=""
-            tabIndex={0}
-            role="button"
-            aria-current={isActive ? 'true' : undefined}
-            aria-label={t('common:workspace.wsAriaLabel', { name: ws.name })}
-            aria-keyshortcuts="ArrowLeft ArrowRight Shift+F10"
-            onClick={() => handleSelect(ws.id, true)}
-            onKeyDown={(event) => handleWorkspaceKeyDown(ws, event)}
-            onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
-            onDragOver={(event) => handleWorkspaceDragOver(ws, event)}
-            onDrop={(event) => handleWorkspaceDrop(ws, event)}
-            onDragEnd={() => handleWorkspaceDragEnd(ws.id)}
-            className={`ws group/ws ${styles.workspaceRow}`}
-            style={{
-              background: isGroupTarget
-                ? 'color-mix(in srgb, var(--interaction-accent) 10%, transparent)'
-                : isGroupPending
-                  ? 'var(--shell-hover)'
-                  : undefined,
-              opacity: isDragged ? 0.42 : 1,
-              boxShadow: isGroupTarget
-                ? 'inset 0 0 0 1px color-mix(in srgb, var(--interaction-accent) 48%, transparent), 0 0 12px color-mix(in srgb, var(--interaction-accent) 8%, transparent)'
-                : isGroupPending
-                  ? 'inset 0 0 0 1px color-mix(in srgb, var(--surface-tint) 7%, transparent)'
-                  : 'none',
-            }}
-          >
-            {isDropBefore && (
-              <div className="pointer-events-none absolute -top-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
-            )}
-            {isDropAfter && (
-              <div className="pointer-events-none absolute -bottom-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
-            )}
-            <ThemedTooltip label={t(isExpanded ? 'common:workspace.terminalListCollapseShort' : 'common:workspace.terminalListExpandShort')}>
-              <button
-                type="button"
-                draggable={false}
-                aria-label={isExpanded ? t('common:workspace.terminalListCollapse', { name: ws.name, count: terminalCount }) : t('common:workspace.terminalListExpand', { name: ws.name, count: terminalCount })}
-                aria-expanded={isExpanded}
-                data-split-descendant={hasHiddenSplit || undefined}
-                aria-description={hasHiddenSplit ? t('common:navigation.containsSplitTerminal') : undefined}
-                aria-controls={`workspace-terminals-${ws.id}`}
-                onPointerDown={(event) => event.stopPropagation()}
-                onDragStart={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  handleToggleWorkspaceExpand(ws.id)
-                }}
-                className={styles.workspaceDisclosure}
-              >
-                <Folder size={18} strokeWidth={1.6} className={styles.folderClosed} aria-hidden="true" />
-                <FolderOpen size={18} strokeWidth={1.6} className={styles.folderOpen} aria-hidden="true" />
-              </button>
-            </ThemedTooltip>
-            <span className={styles.workspaceName}>
-              {ws.name}
-            </span>
-            {isExternalWorkspaceRuntime(ws.runtime) && <span
-              data-runtime-kind={ws.runtime.kind}
-              title={ws.runtime.kind === 'wsl' ? ws.runtime.distro : ws.runtime.host}
-              className="shrink-0 text-[9px] font-mono"
-              style={{ color: 'var(--shell-muted)' }}
-            >{ws.runtime.kind.toUpperCase()}</span>}
-            {blueprintAvailable && <ThemedTooltip label={t(blueprintPressed ? 'plugins:returnToWorkspace' : 'janus:island.capsule.action.openBlueprint')}>
-              <button type="button" className={styles.blueprintButton} data-workspace-blueprint={ws.id}
-                aria-label={`${t('common:workbench.blueprint')} · ${ws.name}`}
-                aria-pressed={blueprintPressed} draggable={false}
-                onPointerDown={event => event.stopPropagation()} onDragStart={event => event.stopPropagation()}
-                onClick={event => {
-                  event.stopPropagation()
-                  closeOverlay?.()
-                  if (blueprintPressed) parkWorkspaceBlueprint()
-                  else openWorkspaceBlueprint(ws.id)
-                }}>
-                <WorkbenchIcon id="blueprint" size={15} />
-              </button>
-            </ThemedTooltip>}
-            <SidebarActionMenu label={t('common:workspace.moreActions')} onOpen={resetWorkspaceDrag}>
-              <button type="button" onClick={() => handleRunConfiguration(ws)}>{t('common:workspace.runConfiguration')}</button>
-              {!isExternalWorkspaceRuntime(ws.runtime) && <button type="button" onClick={() => openLocalIntegrations(ws.id)}>{t('integrations:title')}</button>}
-              <button type="button" onClick={() => setComposerTarget(ws)}>{t('common:workspace.createWorktree')}</button>
-              <WorkspaceHostedMenuItem workspacePath={ws.path} onSelect={() => { void handleSelect(ws.id) }} />
-              <button type="button" onClick={() => handleRelocate(ws)}>{t('storage:maintenance.relocate')}</button>
-              {group && <>
-                <hr />
-                <button type="button" onClick={() => startRenamingGroup(group)}>{t('common:workspace.renameGroup')}</button>
-                <button type="button" onClick={() => handleRemoveFromGroup(ws.id)}>{t('common:workspace.removeFromGroup')}</button>
-              </>}
+        <div
+          draggable
+          data-sidebar-action-row=""
+          tabIndex={0}
+          role="button"
+          aria-current={isActive ? 'true' : undefined}
+          aria-label={t('common:workspace.wsAriaLabel', { name: ws.name })}
+          aria-keyshortcuts="ArrowLeft ArrowRight Shift+F10"
+          onClick={() => handleSelect(ws.id, true)}
+          onKeyDown={(event) => handleWorkspaceKeyDown(ws, event)}
+          onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
+          onDragOver={(event) => handleWorkspaceDragOver(ws, event)}
+          onDrop={(event) => handleWorkspaceDrop(ws, event)}
+          onDragEnd={() => handleWorkspaceDragEnd(ws.id)}
+          className={`ws group/ws ${styles.workspaceRow}`}
+          style={{
+            background: isGroupTarget
+              ? 'color-mix(in srgb, var(--interaction-accent) 10%, transparent)'
+              : isGroupPending
+                ? 'var(--shell-hover)'
+                : undefined,
+            opacity: isDragged ? 0.42 : 1,
+            boxShadow: isGroupTarget
+              ? 'inset 0 0 0 1px color-mix(in srgb, var(--interaction-accent) 48%, transparent), 0 0 12px color-mix(in srgb, var(--interaction-accent) 8%, transparent)'
+              : isGroupPending
+                ? 'inset 0 0 0 1px color-mix(in srgb, var(--surface-tint) 7%, transparent)'
+                : 'none',
+          }}
+        >
+          {isDropBefore && (
+            <div className="pointer-events-none absolute -top-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
+          )}
+          {isDropAfter && (
+            <div className="pointer-events-none absolute -bottom-px inset-x-1 h-0.5 rounded bg-[var(--interaction-accent)] shadow-[0_0_7px_color-mix(in_srgb,_var(--interaction-accent)_70%,_transparent)]" />
+          )}
+          <ThemedTooltip label={t(isExpanded ? 'common:workspace.terminalListCollapseShort' : 'common:workspace.terminalListExpandShort')}>
+            <button
+              type="button"
+              draggable={false}
+              aria-label={isExpanded ? t('common:workspace.terminalListCollapse', { name: ws.name, count: terminalCount }) : t('common:workspace.terminalListExpand', { name: ws.name, count: terminalCount })}
+              aria-expanded={isExpanded}
+              data-split-descendant={hasHiddenSplit || undefined}
+              aria-description={hasHiddenSplit ? t('common:navigation.containsSplitTerminal') : undefined}
+              aria-controls={`workspace-terminals-${ws.id}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onDragStart={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              onClick={(event) => {
+                event.stopPropagation()
+                handleToggleWorkspaceExpand(ws.id)
+              }}
+              className={styles.workspaceDisclosure}
+            >
+              <Folder size={18} strokeWidth={1.6} className={styles.folderClosed} aria-hidden="true" />
+              <FolderOpen size={18} strokeWidth={1.6} className={styles.folderOpen} aria-hidden="true" />
+            </button>
+          </ThemedTooltip>
+          <ThemedTooltip label={t('common:workspace.wsTitle', { prefix: group ? `${group.name} · ` : '', name: ws.name })}>
+            <span className={styles.workspaceName}>{ws.name}</span>
+          </ThemedTooltip>
+          {isExternalWorkspaceRuntime(ws.runtime) && <span
+            data-runtime-kind={ws.runtime.kind}
+            title={ws.runtime.kind === 'wsl' ? ws.runtime.distro : ws.runtime.host}
+            className="shrink-0 text-[9px] font-mono"
+            style={{ color: 'var(--shell-muted)' }}
+          >{ws.runtime.kind.toUpperCase()}</span>}
+          {blueprintAvailable && <ThemedTooltip label={t(blueprintPressed ? 'plugins:returnToWorkspace' : 'janus:island.capsule.action.openBlueprint')}>
+            <button type="button" className={styles.blueprintButton} data-workspace-blueprint={ws.id}
+              aria-label={`${t('common:workbench.blueprint')} · ${ws.name}`}
+              aria-pressed={blueprintPressed} draggable={false}
+              onPointerDown={event => event.stopPropagation()} onDragStart={event => event.stopPropagation()}
+              onClick={event => {
+                event.stopPropagation()
+                closeOverlay?.()
+                if (blueprintPressed) parkWorkspaceBlueprint()
+                else openWorkspaceBlueprint(ws.id)
+              }}>
+              <WorkbenchIcon id="blueprint" size={15} />
+            </button>
+          </ThemedTooltip>}
+          <SidebarActionMenu label={t('common:workspace.moreActions')} onOpen={resetWorkspaceDrag}>
+            <button type="button" onClick={() => handleRunConfiguration(ws)}>{t('common:workspace.runConfiguration')}</button>
+            {!isExternalWorkspaceRuntime(ws.runtime) && <button type="button" onClick={() => openLocalIntegrations(ws.id)}>{t('integrations:title')}</button>}
+            <button type="button" onClick={() => setComposerTarget(ws)}>{t('common:workspace.createWorktree')}</button>
+            <WorkspaceHostedMenuItem workspacePath={ws.path} onSelect={() => { void handleSelect(ws.id) }} />
+            <button type="button" onClick={() => handleRelocate(ws)}>{t('storage:maintenance.relocate')}</button>
+            {group && <>
               <hr />
-              <button type="button" data-danger="" onClick={() => setDeleteTarget(ws)}>{t('common:workspace.deleteWorkspace')}</button>
-            </SidebarActionMenu>
-          </div>
-        </ThemedTooltip>
+              <button type="button" onClick={() => startRenamingGroup(group)}>{t('common:workspace.renameGroup')}</button>
+              <button type="button" onClick={() => handleRemoveFromGroup(ws.id)}>{t('common:workspace.removeFromGroup')}</button>
+            </>}
+            <hr />
+            <button type="button" data-danger="" onClick={() => setDeleteTarget(ws)}>{t('common:workspace.deleteWorkspace')}</button>
+          </SidebarActionMenu>
+        </div>
         <WorkspaceChildren id={`workspace-terminals-${ws.id}`} open={isExpanded}>
           <WorktreeSubList
             workspaceId={ws.id}

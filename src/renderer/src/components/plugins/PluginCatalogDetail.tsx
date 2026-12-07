@@ -58,13 +58,13 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
     maximumFractionDigits: 1, style: 'unit', unit: smallPackage ? 'kilobyte' : 'megabyte',
   }).format(entry.bytes / (smallPackage ? 1000 : 1_000_000))
 
-  return <section className={styles.catalogDetail} aria-labelledby="catalog-detail-title" data-catalog-detail={entry.id}>
+  return <section className={styles.catalogDetail} aria-label={entry.name} data-catalog-detail={entry.id}>
     <button ref={back} type="button" className={styles.backLink} onClick={onBack}><ArrowLeft aria-hidden="true" size={14} />{t('plugins:catalogCollection')}</button>
-    <div className={styles.detailTitle}><PluginIcon id={entry.id} name={entry.name} /><div>
+    {!children && <><div className={styles.detailTitle}><PluginIcon id={entry.id} name={entry.name} /><div>
       <span className={styles.publisher}><ShieldCheck aria-hidden="true" size={13} />{entry.publisher} · {t('plugins:official')}</span>
       <h3 id="catalog-detail-title">{entry.name}</h3>
     </div></div>
-    <p className={styles.description}>{description}</p>
+    <p className={styles.description}>{description}</p></>}
     {children || <div ref={actions} className={styles.actions}>
       {(!installed || update) && <Button variant={installed ? 'secondary' : 'primary'} disabled={busy || !canInstall || !entry.compatible} onClick={onInstall}>
         <Download aria-hidden="true" size={14} />{update ? t('plugins:updateTo', { version: entry.version }) : t('plugins:install')}
@@ -80,14 +80,16 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
       <progress value={operation.percent} max={100} /></label>{operation.phase === 'downloading' && <Button onClick={onCancel}>{t('plugins:cancel')}</Button>}</div>}
     {!entry.compatible && <p role="status">{t('plugins:incompatible')}</p>}
     {entry.id === 'official.build-apple-apps' && <p>{t('plugins:appleSimulatorRequirements')}</p>}
-    {usage && <section className={styles.usage}><h4>{t('plugins:tryPlugin')}</h4><p>{t('plugins:' + usage)}</p>
-      {entry.id === 'official.blueprint' && <img width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
-    </section>}
-    <dl className={styles.releaseInfo}>
+    {!children && <div className={styles.foldList}>
+    {usage && <details className={styles.usage}><summary>{t('plugins:tryPlugin')}</summary><p>{t('plugins:' + usage)}</p>
+      {entry.id === 'official.blueprint' && <img loading="lazy" width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
+    </details>}
+    <details><summary>{t('plugins:releaseDetails')}</summary><dl className={styles.releaseInfo}>
       <div><dt>{t('plugins:releaseVersion')}</dt><dd>v{entry.version}</dd></div>
       <div><dt>{t('plugins:packageSize')}</dt><dd>{size}</dd></div>
       {installed && <div><dt>{t('plugins:installed')}</dt><dd>v{installed.manifest.version} · {t(`plugins:state.${installed.state}`)}</dd></div>}
     </dl>
-    {installed && !children && <button type="button" className={styles.removeLink} disabled={busy} onClick={() => onUninstall(entry.id)}>{t('plugins:uninstall')}</button>}
+    {installed && <button type="button" className={styles.removeLink} disabled={busy} onClick={() => onUninstall(entry.id)}>{t('plugins:uninstall')}</button>}
+    </details></div>}
   </section>
 }

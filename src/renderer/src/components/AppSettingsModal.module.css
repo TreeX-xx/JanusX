@@ -185,22 +185,30 @@
   gap: 16px;
   width: min(100%, 1100px);
   margin-inline: auto;
-  padding: 4px var(--so-body-pad-x) 0;
+  padding: clamp(20px, 3.4cqi, 44px) var(--so-body-pad-x) 0;
 }
 
 .title {
   min-width: 0;
   margin: 0;
   color: var(--shell-text);
-  font-size: 23px;
-  font-weight: 600;
+  font-size: clamp(24px, 3cqi, 28px);
+  line-height: 1.25;
+  font-weight: 630;
+  letter-spacing: -.025em;
 }
 
 .body {
   min-height: 0;
   width: min(100%, 1100px);
   margin-inline: auto;
-  padding: 22px var(--so-body-pad-x) var(--so-body-pad-y);
+  padding: clamp(24px, 3cqi, 38px) var(--so-body-pad-x) var(--so-body-pad-y);
+}
+
+/* Center the reading column while keeping the scrollbar at the viewport edge. */
+.content:has(> .body > [data-jx-settings-layout='form']) > :is(.header, .body) {
+  width: 100%;
+  padding-inline-start: max(var(--so-body-pad-x), calc((100cqi - var(--jx-settings-form-width)) / 2));
 }
 
 .mobileCategories { display: none; }
@@ -232,7 +240,7 @@
   min-width: 0;
 }
 
-.environmentSection { padding: 0 var(--jx-settings-inset); border: 1px solid var(--shell-border); border-radius: var(--jx-settings-radius); background: var(--jx-settings-surface); }
+.environmentSection { border-bottom: 1px solid var(--shell-border-soft); }
 .environmentSection > summary { padding: 12px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
 .environmentSection[open] > summary { margin-bottom: 12px; }
 .environmentSection > summary:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
@@ -240,7 +248,10 @@
 .generalRowWide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .generalRowWide:last-child { border-bottom: 0; padding-bottom: 0; }
 .generalRowWide:first-of-type { padding-top: 0; }
-.themeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.themeRow { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); }
+@container general-settings (max-width: 580px) {
+  .themeRow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
 @container general-settings (max-width: 420px) {
   .generalRow, .generalRow[data-jx-row] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
@@ -265,8 +276,8 @@
   width: 100%;
 }
 
-.generalSelect {
-  width: 100%;
+.generalRow[data-jx-row]:has(.generalSelect) {
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
 }
 
 /* Terminal settings cards and controls */
@@ -697,3 +708,5 @@
 .shortcutName > svg { flex: none; color: var(--shell-muted); }
 .shortcutName > span { overflow-wrap: anywhere; }
 .shortcutActions { flex: none; gap: 2px; }
+
+.body.pluginManagerBody { grid-row: 1 / -1; width: min(100%, 1060px); padding-top: clamp(24px, 4cqi, 52px); }

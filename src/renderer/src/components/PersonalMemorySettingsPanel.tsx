@@ -1,5 +1,5 @@
 import { profileViewApi } from '@/services/personal-profile-api'
-import { SettingsSurface, SettingsSection, SettingsLabel } from '@janusx/ui'
+import { SettingsLoading, SettingsSurface, SettingsSection, SettingsLabel } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { Select } from './ui/Select'
 import { useEffect, useState } from 'react'
@@ -25,10 +25,10 @@ export function PersonalMemorySettingsPanel() {
     catch { setError(t('knowledge:review.failed')) }
     finally { setBusy(false) }
   }
+  if (!settings && !error) return <SettingsLoading label={t('knowledge:memorySettings.loading')} />
   return <SettingsSurface layout="form" className={styles.panel}>
     <p className={styles.hint}>{t('knowledge:memorySettings.description')}</p>
     {error && <p role="alert" className={styles.statusError}>{error}</p>}
-    {!settings && !error && <p role="status">{t('knowledge:state.loading.title')}</p>}
     {settings && <>
       {[{ title: 'capture', keys: ['captureConversations', 'inferEngineeringHabits'] as const },
         { title: 'recall', keys: ['useInChat'] as const }].map(group => <SettingsSection key={group.title} heading={t(`knowledge:memorySettings.groups.${group.title}`)} aria-busy={busy}>

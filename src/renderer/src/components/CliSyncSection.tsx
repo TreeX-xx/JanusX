@@ -253,6 +253,26 @@ export function CliSyncSection() {
   </section>
 }
 
+function VertexSecretField({ label, value, disabled, onChange }: {
+  label: string; value: string; disabled: boolean; onChange: (value: string) => void
+}) {
+  const { t } = useI18n('llm')
+  const [visible, setVisible] = useState(false)
+  const id = useId()
+  const toggleLabel = t(visible ? 'llm:configuration.hideKey' : 'llm:configuration.showKey')
+  return <div className={styles.field + ' ' + styles.full} role="group" aria-labelledby={id + '-label'}>
+    <div className={styles.fieldHeader}>
+      <label id={id + '-label'} htmlFor={id}>{label}</label>
+      <SettingsButton variant="ghost" size="icon" type="button" className={styles.iconButton} disabled={disabled}
+        aria-label={toggleLabel} title={toggleLabel} aria-controls={id} onClick={() => setVisible(previous => !previous)}>
+        {visible ? <EyeOff size={14} /> : <Eye size={14} />}
+      </SettingsButton>
+    </div>
+    <SettingsTextarea id={id} rows={3} disabled={disabled} value={value} className={visible ? undefined : styles.maskedCredential}
+      autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => onChange(event.target.value)} />
+  </div>
+}
+
 function ChannelEditor({ initial, busy, setBusy, onCancel, onSaved }: {
   initial: ProviderSettings; busy: boolean; setBusy: (value: boolean) => void
   onCancel: () => void; onSaved: (provider: ProviderSettings) => Promise<void>
@@ -344,9 +364,14 @@ function ChannelEditor({ initial, busy, setBusy, onCancel, onSaved }: {
         <label className={styles.field}><span>{c('project')}</span><SettingsInput aria-label={c('project')} disabled={busy} value={draft.vertexAI?.projectId || ''} onChange={event => vertex({ projectId: event.target.value })} /></label>
         <label className={styles.field}><span>{c('region')}</span><SettingsInput aria-label={c('region')} disabled={busy} value={draft.vertexAI?.region || ''} placeholder="us-central1" onChange={event => vertex({ region: event.target.value })} /></label>
         <label className={styles.checkbox}><span>{c('adc')}</span><SettingsCheckbox disabled={busy} checked={!!draft.vertexAI?.useADC} onChange={event => vertex({ useADC: event.target.checked })} /></label>
-        {!draft.vertexAI?.useADC && <label className={styles.field + ' ' + styles.full}><span>Service Account JSON</span><SettingsTextarea aria-label="Service Account JSON" disabled={busy} rows={3} value={draft.vertexAI?.serviceAccountJSON || ''} onChange={event => vertex({ serviceAccountJSON: event.target.value })} /></label>}
+        {!draft.vertexAI?.useADC && <VertexSecretField label={t('llm:vertex.saJsonLabel')} disabled={busy}
+          value={draft.vertexAI?.serviceAccountJSON || ''} onChange={serviceAccountJSON => vertex({ serviceAccountJSON })} />}
         <details className={styles.full}><summary>{c('advanced')}</summary><div className={styles.fields}>
-          {(['clientEmail', 'privateKey', 'serviceAccountPath', 'proxy'] as const).map(key => <label key={key} className={styles.field + ' ' + styles.full}><span>{key}</span><SettingsInput aria-label={key} type={key === 'privateKey' ? 'password' : 'text'} disabled={busy} value={draft.vertexAI?.[key] || ''} onChange={event => vertex({ [key]: event.target.value })} /></label>)}
+          <label className={styles.field + ' ' + styles.full}><span>{t('llm:vertex.clientEmailLabel')}</span>
+            <SettingsInput disabled={busy} value={draft.vertexAI?.clientEmail || ''} onChange={event => vertex({ clientEmail: event.target.value })} /></label>
+          <VertexSecretField label={t('llm:vertex.privateKeyLabel')} disabled={busy}
+            value={draft.vertexAI?.privateKey || ''} onChange={privateKey => vertex({ privateKey })} />
+          {(['serviceAccountPath', 'proxy'] as const).map(key => <label key={key} className={styles.field + ' ' + styles.full}><span>{key}</span><SettingsInput aria-label={key} disabled={busy} value={draft.vertexAI?.[key] || ''} onChange={event => vertex({ [key]: event.target.value })} /></label>)}
         </div></details>
       </>}
       <div className={styles.field + ' ' + styles.full}><div className={styles.fieldHeader}><span>{c('models')}</span>{protocol !== 'vertex' && <SettingsButton variant="ghost" type="button" className={styles.link} disabled={busy || discovering} onClick={() => void discover()}><RefreshCw size={13} className={discovering ? styles.spinning : undefined} />{discovering ? c('modelsLoading') : c('fetchModels')}</SettingsButton>}</div>

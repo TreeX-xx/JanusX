@@ -1,14 +1,10 @@
-/* 共享 Markdown 预览增强样式：表格斑马纹/悬停、链接悬停、任务列表、图片、代码块头。
-   基础布局仍由 markdown-components.tsx 内联样式承载，这里只放伪类（:hover/:nth-child）做不到的部分。
-   选择器同时覆盖 .markdown-preview（预览/产物/便签）与 .janus-chat-message-content（聊天区），保证全量统一。 */
+/* Desktop interactions and legacy chat markup complement the shared Markdown elements in @janusx/ui. */
 
-.markdown-preview .md-tr:nth-child(even) td,
 .janus-chat-message-content .md-tr:nth-child(even) td {
   background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent);
 }
 
 .markdown-preview tbody tr:hover td,
-.markdown-preview .md-tr:hover td,
 .janus-chat-message-content tbody tr:hover td,
 .janus-chat-message-content .md-tr:hover td {
   background: var(--shell-accent-soft);

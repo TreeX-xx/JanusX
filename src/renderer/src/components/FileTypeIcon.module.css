@@ -22,4 +22,4 @@
 .media { color: var(--shell-muted); }
 .storage { color: var(--shell-dim); }
 .muted { color: var(--shell-dim); }
-.active { color: var(--primary); }
+.active { color: inherit; }

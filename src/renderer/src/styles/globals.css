@@ -774,7 +774,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   position: fixed;
   inset: 0;
   pointer-events: none;
-  border: var(--window-edge-width) solid color-mix(in srgb, var(--shell-text) 42%, var(--shell-canvas));
+  border: var(--window-edge-width) solid color-mix(in srgb, var(--shell-text) 12%, var(--shell-canvas));
   border-radius: var(--window-edge-radius);
 }
 @media (forced-colors: active) {

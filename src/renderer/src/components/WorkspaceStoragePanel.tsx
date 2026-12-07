@@ -1,4 +1,4 @@
-import { ScrollArea, Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 // Note: .agents/notes/desktop/workspace-state-storage.md
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -85,7 +85,7 @@ export function WorkspaceStoragePanel() {
     finally { setBusy(null) }
   }
   const candidates = view?.items.filter(canMigrate) ?? []
-  return <section className={styles.panel} id="workspace-data-migration" aria-label={t('storage:dataManagement')}>
+  return <SettingsSurface as="section" layout="form" className={styles.panel} id="workspace-data-migration" aria-label={t('storage:dataManagement')}>
     <h3>{t('storage:dataManagement')}</h3>
     <WorkspaceDataPanel />
     <LegacyHooksCleanup />
@@ -119,7 +119,7 @@ export function WorkspaceStoragePanel() {
     </article>)}
     </div>
     </details>
-  </section>
+  </SettingsSurface>
 }
 
 export function WorkspaceMigrationNotice({ onOpen }: { onOpen(): void }) {

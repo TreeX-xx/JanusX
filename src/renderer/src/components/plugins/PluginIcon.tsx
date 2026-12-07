@@ -2,18 +2,22 @@
 import { useState } from 'react'
 import designIcon from '@/assets/plugins/design.svg'
 import cpaIcon from '@/assets/plugins/cpa.jpg'
+import figmaIcon from '@/assets/plugins/figma.svg'
 import dockerIcon from '@/assets/plugins/docker.svg'
 import blueprintIcon from '@/assets/plugins/blueprint.svg'
-import profileIcon from '@/assets/plugins/personal-profile.jpg'
+import profileIcon from '@/assets/plugins/personal-profile.svg'
+import roundtableIcon from '@/assets/plugins/roundtable.svg'
 import superagentIcon from '@/assets/plugins/superagent.svg'
 import styles from './PluginSettingsPanel.module.css'
 
 const officialIcons: Record<string, string> = {
-  'official.design': designIcon,
   'official.cpa': cpaIcon,
+  'official.design': designIcon,
   'official.docker': dockerIcon,
+  'official.figma': figmaIcon,
   'official.blueprint': blueprintIcon,
   'official.personal-profile': profileIcon,
+  'official.roundtable': roundtableIcon,
   'official.superagent': superagentIcon,
 }
 

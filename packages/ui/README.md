@@ -16,7 +16,9 @@ import { Button, Input, Select, SettingsCheckbox, SettingsSurface, SettingsSecti
 </SettingsSurface>
 ```
 
-Use `layout="form"` for a left-aligned column up to 736 px and `layout="wide"` for previews, charts and directories that fill the available width. A section with a `heading` groups its rows on one surface. Place `SettingsGroup` inside an existing fieldset or below a custom section header to preserve its label, actions and disabled behavior.
+Use `layout="form"` for a reading column up to 736 px and `layout="wide"` for charts and directories that fill the available width. The desktop centers its form pages. A section with a `heading` places a thin rule below its title and between adjacent rows. Row labels align with the title on the page background. Place `SettingsGroup` inside an existing fieldset or below a custom section header to preserve its label, actions and disabled behavior.
+
+Render `<SettingsLoading label={loadingLabel} />` in the settings body while the page or its initial data loads. It fills the available body and announces the localized label in the center after 300 ms. Render errors and retry actions separately.
 
 Controls inherit the semantic palette, including `--shell-canvas`, `--shell-text`, `--shell-muted`, `--shell-hover`, `--shell-border-soft`, `--control-border`, `--popover-background`, and `--popover-shadow`, from the app theme. Independent plugins import `@janusx/plugin-sdk/theme.css` before mounting controls and apply the host theme context; controls do not embed a separate dark fallback palette. Actions and selected controls use neutral foreground/background contrast. Error and success text retain semantic colors. Custom page CSS should only set sizing and placement; use `variant` and `size` for button appearance. Use `tab` for tab lists and reserve `plain` for structural buttons such as navigation or expandable list rows.
 

@@ -6,31 +6,60 @@
 
 # JanusX
 
-JanusX is a desktop workbench for coding with AI agents. The sidebar groups sessions by project and Git worktree. Run Codex, Claude Code, or a shell in the center, and open a file, a Git diff, or a live React preview alongside it.
+JanusX is a desktop workbench for coding with AI agents. The sidebar groups sessions by project and Git worktree. Run Codex, Claude Code, and a shell in split panes. Open files, Git diffs, and live React previews in the same workbench.
 
 [Download for Windows](https://treex-xx.github.io/JanusX/) · [Download for macOS](https://github.com/TreeX-xx/JanusX/releases/tag/v0.9.10) · [All releases](https://github.com/TreeX-xx/JanusX/releases)
 
-<a href="./docs/assets/readme/en/workbench.png"><img src="./docs/assets/readme/en/workbench.png" alt="The Fieldnotes sidebar shows a Codex session on a fix branch. The conversation about zero-delay retries sits beside a live release checklist component." width="1000" /></a>
+<p align="center">
+  <a href="./docs/assets/readme/en/workbench-hero.png"><img src="./docs/assets/readme/en/workbench-hero.png" alt="Fieldnotes shows recent sessions in the sidebar, an idle Claude Code terminal with Opus 5.5 on the left, and a new Codex conversation with GPT-6.2 Astra on the right." width="1000" /></a>
+</p>
 
-## Terminals and live previews
+## Terminals and conversations
 
-- **Split the workspace.** Drag a tab into a separate pane to keep tests running while you work. Use a separate Git worktree for changes on another branch.
+- **Split the workspace.** Drag a session to the edge of a pane to work side by side. Open another Git worktree to keep branch changes separate.
 - **Switch views.** In supported CLIs, move between the native terminal and conversation view within the same session. Read replies, inspect files changed in a turn, and respond to approval requests.
-- **Preview a component.** Open Design from the toolbox and choose a JSX or TSX file in the worktree. Edits appear in the live preview. Select an element to attach it to the current session.
 
-## Ask Janus about a change
+## Right-side tools
 
-Open a file diff in Git, click Janus in the title bar, and choose **Explain change**. Here, replacing `||` with `??` changes what happens when the retry delay is zero. Click the line reference beneath the answer to jump to the edit.
+### File tree
 
-<a href="./docs/assets/readme/en/git-review.gif"><img src="./docs/assets/readme/en/git-review.gif" alt="Janus explains the staged change in retry.js. Clicking the line reference highlights the edit that preserves a zero delay." width="936" /></a>
+Search the current worktree and double-click a file to open it beside your session.
 
-You can also move Janus from the title bar to the desktop. When a supported session needs an answer or approval, its notification takes you back to the request.
+<a href="./docs/assets/readme/en/file-tree.gif"><img src="./docs/assets/readme/en/file-tree.gif" alt="Search the file tree for release.md and open the release checklist in the workspace." width="1000" /></a>
 
-## Discuss a decision at the roundtable
+### Git
 
-Enable the Janus Roundtable plugin and start a topic from Janus chat. Read a proposal beside its challenge, then answer the host’s follow-up. The minutes update alongside the discussion. You can trace a statement to its source, adopt a suggestion, and export the minutes as Markdown.
+Read a diff, stage the change, and inspect the files in earlier commits from the same panel.
 
-<a href="./docs/assets/readme/en/roundtable.png"><img src="./docs/assets/readme/en/roundtable.png" alt="A roundtable on zero-delay retries, with draft minutes on the left, a proposal and challenge on the right, and the host asking whether to cap retry attempts." width="1000" /></a>
+<a href="./docs/assets/readme/en/git.gif"><img src="./docs/assets/readme/en/git.gif" alt="Open the retry.ts diff, stage the change, then inspect a commit in Git history." width="1000" /></a>
+
+### Automations
+
+Group reminders and code reviews into cards. Give each task its own schedule, or run it immediately and inspect the result. Scheduled tasks run while JanusX is open.
+
+<a href="./docs/assets/readme/en/automations.gif"><img src="./docs/assets/readme/en/automations.gif" alt="Edit the release reminder schedule, run the task manually, and check the completed run." width="1000" /></a>
+
+## SuperAgent, Blueprint, and Design
+
+Enable these plugins in **Settings → Plugins**.
+
+### SuperAgent
+
+Open SuperAgent from the Janus Island. Independent questions can run side by side while an analysis is in progress. Delegate work and follow progress and reports in the Workers panel.
+
+<a href="./docs/assets/readme/en/superagent.png"><img src="./docs/assets/readme/en/superagent.png" alt="The SuperAgent workspace shows four example topics in a grid beside three Worker cards." width="1000" /></a>
+
+### Blueprint
+
+Browse project modules and read their Notes next to the project map. Open a module to see the requirements, decisions, and other Notes it owns.
+
+<a href="./docs/assets/readme/en/blueprint.png"><img src="./docs/assets/readme/en/blueprint.png" alt="The Fieldnotes Blueprint shows six modules and six Notes grouped by type, with the release gates requirement open." width="1000" /></a>
+
+### Design
+
+Open Design from the toolbox and select a JSX or TSX component. See edits in the live React preview and reference an element in the current session.
+
+<a href="./docs/assets/readme/en/design-iphone-workbench.png"><img src="./docs/assets/readme/en/design-iphone-workbench.png" alt="Design renders the JanusX iPhone workbench prototype, showing a session list with Codex, Claude Code, and Shell beside the desktop Codex session." width="1000" /></a>
 
 ## Get started
 

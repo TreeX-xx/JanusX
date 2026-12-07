@@ -1,4 +1,4 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { t } from './i18n'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { PluginApi, PluginContext } from '@janusx/plugin-sdk'
@@ -13,6 +13,7 @@ import { Settings, type Models } from './Settings'
 import { Maintenance } from './Maintenance'
 import { BlueprintAttention } from './BlueprintAttention'
 import { NoteReader } from './NoteReader'
+import { NoteReadIssues } from './NoteReadIssues'
 import type { ReaderVisit } from './NoteReviewPanel'
 import type { NoteSource } from './note-body'
 import type { NoteReadResult, NoteVersion } from '../shared/blueprint-attention'
@@ -357,9 +358,8 @@ export function App({ context, transitioning = false }: { context: PluginContext
       activityTrigger={blueprint ? <><FileText size={15} /><span className="bp-review-title">{bt(reviewTitle)}</span>
         {reviewRunning && <span className="bp-review-track" aria-hidden="true"><span /></span>}</> : undefined} />
   </div>
-  const diagnosticsControl = status?.diagnostics.length ? <WorkbenchPopover label={`${t('来源诊断 ·')} ${status.diagnostics.length}`} triggerContent={`${bt('detailPanel.source')} ${status.diagnostics.length}`}>
-    {status.diagnostics.map((issue, index) => <p key={index} className="bp-note-diagnostic">{issue.path} · {issue.message}</p>)}
-  </WorkbenchPopover> : null
+  const readIssues = status && <NoteReadIssues diagnostics={status.diagnostics} />
+  const readFailed = status?.state === 'invalid' || status?.state === 'error'
   if (!context.project) return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></ScrollArea></main>
   return (
     <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-reveal-ready={revealReady ? 'true' : undefined}
@@ -398,11 +398,11 @@ export function App({ context, transitioning = false }: { context: PluginContext
               </div>
             </WorkbenchPopover>
             {!inspector && <button className="blueprint-btn" onClick={() => setInspector('detail')}>{bt('action.nodeDetail')}</button>}
-            {diagnosticsControl}
             <ToolbarMore>
+              {readIssues}
               <LegacyImport changed={refresh} />
-              <button className="blueprint-btn" disabled={selection.index <= 0} onClick={() => setSelection(value => ({ ...value, index: value.index - 1 }))}>{t('← 返回')}</button>
-              <button className="blueprint-btn" disabled={selection.index >= selection.entries.length - 1} onClick={() => setSelection(value => ({ ...value, index: value.index + 1 }))}>{t('前进 →')}</button>
+              <Button variant="ghost" size="small" className="blueprint-btn" disabled={selection.index <= 0} onClick={() => setSelection(value => ({ ...value, index: value.index - 1 }))}>{t('← 返回')}</Button>
+              <Button variant="ghost" size="small" className="blueprint-btn" disabled={selection.index >= selection.entries.length - 1} onClick={() => setSelection(value => ({ ...value, index: value.index + 1 }))}>{t('前进 →')}</Button>
               <button className="blueprint-btn blueprint-workbench-icon" aria-label={t('设置')} title={t('设置')} onClick={() => void plugin().views.open({ view: 'settings' }).catch(error => setError(String(error)))}><SettingsIcon /></button>
               <button className="blueprint-btn blueprint-workbench-icon" aria-label={bt('action.refresh')} title={bt('action.refresh')} disabled={Boolean(busy)} onClick={refresh}><RefreshCw /></button>
               <button className="blueprint-btn" disabled={Object.keys(projectArchitecture(blueprint).roles).length > 0}
@@ -417,7 +417,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
       {error && (
         <div className="error" role="alert">
           {error}
-          {diagnosticsControl}
+          {!blueprint && status?.state === 'ok' && readIssues}
           <button
             onClick={() => {
               setError('')
@@ -436,12 +436,13 @@ export function App({ context, transitioning = false }: { context: PluginContext
       )}
       {context.project && (
         <div className="workspace-page" key={scopeKey} data-worktree-scope={scopeKey}>
-          {!blueprint && (!status || status.state === 'ok' || transitioning) && !error && <WorkbenchLoading detailOpen={detailOpen} diagnostics={diagnosticsControl} />}
+          {!blueprint && (!status || status.state === 'ok' || transitioning) && !error && <WorkbenchLoading detailOpen={detailOpen} />}
           {!transitioning && status && status.state !== 'ok' && (
             <ScrollArea as="section" className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
-              <h1>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '未检测到蓝图 Note' : '暂时无法读取蓝图 Note')}</h1>
-              {diagnosticsControl}
-              <p>{t(['not-found', 'foreign', 'empty'].includes(status.state) ? '当前工作区或工作树中未检测到蓝图 Note。可以切换到其他工作区或工作树。' : '请查看来源诊断，修复文档或访问问题后重试。')}</p>
+              <h1>{t(readFailed ? '暂时无法读取蓝图 Note' : '未检测到蓝图 Note')}</h1>
+              <p>{readFailed ? bt('workspace.description.' + status.state) : t('当前工作区或工作树中未检测到蓝图 Note。可以切换到其他工作区或工作树。')}</p>
+              {readIssues}
+              {readFailed && <button type="button" onClick={refresh}>{bt('workspace.retry')}</button>}
               {['not-found', 'foreign'].includes(status.state) && <>
               <p>{t('初始化会创建项目身份和根模块。已有文件保留，确认前可以查看完整内容。')}</p>
               <button

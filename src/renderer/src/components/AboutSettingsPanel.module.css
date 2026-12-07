@@ -5,7 +5,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   align-content: center;
   align-items: end;
-  gap: 2px var(--jx-settings-inset);
+  gap: 2px 16px;
 }
 
 .productIcon {
@@ -81,7 +81,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px var(--jx-settings-inset);
+  gap: 12px 16px;
   padding: 10px var(--jx-settings-inset);
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { SettingsLoading } from '@janusx/ui'
 import QRCode from 'qrcode'
 import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import type { FeishuControlStatus, FeishuRemoteProviderConfig, RemoteNotificationSettings } from '@janusx/plugin-sdk/remote-notifications'
@@ -64,8 +65,9 @@ function Settings({ api, t }: { api: PluginApi; t: Translate }) {
     if (url) void QRCode.toDataURL(url, { width: 220, margin: 3 }).then(image => { if (live) setQr(image) }, error => { if (live) setMessage(String(error)) })
     return () => { live = false }
   }, [url])
-  if (!view || !draft) return <p role="status">{message || t('正在读取设置…', 'Loading settings…')}
-    {message && <button disabled={busy} onClick={() => void act('settings.read')}>{t('重试', 'Retry')}</button>}</p>
+  if (!view || !draft) return message ? <p role="status">{message}
+    <button disabled={busy} onClick={() => void act('settings.read')}>{t('重试', 'Retry')}</button></p>
+    : <SettingsLoading label={t('加载中…', 'Loading…')} />
   const p = draft.providers.feishu
   function provider(patch: Partial<FeishuRemoteProviderConfig> & { webhookConfigured?: boolean }) {
     setDraft(current => current && ({ ...current, providers: { feishu: { ...current.providers.feishu, ...patch } } }))

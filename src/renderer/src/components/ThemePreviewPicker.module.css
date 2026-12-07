@@ -1,7 +1,8 @@
 .picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -24,6 +25,21 @@
 .card[data-selected='true'] { border-color: var(--shell-accent-border); background: var(--shell-accent-soft); }
 .card:has(.radio:focus-visible) { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
 .picker:disabled .card { cursor: progress; }
+.picker .card { width: min(100%, 104px); }
+.picker .card[data-selected='true'] { border-color: var(--shell-text); background: transparent; }
+.picker .caption { padding: 6px 2px 1px; }
+.picker .check {
+  position: absolute;
+  top: 9px;
+  inset-inline-end: 9px;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--shell-text);
+  color: var(--shell-canvas);
+}
+@container general-settings (max-width: 580px) {
+  .picker { justify-content: flex-start; }
+}
 .radio { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .preview {

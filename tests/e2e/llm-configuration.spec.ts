@@ -30,6 +30,43 @@ test('one channel serves multiple Agents with independent models and distinct ch
   await expect(page.getByRole('button', { name: /^Codex / })).toContainText('Native settings / official sign-in')
 })
 
+test('Vertex credentials can be revealed independently and preserve their formatting', async ({ page }) => {
+  await page.goto('/settings.html?tab=llm&en&empty')
+  await page.getByRole('tab', { name: /Channels/ }).click()
+  await page.getByRole('button', { name: 'Add channel', exact: true }).click()
+  await page.getByRole('button', { name: 'Vertex AI', exact: true }).click()
+  await page.getByText('Advanced settings', { exact: true }).first().click()
+
+  const jsonField = page.getByRole('group', { name: 'Service Account JSON', exact: true })
+  const keyField = page.getByRole('group', { name: 'Private Key', exact: true })
+  const json = jsonField.getByRole('textbox', { name: 'Service Account JSON' })
+  const key = keyField.getByRole('textbox', { name: 'Private Key' })
+  const pem = '-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n'
+  const account = JSON.stringify({ client_email: 'fixture@example.test', private_key: pem }, null, 2)
+  await json.fill(account)
+  await key.fill(pem)
+  await expect(json).toHaveCSS('-webkit-text-security', 'disc')
+  await expect(key).toHaveCSS('-webkit-text-security', 'disc')
+  await keyField.getByRole('button', { name: 'Show key' }).click()
+  await expect(key).toHaveCSS('-webkit-text-security', 'none')
+  await expect(key).toHaveValue(pem)
+  await expect(json).toHaveCSS('-webkit-text-security', 'disc')
+  await keyField.getByRole('button', { name: 'Hide key' }).click()
+  await expect(key).toHaveCSS('-webkit-text-security', 'disc')
+  await jsonField.getByRole('button', { name: 'Show key' }).click()
+  await expect(json).toHaveCSS('-webkit-text-security', 'none')
+  await expect(json).toHaveValue(account)
+  await expect(key).toHaveCSS('-webkit-text-security', 'disc')
+
+  await page.getByRole('textbox', { name: 'Available models' }).fill('fixture-model')
+  await page.getByRole('button', { name: 'Save channel', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByText('Advanced settings', { exact: true }).first().click()
+  await expect(json).toHaveCSS('-webkit-text-security', 'disc')
+  await expect(key).toHaveValue(pem)
+  await expect(json).toHaveValue(account)
+})
+
 test('channel search and empty model discovery give feedback beside their fields', async ({ page }) => {
   await page.goto('/settings.html?tab=llm&en')
   await page.getByRole('tab', { name: /Channels/ }).click()

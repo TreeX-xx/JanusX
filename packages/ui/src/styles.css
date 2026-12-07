@@ -1,12 +1,19 @@
 @import './scrollbars.css';
 
+:not(pre) > [data-jx-markdown-code] { color: var(--shell-accent-strong); background: transparent; border: 0; padding: 0; overflow-wrap: break-word; }
+pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; white-space: pre; }
+.markdown-preview .task-list-item { list-style-type: none; }
+.markdown-preview .md-tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
+.markdown-preview .md-tr:hover td { background: var(--shell-accent-soft); }
+
 /* Note: .agents/notes/workbench/settings-layout.md. Public, theme-token based controls; no brand accent. */
 :root, [data-jx-surface='settings'] {
-  --jx-settings-surface: color-mix(in srgb, var(--shell-pane-chrome) 75%, var(--shell-canvas));
-  --jx-settings-radius: 10px;
-  --jx-settings-section-gap: 32px;
+  --jx-settings-form-width: 736px;
+  --jx-settings-surface: transparent;
+  --jx-settings-radius: 0;
+  --jx-settings-section-gap: 36px;
   --jx-settings-heading-gap: 12px;
-  --jx-settings-inset: 16px;
+  --jx-settings-inset: 0px;
 }
 [data-jx-surface='settings'] {
   --so-accent: var(--shell-text);
@@ -16,7 +23,7 @@
   --shell-accent-border: var(--control-border);
   --shell-accent-soft: var(--shell-hover);
   --janus-order: var(--shell-text);
-  --so-field: color-mix(in srgb, var(--shell-text) 3%, var(--shell-canvas));
+  --so-field: var(--shell-canvas);
   --so-field-border: var(--control-border);
   --so-control-h: 34px;
   --so-radius: 8px;
@@ -24,6 +31,18 @@
   font-size: 13px;
   line-height: 1.55;
   min-width: 0;
+}
+
+[data-jx-settings-loading] {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 100%;
+  color: var(--shell-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 /* Repeated attributes intentionally outrank legacy page classes during migration.
@@ -254,7 +273,7 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
   gap: var(--jx-settings-section-gap);
   min-inline-size: 0;
 }
-[data-jx-settings-layout='form'] { inline-size: min(100%, 736px); }
+[data-jx-settings-layout='form'] { inline-size: min(100%, var(--jx-settings-form-width)); }
 [data-jx-section][data-jx-section]:has(> [data-jx-settings-group]) {
   gap: var(--jx-settings-heading-gap);
   padding: 0;
@@ -267,12 +286,12 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 }
 .jx-settings-card, [data-jx-settings-group] {
   min-inline-size: 0;
-  border: 1px solid var(--shell-border);
+  border-block-start: 1px solid var(--shell-border-soft);
   border-radius: var(--jx-settings-radius);
   background: var(--jx-settings-surface);
 }
 [data-jx-settings-group] > :not([hidden]) {
-  padding: 10px var(--jx-settings-inset);
+  padding: 13px var(--jx-settings-inset);
   border-block: 0;
 }
 [data-jx-settings-group] > :not([hidden]) ~ :not([hidden]) {

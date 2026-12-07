@@ -58,7 +58,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   }
 
   if (view === 'appearance') return (
-    <SettingsSurface layout="wide" className={styles.generalPanel}>
+    <SettingsSurface layout="form" className={styles.generalPanel}>
       <AppearanceSettings />
       <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>

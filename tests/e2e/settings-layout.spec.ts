@@ -1,7 +1,43 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
-test('settings pages show only their title in the header', async ({ page }) => {
+test('opening settings paints navigation immediately and delays the loading hint inside the panel', async ({ page }) => {
+  await page.goto('/onboarding.html?existing')
+  let releasePanel!: () => void
+  const held = new Promise<void>(resolve => { releasePanel = resolve })
+  await page.route(/\/UsageStatsPanel\.tsx(?:\?|$)/, async route => { await held; await route.continue() })
+  const settings = page.locator('[data-workbench-settings]')
+  const main = settings.getByRole('main')
+  const hint = main.getByRole('status')
+  try {
+    const firstFrame = await page.locator('[data-settings-trigger]').evaluate((button: HTMLButtonElement) => {
+      button.click()
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const wrapper = document.querySelector('.workbench-settings')
+        resolve({
+          tab: wrapper?.querySelector('nav [aria-current="page"]')?.getAttribute('data-tab'),
+          title: wrapper?.querySelector('h2')?.textContent,
+          loadingText: wrapper?.querySelector('[role="status"]')?.textContent ?? '',
+        })
+      }))
+    })
+    expect(firstFrame).toEqual({ tab: 'usage', title: '用量统计', loadingText: '' })
+    await expect(hint).toHaveText('加载中…')
+    const centered = await hint.evaluate(el => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const text = range.getBoundingClientRect()
+      const body = el.closest('main')!.getBoundingClientRect()
+      return Math.abs(text.x + text.width / 2 - (body.x + body.width / 2)) < body.width * 0.1
+        && Math.abs(text.y + text.height / 2 - (body.y + body.height / 2)) < body.height * 0.1
+    })
+    expect(centered).toBe(true)
+  } finally { releasePanel() }
+  await expect(main.getByTestId('usage-input')).toBeVisible()
+  await expect(main.getByText('加载中…', { exact: true })).toHaveCount(0)
+})
+
+test('settings pages have one page title, including the plugin directory', async ({ page }) => {
   await page.goto('/settings.html')
   const dialog = page.locator('[data-workbench-settings]')
   const header = dialog.locator(':scope > section > header')
@@ -10,7 +46,12 @@ test('settings pages show only their title in the header', async ({ page }) => {
   for (const tab of await tabs.all()) {
     await tab.click()
     await expect(tab).toHaveAttribute('aria-current', 'page')
-    await expect(header).toHaveText(await header.getByRole('heading', { level: 2 }).innerText())
+    if (await tab.getAttribute('data-tab') === 'plugins') {
+      await expect(header).toHaveCount(0)
+      await expect(dialog.locator('[data-plugin-settings] header h2')).toBeVisible()
+    } else {
+      await expect(header).toHaveText(await header.getByRole('heading', { level: 2 }).innerText())
+    }
   }
 })
 
@@ -36,20 +77,23 @@ test('settings tabs align with the page title and fit their content at desktop a
   const settings = page.locator('[data-workbench-settings]')
   const tabs = settings.locator('nav [data-tab]')
   const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-tab')!))
-  const forms = new Set(['general', 'notifications', 'storage', 'browser-control', 'computer-control', 'agent', 'team', 'about'])
+  const forms = new Set(['general', 'appearance', 'notifications', 'storage', 'browser-control', 'computer-control', 'agent', 'team', 'about'])
   expect(ids).toEqual(expect.arrayContaining([...forms]))
 
   for (const id of ids) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await settings.locator(`nav [data-tab="${id}"]`).click()
     const main = settings.locator('main[data-jx-settings-scroll]')
-    const content = main.locator(':scope > :first-child')
+    const content = main.locator(':scope > :first-child:not([role="status"])')
     await expect(content, id).toBeVisible()
     const title = (await settings.locator('header h2').first().boundingBox())!
     const box = (await content.boundingBox())!
     expect(Math.abs(box.x - title.x), id).toBeLessThan(1)
-    if (forms.has(id)) expect(box.width, id).toBeCloseTo(736, 0)
-    else expect(box.width, id).toBeGreaterThan(736)
+    if (forms.has(id)) {
+      expect(box.width, id).toBeCloseTo(736, 0)
+      const pane = (await main.boundingBox())!
+      expect(box.x - pane.x, id).toBeCloseTo((pane.width - box.width) / 2, 0)
+    } else expect(box.width, id).toBeGreaterThan(736)
 
     await page.setViewportSize({ width: 640, height: 860 })
     await expect(settings.getByRole('combobox', { name: '设置分类' }), id).toBeVisible()
@@ -244,6 +288,11 @@ for (const theme of ['planche', 'dark', 'white']) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/settings.html?theme=${theme}`)
       await expect(page.getByRole('heading', { name: '语言偏好', exact: true })).toBeVisible()
+      const group = page.getByRole('region', { name: '语言偏好' }).locator('[data-jx-settings-group]')
+      await expect(group).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(group).toHaveCSS('border-inline-start-width', '0px')
+      await expect(group).toHaveCSS('border-top-width', '1px')
+      await expect(group.locator('[data-jx-row]')).toHaveCSS('padding-inline-start', '0px')
       const dialog = page.locator('[data-workbench-settings]')
       const sidebar = dialog.locator('aside')
       const learning = sidebar.getByRole('button', { name: '帮助与学习', exact: true })

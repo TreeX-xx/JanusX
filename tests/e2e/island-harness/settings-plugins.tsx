@@ -13,7 +13,7 @@ const locale = params.get('lang') === 'zh-CN' ? 'zh-CN' : 'en'
 const theme = getThemeDefinition(params.get('theme'))
 document.documentElement.dataset.theme = theme.id
 for (const [key, value] of Object.entries(theme.tokens)) document.documentElement.style.setProperty(`--${key}`, value)
-const pluginEntry = kind === 'superagent' || kind === 'figma'
+const pluginEntry = kind === 'superagent' || kind === 'figma' || kind === 'feishu'
 if (!params.has('frame') || !pluginEntry) {
   await import('../../../src/renderer/src/styles/globals.css')
   await import('../../../src/renderer/src/styles/themes.generated.css')
@@ -31,6 +31,9 @@ if (!params.has('frame')) {
   const stored = new Map<string, { revision: number; value: unknown }>()
   const calls: Array<{ method: string; input?: unknown }> = []
   Object.assign(window, { settingsCalls: calls })
+  const heldSettings = params.has('hold-settings')
+    ? new Promise<void>(resolve => window.addEventListener('release-fixture-settings', () => resolve(), { once: true }))
+    : Promise.resolve()
   window.addEventListener('message', event => {
     if (event.source !== frame.contentWindow || event.data !== 'fixture-ready') return
     const channel = new MessageChannel()
@@ -41,6 +44,7 @@ if (!params.has('frame')) {
       const method = native ? request.params.method : request.method
       const input = native ? request.params.input : request.params
       calls.push(method === 'token.save' ? { method } : { method, input })
+      if (method === 'settings.snapshot' || method === 'settings.read') await heldSettings
       let result: unknown = null
       if (method === 'app.getInfo') result = {
         locale, pluginApiVersion: '1', capabilities: [],
@@ -52,6 +56,10 @@ if (!params.has('frame')) {
         profiles: { codex: { model: null, effort: null }, claude: { model: null, effort: null } },
       }
       else if (kind === 'superagent' && method === 'settings.models') result = []
+      else if (kind === 'feishu' && method === 'settings.read') result = { ok: true, data: {
+        settings: { enabled: false, providers: { feishu: { enabled: false, mode: 'webhook', inboundControlEnabled: false } } },
+        connection: { state: 'disconnected' }, control: { enabled: false },
+      } }
       else if (method === 'token.status') result = { configured: tokenConfigured }
       else if (method === 'token.save' && input.token === 'invalid fixture') result = { error: 'invalid-token' }
       else if (method === 'token.save' || method === 'token.remove') {
@@ -84,6 +92,7 @@ if (!params.has('frame')) {
 } else if (pluginEntry) {
   document.body.dataset.view = 'settings'
   if (kind === 'superagent') await import('../../../plugins/superagent/src/settings-entry')
+  else if (kind === 'feishu') await import('../../../plugins/feishu/src/settings')
   else await import('../../../plugins/figma/src/view')
   window.parent.postMessage('fixture-ready', location.origin)
 } else {
@@ -109,5 +118,5 @@ if (!params.has('frame')) {
     setApi(await connection); setLocale(locale)
     content = <CpaSettingsPanel />
   }
-  createRoot(document.getElementById('root')!).render(<SettingsSurface style={{ padding: 24, minHeight: '100vh', boxSizing: 'border-box' }}>{content}</SettingsSurface>)
+  createRoot(document.getElementById('root')!).render(<SettingsSurface scrollable style={{ padding: 24, height: '100vh', boxSizing: 'border-box' }}>{content}</SettingsSurface>)
 }

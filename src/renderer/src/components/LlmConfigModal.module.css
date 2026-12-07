@@ -135,10 +135,7 @@
 
 .embeddedPanel .runtimeStatus {
   margin: 0;
-  padding: 10px var(--jx-settings-inset);
-  border: 1px solid var(--shell-border);
-  border-radius: var(--jx-settings-radius);
-  background: var(--jx-settings-surface);
+  padding: 0 0 14px;
 }
 .embeddedPanel .runtimeStatus strong { font-size: 13px; }
 .embeddedPanel .runtimeStatus > div > span { font-size: 12px; }

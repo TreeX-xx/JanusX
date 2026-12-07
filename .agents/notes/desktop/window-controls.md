@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-20",
-  "updated": "2026-12-06T07:16:37Z",
+  "updated": "2026-12-06T07:26:56Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "codeRefs": [
@@ -48,7 +48,7 @@ Window IPC targets the requesting webContents. An initial query and native maxim
 
 The macOS main window's green button enters and exits native fullscreen in a macOS Space. The fullscreen command accepts a boolean from the current main window's top frame. An initial query and the native enter and leave events keep the button label, edge styles and resize handles in sync, including after a renderer reload or a system fullscreen action. Auxiliary windows use maximize and restore.
 
-The macOS main window reserves 1 CSS pixel for its outline and clips its corners to 12 points in both normal and zoomed states. The draggable titlebar delegates double-click to AppKit, which determines the window bounds. Native fullscreen removes the outline and corner clipping to fill the display. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport as the window changes size.
+The macOS main window reserves 1 CSS pixel for its outline and clips its corners to 12 points in both normal and zoomed states. For the standard outline, the theme canvas mixes in 12% of the theme text color. Forced-colors mode uses CanvasText. The draggable titlebar delegates double-click to AppKit, which determines the window bounds. Native fullscreen removes the outline and corner clipping to fill the display. The [workspace sidebar](../terminal/terminal-sidebar-states.md) tracks the live viewport as the window changes size.
 
 Window IPC is registered once during application bootstrap; its main-window getter follows replacements. Dock activation and a second-instance request share the main-window restore path: create a missing window after readiness, otherwise restore/show/focus it, and do nothing during shutdown. Hidden auxiliary windows do not block this path. The [Mac compatibility Note](./macos-compatibility.md) owns implementation status and the remaining native Mac acceptance.
 

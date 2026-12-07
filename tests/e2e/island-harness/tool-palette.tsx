@@ -14,7 +14,9 @@ import dockStyles from '../../../src/renderer/src/components/right-tools/RightDo
 import { useGitStore } from '../../../src/renderer/src/stores/git'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
-import { extensionRegistry, openExtensionView } from '../../../src/renderer/src/extensions'
+import { extensionRegistry, manifestContribution, openExtensionView } from '../../../src/renderer/src/extensions'
+import { parsePluginManifest } from '@janusx/plugin-sdk'
+import figma from '../../../plugins/figma/manifest.json'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
@@ -30,6 +32,9 @@ let terminalKills = 0
 const killTerminal = window.electron.terminal.kill
 window.electron.terminal.kill = async (...args) => { terminalKills++; return killTerminal(...args) }
 const params = new URLSearchParams(location.search)
+if (params.has('figma')) {
+  extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(figma)), () => () => null))
+}
 const theme = params.get('theme') ?? 'planche'
 const previewWidth = Number(params.get('panel')) || null
 useThemeStore.getState().applyExternal(theme)

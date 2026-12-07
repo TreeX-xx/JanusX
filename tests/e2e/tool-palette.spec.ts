@@ -53,6 +53,23 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
   })
 }
 
+test('the expanded toolbox shows the bundled Figma mark', async ({ page }, testInfo) => {
+  for (const theme of ['planche', 'dark', 'white']) {
+    await page.goto(`/tool-palette.html?theme=${theme}&figma=1`)
+    await page.locator('button[data-id="tool-menu"]').click()
+    const menu = page.getByRole('menu', { name: '工作区工具' })
+    const mark = menu.getByRole('menuitem', { name: 'Figma', exact: true }).locator('svg image')
+    await expect(mark).toBeVisible()
+    const fills = await mark.evaluate(async image => {
+      const response = await fetch(image.getAttribute('href')!)
+      const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml')
+      return Array.from(svg.querySelectorAll('path, circle'), shape => shape.getAttribute('fill'))
+    })
+    expect(fills.sort()).toEqual(['#00B6FF', '#24CB71', '#874FFF', '#FF3737', '#FF7237'])
+    await menu.screenshot({ path: testInfo.outputPath(`figma-toolbox-${theme}.png`) })
+  }
+})
+
 test('sidebar toolbox follows the rail and drops below only when the menu cannot fit beside it', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 760 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

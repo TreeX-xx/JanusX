@@ -1,3 +1,4 @@
+import { developerPackageButton } from './desktop-development.mjs'
 // Exercise the signed marketplace and the real Electron utility process in an isolated profile.
 import { generateKeyPairSync } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -84,6 +85,7 @@ try {
   }
   await openDiscovery()
   const feature = page.locator('[data-catalog-feature="official.personal-profile"]')
+  await page.getByText(/^(Plugin guide|插件使用指南)$/).click()
   await expect(feature).toBeVisible()
   await feature.screenshot({ path: join(evidence, 'featured.jpg') })
   await feature.locator('#plugin-feature-details').click()
@@ -91,11 +93,10 @@ try {
   await expect(detail).toBeVisible()
   await detail.screenshot({ path: join(evidence, 'details.jpg') })
   await detail.getByRole('button', { name: /Download and install|下载安装|^Install$|^安装$/i }).click()
-  const authorize = detail.getByRole('button', { name: /review permissions|authoriz|审阅权限|授权/i })
-  await expect(authorize).toBeVisible({ timeout: 15000 })
+  const review = detail.getByRole('region', { name: /Review permissions|审阅权限/i })
+  await expect(review).toBeVisible({ timeout: 15000 })
   expect(await processes()).toBe(0)
-  await authorize.click()
-  await page.getByRole('button', { name: /grant and enable|confirm and enable|授权并启用|确认.*启用/i }).click()
+  await review.getByRole('button', { name: /grant and enable|confirm and enable|授权并启用|确认.*启用/i }).click()
   await expect.poll(processes).toBe(1)
   const overview = () => page.evaluate(() => window.electron.knowledge.userMemoryOverview())
   expect((await overview()).profile.identity).toBe('Desktop migration fixture')
@@ -170,9 +171,19 @@ try {
   await manage({ type: 'catalogRefresh' })
   expect((await manage({ type: 'list' })).distribution.entries).toEqual([])
   await openDiscovery()
+  await expect(page.locator('[data-catalog-id="official.personal-profile"]')).toHaveCount(0)
   await expect(page.locator('[data-catalog-feature="official.personal-profile"]')).toHaveCount(0)
+  const packagePath = join(evidence, 'personal-profile-test.jxp')
+  await writeFile(packagePath, original)
+  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, packagePath)
+  await (await developerPackageButton(page)).click()
+  const importedReview = page.locator('[data-plugin-id="official.personal-profile"]').getByRole('region', { name: /Review permissions|审阅权限/i })
+  await expect(importedReview).toBeVisible()
+  expect(await processes()).toBe(0)
+  await importedReview.getByRole('button', { name: /^(Cancel|取消)$/ }).click()
+  expect((await manage({ type: 'list' })).plugins[0].enabled).toBe(false)
+  console.log('Verified signed package import and review cancellation.')
   console.log('Verified marketplace download, grant, independent workbench, read-only legacy import, disable, restart, crash, update, rollback, reinstall, data reset, corrupt package and catalog withdrawal.')
-  await writeFile(join(evidence, 'personal-profile-test.jxp'), original)
   console.log('Evidence: ' + evidence)
 } finally {
   await app?.close().catch(() => {})

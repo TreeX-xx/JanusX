@@ -1,6 +1,6 @@
 // Notes: .agents/notes/workbench/settings-layout.md and .agents/notes/agent/superagent-interface.md
 import { useEffect, useState } from 'react'
-import { Button, Input, SettingsFooter, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
+import { Button, Input, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { WorkerProfile, type Profile } from './WorkerProfile'
 
@@ -24,11 +24,12 @@ export function WorkerSettings({ call, zh }: Props) {
     return () => { active = false }
   }, [call, revision])
 
+  if (!initial && !error) return <SettingsLoading label={zh ? '加载中…' : 'Loading…'} />
   return <SettingsSurface layout="form" className={styles.panel}>
-    {initial ? <Editor initial={initial} call={call} zh={zh} /> : error ? <div>
+    {initial ? <Editor initial={initial} call={call} zh={zh} /> : <div>
       <p role="alert">{error}</p>
       <Button onClick={() => setRevision(value => value + 1)}>{zh ? '重新加载' : 'Reload'}</Button>
-    </div> : <p role="status">{zh ? '正在加载设置…' : 'Loading settings…'}</p>}
+    </div>}
   </SettingsSurface>
 }
 

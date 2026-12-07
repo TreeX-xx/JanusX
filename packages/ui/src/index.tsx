@@ -1,8 +1,9 @@
 // Note: .agents/notes/workbench/settings-layout.md — one UI implementation for host and plugins.
-import { forwardRef, type ButtonHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import './styles.css'
 import { ScrollArea } from './ScrollArea.js'
 export { ScrollArea, MonacoScrollArea, type ScrollAreaProps } from './ScrollArea.js'
+export { MarkdownHeading, MarkdownCodeBlock, markdownLinkStyle, markdownPreviewElements } from './MarkdownPreview.js'
 export { Select, type SelectProps, type SelectOption } from './Select.js'
 export { settingsStyles } from './settings-styles.js'
 
@@ -25,6 +26,14 @@ export const SettingsCheckbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttri
 export function SettingsSurface({ as: Tag = 'div', scrollable, layout, ...props }: HTMLAttributes<HTMLElement> & { as?: 'div' | 'main' | 'section', scrollable?: boolean, layout?: 'form' | 'wide' }) {
   if (scrollable) return <ScrollArea as={Tag} {...props} data-jx-surface="settings" data-jx-settings-layout={layout} data-jx-settings-scroll="" />
   return <Tag {...props} data-jx-surface="settings" data-jx-settings-layout={layout} />
+}
+export function SettingsLoading({ label }: { label: string }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 300)
+    return () => clearTimeout(timer)
+  }, [])
+  return <div data-jx-settings-loading="" role="status">{visible ? label : null}</div>
 }
 export function SettingsGroup(props: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} data-jx-settings-group="" />

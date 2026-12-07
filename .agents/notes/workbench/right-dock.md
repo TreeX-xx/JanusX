@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-01T07:27:56Z",
+  "updated": "2026-12-06T07:14:59Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -67,6 +67,8 @@ A single keyed RightToolHost keeps opened tools mounted across selection, pinnin
 Before rail click coalescing was added, every fast click synchronously updated the global tool state, activating intermediate panels and rerendering unrelated mounted tool content. ToolContent now memoizes stable view/context/active props, so unaffected hidden tools skip parent-driven rendering while their own subscriptions and registry changes still work. The 100ms window adds a small activation delay in exchange for fewer redundant panel changes; it cannot interrupt a synchronous render already underway or shorten IPC reads. Revisit if real desktop profiling still shows long commits after coalescing.
 
 The file search input and adjacent external-editor button use shell tokens for borders, fill, text and focus. The input uses a neutral border at rest and the active theme accent while focused; its border belongs to CSS rather than an inline style so focus can override it. The external-editor button shares the same theme colors while keeping its disabled state.
+
+Selected file-tree rows use the theme’s neutral active fill and standard text color. The file icon and disclosure chevron follow the row text color, while Git status indicators keep their own colors.
 
 The inspector header selects tools with neutral fill and foreground contrast, without the accent stripe. The assistant can show its pending count. The header keeps switching, pinning and dismissal together. File search and the workbench history search share 28px height, 12px horizontal toolbar padding and neutral card fill; focus keeps the accent outline. The session toolbar omits the duplicate current-tool heading. Git now uses a persistent repository header, independent Changes/History tabs, a directory/list view and a true parent-linked commit graph. Staging and commit stay in Changes; synchronization stays in the header. The data, paging, detail and draft boundaries are owned by [the Git workbench](./git-workbench.md).
 

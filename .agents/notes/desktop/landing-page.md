@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-02T01:18:55Z",
+  "updated": "2026-12-06T11:21:06Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -37,7 +37,7 @@ JanusX ships Windows installers through GitHub Releases, but the repository offe
 
 The public site lives on the orphan `gh-pages` branch. The download landing page is at `index.html`, with `.nojekyll`, `icon.png` and its static assets. Download buttons never host binaries; they point at the TreeX-xx Releases history and a script resolves the current `-setup.exe` / `-portable.exe` asset URLs through the latest-release API. Without any published release the page degrades to an empty-release state instead of dead links. Pages serves `https://treex-xx.github.io/JanusX/` from `gh-pages` root.
 
-The installation page uses the [Chinese README showcase](readme-showcase.md) for its three product views. The workbench and roundtable previews link to full-size screenshots. The Git review tour plays the same recording as the README and displays its final frame when the reader requests reduced motion. The hero uses the clipped-corner Janus companion for both the particle animation and the SVG fallback. The site importer reads the three source files in `docs/assets/readme/zh-CN/` and records their SHA-256 values in the Pages asset manifest.
+The installation page keeps the three product views from the previous Chinese README showcase. The workbench and roundtable previews link to full-size screenshots. The Git review tour displays its final frame when the reader requests reduced motion. The hero uses the clipped-corner Janus companion for both the particle animation and the SVG fallback. The site importer reads `workbench.png`, `roundtable.png` and `git-review.gif` in `docs/assets/readme/zh-CN/` and records their SHA-256 values in the Pages asset manifest. [README showcase](readme-showcase.md)
 
 The maintainer requested deploying the migrated installation page on 2026-10-28. Local download checks pass ten scenarios across five viewport sizes; hero checks cover workspace switching, scroll reversal, compact layouts, reduced motion and no-JavaScript fallbacks. A Pages rebuild publishes existing commit `5c2fa88b0af650ce14c1ef58f2e598f534f94c6e` in [deployment run 40627369285](https://github.com/TreeX-xx/JanusX/actions/runs/40627369285), without pushing application branches. The hosted page returns HTTP 200; seven core resources match their committed Git blob hashes, both download links resolve to the current v0.9.4 API asset URLs, every tour image decodes, and a fresh mobile viewport has no overflow with its download action visible. Evidence and screenshots are in `artifacts/install-page-deploy-20261028/live-verification.json`, `live-desktop.png` and `live-mobile.png`.
 

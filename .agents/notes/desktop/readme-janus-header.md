@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-10-01",
   "class": "feature",
-  "updated": "2026-12-01T18:46:04Z",
+  "updated": "2026-12-06T12:27:52Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -26,7 +26,7 @@ The wardrobe also offers seasonal and character outfits. The README uses the def
 
 ## Consequences
 
-Both READMEs display the shared artwork at 300px wide above the language switch. The workbench screenshot below uses the page width. Earlier Chromium previews of the SVG at 1024px and 375px verified light and dark colors and the static reduced-motion state.
+Both READMEs open with the shared 300px-wide artwork above the language switch. The workbench screenshot appears below the download links. Earlier Chromium previews of the SVG at 1024px and 375px verified light and dark colors and the static reduced-motion state. [README showcase](readme-showcase.md)
 
 ## October 2026 capsule design
 

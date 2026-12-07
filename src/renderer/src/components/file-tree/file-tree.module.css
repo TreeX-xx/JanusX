@@ -17,22 +17,17 @@
   color: var(--shell-text);
 }
 
-.row[data-selected='true'] {
-  color: var(--shell-accent);
-  background: var(--shell-accent-soft);
-}
-
 .row[data-git-ignored='true'] {
   color: var(--shell-dim);
 }
 
-.row[data-git-ignored='true']:hover {
+.row[data-git-ignored='true']:not([data-selected='true']):hover {
   color: var(--shell-muted);
 }
 
-.row[data-selected='true'][data-git-ignored='true'] {
-  color: var(--shell-accent);
-  opacity: 1;
+.row[data-selected='true'] {
+  color: var(--shell-text);
+  background: var(--shell-active);
 }
 
 .chevron {
@@ -45,7 +40,7 @@
 }
 
 .row[data-selected='true'] .chevron {
-  border-color: var(--shell-accent);
+  border-color: currentColor;
 }
 
 .chevron[data-expanded='true'] {

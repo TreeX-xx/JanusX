@@ -1,6 +1,7 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — trusted shells only; plugin code stays in isolated native pages.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { SettingsLoading } from '@janusx/ui'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
 import type { ExtensionViewProps } from './types'
 import { extensionRegistry } from './registry'
@@ -173,7 +174,7 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   onDocumentEdit?: (baseText: string, text: string, version: string) => boolean
   onDocumentDraft?: (baseText: string, version: string, update?: { text: string; expectedRevision: number }) => PluginDraft | null
 }) {
-  const { t } = useI18n('plugins')
+  const { t } = useI18n(['plugins', 'common'])
   const pluginSnapshot = usePluginSnapshot()
   const record = pluginSnapshot.plugins.find(record => record.manifest.id === pluginId)
   const projectGranted = Boolean(workspaceId && hasPluginProjectAccess(record, workspaceId))
@@ -297,6 +298,7 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
       <button type="button" className="px-2 py-1" aria-label={t('plugins:retry')} onClick={() => setRetry(value => value + 1)}>↻</button>
       {location === 'workbench' && <button type="button" className="px-2 py-1" onClick={() => useAppStore.getState().closePluginWorkbench()}>{t('plugins:returnToWorkspace')}</button>}
     </div>
-      : mount ? <div ref={body} className="flex-1 min-h-0" data-plugin-native={mount.instanceId} /> : <span role="status">…</span>}
+      : mount ? <div ref={body} className="flex-1 min-h-0" data-plugin-native={mount.instanceId} />
+        : location === 'settings' ? <SettingsLoading label={t('common:status.loading')} /> : <span role="status">…</span>}
   </div>
 }
