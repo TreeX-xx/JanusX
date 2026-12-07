@@ -73,7 +73,6 @@
 @media (prefers-reduced-motion: reduce) { .card, .transcript :global(.superagent-reply::details-content), .transcript :global(.superagent-reply > summary), .transcript :global(.superagent-reply > summary svg), .transcript :global(.superagent-reply-preview), .transcript :global(.janus-chat-message.assistant[data-round-id]::before), :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message.user > .janus-chat-message-content) { transition: none; } }
 
 .state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-.card[data-topic-state='running'] .state { color: var(--status-success); }
 .card:is([data-topic-state='routing'], [data-topic-state='queued'], [data-topic-state='question'], [data-topic-state='paused']) .state { color: var(--status-warning); }
 .card[data-topic-state='done'] .state { color: var(--status-info); }
 .iconButton { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 4px; }

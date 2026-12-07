@@ -1,0 +1,7 @@
+.status { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 16px 0; color: var(--shell-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity { overflow: hidden; text-overflow: ellipsis; }
+.dot { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .dot { animation: breathe 1.6s ease-in-out infinite; }
+}
+@keyframes breathe { 50% { opacity: 1; } }

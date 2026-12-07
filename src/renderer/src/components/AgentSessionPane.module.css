@@ -18,9 +18,6 @@
 .executionMode:has(select:focus-visible) { outline: 2px solid var(--shell-muted); outline-offset: 3px; }
 .executionMode:has(select:disabled) { opacity: .4; }
 .executionMode select:disabled { cursor: default; }
-.status { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11px; color: var(--shell-muted); }
-.statusDot { flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
-.status[data-working=true] .statusDot { animation: breathe 1.6s ease-in-out infinite; }
 .body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .modeLoading {
   position: absolute; top: 8px; inset-inline-end: 16px; z-index: 4;
@@ -141,9 +138,6 @@
 .messageActions time { margin-left: 4px; }
 .userMessage .messageActions { opacity: 0; transition: opacity 140ms; }
 .userMessage:hover .messageActions, .userMessage:focus-within .messageActions { opacity: 1; }
-.turnStatus { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 16px 0; color: var(--shell-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.turnStatus .statusDot { animation: breathe 1.6s ease-in-out infinite; }
-.turnActivity { overflow: hidden; text-overflow: ellipsis; }
 .turnDuration { margin: 8px 0 16px; color: var(--shell-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 @media (hover: none) { .userMessage .messageActions { opacity: 1; } }
 .chevron { flex-shrink: 0; transition: transform 140ms; }
@@ -345,8 +339,6 @@
   .filePath { display: none; }
   .user { max-width: 92%; }
 }
-@container (max-width: 320px) { .status { font-size: 10px; gap: 4px; } }
-@keyframes breathe { 50% { opacity: 1; } }
 @keyframes modeSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { transition: none !important; animation: none !important; } }
 

@@ -69,11 +69,13 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
     const paused = topic.inputs.some(i => i.state === 'paused' || i.state === 'failed')
     const state = topic.state !== 'ready' ? topic.state : chat.pendingQuestions.length ? 'question'
       : paused ? 'paused' : chat.isStreaming || topic.inputs[0]?.state === 'running' ? 'running' : topic.inputs.length ? 'queued' : 'done'
+    const showState = (state !== 'done' || !!topic.fork) && (state !== 'running' || !!topic.afterGroup)
+    const canStop = chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))
     return <article key={c.id} id={'topic-' + c.id} aria-label={topic.fork?c.title:undefined} data-topic-id={c.id} data-topic-state={state} data-parallel={!!topic.fork} className={styles.card}>
-      {(topic.fork || state !== 'done') && <header className={styles.header}>
+      {(topic.fork || showState || canStop) && <header className={styles.header}>
         {topic.fork && <strong className={styles.branchTitle} title={c.title}>{c.title}</strong>}
-        <span role="status" className={styles.state}>{t(topic.afterGroup ? 'topics.waitParallel' : `topics.${state}`)}</span>
-        {(chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))) && <button type="button" className={styles.iconButton}
+        {showState && <span role="status" className={styles.state}>{t(topic.afterGroup ? 'topics.waitParallel' : `topics.${state}`)}</span>}
+        {canStop && <button type="button" className={styles.iconButton}
           aria-label={t('topics.stop')} title={t('topics.stop')} onClick={() => registry.topics.stop(c.id)}><Square size={12} /></button>}
       </header>}
       <ScrollArea axis="layout" className={styles.body} data-topic-body="" tabIndex={topic.fork?0:undefined}>
@@ -101,7 +103,7 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
   const hiddenEntry=(index:number)=>layout?.id===latestGroup && view!=='conversation' && (index>=groupStart||view!=='history')
   return <section ref={element} className={styles.topics} data-superagent-topics="" data-topics-view={view} data-single="true" aria-label={t('topics.heading')}>
     <div ref={setToolbarHost} className={styles.parallelToolbar}/>
-    {root.messages.length > 0 && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
+    {(root.messages.length > 0 || root.isStreaming) && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
     {topics.map((c,index) => {
       const fork = c.topic!.fork
       if (!fork) {

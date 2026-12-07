@@ -21,6 +21,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { PromptDialog } from '../common/PromptDialog'
 import { ToolCallGroup } from './ToolCallCard'
 import { ThinkingRegion } from './ThinkingRegion'
+import { ConversationRunningStatus } from '../chat/ConversationRunningStatus'
 import { VirtualHistory } from '../chat/VirtualHistory'
 import { WorkerReportMessage } from './WorkerReportCard'
 import { SuperAgentMessage } from './SuperAgentPresentation'
@@ -693,6 +694,15 @@ export function JanusChat({
       errorDetail: activity.errorDetail,
       turnId: 'live',
     }))
+  const showRunningStatus = superAgentTranscript && isStreaming && !activePendingQuestions.length
+    && !resourceController?.pendingApprovals.length && !error && !conversations?.error
+  const runningBlock = showRunningStatus
+    ? activeTimeline?.blocks.slice().reverse().find(block => block.kind === 'tool' && block.entry.status === 'running')
+    : undefined
+  const runningTool = runningBlock?.kind === 'tool' ? runningBlock.entry.toolName
+    : showRunningStatus && !activeTimeline?.blocks.length
+      ? liveToolTraces.slice().reverse().find(entry => entry.status === 'running')?.toolName
+      : undefined
 
   // 聚焦定时器句柄，effect 清理时清除，避免视图可见性变化打断流
   const focusTimerRef = useRef<number | null>(null)
@@ -1636,7 +1646,7 @@ export function JanusChat({
               </div>
             </div>
           )
-        })() : resourceController.activities.length > 0 && (
+        })() : !superAgentTranscript && !hasTranscriptContent && resourceController.activities.length > 0 && (
           <div className="janus-runtime-activity" aria-label={t('janus:chat.activity.aria')}>
             {(() => {
               const activity = resourceController.activities.at(-1)!
@@ -1829,13 +1839,13 @@ export function JanusChat({
             <div className="janus-chat-message-author">{conversationStyle && <JanusIcon size={14} />}{t('janus:chat.author.assistant')}</div>
             <div className="janus-chat-message-content">
               {isStreaming && conversations?.conversationId && <ComputerControlActivity owner={conversations.conversationId} />}
-              {isStreaming && <TurnStatusRow status={activeTurnStatus} startedAt={activeTurnStartedAt} />}
+              {isStreaming && !superAgentTranscript && <TurnStatusRow status={activeTurnStatus} startedAt={activeTurnStartedAt} />}
               {(activeTimeline?.blocks.length || activeTimeline?.truncated) ? <ChatTimeline snapshot={activeTimeline} streaming={isStreaming} workspaceNames={workspaceNames} workspacePath={pendingWorkspacePath} renderToolDetails={renderToolDetails} /> : <>
               <ThinkingRegion snapshot={activePendingReasoning} streaming={isStreaming} startedAt={activeTurnStartedAt} defaultExpanded={false} />
               {pendingContent ? (
                 <StreamingText content={pendingContent} workspacePath={pendingWorkspacePath} />
               ) : (
-                isStreaming && (
+                isStreaming && !superAgentTranscript && (
                   <div className="janus-chat-loading" role="status" aria-label={t('janus:chat.turnStatus.thinking')}>
                     <span className="janus-chat-dot" />
                     <span className="janus-chat-dot" />
@@ -1846,6 +1856,7 @@ export function JanusChat({
               <ToolCallGroup entries={liveToolTraces} workspaceNames={workspaceNames} collapsible />
               </>}
               {renderTurnFooter?.(undefined, activeTimeline)}
+              {showRunningStatus && <ConversationRunningStatus activity={runningTool} startedAt={activeTurnStartedAt ?? undefined} />}
             </div>
           </SuperAgentMessage>
         )}

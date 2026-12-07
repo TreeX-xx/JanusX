@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-11-06",
-  "updated": "2026-11-29T12:36:54Z",
+  "updated": "2026-12-07T07:17:33Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
@@ -26,6 +26,7 @@
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentStartup.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/useWorkerShortcuts.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/WorkerReportCard.module.css", "role": "implementation" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/chat/ConversationRunningStatus.tsx", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "plugins/superagent/src/WorkerSettings.tsx", "role": "implementation" },
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
@@ -335,3 +336,7 @@ SuperAgent 复用两行过程摘要和轻量工具行；动作、目标摘要、
 工具视觉统一的边界是 ToolDisclosure：普通对话与 SuperAgent 不再各自维护摘要行和详情框 CSS。两行过程摘要采用动作词加等宽目标；工具行采用左侧语义图标／运行指示、动作、目标、状态／已有耗时和右侧箭头。原工具名、工作区与复制摘要位于展开区，参数和结果共用原始输出框。专属的回复／分支折叠、编排计划、审批、Worker 关联高亮和业务证据保留原逻辑。
 
 本轮验证：34 项浏览器交互回归、5 项真实 SuperAgent 组件场景、11 项工具／呈现单测及 1 项 HTML 对照测试通过。对照测试读取确认的 HTML 并比较两种生产适配器的运行／完成行内边距、32px 行高、8px 间距、图标、右侧箭头和输出框指标；深色、纯白、石板色及390px窄窗截图存于 artifacts/tool-presentation-unification-20261113/。严格类型、定向 ESLint、国际化、构建和 Notes 检查通过；Notes 保留17条既有外部引用诊断。验证为当前 checkout 和浏览器夹具，未替换安装版。
+
+### 运行状态（2026-12-06）
+
+SuperAgent 与会话界面共用 ConversationRunningStatus。等待首条输出时显示中性色圆点和本轮耗时，工具执行期间在输出末尾显示当前工具名，工具结束后回到通用状态。话题顶栏移除绿色运行徽标和重复的工具提示，保留分支名称、停止按钮及需要注意的状态。提问、审批和错误使用各自的提示。减少动态效果时，圆点以静态方式显示。

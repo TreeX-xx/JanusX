@@ -36,6 +36,7 @@ import { petRequestKey } from '../../../shared/ipc/janus-pet'
 import { hasBlockingQuestions } from '../../../shared/conversation-questions'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
 import { ConversationDuration } from './ConversationDuration'
+import { ConversationRunningStatus } from './chat/ConversationRunningStatus'
 import { ConversationMessageActions } from './ConversationMessageActions'
 import { ConversationMessageEditor } from './ConversationMessageEditor'
 import { ConversationPrompt } from './ConversationPrompt'
@@ -504,13 +505,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {editing && !snapshot?.items.some(item => item.id === editing.item.id) && <div className={styles.userMessage}>{editor}</div>}
             {snapshot?.retry && snapshot.retry.turnId === snapshot.turnId && <ConversationNotice kind="retry" message={snapshot.retry.message} />}
             {working && snapshot?.connection !== 'disconnected' && !snapshot?.retry && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.needsTerminal &&
-              <div className={styles.turnStatus} role="status" data-conversation-running>
-                <span className={styles.statusDot} aria-hidden="true" />
-                <span className={styles.turnActivity} title={runningActivity}>{runningActivity
-                  ? t('conversation.runningActivity', { activity: runningActivity })
-                  : t('conversation.turnRunning')}</span>
-                {visible && snapshot?.turnId && snapshot.turnStartedAt !== undefined && <><span aria-hidden="true">·</span><ConversationDuration startedAt={snapshot.turnStartedAt} /></>}
-              </div>}
+              <ConversationRunningStatus activity={runningActivity} startedAt={visible && snapshot?.turnId ? snapshot.turnStartedAt : undefined} />}
             {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/terminal-dialog-dual-mode.md. */}
             {snapshot?.approvals.map(approval => <div className={styles.approval} tabIndex={-1} data-pet-request={petRequestKey(terminalId, snapshot.threadId, 'approval', approval.id)} key={approval.id} role="group" aria-label={t('conversation.approval')}>
               <strong><ShieldCheck size={17} aria-hidden="true" />{approval.toolName
