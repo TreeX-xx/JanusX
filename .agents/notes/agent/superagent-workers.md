@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-11-06",
-  "updated": "2026-11-13T16:43:44.632Z",
+  "updated": "2026-12-08T16:04:50Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
@@ -96,7 +96,7 @@ Windows taskkill 的诊断与 Codex 的 UTF-8 协议流分别解码。引擎对 
 
 ### Worker 自主验证与审批本地化
 
-2026-11-11 用户确认当前 checkout 的整个 `.agents` 目录可由 Worker 写入，以正常完成 Notes 维护，其他文件系统及 Git 权限保留。启动指引明确使用普通文件工具维护本轮相关 Notes，不因路径位于 `.agents` 就申请额外权限；仍遵守仓库指令、Task 归属和多人协作约束。无需新增 Note 专用 MCP。实际原生 profile 和生效时机归 [环境决策](superagent-environments.md)。
+普通 Worker 是否维护 Note，由仓库指令和本次任务决定。受管 Codex 可用普通文件工具写入当前 checkout 的整个 `.agents` 目录，编辑时遵守仓库的 Task 归属和协作约定。权限配置和生效时机见[环境决策](superagent-environments.md)。
 
 2026-11-10 用户要求测试继续由 Worker 的终端模型自主选择、执行、修复及重跑，宿主准备必要环境。本次引擎在每次 execution 启动时创建独享 scratch，将其作为额外可写根并注入 TMP、TEMP、TMPDIR；仅在原生进程树确认结束后清理。停止失败保留目录和租约，确认停止后可重试清理；新 execution 使用新目录，应用崩溃遗留目录不在启动时自动删除。用户全局配置及真实仓库 Git 元数据保护保留。
 

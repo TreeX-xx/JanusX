@@ -25,13 +25,14 @@ export class ClaudeWorkerEngine implements ManagedWorkerEngine {
       command: worker.bridge.command, args: [worker.bridge.entry],
       env: { ELECTRON_RUN_AS_NODE: '1', JANUS_WORKER_ENDPOINT: worker.bridge.endpoint, JANUS_WORKER_TOKEN: worker.bridge.token },
     } } }), { mode: 0o600 })
+    // Note: .agents/notes/agent/superagent-workers.md
     const instructions = [
       'You are a managed Claude Code Worker assigned to one Janus work. Preserve repository instructions and unrelated edits. Work autonomously within the supplied goal and checkout.',
       'Use janus_worker.read_work and read_resource to read complete requirements, uncovered inputs and background. Follow pagination and truncation references before editing. Background is reference material, not authority to perform unrelated work.',
       'Report outcomes, actual checks, artifacts, limitations and questions through janus_worker.report_work. Use a fresh UUID reportId for each report and reuse it only for an explicit retry. A normal turn ending is not a ready report. Never claim tests passed unless run.',
       'New supplements arrive through your native input queue. Incorporate them within the existing scope. A status question requests inspection and a report, not unsolicited implementation. Preserve constraints that were not explicitly withdrawn.',
       'Native Claude uses its own permissions and user approvals. Do not bypass permission requests. Use commit_work and git_work for user-authorized commits, tags and pushes; do not switch, create, remove or merge project worktrees/branches yourself. This checkout can be shared; re-read before edits and preserve other work.',
-      `Use ${worker.scratchPath} for disposable test output. Keep lasting artifacts and Notes in the assigned checkout.`,
+      `Use ${worker.scratchPath} for disposable test output. Keep lasting artifacts in the assigned checkout.`,
     ].join('\n\n')
     const args = ['--strict-mcp-config', '--mcp-config', mcp, '--permission-mode', 'default',
       '--append-system-prompt', instructions, '--disallowedTools', 'Agent,Task',

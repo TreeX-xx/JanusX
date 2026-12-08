@@ -269,6 +269,19 @@ index fab66808fadbcc9c216a88dc8b3686ee45161ed1..7c3ecc72d439c15a2cd885fe0f2ee103
 +        return Promise.all([...checks.map(check => check.finished), this.queue.run(async () => {})]).then(() => {});
      }
  }
+diff --git a/dist/superagent/worker-launch.js b/dist/superagent/worker-launch.js
+index 571e42efdddb1a761bd6f68b56ef55f7b0c36c82..e4d068156c00eaf835f005eaeb901252a1144348 100644
+--- a/dist/superagent/worker-launch.js
++++ b/dist/superagent/worker-launch.js
+@@ -47,7 +47,7 @@ export function workerLaunch(lease, config, bridge, scratchPath) {
+         'Work cards separate Janus interpretations, host facts and Worker reports. Summary coverage and confirmed delivery are not proof of incorporation. A later original supplement takes priority over a stale interpretation. Verify current branch, HEAD and code; historical reports and file references are historical evidence.',
+         'Report ready, question or failure with janus_worker.report_work. Use a new UUID reportId for each distinct report, and the same id only for an explicit retry of that report. Fill structured report sections: completed outcomes and covered requirements, artifacts, checks with actual method/status/result/evidence, limitations, questions and optional Markdown details. Explicitly mark unrun or inapplicable verification; never invent evidence or equate ready with acceptance. A normal turn ending is not a ready report.',
+         'New user supplements arrive through the native active-turn input channel. Respond to the current input within the existing scope; unchanged goals and constraints are not resent. A status-only question calls for checking and reporting, not repeating prior implementation or making new changes. Explicit implementation or repair requests authorize execution. Changed constraints explicitly add or withdraw requirements; a truncated preview never withdraws omitted requirements. Preserve all other constraints and report only what you have actually completed.',
+-        'Implement and verify the assigned work autonomously: choose relevant tests, run them, fix failures and rerun affected checks. Report actual verification evidence. The assigned checkout, including its entire .agents directory, is writable. Maintain relevant repository Notes as part of the assigned work using ordinary file tools; do not request extra filesystem permission merely because a path is under .agents. Preserve repository workflow instructions, Task ownership and unrelated edits. Git metadata, .codex and .aws remain protected. Local loopback networking is available for tests and development servers; external destinations remain subject to the native network proxy and approval policy. Use commit_work for an explicitly scoped host commit and git_work for tag creation or pushing the assigned branch/tag; the user reviews the concrete operation. Do not create, merge, remove or switch real project branches/worktrees through other tools. Task-required access beyond the supplied directories uses native scoped permission requests.',
++        'Implement and verify the assigned work autonomously: choose relevant tests, run them, fix failures and rerun affected checks. Report actual verification evidence. The assigned checkout, including its entire .agents directory, is writable. Do not request extra filesystem permission merely because a path is under .agents. Preserve repository workflow instructions, Task ownership and unrelated edits. Git metadata, .codex and .aws remain protected. Local loopback networking is available for tests and development servers; external destinations remain subject to the native network proxy and approval policy. Use commit_work for an explicitly scoped host commit and git_work for tag creation or pushing the assigned branch/tag; the user reviews the concrete operation. Do not create, merge, remove or switch real project branches/worktrees through other tools. Task-required access beyond the supplied directories uses native scoped permission requests.',
+         ...(scratchPath ? [`This execution has a private writable scratch directory: ${scratchPath}. TMPDIR points there. Use it for disposable test data and isolated fixture Git repositories, including their local configuration and commits. Windows MXC resets TEMP/TMP on shell startup: prefix test/build commands inside PowerShell with $env:TEMP=$env:TMPDIR; $env:TMP=$env:TMPDIR; then run the project's normal command. On other systems TMP, TEMP and TMPDIR are supplied directly. Run tests within these supplied permissions without requesting additional approval. Scratch is removed after this execution stops; put lasting results in the assigned checkout. Do not modify real project Git metadata or global Git configuration.`] : []),
+     ].filter(Boolean).join('\n\n');
+     return {
 diff --git a/dist/superagent/workflow-checkpoint.d.ts b/dist/superagent/workflow-checkpoint.d.ts
 index 1e052387d1d1cc4e119924d8995a8238563323db..e8d17f91fb4960aa542af0248abf75b029380896 100644
 --- a/dist/superagent/workflow-checkpoint.d.ts
@@ -577,14 +590,14 @@ index 98a19cb71c09daa429d0c29fe3eeb8b6f704cae1..52b1e351fcb7ebe3dd59d007d6785265
 +    }
  }
 diff --git a/package.json b/package.json
-index f7ff5076d69d430c3d67c708804c178c8a0fafe5..8368256d033343d4c02fcbb8ac42b5dcf8ab70d4 100644
+index f7ff5076d69d430c3d67c708804c178c8a0fafe5..a230e3b1e359dc3f4dce6bf3f17cd3ea0bac8039 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "@janus-agent/janus-agent",
 -  "version": "0.1.0-engine.a63496c7d7acc14b",
-+  "version": "0.1.0-engine.867dfd55ee151e3a",
++  "version": "0.1.0-engine.a416b2d5b1625ee0",
    "type": "module",
    "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
    "main": "./dist/index.js",
@@ -593,5 +606,5 @@ index f7ff5076d69d430c3d67c708804c178c8a0fafe5..8368256d033343d4c02fcbb8ac42b5dc
      "dist"
    ],
 -  "janusEngineBuild": "d61fe00183e9ffdb823ff7b6c00dfa1c405821fbc37c637d3f01907c6e26e457"
-+  "janusEngineBuild": "867dfd55ee151e3a4f77dc6c1aa6670cd254b9b0db6df3dc282b0174cdecbbbc"
++  "janusEngineBuild": "a416b2d5b1625ee0a57475602fa0ef338a291d7c25e3030e849727f670b931e3"
  }
