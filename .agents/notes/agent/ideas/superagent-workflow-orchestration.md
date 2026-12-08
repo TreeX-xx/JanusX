@@ -6,9 +6,12 @@
   "lifecycle": "implemented",
   "class": "architecture",
   "created": "2026-11-12",
-  "updated": "2026-11-19T10:09:33.071Z",
+  "updated": "2026-12-08T11:31:10Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
-  "relations": [{ "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e1bdfc5f-a4ff-4dea-b7e3-965ab2ffe161" }]
+  "relations": [{ "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e1bdfc5f-a4ff-4dea-b7e3-965ab2ffe161" }],
+  "codeRefs": [
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/janus/superagent/workflow-engine-labels.ts", "symbol": "bindEngineLabels", "role": "implementation" }
+  ]
 }
 ---
 
@@ -34,7 +37,9 @@
 
 ## Decision
 
-流程状态为准备、进行、暂停、待处理、完成、停止中、已停止与待恢复；节点分别记录依赖等待、准备、排队、执行、交付、待处理与停止。ready 报告必须对应当前原生执行、派发版本与已投递输入，且进程确认结束，才能推进依赖。旧报告不会自动交付新任务。全部节点交付后由宿主聚合状态和报告历史；这表示 Worker 的交付声明，不把结构校验当作独立正确性证明，也不增加总结模型回合。
+宿主同时核对 Worker 报告和原生执行结果。只有 `ready` 报告覆盖本次执行、当前派发版本和已投递输入，且原生状态最终为 `ready`、进程已确认结束，才放行下游。报告提交后原生回合失败、中断或被提前停止，节点和父流程进入待处理，下游保留在依赖等待。全部节点交付后，宿主汇总交付报告和历史。
+
+用户在同一句中为不同步骤指定 `#Claude` 或 `#Codex` 时，计划工具按标签在本次输入中的序号绑定步骤。重复出现的同一引擎要逐个标明序号。旧调用若已逐步指定引擎且能唯一对应，也可执行。漏标、重复绑定或冲突在创建工作项前返回给 Janus 修正。保存的计划只记录解析后的步骤引擎，未指定的步骤沿用现有默认规则。[入口测试](../../../../tests/unit/worker-shortcut-routing.test.ts)
 
 测试节点接收依赖的完整原始报告，并使用实际交付目录。开始排队、实际启动和接受测试结果时核对 HEAD、受版本控制及未忽略文件的 SHA-256 指纹。检测到变化便转为待处理；多个依赖位于不同目录时，必须先明确集成。该机制检测版本漂移，不是隔离快照，也不能证明执行期间从未发生又被还原的修改。测试被要求不改业务源码；验证产物应放忽略目录或执行 scratch。扫描上限为 10 万文件、1 GiB，超限明确阻塞。需要大型仓库或互相重叠的并行验证时，应重新评估独立交付快照，而非放宽核对。
 
@@ -42,7 +47,7 @@
 
 重启后未结束流程只恢复为 interrupted，不自动消费旧指令。明确恢复会记录新授权输入，确认旧执行停止后重新安排未交付节点；已交付节点保留。流程定义不能原位改写，已结束节点的额外工作需新计划。@ 对未开始节点保存补充，但启动入口、队列恢复与原生续投均不能绕过依赖和父流程状态。引擎允许列表仍在创建及实际启动时执行，原有 Git／原生审批保持不变。
 
-核心实现位于 janus-agentX 的 superagent/workflows.ts、workflow-store.ts 与 workflow-checkpoint.ts；桌面通过固定包接入。UI、IPC、默认引擎及快捷指令适配留在 JanusX。生产验证与构建身份见[验收记录](../superagent-verification.md)，原型中的模拟推进按钮不是生产接口。
+桌面和 Blueprint 通过同一个固定引擎包运行调度与交接逻辑。当前改动可在清单指定的基包上重放 `superagent-dispatch.patch`，比对新包的逐文件摘要。桌面端负责输入标签、UI 和 IPC。[固定包清单](../../../../vendor/janus-agent/manifest.json)
 
 ## Alternatives considered
 

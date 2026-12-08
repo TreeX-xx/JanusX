@@ -426,6 +426,7 @@
       "reason": {
         "capacity": "等待 Worker 名额",
         "previous-execution": "等待上次执行退出",
+        "checkpoint": "正在核对交接目录",
         "paused": "已暂停，恢复后参与调度",
         "environment": "等待环境批准"
       },

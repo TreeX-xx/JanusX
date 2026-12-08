@@ -2976,6 +2976,7 @@ export type TypedI18nKey =
   | 'janus:superagent.queue.priorityLabel'
   | 'janus:superagent.queue.promoted'
   | 'janus:superagent.queue.reason.capacity'
+  | 'janus:superagent.queue.reason.checkpoint'
   | 'janus:superagent.queue.reason.environment'
   | 'janus:superagent.queue.reason.paused'
   | 'janus:superagent.queue.reason.previous-execution'

@@ -7,6 +7,7 @@ import type { SuperAgentWorkers } from '../../src/main/janus/superagent/workers'
 import type { SuperAgentStore } from '../../src/main/janus/superagent/store'
 import { SuperAgentScheduler } from '../../src/main/janus/superagent/scheduler'
 import { SuperAgentSchedulingStore } from '../../src/main/janus/superagent/scheduling-store'
+import { workflowCheckpoint } from '@janus-agent/janus-agent/superagent/workflow-checkpoint'
 import { createWork, superAgentFixture, workspace, otherWorkspace, submission } from '../helpers/superagent-fixture'
 
 function deferred() { let resolve!: () => void, reject!: (error: Error) => void; const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail }); return { promise, resolve, reject } }
@@ -65,9 +66,9 @@ class Executions {
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { vi.restoreAllMocks(); for (const close of cleanups.splice(0).reverse()) await close() })
-async function setup(count: number) {
+async function setup(count: number, readCheckpoint?: typeof workflowCheckpoint) {
   const fixture = await superAgentFixture(); cleanups.push(fixture.dispose)
-  const workers = new Executions(fixture.store), scheduler = new SuperAgentScheduler(fixture.store, workers as unknown as SuperAgentWorkers)
+  const workers = new Executions(fixture.store), scheduler = new SuperAgentScheduler(fixture.store, workers as unknown as SuperAgentWorkers, undefined, readCheckpoint)
   cleanups.push(() => scheduler.close())
   const works = []
   for (let i = 0; i < count; i++) works.push(await createWork(fixture.store, 'Work ' + i))
@@ -81,6 +82,73 @@ async function setup(count: number) {
 }
 
 describe('configurable Worker admission', () => {
+  it('admits and stops unrelated work while a checkout is being verified, and discards a cancelled scan', async () => {
+    const finish = deferred(), checkpoint = { path: '/fixture/checkout', sha256: 'a'.repeat(64) }
+    let signal: AbortSignal | undefined
+    const read = vi.fn(async (_path: string, abort?: AbortSignal) => { signal = abort; await finish.promise; return checkpoint })
+    const f = await setup(1, read)
+    try {
+      await f.scheduler.configure(1)
+      const id = f.works[0].id
+      f.scheduler.setAdmissionGuard(async (_scope, workId) => workId === id ? checkpoint : true)
+      const receipt = await f.arrange(0)
+      expect(receipt).toMatchObject({ status: 'queued', waitReason: 'checkpoint', occupiesSlot: false })
+      const { input } = await f.store.receiveInput(otherWorkspace, { ...submission(), workspaceId: otherWorkspace.workspaceId })
+      const other = await f.store.createWork(otherWorkspace.workspaceId, { sourceInputId: input.id, creationId: randomUUID(), title: 'Other', goal: 'Other' })
+      await f.scheduler.request(otherWorkspace.workspaceId, other.id, input.id)
+      await expect.poll(() => f.workers.starts).toEqual([other.id])
+      await f.scheduler.cancel(otherWorkspace.workspaceId, other.id, false)
+      await expect.poll(() => f.workers.rows.get(other.id)?.stopConfirmed).toBe(true)
+      await f.stop(0)
+      expect(signal?.aborted).toBe(true)
+      finish.resolve()
+      await f.scheduler.close()
+      expect(f.workers.starts).toEqual([other.id])
+    } finally { finish.resolve() }
+  })
+
+  it('rechecks a resumed entry with supplemental input after an older scan finishes', async () => {
+    const first = deferred(), current = deferred(), checkpoint = { path: '/fixture/handoff', sha256: 'a'.repeat(64) }
+    const read = vi.fn(async (_path: string, _signal?: AbortSignal) => { await current.promise; return checkpoint })
+    let oldSignal: AbortSignal | undefined
+    read.mockImplementationOnce(async (_path, signal) => { oldSignal = signal; await first.promise; return checkpoint })
+    const f = await setup(1, read), scope = workspace.workspaceId
+    try {
+      f.scheduler.setAdmissionGuard(async () => checkpoint)
+      const entry = await f.arrange(0)
+      await f.scheduler.control({ workspaceId: scope, workId: entry.workId, expectedVersion: entry.queueVersion, action: 'pause' })
+      expect(oldSignal?.aborted).toBe(true)
+      const { input } = await f.store.receiveInput(workspace, submission('Revised test instructions'))
+      await f.store.routeInput(scope, input.id, entry.workId)
+      const paused = await f.scheduler.request(scope, entry.workId, input.id)
+      await f.scheduler.control({ workspaceId: scope, workId: entry.workId, expectedVersion: paused.queueVersion, action: 'resume' })
+      first.resolve()
+      await expect.poll(() => read.mock.calls.length).toBe(2)
+      expect((await f.snapshot()).entries[0]).toMatchObject({ order: entry.order, inputId: input.id, waitReason: 'checkpoint', occupiesSlot: false })
+      expect(f.workers.starts).toHaveLength(0)
+      current.resolve()
+      await expect.poll(() => f.workers.starts).toEqual([entry.workId])
+    } finally { first.resolve(); current.resolve() }
+  })
+
+  it('checks the current bytes again after another worker used the last slot during verification', async () => {
+    const finish = deferred(), checkpoint = { path: '/fixture/handoff', sha256: 'a'.repeat(64) }
+    const read = vi.fn(async () => ({ ...checkpoint, sha256: 'b'.repeat(64) }))
+    read.mockImplementationOnce(async () => { await finish.promise; return checkpoint })
+    const f = await setup(2, read)
+    try {
+      await f.scheduler.configure(1)
+      f.scheduler.setAdmissionGuard(async (_scope, id) => id === f.works[0].id ? checkpoint : true)
+      await f.arrange(0); await f.arrange(1)
+      await expect.poll(() => f.workers.starts).toEqual([f.works[1].id])
+      finish.resolve()
+      await expect.poll(async () => (await f.snapshot()).entries[0].waitReason).toBe('capacity')
+      await f.stop(1)
+      await expect.poll(async () => (await f.snapshot()).entries[0].status).toBe('blocked')
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(f.workers.starts).toEqual([f.works[1].id])
+    } finally { finish.resolve() }
+  })
   it('uses global admission FIFO independent of input creation order and broadcasts changed positions to both scopes', async () => {
     const f = await setup(1); await f.scheduler.configure(1)
     const receipt = await f.store.receiveInput(otherWorkspace, { ...submission(), workspaceId: otherWorkspace.workspaceId })

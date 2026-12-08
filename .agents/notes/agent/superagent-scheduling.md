@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-11-06",
-  "updated": "2026-11-25T02:09:23Z",
+  "updated": "2026-12-08T11:31:10Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10",
   "relations": [
@@ -17,6 +17,7 @@
   ],
   "codeRefs": [
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/janus/superagent/scheduler.ts", "symbol": "SuperAgentScheduler", "role": "entry" },
+    { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/janus/superagent/removal.ts", "symbol": "SuperAgentRemoval", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/janus/superagent/chat-tools.ts", "symbol": "createSuperAgentChatTurn", "role": "entry" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/janus/superagent/scheduling-store.ts", "role": "implementation" },
     { "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/SuperAgentWork.tsx", "role": "entry" }
@@ -49,6 +50,10 @@ P3 提供受管执行，但显式选择单工作、等待执行启动的中间�
 独立的 `scheduling.json` 保存正整数 `maxConcurrentWorkers`、每工作一条安排及决定去重记录。默认值为 2，设置 1、2、4 或其他正整数均使用同一逻辑。并发上限由「设置 → SuperAgent → Worker 调度」配置。右侧工作区显示名额占用。提高上限立即排空可执行队列，降低到当前占用以下会要求先结束相关执行。占用和入队序号均为宿主全局计数，候选及工作操作限明确工作区；不同工作区已经获准安排的工作共享同一队列。
 
 满额自动排队，以实际入队序号取代原始输入序号。优先级为高／普通／后台，默认普通；有效优先级相同时全局 FIFO。可调度等待每满 15 分钟提升一级，最高到高，不抢占已占用名额。补充保留原工作顺序、优先级和暂停状态；活跃工作直接尝试追加，不重新申请容量，停止直接进入控制通路。空闲轮次因已有补充切换原生 execution 时保留原工作的名额和先后顺序，避免新工作抢先占满。运行、原生等待及尚未明确 ready 的空闲执行都占名额；明确 ready 且进程树结束、确认停止或确认失败退出后才释放。每次占用绑定本次启动，旧停止回执和旧原生事件不能释放后来执行的名额。
+
+测试交接在入队前、启动前和验收报告时核对目录指纹。同一实际目录的扫描依次执行，文件读取在全局调度和流程控制队列之外进行。扫描期间其他项目仍可启动或停止 Worker。启动前的扫描不占执行名额，结束后调度器重新核对依赖、输入、版本和容量。若当时已满额，下次有空位时重新读取目录。暂停或撤销排队会取消该次扫描，迟到的结果不能启动 Worker。[工作流交接规则](ideas/superagent-workflow-orchestration.md)
+
+2026-12-08 在同一个含 2,000 个已跟踪文件的本地 Git 目录上，对两个固定包各测五次。每次在启动校验刚开始时停止另一工作区的运行任务，从提交取消到调用模拟原生执行器的停止方法，中位耗时由 210.4 ms 降到 12.7 ms。该计时覆盖宿主调度，实际进程退出另计。
 
 队列控制只允许尚未占用名额的 queued／paused 工作，使用独立 queueVersion 防止旧界面操作覆盖新输入或已经启动的任务。暂停不停止执行，恢复保留 FIFO 序号并重新计等待晋级时间。取消排队撤销 pending／unknown 投递，保留工作与历史；后续新输入可再次安排。环境等待不参加可执行排序，暂停标记穿过补充与环境批准保持有效。普通输入、`#` 引擎选择与 `@` 直投都进入同一宿主调度器。
 

@@ -47,7 +47,8 @@ async function setup() {
       host.observeModelMessages(messages)
       return JSON.parse(result.content)
     }
-    return { host, eventId, inputId, call, observe: (message: JanusAgentMessage) => { messages.push(message); host.observeModelMessages(messages) },
+    return { host, eventId, inputId, call, planParameters: ports.localTools!.find(tool => tool.name === 'work_plan')!.parameters,
+      observe: (message: JanusAgentMessage) => { messages.push(message); host.observeModelMessages(messages) },
       create: (key: string, workerBackend?: string) => call('work_route', { inputId, action: 'new', key, title: key, goal: text, ...(workerBackend ? { workerBackend } : {}) }) }
   }
   return { ...f, scope, service, policy, engines, turn }
@@ -56,15 +57,57 @@ async function setup() {
 it('preserves separate engines and dependencies for inline orchestration', async () => {
   const f = await setup()
   const turn = await f.turn(undefined, '[[engine:claude]] implement, then [[engine:codex]] test')
-  const flow = await turn.call('work_plan', { inputId: turn.inputId, key: 'mixed', title: 'Develop and test', goal: 'Implement and verify', nodes: [
-    { key: 'dev', role: 'develop', label: 'Development', title: 'Develop', goal: 'Develop the feature', workerBackend: 'claude', dependencies: [] },
-    { key: 'test', role: 'test', label: 'Testing', title: 'Verify', goal: 'Test the implementation', workerBackend: 'codex', dependencies: ['dev'] },
-  ] })
+  const plan = { inputId: turn.inputId, key: 'mixed', title: 'Develop and test', goal: 'Implement and verify', nodes: [
+    { key: 'dev', role: 'develop', label: 'Development', title: 'Develop', goal: 'Develop the feature', dependencies: [] },
+    { key: 'test', role: 'test', label: 'Testing', title: 'Verify', goal: 'Test the implementation', dependencies: ['dev'] },
+  ] }
+  await expect(turn.call('work_plan', plan)).rejects.toThrow('engine label')
+  const nodes = plan.nodes.map((node, index) => ({ ...node, engineLabel: index + 1 }))
+  expect(turn.planParameters.parse({ ...plan, nodes }).nodes).toMatchObject([{ engineLabel: 1 }, { engineLabel: 2 }])
+  await expect(turn.call('work_plan', { ...plan, nodes: [nodes[0], { ...nodes[1], engineLabel: 1 }] })).rejects.toThrow('engine label')
+  await expect(turn.call('work_plan', { ...plan, nodes: [{ ...nodes[0], workerBackend: 'codex' }, nodes[1]] })).rejects.toThrow('disagree')
+  expect((await f.service.snapshot(f.scope)).works).toHaveLength(0)
+  const flow = await turn.call('work_plan', { ...plan, nodes })
   expect(flow.nodes.map((node: any) => node.workerBackend)).toEqual(['claude', 'codex'])
+  expect((await turn.call('work_plan', { ...plan, nodes })).id).toBe(flow.id)
+  expect((await turn.call('work_plan', { ...plan, nodes: [{ ...plan.nodes[0], workerBackend: 'claude' },
+    { ...plan.nodes[1], workerBackend: 'codex' }] })).id).toBe(flow.id)
   expect(flow.nodes[1].dependencies).toEqual(['dev'])
   expect((await f.policy.policy()).defaultBackend).toBe('codex')
   await expect(f.service.startWorker(f.scope, flow.nodes[1].workId)).rejects.toThrow('dependencies')
 }, 30000)
+
+it('blocks downstream dispatch when the native turn fails after its current ready report', async () => {
+  const f = await setup(), turn = await f.turn()
+  const flow = await turn.call('work_plan', { inputId: turn.inputId, key: 'fail-after-report', title: 'Develop and verify', goal: 'Verify the change', nodes: reusableSteps })
+  const developer = flow.nodes[0].workId
+  await vi.waitFor(async () => expect((await f.service.workDetail(f.scope, developer)).deliveries.every(row => row.status === 'delivered')).toBe(true), { timeout: 6000 })
+  const engine = f.engines[0]
+  await engine.tool('report_work', { reportId: randomUUID(), kind: 'ready', summary: 'Ready', text: 'Reported before the native turn ended' })
+  engine.options?.onEvent?.({ method: 'turn/completed', params: { threadId: engine.state.threadId,
+    turn: { id: engine.state.turnId, status: 'failed', error: { message: 'Native failure after report' } } } })
+  await vi.waitFor(async () => {
+    const current = (await f.service.workflowSnapshot(f.scope)).workflows[0]
+    expect(current).toMatchObject({ state: 'blocked', diagnostic: expect.stringContaining('Native failure after report'),
+      nodes: [{ state: 'blocked' }, { state: 'waiting' }] })
+    expect((await f.service.scheduleSnapshot(f.scope)).occupied).toBe(0)
+  }, { timeout: 4000 })
+  expect(f.engines).toHaveLength(1)
+}, 15000)
+
+it('binds a single inline label on work_route and requires distinct bindings for repeated labels in a plan', async () => {
+  const f = await setup(), single = await f.turn(undefined, '[[engine:claude]] implement')
+  await expect(single.create('wrong', 'codex')).rejects.toThrow('CONFLICT')
+  const assigned = await single.create('right')
+  expect(assigned.work.workerBackend).toBe('claude')
+  const twice = await f.turn(undefined, '[[engine:codex]] develop, then [[engine:codex]] verify')
+  await expect(twice.create('bypass')).rejects.toThrow('work_plan')
+  const nodes = reusableSteps.map(node => ({ ...node, workerBackend: 'codex' }))
+  const plan = { inputId: twice.inputId, key: 'two', title: 'Two steps', goal: 'Verify', nodes }
+  await expect(twice.call('work_plan', plan)).rejects.toThrow('engine label')
+  const flow = await twice.call('work_plan', { ...plan, nodes: nodes.map((node, i) => ({ ...node, engineLabel: i + 1 })) })
+  expect(flow.nodes.map((node: any) => node.workerBackend)).toEqual(['codex', 'codex'])
+}, 15000)
 
 it('pins # selection even when the model omits it, preserves the default and rejects a conflicting route', async () => {
   const f = await setup()

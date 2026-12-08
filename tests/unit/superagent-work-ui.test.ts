@@ -154,6 +154,12 @@ it('renders global queue positions and priority controls with durable pause, res
     expect(await page.getByRole('spinbutton').count()).toBe(0)
     expect(await page.locator('article[data-work-group="queued"]').count()).toBe(1) // The other two are in different workspaces.
     expect(await card.getByText('Waiting 2 min', { exact: true }).count()).toBe(1)
+    await page.evaluate(() => {
+      const w = window as any
+      w.queueRow.waitReason = 'checkpoint'
+      w.listeners.schedule({ workspaceId: 'workspace' })
+    })
+    await card.getByText('Checking the handoff checkout', { exact: true }).waitFor()
     await card.getByRole('combobox', { name: 'Queue priority' }).selectOption('high')
     await card.getByText('Global queue #1', { exact: true }).waitFor()
     expect(await page.evaluate(() => (window as any).calls.find((row: any) => row[0] === 'queue')[1])).toEqual({ workspaceId: 'workspace', workId: 'work-2', expectedVersion: 7, action: 'priority', priority: 'high' })

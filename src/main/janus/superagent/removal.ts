@@ -1,5 +1,5 @@
 // Note: .agents/notes/agent/superagent-plugin-migration.md
-import { workflowCheckpoint } from '@janus-agent/janus-agent/superagent/workflow-checkpoint'
+// Note: .agents/notes/agent/superagent-scheduling.md
 import type { SuperAgentService } from './service'
 import type { NativePluginService } from '../../plugins/native-service'
 
@@ -30,9 +30,8 @@ export class SuperAgentRemoval {
         preparing, node: flow && node ? { flow: flow.state, state: node.state,
           dependencies: node.dependencies.map(key => flow.nodes.find(child => child.key === key)?.state ?? null) } : null })
       if (allowed !== true || this.frozen || !activation.active) return false
-      if (launching && node?.checkpoint && (await workflowCheckpoint(node.checkpoint.path)).sha256 !== node.checkpoint.sha256)
-        throw new Error('Handoff code changed while queued. Inspect the workflow before resuming.')
-      return !this.frozen && activation.active
+      // The scheduler verifies this checkout outside the global queue and asks for a fresh permit before launch.
+      return launching && node?.checkpoint ? node.checkpoint : true
     })
   }
   freeze() { this.frozen = true; this.admission.abort() }

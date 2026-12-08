@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "build": "a63496c7d7acc14b61d6b2f1c2a228d7dbadd6d79d7bf0dc1f4f569375ab2280",
+  "build": "867dfd55ee151e3a4f77dc6c1aa6670cd254b9b0db6df3dc282b0174cdecbbbc",
   "source": {
     "revision": "c2f24ee4f52316520594175c8823c9ebe7bf1f93",
     "dirty": true,
-    "baselineBuild": "1dbc7002f0a7848e89c1b904237a41d41feb9f35cdc51b95188738fb00740b36",
+    "baselineBuild": "a63496c7d7acc14b61d6b2f1c2a228d7dbadd6d79d7bf0dc1f4f569375ab2280",
     "overlay": [
       "compaction-recovery",
       "conversation-turn-timing",
@@ -12,7 +12,8 @@
       "codex-account-quota",
       "codex-retry-recovery",
       "codex-image-result",
-      "harness-reliability"
+      "harness-reliability",
+      "superagent-dispatch"
     ],
     "sources": {
       "packages/chat-core/src/main/llm/managed-chat-session.ts": "900654a566f6bb2dba76fad23dc52b61095b705a4dc4cd277f38b9d56b3b95d2",
@@ -30,6 +31,12 @@
       "patch": "harness-reliability.patch",
       "sha256": "143554b3e7e57280b977a9503742c37cabfd91addf288a75a2d04db9e9f7eea4",
       "agentXRevision": "eee712dcbe9cb338319f684f3b619473369a4c95"
+    },
+    "superagentDispatch": {
+      "baseArchive": "janus-agent-janus-agent-0.1.0-engine.a63496c7d7acc14b.tgz",
+      "baseSha256": "1146bffe3f18eaeb80c465e433585c3c5bf58e87a92635796e3399943ff99765",
+      "patch": "superagent-dispatch.patch",
+      "sha256": "50c932ba77c6ae8d0b355bdcf9341e8451d9d5776253c66422cfa09a26d19fab"
     }
   },
   "packages": [
@@ -412,9 +419,9 @@
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.a63496c7d7acc14b",
-      "archive": "janus-agent-janus-agent-0.1.0-engine.a63496c7d7acc14b.tgz",
-      "sha256": "1146bffe3f18eaeb80c465e433585c3c5bf58e87a92635796e3399943ff99765",
+      "version": "0.1.0-engine.867dfd55ee151e3a",
+      "archive": "janus-agent-janus-agent-0.1.0-engine.867dfd55ee151e3a.tgz",
+      "sha256": "c3514b5811fe54311cf1bd5111c3bb194b9823b8c552f6ec1aff826cdb9b58a0",
       "files": {
         "dist/harness/dispatcher.d.ts": "111a329d27c954b98f35c5e562d98db7057385d64a199481af312db44b998370",
         "dist/harness/dispatcher.d.ts.map": "cef201528c73bb83445a732fe548d4435f12a2d4f72b207f67cf20cbf64ffb59",
@@ -470,8 +477,7 @@
         "dist/superagent/contracts/superagent-environment.d.ts": "74ac82b1000db0a9c36575c719e5fafa43bb3b4e9b4a8f57831ccfc5a2eb10ae",
         "dist/superagent/contracts/superagent-environment.d.ts.map": "88e228ed2e5bd21cba69a3a71ef299cc694693ea7e85285cca1aa37f872e1579",
         "dist/superagent/contracts/superagent-environment.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-        "dist/superagent/contracts/superagent-scheduling.d.ts": "58ae4130d7d07a483b4b5fa36b32eed4f7749dffbabb782b033337dae22ce1a4",
-        "dist/superagent/contracts/superagent-scheduling.d.ts.map": "5fbbc3ce162794e5e8a86676115ea95ab566eae03f70f74e2fab7a9706886226",
+        "dist/superagent/contracts/superagent-scheduling.d.ts": "eee278ca163b88993a535be72515690d0a41b2cdf5f46ab3246d8173c8fc5f35",
         "dist/superagent/contracts/superagent-scheduling.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
         "dist/superagent/contracts/superagent-worker.d.ts": "88c3f1aafdf8e2482b8e55b962a83ff54ee3ac7492e21ad0ba041f81a54e20dd",
         "dist/superagent/contracts/superagent-worker.d.ts.map": "3ab67b5bc950cbea951195f66ca1d17142c37b84e5d08179637eb884c1a81b88",
@@ -503,9 +509,8 @@
         "dist/superagent/git/controlled-publish.d.ts": "84c947416edd8c4ee565db3ccae33d34d720f2482d65dc04ed8cf7d846c0e74b",
         "dist/superagent/git/controlled-publish.d.ts.map": "e04517bc1cb5b2124516415f12a1b351fb5329a8cd57721a4d5480514c380b2c",
         "dist/superagent/git/controlled-publish.js": "9f43a10b59eb269447a0e5edd5590c070ec19bac92ee3afe5fd6220c50f037ca",
-        "dist/superagent/git/controlled-worktree.d.ts": "2f510d4c7c99353e3ab576a9c6d90380e3a2646f6362f98f6c47391cffa93566",
-        "dist/superagent/git/controlled-worktree.d.ts.map": "947344eaa863ab281b01d59959e5ffc53a9824021c3a7e145da1e427246e0c7b",
-        "dist/superagent/git/controlled-worktree.js": "42b2b570f31a4ba7c887a4a0afe79ea8d60a53b05ff4c47a515d2f3a81b19077",
+        "dist/superagent/git/controlled-worktree.d.ts": "6140474031813068b5e641825ef3de3d62374cc002561241436b7091542209cd",
+        "dist/superagent/git/controlled-worktree.js": "5c0f56890c9a5ce3c7e29e7fd3c3d432ccc2f208fc57cc99b5c04f0648fe6408",
         "dist/superagent/lifecycle-store.d.ts": "a0cfb6142f5ade5010a7184cc82ec478e7ab6ffdefd5916a7af0e90d888a060c",
         "dist/superagent/lifecycle-store.d.ts.map": "6e1c9b24cd6b503aa5abcdfc67f5ce3146b3adb9d3ce442827cf5ba4dece1b2c",
         "dist/superagent/lifecycle-store.js": "acecb7ecfb8b963ec5de2988f1d8b6624341c0684eeba85bf9979ffb16b332ba",
@@ -557,9 +562,8 @@
         "dist/superagent/reviews.d.ts": "6e44b9ec2548d8e9be6a7634157e51bee1f15cad4ff19d027f297263490bf87a",
         "dist/superagent/reviews.d.ts.map": "ef00f4d5c748a27d4764ffa4113b2c1a0933189405d0816920701848d575c86c",
         "dist/superagent/reviews.js": "1c61836a1fddffe9c199c26ebc0024ae5e1cb64b560e9eed092fb384428d35b0",
-        "dist/superagent/scheduler.d.ts": "703232bc9a24c9dc8a4ff50e8c76f1a088d4e48babab999b407186f2c7f1b0ef",
-        "dist/superagent/scheduler.d.ts.map": "8c11d3db0cb2f91c30df055ab9e380fd4928e22e23f13acff1951dd8460aac07",
-        "dist/superagent/scheduler.js": "45c0bc72f2472b5af772ae2983120237386b4713076551e0cb9ce200a39050e1",
+        "dist/superagent/scheduler.d.ts": "135b1b9a68f1442ff28686a0ac1d9b547368a7d497b93e0dcb728606caa2f77d",
+        "dist/superagent/scheduler.js": "b9f170b67e176a3d739fae8e522fe40c5e645fbcc9136208a39055c80fe1b158",
         "dist/superagent/scheduling-store.d.ts": "ffc441faadb9225195da276fbcc7d3f3ad5836ddd320a579544ef214400473e2",
         "dist/superagent/scheduling-store.d.ts.map": "18f5a7005db60183326a33f89b803c8416a3589f51fe2eb51e51ee7f7f8cf8f4",
         "dist/superagent/scheduling-store.js": "87b556eb7c01062c3fd3230ff8ec679796cb9a8d7029ba2c0cb9e6e105c58af8",
@@ -593,15 +597,13 @@
         "dist/superagent/workers.d.ts": "9429c1d517420c633c5b49eedbfddec7024597ccb61905bffca562018de70b40",
         "dist/superagent/workers.d.ts.map": "61486b6e2537f73ba6213a2c3ad8e4ca78b60c8b866c68f038fda88c09690307",
         "dist/superagent/workers.js": "5e7ac3d9d7fa2f2a223366caabeb29d9fc06d9c056838f57c81459b6558a5d0f",
-        "dist/superagent/workflow-checkpoint.d.ts": "d12c7962e5b08bb902548416db834565737b9dd53248e491c42ff667483b7941",
-        "dist/superagent/workflow-checkpoint.d.ts.map": "8f2d429bd60e7dfc6361062fcdab7b168f29f08c3ed5d4b0ddd06abfe16ccbf6",
-        "dist/superagent/workflow-checkpoint.js": "3670c8f49d7885e6264a95cc80360d0dcc59feb9d2c8c42ca50fa2ce10df940f",
+        "dist/superagent/workflow-checkpoint.d.ts": "b85ed0e0130d4679292eec4a9b17615858b480a1aae533d543dba3f8c843e872",
+        "dist/superagent/workflow-checkpoint.js": "b06fd0e2d3865e5d8f668cc91f0c8b0101913efe2268e0e2365a86754f57e1c4",
         "dist/superagent/workflow-store.d.ts": "d012fe049d11cce204857ccdc142e3b5e9e2a5ab4b7e9a0fe57738f8eb638c12",
         "dist/superagent/workflow-store.d.ts.map": "160821210b6f25c68357b865a3334ad87ec4619e2c715d93c1f83fc0d7a4f71d",
         "dist/superagent/workflow-store.js": "e0410e28a8fb8ad1406953beb98a6c785220ba31521dce4d7e5830afc95d0cb0",
-        "dist/superagent/workflows.d.ts": "e22ef0b6761ccd7bda4b623b0521f0f41f212e103bc795033abcf659ff97b399",
-        "dist/superagent/workflows.d.ts.map": "cdd30f204dffae1f8445fe963f722484fbe05a40daec26b6b81f9bcc363d5320",
-        "dist/superagent/workflows.js": "477c31f14f31631f22f6ff840ce79bf5bece62ec64d77db3005898a6b719a4a5",
+        "dist/superagent/workflows.d.ts": "0a0e82e8a618ba12fed8693dec1cb7201e0ea3d4b005aac94cda17a235022a83",
+        "dist/superagent/workflows.js": "a78841688da7165e7ba5a25df4bf0edf0c98e084a57a62ecc3ed2f59869ffa0a",
         "dist/tools/contracts/launch-config.d.ts": "99a2e353db6b1c6608eeb0b8a3fa21bfc1602144e89c0a8e6871cf4c0b84c00d",
         "dist/tools/contracts/launch-config.d.ts.map": "1dd4d0906ce30633068d3e33f3f12fa6a8982f0eb17afad25099922f866ab2a6",
         "dist/tools/contracts/launch-config.js": "43cc1f65d04f136302f09774520c656631ee5d6c46a0423378a54897c734b839",
@@ -641,7 +643,7 @@
         "dist/workflowx.d.ts": "3dfa2eb0ec184950f06c38d485741f30144ced543bcd0dbdc78b92947c68b5a2",
         "dist/workflowx.d.ts.map": "3b39dd91c7fc2cc32970a8aa1dbf7949046c035f5176dbc8c69457c0766b429b",
         "dist/workflowx.js": "00a48c0ff32245a24d4a83df6c5c8ffe735dbe6f9721ceb0145d7b78175915cf",
-        "package.json": "a3c034556ddc0cf22d1105ae666c857825f0fdd9b758c37d91025bc7265e95fe"
+        "package.json": "d58b66ae0cdef8a06221de6bae9b650bcc92f016107b16b1e219567c92b037dd"
       }
     }
   ]
