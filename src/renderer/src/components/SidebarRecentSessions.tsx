@@ -169,7 +169,7 @@ export function SidebarRecentSessions({
           const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
           return (
             <li key={key} className={styles.row} data-sidebar-action-row="" data-recent-session={key} data-current={current || undefined}>
-              <ThemedTooltip placement="left" variant="panel" disabled={!visible} label={
+              <ThemedTooltip placement="left" variant="sessionPreview" disabled={!visible} label={
                 <div className={styles.preview}>
                   <strong>{name}</strong>
                   {excerpt && <span className={styles.excerpt}>{excerpt}</span>}

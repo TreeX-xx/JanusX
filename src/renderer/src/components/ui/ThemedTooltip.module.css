@@ -5,12 +5,19 @@
 
 /* 底座：两个变体共享（居中纯文本 / 左对齐结构面板） */
 .tip,
-.tipPanel {
+.tipPanel,
+.sessionPreview {
   position: fixed;
   z-index: 13000;
   box-sizing: border-box;
   max-height: calc(100vh - 16px);
   overflow: hidden;
+  pointer-events: none;
+  animation: themed-tip-in 120ms ease-out;
+}
+
+.tip,
+.tipPanel {
   padding: 5px 9px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--shell-canvas) 98%, transparent);
@@ -19,8 +26,6 @@
   color: var(--shell-text);
   font-size: 11px;
   line-height: 1.45;
-  pointer-events: none;
-  animation: themed-tip-in 120ms ease-out;
 }
 
 .tip {
@@ -31,9 +36,17 @@
 }
 
 /* 结构化面板：标签列左、数值列右，行距对齐；宽度收窄避免窄窗溢出 */
-.tipPanel {
+.sessionPreview {
+  composes: surface from './SessionPreview.module.css';
+}
+
+.tipPanel,
+.sessionPreview {
   min-width: min(224px, calc(100vw - 16px));
   max-width: min(332px, calc(100vw - 16px));
+}
+
+.tipPanel {
   padding: 7px 11px;
   text-align: start;
   font-variant-numeric: tabular-nums;
@@ -52,7 +65,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tip,
-  .tipPanel {
+  .tipPanel,
+  .sessionPreview {
     animation: none;
   }
 }

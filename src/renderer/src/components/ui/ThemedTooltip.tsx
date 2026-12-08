@@ -17,7 +17,7 @@ interface ThemedTooltipProps {
    * text：居中纯文本（默认，pre-wrap 保留换行）。
    * panel：左对齐结构化内容（标签/数值列），供用量卡片等同构浮层。
    */
-  variant?: 'text' | 'panel'
+  variant?: 'text' | 'panel' | 'sessionPreview'
   /** Allow compact usage indicators to pin their details with a click. */
   openOnClick?: boolean
 }
@@ -163,7 +163,7 @@ export function ThemedTooltip({
         createPortal(
           <div
             ref={tipRef}
-            className={variant === 'panel' ? styles.tipPanel : styles.tip}
+            className={{ text: styles.tip, panel: styles.tipPanel, sessionPreview: styles.sessionPreview }[variant]}
             role="tooltip"
             style={{
               left: geometry?.left ?? 0,
