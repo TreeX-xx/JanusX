@@ -35,6 +35,7 @@ export interface EngineeringContext {
   viewRef?: { ownerRepoId: string; viewId: string }
   repoIds: string[]
   taskRefs?: string[]
+  /** Historical conversation metadata. The desktop does not dispatch from this field. */
   workflow?: { mode: 'xdo' | 'xdel' | 'xflow'; standardVersion: string }
   contextRevision?: number
 }

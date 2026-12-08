@@ -240,10 +240,6 @@
   min-width: 0;
 }
 
-.environmentSection { border-bottom: 1px solid var(--shell-border-soft); }
-.environmentSection > summary { padding: 12px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
-.environmentSection[open] > summary { margin-bottom: 12px; }
-.environmentSection > summary:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
 
 .generalRowWide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .generalRowWide:last-child { border-bottom: 0; padding-bottom: 0; }

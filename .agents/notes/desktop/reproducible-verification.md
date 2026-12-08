@@ -7,7 +7,7 @@
   "created": "2026-09-20",
   "class": "testing",
   "tags": ["ci","windows","electron","build-isolation"],
-  "updated": "2026-12-01T15:58:58Z",
+  "updated": "2026-12-08T16:53:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -50,7 +50,7 @@ The subsequent remote run passes 4,102 tests but times out waiting for the nativ
 
 Windows 上，JanusX 0.9.10 的工作区存储、快照、插件和引擎目录枚举使用异步 `readdir({ withFileTypes: true })`。11 月 23、24 日的两份转储均显示 Electron 45.3.3 从 `AfterOpenDir` 进入 `DirHandle::New` 后通过空指针写入地址 0x8。Windows 调用方改走另一条系统调用路径，保留目录项类型和文件系统错误码，每次读取会在内存中保留一个目录的全部条目。其他平台继续流式枚举。
 
-安装依赖与打包准备都会核验并调整固定版本引擎中的 WorkflowX 探测和检查点遍历。更新引擎时应复核这两处调用与文件摘要。上游修复经 Windows 运行时验证后可恢复流式读取。
+安装依赖与打包准备会核验固定引擎。Windows 检查点遍历仍使用平台适配，更新引擎时需要复核文件摘要。WorkflowX 探测已从桌面分发的 Node 宿主包移除。
 
 Electron 45 的 npm 包在首次调用时安装运行时。JanusX 的 postinstall 在依赖安装阶段显式准备 Electron，macOS 同时为 node-pty 的预编译启动助手恢复执行权限。依赖安装若使用 `--ignore-scripts`，通过 `npm run postinstall` 恢复同一准备步骤。无法联网时使用已核对版本、平台和架构的 Electron 运行目录。2026-10-29 当前 checkout 恢复匹配的 Windows x64 Electron 35.7.5 后，普通 `npm run dev` 与 `npm run dev:cpa` 均实际打开响应正常的 JanusX 主窗口；运行日志位于 `.cache/dev-startup-fix.log` 和 `.cache/cpa-startup-fix.log`，开发环境检查四项单测通过。CPA 入口复用相同前置检查，签名包 prepare-only 保持无需启动 Electron。
 

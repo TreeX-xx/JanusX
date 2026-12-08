@@ -13,8 +13,6 @@ import { Titlebar } from '../../../src/renderer/src/components/Titlebar'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { useGlobalRunning } from '../../../src/renderer/src/components/janus/useGlobalRunning'
-import { useWorkflowXDetection } from '../../../src/renderer/src/components/janus/useWorkflowXDetection'
-import type { WorkflowXSnapshot } from '../../../src/shared/ipc/workflowx'
 import { JanusChatProvider, useJanusChatController } from '../../../src/renderer/src/components/janus/JanusChatProvider'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import {
@@ -268,7 +266,7 @@ const controllerData = {
     { id: 'prompt-one', role: 'user' as const, content: 'First recalled prompt', timestamp: 1 },
     { id: 'shared-message', role: 'assistant' as const, content: 'Shared controller message', timestamp: 2 },
     { id: 'prompt-two', role: 'user' as const, content: 'Latest recalled prompt', timestamp: 3 },
-    { id: 'latest-response', role: 'assistant' as const, content: 'Latest controller response', timestamp: 4 },
+    { id: 'latest-response', role: 'assistant' as const, content: new URLSearchParams(location.search).get('answer') ?? 'Latest controller response', timestamp: 4 },
   ],
   error: null,
   modelOptions: [
@@ -305,7 +303,6 @@ function StandaloneTitlebar() {
 }
 
 function Harness() {
-  useWorkflowXDetection()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const providerStreamMode = new URLSearchParams(window.location.search).get('providerStream') === '1'
   const runOrbsMode = new URLSearchParams(window.location.search).get('runOrbs') === '1'
@@ -493,28 +490,9 @@ async function boot() {
       },
     } })
   }
-  const workflowxMode = new URLSearchParams(location.search).get('workflowx')
-  if (workflowxMode) {
-    const fixture = {
-      calls: [] as (string | null)[],
-      opened: 0,
-      status: workflowxMode === 'global' ? 'detected' : workflowxMode as WorkflowXSnapshot['status'],
-      fail: false,
-      sourceScope: 'global' as 'global' | 'workspace',
-      setWorkspace: (id: string | null) => useWorkspaceStore.setState({ activeWorkspaceId: id, activeTerminalId: null, terminals: [] }),
-    }
-    Object.assign(window, { workflowxFixture: fixture })
-    if (workflowxMode === 'global') useWorkspaceStore.setState({ workspaces: [], activeWorkspaceId: null, activeTerminalId: null, terminals: [] })
-    window.electron.workflowx = {
-      detect: async workspaceId => {
-        fixture.calls.push(workspaceId)
-        if (fixture.fail) throw new Error("Error invoking remote method 'workflowx:detect': [object Object]")
-        return { workspaceId, checkedAt: Date.now(), status: fixture.status, sources: fixture.status === 'detected'
-          ? [{ format: 'codex', scope: fixture.sourceScope, path: fixture.sourceScope === 'global' ? 'C:/Users/Developer/.codex/skills/orchestrateX/SKILL.md' : `C:/Projects/${workspaceId}/.codex/skills/orchestrateX/SKILL.md`, status: 'detected', reason: 'skill' }] : [] }
-      },
-      openRepository: async () => { fixture.opened++; return true },
-    }
-  }
+  Object.assign(window, { workspaceFixture: {
+    setWorkspace: (id: string | null) => useWorkspaceStore.setState({ activeWorkspaceId: id, activeTerminalId: null, terminals: [] }),
+  } })
   // Specs assert English copy; pin the language so host locale cannot flip it.
   await initI18n()
   await changeLanguage('en')

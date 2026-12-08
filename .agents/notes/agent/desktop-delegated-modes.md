@@ -3,7 +3,8 @@
   "schema": "harness-note/2",
   "id": "fbac0251-beff-50d7-9363-18fa7e812781",
   "kind": "decision",
-  "lifecycle": "implemented",
+  "lifecycle": "archived",
+  "disposition": {"reason": "桌面内置 Task 执行器已退役，本文保留原设计及验收记录。"},
   "created": "2026-09-19",
   "class": "architecture",
   "extensions": {
@@ -28,11 +29,13 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-12-08T16:49:53Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 # Desktop delegated task modes and xdo host execution
+
+This records the retired desktop Task runner. See [current Task history and Note support](../blueprint/workflowx-v2-adoption.md) for the supported desktop interfaces.
 
 ## Problem
 Desktop mode selection needs corresponding executable behavior. Delegated tasks require isolated implementor context, xflow requires independent evidence, and a receipt that identifies its evaluator as its implementor cannot validate completion. Persisted task state also needs enough endpoint information to recover both roles after restart.

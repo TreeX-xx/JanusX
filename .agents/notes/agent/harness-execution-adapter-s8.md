@@ -3,7 +3,8 @@
   "schema": "harness-note/2",
   "id": "553f17a8-e800-5e4a-ac55-ae454a51825b",
   "kind": "decision",
-  "lifecycle": "implemented",
+  "lifecycle": "archived",
+  "disposition": {"reason": "桌面内置 Task 执行器已退役，本文保留原设计及验收记录。"},
   "created": "2026-09-18",
   "class": "architecture",
   "extensions": {
@@ -27,11 +28,13 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-12-08T16:49:53Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 # JanusX harness execution adapter and portable results
+
+This records the retired desktop Task runner. See [current Task history and Note support](../blueprint/workflowx-v2-adoption.md) for the supported desktop interfaces.
 
 ## Problem
 The shared run kernel landed in janus-agentX (dispatch, baselines, leases, receipts, closeout), but JanusX has no execution entry: the C7 `execution-adapter.ts` never existed, so desktop runs cannot prepare, start, or close out tasks against the same C3 baselines the terminal kernel pins. Meanwhile three legacy lanes still fork project graphs: `appendAnalysis`, `applyAnalysisPatch`, `upsertRequirementCandidates`, and `setCursor` load the harness projection and then persist it through the unconditional legacy JSON writer, shadowing note files with divergent analyses, progress, candidates, and cursors.

@@ -58,6 +58,7 @@ test('settings pages have one page title, including the plugin directory', async
 test('daily preferences, appearance and data management have distinct destinations', async ({ page }) => {
   await page.goto('/settings.html')
   await expect(page.getByRole('heading', { name: '语言偏好', exact: true })).toBeVisible()
+  await expect(page.getByText('WorkflowX', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('radio')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '工作区数据', exact: true })).toHaveCount(0)
   await page.locator('[data-tab="appearance"]').click()

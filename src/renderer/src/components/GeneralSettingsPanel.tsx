@@ -4,7 +4,6 @@ import { useI18n } from '@/i18n/useI18n'
 import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '@/i18n/config'
 import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
-import { WorkflowXStatus } from './janus/WorkflowXMonitor'
 import { AppearanceSettings } from './AppearanceSettings'
 import { changeLanguage } from '@/i18n'
 import { useLanguagePreference } from '@/i18n/LanguageDetector'
@@ -115,12 +114,6 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         </SettingsRow>
       </SettingsSection>
 
-      <details className={styles.environmentSection}>
-        <summary>{t('settings:general.section.environment')}</summary>
-        <div className={`${styles.generalRow} ${styles.generalRowWide}`}>
-          <WorkflowXStatus surface="settings" />
-        </div>
-      </details>
       <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>
   )

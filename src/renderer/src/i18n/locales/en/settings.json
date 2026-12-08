@@ -169,7 +169,6 @@
       "preferences": "Language preferences",
       "display": "Display and theme",
       "workspaceAppearance": "Workspace appearance",
-      "environment": "Development environment",
       "application": "Application maintenance"
     },
     "autoSave": "Preferences are saved automatically",

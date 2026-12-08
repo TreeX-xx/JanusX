@@ -34,13 +34,6 @@ const edits = [
     transform: source => source.replace("'dsh'].includes(engine)", "'dsh', 'agy'].includes(engine)"),
   },
   {
-    file: '@janus-agent/node-hosts/dist/workflowx-detection.js',
-    upstream: '47577b35db68d06b4431eb28db6db936450d3c2aa3a26149f4035b76a16bf07b',
-    patched: '00a632597307b3104b888b005a75bb808b8cc75e54ae34d8098446f9add87318',
-    transform: source => source.replace('import { open, opendir }', 'import { open, opendir, readdir }')
-      .replace('const dir = await opendir(path);', "const dir = process.platform === 'win32' ? await readdir(path, { withFileTypes: true }) : await opendir(path);"),
-  },
-  {
     file: '@janus-agent/agent-core/dist/main/agent/checkpoint/checkpoint-manager.js',
     upstream: 'aafffbbea2b828a1f8411687d50942c74dc35ed044375a5c2b9b6c7d5f3e0481',
     patched: 'fbdc0b49e579a609230eb5c64164b79cd0fc3be5b255d58ef1c5eca7c0183d82',

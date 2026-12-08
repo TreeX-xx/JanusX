@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
 
 test('workspace glances follow consecutive steps and settle after the latest switch', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
-  await page.goto('/?workflowx=detected')
+  await page.goto('/')
   const island = page.locator('.janus-island')
   const face = island.locator('.janus-face-mini')
   const hint = page.locator('.janus-workspace-hint')
@@ -38,7 +38,7 @@ test('workspace glances follow consecutive steps and settle after the latest swi
   const backPane = face.locator('.janus-companion-accent')
   const glance = () => island.getAttribute('data-workspace-glance')
   const select = (id: string | null) => page.evaluate(id => {
-    (window as Window & { workflowxFixture: { setWorkspace(id: string | null): void } }).workflowxFixture.setWorkspace(id)
+    (window as Window & { workspaceFixture: { setWorkspace(id: string | null): void } }).workspaceFixture.setWorkspace(id)
   }, id)
   await expect(face).toBeVisible()
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
@@ -115,14 +115,14 @@ test('workspace glances follow consecutive steps and settle after the latest swi
 
 test('the workspace hint stays below the titlebar and yields to Island controls', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/?titlebar=1&workflowx=detected&runOrbs=1')
+  await page.goto('/?titlebar=1&runOrbs=1')
   const face = page.locator('.janus-island')
   const hint = page.locator('.janus-workspace-hint')
   const dockToggle = page.locator('.workbench-dock-trigger')
   await dockToggle.focus()
   const anchor = (await face.boundingBox())!
   await page.evaluate(() => {
-    (window as Window & { workflowxFixture: { setWorkspace(id: string): void } }).workflowxFixture.setWorkspace('workspace-2')
+    (window as Window & { workspaceFixture: { setWorkspace(id: string): void } }).workspaceFixture.setWorkspace('workspace-2')
   })
   await expect(hint).toBeVisible()
   const box = (await hint.boundingBox())!

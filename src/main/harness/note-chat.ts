@@ -53,7 +53,7 @@ export function attachNoteChatTools(ports: ChatTurnPorts, options: {
     registry: { list: () => [...original.registry.list().filter(tool => !isSharedNoteTool(tool.name)), ...definitions],
       listManifests: () => [...(original.registry.listManifests?.() ?? createToolManifests(original.registry.list())).filter(tool => !isSharedNoteTool(tool.canonicalName)), ...createToolManifests(definitions)] },
     executeFunctionCall: async (input, callerId, signal): Promise<ToolResult> => {
-      // Isolated WorkflowX children use the shared runtime policy and their own session.
+      // Sessions outside this conversation use the shared runtime policy.
       if (!options.resources.some(item => item.agentSessionId === input.sessionId)) {
         return original.executeFunctionCall(input, callerId, signal)
       }

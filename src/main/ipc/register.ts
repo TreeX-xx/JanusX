@@ -46,7 +46,6 @@ import { subAgentRunRegistry } from '../janus-runner/subagent-run-registry'
 import { ipcMain } from 'electron'
 import { registerAgentRuntimeHandlers } from './agent-runtime-handlers'
 import { registerExternalCliHandlers } from './external-cli-handlers'
-import { registerWorkflowXHandlers } from './workflowx-handlers'
 import { registerWorkspaceRuntimeHandlers } from './workspace-runtime-handlers'
 import { registerDesignHandlers, stopDesignPreviews } from './design-handlers'
 import { registerWorkspaceStorageHandlers, syncWorkspaceStorageRecords } from './workspace-storage-handlers'
@@ -138,7 +137,6 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerProjectHandlers()
   registerLlmHandlers()
   registerExternalCliHandlers({ getAllowedWindows: options.getAllowedWindows })
-  registerWorkflowXHandlers(options)
   registerJanusHandlers()
   registerHarnessHandlers(getCurrentMainWindow)
   registerBlueprintReviewHandlers()

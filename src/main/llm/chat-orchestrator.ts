@@ -29,14 +29,12 @@ import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAgentEvent, ChatAnswerQuestionPayload, ChatQuestionAnswer, ChatSteerInput, ChatWorkspaceResource } from '../../shared/ipc/llm'
 import { attachMemoChatTools, memoSteeringContext } from '../memo/chat-tools'
 import { MEMO_TARGET_PROMPT, mentionsMemoWorkspace } from '../../shared/memo-chat-target'
-import { workspaceAgentRuntime, workflowSessionParents } from '../agent/runtime/shell-runtime'
+import { workspaceAgentRuntime } from '../agent/runtime/shell-runtime'
 import { streamChatModel as streamText } from './chat-model-stream'
 import { attachChatToolEvents, currentChatCallId } from './chat-tool-events'
 import {
   runChatTurn,
-  resolveWorkflowXMode,
   resolveToolProfile,
-  parseWorkflowXCommand,
   type ChatTurnPorts,
 } from '@janus-agent/janus-agent'
 import { AgentSteeringPort } from '@janus-agent/agent-core'
@@ -186,7 +184,7 @@ const ISLAND_CHAT_TOOLS = [
 /**
  * 双闸兜底：`toolAllowlist` 过滤工具供给之后，`toolGate` 在调用点拦截
  * allowlist 之外的一切调用（含未来新注册工具），reason 回灌模型。
- * 用法照 desktop-task-turn.ts 的既有先例 — see
+ * 运行配置助手沿用同一工具限制，见
  * .agents/notes/agent/run-config-assistant-edit-tools.md
  */
 export function gateFromToolAllowlist(allowlist: string[] | undefined, policy?: ChatToolGate): ChatToolGate | undefined {
@@ -391,12 +389,6 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
     },
     getMaxTurns: async () => INTERACTIVE_RUN_LIMIT,
     getAgentSession: (agentSessionId) => workspaceAgentRuntime.getSession(agentSessionId),
-    forkAgentSession: async (parentId, caller) => {
-      const child = await workspaceAgentRuntime.forkSession(parentId, caller)
-      workflowSessionParents.set(child.id, parentId)
-      return { sessionId: child.id, ...child.workspace, status: child.status }
-    },
-    closeAgentSession: async id => { try { await workspaceAgentRuntime.cancelSession(id) } finally { workflowSessionParents.delete(id) } },
     executeFunctionCall: (input, caller, signal) => {
       if (!allowTool(input.call.toolName)) throw new Error('Personal memory tools are unavailable in project conversations')
       return workspaceAgentRuntime.executeFunctionCall(input, caller, signal)
@@ -554,12 +546,11 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       : toolAllowlist
     let turnToolGate = gateFromToolAllowlist(turnAllowlist, toolGate)
     const userText = [...messages].reverse().find(message => message.role === 'user')?.content ?? ''
-    // Note: .agents/notes/agent/janus-agent-chat-alignment.md
-    const workflowMode = resolveWorkflowXMode(messages)
+    // Note: .agents/notes/blueprint/workflowx-v2-adoption.md
     const hostTask = request.memoBinding || request.noteRefs?.length || request.noteRepairId || request.maintenanceTaskId
       || /(?:\b(?:memo|notes?|browser|computer|reminder|calendar|schedule|office|notion|slack|jira|mcp)\b|备忘录|笔记|浏览器|桌面操作|提醒|日程|定时|连接器)/i.test(userText)
     const profile = sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
-      && !hostTask && !request.compact && workflowMode === 'xdo' && !parseWorkflowXCommand(userText) ? resolveToolProfile('auto', userText) : undefined
+      && !hostTask && !request.compact ? resolveToolProfile('auto', userText) : undefined
     const useHostTools = profile !== 'chat' && profile !== 'read'
     if (profile !== 'chat') await prepareTools?.(controller.signal, turnAllowlist)
     controller.signal.throwIfAborted()
@@ -593,17 +584,6 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       turnToolGate = async call => normalizeToolName(call.name) === 'notewrite'
         ? { block: true, reason: 'Memo workspace requests do not authorize repository Note writes. Use memo tools; never substitute a Note.' }
         : previousGate?.(call)
-    }
-    const modeCommand = parseWorkflowXCommand([...messages].reverse().find(message => message.role === 'user')?.content ?? '')
-    if (modeCommand && !modeCommand.prompt) {
-      await runChatTurn({ requestId, messages, providerId, modelId, sourceTag: turnSourceTag, toolAllowlist: turnAllowlist, toolGate: turnToolGate }, ports, { onEvent: agentEvent => {
-        sendAgentEvent(agentEvent)
-        if (agentEvent.type === 'text_delta') queueDelta(agentEvent.delta)
-      } }, controller.signal)
-      flushDelta()
-      sendEvent(LLM_CHANNELS.delta, { requestId, delta: '', done: true })
-      sendEvent(LLM_CHANNELS.done, { requestId })
-      return
     }
     const chatSession = getChatSession(conversationId ?? requestId)
     const endpoint = await ports.model.resolve(providerId, modelId)
@@ -774,7 +754,6 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       {
         requestId,
         messages: turnMessages,
-        workflowMode,
         toolProfile: profile,
         agentMode: islandChat ? 'ordinary' : request.agentMode ?? (superAgentTurn ? 'superagent' : 'ordinary'),
         runPolicy: 'interactive',

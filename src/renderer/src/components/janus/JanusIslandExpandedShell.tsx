@@ -11,7 +11,6 @@ import { useExtensionViews } from '@/extensions/react'
 import { ExtensionViewHost } from '@/extensions/ExtensionViewHost'
 import { useWorktreeStore } from '@/stores/worktree'
 import { JanusIdentityCore } from './JanusIdentityCore'
-import { WorkflowXMonitor } from './WorkflowXMonitor'
 import { getJanusAgentIdentity } from './janusIdentity'
 import { JanusChat } from './JanusChat'
 import { RoundtableArrival } from './RoundtableArrival'
@@ -373,7 +372,6 @@ export function JanusIslandExpandedShell({
                                 : monitorStatusText}
                           </strong>
                         </div>
-                        <WorkflowXMonitor />
                       </div>
                     </div>
                     <div className="janus-monitor-right">

@@ -56,66 +56,13 @@ vi.mock('../../src/main/harness/service', () => ({
 
 vi.mock('../../src/main/harness/note-chat', () => ({ listNoteChatChanges: mocks.changes }))
 
-vi.mock('../../src/main/harness/execution-adapter', () => ({
-  cancelTaskRun: vi.fn(),
-  closeoutTaskRun: vi.fn(),
-  getTaskRun: vi.fn(),
-  handoffTaskRun: vi.fn(),
-  readTaskHandoff: vi.fn(),
-  takeoverTaskRun: vi.fn(),
-  listTaskThreads: vi.fn(),
-  openTaskThread: vi.fn(),
-  closeTaskThread: vi.fn(),
-  listTaskRuns: vi.fn(),
-  pauseTaskRun: vi.fn(),
-  prepareTaskRun: vi.fn(),
-  rebaselineTaskRun: vi.fn(),
-  resumeTaskRun: vi.fn(),
-  startTaskRun: vi.fn(),
-}))
-
-vi.mock('../../src/main/harness/task-thread', () => ({
-  ensureTaskThread: vi.fn(),
-  setThreadModel: vi.fn(),
-  readDesktopConcurrency: vi.fn(),
-}))
-
-vi.mock('../../src/main/harness/independent-review', () => ({
-  requestIndependentReview: vi.fn(),
-  finishWithLatestReceipt: vi.fn(),
-}))
-
 vi.mock('../../src/main/harness/undo', () => ({
   previewUndo: vi.fn(),
   applyUndo: vi.fn(),
 }))
 
-
-
-
-vi.mock('../../src/main/harness/desktop-executor', () => ({
-  executeDesktopTask: vi.fn(),
-  runDesktopCommand: vi.fn(),
-  reviewClaimFromText: vi.fn(),
-}))
-
-vi.mock('../../src/main/harness/desktop-review', () => ({
-  buildDesktopReviewPrompt: vi.fn(),
-  createModelReviewPort: vi.fn(),
-  parseDesktopReviewClaim: vi.fn(),
-}))
-
-vi.mock('../../src/main/llm/LlmService', () => ({
-  llmService: { getLanguageModel: vi.fn() },
-}))
-
-vi.mock('../../src/main/llm/ai-runtime', () => ({
-  generateText: vi.fn(),
-}))
-
 async function loadAll(): Promise<void> {
   handlers.clear()
-  await import('../../src/main/ipc/harness-handlers')
   const { registerHarnessHandlers } = await import('../../src/main/ipc/harness-handlers')
   registerHarnessHandlers(() => null)
   await import('../../src/preload/index')
@@ -132,6 +79,9 @@ describe('harness IPC contract', () => {
     for (const channel of Object.values(HARNESS_COMMAND_CHANNELS)) {
       expect(handlers.has(channel), channel).toBe(true)
     }
+    expect([...handlers.keys()].filter(channel => channel.startsWith('harness:run:')).sort()).toEqual(
+      ['closeout', 'handoff-read', 'list', 'status', 'thread', 'threads', 'transcript'].map(name => 'harness:run:' + name),
+    )
     expect(Object.keys(HARNESS_EVENT_CHANNELS)).toContain('changed')
   })
 
@@ -160,6 +110,10 @@ describe('harness IPC contract', () => {
 
   it('exposes the full renderer API through preload', async () => {
     await loadAll()
+    expect(mocks.expose.mock.calls.at(-1)?.[0]).not.toHaveProperty('workflowx')
+    expect(Object.keys(harnessApi).filter(name => name.startsWith('run')).sort()).toEqual(
+      ['runCloseout', 'runHandoffRead', 'runList', 'runStatus', 'runThread', 'runThreads', 'runTranscript'],
+    )
     for (const method of [
       'resolve',
       'projectGraph',
@@ -171,31 +125,17 @@ describe('harness IPC contract', () => {
       'shareExport',
       'shareImportPreview',
       'shareImportApply',
-      'runPrepare',
-      'runStart',
       'runStatus',
       'runList',
-      'runCancel',
       'runCloseout',
-      'runHandoff',
       'runHandoffRead',
-      'runTakeover',
       'runThreads',
       'runThread',
       'runTranscript',
-      'runThreadClose',
-      'runReview',
-      'runFinish',
-      'runRepair',
       'undoPreview',
       'undoApply',
       'migratePreview',
       'migrateApply',
-      'runExecute',
-      'runPause',
-      'runResume',
-      'runRebaseline',
-      'runAbort',
       'onChanged',
     ] as const) {
       expect(typeof harnessApi[method], method).toBe('function')

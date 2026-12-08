@@ -3,7 +3,8 @@
   "schema": "harness-note/2",
   "id": "958007ff-748f-57c1-ae16-b9b99a94c198",
   "kind": "decision",
-  "lifecycle": "implemented",
+  "lifecycle": "archived",
+  "disposition": {"reason": "桌面内置 Task 执行器已退役，本文保留原设计及验收记录。"},
   "created": "2026-09-19",
   "class": "architecture",
   "extensions": {
@@ -29,11 +30,13 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-12-08T16:49:53Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 # Scoped desktop implementation and durable history
+
+This records the retired desktop Task runner. See [current Task history and Note support](../blueprint/workflowx-v2-adoption.md) for the supported desktop interfaces.
 
 ## Problem
 An accepted task needs a host that changes the scoped files before testing them. Running checks against untouched files leaves implementation outside the desktop lifecycle, and reopening a failed attempt without another implementation turn cannot repair the failure. The model must not use that write authority to change its contract, evidence, or run state.

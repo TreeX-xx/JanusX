@@ -5,15 +5,6 @@ import { join, sep } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BlueprintNoteService as HarnessNoteService, assertNoLocalLeak } from '../../plugins/blueprint/src/main/notes/service'
 import { resolveProjectCheckout } from '../../plugins/blueprint/src/main/notes/maintenance-apply'
-import {
-  cancelTaskRun,
-  closeoutTaskRun,
-  getTaskRun,
-  prepareTaskRun,
-  startTaskRun,
-  verifyTaskRun,
-} from '../../src/main/harness/execution-adapter'
-
 const REPO = '8fa19f17-c717-43a8-93a7-810a5e0cbc91'
 const REQ_ID = '33333333-3333-4333-8333-333333333333'
 const TASK_ID = '44444444-4444-4433-8433-444444444444'
@@ -158,36 +149,6 @@ describe('S9 acceptance, JanusX slice', () => {
     expect(final.raw).toContain('# Loser retry')
   })
 
-  it('F09: double start never duplicates execution; verify parks the run', async () => {
-    const root = await makeRoot(true)
-    const taskUri = `note://${REPO}/${TASK_ID}`
-    const prepared = await prepareTaskRun(root, { taskRef: taskUri, mode: 'xdo', closeout: 'commit-required' })
-    expect(prepared.ok).toBe(true)
-    const first = await startTaskRun(root, prepared.data.runId, 's9', { by: 's9' })
-    expect(first.ok).toBe(true)
-    const second = await startTaskRun(root, prepared.data.runId, 's9', { by: 's9' })
-    expect(second.ok).toBe(false)
-    const loaded = await getTaskRun(root, prepared.data.runId)
-    expect(loaded.run?.state).toBe('running')
-    expect(loaded.run?.attempt).toBe(1)
-    const token = loaded.run?.lease?.token as string
-    expect(await verifyTaskRun(root, prepared.data.runId, token, [])).toMatchObject({ ok: true })
-    expect((await getTaskRun(root, prepared.data.runId)).run?.state).toBe('verifying')
-    expect(await cancelTaskRun(root, prepared.data.runId, token)).toMatchObject({ ok: true })
-  })
-
-  it('F07: closeout without a receipt refuses instead of passing vacuous', async () => {
-    const root = await makeRoot(true)
-    const taskUri = `note://${REPO}/${TASK_ID}`
-    const prepared = await prepareTaskRun(root, { taskRef: taskUri, mode: 'xdo', closeout: 'commit-required' })
-    expect(prepared.ok).toBe(true)
-    const started = await startTaskRun(root, prepared.data.runId, 's9', { by: 's9' })
-    expect(started.ok).toBe(true)
-    const report = await closeoutTaskRun(root, prepared.data.runId, { repoRoot: root })
-    expect(report.ok).toBe(false)
-    expect(report.errors.some((error) => error.code === 'NOT_READY')).toBe(true)
-  })
-
   it('F10: rescans rebuild the same projection without a persistent index', async () => {
     const root = await makeRoot(true)
     const svc = new HarnessNoteService()
@@ -214,7 +175,7 @@ describe('S9 acceptance, JanusX slice', () => {
     const { installElectronApiFallback } = await import('../../src/renderer/src/lib/electron-api-fallback')
     installElectronApiFallback()
     const api = (globalThis as unknown as { window: { electron: { harness: Record<string, () => Promise<unknown>> } } }).window.electron.harness
-    await expect(api.runPrepare()).rejects.toThrow('unavailable')
+    expect(api).not.toHaveProperty('runPrepare')
     await expect(api.runList()).rejects.toThrow('unavailable')
     await expect(api.runStatus()).rejects.toThrow('unavailable')
   })

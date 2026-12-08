@@ -5,16 +5,7 @@ import type {
   HarnessEditOp,
   HarnessGraphResult,
   HarnessResolveResult,
-  HarnessRunCloseout,
   HarnessRunCloseoutResult,
-  HarnessRunExecuteInput,
-  HarnessRunExecuteResult,
-  HarnessRunMode,
-  HarnessRunPrepared,
-  HarnessRunPrepareInput,
-  HarnessRunRepairInput,
-  HarnessRunReviewInput,
-  HarnessRunReviewResult,
   HarnessRunState,
   HarnessShareImportPreview,
   HarnessShareImportResult,
@@ -35,16 +26,7 @@ export type {
   HarnessEditOp,
   HarnessGraphResult,
   HarnessResolveResult,
-  HarnessRunCloseout,
   HarnessRunCloseoutResult,
-  HarnessRunExecuteInput,
-  HarnessRunExecuteResult,
-  HarnessRunMode,
-  HarnessRunPrepared,
-  HarnessRunPrepareInput,
-  HarnessRunRepairInput,
-  HarnessRunReviewInput,
-  HarnessRunReviewResult,
   HarnessRunState,
   HarnessShareImportPreview,
   HarnessShareImportResult,
@@ -117,19 +99,6 @@ export function shareImportApply(cwd: string, snapshot: unknown): Promise<Harnes
   return window.electron.harness.shareImportApply(cwd, snapshot)
 }
 
-export function runPrepare(cwd: string, input: HarnessRunPrepareInput): Promise<HarnessRunPrepared> {
-  return window.electron.harness.runPrepare(cwd, input)
-}
-
-export function runStart(
-  cwd: string,
-  runId: string,
-  owner: string,
-  authorization: { by: string; ref?: string } | null,
-): Promise<{ attempt: number }> {
-  return window.electron.harness.runStart(cwd, runId, owner, authorization)
-}
-
 export function runStatus(cwd: string, runId: string): Promise<HarnessRunState> {
   return window.electron.harness.runStatus(cwd, runId)
 }
@@ -138,24 +107,12 @@ export function runList(cwd: string): Promise<HarnessRunState[]> {
   return window.electron.harness.runList(cwd)
 }
 
-export function runCancel(cwd: string, runId: string): Promise<{ state: string }> {
-  return window.electron.harness.runCancel(cwd, runId)
-}
-
 export function runCloseout(cwd: string, runId: string): Promise<HarnessRunCloseoutResult> {
   return window.electron.harness.runCloseout(cwd, runId)
 }
 
-export function runHandoff(cwd: string, runId: string): Promise<{ path: string }> {
-  return window.electron.harness.runHandoff(cwd, runId)
-}
-
 export function runHandoffRead(cwd: string, runId: string): Promise<{ path: string; markdown: string }> {
   return window.electron.harness.runHandoffRead(cwd, runId)
-}
-
-export function runTakeover(cwd: string, runId: string, newOwner: string, reason: string): Promise<{ state: string }> {
-  return window.electron.harness.runTakeover(cwd, runId, newOwner, reason)
 }
 
 export function runThreads(cwd: string): Promise<HarnessThreadSummary[]> {
@@ -168,22 +125,6 @@ export function runThread(cwd: string, runId: string): Promise<HarnessThreadDeta
 
 export function runTranscript(cwd: string, runId: string): Promise<HarnessTranscript> {
   return window.electron.harness.runTranscript(cwd, runId)
-}
-
-export function runThreadClose(cwd: string, runId: string): Promise<{ closed: boolean }> {
-  return window.electron.harness.runThreadClose(cwd, runId)
-}
-
-export function runReview(cwd: string, input: HarnessRunReviewInput): Promise<HarnessRunReviewResult> {
-  return window.electron.harness.runReview(cwd, input)
-}
-
-export function runFinish(cwd: string, runId: string): Promise<{ receiptId: string; completed: boolean }> {
-  return window.electron.harness.runFinish(cwd, runId)
-}
-
-export function runRepair(cwd: string, input: HarnessRunRepairInput): Promise<{ attempt: number; state: string }> {
-  return window.electron.harness.runRepair(cwd, input)
 }
 
 export function undoPreview(cwd: string, txId?: string): Promise<HarnessUndoPreview> {
@@ -201,30 +142,6 @@ export function migratePreview(cwd: string, blueprintId: string): Promise<Harnes
 export function migrateApply(cwd: string, blueprintId: string): Promise<HarnessMigrationResult> {
   return window.electron.harness.migrateApply(cwd, blueprintId)
 }
-export function runExecute(cwd: string, input: HarnessRunExecuteInput): Promise<HarnessRunExecuteResult> {
-  return window.electron.harness.runExecute(cwd, input)
-}
-
-export function runPause(cwd: string, runId: string): Promise<{ state: string }> {
-  return window.electron.harness.runPause(cwd, runId)
-}
-
-export function runResume(cwd: string, runId: string): Promise<{ state: string }> {
-  return window.electron.harness.runResume(cwd, runId)
-}
-
-export function runRebaseline(
-  cwd: string,
-  runId: string,
-  authorization: { by: string; ref?: string } | null,
-): Promise<{ state: string }> {
-  return window.electron.harness.runRebaseline(cwd, runId, authorization)
-}
-
-export function runAbort(cwd: string, runId: string): Promise<{ state: string }> {
-  return window.electron.harness.runAbort(cwd, runId)
-}
-
 export function onHarnessChanged(callback: (event: import('../../../shared/ipc/harness').HarnessChangedEvent) => void): () => void {
   return (window.electron.harness as HarnessAPI).onChanged(callback)
 }

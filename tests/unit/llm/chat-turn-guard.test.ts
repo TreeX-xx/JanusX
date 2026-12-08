@@ -264,15 +264,57 @@ describe('chat turn guard (S6-a)', () => {
     expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
   })
 
-  it('switches WorkflowX mode without resolving a provider or starting a model stream', async () => {
-    vi.mocked(llmService.getLanguageModel).mockClear()
-    streamText.mockClear()
+  it.each(['/xdo', '/xdel', '/xflow'])('sends %s to the model as ordinary user text', async command => {
+    immediateStream('Model reply')
     const reply = vi.fn()
-    await handleChatStream({ reply } as never, { requestId: 'mode-switch', providerId: '', sourceTag: 'janus-chat', messages: [{ role: 'user', content: '/xflow' }] })
-    expect(llmService.getLanguageModel).not.toHaveBeenCalled()
-    expect(streamText).not.toHaveBeenCalled()
-    expect(reply).toHaveBeenCalledWith('llm:chat:delta', expect.objectContaining({ delta: 'WorkflowX: xflow' }))
-    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'mode-switch' })
+    await handleChatStream({ reply }, { requestId: command, providerId: 'p', sourceTag: 'janus-chat',
+      messages: [{ role: 'user', content: command }] })
+    expect(streamText.mock.calls[0][0].messages).toContainEqual({ role: 'user', content: command })
+    expect(reply).toHaveBeenCalledWith('llm:chat:delta', expect.objectContaining({ delta: 'Model reply' }))
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: command })
+  })
+
+  it('returns the ordinary edit result without enforcing WorkflowX closeout', async () => {
+    const workspaceId = 'edit-workspace', workspacePath = '/edit', agentSessionId = 'edit-session'
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
+    listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
+    executeFunctionCall.mockResolvedValue({ toolName: 'workspace.edit', status: 'completed', output: { path: 'README.md' } })
+    immediateStream('Edited the README.')
+    streamText.mockImplementationOnce(async () => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+      yield { type: 'tool-call', toolCallId: 'edit', toolName: 'workspace_edit',
+        args: { path: 'README.md', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: 'old', newText: 'new' }] } }
+      yield { type: 'finish', finishReason: 'tool-calls' }
+    })() }))
+    const reply = vi.fn()
+    await handleChatStream({ reply }, { requestId: 'plain-edit', providerId: 'p', sourceTag: 'janus-chat',
+      workspaceResources: [{ workspaceId, workspacePath, agentSessionId, workspaceName: 'Edit' }],
+      messages: [{ role: 'user', content: 'Edit README.md.' }] })
+    expect(executeFunctionCall).toHaveBeenCalledWith(expect.objectContaining({ call: expect.objectContaining({ toolName: 'workspace.edit' }) }), expect.any(String), expect.any(AbortSignal))
+    const response = reply.mock.calls.filter(([channel]) => channel === 'llm:chat:delta').map(([, data]) => data.delta).join('')
+    expect(response).toBe('Edited the README.')
+  })
+
+  it.each(['ordinary', 'superagent'] as const)('does not activate WorkflowX from an old %s conversation', async agentMode => {
+    const workspaceId = 'legacy-workspace', workspacePath = '/legacy', agentSessionId = 'legacy-session'
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
+    listTools.mockReturnValue([{ name: 'workspace.edit', description: 'Edit a file', actionRisk: 'edit',
+      inputSchema: { type: 'object', properties: {} } }])
+    const frame = {}, reply = vi.fn()
+    const unbind = bindSuperAgentService(() => { throw new Error('No dispatch requested') }, () => true)
+    immediateStream('Model reply')
+    try {
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } }, {
+        requestId: 'history-' + agentMode, providerId: 'p', sourceTag: 'janus-chat', agentMode,
+        workspaceResources: [{ workspaceId, workspaceName: 'Legacy', workspacePath, agentSessionId }],
+        messages: [{ role: 'user', content: '/xflow' }, { role: 'assistant', content: 'WorkflowX: xflow' }, { role: 'user', content: '帮我检查并修复代码' }],
+      })
+    } finally { unbind() }
+    const options = streamText.mock.calls[0][0]
+    expect(options.tools ?? {}).not.toHaveProperty('workflow_execute')
+    if (agentMode === 'ordinary') expect(options.tools).toHaveProperty('workspace_edit')
+    const system = options.messages.filter((message: { role: string }) => message.role === 'system')
+    expect(JSON.stringify(system)).not.toMatch(/WorkflowX|workflow_execute|xdo:/i)
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'history-' + agentMode })
   })
   it.each(['maintenanceTaskId', 'noteRepairId'] as const)('rejects retired %s before model access and releases the conversation', async field => {
     vi.mocked(llmService.getLanguageModel).mockClear()

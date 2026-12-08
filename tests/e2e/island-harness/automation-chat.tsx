@@ -42,7 +42,6 @@ let controller: UseJanusChatReturn
 let topicCount = 0
 let loaded = false
 Object.assign(window.electron.subAgentRun, { list: async () => [] })
-Object.assign(window.electron.workflowx, { detect: async () => ({ status: 'unconfigured', sources: [], checkedAt: Date.now() }) })
 Object.assign(window.electron.agentRuntime, {
   createSession: async (input: { workspaceId: string; workspaceRoot: string }) => ({ id: `agent-${input.workspaceId}`, status: 'running', workspace: input }),
   cancelSession: async () => undefined,

@@ -30,7 +30,7 @@
       "target": "note://62b44166-82f0-41ff-838d-e2b02388ed06/ac75da81-9c0e-4ad2-964b-4919d924fe0e"
     }
   ],
-  "updated": "2026-10-25T03:58:12.226Z",
+  "updated": "2026-12-08T16:53:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "repositories": {
     "primary": "972afef3-2fc7-49de-a3ee-7e041225d28c",
@@ -55,9 +55,9 @@ agentX 拥有通用工程开发能力，Janus 通过共享包复用。Note 创�
 
 HarnessNoteService 的兼容函数导出通过共享模块命名空间上的本地常量绑定提供。`assertNoLocalLeak`、`claimsHarnessSchema` 和 `stripRemoteCreds` 与 agentX 导出的函数保持对象身份一致。当前主进程打包链路在动态导入命名空间时，会为直接转导出的外部函数生成缺少导入的引用，造成模块求值阶段的 ReferenceError；本地常量绑定使生成的命名空间具有真实运行时值。类型检查与构建成功不能替代产物加载验证。
 
-命令与 Git 工具从 node-hosts 注册；Janus 的后台命令通过 ProjectRunner 适配以保留进程界面。MCP 使用 agentX 的连接和 runtime 审批。ManagedChatSession 与上下文类型从 chat-core 导入，Janus 不维护独立压缩实现。通用 IPC 契约从 agent-core 的浏览器安全入口导入；Janus 仅增加子会话事件归属字段，审批仍保留实际子会话身份。
+命令与 Git 工具从 node-hosts 注册；Janus 的后台命令通过 ProjectRunner 适配以保留进程界面。MCP 使用 agentX 的连接和 runtime 审批。ManagedChatSession 与上下文类型从 chat-core 导入，Janus 不维护独立压缩实现。通用 IPC 契约从 agent-core 的浏览器安全入口导入。桌面通过实际运行会话传递事件和审批。
 
-工程会话默认执行 WorkflowX xdo，通过 /xdo、/xdel、/xflow 主动切换。Janus 在历史压缩前解析用户选择，将可信模式交给共享入口；项目会话允许共享工程工具，蓝图维护讨论继续按自己的工具限制执行。xdel 和 xflow 使用共享任务执行器，Janus 提供隔离子会话、审批与取消接线。
+工程会话使用共享工具和宿主权限。桌面聊天根据用户请求选取工具，SuperAgent 通过自身的派工入口调度 Worker。旧模式命令及 Task 运行读取的范围见[桌面接入边界](./workflowx-v2-adoption.md)。
 
 note.focus 和 note.scope 属于 Janus 的产品扩展。Note 读取及修改后的关注、高亮、撤销通知也由 Janus 适配，不进入跨端 Note frontmatter。工具清单支持动态注册，新增产品工具无需修改共享引擎中的工具名称白名单。
 
@@ -71,13 +71,13 @@ note.focus 和 note.scope 属于 Janus 的产品扩展。Note 读取及修改后
 
 ## Consequences
 
-Janus 的构建依赖 agentX 修订 6feb575bab1b067e6e4d8abc54d1f1d11a7bee23，CI 固定同一来源提交并按依赖顺序构建。桌面安装不再修补 agentX 的构建产物。通用服务修复在 agentX 完成，Janus 通过消费测试保证蓝图和 IPC 兼容；应用启动配置和进程界面的适配仍在 Janus。
+Janus 通过 vendor/janus-agent/manifest.json 固定引擎归档。桌面分发的聊天引擎和 Node 宿主包去除了旧流程接入，清单记录上游归档与补丁摘要。
 
-[外部 WorkflowX 导入检测](./workspaces/requirements/workflowx-onboarding.md)消费 agentX node-hosts 的检测接口，Janus 负责注册工作区解析、IPC、刷新和 Island 展示。
+[外部 WorkflowX 导入检测](./workspaces/requirements/workflowx-onboarding.md)已退役。外部开发工具按自己的配置加载规则。
 
-xdo 采用回执提示，不把提示消失等同于完整验收。委派模式的验证与 Git 落地各有证据，无法提供子会话或结构化评审时明确失败。最小初始化提供共享预览、应用与撤销 API；启动检测、设置中的完整接入、蓝图空态和圆桌扩展不属于本决策的实现范围。
+最小 Note 初始化仍有共享预览、应用与撤销 API；已有仓库按原格式读取。
 
-验证包括 Janus 的 harness-service、harness-note-index-patch、harness-share-import、harness-undo、note-chat、command-tools、git-tools、janus-agent-ports、managed-chat-session 和 janus-runtime-state，共 101 项通过。追加的蓝图维护与 harness 分组有 221 项通过、1 项按环境跳过，裸模式切换与记忆召回回归也通过。千 Note 场景的 projectView 实测约 3.3 秒，位于原测试预算内。严格未使用检查与生产构建验证宿主接线；共享层测试证据见 agentX 决策。
+原接入验收包括 Janus 的 harness-service、harness-note-index-patch、harness-share-import、harness-undo、note-chat、command-tools、git-tools、janus-agent-ports、managed-chat-session 和 janus-runtime-state，共 101 项通过。追加的蓝图维护与 harness 分组有 221 项通过、1 项按环境跳过，裸模式切换与记忆召回回归也通过。千 Note 场景的 projectView 实测约 3.3 秒，位于原测试预算内。严格未使用检查与生产构建验证宿主接线；共享层测试证据见 agentX 决策。
 
 `tests/unit/harness-bundle-load.test.ts` 使用仓库的开发与生产主进程配置，实际打包含静态和动态服务导入的入口，再用原生 Node ESM 加载产物并校验共享函数身份。开发产物还通过 Electron 的 `scripts/dev-entry.mjs --smoke-test=module-graph` 检查，成功标记为 `[module-graph-smoke] ok`；此检查使用隔离用户目录且不打开应用窗口。SQLite 的 ExperimentalWarning 不影响模块加载检查的成功退出。
 

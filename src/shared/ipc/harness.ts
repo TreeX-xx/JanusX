@@ -23,27 +23,13 @@ export const HARNESS_COMMAND_CHANNELS = {
   shareExport: 'harness:share:export',
   shareImportPreview: 'harness:share:import-preview',
   shareImportApply: 'harness:share:import-apply',
-  runPrepare: 'harness:run:prepare',
-  runStart: 'harness:run:start',
   runStatus: 'harness:run:status',
   runList: 'harness:run:list',
-  runCancel: 'harness:run:cancel',
   runCloseout: 'harness:run:closeout',
-  runHandoff: 'harness:run:handoff',
   runHandoffRead: 'harness:run:handoff-read',
-  runTakeover: 'harness:run:takeover',
   runThreads: 'harness:run:threads',
   runThread: 'harness:run:thread',
   runTranscript: 'harness:run:transcript',
-  runThreadClose: 'harness:run:thread-close',
-  runReview: 'harness:run:review',
-  runFinish: 'harness:run:finish',
-  runRepair: 'harness:run:repair',
-  runExecute: 'harness:run:execute',
-  runPause: 'harness:run:pause',
-  runResume: 'harness:run:resume',
-  runRebaseline: 'harness:run:rebaseline',
-  runAbort: 'harness:run:abort',
   taskRead: 'harness:task:read',
   taskAdopt: 'harness:task:adopt',
   undoPreview: 'harness:undo:preview',
@@ -136,25 +122,6 @@ export interface HarnessChangedEvent {
   error?: string
 }
 
-export type HarnessRunMode = 'xdo' | 'xdel' | 'xflow'
-export type HarnessRunCloseout = 'commit-required' | 'working-tree-authorized'
-
-export interface HarnessRunPrepareInput {
-  taskUri: string
-  mode: HarnessRunMode
-  closeout: HarnessRunCloseout
-  authorizationRef?: string
-  maxAutoRepairs?: number
-  executor?: 'internal' | 'external'
-}
-
-export interface HarnessRunPrepared {
-  runId: string
-  taskUri: string
-  state: string
-  attempt: number
-}
-
 export interface HarnessRunState {
   runId: string
   taskUri: string
@@ -173,33 +140,6 @@ export interface HarnessRunState {
 export interface HarnessRunCloseoutResult {
   satisfied: boolean
   detail: string
-}
-
-export interface HarnessRunManualEvidence {
-  stepId: string
-  observer: string
-  observation: string
-}
-
-export interface HarnessRunExecuteInput {
-  runId: string
-  providerId?: string
-  modelId?: string
-  reviewer?: string
-  reviewerProviderId?: string
-  reviewerModelId?: string
-  manualEvidence?: HarnessRunManualEvidence[]
-  timeoutMs?: number
-}
-
-export interface HarnessRunExecuteResult {
-  implementationResult?: string
-  reviewPending?: boolean
-  diagnostics?: Array<{ code: string; message: string }>
-  receiptId: string
-  completed: boolean
-  checks: Array<{ id: string; kind: string; status: string; summary: string }>
-  repairedAttempt?: number | null
 }
 
 export interface HarnessRunHandoff {
@@ -257,24 +197,6 @@ export interface HarnessTranscript {
   runId: string
   active: boolean
   turns: HarnessImplementationTurn[]
-}
-
-export interface HarnessRunReviewInput {
-  runId: string
-  reviewer: string
-  providerId?: string
-  modelId?: string
-  receiptId?: string
-}
-
-export interface HarnessRunReviewResult {
-  receiptId: string
-  verdict: 'approved' | 'needs-fix' | 'blocked'
-}
-
-export interface HarnessRunRepairInput {
-  runId: string
-  summary: string
 }
 
 export interface HarnessUndoFile {
@@ -362,32 +284,18 @@ export interface HarnessAPI {
   shareExport(cwd: string, selection: HarnessShareSelection, outPath: string): Promise<{ outPath: string; notes: number }>
   shareImportPreview(cwd: string, snapshot: unknown): Promise<HarnessShareImportPreview>
   shareImportApply(cwd: string, snapshot: unknown): Promise<HarnessShareImportResult>
-  runPrepare(cwd: string, input: HarnessRunPrepareInput): Promise<HarnessRunPrepared>
-  runStart(cwd: string, runId: string, owner: string, authorization: { by: string; ref?: string } | null): Promise<{ attempt: number }>
   runStatus(cwd: string, runId: string): Promise<HarnessRunState>
   runList(cwd: string): Promise<HarnessRunState[]>
-  runCancel(cwd: string, runId: string): Promise<{ state: string }>
   runCloseout(cwd: string, runId: string): Promise<HarnessRunCloseoutResult>
-  runHandoff(cwd: string, runId: string): Promise<{ path: string }>
   runHandoffRead(cwd: string, runId: string): Promise<HarnessRunHandoff>
-  runTakeover(cwd: string, runId: string, newOwner: string, reason: string): Promise<{ state: string }>
   runThreads(cwd: string): Promise<HarnessThreadSummary[]>
   runThread(cwd: string, runId: string): Promise<HarnessThreadDetail>
   runTranscript(cwd: string, runId: string): Promise<HarnessTranscript>
-  runThreadClose(cwd: string, runId: string): Promise<{ closed: boolean }>
-  runReview(cwd: string, input: HarnessRunReviewInput): Promise<HarnessRunReviewResult>
-  runFinish(cwd: string, runId: string): Promise<{ receiptId: string; completed: boolean }>
-  runRepair(cwd: string, input: HarnessRunRepairInput): Promise<{ attempt: number; state: string }>
   noteChatChanges(cwd: string, conversationId: string): Promise<import('../note-chat').NoteChatChange[]>
   undoPreview(cwd: string, txId?: string): Promise<HarnessUndoPreview>
   undoApply(cwd: string, txId?: string): Promise<HarnessUndoResult>
   migratePreview(cwd: string, blueprintId: string): Promise<HarnessMigrationPreview>
   migrateApply(cwd: string, blueprintId: string): Promise<HarnessMigrationResult>
-  runExecute(cwd: string, input: HarnessRunExecuteInput): Promise<HarnessRunExecuteResult>
-  runPause(cwd: string, runId: string): Promise<{ state: string }>
-  runResume(cwd: string, runId: string): Promise<{ state: string }>
-  runRebaseline(cwd: string, runId: string, authorization: { by: string; ref?: string } | null): Promise<{ state: string }>
-  runAbort(cwd: string, runId: string): Promise<{ state: string }>
   onChanged(callback: (event: HarnessChangedEvent) => void): () => void
 }
 

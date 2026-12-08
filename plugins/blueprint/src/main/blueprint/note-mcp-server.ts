@@ -66,7 +66,7 @@ export function createNoteMcpServer(stateRoot = defaultNoteStateRoot()) {
   })
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: definitions.map(tool => {
     const { workspaceId: _workspaceId, ...properties } = tool.inputSchema.properties ?? {}
-    return { name: tool.name, description: tool.description?.replace('WorkflowX initialization', 'Note repository initialization'),
+    return { name: tool.name, description: tool.description,
       inputSchema: { ...tool.inputSchema, properties: { ...properties, workspacePath: { type: 'string', description: 'Absolute path of the invoking authorized workspace; never the desktop selected project.' } }, required: ['workspacePath', ...(tool.inputSchema.required ?? []).filter(name => name !== 'workspaceId')] },
       annotations: { readOnlyHint: tool.actionRisk === 'read', destructiveHint: tool.actionRisk !== 'read', openWorldHint: false } }
   }) }))

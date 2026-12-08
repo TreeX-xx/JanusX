@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "a416b2d5b1625ee0a57475602fa0ef338a291d7c25e3030e849727f670b931e3",
+  "build": "5871f419bf5fdb98c3c6218c041ce89d29b08f780030790ead52b85df75b430f",
   "source": {
     "revision": "c2f24ee4f52316520594175c8823c9ebe7bf1f93",
     "dirty": true,
@@ -13,7 +13,8 @@
       "codex-retry-recovery",
       "codex-image-result",
       "harness-reliability",
-      "superagent-dispatch"
+      "superagent-dispatch",
+      "desktop-workflowx-removal"
     ],
     "sources": {
       "packages/chat-core/src/main/llm/managed-chat-session.ts": "900654a566f6bb2dba76fad23dc52b61095b705a4dc4cd277f38b9d56b3b95d2",
@@ -37,6 +38,20 @@
       "baseSha256": "1146bffe3f18eaeb80c465e433585c3c5bf58e87a92635796e3399943ff99765",
       "patch": "superagent-dispatch.patch",
       "sha256": "bf260c9d56cc16d1a961a953a678e4c6c496b313478276cf8dffabfb9c698544"
+    },
+    "desktopWorkflowXRemoval": {
+      "patch": "desktop-workflowx-removal.patch",
+      "sha256": "51da7710a087ea1af3dd931e72fa8c93ab53bca5f32f589dca3b576055dde7aa",
+      "bases": {
+        "@janus-agent/node-hosts": {
+          "archive": "janus-agent-node-hosts-0.1.0-engine.a63496c7d7acc14b.tgz",
+          "sha256": "20109319b3a9e5aacbdd825e7c404f1ba5bece9d4fcb3c6796482a5010b5b1df"
+        },
+        "@janus-agent/janus-agent": {
+          "archive": "janus-agent-janus-agent-0.1.0-engine.a416b2d5b1625ee0.tgz",
+          "sha256": "dd6fbc08cb50881e5941f23f92714ab27767e8e2cff09a7e3db45b2c03549244"
+        }
+      }
     }
   },
   "packages": [
@@ -377,9 +392,9 @@
     },
     {
       "name": "@janus-agent/node-hosts",
-      "version": "0.1.0-engine.a63496c7d7acc14b",
-      "archive": "janus-agent-node-hosts-0.1.0-engine.a63496c7d7acc14b.tgz",
-      "sha256": "20109319b3a9e5aacbdd825e7c404f1ba5bece9d4fcb3c6796482a5010b5b1df",
+      "version": "0.1.0-engine.5871f419bf5fdb98",
+      "archive": "janus-agent-node-hosts-0.1.0-engine.5871f419bf5fdb98.tgz",
+      "sha256": "fccbca24f0c1ace4963db02a757e5235bc36f3c813039e701326079db01bf1f3",
       "files": {
         "dist/command.d.ts": "273617e1598e4e36db21a3a0648cb8fe6ff6ceb7d7a886fda48dcbdc137ee8c5",
         "dist/command.d.ts.map": "b0b3116e52e1ce7422556faf4d5370404814031fde5377009f59e27bf8fec0c6",
@@ -390,9 +405,9 @@
         "dist/git.d.ts": "166a9f150a558127d85b41ee2547cebc3f0a65e96b7e42c4f1cf9f7300f13d2e",
         "dist/git.d.ts.map": "c8a40b9ec0538dd602f46644b793cc84ea7d007660ae5918fc51b94695a29365",
         "dist/git.js": "42635bfbbbc9ed6fb77e8ea41d5f26362be4acc99bae83bfdbde1c41d5f1a0f0",
-        "dist/index.d.ts": "e9f7cfbd1073f2118a19ed28ff5dc722261db27e6122a4d2867362ff5676c932",
-        "dist/index.d.ts.map": "a780a57a6b4bd604f5a90411828d702318e023a6465a54f9bb441ed411fec267",
-        "dist/index.js": "172d5077bfef35475114e2f9619f5b33fe778f2aee1d514267a20dd4227461be",
+        "dist/index.d.ts": "453743a170a27dbd1aeb1433bf36fe25c21e9bb929e647d52b9ae7559e63402f",
+        "dist/index.d.ts.map": "3df076649a8492c374512fd7245a8656ccd102e8f280991e9913c69533403005",
+        "dist/index.js": "83ec8fc288dcb0122e43453ea3b66b71eb862a5839dc8fbeaaddf25e440b3cb4",
         "dist/jobs.d.ts": "e6318e2860ae6164e70e6293c5946360772bcc44224b04165492453dccda3a06",
         "dist/jobs.d.ts.map": "5ab1c8e6547d8a2a2199d49af02ea749cd886b0c7b1a09e131e410394801e2fd",
         "dist/jobs.js": "09963d9697b9ebcdb2d23fead70b4969f527ccbb9c40d97558472d7f1aba73e4",
@@ -401,7 +416,7 @@
         "dist/mcp.js": "00f3d972de920d0c74fbd8d62f876105af9c5b814f91dfb43344ca734b2085b0",
         "dist/note-tools.d.ts": "5c2bd70d6bb325215302389398dd13df4cf3de012a01ade132fa1b51af2dc169",
         "dist/note-tools.d.ts.map": "c9672f0ee609a535cba0f5581cd75f39b3944687224b34f15544cec1115ffeb7",
-        "dist/note-tools.js": "d0ce2dcb7261459d208eb130074b720a2d16976404249b6e3a7d1c0ed9680d4b",
+        "dist/note-tools.js": "ef303e8a4e1038cab69f8844f0cf28fda6e0100e63711ce39e2d6ff5046767ce",
         "dist/project-detect.d.ts": "0d4a95978f7ae40f35140653bd1d0242cef5a5adb6276e26e31e86aa2351c71e",
         "dist/project-detect.d.ts.map": "466ca3b6f0d10d4c3c8763025c050e6107572aafa50953a2e014cfcc698bc714",
         "dist/project-detect.js": "ae3349b8ab6787603dc4302c0039d0be0a91766a1db4b722cae9f11c51ace12b",
@@ -411,17 +426,14 @@
         "dist/windows-shell.d.ts": "44af5c5b3630cc21a764a4eab05dc79ad5f781813eb4b51cfd45f0eebcc4ede7",
         "dist/windows-shell.d.ts.map": "64f44ac01e4b92e08e03fd04de0d1acec1c6506f161cb7742c00d07b15ed4534",
         "dist/windows-shell.js": "4dcfe6d89357514a36557999ef68177ace3332ee3291d7db46998fb10c3885a7",
-        "dist/workflowx-detection.d.ts": "e08ee72a94589f5de602d814cc90870926457807751a282e90d9ac7f9f578068",
-        "dist/workflowx-detection.d.ts.map": "2814bd06a6bf3b9fbaa96af1e3220bd8f0374ae7c2b8d40258ff1212c46fe0de",
-        "dist/workflowx-detection.js": "47577b35db68d06b4431eb28db6db936450d3c2aa3a26149f4035b76a16bf07b",
-        "package.json": "94402a2a51fc3e029e61f8f5adef1009c28ccd086d97c0c09c128ebf01597103"
+        "package.json": "b7be0e57537305d064fa7f305c29f6655ce9fb90b9912d93e167e93549701ff2"
       }
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.a416b2d5b1625ee0",
-      "archive": "janus-agent-janus-agent-0.1.0-engine.a416b2d5b1625ee0.tgz",
-      "sha256": "dd6fbc08cb50881e5941f23f92714ab27767e8e2cff09a7e3db45b2c03549244",
+      "version": "0.1.0-engine.5871f419bf5fdb98",
+      "archive": "janus-agent-janus-agent-0.1.0-engine.5871f419bf5fdb98.tgz",
+      "sha256": "a43631a1a1988e267605edbdaa619b76cb4dde59eae4164a8a7b3337b65b1e7c",
       "files": {
         "dist/harness/dispatcher.d.ts": "111a329d27c954b98f35c5e562d98db7057385d64a199481af312db44b998370",
         "dist/harness/dispatcher.d.ts.map": "cef201528c73bb83445a732fe548d4435f12a2d4f72b207f67cf20cbf64ffb59",
@@ -432,13 +444,13 @@
         "dist/harness/task-execution.d.ts": "e38ba0c0e27bbe825f12cea64c1a9a18e1ed560037fbd4a75b1832c34feb8347",
         "dist/harness/task-execution.d.ts.map": "3515e1f1b91b9a481d4a69e2a0ca92a64eba262058710d0a39fb849e7f2d4a83",
         "dist/harness/task-execution.js": "05c9669c77e8dc34e1301e5584081f10329d166d038738c8d4ff90cf05e11716",
-        "dist/index.d.ts": "617f55124cc1d47f3aea3a589e758e8ea2220338b4e10f3009858586a5be56e2",
-        "dist/index.js": "5c2705639ff72c0d084e6c84844e433c002816203c08c51f93b9c5f82dc2c41d",
+        "dist/index.d.ts": "953d38936e698f60fae8106e4fbdc18c0193b83aaea10aab57cfed4a7620a7c6",
+        "dist/index.js": "d5b56d83fd55a1c332b52698640178ddba6d3d5a22873f9640d9ff7422e13bbe",
         "dist/orchestrator/ask-tool.d.ts": "9c127c3107e4da0f95e0382acdfb08ad4d5d78e6d9c7ca1ae5a725865005ae3e",
         "dist/orchestrator/ask-tool.d.ts.map": "63344211e41caa2f8e7635f78ab74c1a95009c4fabfba570bc2a9353fbba0f36",
         "dist/orchestrator/ask-tool.js": "b82a611f759fc94566f96b6b8751a903c3aa41ec77c7af04da91843f29fa77b4",
-        "dist/orchestrator/chat-turn.d.ts": "e86e62294b118d0931d3e341e50c6b4f298644d1ff449ec7c931e20f47461c0c",
-        "dist/orchestrator/chat-turn.js": "e54a5b375da0d4a2324355031aa2eb6d2e1ec6e0a2aa273c8c8163972f6c6426",
+        "dist/orchestrator/chat-turn.d.ts": "7764ee8e2d2e2c97811f0bc101fbb7fa78103c387c26366fd0c041e4316d178f",
+        "dist/orchestrator/chat-turn.js": "2f7d98f1d9cdf134e1b5ee6aacce259f20ca2cee00dc8d26ee2d3213299bac1c",
         "dist/orchestrator/todo-tool.d.ts": "751f533206ddd02074920a0d08e2a2eb654873b155dd6ec4d46d0f2ccc992e6e",
         "dist/orchestrator/todo-tool.d.ts.map": "fdbc1979805becaf0bf15b604992fba9ea5de3935aea11204bb3aa096362a750",
         "dist/orchestrator/todo-tool.js": "bb823cc479349a0da3a0cd50d50ca6a9ef9998cf853370684434c32384076f7f",
@@ -514,6 +526,9 @@
         "dist/superagent/lifecycle-store.d.ts": "a0cfb6142f5ade5010a7184cc82ec478e7ab6ffdefd5916a7af0e90d888a060c",
         "dist/superagent/lifecycle-store.d.ts.map": "6e1c9b24cd6b503aa5abcdfc67f5ce3146b3adb9d3ce442827cf5ba4dece1b2c",
         "dist/superagent/lifecycle-store.js": "acecb7ecfb8b963ec5de2988f1d8b6624341c0684eeba85bf9979ffb16b332ba",
+        "dist/superagent/native-log.d.ts": "4daa62742c4c8e44aa6a8853f2bccbc486b1f7f4793424d364337c3478bb97e9",
+        "dist/superagent/native-log.d.ts.map": "67c2c3d4b9de8c1585c3ade7ae690329ed6dd9cff46cb3d9768d99e279d82a88",
+        "dist/superagent/native-log.js": "3c3ddec65fcbda7759d908010b7f8ace89ef370e4a94a6b1d09d2d9b9dbfdc4b",
         "dist/superagent/native/codex-conversation.d.ts": "3fbe0ff9c1352f6e81613a35680fa3ddc801eac14f56b620208c4affb19c853c",
         "dist/superagent/native/codex-conversation.d.ts.map": "5fad021f19e1471e992a1a692f8748d72b37634a82ca7fd70f5db2de5837d7e0",
         "dist/superagent/native/codex-conversation.js": "b042e2096bc501e72a205fde67f9d5eb09ef37f5ec2f5f91be993da9869b5688",
@@ -547,9 +562,6 @@
         "dist/superagent/native/windows-process-tree.d.ts": "d17e6d7ab8709e03fbdd30183f2aa450f1cb77941bbba05f8fda6a02d8817701",
         "dist/superagent/native/windows-process-tree.d.ts.map": "2c8f4539f633762ea42665232cd79b923008c3c07838a51ddfa5e0a1bd8e40d3",
         "dist/superagent/native/windows-process-tree.js": "abfbb95fb5364122237deb0e3d991dd3cec0378252fd5bf2e37b5d325bf7566a",
-        "dist/superagent/native-log.d.ts": "4daa62742c4c8e44aa6a8853f2bccbc486b1f7f4793424d364337c3478bb97e9",
-        "dist/superagent/native-log.d.ts.map": "67c2c3d4b9de8c1585c3ade7ae690329ed6dd9cff46cb3d9768d99e279d82a88",
-        "dist/superagent/native-log.js": "3c3ddec65fcbda7759d908010b7f8ace89ef370e4a94a6b1d09d2d9b9dbfdc4b",
         "dist/superagent/persistence.d.ts": "6050506c0e3b7c70fd36aa227a30f0bca0a0102bcb4625c49b49dcf2f0fe6be6",
         "dist/superagent/persistence.d.ts.map": "9322ce628b5483f29720f0e7e9829e726a4cb71a70323690f50ddf956c220511",
         "dist/superagent/persistence.js": "1327abe8c1c8e74254d176be8984777d99e8e01274ee62002a6546e6c84e0390",
@@ -634,16 +646,7 @@
         "dist/tools/project/tools.d.ts": "af31c956ca5ad431988345bedc90e525272e6a5fff913feb4a9b42a366a0fd5d",
         "dist/tools/project/tools.d.ts.map": "7fd91231524858ea551ec35a7575ec9d735c80471925495f081cf2d9e5b32cf2",
         "dist/tools/project/tools.js": "7b04959596ee2fed2586dec1035f175aa7799918b8a36cd56197fbc9382afe21",
-        "dist/workflowx-closeout.d.ts": "1c6f41fa3e435d5046fae12b27f878e43def63941c77251952b7f3d16bcd8e2a",
-        "dist/workflowx-closeout.d.ts.map": "2ef0a99706c0ec0e3c71671fa0b20d9511f3c8fd20bc6ccbdfebf2d38d731996",
-        "dist/workflowx-closeout.js": "8ac931f6595f3b92ee633f64056d757ce386c7d19bfab81216eb0a9e64e41be7",
-        "dist/workflowx-executor.d.ts": "181ed691ef721cffbf7b60e0f75971018c23f6289cd110320f121d2c086e8ad7",
-        "dist/workflowx-executor.d.ts.map": "d3160d6b246aa4bbed3297d7af9a0458f5c2833f4841f98e7339455d19a8a7e7",
-        "dist/workflowx-executor.js": "d554a881d43477e75e964f428b8221e58f762491ee1b6d6ea9e8edde5ff2298b",
-        "dist/workflowx.d.ts": "3dfa2eb0ec184950f06c38d485741f30144ced543bcd0dbdc78b92947c68b5a2",
-        "dist/workflowx.d.ts.map": "3b39dd91c7fc2cc32970a8aa1dbf7949046c035f5176dbc8c69457c0766b429b",
-        "dist/workflowx.js": "00a48c0ff32245a24d4a83df6c5c8ffe735dbe6f9721ceb0145d7b78175915cf",
-        "package.json": "cb028321cad26d8806155305f715e81c17c4af3f478c53f53fb1479a5549303f"
+        "package.json": "2d78f91b1dc09212ab51157c7500fc81fcf2d6985449d02922ad089f4c7585a1"
       }
     }
   ]

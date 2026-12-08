@@ -34,7 +34,6 @@ import { KNOWLEDGE_PEEK_TIMEOUT_MS } from '@/components/janus/islandKnowledgePee
 import { useIslandStore } from '@/stores/island'
 import { useExperimentalStore } from '@/stores/experimental'
 import { useTeamStore } from '@/stores/team'
-import { useWorkflowXDetection } from './janus/useWorkflowXDetection'
 import { useI18n } from '@/i18n/useI18n'
 import { PLUGIN_CONFIGURATION_EVENT, PLUGIN_MANAGEMENT_EVENT, PLUGIN_SETTINGS_EVENT, type PluginAuthorizationTarget, type PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 import { extensionRegistry, isExtensionViewId } from '@/extensions/registry'
@@ -53,7 +52,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 }) {
   const { t } = useI18n('common')
   useGlobalRunning()
-  useWorkflowXDetection()
   const [islandDock, setIslandDock] = useState<HTMLDivElement | null>(null)
   const islandStage = useIslandStore((state) => state.stage)
   const knowledgePeek = useIslandStore((state) => state.knowledge)

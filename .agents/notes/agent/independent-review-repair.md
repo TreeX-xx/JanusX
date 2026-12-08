@@ -3,7 +3,8 @@
   "schema": "harness-note/2",
   "id": "b055c1fe-f0ec-59f7-98b5-75f8ddf39d31",
   "kind": "decision",
-  "lifecycle": "implemented",
+  "lifecycle": "archived",
+  "disposition": {"reason": "桌面内置 Task 执行器已退役，本文保留原设计及验收记录。"},
   "created": "2026-09-18",
   "class": "architecture",
   "extensions": {
@@ -22,11 +23,13 @@
       }
     }
   },
-  "updated": "2026-10-08T14:23:53Z",
+  "updated": "2026-12-08T16:49:53Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 # Independent review and limited repair on the desktop
+
+This records the retired desktop Task runner. See [current Task history and Note support](../blueprint/workflowx-v2-adoption.md) for the supported desktop interfaces.
 
 
 ## Problem

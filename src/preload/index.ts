@@ -62,7 +62,6 @@ import { HOSTED_CHANNELS, type HostedAPI } from '../shared/ipc/hosted'
 import { GIT_CHANNELS, type GitAPI } from '../shared/ipc/git'
 import { LLM_CHANNELS, type LlmAPI } from '../shared/ipc/llm'
 import { EXTERNAL_CLI_CHANNELS, type ExternalCliAPI } from '../shared/ipc/external-cli'
-import { WORKFLOWX_CHANNELS, type WorkflowXAPI } from '../shared/ipc/workflowx'
 import { JANUS_CHAT_CHANNELS } from '../shared/ipc/janus-chat-channels'
 import type { JanusChatAPI } from '../shared/ipc/janus-chat'
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../shared/ipc/superagent'
@@ -363,35 +362,18 @@ const harnessAPI: HarnessAPI = {
   getBindings: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.bindingsGet, cwd),
   setBinding: (cwd, binding) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.bindingsSet, cwd, binding),
   sharePreview: (cwd, selection) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.sharePreview, cwd, selection),
-  runPrepare: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runPrepare, cwd, input),
-  runStart: (cwd, runId, owner, authorization) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runStart, cwd, runId, owner, authorization),
   runStatus: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runStatus, cwd, runId),
   runList: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runList, cwd),
-  runCancel: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runCancel, cwd, runId),
   runCloseout: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runCloseout, cwd, runId),
-  runHandoff: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runHandoff, cwd, runId),
   runHandoffRead: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runHandoffRead, cwd, runId),
-  runTakeover: (cwd, runId, newOwner, reason) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runTakeover, cwd, runId, newOwner, reason),
   runThreads: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThreads, cwd),
   runThread: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThread, cwd, runId),
   runTranscript: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runTranscript, cwd, runId),
-  runThreadClose: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThreadClose, cwd, runId),
-  runReview: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runReview, cwd, input),
-  runFinish: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runFinish, cwd, runId),
-  runRepair: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runRepair, cwd, input),
   noteChatChanges: (cwd, conversationId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.noteChatChanges, cwd, conversationId),
   undoPreview: (cwd, txId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.undoPreview, cwd, txId),
   undoApply: (cwd, txId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.undoApply, cwd, txId),
   migratePreview: (cwd, blueprintId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.migratePreview, cwd, blueprintId),
   migrateApply: (cwd, blueprintId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.migrateApply, cwd, blueprintId),
-  runExecute: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runExecute, cwd, input),
-  runPause: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runPause, cwd, runId),
-  runResume: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runResume, cwd, runId),
-  runRebaseline: (cwd, runId, authorization) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runRebaseline, cwd, runId, authorization),
-  runAbort: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runAbort, cwd, runId),
   shareExport: (cwd, selection, outPath) =>
     ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.shareExport, cwd, selection, outPath),
   shareImportPreview: (cwd, snapshot) =>
@@ -459,11 +441,6 @@ const llmAPI: LlmAPI = {
   onAgentEvent: (callback) => subscribeIpcEvent(LLM_CHANNELS.agentEvent, callback),
   onRecallTrace: (callback) => subscribeIpcEvent(LLM_CHANNELS.recallTrace, callback),
   onToolTrace: (callback) => subscribeIpcEvent(LLM_CHANNELS.toolTrace, callback),
-}
-
-const workflowxAPI: WorkflowXAPI = {
-  detect: (workspaceId, refresh) => ipcRenderer.invoke(WORKFLOWX_CHANNELS.detect, workspaceId, refresh),
-  openRepository: () => ipcRenderer.invoke(WORKFLOWX_CHANNELS.openRepository),
 }
 
 const externalCliAPI: ExternalCliAPI = {
@@ -912,7 +889,6 @@ contextBridge.exposeInMainWorld('electron', {
   office: officeAPI,
   llm: llmAPI,
   externalCli: externalCliAPI,
-  workflowx: workflowxAPI,
   janusChat: janusChatAPI,
   superAgent: superAgentAPI,
   memo: memoAPI,

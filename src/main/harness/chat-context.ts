@@ -13,6 +13,7 @@ export async function projectChatContext(
   refs: Array<{ uri: string; expectedHash?: string; checkoutPath?: string }>,
   directEditing = false,
 ): Promise<string> {
+  if (refs.length === 0) return ''
   if (refs.length > 64) throw new Error('SCHEMA_INVALID: too many selected Notes')
   const pathKey = (path: string): string => runtimePathKey(resolve(path))
   const authorizedRoots = new Map(roots.map(root => [pathKey(root), root]))
@@ -85,7 +86,7 @@ export async function projectChatContext(
     directEditing
       ? 'Use note_list and note_read to find and read related Notes in the attached project. On explicit instructions to change repository Notes, use note_write to apply edits directly; do not ask for a separate organize/proposal approval step. Janus memos (备忘录, left constellation workspace) are separate application data: requests to create or change them do not authorize Note writes. Use memo tools for them and never substitute a repository Note. Analysis requests stay read-only. Read each Note before updating and preserve unrelated content. Report only actual tool results; never claim a task is verified without formal evidence.'
       : 'Discuss changes using these exact Note identities. Proposals require explicit application. Never claim a proposal is applied or a task is verified without formal evidence.',
-    'Do not write task execution, formal receipts, leases or local run ledgers through workspace tools. Task execution belongs to the Harness host.',
+    'Do not write task execution, formal receipts, leases or local run ledgers through workspace tools. Treat stored execution records as evidence to read.',
     ...(directEditing ? ['For a new topic, find and read related Notes, then use note_scope to explain the primary target, references and dependencies. note_scope and ordinary access never change the UI page, selection, preview or viewport. Use note_focus only for user-requested navigation: action preview reads a module description, enter opens its module page, locate reveals a document with its module parent. The first target is primary; other entries can be located individually. Report validated/requested actions as requests, not confirmed UI navigation. Current module/path, selected Note and conversation working Notes are distinct; selecting a file does not narrow the module page to that file. These tools never grant editing or execution authority. Keep user-pinned Notes and respect user-removed Notes.'] : []),
     blocks.join('\n\n') + overflow,
   ].join('\n\n')
