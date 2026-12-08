@@ -30,6 +30,7 @@ import { useWorkerShortcuts } from './useWorkerShortcuts'
 import { plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
 import { SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
+import { revealTextareaCaret } from '../../lib/conversation-input'
 import { QuestionAnswerInput } from '../QuestionAnswerInput'
 import { JanusContextComposer, type JanusComposerContext } from './JanusContextComposer'
 import { useConversationContext } from '../../stores/conversation-context'
@@ -548,6 +549,7 @@ export function JanusChat({
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const transcriptContentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const revealCaretAfterResize = useRef(false)
   const richInputRef = useRef<ConversationInputHandle>(null)
   const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef, Boolean(workerShortcuts && visible))
   const [sendingShortcut, setSendingShortcut] = useState(false)
@@ -860,6 +862,10 @@ export function JanusChat({
   useLayoutEffect(() => {
     if (!visible) return
     autoGrowComposer()
+    if (revealCaretAfterResize.current && inputRef.current) {
+      revealCaretAfterResize.current = false
+      revealTextareaCaret(inputRef.current)
+    }
   }, [autoGrowComposer, editorValue, visible])
 
   const formReady = !!composerForm?.draft
@@ -958,6 +964,8 @@ export function JanusChat({
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
   // Shift+Enter 换行、长文本软换行都会长高，到上限后内部滚动。
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const inputType = (e.nativeEvent as InputEvent).inputType
+    revealCaretAfterResize.current = inputType === 'insertFromPaste' || inputType === 'insertLineBreak'
     if (composerForm) {
       composerForm.draft?.onChange(e.target.value)
       return
@@ -1178,8 +1186,15 @@ export function JanusChat({
       if (!textarea) return
       const start = textarea.selectionStart ?? input.length
       const end = textarea.selectionEnd ?? input.length
-      setInput(`${input.slice(0, start)}\n${input.slice(end)}`)
+      const next = `${input.slice(0, start)}\n${input.slice(end)}`
+      setInput(next)
       setHistoryIndex(null)
+      if (textarea instanceof HTMLTextAreaElement) {
+        textarea.setRangeText('\n', start, end, 'end')
+        if (next === input) revealTextareaCaret(textarea)
+        else revealCaretAfterResize.current = true
+        return
+      }
       const caret = start + 1
       window.requestAnimationFrame(() => {
         const el = composerInput.current

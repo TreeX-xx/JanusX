@@ -8,6 +8,7 @@ import { LOCAL_ASSET_MAX_BYTES } from '../lib/local-asset-resolver'
 import styles from './ConversationInput.module.css'
 import imageStyles from './ConversationImages.module.css'
 import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
+import { revealInputCaret } from '../lib/conversation-input'
 
 // Inline reference editing contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
 
@@ -49,12 +50,14 @@ function offsets(root: HTMLElement, savedRange?: Range): [number, number] | null
   prefix.setEnd(range.endContainer, range.endOffset)
   return [start, read(prefix.cloneContents()).length]
 }
-function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boolean {
+function caretRange(root: HTMLElement): Range | undefined {
   const selection = window.getSelection()
-  if (!selection?.rangeCount || !selection.isCollapsed) return false
-  const caret = selection.getRangeAt(0).cloneRange()
-  if (!root.contains(caret.startContainer)) return false
-  if (!read(root)) return true
+  if (!selection?.rangeCount || !selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  if (root.contains(range.startContainer)) return range
+}
+function caretRects(range: Range): DOMRect[] {
+  const caret = range.cloneRange()
   let rects = Array.from(caret.getClientRects())
   if (!rects.length && caret.startContainer.nodeType === Node.ELEMENT_NODE) {
     const child = caret.startContainer.childNodes[caret.startOffset]
@@ -66,6 +69,28 @@ function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boo
       }
     }
   }
+  return rects
+}
+function revealCaret(root: HTMLElement): void {
+  if (root.scrollHeight <= root.clientHeight) return
+  const range = caretRange(root)
+  if (!range) return
+  let caret = caretRects(range).at(-1)
+  if (!caret && range.startContainer instanceof Text && range.startOffset < range.startContainer.length) {
+    // A pasted line feed can start a paragraph without its own collapsed rect.
+    const line = range.cloneRange()
+    line.setEnd(range.startContainer, range.startOffset + 1)
+    caret = line.getClientRects()[0]
+  }
+  if (!caret) return
+  const contentTop = root.getBoundingClientRect().top + root.clientTop - root.scrollTop
+  revealInputCaret(root, caret, contentTop)
+}
+function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boolean {
+  const range = caretRange(root)
+  if (!range) return false
+  if (!read(root)) return true
+  const rects = caretRects(range)
   // If the browser cannot locate the caret, leave its editing keys alone.
   if (!rects.length) return false
   const contents = document.createRange(); contents.selectNodeContents(root)
@@ -314,7 +339,9 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         if (!disabled && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && (event.key === 'Enter' && event.shiftKey || event.key.toLowerCase() === 'j' && event.ctrlKey && !event.altKey && !event.metaKey)) {
           event.preventDefault(); event.stopPropagation()
           // Native paragraphs create a visible empty line and preserve undo/caret.
-          document.execCommand('insertParagraph'); publish(); return
+          document.execCommand('insertParagraph'); publish()
+          revealCaret(event.currentTarget)
+          return
         }
         onKeyDown(event)
       }}
@@ -324,6 +351,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         const internal = event.clipboardData.getData('application/x-janusx-reference-text')
         const known = internal && [...internal.matchAll(/\[\[ref:[^\]]+\]\]/g)].every(([token]) => latest.current.references.some(r => referenceToken(r) === token))
         insert(known ? internal : displayCapabilityText(event.clipboardData.getData('text/plain')))
+        revealCaret(event.currentTarget)
       }}
       onCopy={event => {
         const selection = window.getSelection(); if (!selection?.rangeCount) return
