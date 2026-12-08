@@ -6,10 +6,10 @@ import { workspaceAgentRuntime } from './shell-runtime'
 // .agents/notes/workbench/long-session-performance.md
 let connection: Promise<McpToolManager> | undefined
 
-export async function ensureAgentMcp(signal?: AbortSignal): Promise<void> {
+export async function ensureAgentMcp(signal?: AbortSignal, allowlist?: string[]): Promise<void> {
   assertApplicationRunning()
   signal?.throwIfAborted()
-  const ready = connection ??= connectConfiguredMcp(workspaceAgentRuntime.registry).catch(error => {
+  const ready = connection ??= connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, { defer: true }).catch(error => {
     connection = undefined
     throw error
   })
@@ -23,9 +23,12 @@ export async function ensureAgentMcp(signal?: AbortSignal): Promise<void> {
   } else {
     await ready
   }
+  if (allowlist?.some(name => /^mcp[._-]/i.test(name))) await (await ready).prepareAllowlist(allowlist, signal)
   assertApplicationRunning()
 }
 
 export async function closeAgentMcp(): Promise<void> {
-  await (await connection)?.close()
+  const pending = connection
+  connection = undefined
+  await (await pending)?.close()
 }

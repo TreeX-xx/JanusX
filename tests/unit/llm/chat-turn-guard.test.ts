@@ -73,6 +73,19 @@ function immediateStream(text: string) {
 }
 
 describe('chat turn guard (S6-a)', () => {
+  it('answers ordinary conceptual questions with no schema, handshake or engineering reminder', async () => {
+    immediateStream('TCP gives applications an ordered byte stream.')
+    const reply = vi.fn(), prepare = vi.fn()
+    await handleChatStream({ reply } as never, { requestId: 'harness-tcp', conversationId: 'tcp', providerId: 'p',
+      sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: '请用一句话解释 TCP。' }] }, prepare)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(streamText).toHaveBeenCalledTimes(1)
+    const options = streamText.mock.calls[0][0]
+    expect(Object.keys(options.tools ?? {})).toEqual([])
+    expect(JSON.stringify(options.messages)).not.toMatch(/todo_write|ask_user|workflow_execute/)
+    expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
+  })
+
   it('streams a terminal side question without agent tools, workflow routing or memory', async () => {
     streamText.mockResolvedValue({ fullStream: (async function* () {
       yield { type: 'text-delta', textDelta: 'Side answer' }
@@ -135,7 +148,7 @@ describe('chat turn guard (S6-a)', () => {
     try {
       await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
         requestId: `mode-${agentMode}`, conversationId: `mode-${agentMode}`, providerId: 'p', agentMode,
-        sourceTag: 'janus-chat', domain: 'project', messages: userMessages, memoMessageId: 'mode-input',
+        sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: 'Create a memo' }], memoMessageId: 'mode-input',
       })
     } finally { unbind() }
     const tools = Object.keys(streamText.mock.calls[0][0].tools ?? {})
@@ -311,8 +324,8 @@ describe('chat turn guard (S6-a)', () => {
     let ready!: () => void
     const prepareTools = vi.fn(() => new Promise<void>(resolve => { ready = resolve }))
     const reply = vi.fn()
-    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', messages: userMessages }, prepareTools)
-    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal))
+    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', sourceTag: 'janus-chat', messages: [{ role: 'user', content: 'Read README.md' }] }, prepareTools)
+    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal), undefined)
     expect(streamText).not.toHaveBeenCalled()
     ready()
     await running
