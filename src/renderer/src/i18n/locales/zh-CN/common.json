@@ -219,8 +219,8 @@
     "empty": "暂无工作区",
     "delete": {
       "title": "删除工作区",
-      "confirm": "确认删除工作区 {{name}} 吗？此操作不会删除磁盘上的文件，但会移除该工作区下的所有终端会话和还原点记录。",
-      "checkpointWarning": "终端快照和 Checkpoint 数据将被清除"
+      "confirm": "删除「{{name}}」会结束该工作区的终端会话，并从 JanusX 移除其工作区记录。磁盘上的项目文件会保留。",
+      "deleting": "正在删除…"
     },
     "terminal": {
       "add": "添加终端",

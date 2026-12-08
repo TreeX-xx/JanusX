@@ -19,7 +19,7 @@ import { openWorkspaceBlueprint, parkWorkspaceBlueprint, WORKSPACE_BLUEPRINT } f
 import { WorkbenchIcon } from './ui/WorkbenchIcon'
 import { WorkspaceHostedMenuItem } from './WorkspaceHostedMenuItem'
 import { HostedLoginDialog } from './HostedLoginDialog'
-import { ModalCloseButton } from './ModalCloseButton'
+import { PromptDialog } from './common/PromptDialog'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { SidebarWorkspaceGroup } from './SidebarWorkspaceGroup'
 import type { WorkspaceSidebarLayout } from '@/hooks/useWorkspaceSidebar'
@@ -634,6 +634,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const setExpandedWorkspaceIds = useAppStore(s => s.setExpandedWorkspaceIds)
   const setCollapsedGroupIds = useAppStore(s => s.setCollapsedGroupIds)
   const [deleteTarget, setDeleteTarget] = useState<Workspace | null>(null)
+  const [deleteStatus, setDeleteStatus] = useState<'pending' | 'failed' | null>(null)
   const [composerTarget, setComposerTarget] = useState<Workspace | null>(null)
   const [shipTarget, setShipTarget] = useState<{
     workspace: Workspace
@@ -750,12 +751,17 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   }, [persistWorkspaceLayout])
 
   const confirmDelete = useCallback(async () => {
-    if (!deleteTarget) return
+    if (!deleteTarget || deleteStatus === 'pending') return
+    setDeleteStatus('pending')
     try {
-      await window.electron.workspace.delete(deleteTarget.id)
+      const result = await window.electron.workspace.delete(deleteTarget.id)
+      if (!result.success) {
+        setDeleteStatus('failed')
+        return
+      }
       removeWorkspace(deleteTarget.id)
       updateWorkspaceLayout((current) => current)
-      if (workspaces.length <= 1) {
+      if (useWorkspaceStore.getState().workspaces.length === 0) {
         setLoadState('no-workspace')
         useWorkspaceStore.setState({
           fileTree: [],
@@ -766,11 +772,13 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           focusedTabId: null,
         })
       }
+      setDeleteTarget(null)
+      setDeleteStatus(null)
     } catch (err) {
       console.error('Failed to delete workspace:', err)
+      setDeleteStatus('failed')
     }
-    setDeleteTarget(null)
-  }, [deleteTarget, removeWorkspace, workspaces.length, setLoadState, updateWorkspaceLayout])
+  }, [deleteTarget, deleteStatus, removeWorkspace, setLoadState, updateWorkspaceLayout])
 
   const handleSelect = useCallback(
     async (id: string, revealChildren = false) => {
@@ -1359,109 +1367,26 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           }}
         />
       )}
-      {/* 删除确认弹窗 — portal 到 body 级别，居窗口中央。
-          遮罩沿用共享 scrim（rgba(8,8,10,0.62)+blur，与 ModalFrame/新建任务盘一致，纸面不翻淡）；
-          面板底座/描边/分隔线一律走语义令牌，纸面点睛走 plancheModal 硬套印影。 */}
+      {/* Note: .agents/notes/sessions/workspace-row-actions-menu.md */}
       {deleteTarget && createPortal(
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{
-            background: 'var(--modal-backdrop)',
-            backdropFilter: 'blur(10px)',
-            zIndex: 1000,
+        <PromptDialog
+          open
+          confirmOnly
+          requireExplicitConfirm
+          tone="danger"
+          busy={deleteStatus === 'pending'}
+          title={t('common:workspace.delete.title')}
+          description={<>
+            <p className="break-words">{t('common:workspace.delete.confirm', { name: deleteTarget.name })}</p>
+            {deleteStatus === 'failed' && <p role="alert" className="prompt-dialog__error">{t('storage:maintenance.removeFailed')}</p>}
+          </>}
+          confirmText={t(deleteStatus === 'pending' ? 'common:workspace.delete.deleting' : 'common:action.delete')}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => {
+            setDeleteTarget(null)
+            setDeleteStatus(null)
           }}
-        >
-          <div
-            className="overflow-hidden"
-            style={{
-              width: 380,
-              background: 'var(--shell-chrome)',
-              border: '1px solid var(--shell-accent-border)',
-              borderRadius: 8,
-              boxShadow: 'var(--popover-shadow)',
-              animation: 'island-expand-modal 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
-            }}
-          >
-            {/* Header */}
-            <div
-              className="flex justify-between items-center"
-              style={{
-                padding: '12px 16px',
-                borderBottom: '1px solid var(--control-border)',
-              }}
-            >
-              <div
-                className="font-semibold flex items-center"
-                style={{ fontSize: 13, color: 'var(--shell-text)', gap: 6 }}
-              >
-                <span style={{ color: 'var(--shell-diff-del)' }}>&#9888;</span>
-                {t('common:workspace.delete.title')}
-              </div>
-              <ModalCloseButton onClose={() => setDeleteTarget(null)} />
-            </div>
-
-            {/* Body */}
-            <div style={{ padding: '16px 16px 20px' }}>
-              <div style={{ fontSize: 12, color: 'var(--shell-muted)', marginBottom: 14, lineHeight: 1.6 }}>
-                {t('common:workspace.delete.confirm', { name: deleteTarget.name })}
-              </div>
-
-              <div
-                style={{
-                  padding: '8px 10px',
-                  background: 'var(--shell-accent-soft)',
-                  border: '1px solid var(--shell-accent-border)',
-                  borderRadius: 4,
-                  fontSize: 11,
-                  color: 'var(--shell-muted)',
-                  lineHeight: 1.5,
-                }}
-              >
-                <span style={{ color: 'var(--shell-diff-del)', marginRight: 4 }}>&#8226;</span>
-                {t('common:workspace.delete.checkpointWarning')}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div
-              className="flex justify-end"
-              style={{
-                padding: '10px 16px',
-                borderTop: '1px solid var(--control-border)',
-                gap: 8,
-              }}
-            >
-              <button
-                onClick={() => setDeleteTarget(null)}
-                className="rounded cursor-pointer transition-colors tbtn-ghost"
-                style={{
-                  height: 28,
-                  padding: '0 14px',
-                  fontSize: 11,
-                  background: 'transparent',
-                  border: '1px solid var(--control-border)',
-                  color: 'var(--shell-muted)',
-                }}
-              >
-                {t('common:action.cancel')}
-              </button>
-              <button
-                onClick={confirmDelete}
-                className="rounded cursor-pointer transition-colors tbtn-danger"
-                style={{
-                  height: 28,
-                  padding: '0 14px',
-                  fontSize: 11,
-                  background: 'var(--shell-accent-soft)',
-                  border: '1px solid var(--shell-accent-border)',
-                  color: 'var(--shell-diff-del)',
-                }}
-              >
-                {t('common:action.delete')}
-              </button>
-            </div>
-          </div>
-        </div>,
+        />,
         document.body,
       )}
       {visible && <WorkspaceUnavailableNotice />}

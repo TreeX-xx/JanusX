@@ -275,6 +275,91 @@ test('terminal drag keeps its existing transfer identity without selecting it', 
 })
 
 for (const theme of ['planche', 'dark', 'white']) {
+  test(`workspace deletion uses the shared confirmation in ${theme}`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const english = theme === 'white'
+    await page.goto(`/sidebar.html?theme=${theme}${english ? '&en' : ''}`)
+    const row = page.locator('.ws').first()
+    const trigger = row.getByRole('button', { name: english ? 'More actions' : '更多操作', exact: true })
+    const title = english ? 'Delete workspace' : '删除工作区'
+    await trigger.click()
+    await page.getByRole('button', { name: title, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: title, exact: true })
+    const cancel = dialog.getByRole('button', { name: english ? 'Cancel' : '取消', exact: true })
+    const remove = dialog.getByRole('button', { name: english ? 'Delete' : '删除', exact: true })
+    await expect(dialog).toHaveClass('prompt-dialog')
+    await expect(dialog).toHaveAccessibleDescription(/JanusX/)
+    await expect(dialog).toContainText(english ? 'Your project files stay on disk.' : '磁盘上的项目文件会保留。')
+    await expect(dialog).toHaveCSS('width', '360px')
+    await expect(remove).toHaveCSS('height', '32px')
+    await expect(remove).toHaveClass(/blueprint-btn--danger/)
+    const box = (await dialog.boundingBox())!
+    const viewport = page.viewportSize()!
+    expect(box.x + box.width / 2).toBeCloseTo(viewport.width / 2, 0)
+    expect(box.y + box.height / 2).toBeCloseTo(viewport.height / 2, 0)
+    await expect(cancel).toBeFocused()
+    await page.screenshot({ path: testInfo.outputPath(`workspace-delete-${theme}.png`) })
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await expect(row).toContainText('JanusX')
+  })
+}
+
+test('workspace deletion waits for the host and can be retried after a failure', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 580 })
+  await page.goto('/sidebar.html')
+  const calls: string[] = []
+  let finish!: (result: { success: boolean }) => void
+  const firstAttempt = new Promise<{ success: boolean }>(resolve => { finish = resolve })
+  await page.exposeFunction('deleteFixtureWorkspace', (id: string) => {
+    calls.push(id)
+    return calls.length === 1 ? firstAttempt : { success: true }
+  })
+  await page.evaluate(() => {
+    const fixture = window as Window & { deleteFixtureWorkspace(id: string): Promise<{ success: boolean }> }
+    window.electron.workspace.delete = fixture.deleteFixtureWorkspace
+  })
+  const sidebar = page.locator('aside')
+  const toggle = page.locator('[aria-controls="workspace-sidebar-content"]')
+  await toggle.click()
+  const trigger = sidebar.locator('.ws').first().getByRole('button', { name: '更多操作', exact: true })
+  const dialog = page.getByRole('dialog', { name: '删除工作区', exact: true })
+  const open = async () => {
+    await trigger.click()
+    await page.getByRole('button', { name: '删除工作区', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  }
+  await open()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await open()
+  const remove = dialog.getByRole('button', { name: '删除', exact: true })
+  await page.keyboard.press('Tab')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveAttribute('aria-busy', 'true')
+  await expect(dialog.getByRole('button', { name: '正在删除…' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await expect(sidebar.locator('.ws')).toHaveCount(3)
+  expect(calls).toEqual(['ws-0'])
+  finish({ success: false })
+  await expect(dialog.getByRole('alert')).toHaveText('工作区记录未能移除，请重试。')
+  await expect(sidebar.locator('.ws')).toHaveCount(3)
+  await remove.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sidebar.locator('.ws')).toHaveCount(2)
+  expect(calls).toEqual(['ws-0', 'ws-0'])
+})
+
+for (const theme of ['planche', 'dark', 'white']) {
   test(`sidebar distinguishes terminal selection from hover and stays compact in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 760 })
     await page.goto(`/sidebar.html?theme=${theme}`)

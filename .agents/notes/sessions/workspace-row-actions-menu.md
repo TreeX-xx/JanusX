@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-11-30T05:34:15Z",
+  "updated": "2026-12-08T07:15:58Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662"
 }
 ---
@@ -43,7 +43,9 @@ Workspace groups, workspaces, linked worktrees and recent sessions use `SidebarA
 
 The menu opens 4 px to the right of the button with their top edges aligned. The panel is 236 px wide, has 6 px of padding and an 8 px corner radius. Each action is at least 30 px high, with 4 px between actions. The shared `ActionMenu` component owns the surface, focus and dismissal. It measures the actual panel, including actions that arrive after opening, and keeps an 8 px margin inside the window. Sidebar actions use text labels aligned to one inset. A new row marks its container with `data-sidebar-action-row` and passes its label, buttons and optional count to `SidebarActionMenu`. Theme tokens supply the border, background, shadow, hover and destructive colors.
 
-Click, Enter or Space opens the menu and focuses its first enabled action. A second click on the trigger closes it. `Shift+F10` on a row and right-click on a group header open the same anchored panel. Escape returns focus to the trigger. Clicking outside dismisses the panel. Workspace deletion remains a destructive action with a separate confirmation. Workspace folders continue to toggle children, and selecting a workspace name activates and expands it.
+Click, Enter or Space opens the menu and focuses its first enabled action. A second click on the trigger closes it. `Shift+F10` on a row and right-click on a group header open the same anchored panel. Escape returns focus to the trigger. Clicking outside dismisses the panel. Workspace folders toggle children, and selecting a workspace name activates and expands it.
+
+Workspace deletion uses the [shared confirmation surface](../../../src/renderer/src/components/common/PromptDialog.tsx). It names the workspace, describes the effect on terminal sessions and the workspace record, and identifies the project files that stay on disk. Focus starts on Cancel, and the deletion requires activating Delete. While the request is pending, the dialog shows progress and blocks repeated actions. A failed request keeps the workspace visible and shows a retry message. The sidebar updates the workspace list after the host confirms deletion.
 
 ## Alternatives considered
 

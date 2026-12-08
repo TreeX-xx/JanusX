@@ -219,8 +219,8 @@
     "empty": "No workspaces",
     "delete": {
       "title": "Delete workspace",
-      "confirm": "Delete workspace {{name}}? This does not delete files on disk, but removes all terminal sessions and checkpoint records under this workspace.",
-      "checkpointWarning": "Terminal snapshots and checkpoint data will be cleared"
+      "confirm": "Deleting “{{name}}” ends its terminal sessions and removes the workspace record from JanusX. Your project files stay on disk.",
+      "deleting": "Deleting…"
     },
     "terminal": {
       "add": "Add terminal",
