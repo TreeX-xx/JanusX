@@ -1,14 +1,4 @@
-/* Desktop interactions and legacy chat markup complement the shared Markdown elements in @janusx/ui. */
-
-.janus-chat-message-content .md-tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent);
-}
-
-.markdown-preview tbody tr:hover td,
-.janus-chat-message-content tbody tr:hover td,
-.janus-chat-message-content .md-tr:hover td {
-  background: var(--shell-accent-soft);
-}
+/* Desktop interactions complement the shared Markdown elements in @janusx/ui. */
 
 .markdown-preview a:hover,
 .janus-chat-message-content a:hover {

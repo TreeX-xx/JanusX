@@ -52,6 +52,74 @@ async function openHosts(page: Page, theme: string) {
   return hosts
 }
 
+const tableMarkdown = '| Name | Detail |\n| --- | --- |\n| **Quartz** | [Overview](https://example.com) |\n| Mica | [Details](https://example.com) |'
+
+for (const surface of ['conversation', 'island', 'preview']) {
+  test(`${surface}: Markdown table hover, selection and focus follow the neutral palette`, async ({ page }) => {
+    let table = page.getByRole('table')
+    if (surface === 'preview') {
+      await page.goto('/editor-preview.html?en')
+      await expect(page.locator('.markdown-preview').first()).toBeVisible()
+      await page.evaluate(markdown => (window as any).previewHarness.open('minerals.md', markdown), tableMarkdown)
+      await page.getByRole('radio', { name: 'Preview', exact: true }).click()
+    } else if (surface === 'island') {
+      await page.goto('/?' + new URLSearchParams({ answer: tableMarkdown }))
+      await page.getByTestId('reopen-island').click()
+      table = page.locator('.janus-island-shell[data-stage="expanded"]').getByRole('table')
+    } else {
+      await page.goto('/codex-conversation.html?initialView=conversation')
+      const input = page.getByRole('combobox', { name: 'Message Codex' })
+      await input.fill('Show the table')
+      await input.press('Enter')
+      await page.evaluate(markdown => {
+        const fixture = (window as any).codexFixture
+        fixture.delta(markdown)
+        fixture.finish()
+      }, tableMarkdown)
+    }
+
+    const mineral = table.getByText('Quartz', { exact: true })
+    const overview = table.getByRole('link', { name: 'Overview' })
+    const header = table.getByRole('columnheader').first()
+    for (const theme of ['dark', 'planche', 'white']) {
+      await setTheme(page, theme)
+      await header.click()
+      for (const name of ['Quartz', 'Mica']) {
+        const cell = table.getByRole('cell', { name, exact: true })
+        const idle = await cell.evaluate(el => getComputedStyle(el).backgroundColor)
+        await cell.hover()
+        await expectToken(cell, 'background-color', 'shell-hover')
+        await expect(cell).not.toHaveCSS('background-color', idle)
+        await header.hover()
+        await expect(cell).toHaveCSS('background-color', idle)
+      }
+
+      await mineral.dblclick()
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe('Quartz')
+      const selection = await mineral.evaluate(el => {
+        const probe = document.createElement('span')
+        probe.style.backgroundColor = 'color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep))'
+        probe.style.color = 'var(--shell-text)'
+        el.parentElement!.append(probe)
+        const { backgroundColor, color } = getComputedStyle(probe)
+        probe.remove()
+        const selected = getComputedStyle(el, '::selection')
+        return { expected: [backgroundColor, color], actual: [selected.backgroundColor, selected.color] }
+      })
+      expect(selection.actual).toEqual(selection.expected)
+      await table.getByRole('cell', { name: 'Mica' }).hover()
+      await table.screenshot({ path: test.info().outputPath(`${theme}-table.png`), animations: 'disabled' })
+
+      // Island reserves forward Tab for its provider menu.
+      await header.hover()
+      await table.getByRole('link', { name: 'Details' }).press('Shift+Tab')
+      await expect(overview).toBeFocused()
+      await expectToken(overview, 'outline-color', 'interaction-accent')
+      await expectToken(table.getByRole('cell', { name: 'Quartz' }), 'background-color', 'shell-hover')
+    }
+  })
+}
+
 for (const theme of ['planche', 'dark', 'white']) {
   test(`${theme}: shared error card preserves SuperAgent retry`, async ({ page }) => {
     const hosts = await openHosts(page, theme)

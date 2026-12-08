@@ -68,13 +68,6 @@ body.desktop-toast-body {
   background: transparent;
 }
 
-/* 文本选中颜色走主题 definition（::selection，见 themes.generated.css） */
-.neutral-text-selection::selection,
-.neutral-text-selection ::selection {
-  background: color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep));
-  color: var(--shell-text);
-}
-
 :root {
   --conversation-emphasis: color-mix(in srgb, var(--status-info) 70%, var(--shell-text));
   /* Shared focus cues for native conversation and SuperAgent inputs. */

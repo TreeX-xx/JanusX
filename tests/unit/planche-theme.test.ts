@@ -156,7 +156,6 @@ describe('planche theme contract', () => {
     expect(read('components/viewers/MarkdownViewer.tsx')).toContain('viewer-divider')
     expect(read('components/viewers/HtmlViewer.tsx')).toContain('viewer-divider')
     expect(read('components/StandaloneFileEditor.tsx')).toContain('filetab-close')
-    expect(read('components/viewers/markdown-preview.css')).toContain('var(--shell-accent-soft)')
     expect(hovers).toContain('.viewer-divider:hover')
     expect(hovers).toContain('.filetab-close:hover')
     // 展开态黑块 + 蓝图画布：纸底与卡片收敛

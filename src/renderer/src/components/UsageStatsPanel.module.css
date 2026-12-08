@@ -102,7 +102,7 @@
 .trendSection { border-bottom: 1px solid var(--shell-border-soft, var(--shell-border)); padding-bottom: 6px; }
 .breakdown { display: flex; flex-direction: column; gap: 0; padding: 0 0 8px; border-top: 1px solid var(--shell-border-soft, var(--shell-border)); }
 .breakdownHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 0 12px; }
-.modelTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.modelTable { composes: neutral-text-selection from global; width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .modelTable th, .modelTable td { padding: 12px 10px; text-align: right; vertical-align: middle; }
 .modelTable th:first-child { padding-left: 0; text-align: left; }
 .modelTable th:last-child, .modelTable td:last-child { padding-right: 0; }
@@ -111,9 +111,10 @@
 .modelTable .modelIo { width: 80px; }
 .modelTable .rateColumn { width: 100px; }
 .modelRow { border-top: 1px solid var(--shell-border-soft, var(--shell-border)); }
-.modelRow:hover, .modelRow[data-expanded] { background: var(--shell-hover); }
+.modelRow:is(:hover, :focus-within) { background: var(--shell-hover); }
+.modelRow[data-expanded] { background: var(--shell-active); }
 .modelToggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; padding: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.modelToggle:focus-visible, .modelRate span:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; border-radius: 2px; }
+.modelTable :is(button, [tabindex]):focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 3px; border-radius: 2px; }
 .modelChevron { flex-shrink: 0; color: var(--shell-muted); }
 .modelToggle[aria-expanded='true'] .modelChevron { transform: rotate(90deg); }
 .modelInfo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
