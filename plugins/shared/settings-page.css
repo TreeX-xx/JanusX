@@ -1,2 +1,0 @@
-body { margin: 0; background: var(--shell-canvas); color: var(--shell-text); font: 14px/1.5 system-ui, sans-serif; }
-.plugin-settings-viewport { height: 100vh; box-sizing: border-box; }

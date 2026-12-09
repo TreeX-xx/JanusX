@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-09T07:10:43Z",
+  "updated": "2026-12-09T16:04:12Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
     {
@@ -47,3 +47,7 @@ main 历史中的审核提交保存三个完整插件目录。发版清单固定
 | [official.blueprint-1.0.12.jxp](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.12) | `e9739f27ae83cdc14de7c57fe2400f34c513e51f3e487a58e007a9da4f89e915` |
 
 验收时，签名市场目录序列为 `1796740585`。0.9.12 的用户可安装蓝图 1.0.11 和 SuperAgent 0.1.1。这三个新包可在兼容的 0.9.13 宿主中手动导入。
+
+## WorkflowX 0.1.1 签名候选
+
+外部终端设置采用公共设置布局，按 Codex 和 Claude Code 显示图标、注册状态、撤销及刷新操作。构建继续使用 MCP 1.1.0，兼容宿主从 0.9.13 起。候选在独立检出中构建，并以临时测试密钥完成打包和验签。正式签名使用[候选清单](../../../plugins/catalog/package-candidates.json)固定的源码、构建版本和内容摘要。
