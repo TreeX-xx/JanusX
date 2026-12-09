@@ -1,19 +1,17 @@
 {
-  "reviewedSourceRevision": "e5fcf709d5785ba647166ebf013df69df6a46295",
-  "buildRevision": "77a11f8ed65ea21f446b4204d1c4fdfd2d38c50e",
+  "reviewedSourceRevision": "a1aedce8d580faaecb95b8babbb457139daaae02",
+  "buildRevision": "5c229df0f666bf087e5780ff70e049d4f830c18f",
   "testedHost": "0.9.13",
   "packages": {
+    "superagent": {
+      "version": "0.1.3",
+      "contentDigest": "910a1b3456c3e201902f46166eef17295386a0724b22a7da1d3fdf886603becd"
+    }
+  },
+  "published": {
     "workflowx": {
       "version": "0.1.0",
       "contentDigest": "ec2cdefd37ad874612db215d0c4cd821136a4b13e873fa3529d4cc7c76a24629"
-    },
-    "superagent": {
-      "version": "0.1.2",
-      "contentDigest": "006e148dd03bf7f62ffdc5bafa8802b299ceb2b39b73acebff6247667201115d"
-    },
-    "blueprint": {
-      "version": "1.0.12",
-      "contentDigest": "339c79bd793f3b6c88ed0c39cf79410b1a598d7f3545f1ec0002a4bda1f981bf"
     }
   }
 }

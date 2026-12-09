@@ -10,8 +10,10 @@ if (!plugin || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(plugin) || !catalogPath) 
 }
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
 const trust = await readJson('plugins/catalog/trust.json')
-const { version: host } = await readJson('package.json')
-const manifest = await readJson(`plugins/${plugin}/manifest.json`)
+const batch = await readJson('plugins/catalog/package-candidates.json')
+const reviewed = batch.packages[plugin] ?? batch.published?.[plugin]
+const host = reviewed ? batch.testedHost : (await readJson('package.json')).version
+const manifest = reviewed ? { id: 'official.' + plugin, version: reviewed.version } : await readJson(`plugins/${plugin}/manifest.json`)
 const api = await distributionLibrary()
 const location = api.officialPluginReleaseLocation(manifest.id, manifest.version)
 if (!location || manifest.id !== `official.${plugin}`) throw new Error('Invalid official plugin release identity')
@@ -22,6 +24,7 @@ const release = api.verifyPluginRelease(envelope, trust.keys)
 if (release.id !== manifest.id || release.version !== manifest.version || release.url !== location.url || release.packageFormat !== 'jxp/2') {
   throw new Error('The published package does not match the reviewed plugin version and release URL')
 }
+if (reviewed && release.contentDigest !== reviewed.contentDigest) throw new Error('Package differs from the reviewed build')
 const pkg = await api.decodePluginArchive(archive, release)
 if (pkg.manifest.native && !trust.nativePlugins[release.id]?.includes(envelope.keyId)) {
   throw new Error('The published native plugin is not authorized by the host')
