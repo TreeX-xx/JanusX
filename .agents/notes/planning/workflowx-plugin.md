@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-09T06:06:24Z",
+  "updated": "2026-12-09T07:10:43Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/7359ef5b-8cbb-4e30-a727-9a4907ac5fa0" },
@@ -41,7 +41,9 @@
 
 1. 上游推送与 MCP 包版本一致的 `mcp-vX.Y.Z` 标签，CI 发布可执行文件、压缩包及提交与摘要元数据。配置 `JANUSX_SYNC_TOKEN` 后通知 JanusX。JanusX 也支持定时检查和手动指定标签。
 2. JanusX 校验正式 Release、标签对应的提交以及下载内容。已经锁定的同版本发生变化时，校验失败。新版本通过签名包安装与协议测试后，CI 以独立 PR 提交上游锁、压缩包和市场插件版本更新。[同步工作流](../../../.github/workflows/sync-workflowx.yml)
-3. 兼容桌面版公开后，发布流水线校验上游公开附件、使用 JanusX 正式签名、上传到 `TreeX-xx/JanusX-Plugins`，再从公开地址核验并更新签名目录。首发需要上游标签、已发布的 0.9.13、既有签名密钥及对插件发行仓库有写权限的 `JANUSX_PLUGIN_RELEASE_TOKEN`。SuperAgent 设置界面随 0.9.13 对应的插件 **0.1.2** 交付。[发布入口](../../../.github/workflows/release-workflowx.yml) · [签名与目录发布](../../../.github/workflows/release-plugin.yml)
+3. 插件仓库可先归档为预发布版本。审核提交与构建输入均已固定，生产签名绑定独立插件仓库地址。兼容桌面版公开后再更新正式市场目录。以后自动上传新版本使用有发行仓库写权限的令牌，目录更新单独校验已发布的签名包。[发布入口](../../../.github/workflows/release-workflowx.yml) · [签名与目录发布](../../../.github/workflows/release-plugin.yml)
+
+WorkflowX 0.1.0、SuperAgent 0.1.2 和蓝图 1.0.12 已在插件仓库公开，完整安装包通过匿名下载、内容摘要、生产签名以及 0.9.13 宿主兼容性验证。上游 MCP 1.1.0 的标签与上游 main 同指 `1e28193`。验收时目录序列为 `1796740585`，0.9.12 仍可安装 SuperAgent 0.1.1 和蓝图 1.0.11。[WorkflowX](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/workflowx-v0.1.0) · [SuperAgent](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/superagent-v0.1.2) · [蓝图](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.12) · [生产签名](https://github.com/TreeX-xx/JanusX/actions/runs/48248825213)
 
 ### 本地验收
 
@@ -51,7 +53,7 @@
 - 普通项目聊天通过真实 MCP 读取规则并执行受控文件修改。真实 Codex CLI 在无预装规则的仓库中修复代码并通过检查。在已有 WorkflowX 规则的仓库中，同一修复只执行一次，原有规则文件保持原样。两次机械修复均未生成 Note 或 Task。有写权限时原位更新已变更的决策，默认沙箱保护 Note 目录时报告权限限制。明确要求只分析并跳过时，工作树保持干净。[普通聊天回归](../../../tests/unit/llm/chat-turn-guard.test.ts)
 - 在 macOS 上，两种原生 Worker 通过本地测试模型服务读取了 `xdo` 规则并提交报告。已有同名 HTTP 服务时，Codex 终端和 Worker 均接入了选中插件。Claude 终端完成修复，Worker 保留原生审批。Claude 守护进程明确拒收首条派工并报告仍在启动时，宿主等待后重试，等待上限为十秒。回执丢失时不会重发。另行使用 Claude 在线服务的验收遇到 HTTP 429。[Codex 终端和 Worker](../../../tests/unit/darwin-managed-codex.test.ts) · [Claude 终端和 Worker](../../../tests/unit/claude-worker-native.test.ts) · [派工回执回归](../../../tests/unit/claude-conversation.test.ts)
 - 上游协议测试覆盖 `xdel` 和 `xflow` 规则读取。真实委派和独立评审未在本次 `xdo` 验收中运行。
-- 上游版本同步的测试覆盖规则变更、移动标签、损坏产物和重复运行。当前状态为本地候选版本，公开的上游标签、0.9.13 桌面版与市场目录按正式发版流程交付。[同步回归](../../../tests/plugins/workflowx-sync.test.mjs)
+- 上游版本同步的测试覆盖规则变更、移动标签、损坏产物和重复运行。上游正式附件与锁定版本逐字节一致。[同步回归](../../../tests/plugins/workflowx-sync.test.mjs)
 
 ## Alternatives considered
 

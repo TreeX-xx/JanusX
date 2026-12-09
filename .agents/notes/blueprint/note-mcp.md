@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "accepted",
   "created": "2026-10-09",
-  "updated": "2026-12-09T05:52:00Z",
+  "updated": "2026-12-09T07:10:43Z",
   "class": "architecture",
   "tags": ["note", "mcp", "onboarding", "blueprint"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
@@ -31,4 +31,4 @@
 
 ## Open questions
 
-公开市场下载随桌面 0.9.13 和两个插件的正式签名发版验收。
+蓝图与 WorkflowX 的官方签名安装包已在插件仓库公开，可在兼容宿主手动导入。签名市场目录的上架验收随桌面 0.9.13 公开后进行。[蓝图安装包](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.12) · [WorkflowX 安装包](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/workflowx-v0.1.0)
