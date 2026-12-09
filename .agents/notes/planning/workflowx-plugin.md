@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-09T07:02:53Z",
+  "updated": "2026-12-09T07:10:43Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
     {
@@ -35,3 +35,15 @@ main 历史中的审核提交保存三个完整插件目录。发版清单固定
 ## Consequences
 
 候选包可以先作为插件仓库的预发布版本下载。正式桌面版到达兼容范围后，再更新签名市场目录。[官方插件发行说明](../../../docs/maintainers.md#官方插件独立发版)
+
+### 已公开的插件包
+
+三个预发布版本均已从公开地址匿名下载，正式宿主的校验器核对了生产签名、文件内容和宿主兼容范围。[生产签名](https://github.com/TreeX-xx/JanusX/actions/runs/48248825213) · [发版合并](https://github.com/TreeX-xx/JanusX/pull/18)
+
+| 安装包 | 文件 SHA-256 |
+| --- | --- |
+| [official.workflowx-0.1.0.jxp](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/workflowx-v0.1.0) | `fa8d53d0d5416308791dc4a8f2ad05edce628b22cee18e31b41078c31830b810` |
+| [official.superagent-0.1.2.jxp](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/superagent-v0.1.2) | `c3e8475255f5846a75012cd6652b42dba9b9ca62c010799dce2a8a66eacdde8e` |
+| [official.blueprint-1.0.12.jxp](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.12) | `e9739f27ae83cdc14de7c57fe2400f34c513e51f3e487a58e007a9da4f89e915` |
+
+验收时，签名市场目录序列为 `1796740585`。0.9.12 的用户可安装蓝图 1.0.11 和 SuperAgent 0.1.1。这三个新包可在兼容的 0.9.13 宿主中手动导入。
