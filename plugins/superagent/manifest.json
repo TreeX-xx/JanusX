@@ -3,7 +3,7 @@
   "id": "official.superagent",
   "name": "SuperAgent",
   "description": "Experimental Worker orchestration in Janus conversations.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "engines": {
     "pluginApi": "^1.0.0"
   },
@@ -34,6 +34,8 @@
       "turn.withdraw",
       "turn.route",
       "turn.close",
+      "workflowx.status",
+      "workflowx.open",
       "settings.read",
       "settings.save",
       "settings.model",

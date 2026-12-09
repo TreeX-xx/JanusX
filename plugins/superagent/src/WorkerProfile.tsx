@@ -10,12 +10,12 @@ const efforts = {
 }
 
 type Props = {
-  backend: Backend; enabled: boolean; isDefault: boolean; busy: boolean; zh: boolean
+  backend: Backend; enabled: boolean; isDefault: boolean; zh: boolean
   call: SettingsCall; profile: Profile; resetKey: number
   onProfile(profile: Profile): void; onDefault(): void; onEnable(enabled: boolean): void
 }
 
-export function WorkerProfile({ backend, enabled, isDefault, busy, zh, call, profile, resetKey, onProfile, onDefault, onEnable }: Props) {
+export function WorkerProfile({ backend, enabled, isDefault, zh, call, profile, resetKey, onProfile, onDefault, onEnable }: Props) {
   const [models, setModels] = useState<string[]>([])
   const [catalog, setCatalog] = useState<'loading' | 'ready' | 'error'>('loading')
   const [revision, setRevision] = useState(0)
@@ -32,24 +32,24 @@ export function WorkerProfile({ backend, enabled, isDefault, busy, zh, call, pro
 
   const text = (en: string, cn: string) => zh ? cn : en
   const name = backend === 'codex' ? 'Codex' : 'Claude Code'
-  const disabled = busy || !enabled
+  const disabled = !enabled
   return <section className="worker-profile" aria-label={name}>
     <header className="engine-header">
       <div className="engine-identity">
         <h4>{name}</h4>
-        <Button size="small" variant={isDefault ? 'tab' : 'ghost'} aria-pressed={isDefault} disabled={busy} onClick={onDefault}>
+        <Button size="small" variant={isDefault ? 'tab' : 'ghost'} aria-pressed={isDefault} onClick={onDefault}>
           {isDefault && <Check size={13} aria-hidden="true" />}
           {isDefault ? text('Default', '默认执行') : text('Set as default', '设为默认')}
         </Button>
       </div>
       <label className="engine-enable">{text('Enabled', '启用')}
-        <SettingsCheckbox aria-label={text('Enable ', '启用 ') + name} checked={enabled} disabled={busy || isDefault}
+        <SettingsCheckbox aria-label={text('Enable ', '启用 ') + name} checked={enabled} disabled={isDefault}
           onChange={event => onEnable(event.target.checked)} /></label>
     </header>
     <Choice key={'model-' + resetKey} id={'worker-model-' + backend} label={text('Default model', '默认模型')} zh={zh} disabled={disabled}
       value={profile.model} options={models.map(value => ({ value, label: value }))}
       onChange={model => onProfile({ model, effort: model === profile.model ? profile.effort : null })}
-      action={<Button variant="ghost" size="icon" disabled={busy || catalog === 'loading'} aria-label={text('Refresh models', '刷新模型')}
+      action={<Button variant="ghost" size="icon" disabled={catalog === 'loading'} aria-label={text('Refresh models', '刷新模型')}
         onClick={() => setRevision(n => n + 1)}><RefreshCw size={15} /></Button>}>
       {(catalog !== 'ready' || !models.length) && <span className={styles.hint} role="status">{catalog === 'error' ?
         text('Models unavailable. Try refreshing.', '模型目录不可用，请尝试刷新。') : catalog === 'loading' ?
