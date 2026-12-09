@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdir, realpath, writeFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, realpath, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 import { ClaudeWorkerEngine } from '../../src/main/janus/superagent/claude-worker'
+import { workflowCliArgs } from '../../src/main/plugins/session-mcp'
 import { SuperAgentWorkerBroker } from '../../src/main/janus/superagent/worker-broker'
 import type { ManagedWorkerStart } from '../../src/main/janus/superagent/workers'
 import { verifyWindowsProcessTree, type WindowsProcessTree } from '@janus-agent/janus-agent/superagent/native/windows-process-tree'
@@ -15,6 +17,23 @@ const binary = process.env.JANUS_SUPERAGENT_CLAUDE_BINARY ?? process.env.JANUSX_
 const verifyExit = (tree: WindowsProcessTree) => process.platform === 'darwin'
   ? confirmDarwinGroupExit(tree[0].pid) : verifyWindowsProcessTree(tree)
 describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('native Claude Worker with local provider', () => {
+  it('fixes a project file through the ordinary terminal configuration with SuperAgent absent', async () => {
+    const f = await claudeConversationFixture(), run = promisify(execFile)
+    try {
+      const rules = join(f.root, 'rules.cjs')
+      await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      await writeFile(join(f.cwd, 'counter.cjs'), 'exports.add = (a, b) => a - b\n')
+      await writeFile(join(f.cwd, 'check.cjs'), "require('node:assert/strict').equal(require('./counter.cjs').add(2, 3), 5)")
+      const args = workflowCliArgs('claude', { command: process.execPath, args: [rules], env: {} })
+      await run(binary!, ['-p', ...args, '--no-session-persistence', '--permission-mode', 'acceptEdits',
+        '--allowedTools', 'Read,Edit,Bash(node check.cjs),mcp__workflowx__workflowx_read', '--', 'Fix add() and run the existing check. CC_WORKFLOWX_FIX'],
+      { cwd: f.cwd, env: f.env, timeout: 45_000 })
+      expect(f.requests.some(req => JSON.stringify(req.messages).includes('No Task is required or created'))).toBe(true)
+      expect(f.requests.some(req => JSON.stringify(req.messages).includes('node check.cjs'))).toBe(true)
+      await run(process.execPath, ['check.cjs'], { cwd: f.cwd })
+      await expect(readFile(join(f.cwd, '.agents', 'notes', 'module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally { await f.close(); await rm(f.root, { recursive: true, force: true }) }
+  })
   it('discovers host tools, reports, resumes its session and confirms the owned process tree stopped', async () => {
     const f = await claudeConversationFixture(), broker = new SuperAgentWorkerBroker()
     const tools: string[] = [], events: any[] = []
@@ -32,9 +51,14 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       worker: { backend: 'claude', lease: {} as any, scratchPath: scratch, bridge: { command: process.execPath, entry, ...grant } } }
     let worker = new ClaudeWorkerEngine('claude-worker-fixture', () => {})
     try {
-      await worker.startManaged(options)
+      const rules = join(scratch, 'workflowx.cjs')
+      await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      await worker.startManaged({ ...options, workflowMcp: { command: process.execPath, args: [rules], env: {} } })
       await expect.poll(() => tools.includes('__tools_discovered'), { timeout: 30000 }).toBe(true)
       const thread = worker.snapshot().threadId!
+      await worker.managedInput('CC_WORKFLOWX_READ', null)
+      await expect.poll(() => f.requests.some(req => JSON.stringify(req.messages).includes('No Task is required or created')), { timeout: 30000 }).toBe(true)
+      await expect.poll(() => worker.snapshot().turnId, { timeout: 10000 }).toBeNull()
       expect(tree.length).toBeGreaterThan(0)
       await worker.managedInput('CC_WORKER_REPORT', null)
       await expect.poll(() => tools.includes('report_work'), { timeout: 30000 }).toBe(true)
@@ -54,8 +78,8 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await worker.startManaged({ ...options, threadId: thread })
       expect(forked || worker.snapshot().threadId === thread).toBe(true)
       await worker.managedInput('CC_CANCEL', null)
-      await expect.poll(() => f.requests.filter(request => request.stream).length).toBeGreaterThan(2)
-      expect(JSON.stringify(f.requests.at(-1)?.messages)).toContain('CC_WORKER_REPORT')
+      await expect.poll(() => f.requests.some(req => req.marker === 'CC_CANCEL' && req.stream
+        && JSON.stringify(req.messages).includes('CC_WORKER_REPORT')), { timeout: 15000 }).toBe(true)
       await worker.managedInput('CC_FOLLOWUP', worker.snapshot().turnId)
       await worker.dispose(); await verifyExit(tree)
     } finally {

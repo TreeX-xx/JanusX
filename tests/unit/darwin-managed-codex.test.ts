@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
 import { DarwinCodexWorker } from '../../src/main/janus/superagent/darwin-codex'
+import { workflowWorkerStart } from '../../src/main/janus/superagent/workflow-mcp'
 import { SuperAgentWorkerBroker } from '../../src/main/janus/superagent/worker-broker'
 import type { ManagedWorkerStart } from '../../src/main/janus/superagent/workers'
 import { fixtureWorkerReport } from '../helpers/worker-report'
@@ -49,16 +51,20 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     const options: ManagedWorkerStart = {
       command: command!, args: [], cwd: directory, env: { PATH: process.env.PATH, HOME: directory, CODEX_HOME: config },
       configure: () => ({ approvalPolicy: 'on-request', sandbox: 'read-only', config: {
-        'mcp_servers.janus_worker': { command: process.execPath, args: [entry], env: {
+        mcp_servers: { janus_worker: { command: process.execPath, args: [entry], env: {
           JANUS_WORKER_ENDPOINT: grant.endpoint, JANUS_WORKER_TOKEN: grant.token,
-        } },
+        } } },
       } }),
       onProcessTree: async tree => { pid = tree[0].pid },
     }
-    await worker.startManaged(options)
+    const rules = join(directory, 'workflowx.cjs')
+    await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+    const workflow = { command: process.execPath, args: [rules], env: {} }
+    await worker.startManaged(workflowWorkerStart(options, workflow))
     const thread = worker.snapshot().threadId!
     expect(thread).toBeTruthy()
     await expect.poll(async () => JSON.stringify(await worker.managedCall('mcpServerStatus/list', {})), { timeout: 10000 }).toContain('report_work')
+    await expect.poll(async () => JSON.stringify(await worker.managedCall('mcpServerStatus/list', { serverName: 'workflowx', detail: 'toolsAndAuthOnly' }))).toContain('workflowx_read')
     expect(await worker.managedInput('Report the result of the fixture.', null)).toHaveProperty('turnId')
     await expect.poll(async () => {
       const state = worker.snapshot()
@@ -77,6 +83,7 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     expect(() => process.kill(-pid!, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))
     worker = new DarwinCodexWorker(randomUUID(), () => {})
     await worker.startManaged({ ...options, threadId: thread })
+    expect(JSON.stringify(await worker.managedCall('mcpServerStatus/list', {}))).not.toContain('workflowx_read')
     expect(worker.snapshot().threadId).toBe(thread)
     expect(reports).toHaveLength(1)
     await worker.dispose()

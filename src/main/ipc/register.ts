@@ -12,6 +12,8 @@ import { registerBrowserHandlers } from './browser-handlers'
 import { resetComputer } from '../computer/control'
 import { initializeBrowserControl, stopBrowserControl } from '../browser/control-service'
 import { registerPluginHandlers } from './plugin-handlers'
+import { configureWorkflowMcp } from '../plugins/session-mcp'
+import { stablePluginMcp } from '../plugins/stable-mcp'
 import { registerCheckpointHandlers } from './checkpoint-handlers'
 import { registerSessionHandlers } from './session-handlers'
 import { disposeWorktreeWatchers, registerWorktreeHandlers } from './worktree-handlers'
@@ -124,6 +126,10 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
+  configureWorkflowMcp(async workspaceId => {
+    const command = await pluginService?.projectMcpCommand('official.workflowx', workspaceId)
+    return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.workflowx', command) : undefined
+  })
   registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, pluginService)
   initializeBrowserTerminalClients(registerLocalIntegrationHandlers(options.getAllowedWindows, options.resolveWorkspaceRoot, () => pluginService))
   registerGitHandlers()

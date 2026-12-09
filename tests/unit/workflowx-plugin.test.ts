@@ -1,0 +1,140 @@
+import { expect, it } from 'vitest'
+import { fork, execFileSync } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { build } from 'esbuild'
+import { parse as parseToml } from 'smol-toml'
+import { NativePluginService } from '../../src/main/plugins/native-service'
+import { PluginService } from '../../src/main/plugins/service'
+import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
+import { PluginMcpClients } from '../../src/main/plugins/mcp-clients'
+import { workflowCliArgs, type McpLaunch } from '../../src/main/plugins/session-mcp'
+import { workflowWorkerStart } from '../../src/main/janus/superagent/workflow-mcp'
+import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
+
+it('installs a signed market package, connects chat and terminals through the real launcher, pins running clients and rolls back', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'workflowx-market-'))
+  const platform = process.platform + '-' + process.arch
+  const workspace = join(root, 'workspace'), stage = join(root, 'stage'), directory = join(root, 'plugins'), output = join(root, 'signed')
+  const plugin = resolve('plugins/workflowx'), meta = JSON.parse(await readFile(join(plugin, 'release.json'), 'utf8'))
+  const manifest = JSON.parse(await readFile(join(plugin, 'manifest.json'), 'utf8')), id = manifest.id
+  const key = generateKeyPairSync('ed25519'), keys = { test: key.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
+  const trust = { keys, nativePlugins: { [id]: ['test'] } }
+  const launcher = join(root, 'plugin-mcp.cjs')
+  const launch: McpLaunch = { command: process.execPath, args: [launcher, id, 'workflowx'], env: { JANUSX_PLUGIN_HOME: directory } }
+  const paths = { codex: join(root, 'home', 'config.toml'), claude: join(root, 'home', '.claude.json') }
+  const registrations = new PluginMcpClients(join(root, 'receipts.json'), 'workflowx', paths, launch)
+  const service = new PluginService({ directory, official: { ...trust, hostVersion: '0.9.13', platform },
+    resolveProject: async () => ({ root: workspace, name: 'Fixture' }), removeMcpClients: async () => registrations.removeOwned(),
+    changed() {}, event() {}, openView() {}, toast() {}, createNativeService(_record, packageDirectory, stopped) {
+      return new NativePluginService({ stopped, host: async method => { if (method === 'mcp.clients.status') return registrations.status(); throw new Error(method) },
+        spawn(generation) {
+          const child = fork(join(packageDirectory, manifest.native.entry), ['--janusx-native-generation=' + generation], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] })
+          return { send: packet => { child.send(packet) }, listen: handler => { child.on('message', handler); return () => { child.off('message', handler) } },
+            exited: handler => { child.on('exit', handler); return () => { child.off('exit', handler) } }, terminate: () => { child.kill() } }
+        } })
+    } })
+  const controllers: Awaited<ReturnType<typeof openWorkflowChat>>[] = []
+  const signal = AbortSignal.timeout(50_000)
+  const connect = async () => { const chat = await openWorkflowChat(launch, signal); controllers.push(chat); return chat }
+  async function pack(version: string) {
+    await writeFile(join(stage, 'manifest.json'), JSON.stringify({ ...manifest, version }))
+    const name = id + '-' + version
+    const pkg = await packagePlugin({ ...meta, platforms: [...new Set([...meta.platforms, platform])], url: 'https://example.com/' + name + '.jxp', directory: stage, output, keys, keyId: 'test',
+      privateKey: key.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() })
+    return { pkg, bytes: await readFile(join(output, name + '.jxp')) }
+  }
+  try {
+    await mkdir(workspace); await mkdir(dirname(paths.codex), { recursive: true })
+    await writeFile(paths.codex, '# keep\nmodel = "custom"\n')
+    await writeFile(paths.claude, '{"mcpServers":{"workflowx":{"command":"my-own"}}}')
+    await build({ entryPoints: ['src/main/plugins/plugin-mcp-entry.ts'], outfile: launcher, bundle: true, platform: 'node', mainFields: ['module', 'main'], format: 'cjs',
+      plugins: [{ name: 'test-signing-identity', setup(b) {
+        b.onResolve({ filter: /plugins\/catalog\/trust\.json$/ }, () => ({ path: 'keys', namespace: 'fixture' }))
+        b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: JSON.stringify(trust), loader: 'json' }))
+      } }] })
+    execFileSync(process.execPath, [join(plugin, 'build.mjs')], { env: { ...process.env, JANUSX_PLUGIN_BUILD_ROOT: stage } })
+    const original = await pack(manifest.version)
+    await service.initialize()
+    await service.installPackage(original.bytes)
+    expect(await service.projectMcpCommand(id, 'project')).toBeUndefined()
+    await service.enable(id, ['project'])
+    expect(await service.projectMcpCommand(id, 'project')).toBe('workflowx')
+    expect(await readdir(workspace)).toEqual([])
+    const old = await connect()
+    expect(old.instructions).toContain('defaults to xdo')
+    const read = (chat: typeof old, resource: string) => chat.tool.execute({ id: 'read', name: 'workflowx_read', arguments: { resource } }, signal)
+    expect((await read(old, 'xdo')).content).toContain('No Task is required or created')
+    expect((await read(old, 'skills/noteX/templates/decision.md')).content).toContain('harness-note/2')
+    const native = service.officialNative(id, 'project')!
+    const rows = await native.call('clients.status', { instanceId: 'test', input: {} }) as Awaited<ReturnType<typeof registrations.status>>
+    const codex = rows.find(row => row.client === 'codex')!, claude = rows.find(row => row.client === 'claude')!
+    expect(claude.state).toBe('conflict')
+    await expect(registrations.change({ client: 'claude', revision: claude.revision, register: true })).rejects.toThrow()
+    await registrations.change({ client: 'codex', revision: codex.revision, register: true })
+    expect((await registrations.status()).find(row => row.client === 'codex')?.state).toBe('registered')
+    const v2 = manifest.version.split('.').map(Number); v2[2]++
+    const entry = join(stage, manifest.native.mcp.entry)
+    const code = await readFile(entry, 'utf8')
+    expect(code).toContain('WorkflowX is enabled for this session.')
+    await writeFile(entry, code.replace('WorkflowX is enabled for this session.', 'WorkflowX revision two is enabled.').replace('No Task is required or created.', 'Second revision: No Task is required or created.'))
+    const next = await pack(v2.join('.'))
+    await service.installOfficial(next.bytes, next.pkg.signed, { digest: service.snapshot().plugins[0].digest, version: v2.join('.') })
+    const newer = await connect()
+    expect(newer.instructions).toContain('revision two')
+    expect((await read(newer, 'xdo')).content).toContain('Second revision')
+    expect((await read(old, 'xdo')).content).not.toContain('Second revision')
+    await expect(service.uninstall(id)).rejects.toThrow('Close the independent MCP clients')
+    await service.disable(id); await service.rollback(id); await service.enable(id, ['project'])
+    expect((await connect()).instructions).toBe(old.instructions)
+    await Promise.all(controllers.splice(0).map(client => client.close()))
+    await writeFile(join(workspace, 'design.md'), 'project-owned Note')
+    await service.uninstall(id)
+    expect(await readFile(paths.codex, 'utf8')).toContain('model = "custom"')
+    expect(await readFile(paths.codex, 'utf8')).not.toContain('workflowx')
+    expect(await readFile(paths.claude, 'utf8')).toContain('my-own')
+    expect(await readFile(join(workspace, 'design.md'), 'utf8')).toBe('project-owned Note')
+    if (process.env.JANUSX_WORKFLOWX_TEST_ARTIFACTS) {
+      const dir = process.env.JANUSX_WORKFLOWX_TEST_ARTIFACTS
+      await mkdir(dir, { recursive: true }); await cp(join(output, original.pkg.basename + '.jxp'), join(dir, original.pkg.basename + '.jxp'))
+    }
+  } finally {
+    await Promise.all(controllers.map(client => client.close())); await service.dispose(); await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('preserves restrictions while forwarding the exact selected launch to Codex and Claude', async () => {
+  const launch = { command: '/a path/node', args: ['C:\\路径\\a "name".cjs'], env: { PATH_VALUE: 'a\nb' } }
+  const [, toml] = workflowCliArgs('codex', launch)
+  expect((parseToml(toml).mcp_servers as any).workflowx).toMatchObject(launch)
+  expect(JSON.parse(workflowCliArgs('claude', launch)[1]).mcpServers).toEqual({ workflowx: launch })
+  const opts = { worker: { backend: 'codex' }, configure: async () => ({ approvalPolicy: 'on-request', developerInstructions: 'assigned scope',
+    config: { mcp_servers: { foreign: { enabled: false }, janus_worker: { enabled: true } } } }) } as any
+  const restricted = await workflowWorkerStart(opts, launch).configure({})
+  expect(restricted).toMatchObject({ approvalPolicy: 'on-request', developerInstructions: 'assigned scope', config: { mcp_servers: {
+    foreign: { enabled: false }, janus_worker: { enabled: true }, workflowx: { ...launch, enabled_tools: ['workflowx_read'] } } } })
+  expect(workflowWorkerStart({ ...opts, worker: { backend: 'claude' } }, launch).workflowMcp).toEqual(launch)
+})
+
+it('registers both external clients on request and leaves subsequently edited configuration alone', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'workflowx-registration-'))
+  const paths = { claude: join(root, 'claude.json'), codex: join(root, 'config.toml') }
+  const launch = { command: 'node', args: ['/stable/plugin-mcp.js', 'official.workflowx', 'workflowx'], env: {} }
+  const clients = new PluginMcpClients(join(root, 'receipts.json'), 'workflowx', paths, launch)
+  try {
+    const rows = await clients.status()
+    expect(rows.every(row => row.state === 'absent')).toBe(true)
+    for (const { client, revision } of rows) await clients.change({ client, revision, register: true })
+    const installed = await clients.status()
+    expect(installed.every(row => row.state === 'registered')).toBe(true)
+    const claude = installed.find(row => row.client === 'claude')!
+    await clients.change({ client: 'claude', revision: claude.revision, register: false })
+    expect(JSON.parse(await readFile(paths.claude, 'utf8')).mcpServers).toEqual({})
+    const changed = 'model = "user draft with unfinished edits'
+    await writeFile(paths.codex, changed)
+    await clients.removeOwned()
+    expect(await readFile(paths.codex, 'utf8')).toBe(changed)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

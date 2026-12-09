@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { gunzipSync } from 'node:zlib'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
 import type { KnowledgeContextResult } from '../../../src/shared/knowledge'
 
 const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, scheduleImmediate, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
@@ -73,6 +78,47 @@ function immediateStream(text: string) {
 }
 
 describe('chat turn guard (S6-a)', () => {
+  it('reads the installed workflow before an ordinary project edit and keeps analysis read-only', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'janus-chat-workflow-')), workspace = join(root, 'counter.js')
+    const server = join(root, 'rules.cjs'), workspaceId = 'workflow-project', agentSessionId = 'session'
+    const signal = { workspaceId, workspacePath: root, agentSessionId, workspaceName: 'Fixture' }
+    const reply = vi.fn()
+    try {
+      await writeFile(server, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      await writeFile(workspace, 'module.exports = 0')
+      configureWorkflowMcp(async id => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
+      getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: root } })
+      listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
+      executeFunctionCall.mockImplementation(async ({ call }) => {
+        expect(call.toolName).toBe('workspace.edit')
+        const { oldText, newText } = call.input.replacements[0]
+        await writeFile(workspace, (await readFile(workspace, 'utf8')).replace(oldText, newText))
+        return { toolName: 'workspace.edit', status: 'completed', output: { path: 'counter.js' } }
+      })
+      immediateStream('Done.')
+      const step = (name: string, args: object) => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+        yield { type: 'tool-call', toolCallId: name, toolName: name, args }; yield { type: 'finish', finishReason: 'tool-calls' }
+      })() })
+      streamText.mockImplementationOnce(async options => {
+        expect(options.tools).toHaveProperty('workflowx_read')
+        expect(JSON.stringify(options.messages)).toContain('defaults to xdo')
+        return step('workflowx_read', { resource: 'xdo' })
+      }).mockImplementationOnce(async options => {
+        expect(JSON.stringify(options.messages)).toContain('No Task is required or created')
+        return step('workspace_edit', { path: 'counter.js', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: '0', newText: '1' }] })
+      })
+      const base = { providerId: 'p', sourceTag: 'janus-chat' as const, domain: 'project' as const, workspaceId, workspaceResources: [signal] }
+      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-edit', messages: [{ role: 'user', content: 'Fix counter.js so it returns one.' }] })
+      expect(reply.mock.calls.filter(([channel]) => channel === 'llm:chat:error')).toEqual([])
+      expect(executeFunctionCall).toHaveBeenCalled()
+      expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
+      expect((await readdir(root)).sort()).toEqual(['counter.js', 'rules.cjs'])
+      immediateStream('Read-only analysis.')
+      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-analysis', messages: [{ role: 'user', content: 'Analysis only. Inspect counter.js.' }] })
+      expect(streamText.mock.calls.at(-1)![0].tools).not.toHaveProperty('workspace_edit')
+      expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
+    } finally { configureWorkflowMcp(async () => undefined); await rm(root, { recursive: true, force: true }) }
+  })
   it('answers ordinary conceptual questions with no schema, handshake or engineering reminder', async () => {
     immediateStream('TCP gives applications an ordered byte stream.')
     const reply = vi.fn(), prepare = vi.fn()

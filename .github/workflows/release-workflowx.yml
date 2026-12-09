@@ -1,0 +1,73 @@
+name: Publish reviewed WorkflowX
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/workflowx/**']
+  workflow_dispatch:
+  release:
+    types: [published]
+  schedule:
+    - cron: '41 8 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: workflowx-release
+  cancel-in-progress: false
+jobs:
+  desktop-release:
+    if: github.repository == 'TreeX-xx/JanusX' && github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Check the market candidate on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-workflowx.yml --repo "$GITHUB_REPOSITORY" --ref main
+  eligible:
+    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts --legacy-peer-deps && npm run build:plugin-sdk
+      - name: Verify the public desktop and catalog
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DESKTOP_TAG=$(gh api repos/TreeX-xx/JanusX/releases/latest --jq '.tag_name')
+          export DESKTOP_TAG
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs'
+          import semver from 'semver'
+          import { downloadPublicFile } from './scripts/plugins/check-published.mjs'
+          import { distributionLibrary } from './scripts/plugins/distribution-library.mjs'
+          const json = file => JSON.parse(readFileSync(file))
+          const trust = json('plugins/catalog/trust.json')
+          const manifest = json('plugins/workflowx/manifest.json')
+          const metadata = json('plugins/workflowx/release.json')
+          const api = await distributionLibrary()
+          const catalog = api.verifyPluginCatalog(JSON.parse(await downloadPublicFile(trust.catalogUrl, 2 * 1024 * 1024)), trust.keys)
+          const published = catalog.releases.find(row => row.release.id === manifest.id)
+          const publish = semver.satisfies(process.env.DESKTOP_TAG, metadata.host) && (!published || semver.gt(manifest.version, published.release.version))
+          appendFileSync(process.env.GITHUB_OUTPUT, 'publish=' + publish + '\n')
+          console.log('Desktop', process.env.DESKTOP_TAG, 'required', metadata.host, 'candidate', manifest.version, 'publish', publish)
+          JS
+  release:
+    needs: eligible
+    if: needs.eligible.outputs.publish == 'true'
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/release-plugin.yml
+    with: { plugin: workflowx, operation: publish }
+    secrets: inherit

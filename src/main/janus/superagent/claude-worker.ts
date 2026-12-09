@@ -3,7 +3,9 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ClaudeConversation } from '../../terminal/claude-conversation'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
-import type { ManagedWorkerEngine, ManagedWorkerStart } from './workers'
+import type { ManagedWorkerEngine } from './workers'
+import type { WorkflowWorkerStart } from './workflow-mcp'
+import { openWorkflowChat } from '../../plugins/workflow-chat'
 
 /** Native Claude: original permission prompts, owned background job, shared host MCP. */
 export class ClaudeWorkerEngine implements ManagedWorkerEngine {
@@ -16,12 +18,17 @@ export class ClaudeWorkerEngine implements ManagedWorkerEngine {
   managedInput(text: string, expectedTurnId: string | null) { return this.native.managedInput(text, expectedTurnId) }
   async managedCall(): Promise<Record<string, unknown>> { throw new Error('Claude tool discovery is confirmed by the host MCP bridge') }
   dispose() { return this.native.dispose() }
-  async startManaged(options: ManagedWorkerStart): Promise<void> {
+  async startManaged(options: WorkflowWorkerStart): Promise<void> {
     const worker = options.worker
     if (!worker || worker.backend !== 'claude' || !options.onProcessTree) throw new Error('Claude Worker host context is missing')
     if (!existsSync(worker.bridge.entry)) throw new Error('The packaged worker-mcp.js entry is missing')
+    // Claude can continue after an optional MCP fails. Verify the selected local service before admitting work.
+    if (options.workflowMcp) {
+      const probe = await openWorkflowChat(options.workflowMcp, AbortSignal.timeout(10_000))
+      await probe.close()
+    }
     const mcp = join(worker.scratchPath, 'worker-mcp.json')
-    await writeFile(mcp, JSON.stringify({ mcpServers: { janus_worker: {
+    await writeFile(mcp, JSON.stringify({ mcpServers: { ...(options.workflowMcp ? { workflowx: options.workflowMcp } : {}), janus_worker: {
       command: worker.bridge.command, args: [worker.bridge.entry],
       env: { ELECTRON_RUN_AS_NODE: '1', JANUS_WORKER_ENDPOINT: worker.bridge.endpoint, JANUS_WORKER_TOKEN: worker.bridge.token },
     } } }), { mode: 0o600 })
@@ -32,11 +39,12 @@ export class ClaudeWorkerEngine implements ManagedWorkerEngine {
       'Report outcomes, actual checks, artifacts, limitations and questions through janus_worker.report_work. Use a fresh UUID reportId for each report and reuse it only for an explicit retry. A normal turn ending is not a ready report. Never claim tests passed unless run.',
       'New supplements arrive through your native input queue. Incorporate them within the existing scope. A status question requests inspection and a report, not unsolicited implementation. Preserve constraints that were not explicitly withdrawn.',
       'Native Claude uses its own permissions and user approvals. Do not bypass permission requests. Use commit_work and git_work for user-authorized commits, tags and pushes; do not switch, create, remove or merge project worktrees/branches yourself. This checkout can be shared; re-read before edits and preserve other work.',
+      ...(options.workflowMcp ? ['The user selected the WorkflowX MCP for engineering work. Follow its session guidance within this assignment. If its rule reader is unavailable, report that to the host. Explicit user scope and mode take precedence.'] : []),
       `Use ${worker.scratchPath} for disposable test output. Keep lasting artifacts in the assigned checkout.`,
     ].join('\n\n')
     const args = ['--strict-mcp-config', '--mcp-config', mcp, '--permission-mode', 'default',
       '--append-system-prompt', instructions, '--disallowedTools', 'Agent,Task',
-      '--allowedTools', 'mcp__janus_worker__read_work,mcp__janus_worker__read_resource,mcp__janus_worker__report_work,mcp__janus_worker__commit_work,mcp__janus_worker__git_work',
+      '--allowedTools', 'mcp__janus_worker__read_work,mcp__janus_worker__read_resource,mcp__janus_worker__report_work,mcp__janus_worker__commit_work,mcp__janus_worker__git_work' + (options.workflowMcp ? ',mcp__workflowx__workflowx_read' : ''),
       ...(options.threadId ? ['--resume', options.threadId] : [])]
     await this.native.command({ type: 'mode', mode: 'conversation' })
     await this.native.start({ command: options.command, args, cwd: options.cwd, env: options.env, assetsDir: worker.scratchPath,

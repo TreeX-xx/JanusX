@@ -1,0 +1,97 @@
+name: Sync WorkflowX MCP
+on:
+  repository_dispatch:
+    types: [workflowx-release]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable upstream MCP tag (empty selects the latest)
+        required: false
+  schedule:
+    - cron: '18 7 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: workflowx-update-pr
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'TreeX-xx/JanusX'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.candidate.outputs.tag }}
+      base: ${{ steps.candidate.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Verify upstream assets and prepare update
+        env:
+          UPSTREAM_TAG: ${{ github.event.client_payload.tag || inputs.tag }}
+        run: node scripts/plugins/sync-workflowx.mjs "$UPSTREAM_TAG"
+      - name: Record the candidate
+        id: candidate
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- plugins/workflowx; then exit 0; fi
+          version=$(node --print 'require("./plugins/workflowx/upstream/workflowx-release.json").version')
+          echo "tag=mcp-v$version" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git diff --binary -- plugins/workflowx > "$RUNNER_TEMP/candidate.patch"
+      - uses: actions/upload-artifact@v4
+        if: steps.candidate.outputs.tag != ''
+        with:
+          name: verified-workflowx-pin
+          path: ${{ runner.temp }}/candidate.patch
+          retention-days: 1
+      - name: Exercise the candidate with read-only repository access
+        if: steps.candidate.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          npm run build:plugin-sdk
+          npm run build --prefix plugins/workflowx
+          node --test tests/plugins/workflowx-sync.test.mjs
+          npx --no-install vitest run tests/unit/workflowx-plugin.test.ts
+  propose:
+    needs: sync
+    if: needs.sync.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.base }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-workflowx-pin
+          path: ${{ runner.temp }}/verified
+      - name: Open the versioned update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.sync.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version=${TAG#mcp-v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git apply --index "$RUNNER_TEMP/verified/candidate.patch"
+          branch="sync/workflowx-$version"
+          if [ -n "$(gh pr list --base main --head "$branch" --json number --jq '.[0].number')" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -m "Update WorkflowX MCP to $version"
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch --depth=1 origin "$branch"
+            git diff --exit-code FETCH_HEAD HEAD -- plugins/workflowx
+          else
+            git push origin "HEAD:$branch"
+          fi
+          gh pr create --base main --head "$branch" --title "Update WorkflowX MCP to $version" --body 'Review the upstream commit, compressed artifact digest, plugin version and compatibility before publishing.'

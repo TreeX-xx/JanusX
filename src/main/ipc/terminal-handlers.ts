@@ -65,6 +65,7 @@ import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
 import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
+import { workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
 import {
   TERMINAL_EVENT_CHANNELS,
   TERMINAL_INVOKE_CHANNELS,
@@ -878,7 +879,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         ...(recoveryEnv?.claudeConfigDir ? { CLAUDE_CONFIG_DIR: recoveryEnv.claudeConfigDir } : {}),
         ...(recoveryEnv?.codexHome ? { CODEX_HOME: recoveryEnv.codexHome } : {}),
       }
-      const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: programArgs }))
+      const workflow = engine === 'claude' || engine === 'codex' ? await workflowMcp(workspaceId) : undefined
+      const sessionArgs = workflow ? [...workflowCliArgs(engine, workflow), ...programArgs] : programArgs
+      const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: sessionArgs }))
       Object.assign(launchEnv, providerLaunch.env)
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]

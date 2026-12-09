@@ -12,6 +12,8 @@ import { ClaudeWorkerEngine } from './claude-worker'
 import type { WorkerBackend } from '../../../shared/superagent'
 import { parseWorkerPolicy, type WorkerPolicy } from '../../../shared/superagent-worker-settings'
 import type { ManagedWorkerEngine } from './workers'
+import { workflowMcp } from '../../plugins/session-mcp'
+import { workflowWorkerStart } from './workflow-mcp'
 
 export class WorkerSettingsStore {
   private readonly queue = new SerialQueue()
@@ -30,20 +32,20 @@ export class WorkerSettingsStore {
       return minutes
     })
   }
-  private async profiles(): Promise<{ active: WorkerBackend; enabled: WorkerBackend[]; profiles: Record<WorkerBackend, WorkerModelSettings> }> {
+  private async profiles(): Promise<{ active: WorkerBackend; enabled: WorkerBackend[]; workflowx?: boolean; profiles: Record<WorkerBackend, WorkerModelSettings> }> {
     const profiles: Record<WorkerBackend, WorkerModelSettings> = { codex: { ...DEFAULT_WORKER_MODEL_SETTINGS }, claude: { ...DEFAULT_WORKER_MODEL_SETTINGS, terminal: 'claude' } }
     let raw: unknown
     try { raw = JSON.parse(await readFile(join(this.directory, 'worker-settings.json'), 'utf8')) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { active: 'codex', enabled: ['codex', 'claude'], profiles }; throw error }
     if (raw && typeof raw === 'object' && 'version' in raw) {
-      const doc = raw as { version: unknown; active: unknown; enabled?: unknown; profiles: Record<string, unknown> }
+      const doc = raw as { version: unknown; active: unknown; enabled?: unknown; workflowx?: unknown; profiles: Record<string, unknown> }
       if (![2, 3].includes(doc.version as number) || !['codex', 'claude'].includes(doc.active as string) || !doc.profiles) throw new Error('Invalid Worker settings')
       for (const backend of ['codex', 'claude'] as const) {
         profiles[backend] = parseWorkerModelSettings(doc.profiles[backend])
         if (profiles[backend].terminal !== backend) throw new Error('Invalid Worker settings')
       }
-      const policy = parseWorkerPolicy({ defaultBackend: doc.active, enabled: doc.version === 3 ? doc.enabled : ['codex', 'claude'] })
-      return { active: policy.defaultBackend, enabled: policy.enabled, profiles }
+      const { defaultBackend, ...policy } = parseWorkerPolicy({ defaultBackend: doc.active, enabled: doc.version === 3 ? doc.enabled : ['codex', 'claude'], workflowx: doc.workflowx })
+      return { active: defaultBackend, ...policy, profiles }
     }
     const legacy = parseWorkerModelSettings(raw)
     profiles[legacy.terminal] = legacy
@@ -65,14 +67,15 @@ export class WorkerSettingsStore {
   }
   async policy(): Promise<WorkerPolicy> {
     const doc = await this.profiles()
-    return { defaultBackend: doc.active, enabled: doc.enabled }
+    return { defaultBackend: doc.active, enabled: doc.enabled, ...(doc.workflowx !== undefined ? { workflowx: doc.workflowx } : {}) }
   }
   async updatePolicy(value: unknown): Promise<WorkerPolicy> {
     const policy = parseWorkerPolicy(value)
     return this.queue.run(async () => {
       const doc = await this.profiles()
-      await writeFileAtomic(join(this.directory, 'worker-settings.json'), JSON.stringify({ version: 3, ...doc, active: policy.defaultBackend, enabled: policy.enabled }, null, 2))
-      return policy
+      const { defaultBackend, ...updated } = policy
+      await writeFileAtomic(join(this.directory, 'worker-settings.json'), JSON.stringify({ version: 3, ...doc, ...updated, active: defaultBackend }, null, 2))
+      return { ...(doc.workflowx !== undefined ? { workflowx: doc.workflowx } : {}), ...policy }
     })
   }
   async resolveBackend(backend?: WorkerBackend): Promise<WorkerBackend> {
@@ -111,9 +114,16 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     const capability = runtimeCapability('managed-worker', this.backend(), localRuntimeContext().identity)
     if (capability.status !== 'available') throw new Error(capability.message)
     const defaults = await this.defaults.get(this.backend())
-    if (this.disposed) throw new Error('Worker is unavailable')
     const previous = options.threadId ? this.sessions?.get(this.backend() + ':' + options.threadId) : undefined
-    await this.engine.startManaged(options)
+    const useWorkflow = options.worker && (await this.defaults.policy()).workflowx
+    const workflow = useWorkflow ? await workflowMcp(options.worker!.lease.workspaceId) : undefined
+    if (useWorkflow && !workflow) throw new Error('WorkflowX is unavailable for this project. Install and enable the plugin, or turn off the Worker WorkflowX setting.')
+    if (this.disposed) throw new Error('Worker is unavailable')
+    await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow) : options)
+    if (workflow && this.backend() === 'codex') {
+      const result = await this.engine.managedCall('mcpServerStatus/list', { serverName: 'workflowx', detail: 'toolsAndAuthOnly' })
+      if (!Array.isArray(result.data) || !result.data.some(row => row.name === 'workflowx' && row.tools?.workflowx_read)) throw new Error('Codex could not connect to the WorkflowX rule reader.')
+    }
     const state = this.snapshot()
     this.baseline = previous?.baseline ?? { model: state.model, effort: state.effort }
     await this.engine.command({ type: 'models', controlEpoch: state.controlEpoch })

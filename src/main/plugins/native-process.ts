@@ -1,10 +1,11 @@
-import { app, utilityProcess } from 'electron'
+import { utilityProcess } from 'electron'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { InstalledPlugin } from '../../shared/ipc/plugins'
 import { NativeServiceError, type NativeHandler } from '@janusx/plugin-sdk'
 import { NativePluginService } from './native-service'
 import { nativeAgentHost } from './native-agent'
+import { stablePluginMcp } from './stable-mcp'
 import { nativeModelsHost, type NativeModelCredentials } from './native-models'
 
 /** Called only after PluginService verifies the package, signer allowlist and explicit native grant. */
@@ -16,10 +17,7 @@ export function createOfficialNativeService(record: InstalledPlugin, directory: 
   const models = nativeModelsHost(record, credentials)
   const service = new NativePluginService({ stopped, host: (method, value, signal) => method === 'agent.run' ? agent(method, value, signal)
     : method === 'mcp.launch' && record.manifest.native?.mcp ? Promise.resolve({
-      launch: { command: app.isPackaged ? process.execPath : 'node',
-        args: [join(app.isPackaged ? app.getAppPath() : process.env.JANUSX_DEV_BUILD_ROOT ?? join(app.getAppPath(), 'out'),
-          ...(app.isPackaged ? ['out', 'main'] : ['main']), 'plugin-mcp.js'), record.manifest.id, record.manifest.native.mcp.command],
-        env: { ...(app.isPackaged ? { ELECTRON_RUN_AS_NODE: '1' } : {}), JANUSX_PLUGIN_HOME: join(app.getPath('userData'), 'janusx', 'plugins') } },
+      launch: stablePluginMcp(record.manifest.id, record.manifest.native.mcp.command),
       directories: { home: homedir(), ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}),
         ...(process.env.XDG_CONFIG_HOME ? { configHome: process.env.XDG_CONFIG_HOME } : {}), ...(process.env.DSH_HOME ? { dshHome: process.env.DSH_HOME } : {}) },
     })

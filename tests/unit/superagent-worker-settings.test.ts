@@ -7,6 +7,7 @@ import { DEFAULT_WORKER_MODEL_SETTINGS, parseWorkerModelSettings } from '../../s
 import { conversationState } from '../../src/main/terminal/conversation-session'
 import { ManagedInputDeferred } from '../../src/main/terminal/codex-conversation'
 import type { ManagedWorkerEngine } from '../../src/main/janus/superagent/workers'
+import { configureWorkflowMcp } from '../../src/main/plugins/session-mcp'
 
 const catalog = [
   { model: 'native', displayName: 'Native model', description: '', defaultEffort: 'medium', efforts: [{ effort: 'medium', description: '' }, { effort: 'high', description: '' }] },
@@ -48,6 +49,35 @@ const launch = (threadId?: string) => ({ threadId } as Parameters<ManagedWorkerE
 const alternate = { terminal: 'codex' as const, model: 'alternate', effort: 'high' }
 
 describe('Worker settings preferences and native execution boundary', () => {
+  it('applies WorkflowX to new Workers, preserves the flag on legacy saves and reports missing plugins', async () => {
+    const defaults = await store(), original = await defaults.policy()
+    const selected = { command: 'node', args: ['fixture.cjs'], env: {} }
+    const resolve = vi.fn(async (_project: string) => selected)
+    configureWorkflowMcp(resolve)
+    const options = { ...launch(), worker: { backend: 'codex', lease: { workspaceId: 'fixture-project' } },
+      configure: async () => ({ config: { mcp_servers: { janus_worker: {}, foreign: { enabled: false } } } }) } as Parameters<ManagedWorkerEngine['startManaged']>[0]
+    try {
+      const current = new NativeSettingsFixture()
+      const started = vi.spyOn(current, 'startManaged')
+      await new WorkerSettingsEngine(current, defaults).startManaged(options)
+      expect(resolve).not.toHaveBeenCalled()
+      expect(started.mock.calls[0][0]).toBe(options)
+      await defaults.updatePolicy({ ...original, workflowx: true })
+      await defaults.updatePolicy(original)
+      expect((await defaults.policy()).workflowx).toBe(true)
+      const next = new NativeSettingsFixture()
+      vi.spyOn(next, 'managedCall').mockResolvedValue({ data: [{ name: 'workflowx', tools: { workflowx_read: {} } }] })
+      const restarted = vi.spyOn(next, 'startManaged')
+      await new WorkerSettingsEngine(next, defaults).startManaged(options)
+      expect(resolve).toHaveBeenCalledWith('fixture-project')
+      expect(await restarted.mock.calls[0][0].configure({})).toMatchObject({ config: { mcp_servers: { workflowx: { ...selected, required: true }, foreign: { enabled: false } } } })
+      expect(started).toHaveBeenCalledTimes(1)
+      configureWorkflowMcp(async () => undefined)
+      await expect(new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)).rejects.toThrow('WorkflowX is unavailable')
+      await defaults.updatePolicy({ ...original, workflowx: false })
+      await new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)
+    } finally { configureWorkflowMcp(async () => undefined) }
+  })
   it('migrates the previous active backend and enforces enabled/default policy independently of profiles', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'worker-policy-'))
     cleanups.push(() => rm(directory, { recursive: true, force: true }))

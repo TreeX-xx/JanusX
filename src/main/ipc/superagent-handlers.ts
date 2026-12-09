@@ -206,7 +206,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       if (method === 'superagent.settings.read') {
         const [policy, codex, claude, idle, ledger] = await Promise.all([defaults().policy(), defaults().get('codex'), defaults().get('claude'),
           defaults().getIdleMinutes(), getService(workspace).scheduler?.ledger.snapshot()])
-        return { ...policy, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
+        return { ...policy, workflowx: policy.workflowx ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
       }
       if (method === 'superagent.settings.save') return { ...await configureDefaults().updatePolicy(value.input) }
       if (method === 'superagent.settings.model') return { ...await configureDefaults().update(value.input) }

@@ -55,6 +55,8 @@ import type { UserMemoryDelivery } from '../../shared/memory-strength'
 import { containsMemoryDelivery, trackMemoryStream } from '../personal-profile/delivery'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
+import { workflowMcp } from '../plugins/session-mcp'
+import { openWorkflowChat } from '../plugins/workflow-chat'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
 import { endComputerTurn } from '../computer/control'
 import { endBrowserTurn } from '../browser/control-service'
@@ -498,6 +500,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
   // delta 合批：累积增量，40ms 定时 flush；循环结束/异常前强制 flush
   let releaseSuperAgentTurn: (() => Promise<unknown>) | undefined
   let releaseActivationListener: (() => void) | undefined
+  let workflowChat: Awaited<ReturnType<typeof openWorkflowChat>> | undefined
   let pendingDelta = ''
   let deltaTimer: NodeJS.Timeout | null = null
   const flushDelta = () => {
@@ -739,6 +742,19 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       'This is ordinary Island chat. Files and bound memos are read-only. You cannot run commands, make file changes, or delegate to Workers. Explain or suggest changes and distinguish drafts from completed actions.',
     ].filter(Boolean).join('\n\n')
 
+    if (sourceTag === 'janus-chat' && domain === 'project' && useHostTools && !explicitSuperAgent && !islandChat
+      && !turnAllowlist && !request.compact && !request.maintenanceTaskId && !request.noteRepairId && endpoint.supportsFunctionCalling !== false) {
+      const projectIds = new Set(workspaceResources?.map(resource => resource.workspaceId))
+      const project = workspaceId ?? (projectIds.size === 1 ? projectIds.values().next().value : undefined)
+      const launch = await workflowMcp(project)
+      if (launch) {
+        workflowChat = await openWorkflowChat(launch, controller.signal)
+        ports.localTools ??= []
+        ports.localTools.push(workflowChat.tool)
+        projectContext = [projectContext, workflowChat.instructions].filter(Boolean).join('\n\n')
+      }
+    }
+
     attachChatToolEvents(ports, requestId, entry => {
       const note = [...chatSession.noteEvidence.values()].find(item => entry.argsDigest === item.path)
       const trace = note ? { ...entry, summary: `${note.path}; uri=${note.uri}; expectedHash=${note.expectedHash}` } : entry
@@ -835,6 +851,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     sendError(error.message || String(error))
   } finally {
     releaseActivationListener?.()
+    await workflowChat?.close().catch(error => console.warn('[workflowx] MCP close failed', error))
     await releaseSuperAgentTurn?.()
     endComputerTurn(requestId)
     await endBrowserTurn(requestId).catch(error => console.warn('[browser] Turn cleanup failed:', error))

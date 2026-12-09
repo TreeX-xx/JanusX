@@ -13,6 +13,9 @@ import { connectRemoteNotifications } from '../remote-notifications/dispatcher'
 import { hasPluginProjectAccess } from '../../shared/plugin-project-access'
 import type { NativeHandler } from '@janusx/plugin-sdk'
 import { PluginService } from '../plugins/service'
+import { homedir } from 'node:os'
+import { externalWorkflowClients } from '../plugins/mcp-clients'
+import { stablePluginMcp } from '../plugins/stable-mcp'
 import { PluginRuntime } from '../plugins/runtime'
 import { hostPluginModelBackend } from '../plugins/model-backend'
 import { listWorktrees } from '../git/worktrees'
@@ -97,7 +100,10 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     return { root, name: workspace?.name ?? basename(registered) }
   }
   let pendingMemories = 0
+  const workflowClients = externalWorkflowClients(join(app.getPath('userData'), 'janusx', 'plugins'), homedir(), process.env,
+    stablePluginMcp('official.workflowx', 'workflowx'))
   const service = new PluginService({
+    removeMcpClients: async id => { if (id === 'official.workflowx') await workflowClients.removeOwned() },
     modelBackend: hostPluginModelBackend,
     directory: join(app.getPath('userData'), 'janusx', 'plugins'),
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
@@ -105,6 +111,11 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
+        if (record.manifest.id === 'official.workflowx' && record.enabled && record.manifest.native?.mcp?.command === 'workflowx') {
+          signal.throwIfAborted()
+          if (method === 'mcp.clients.status') return workflowClients.status()
+          if (method === 'mcp.clients.change') { await workflowClients.change(value); return null }
+        }
         if (record.manifest.id === 'official.feishu' && method.startsWith('remote.')) {
           if (native.signal.aborted || !record.enabled || !record.manifest.permissions.some(p => p.name === 'remote.sessions')) {
             throw new PluginError('PERMISSION_DENIED', 'Remote sessions require an enabled official plugin.')

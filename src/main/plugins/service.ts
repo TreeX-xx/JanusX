@@ -52,6 +52,7 @@ export interface PluginServiceDeps {
   networkTransport?: PluginNetworkTransport
   modelBackend?: PluginModelBackend
   resetHostData?(id: string): Promise<void>
+  removeMcpClients?(id: string): Promise<void>
   protectedDirectories?: string[]
   legacyCredentials?: Readonly<Record<string, ReadonlyArray<{ slot: string; origin: string; path: string }>>>
   official?: { keys: PluginTrustKeys; hostVersion: string; platform: string; nativePlugins?: Readonly<Record<string, readonly string[]>> }
@@ -433,6 +434,10 @@ export class PluginService {
     try { this.allowed(record) } catch { return }
     return native
   }
+  async projectMcpCommand(id: string, projectId: string): Promise<string | undefined> {
+    await this.initialize()
+    if (this.officialNative(id, projectId)) return this.records.get(id)?.manifest.native?.mcp?.command
+  }
   /** Return only the bytes already verified on activation, never read executable assets from a renderer-supplied path. */
   designPackage(projectId?: string) {
     const record = this.records.get(DESIGN_PLUGIN)
@@ -529,6 +534,8 @@ export class PluginService {
       if (await pluginDataInUse(this.deps.directory, id)) error('INVALID_REQUEST', 'Close the independent MCP clients using this plugin before uninstalling.')
       this.disableRecord(record)
       await this.nativeStops.get(id)
+      try { if (record.manifest.native?.mcp) await this.deps.removeMcpClients?.(id) }
+      catch (cause) { await this.persist(); this.publish(); throw cause }
       this.stopWatch(id)
       this.records.delete(id)
       try { await this.persist() } catch (cause) { this.records.set(id, record); this.publish(); throw cause }

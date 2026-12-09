@@ -79,7 +79,7 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
   await client.close(); await transport.close()
   await expect.poll(() => pluginPackageInUse(f.directory, packageDirectory), { timeout: 5000 }).toBe(false)
   await f.service.uninstall(f.manifest.id)
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official Blueprint')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official plugin official.blueprint')
 })
 it('keeps leased generations beyond rollback and protects their shared data until the client exits', async () => {
   const f = await fixture()
@@ -112,7 +112,7 @@ it('requires current consent, valid installed bytes and an explicitly trusted si
   f.registry.plugins[0].grant = permissionFingerprint(f.manifest)
   f.registry.plugins[0].enabled = false
   await writeFile(f.registryPath, JSON.stringify(f.registry))
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official Blueprint')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official plugin official.blueprint')
   f.registry.plugins[0].enabled = true
   await writeFile(f.registryPath, JSON.stringify(f.registry))
   await writeFile(join(f.registry.plugins[0].packageDirectory, 'dist/note-mcp.cjs'), 'tampered')
