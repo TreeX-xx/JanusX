@@ -1,0 +1,7 @@
+{
+  "publisher": "JanusX",
+  "firstRelease": "0.1.0",
+  "host": ">=0.9.13 <1.0.0",
+  "platforms": ["darwin-arm64", "win32-x64"],
+  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/workflowx-v0.1.1/official.workflowx-0.1.1.jxp"
+}
