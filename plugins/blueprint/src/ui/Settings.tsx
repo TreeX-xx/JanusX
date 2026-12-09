@@ -1,5 +1,5 @@
 import { InputGroup } from '@janusx/ui'
-import { Input as SettingsInput, SettingsLoading, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
+import { Input as SettingsInput, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
 import { t } from './i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import { call, plugin } from './client'
 import { settingsText as reviewText } from './settings-text'
 import { Select } from './Select'
 import { Cpu, Eye, EyeOff, Minus, Plus, RefreshCw, Timer } from './SettingsIcons'
-import { WorkflowXSettings } from './WorkflowXSettings'
+import { NoteMcpSettings } from './NoteMcpSettings'
 import { settingsStyles } from '@janusx/ui'
 import styles from './BlueprintSettingsPanel.module.css'
 import './settings-surface.css'
@@ -29,64 +29,49 @@ export function ModelSelect({
   models,
   value,
   change,
-  getPortalContainer,
+  disabled,
 }: {
   models: Models
   value: { providerId: string; modelId: string }
   change(value: { providerId: string; modelId: string }): void
-  getPortalContainer(): HTMLElement | null
+  disabled?: boolean
 }) {
-  const [editModelId, setEditModelId] = useState(false)
-  const availableModels = models.find(provider => provider.id === value.providerId)?.models ?? []
-  const customModel = editModelId || Boolean(value.modelId && !availableModels.some(model => model.id === value.modelId))
-  const manualLabel = t('手动输入模型 ID')
+  const list = useId()
+  const fields = useRef<HTMLDivElement>(null)
   return (
-    <>
-      <label className="bp-maintenance-field">
+    <div className="fields" ref={fields}>
+      <label>
         {t('模型服务')}
         <Select
-          role="combobox"
           ariaLabel={t('模型服务')}
-          getPortalContainer={getPortalContainer}
-          showValueTitle
+          getPortalContainer={() => fields.current?.closest<HTMLElement>('[popover]') ?? null}
+          disabled={disabled}
           value={value.providerId}
-          onChange={providerId => {
-            if (providerId === value.providerId) return
-            setEditModelId(false)
-            change({ providerId, modelId: '' })
-          }}
+          onChange={providerId => change({ providerId, modelId: '' })}
           options={[{ value: '', label: t('选择服务') }, ...models.map(provider => ({ value: provider.id, label: provider.name }))]}
         />
       </label>
-      <label className="bp-maintenance-field">
+      <label>
         {t('模型')}
-        <Select
-          role="combobox"
-          ariaLabel={t('模型')}
-          getPortalContainer={getPortalContainer}
-          showValueTitle
-          value={customModel ? 'manual' : value.modelId && `model:${value.modelId}`}
-          disabled={!value.providerId}
-          placeholder={t('选择模型')}
-          onChange={selection => {
-            setEditModelId(selection === 'manual')
-            if (selection !== 'manual') change({ ...value, modelId: selection.slice('model:'.length) })
-          }}
-          options={[
-            ...availableModels.map(model => ({ value: `model:${model.id}`, label: model.name })),
-            { value: 'manual', label: manualLabel },
-          ]}
-        />
-      </label>
-      {customModel && value.providerId && <label className="bp-maintenance-field">
-        {manualLabel}
         <SettingsInput
-          aria-label={manualLabel}
+          aria-label={t('模型')}
+          disabled={disabled}
+          list={list}
           value={value.modelId}
           onChange={(event) => change({ ...value, modelId: event.target.value })}
+          placeholder={t('选择或输入模型 ID')}
         />
-      </label>}
-    </>
+        <datalist id={list}>
+          {models
+            .find((provider) => provider.id === value.providerId)
+            ?.models.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.name}
+              </option>
+            ))}
+        </datalist>
+      </label>
+    </div>
   )
 }
 
@@ -237,7 +222,7 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
     }, 800)
     return () => { clearTimeout(timer); controller.abort() }
   }, [base, dirty, saving, providers, checkRevision, credentialError, saveState?.phase])
-  if (!settings || !base) return notice ? <p role="status">{notice}</p> : <SettingsLoading label={t('加载中…')} />
+  if (!settings || !base) return <p role="status">{notice || t('正在读取设置…')}</p>
   const change = (value: BlueprintReviewSettings) => {
     setStatus(null)
     setSettings(value, value.automatic.enabled !== settings.automatic.enabled || value.jev.enabled !== settings.jev.enabled ? 0 : 350)
@@ -374,7 +359,7 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
       {dirty && (saveState?.phase === 'failed' || draftStatus === 'failed' || notice) && <div className={settingsStyles.actions}>
         <SettingsButton type="button" disabled={busy || saving} onClick={reload}>{t('放弃草稿并重新载入')}</SettingsButton>
       </div>}
-      <WorkflowXSettings />
+      <NoteMcpSettings />
     </SettingsSurface>
   )
 }

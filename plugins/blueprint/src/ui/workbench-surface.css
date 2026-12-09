@@ -51,6 +51,7 @@ body:has(.blueprint-workbench-shell) { background: transparent; }
 .bp-maintenance-panel .bp-maintenance-greeting { padding: 2px 0; border: 0; color: var(--shell-muted); font: inherit; font-size: 13px; line-height: 1.7; }
 .bp-maintenance-scroll { flex: 1 1 0; min-height: 0; padding: 12px 16px; overscroll-behavior: contain; }
 .bp-maintenance-scroll .messages { max-height: none; overflow: visible; margin: 0; }
+.bp-maintenance-models { margin-bottom: 6px; font-size: 11px; }
 .bp-maintenance-scroll .messages article { min-width: 0; padding: 8px 0 16px; border: 0; }
 .bp-maintenance-scroll .messages .user { display: flex; flex-direction: column; align-items: flex-end; }
 .bp-maintenance-scroll .messages article > strong { display: block; margin-bottom: 5px; color: var(--shell-muted); font-size: 12px; font-weight: 500; }
@@ -65,6 +66,12 @@ body:has(.blueprint-workbench-shell) { background: transparent; }
 .bp-node-card button { background: transparent; }
 .bp-note-wiki__body .markdown { font-size: 13px; }
 
+.bp-maintenance-controls label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+.bp-maintenance-controls select { max-width: 70%; padding: 3px 6px; }
+.bp-maintenance-models .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bp-maintenance-models .fields label { min-width: 0; align-items: stretch; gap: 4px; }
+.bp-maintenance-models .fields :is(select, input) { width: 100%; max-width: 100%; }
+.bp-maintenance-models [data-jx-control='select'] { width: 100%; min-width: 0; }
 
 .blueprint-workbench-shell[data-closing='true'] :is(.blueprint-workbench-topbar, .blueprint-workbench-toolbar, .blueprint-workbench-card) { animation-duration: 260ms; }
 

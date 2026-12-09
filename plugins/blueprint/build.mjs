@@ -12,8 +12,7 @@ if (manifest.version !== pkg.version) throw new Error('Manifest and package vers
 await mkdir(dist, { recursive: true })
 // Remove the former local dependency audit from the distributable directory.
 await rm(resolve(dist, 'build-inputs.json'), { force: true })
-await rm(resolve(dist, 'note-mcp.cjs'), { force: true })
-const backend = await build({ absWorkingDir: root, entryPoints: { service: 'src/main/service-entry.ts' },
+const backend = await build({ absWorkingDir: root, entryPoints: { 'note-mcp': 'src/main/blueprint/note-mcp.ts', service: 'src/main/service-entry.ts' },
   outdir: dist, outExtension: { '.js': '.cjs' }, platform: 'node', target: 'node22', format: 'cjs', bundle: true,
   mainFields: ['module', 'main'], metafile: true, sourcemap: false, minify: false, logLevel: 'info' })
 const ui = await build({ absWorkingDir: root, entryPoints: ['src/ui/main.tsx'], outdir: resolve(dist, 'ui'), platform: 'browser', target: 'chrome134',

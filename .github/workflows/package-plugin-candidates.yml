@@ -14,10 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - id: reviewed
         run: |
-          revision=$(jq -er '.sourceRevision | select(test("^[a-f0-9]{40}$"))' plugins/catalog/package-candidates.json)
+          revision=$(jq -er '.buildRevision | select(test("^[a-f0-9]{40}$"))' plugins/catalog/package-candidates.json)
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
@@ -33,6 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           policy="$GITHUB_WORKSPACE/plugins/catalog/package-candidates.json"
+          approved=$(jq -er '.reviewedSourceRevision | select(test("^[a-f0-9]{40}$"))' "$policy")
+          git merge-base --is-ancestor "$approved" HEAD
           cd candidate
           npm ci --ignore-scripts --legacy-peer-deps
           npm run build:plugin-sdk
@@ -43,7 +46,7 @@ jobs:
             git diff --exit-code -- plugins/workflowx
           fi
           for plugin in $(jq -r '.packages | keys[]' "$policy"); do
-            test "$(git rev-parse "HEAD:plugins/$plugin")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse "HEAD:plugins/$plugin")"
+            test "$(git rev-parse "HEAD:plugins/$plugin")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse "$approved:plugins/$plugin")"
             payload="$RUNNER_TEMP/payloads/$plugin"
             mkdir -p "$payload"
             JANUSX_PLUGIN_BUILD_ROOT="$payload" npm run build --prefix "plugins/$plugin"
@@ -66,6 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@v4
         with:

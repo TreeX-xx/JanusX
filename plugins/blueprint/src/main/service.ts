@@ -18,6 +18,7 @@ import { noteRepairInputSchema } from '../shared/note-repair'
 import { ReviewWorkspaceTracker } from './blueprint/review/workspace-tracker'
 import { nativeMaintenance } from './janus/maintenance/native-service'
 import { nativeRepairRequest, runNativeRepair } from './blueprint/review/native-repair'
+import { callNoteMcp } from './blueprint/mcp/native-runtime'
 import { WorkspaceBlueprintService } from './notes/workspace-blueprint'
 import { BlueprintDiscussion, discussionRequest } from './blueprint/discussion'
 import { migrateLegacyData } from './legacy-data'
@@ -127,7 +128,7 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
       // Application configuration has no file target and can be read from the settings view.
       switch (method) {
         case 'migration.status': return json(migration)
-        case 'workflowx.status': case 'workflowx.open': return host.call(method, null, scopeSignal)
+        case 'mcp.status': case 'mcp.change': case 'mcp.probe': case 'mcp.guide': return json(await callNoteMcp(host, method, input, scopeSignal))
         case 'settings.read': return json(await review.settings.read())
         case 'settings.snapshot': return json(await review.settings.snapshot())
         case 'settings.update': {
