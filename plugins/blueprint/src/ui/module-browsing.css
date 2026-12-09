@@ -25,11 +25,11 @@
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 .blueprint-canvas-wrapper .bp-node-card.bp-node-card--selected {
-  border-color: var(--shell-muted);
+  border-color: var(--interaction-accent);
   background: color-mix(in srgb, var(--shell-text) 6%, var(--shell-card));
-  box-shadow: 0 0 0 1px var(--shell-muted);
+  box-shadow: 0 0 0 1px var(--interaction-accent);
 }
-.blueprint-canvas-wrapper .bp-node-card.bp-node-card--matched { border-color: var(--shell-accent); }
+.blueprint-canvas-wrapper .bp-node-card.bp-node-card--matched:not(.bp-node-card--selected) { border-color: var(--shell-accent); }
 .blueprint-canvas-wrapper .bp-node-card .bp-node-card__kindtag { padding: 0; border: 0; color: var(--shell-muted); font-size: 10px; }
 .blueprint-canvas-wrapper .bp-node-card .bp-node-card__title { color: var(--shell-text); font-size: 14px; line-height: 1.5; }
 .blueprint-canvas-wrapper .bp-node-card .bp-node-card__footer { color: var(--shell-muted); }

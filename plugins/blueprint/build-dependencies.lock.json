@@ -3,17 +3,17 @@
   "dependencies": [
     {
       "name": "@janus-agent/agent-core",
-      "version": "0.1.0-engine.d61fe00183e9ffdb",
-      "file": "janus-agent-agent-core-0.1.0-engine.d61fe00183e9ffdb.tgz",
-      "sha256": "97f0d4f8f5b2e2817aaccd9ec423d0a0f347b0d7ffbf4e65b9ee2723ff51e360",
-      "integrity": "sha512-xhI6aCp0KKW5yLjStXFVtW3oQRB094sznlWxfgnDNXLaEwkSFtzjJJRJJb2FNbze3F7qzVptvTD0k5lrYI4WRw=="
+      "version": "0.1.0-engine.a63496c7d7acc14b",
+      "file": "janus-agent-agent-core-0.1.0-engine.a63496c7d7acc14b.tgz",
+      "sha256": "6800086433931ef9236ba3dd5622a2cb14098010796393f2261862a6e68302d3",
+      "integrity": "sha512-hZ6JaSu3lZkce1JZ8EETrvyOcQec+AIoi1BzgRGRaygkmCuvff1Pl/cauI/GYrWK4GwP5ZaqRMQ5NqeWxVVYaw=="
     },
     {
       "name": "@janus-agent/chat-core",
-      "version": "0.1.0-engine.d61fe00183e9ffdb",
-      "file": "janus-agent-chat-core-0.1.0-engine.d61fe00183e9ffdb.tgz",
-      "sha256": "126cc5e37a64faf9dd2d2eb78a60c9a975c074ef0c0c52dd9beba3d11c51e263",
-      "integrity": "sha512-PqSDswpetCrHFHGB7LHJn9yoNZl3xMUslRvjjpHoSFVNWZWTNWxOBuK/7efN0/veV1E6QDhRe0yEn0Dr+IOR0A=="
+      "version": "0.1.0-engine.a63496c7d7acc14b",
+      "file": "janus-agent-chat-core-0.1.0-engine.a63496c7d7acc14b.tgz",
+      "sha256": "fdc199f5ad389e62c4b1c4bc1de342205f0278b5ed3fbd2e6f32f050ea22e62d",
+      "integrity": "sha512-AmD2DzE0X6oi85CZsUfnFCInbKqEyxw51ASj61yGCYqegbbFCXPF9MAke9Brh/0HDOGcM1MMZ97q70ICNmGB8w=="
     },
     {
       "name": "@janus-agent/harness-core",
@@ -24,31 +24,31 @@
     },
     {
       "name": "@janus-agent/harness-node",
-      "version": "0.2.0-engine.d61fe00183e9ffdb",
-      "file": "janus-agent-harness-node-0.2.0-engine.d61fe00183e9ffdb.tgz",
-      "sha256": "0c07d8c0ec3cdca2402e098b1934b9529c015bc712bafcc8ee56f2c9df7e0aef",
-      "integrity": "sha512-UqhSK8RnYqsYKVue93EayzTh6Y2nZrJcyJX6iBp5JQOOXKp2e/AXr8DYlONaRlnpLinVDQk1eMjfbMccW9S3dw=="
+      "version": "0.2.0-engine.a63496c7d7acc14b",
+      "file": "janus-agent-harness-node-0.2.0-engine.a63496c7d7acc14b.tgz",
+      "sha256": "808cfcd0197e6d1bd5e8322aca991ecbfa9fd2d8be61a28bebc46f25f5343e51",
+      "integrity": "sha512-JkcCELWLD7OTc8zQBg35xuzgsahtLqABpEuEQSgKqtuD/qoLCNoc8TqMD58g3lxXpUFtH/7hREFO1NLJQzHnYw=="
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.1dbc7002f0a7848e",
-      "file": "janus-agent-janus-agent-0.1.0-engine.1dbc7002f0a7848e.tgz",
-      "sha256": "2b1f6498117d35d677f9ce2d4a86f1aaf49ebcdc9b2263b63df47f0612ecb5c4",
-      "integrity": "sha512-ot9SNCAlQwwGU5rmASyL/0pfpy5I7fBNc7eiLUwQpLpCZsxWhJdbhhF5JQSdn/qzVbm0PWHYKZH2KMjvHA4M5Q=="
+      "version": "0.1.0-engine.5871f419bf5fdb98",
+      "file": "janus-agent-janus-agent-0.1.0-engine.5871f419bf5fdb98.tgz",
+      "sha256": "a43631a1a1988e267605edbdaa619b76cb4dde59eae4164a8a7b3337b65b1e7c",
+      "integrity": "sha512-UyhW9OO3LC4kY2rDeETgdqBb+EUYxSDPJmyXy2Mj3lyDGyUxcmeEYb94vu31HP2H10I0hrOBYtZT66OnhsCziQ=="
     },
     {
       "name": "@janus-agent/node-hosts",
-      "version": "0.1.0-engine.d61fe00183e9ffdb",
-      "file": "janus-agent-node-hosts-0.1.0-engine.d61fe00183e9ffdb.tgz",
-      "sha256": "8ce5ebfb58df331c66c521be4c16420bb9113b17302406607974e31e71e47a40",
-      "integrity": "sha512-hB3Fr1lbD3xT6/lBYngpus8s2YKxLQMXVtCsDjkDjQnc4scJtmoHIQdodbRxvasiXmuHTkjoS5gGWH0iS6UI9w=="
+      "version": "0.1.0-engine.5871f419bf5fdb98",
+      "file": "janus-agent-node-hosts-0.1.0-engine.5871f419bf5fdb98.tgz",
+      "sha256": "fccbca24f0c1ace4963db02a757e5235bc36f3c813039e701326079db01bf1f3",
+      "integrity": "sha512-rG0+AfVh9XvQskZTn9ZG47SKpZGn79tRLnCdn9z21UjGPQ+k1WO3VoQ5eioukr9BVGct5sj5v1s7uF81Pa6F2w=="
     },
     {
       "name": "@janusx/llm-core",
       "version": "0.1.0",
       "file": "janusx-llm-core-0.1.0.tgz",
-      "sha256": "3e699014249e9fe3364f1e5129aeb70599dfd922493a653e42aa90ba6f69d86b",
-      "integrity": "sha512-lcTYEZQCzgSqZyQSB3ffQrUfU+yUkqCOW5vbS2B3CQ6wah/iQmsPyOCmY1o9nmai5webT3dYJFehCEhMo3+s2Q=="
+      "sha256": "c7f69da0a923154945f261695dabd84e12810c0318220c221ee143fe201f3d94",
+      "integrity": "sha512-khUk4kSnRmFZWDm0olICD1jpFXVMwGJXoXTouCn7Btgak2ZCovm2OW5nGS8sTwerm50IOdNiLia8bhkJpk2Bvw=="
     },
     {
       "name": "@janusx/note-tools",
@@ -61,15 +61,15 @@
       "name": "@janusx/plugin-sdk",
       "version": "0.1.0",
       "file": "janusx-plugin-sdk-0.1.0.tgz",
-      "sha256": "9168dac31f868fc536acd5cd478110df1705136359eca793b7b0fb2906ce0fc5",
-      "integrity": "sha512-wtwV0lOHlzua7ATy+uYhcjZdcNG+TaWb5yxVT69zxqDn6diE0nDMnO396ZX1wfNkjwbBeSDJ7VhSKfL8FHauqQ=="
+      "sha256": "4dfb24026b8c13f43c916b4912c15786d5619c5ee2667f812e8041925c15deec",
+      "integrity": "sha512-6Nq+FjQrn6ap/t3pkIfQJqli8P6uEjGvCcvawzGgpp1kEZmF7GArB+8ikPYXNeLaP7hI+gwaUgO1KnfJ+E4Jhg=="
     },
     {
       "name": "@janusx/ui",
       "version": "0.1.0",
       "file": "janusx-ui-0.1.0.tgz",
-      "sha256": "03700e52a4c96618914cbac4b62cafba1eecf987f80644c39f4325319c199a91",
-      "integrity": "sha512-t6Jf0S/6huEUibGV40Fye1MGG12wf0S7A0kSSFl/j7MOeio0pzETj/4+yHHtmdiSD/8SW+QtTmAoLVpQj6l5cA=="
+      "sha256": "6804b4a7a2aab18c026ddc9d7105b2ea8fb83a79160d29ebf2ae9fb83b837bbf",
+      "integrity": "sha512-cJuEpFEIK4Bu9V0oiT2Awwo2zGhPutetOsxRw7Oy5FgooAjN6t4eVIhUORICuqD2i7Mrh/yPFaDWHJ5gz0kisg=="
     }
   ]
 }

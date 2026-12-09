@@ -1,0 +1,18 @@
+{
+  "sourceRevision": "77a11f8ed65ea21f446b4204d1c4fdfd2d38c50e",
+  "testedHost": "0.9.13",
+  "packages": {
+    "workflowx": {
+      "version": "0.1.0",
+      "contentDigest": "ec2cdefd37ad874612db215d0c4cd821136a4b13e873fa3529d4cc7c76a24629"
+    },
+    "superagent": {
+      "version": "0.1.2",
+      "contentDigest": "006e148dd03bf7f62ffdc5bafa8802b299ceb2b39b73acebff6247667201115d"
+    },
+    "blueprint": {
+      "version": "1.0.12",
+      "contentDigest": "339c79bd793f3b6c88ed0c39cf79410b1a598d7f3545f1ec0002a4bda1f981bf"
+    }
+  }
+}

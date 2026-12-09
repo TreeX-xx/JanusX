@@ -1,13 +1,13 @@
 // Notes: .agents/notes/workbench/settings-layout.md and .agents/notes/agent/superagent-interface.md
 import { useEffect, useState } from 'react'
-import { Button, Input, SettingsFooter, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
+import { Button, Input, SettingsCheckbox, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { WorkerProfile, type Profile } from './WorkerProfile'
 
 export type Backend = 'codex' | 'claude'
 export type SettingsCall = (method: string, input?: JsonValue) => Promise<JsonValue>
 const backends: Backend[] = ['codex', 'claude']
-type Policy = { defaultBackend: Backend; enabled: Backend[] }
+type Policy = { defaultBackend: Backend; enabled: Backend[]; workflowx?: boolean }
 type Settings = Policy & { profiles: Record<Backend, Profile>; idle: number; capacity: number | null }
 type Props = { call: SettingsCall; zh: boolean }
 
@@ -24,18 +24,19 @@ export function WorkerSettings({ call, zh }: Props) {
     return () => { active = false }
   }, [call, revision])
 
+  if (!initial && !error) return <SettingsLoading label={zh ? '加载中…' : 'Loading…'} />
   return <SettingsSurface layout="form" className={styles.panel}>
-    {initial ? <Editor initial={initial} call={call} zh={zh} /> : error ? <div>
+    {initial ? <Editor initial={initial} call={call} zh={zh} /> : <div>
       <p role="alert">{error}</p>
       <Button onClick={() => setRevision(value => value + 1)}>{zh ? '重新加载' : 'Reload'}</Button>
-    </div> : <p role="status">{zh ? '正在加载设置…' : 'Loading settings…'}</p>}
+    </div>}
   </SettingsSurface>
 }
 
 function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   const [saved, setSaved] = useState(initial)
   const [profiles, setProfiles] = useState(initial.profiles)
-  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled })
+  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled, workflowx: initial.workflowx })
   const [idle, setIdle] = useState(String(initial.idle))
   const [capacity, setCapacity] = useState(String(initial.capacity ?? ''))
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
@@ -47,7 +48,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   const capacityValid = saved.capacity === null || (Number.isSafeInteger(+capacity) && +capacity >= 1)
   const idleError = text('Enter a whole number of minutes between 1 and 10080.', '请输入 1 到 10080 之间的整数分钟。')
   const capacityError = text('Enter a whole number greater than or equal to 1.', '请输入大于等于 1 的整数。')
-  const policyChanged = policy.defaultBackend !== saved.defaultBackend || backends.some(id => policy.enabled.includes(id) !== saved.enabled.includes(id))
+  const policyChanged = policy.workflowx !== saved.workflowx || policy.defaultBackend !== saved.defaultBackend || backends.some(id => policy.enabled.includes(id) !== saved.enabled.includes(id))
   const changedProfiles = backends.filter(id => profiles[id].model !== saved.profiles[id].model || profiles[id].effort !== saved.profiles[id].effort)
   const capacityChanged = saved.capacity !== null && +capacity !== saved.capacity
   const dirty = policyChanged || changedProfiles.length > 0 || +idle !== saved.idle || capacityChanged
@@ -66,7 +67,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
         confirmed = { ...confirmed, profiles: { ...confirmed.profiles, [id]: profile } }
       }
       if (policyChanged) {
-        const update = { defaultBackend: policy.defaultBackend, enabled: policy.enabled }
+        const update = { defaultBackend: policy.defaultBackend, enabled: policy.enabled, ...(policy.workflowx !== undefined ? { workflowx: policy.workflowx } : {}) }
         await call('settings.save', update)
         confirmed = { ...confirmed, ...update }
       }
@@ -100,7 +101,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
         isDefault={policy.defaultBackend === id} busy={busy} call={call} zh={zh} resetKey={resetKey}
         onProfile={profile => { setProfiles(current => ({ ...current, [id]: profile })); edited() }}
         onDefault={() => {
-          setPolicy({ defaultBackend: id, enabled: backends.filter(key => key === id || policy.enabled.includes(key)) })
+          setPolicy({ ...policy, defaultBackend: id, enabled: backends.filter(key => key === id || policy.enabled.includes(key)) })
           edited()
         }}
         onEnable={enabled => {
@@ -109,6 +110,11 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
         }} />)}
     </SettingsSection>
     <SettingsSection className="worker-scheduling" heading={text('Worker scheduling', 'Worker 调度')}>
+      {initial.workflowx !== undefined && <SettingsRow><div className={styles.label}>
+        <label className={styles.labelText} htmlFor="worker-workflowx">{text('Use WorkflowX by default for Workers', 'Worker 默认使用 WorkflowX')}</label>
+        <p>{text('New Workers use the enabled project plugin for engineering tasks. Explicit instructions take priority.', '新启动的 Worker 使用项目已启用的 WorkflowX 插件，工程任务默认走 xdo。本次明确指令优先。')}</p>
+      </div><SettingsCheckbox id="worker-workflowx" checked={policy.workflowx === true} disabled={busy}
+        onChange={event => { setPolicy({ ...policy, workflowx: event.target.checked }); edited() }} /></SettingsRow>}
       <SettingsRow><div className={styles.label}>
         <label className={styles.labelText} htmlFor="worker-capacity">{text('Concurrency limit', '并发上限')}</label>
         <p className={styles.hint} id="capacity-hint">{saved.capacity === null ? text('Scheduling is unavailable.', '调度当前不可用。') :

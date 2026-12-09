@@ -1,0 +1,96 @@
+name: Sign reviewed plugin candidates
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: sign-reviewed-plugin-candidates
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: reviewed
+        run: |
+          revision=$(jq -er '.sourceRevision | select(test("^[a-f0-9]{40}$"))' plugins/catalog/package-candidates.json)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.reviewed.outputs.revision }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: candidate/.node-version
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Build the reviewed plugin sources with their pinned host libraries
+        run: |
+          set -euo pipefail
+          policy="$GITHUB_WORKSPACE/plugins/catalog/package-candidates.json"
+          cd candidate
+          npm ci --ignore-scripts --legacy-peer-deps
+          npm run build:plugin-sdk
+          npm run build:llm-core
+          if jq -e '.packages.workflowx' "$policy" >/dev/null; then
+            version=$(node -p 'require("./plugins/workflowx/upstream/workflowx-release.json").version')
+            node scripts/plugins/sync-workflowx.mjs "mcp-v$version"
+            git diff --exit-code -- plugins/workflowx
+          fi
+          for plugin in $(jq -r '.packages | keys[]' "$policy"); do
+            test "$(git rev-parse "HEAD:plugins/$plugin")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse "HEAD:plugins/$plugin")"
+            payload="$RUNNER_TEMP/payloads/$plugin"
+            mkdir -p "$payload"
+            JANUSX_PLUGIN_BUILD_ROOT="$payload" npm run build --prefix "plugins/$plugin"
+            node -e 'const fs=require("node:fs"); fs.writeFileSync(process.argv[2],JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1]))))' "plugins/$plugin/manifest.json" "$payload/manifest.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-files
+          path: |
+            ${{ runner.temp }}/payloads
+            !${{ runner.temp }}/payloads/*/artifacts/**
+          if-no-files-found: error
+          retention-days: 3
+
+  sign:
+    needs: build
+    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: published
+          sparse-checkout: plugins/index.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts --legacy-peer-deps && npm run build:plugin-sdk
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-files
+          path: ${{ runner.temp }}/payloads
+      - name: Verify the reviewed file digests and sign the three installation packages
+        env:
+          JANUSX_PLUGIN_KEY_ID: janusx-blueprint-20261026
+          JANUSX_PLUGIN_SIGNING_KEY: ${{ secrets.JANUSX_PLUGIN_SIGNING_KEY }}
+        run: node scripts/plugins/sign-reviewed-candidates.mjs "$RUNNER_TEMP/payloads" "$RUNNER_TEMP/packages" published/plugins/index.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-plugin-candidates
+          path: ${{ runner.temp }}/packages/*.jxp
+          if-no-files-found: error
+          retention-days: 14

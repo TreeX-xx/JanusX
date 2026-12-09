@@ -1,0 +1,33 @@
+---
+{
+  "schema": "harness-note/2",
+  "id": "01c0836d-bd0f-46a3-8f8b-ae609b82dc34",
+  "kind": "decision",
+  "lifecycle": "accepted",
+  "created": "2026-12-09",
+  "updated": "2026-12-09T06:59:51Z",
+  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
+  "relations": [
+    {
+      "type": "related-to",
+      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/85162391-c49a-4d64-b5fa-75d915489d51"
+    }
+  ]
+}
+---
+
+# WorkflowX 与首批配套插件的分发
+
+## Problem
+
+WorkflowX、SuperAgent 和蓝图需要在 JanusX 0.9.13 使用新的宿主能力。插件仓库可先提供给兼容宿主手动安装的签名包。0.9.12 的用户仍需从市场获取原来的兼容版本。
+
+## Decision
+
+本批包含 WorkflowX 0.1.0、SuperAgent 0.1.2 和蓝图 1.0.12，三者均支持 macOS Apple Silicon 和 Windows x64，声明的宿主范围为 `>=0.9.13 <1.0.0`。WorkflowX 锁定上游 MCP 1.1.0，提供工程规则、完整开发标准和项目 Note 读写。SuperAgent 提供 Worker 工作流开关，蓝图可独立维护 Note，并在设置里进入 WorkflowX 市场或管理页面。[上游发行](https://github.com/TreeX-xx/WorkFlowX/releases/tag/mcp-v1.1.0)
+
+在受保护的 main 审阅三个插件目录、宿主依赖的构建提交，以及每个安装包的文件内容摘要。独立的构建作业核对插件源码树和上游附件，使用固定的依赖编译。签名作业在另一个 runner 上读取审核过的清单与产物，核对版本、发布者权限、目标宿主、下载地址、文件摘要和现有签名目录。维护者将正式签名包上传到插件仓库，再从公开地址验证。[构建输入](../../../plugins/catalog/package-candidates.json) · [签名工作流](../../../.github/workflows/package-plugin-candidates.yml)
+
+## Consequences
+
+候选包可以先作为插件仓库的预发布版本下载。正式桌面版到达兼容范围后，再更新签名市场目录。[官方插件发行说明](../../../docs/maintainers.md#官方插件独立发版)

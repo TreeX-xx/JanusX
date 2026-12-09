@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { distributionLibrary } from './distribution-library.mjs'
 
-export async function packagePlugin({ directory, output, url, publisher, host, platforms, keyId, privateKey, keys }) {
+export async function packagePlugin({ directory, output, url, publisher, host, platforms, keyId, privateKey, keys, expectedContentDigest }) {
   const api = await distributionLibrary()
   const key = createPrivateKey(privateKey)
   if (key.asymmetricKeyType !== 'ed25519' || !Object.hasOwn(keys, keyId)
@@ -29,6 +29,9 @@ export async function packagePlugin({ directory, output, url, publisher, host, p
   const release = api.releaseSchema.parse({ schemaVersion: 1, id: manifest.id, name: manifest.name, description: manifest.description ?? '',
     version: manifest.version, publisher, host, pluginApi: manifest.engines.pluginApi, platforms, url,
     packageFormat: 'jxp/2', bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex'), contentDigest: api.pluginContentDigest(files) })
+  if (expectedContentDigest !== undefined && release.contentDigest !== expectedContentDigest) {
+    throw new Error(`Built files differ from the reviewed content digest for ${release.id}: ${release.contentDigest}`)
+  }
   const signed = api.signPluginPayload(release, keyId, key)
   await api.decodePluginArchive(archive, api.verifyPluginRelease(signed, keys))
   const packaged = api.encodeSignedPluginPackage(archive, signed)
