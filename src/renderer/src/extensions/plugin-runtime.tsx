@@ -142,6 +142,7 @@ export function initializePluginRuntime(): void {
       }
     }
     if (packet.type === 'openView' && typeof packet.pluginId === 'string' && typeof packet.viewId === 'string') openExtensionView(`extension:${packet.pluginId}/${packet.viewId}`, typeof packet.instanceKey === 'string' ? packet.instanceKey : undefined)
+    if (packet.type === 'openPluginListing' && typeof packet.pluginId === 'string') openPluginConfiguration({ pluginId: packet.pluginId, scope: 'application', listing: true })
     if (packet.type === 'openConfiguration' && typeof packet.pluginId === 'string'
       && (packet.scope === 'application' || packet.scope === 'project')) openPluginConfiguration({ pluginId: packet.pluginId, scope: packet.scope })
     if (packet.type === 'configurationProposal' && typeof packet.pluginId === 'string' && packet.proposal && typeof packet.proposal === 'object'

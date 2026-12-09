@@ -224,7 +224,7 @@
       "blueprint": {
         "label": "蓝图",
         "hint": "显示蓝图工作台入口。关闭后标题栏切换器与工作台同时隐藏。",
-        "note": "项目文档需符合 Note 格式，可通过 WorkflowX 或 Note MCP 维护。"
+        "note": "项目文档采用 WorkflowX Note 格式，可在蓝图中维护，也可使用 WorkflowX 插件。"
       },
       "knowledge": {
         "label": "知识库",

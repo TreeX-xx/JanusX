@@ -2,8 +2,9 @@ import { afterEach, expect, it } from 'vitest'
 import { generateKeyPairSync, createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, rm, writeFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { build } from 'esbuild'
+import { gunzipSync } from 'node:zlib'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { PluginService } from '../../src/main/plugins/service'
@@ -18,17 +19,16 @@ async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'plugin-mcp-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const trust = generateKeyPairSync('ed25519'), keys = { test: trust.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
-  const manifest = JSON.parse(await readFile('plugins/blueprint/manifest.json', 'utf8'))
-  const bundled = await build({ absWorkingDir: resolve('plugins/blueprint'), entryPoints: ['src/main/blueprint/note-mcp.ts'],
-    platform: 'node', target: 'node22', format: 'cjs', bundle: true, mainFields: ['module', 'main'], write: false })
+  const manifest = JSON.parse(await readFile('plugins/workflowx/manifest.json', 'utf8'))
+  const bundled = gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz'))
   const files = new Map([['manifest.json', Buffer.from(JSON.stringify(manifest))], ['dist/service.cjs', Buffer.from('module.exports = {}')],
-    ['dist/note-mcp.cjs', Buffer.from(bundled.outputFiles[0].contents)]])
+    ['dist/workflowx-mcp.cjs', bundled]])
   for (const view of manifest.contributes.views) files.set(view.entry, Buffer.from('<p>MCP fixture</p>'))
   const archive = await encodePluginArchive(files)
   const release = signPluginPayload({ schemaVersion: 1, id: manifest.id, name: manifest.name, description: '', publisher: 'Fixture', version: manifest.version,
-    host: '>=0.9.4', pluginApi: manifest.engines.pluginApi, platforms: [`${process.platform}-${process.arch}`], url: 'https://example.com/test.jxp',
+    host: '>=0.9.13', pluginApi: manifest.engines.pluginApi, platforms: [`${process.platform}-${process.arch}`], url: 'https://example.com/test.jxp',
     bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex'), contentDigest: pluginContentDigest(files) }, 'test', trust.privateKey)
-  const options = { directory, pluginId: manifest.id, command: 'note', keys, nativePlugins: { [manifest.id]: ['test'] }, hostVersion: '0.9.4', platform: `${process.platform}-${process.arch}` }
+  const options = { directory, pluginId: manifest.id, command: 'workflowx', keys, nativePlugins: { [manifest.id]: ['test'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` }
   const service = new PluginService({ directory, official: options, resolveProject: async () => ({ root: directory, name: 'fixture' }), changed() {}, event() {}, openView() {}, toast() {} })
   cleanup.push(() => service.dispose())
   await service.initialize(); await service.installOfficial(archive, release)
@@ -42,7 +42,7 @@ async function fixture() {
     nextFiles.set('manifest.json', Buffer.from(JSON.stringify(next)))
     const archive = await encodePluginArchive(nextFiles)
     const release = signPluginPayload({ schemaVersion: 1, id: manifest.id, name: manifest.name, description: '', publisher: 'Fixture', version,
-      host: '>=0.9.4', pluginApi: manifest.engines.pluginApi, platforms: [`${process.platform}-${process.arch}`], url: 'https://example.com/test.jxp',
+      host: '>=0.9.13', pluginApi: manifest.engines.pluginApi, platforms: [`${process.platform}-${process.arch}`], url: 'https://example.com/test.jxp',
       bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex'), contentDigest: pluginContentDigest(nextFiles) }, 'test', trust.privateKey)
     await service.installOfficial(archive, release)
   }
@@ -60,7 +60,7 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
     void (async () => {
       const options = JSON.parse(await readFile(process.argv[2], 'utf8'))
       const installed = await resolveInstalledPluginMcp(options)
-      process.env.JANUSX_NOTE_STATE_ROOT = installed.stateDirectory
+      process.env.JANUSX_PLUGIN_STATE_ROOT = installed.stateDirectory
       process.once('exit', installed.release)
       await import(pathToFileURL(installed.entry).href)
     })().catch(() => { process.exitCode = 1 })
@@ -70,8 +70,8 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
   transport.stderr?.on('data', () => {})
   cleanup.push(async () => { await client.close(); await transport.close() })
   await client.connect(transport)
-  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('note.read')
-  expect((await client.callTool({ name: 'note.list', arguments: { workspacePath: workspace } })).isError).not.toBe(true)
+  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('workflowx_note_read')
+  expect((await client.callTool({ name: 'workflowx_note_list', arguments: { workspacePath: workspace } })).isError).not.toBe(true)
   const packageDirectory = f.registry.plugins[0].packageDirectory
   expect(await pluginPackageInUse(f.directory, packageDirectory)).toBe(true)
   await expect(f.service.uninstall(f.manifest.id)).rejects.toThrow('Close the independent MCP clients')
@@ -79,7 +79,7 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
   await client.close(); await transport.close()
   await expect.poll(() => pluginPackageInUse(f.directory, packageDirectory), { timeout: 5000 }).toBe(false)
   await f.service.uninstall(f.manifest.id)
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official plugin official.blueprint')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official plugin official.workflowx')
 })
 it('keeps leased generations beyond rollback and protects their shared data until the client exits', async () => {
   const f = await fixture()
@@ -112,9 +112,9 @@ it('requires current consent, valid installed bytes and an explicitly trusted si
   f.registry.plugins[0].grant = permissionFingerprint(f.manifest)
   f.registry.plugins[0].enabled = false
   await writeFile(f.registryPath, JSON.stringify(f.registry))
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official plugin official.blueprint')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official plugin official.workflowx')
   f.registry.plugins[0].enabled = true
   await writeFile(f.registryPath, JSON.stringify(f.registry))
-  await writeFile(join(f.registry.plugins[0].packageDirectory, 'dist/note-mcp.cjs'), 'tampered')
+  await writeFile(join(f.registry.plugins[0].packageDirectory, 'dist/workflowx-mcp.cjs'), 'tampered')
   await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('installed package changed')
 })

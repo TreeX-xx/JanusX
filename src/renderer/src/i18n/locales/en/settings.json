@@ -224,7 +224,7 @@
       "blueprint": {
         "label": "Blueprint",
         "hint": "Show the blueprint workbench entry. Turning off hides the title-bar switcher and the workbench.",
-        "note": "Project documents must follow the Note format. Maintain them through WorkflowX or Note MCP."
+        "note": "Maintain project documents in WorkflowX Note format using Blueprint or the WorkflowX plugin."
       },
       "knowledge": {
         "label": "Knowledge",

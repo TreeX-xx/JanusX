@@ -18,7 +18,6 @@ test('local rebuilds create increasing signed versions and retain the profile, s
     const manifest = await readFile(resolve('plugins/blueprint/manifest.json'), 'utf8')
     await writeFile(join(plugin, 'manifest.json'), manifest)
     await writeFile(join(plugin, 'dist/service.cjs'), 'exports.local = true')
-    await writeFile(join(plugin, 'dist/note-mcp.cjs'), 'exports.local = true')
     await writeFile(join(plugin, 'dist/ui/index.html'), '<title>Local Blueprint</title>')
     const first = await prepareBlueprintDevelopment(root)
     await writeFile(join(first.profile, 'keep.txt'), 'User settings')

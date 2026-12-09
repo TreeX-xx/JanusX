@@ -3,9 +3,6 @@ import { test, expect, electron, type ElectronApplication } from './fixtures/des
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { parseNote } from '@janus-agent/harness-core'
 import { prepareBlueprintDevelopment } from '../../scripts/plugins/blueprint-dev.mjs'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
@@ -225,12 +222,12 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
   }
 })
 
-test('local signed build installs disabled, opens in the full desktop and serves MCP after the desktop exits', async ({}, testInfo) => {
+test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without WorkflowX', async ({}, testInfo) => {
   test.setTimeout(180_000)
   const cache = resolve('.cache')
   await mkdir(cache, { recursive: true })
   const directory = await mkdtemp(join(cache, 'blueprint-test-'))
-  let app: ElectronApplication | undefined, client: Client | undefined, transport: StdioClientTransport | undefined
+  let app: ElectronApplication | undefined
   try {
     execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { windowsHide: true, stdio: 'pipe' })
     const build = await prepareBlueprintDevelopment(process.cwd(), directory)
@@ -408,6 +405,9 @@ test('local signed build installs disabled, opens in the full desktop and serves
     const settingsGuest = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:') && candidate !== plugin)!
     await expect(settingsGuest.getByRole('heading', { name: 'Blueprint settings', exact: true })).toBeVisible()
     await expect(settingsGuest.getByLabel('Commits per check', { exact: true })).toHaveValue('9')
+    await settingsGuest.getByRole('button', { name: 'View WorkflowX in the marketplace' }).click()
+    await expect(page.getByRole('tab', { name: 'Discover plugins', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.workflowx')
     await page.locator('[data-settings-trigger]').click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible()
     await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
@@ -428,23 +428,10 @@ test('local signed build installs disabled, opens in the full desktop and serves
     await expect.poll(() => plugin.isClosed()).toBe(true)
     await expect(workbench).toHaveCount(0)
     await app.close(); app = undefined
-    // Use the generated launcher's compiled local trust and actual enabled registry.
-    client = new Client({ name: 'local-development-check', version: '1' })
-    transport = new StdioClientTransport({ command: process.execPath, args: [join(build.appDirectory, 'main/plugin-mcp.js'), build.id, 'note'], cwd: project,
-      env: { ...getDefaultEnvironment(), JANUSX_PLUGIN_HOME: join(build.profile, 'janusx/plugins') }, stderr: 'pipe' })
-    let stderr = ''
-    transport.stderr?.on('data', chunk => { stderr += String(chunk) })
-    try {
-      await client.connect(transport)
-      expect((await client.listTools()).tools.map(tool => tool.name)).toContain('note.read')
-      const source = JSON.parse(await readFile(resolve('.agents/harness.json'), 'utf8'))
-      const rootNote = parseNote(await readFile(join(project, '.agents/notes/module.md'), 'utf8'))
-      const result = await client.callTool({ name: 'note.read', arguments: { workspacePath: project, uri: `note://${source.repoId}/${rootNote.meta.id}` } })
-      expect(result.isError, stderr).not.toBe(true)
-      expect(JSON.stringify(result.content)).toContain('JanusX')
-    } catch (cause) { console.log('Local MCP stderr:', stderr); throw cause }
     const registry = JSON.parse(await readFile(join(build.profile, 'janusx/plugins/registry.json'), 'utf8'))
     expect(registry.plugins[0].enabled).toBe(true)
+    expect(registry.plugins[0].manifest.native.mcp).toBeUndefined()
+    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.workflowx')).toBe(false)
   } catch (cause) {
     if (app) {
       console.log('Blueprint host diagnostics:', await (await app.firstWindow()).evaluate(async () => {
@@ -468,8 +455,6 @@ test('local signed build installs disabled, opens in the full desktop and serves
     }
     throw cause
   } finally {
-    await client?.close().catch(() => {})
-    await transport?.close().catch(() => {})
     if (app) await app.close().catch(() => app!.process().kill())
     if (!resolve(directory).startsWith(cache + sep)) throw new Error('Local test cleanup escaped the cache directory.')
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

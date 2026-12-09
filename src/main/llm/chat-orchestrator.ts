@@ -55,8 +55,9 @@ import type { UserMemoryDelivery } from '../../shared/memory-strength'
 import { containsMemoryDelivery, trackMemoryStream } from '../personal-profile/delivery'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
-import { workflowMcp } from '../plugins/session-mcp'
-import { openWorkflowChat } from '../plugins/workflow-chat'
+import { projectWorkflowLaunch, workflowMcp } from '../plugins/session-mcp'
+import { authorizeWorkflowNote, openWorkflowChat } from '../plugins/workflow-chat'
+import { hasNoteMutationIntent } from '@janus-agent/harness-node'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
 import { endComputerTurn } from '../computer/control'
 import { endBrowserTurn } from '../browser/control-service'
@@ -748,9 +749,19 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       const project = workspaceId ?? (projectIds.size === 1 ? projectIds.values().next().value : undefined)
       const launch = await workflowMcp(project)
       if (launch) {
-        workflowChat = await openWorkflowChat(launch, controller.signal)
+        const resources = (workspaceResources ?? []).filter(resource => resource.workspaceId === project)
+        const resource = resources.length === 1 ? resources[0] : resources.find(resource => resource.workspacePath === workspacePath)
+        const getMode = () => {
+          const session = resource && workspaceAgentRuntime.getSession(resource.agentSessionId)
+          return session?.status === 'running' && session.workspace.workspaceId === project && session.workspace.workspaceRoot === resource?.workspacePath ? session.approvalMode : undefined
+        }
+        const intent = resolveToolProfile('auto', userText)
+        const scoped = resource ? projectWorkflowLaunch(launch, resource.workspacePath, {
+          readOnly: getMode() === 'plan' || mentionsMemoWorkspace(userText) || (intent === 'chat' || intent === 'read') && !hasNoteMutationIntent(userText),
+        }) : launch
+        workflowChat = await openWorkflowChat(scoped, controller.signal, resource ? authorizeWorkflowNote(ports, getMode) : undefined)
         ports.localTools ??= []
-        ports.localTools.push(workflowChat.tool)
+        ports.localTools.push(...workflowChat.tools)
         projectContext = [projectContext, workflowChat.instructions].filter(Boolean).join('\n\n')
       }
     }

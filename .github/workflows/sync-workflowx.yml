@@ -57,7 +57,7 @@ jobs:
           npm run build:plugin-sdk
           npm run build --prefix plugins/workflowx
           node --test tests/plugins/workflowx-sync.test.mjs
-          npx --no-install vitest run tests/unit/workflowx-plugin.test.ts
+          npx --no-install vitest run tests/unit/workflowx-plugin.test.ts tests/unit/workflowx-note-mcp.test.ts
   propose:
     needs: sync
     if: needs.sync.outputs.tag != ''

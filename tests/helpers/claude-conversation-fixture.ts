@@ -55,6 +55,10 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
     const hasResult = (Array.isArray(latest) && latest.some((item: any) => item.type === 'tool_result')) || JSON.stringify(latest).includes('<task-notification>')
     const plans: Record<string, { name: string; input: object }> = {
       CC_WORKFLOWX_READ: { name: 'mcp__workflowx__workflowx_read', input: { resource: 'xdo' } },
+      CC_WORKFLOWX_NOTES: { name: 'mcp__workflowx__workflowx_note_list', input: {} },
+      CC_WORKFLOWX_RECORD: { name: 'mcp__workflowx__workflowx_note_write', input: { reason: 'Record the approved deployment rule',
+        operations: [{ type: 'create', kind: 'note', title: 'Deployment rule', module: JSON.stringify(body.messages).match(/Owner (note:\/\/[a-f0-9-]+\/[a-f0-9-]+)/)?.[1],
+          sections: { Summary: 'Deploy after checks pass.' } }] } },
       CC_WEB_SEARCH: { name: 'WebSearch', input: { query: 'JanusX isolated approval fixture' } },
       CC_WORKER_REPORT: { name: 'mcp__janus_worker__report_work', input: { reportId: randomUUID(), kind: 'ready', summary: 'Worker fixture finished', report: fixtureWorkerReport('Native Claude MCP report') } },
       CC_QUESTION: { name: 'AskUserQuestion', input: { questions: [

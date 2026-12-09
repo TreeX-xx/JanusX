@@ -476,7 +476,9 @@ export function register(on) {
     // Only display known descriptive fields, never whole tool inputs or child prompts.
     const target = [e.command, e.file_path ?? e.path, e.pattern ?? e.query, e.description, e.subject]
       .find(value => typeof value === 'string' && value.trim())
-    const permissionTarget = e.tool === 'WebSearch' ? e.query : e.tool === 'WebFetch' ? e.url : undefined
+    const permissionTarget = e.tool === 'WebSearch' ? e.query : e.tool === 'WebFetch' ? e.url
+      : e.tool === 'mcp__workflowx__workflowx_note_write' ? e.reason
+      : e.tool === 'mcp__workflowx__workflowx_note_init' ? e.previewId ?? 'preview' : undefined
     const activity = [e.tool, target].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 240)
     record('tool.start', { turnId, toolUseId: e.tool_use_id, tool: e.tool,
       activity,

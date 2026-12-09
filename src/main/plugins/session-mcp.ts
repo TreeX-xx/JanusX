@@ -1,5 +1,12 @@
 // Note: .agents/notes/planning/workflowx-plugin.md
 export type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
+export const workflowReadTools = ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read', 'workflowx_note_context']
+export const workflowTools = [...workflowReadTools, 'workflowx_note_init', 'workflowx_note_write']
+export function projectWorkflowLaunch(launch: McpLaunch, root: string, options: { worker?: boolean; readOnly?: boolean } = {}): McpLaunch {
+  return { ...launch, env: { ...launch.env, WORKFLOWX_WORKSPACE_ROOT: root,
+    ...(options.worker ? { WORKFLOWX_NOTE_ROLE: 'worker' } : {}),
+    ...(options.readOnly ? { WORKFLOWX_NOTE_ACCESS: 'read-only' } : {}) } }
+}
 type Resolver = (workspaceId: string) => Promise<McpLaunch | undefined>
 let resolveWorkflow: Resolver = async () => undefined
 export function configureWorkflowMcp(resolver: Resolver) { resolveWorkflow = resolver }

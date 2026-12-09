@@ -87,7 +87,7 @@ describe('chat turn guard (S6-a)', () => {
       await writeFile(server, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
       await writeFile(workspace, 'module.exports = 0')
       configureWorkflowMcp(async id => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
-      getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: root } })
+      getSession.mockReturnValue({ id: agentSessionId, status: 'running', approvalMode: 'auto-run', workspace: { workspaceId, workspaceRoot: root } })
       listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
       executeFunctionCall.mockImplementation(async ({ call }) => {
         expect(call.toolName).toBe('workspace.edit')
@@ -101,6 +101,7 @@ describe('chat turn guard (S6-a)', () => {
       })() })
       streamText.mockImplementationOnce(async options => {
         expect(options.tools).toHaveProperty('workflowx_read')
+        expect(options.tools).toHaveProperty('workflowx_note_write')
         expect(JSON.stringify(options.messages)).toContain('defaults to xdo')
         return step('workflowx_read', { resource: 'xdo' })
       }).mockImplementationOnce(async options => {

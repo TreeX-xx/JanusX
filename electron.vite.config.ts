@@ -55,7 +55,6 @@ export default defineConfig(async ({ command }) => {
           external: ['original-fs'],
           input: {
             index: resolve(__dirname, 'src/main/index.ts'),
-            'note-mcp': resolve(__dirname, 'src/main/plugins/note-mcp-launcher.ts'),
             'plugin-mcp': resolve(__dirname, 'src/main/plugins/plugin-mcp-entry.ts'),
             'office-mcp': resolve(__dirname, 'src/main/office/office-mcp.ts'),
             'worker-mcp': resolve(__dirname, 'src/main/janus/superagent/worker-mcp.ts'),

@@ -49,8 +49,8 @@ void app.whenReady().then(async () => {
         async host(method, input, signal) {
           if (method === 'models.generate' || method === 'agent.run') modelCalls++
           if (method === 'models.catalog') return [{ id: 'fixture', name: 'Fixture provider', models: [{ id: 'fixture', name: 'Fixture model' }] }]
-          if (method === 'mcp.launch') return { launch: { command: process.execPath, args: [join(packageDirectory, 'dist/note-mcp.cjs')], env: { ELECTRON_RUN_AS_NODE: '1' } },
-            directories: { home: join(directory, 'terminal-config') } }
+          if (method === 'workflowx.status') return 'available'
+          if (method === 'workflowx.open') return null
           if (method === 'models.select') return { providerId: 'fixture', modelId: 'fixture', contextWindow: 262144, maxOutputTokens: 8192 }
           if (method === 'models.probe') return { ready: true }
           if (method === 'models.verify') return { model: (input as any).model, score: 1 }

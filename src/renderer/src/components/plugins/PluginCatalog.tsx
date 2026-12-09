@@ -25,11 +25,12 @@ export function PluginDistributionError({ code }: { code?: string }) {
 
 type CatalogProps = Pick<ComponentProps<typeof PluginCatalogDetail>, 'onAuthorize' | 'onUninstall' | 'onManage' | 'onOpened' | 'children'> & {
   onNavigate(): void
+  targetId?: string
   onUpdate(record: InstalledPlugin, entry: PluginCatalogEntry): void
   pending: boolean
 }
 
-export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, ...detailActions }: CatalogProps) {
+export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targetId, ...detailActions }: CatalogProps) {
   const { t } = useI18n('plugins')
   const snapshot = usePluginSnapshot()
   const distribution = snapshot.distribution
@@ -49,6 +50,16 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, ...d
   const entries = distribution?.entries.filter(entry => [entry.name, entry.description, entry.publisher, entry.id, summary(entry.id, entry.description)]
     .some(value => value.toLocaleLowerCase().includes(search))) ?? []
   const selected = distribution?.entries.find(entry => entry.id === selectedId)
+  const located = useRef<string>()
+  useEffect(() => {
+    if (!targetId || located.current === targetId) return
+    setQuery(targetId)
+    if (distribution?.entries.some(entry => entry.id === targetId)) {
+      located.current = targetId
+      returnFocusId.current = 'plugin-catalog-' + targetId
+      setSelectedId(targetId)
+    }
+  }, [targetId, distribution?.entries])
   const operation = distribution?.operation
   const locked = pending || busy || Boolean(operation)
   const openDetail = (id: string, trigger: HTMLButtonElement) => {

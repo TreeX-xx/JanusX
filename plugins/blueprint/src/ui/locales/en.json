@@ -230,5 +230,10 @@
   "请在设置 → 插件中启用蓝图并授权当前项目，然后重新打开。": "Enable Blueprint and authorize this project in Settings → Plugins, then reopen it.",
   "切换工作树": "Switch worktree",
   "分离 HEAD": "Detached HEAD",
-  "主工作树": "Main worktree"
+  "主工作树": "Main worktree",
+  "蓝图可直接阅读和维护项目 Note。安装 WorkflowX 后，终端和已开启此选项的 Worker 也能按相同的工程标准维护 Note。": "Blueprint can read and maintain project Notes on its own. Install WorkflowX to use the same engineering standards and Note tools in terminals and Workers with WorkflowX enabled.",
+  "打开 WorkflowX 设置": "Open WorkflowX settings",
+  "管理 WorkflowX": "Manage WorkflowX",
+  "在插件市场查看 WorkflowX": "View WorkflowX in the marketplace",
+  "无法访问 WorkflowX 插件管理。": "WorkflowX plugin management is unavailable."
 }

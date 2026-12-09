@@ -2,6 +2,7 @@
 import type { PluginSettingValue } from '@janusx/plugin-sdk'
 export interface PluginConfigurationTarget {
   pluginId: string; scope: 'application' | 'project'
+  listing?: boolean
   proposal?: { expectedRevision: string; patch: Record<string, PluginSettingValue | null> }
 }
 export const PLUGIN_CONFIGURATION_EVENT = 'janusx:open-plugin-configuration'

@@ -1,3 +1,4 @@
+import { workflowTools } from '../../src/main/plugins/session-mcp'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -66,7 +67,7 @@ describe('Worker settings preferences and native execution boundary', () => {
       await defaults.updatePolicy(original)
       expect((await defaults.policy()).workflowx).toBe(true)
       const next = new NativeSettingsFixture()
-      vi.spyOn(next, 'managedCall').mockResolvedValue({ data: [{ name: 'workflowx', tools: { workflowx_read: {} } }] })
+      vi.spyOn(next, 'managedCall').mockResolvedValue({ data: [{ name: 'workflowx', tools: Object.fromEntries(workflowTools.map(name => [name, {}])) }] })
       const restarted = vi.spyOn(next, 'startManaged')
       await new WorkerSettingsEngine(next, defaults).startManaged(options)
       expect(resolve).toHaveBeenCalledWith('fixture-project')

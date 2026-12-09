@@ -12,7 +12,7 @@ import { ClaudeWorkerEngine } from './claude-worker'
 import type { WorkerBackend } from '../../../shared/superagent'
 import { parseWorkerPolicy, type WorkerPolicy } from '../../../shared/superagent-worker-settings'
 import type { ManagedWorkerEngine } from './workers'
-import { workflowMcp } from '../../plugins/session-mcp'
+import { workflowMcp, workflowTools } from '../../plugins/session-mcp'
 import { workflowWorkerStart } from './workflow-mcp'
 
 export class WorkerSettingsStore {
@@ -120,10 +120,11 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     if (useWorkflow && !workflow) throw new Error('WorkflowX is unavailable for this project. Install and enable the plugin, or turn off the Worker WorkflowX setting.')
     if (this.disposed) throw new Error('Worker is unavailable')
     let workflowName = 'workflowx'
-    await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow, name => { workflowName = name }) : options)
+    let expectedTools = workflowTools
+    await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow, (name, allowed) => { workflowName = name; expectedTools = allowed }) : options)
     if (workflow && this.backend() === 'codex') {
       const result = await this.engine.managedCall('mcpServerStatus/list', { serverName: workflowName, detail: 'toolsAndAuthOnly' })
-      if (!Array.isArray(result.data) || !result.data.some(row => row.name === workflowName && row.tools?.workflowx_read)) throw new Error('Codex could not connect to the WorkflowX rule reader.')
+      if (!Array.isArray(result.data) || !result.data.some(row => row.name === workflowName && expectedTools.every(name => row.tools?.[name]))) throw new Error('Codex could not connect to the WorkflowX engineering and Note tools.')
     }
     const state = this.snapshot()
     this.baseline = previous?.baseline ?? { model: state.model, effort: state.effort }

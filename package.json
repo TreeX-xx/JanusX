@@ -5,7 +5,6 @@
   "description": "CLI 工作区管理器 - 统一管理多个 AI 编程助手",
   "main": "out/main/index.js",
   "bin": {
-    "janusx-note-mcp": "out/main/note-mcp.js",
     "janusx-office": "out/main/office-launcher.js",
     "janusx-office-mcp": "out/main/office-mcp.js"
   },
@@ -51,7 +50,6 @@
     "plugins:check:platform": "npm run build:plugin-sdk && node scripts/probe-plugin-background.mjs && node packages/plugin-sdk/tools/cli.mjs contract && node scripts/verify-plugin-scaffold.mjs",
     "plugins:test": "vitest run tests/unit/plugin-sdk.test.ts tests/unit/plugin-tools.test.ts tests/unit/plugin-runtime.test.ts tests/unit/plugin-surfaces.test.ts tests/unit/plugin-documents.test.ts tests/unit/plugin-document-editing.test.ts tests/unit/plugin-configuration.test.ts tests/unit/plugin-background.test.ts tests/unit/plugin-agent-services.test.ts tests/unit/plugin-skills.test.ts tests/unit/plugin-workflows.test.ts tests/unit/plugin-context.test.ts tests/unit/plugin-windows.test.ts tests/unit/plugin-themes.test.ts tests/unit/plugin-directories.test.ts tests/unit/plugin-instances.test.ts tests/unit/plugin-models.test.ts tests/unit/plugin-network-transport.test.ts tests/unit/extension-commands.test.ts",
     "preview": "electron-vite preview",
-    "mcp:note": "node out/main/note-mcp.js",
     "mcp:office": "node out/main/office-mcp.js",
     "office:launcher": "node out/main/office-launcher.js",
     "officecli:prepare": "node --use-env-proxy scripts/prepare-officecli.mjs",
@@ -143,6 +141,7 @@
     "jsonc-parser": "^3.3.1",
     "lucide-react": "^0.468.0",
     "mdast-util-from-markdown": "^2.0.3",
+    "monaco-editor": "0.55.1",
     "node-pty": "^1.0.0",
     "parse5": "^7.3.0",
     "pdfjs-dist": "6.5.438",

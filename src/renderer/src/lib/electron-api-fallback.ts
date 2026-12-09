@@ -43,9 +43,6 @@ export function installElectronApiFallback(): void {
       credentialStatus: () => Promise.resolve(false),
       credentialGet: () => Promise.reject(new Error('Electron review API is unavailable')),
       credentialSet: () => Promise.reject(new Error('Electron review API is unavailable')),
-      mcpStatus: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
-      mcpChange: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
-      mcpProbe: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
     },
     platform: inferPlatform(),
     workspace: {

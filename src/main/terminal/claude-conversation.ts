@@ -26,9 +26,12 @@ type Json = Record<string, any> // Native versioned Mods/daemon boundary; normal
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const MAX_TEXT = 32000
 const caps = { submit: true, cancel: true, settings: true, approvals: true, liveText: true, liveInput: true }
+const workflowNoteWrite = 'mcp__workflowx__workflowx_note_write'
+const workflowNoteInit = 'mcp__workflowx__workflowx_note_init'
 const permissionFields = new Map([
   ['Bash', 'command'], ['Read', 'file_path'], ['Write', 'file_path'], ['Edit', 'file_path'],
   ['WebSearch', 'query'], ['WebFetch', 'url'],
+  [workflowNoteWrite, 'reason'], [workflowNoteInit, 'previewId'],
 ])
 type ClaudeTool = { turnId: string; name: string; permissionTarget?: string; settled?: boolean; taskId?: string; active: boolean }
 type ManagedHooks = { onProcessTree(tree: WindowsProcessTree): Promise<void>; onEvent(event: Json): void }
@@ -627,7 +630,7 @@ export class ClaudeConversation {
     if (typeof name !== 'string' || !name) { this.json(response, {}); return }
     const field = permissionFields.get(name)
     const exactId = typeof nativeId === 'string'
-    const target = field && body.tool_input?.[field]
+    const target = (field && body.tool_input?.[field]) ?? (name === workflowNoteInit ? 'preview' : undefined)
     const epoch = this.state.controlEpoch
     const early = !turnId
     const matchesInput = ([id, tool]: [string, ClaudeTool]) => exactId ? id === nativeId
@@ -673,8 +676,10 @@ export class ClaudeConversation {
     const timer = setTimeout(() => this.handOffApproval(id), 290000)
     this.approvals.set(id, { response, toolId, timer, exactId })
     response.on('close', () => this.handOffApproval(id))
-    this.state.approvals.push({ id, itemId: `tool:${toolId}`, kind: name === 'Write' || name === 'Edit' ? 'file' : 'command',
-      toolName: name === 'WebSearch' || name === 'WebFetch' || name === 'Read' ? name : undefined, description: target.slice(0, 8000) })
+    const noteOperation = name === workflowNoteWrite || name === workflowNoteInit
+    const description = noteOperation ? name + '\n' + JSON.stringify(body.tool_input) : target
+    this.state.approvals.push({ id, itemId: `tool:${toolId}`, kind: name === 'Write' || name === 'Edit' || noteOperation ? 'file' : 'command',
+      toolName: name === 'WebSearch' || name === 'WebFetch' || name === 'Read' || noteOperation ? name : undefined, description: description.slice(0, 8000) })
     this.changed()
   }
   private handOffApproval(id: string): void {

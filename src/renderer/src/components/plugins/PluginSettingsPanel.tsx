@@ -34,12 +34,22 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
   }, [selectedTab, snapshot.distribution, tab])
   const manageAfterNavigation = useRef<string>()
   const [query, setQuery] = useState('')
-  useEffect(() => { if (configurationTarget) { setTab('installed'); setQuery('') } }, [configurationTarget])
+  useEffect(() => {
+    if (!configurationTarget) return
+    const id = configurationTarget.pluginId
+    if (configurationTarget.listing && !usePluginSnapshot.getState().plugins.some(plugin => plugin.manifest.id === id)) {
+      setTab('discover')
+    } else {
+      if (configurationTarget.listing) manageAfterNavigation.current = id
+      setQuery(configurationTarget.listing ? id : '')
+      setTab('installed')
+    }
+  }, [configurationTarget])
   const configurationSection = useRef<HTMLDetailsElement>(null)
   const locatedConfiguration = useRef<PluginConfigurationTarget | null>(null)
   useEffect(() => {
     const section = configurationSection.current
-    if (!configurationTarget || !section || locatedConfiguration.current === configurationTarget) return
+    if (!configurationTarget || configurationTarget.listing || !section || locatedConfiguration.current === configurationTarget) return
     locatedConfiguration.current = configurationTarget
     const management = section.closest<HTMLDetailsElement>('[data-plugin-management]')
     if (management) management.open = true
@@ -54,7 +64,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     details.open = true
     details.querySelector('summary')?.focus()
     manageAfterNavigation.current = undefined
-  }, [tab])
+  }, [tab, query, configurationTarget])
   const commands = useExtensionCommands()
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const activeWorkspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
@@ -175,7 +185,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {failure && <p role="alert" className={styles.error}>{failure}</p>}
     {tab === 'installed' && previouslyEnabled && !snapshot.plugins.some(record => record.manifest.id === 'official.personal-profile')
       && <p className={styles.hint}>{t('plugins:personalProfileMigration')} <button type="button" onClick={() => setTab('discover')}>{t('plugins:discover')}</button></p>}
-    {tab === 'discover' && <PluginCatalog onUpdate={updatePlugin}
+    {tab === 'discover' && <PluginCatalog targetId={configurationTarget?.listing ? configurationTarget.pluginId : undefined} onUpdate={updatePlugin}
       pending={busy} onNavigate={clearActions} onAuthorize={record => { clearActions(); setAuthorize(record) }}
       onUninstall={id => { clearActions(); setConfirmation({ type: 'uninstall', id }) }}
       onManage={id => { clearActions(); manageAfterNavigation.current = id; setQuery(id); setTab('installed') }} onOpened={onOpened}

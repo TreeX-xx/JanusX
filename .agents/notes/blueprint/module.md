@@ -88,7 +88,7 @@
       "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/41a64d3c-2811-4dc8-a1ab-2c5c541ec123"
     }
   ],
-  "updated": "2026-12-04T02:53:56Z",
+  "updated": "2026-12-09T05:52:00Z",
   "moduleState": "partial"
 }
 ---
@@ -103,7 +103,7 @@
 
 [文档读取](documents/module.md)提供同源正文和可重建的索引。[模块导航](navigation/module.md)根据 module 和 parent 显示职责树与直接归属的内容。[工作区接入](workspaces/module.md)管理当前实际 checkout 的状态、初始化和切换。单根首页显示项目模块，进入子模块后可返回原浏览位置。
 
-[维护对话](maintenance/module.md)将只读讨论与文件预览、确认写入分开。[建议管理](maintenance/suggestions/module.md)按来源版本维护当前意见，目标删除后清理建议。外部客户端可通过[Note MCP](note-mcp.md)访问获准的工作区。
+[维护对话](maintenance/module.md)将只读讨论与文件预览、确认写入分开。[建议管理](maintenance/suggestions/module.md)按来源版本维护当前意见，目标删除后清理建议。外部终端与 Worker 可通过 [WorkflowX 插件](note-mcp.md)维护同一工作区的 Note。蓝图可独立安装并使用原生 Janus 讨论和维护。
 
 官方插件独立提供 UI、设置和受信后台；宿主提供通用插件和共享 Note 接口。Blueprint 1.0.11 使用独立插件发布流程。版本与平台声明见[插件清单](../../../plugins/blueprint/manifest.json)和[发布配置](../../../plugins/blueprint/release.json)。本地调试入口为 `npm run dev:blueprint`，分发、验证范围与尚待验收的场景见[插件实施计划](../planning/blueprint-official-plugin.md)。
 

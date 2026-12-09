@@ -54,6 +54,7 @@
   "usageFeishu": "Connect from Feishu settings and scan the QR code. Select remote control during setup to reply to a session or approve requests.",
   "usageFeishuDocs": "Connect a Feishu app with document write access in plugin settings. Open Feishu Docs in your project's toolbox, edit the summary and confirm the destination folder.",
   "catalogSummary": {
+    "workflowx": "Apply engineering standards, self-review and Note maintenance in project chat, terminals and Workers.",
     "feishu": "Receive task notifications and control a selected session from Feishu.",
     "feishu-docs": "Preview an iteration summary and publish it to a Feishu Drive folder.",
     "build-apple-apps": "Build iOS projects and preview an iPhone simulator in the workspace.",

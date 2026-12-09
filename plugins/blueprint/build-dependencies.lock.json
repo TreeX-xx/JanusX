@@ -47,8 +47,8 @@
       "name": "@janusx/llm-core",
       "version": "0.1.0",
       "file": "janusx-llm-core-0.1.0.tgz",
-      "sha256": "f02f6196a467872898ea5c3eb60e876e7f742e481d4ca03405fd3858da437eaf",
-      "integrity": "sha512-EwnwwXjROgcchJMwpZgMrsygGjUvwBeV3aEoGGuS8os/Fuu66Eo6NY6Bxc4G9BMMoDc9Fwr+bK4tTgXiyK024A=="
+      "sha256": "c7f69da0a923154945f261695dabd84e12810c0318220c221ee143fe201f3d94",
+      "integrity": "sha512-khUk4kSnRmFZWDm0olICD1jpFXVMwGJXoXTouCn7Btgak2ZCovm2OW5nGS8sTwerm50IOdNiLia8bhkJpk2Bvw=="
     },
     {
       "name": "@janusx/note-tools",

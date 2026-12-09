@@ -101,9 +101,6 @@ const blueprintReviewAPI: BlueprintReviewAPI = {
   credentialStatus: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialStatus),
   credentialGet: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialGet),
   credentialSet: key => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialSet, key),
-  mcpStatus: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpStatus),
-  mcpChange: input => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpChange, input),
-  mcpProbe: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpProbe),
 }
 
 const workspaceRuntimeAPI: WorkspaceRuntimeAPI = {

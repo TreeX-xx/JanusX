@@ -4,18 +4,20 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { runProcess } from '../platform/process-host'
-import { freeWorkflowMcpName, workflowCliArgs, type McpLaunch } from './session-mcp'
+import { freeWorkflowMcpName, projectWorkflowLaunch, workflowCliArgs, type McpLaunch } from './session-mcp'
 
 /** Codex merges CLI tables with its effective project and user configuration, even for different transports. */
 export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) {
   const { values } = parseArgs({ args, strict: false, allowPositionals: true, options: {
     config: { type: 'string', short: 'c', multiple: true }, profile: { type: 'string', short: 'p' },
-    cd: { type: 'string', short: 'C' }, 'ignore-user-config': { type: 'boolean' },
+    cd: { type: 'string', short: 'C' }, sandbox: { type: 'string', short: 's' }, 'ignore-user-config': { type: 'boolean' },
   } })
   const ignoreUser = values['ignore-user-config']
   const config = (values.config ?? []).flatMap(value => typeof value === 'string' ? ['-c', value] : [])
   if (typeof values.profile === 'string' && !ignoreUser) config.push('--profile', values.profile)
   const directory = typeof values.cd === 'string' ? resolve(cwd, values.cd) : cwd
+  const scoped = projectWorkflowLaunch(launch, directory, { readOnly: values.sandbox === 'read-only'
+    || values.config?.some(value => typeof value === 'string' && /^sandbox_mode\s*=\s*["']?read-only["']?$/.test(value)) })
   // exec --ignore-user-config skips user and profile layers. The read-only mcp subcommand has no such flag.
   const emptyHome = ignoreUser ? await mkdtemp(join(tmpdir(), 'janus-codex-config-')) : undefined
   let rows: unknown
@@ -37,10 +39,14 @@ export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, a
     && !transport.env_vars?.length && !transport.cwd
   // Preserve tool permissions and timeouts on an already registered copy of this launcher.
   let overrides = ['-c', 'mcp_servers.workflowx.required=true']
-  if (!registered) {
+  if (registered) {
+    for (const [key, value] of Object.entries(scoped.env)) {
+      if (value !== launch.env[key]) overrides.push('-c', 'mcp_servers.workflowx.env.' + key + '=' + JSON.stringify(value))
+    }
+  } else {
     const name = freeWorkflowMcpName(new Set(rows.map(row => row.name)))
     const deactivate = existing?.enabled ? ['-c', 'mcp_servers.workflowx.enabled=false'] : []
-    overrides = [...deactivate, ...workflowCliArgs('codex', launch, name)]
+    overrides = [...deactivate, ...workflowCliArgs('codex', scoped, name)]
   }
   // Apply to the effective configuration after the original overrides and before a literal user prompt.
   const result = [...args]

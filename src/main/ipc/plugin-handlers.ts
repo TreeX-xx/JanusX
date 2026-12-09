@@ -111,6 +111,15 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
+        if (record.manifest.id === 'official.blueprint' && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
+          signal.throwIfAborted()
+          const pluginId = 'official.workflowx'
+          const installed = service.snapshot().plugins.find(plugin => plugin.manifest.id === pluginId)
+          if (method === 'workflowx.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
+          const packet = installed?.enabled ? { type: 'openView', pluginId, viewId: 'settings' } : { type: 'openPluginListing', pluginId }
+          send(PLUGIN_CHANNELS.event, { instanceId: '', packet })
+          return null
+        }
         if (record.manifest.id === 'official.workflowx' && record.enabled && record.manifest.native?.mcp?.command === 'workflowx') {
           signal.throwIfAborted()
           if (method === 'mcp.clients.status') return workflowClients.status()

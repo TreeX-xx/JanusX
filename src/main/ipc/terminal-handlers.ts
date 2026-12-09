@@ -65,7 +65,7 @@ import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
 import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
-import { workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
+import { projectWorkflowLaunch, workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
 import { codexWorkflowCliArgs } from '../plugins/codex-session-mcp'
 import {
   TERMINAL_EVENT_CHANNELS,
@@ -886,7 +886,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       if (workflow && launchProgramResolved) {
         providerLaunch.args = engine === 'codex'
           ? await codexWorkflowCliArgs(workflow, launchProgramResolved.command, providerLaunch.args, cwd, launchEnv)
-          : [...workflowCliArgs(engine, workflow), ...providerLaunch.args]
+          : [...workflowCliArgs(engine, projectWorkflowLaunch(workflow, cwd, { readOnly: providerLaunch.args.some((arg, i, args) =>
+            arg === '--permission-mode=plan' || arg === '--permission-mode' && args[i + 1] === 'plan') })), ...providerLaunch.args]
       }
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]
