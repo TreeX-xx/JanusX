@@ -4,6 +4,7 @@
     "janusx-blueprint-20261026": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA21Clr5WATReQUDR4BDBtQNbvZiUmEWZIRL9ujltX3ZM=\n-----END PUBLIC KEY-----\n"
   },
   "nativePlugins": {
+    "official.workflowx": ["janusx-blueprint-20261026"],
     "official.blueprint": [
       "janusx-blueprint-20261026"
     ],
