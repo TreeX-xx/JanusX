@@ -16,6 +16,21 @@ function setup() {
   return { controller, wire, emit }
 }
 describe('Claude conversation control and projection', () => {
+  it('retries a managed input only after the Claude daemon explicitly declines it during startup', async () => {
+    const { controller, wire, emit } = setup()
+    wire.managed = { onEvent: vi.fn() }
+    const reply = vi.spyOn(wire, 'reply').mockResolvedValueOnce({ ok: false, error: 'the session is still starting' })
+      .mockImplementationOnce(async () => { emit('turn.start', { turnId: 'first', text: 'work' }); return { ok: true } })
+    try {
+      await expect(controller.managedInput('work', null)).resolves.toEqual({ turnId: 'first' })
+      expect(reply).toHaveBeenCalledTimes(2)
+      emit('turn.complete', { turnId: 'first', reason: 'answer' })
+      reply.mockRejectedValueOnce(new Error('receipt lost'))
+      await expect(controller.managedInput('follow-up', null)).rejects.toThrow('receipt lost')
+      expect(reply).toHaveBeenCalledTimes(3)
+    } finally { await controller.dispose() }
+  })
+
   it('keeps a typed reset bound to its original view while the command catalog loads', async () => {
     const { controller, wire } = setup()
     const load = Promise.withResolvers<void>()

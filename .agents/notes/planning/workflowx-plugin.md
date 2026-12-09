@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-09T03:10:46Z",
+  "updated": "2026-12-09T03:36:32Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/7359ef5b-8cbb-4e30-a727-9a4907ac5fa0" },
@@ -32,6 +32,8 @@
 
 清晰的工程实施任务默认走 `xdo`，普通 `xdo` 无需创建 Task。已有记录过时或产生长期决策时按 `noteX` 维护 Note。项目原有约定继续生效，本次明确指定的模式、只分析或跳过要求优先。`xdel` 和 `xflow` 由具备相应能力的宿主实际委派和评审。受管 Worker 的原生子代理权限仍由宿主控制。[会话配置](../../../src/main/plugins/session-mcp.ts) · [Worker 适配](../../../src/main/janus/superagent/workflow-mcp.ts)
 
+已启用插件的普通 Codex 终端通过 CLI 读取本次启动生效的 MCP 名称。已登记相同启动器时复用其工具权限和超时设置。其他同名服务在本次会话中停用，插件使用空闲名称。Codex Worker 从原生线程的隔离配置中选择名称。Claude 终端使用会话参数，Claude Worker 使用独立的服务清单。上述选择不写入用户或项目配置。[Codex 会话适配](../../../src/main/plugins/codex-session-mcp.ts)
+
 ### 版本同步与首发
 
 1. 上游推送与 MCP 包版本一致的 `mcp-vX.Y.Z` 标签，CI 发布可执行文件、压缩包及提交与摘要元数据。配置 `JANUSX_SYNC_TOKEN` 后通知 JanusX。JanusX 也支持定时检查和手动指定标签。
@@ -41,8 +43,9 @@
 ### 本地验收
 
 - 空目录中的 MCP 客户端读到 47 份规则与模板。测试签名包在全新配置中安装、启用、更新、回退和卸载。旧连接保留原规则，新连接读到新版内容。卸载后项目 Note 与用户已有的同名客户端配置保留。[签名包与生命周期回归](../../../tests/unit/workflowx-plugin.test.ts)
-- 普通项目聊天通过真实 MCP 读取规则并执行受控文件修改。真实 Codex CLI 在无预装规则的仓库中修复代码并通过检查，机械修改没有新增 Note 或 Task。有写权限时原位更新已变更的决策；在默认沙箱保护 Note 目录时报告权限限制。明确要求只分析并跳过时，工作树保持干净。[普通聊天回归](../../../tests/unit/llm/chat-turn-guard.test.ts)
-- 本机两种原生 Worker 在本地测试模型服务上验证派工与报告；Codex 重新启动后切换工具集，Claude 实际调用规则工具并保留原生审批。普通 Claude CLI 同样用会话参数修复测试项目并通过检查。另行使用 Claude 在线服务的验收遇到 HTTP 429。[Codex Worker](../../../tests/unit/darwin-managed-codex.test.ts) · [Claude 终端和 Worker](../../../tests/unit/claude-worker-native.test.ts)
+- 普通项目聊天通过真实 MCP 读取规则并执行受控文件修改。真实 Codex CLI 在无预装规则的仓库中修复代码并通过检查。在已有 WorkflowX 规则的仓库中，同一修复只执行一次，原有规则文件保持原样。两次机械修复均未生成 Note 或 Task。有写权限时原位更新已变更的决策，默认沙箱保护 Note 目录时报告权限限制。明确要求只分析并跳过时，工作树保持干净。[普通聊天回归](../../../tests/unit/llm/chat-turn-guard.test.ts)
+- 在 macOS 上，两种原生 Worker 通过本地测试模型服务读取了 `xdo` 规则并提交报告。已有同名 HTTP 服务时，Codex 终端和 Worker 均接入了选中插件。Claude 终端完成修复，Worker 保留原生审批。Claude 守护进程明确拒收首条派工并报告仍在启动时，宿主等待后重试，等待上限为十秒。回执丢失时不会重发。另行使用 Claude 在线服务的验收遇到 HTTP 429。[Codex 终端和 Worker](../../../tests/unit/darwin-managed-codex.test.ts) · [Claude 终端和 Worker](../../../tests/unit/claude-worker-native.test.ts) · [派工回执回归](../../../tests/unit/claude-conversation.test.ts)
+- 上游协议测试覆盖 `xdel` 和 `xflow` 规则读取。真实委派和独立评审未在本次 `xdo` 验收中运行。
 - 上游版本同步的测试覆盖规则变更、移动标签、损坏产物和重复运行。当前状态为本地候选版本，公开的上游标签、0.9.13 桌面版与市场目录按正式发版流程交付。[同步回归](../../../tests/plugins/workflowx-sync.test.mjs)
 
 ## Alternatives considered

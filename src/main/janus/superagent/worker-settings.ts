@@ -119,10 +119,11 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     const workflow = useWorkflow ? await workflowMcp(options.worker!.lease.workspaceId) : undefined
     if (useWorkflow && !workflow) throw new Error('WorkflowX is unavailable for this project. Install and enable the plugin, or turn off the Worker WorkflowX setting.')
     if (this.disposed) throw new Error('Worker is unavailable')
-    await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow) : options)
+    let workflowName = 'workflowx'
+    await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow, name => { workflowName = name }) : options)
     if (workflow && this.backend() === 'codex') {
-      const result = await this.engine.managedCall('mcpServerStatus/list', { serverName: 'workflowx', detail: 'toolsAndAuthOnly' })
-      if (!Array.isArray(result.data) || !result.data.some(row => row.name === 'workflowx' && row.tools?.workflowx_read)) throw new Error('Codex could not connect to the WorkflowX rule reader.')
+      const result = await this.engine.managedCall('mcpServerStatus/list', { serverName: workflowName, detail: 'toolsAndAuthOnly' })
+      if (!Array.isArray(result.data) || !result.data.some(row => row.name === workflowName && row.tools?.workflowx_read)) throw new Error('Codex could not connect to the WorkflowX rule reader.')
     }
     const state = this.snapshot()
     this.baseline = previous?.baseline ?? { model: state.model, effort: state.effort }

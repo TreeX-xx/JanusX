@@ -302,13 +302,22 @@ export class ClaudeConversation {
   }
 
   async managedInput(text: string, expectedTurnId: string | null): Promise<{ turnId: string }> {
-    if (!this.managed || this.disposed || this.broken || this.state.connection !== 'ready') throw new Error('Claude worker is unavailable')
-    if (this.state.turnId !== expectedTurnId) throw new ManagedInputDeferred('turn-changed')
-    if (this.state.approvals.length || hasBlockingQuestions(this.state) || this.state.needsTerminal) throw new ManagedInputDeferred('waiting')
     if (!text.trim()) throw new Error('Worker input is empty')
-    const before = this.sequence
-    const ack = await this.reply({ op: 'reply', short: this.short, text, nextTurn: !expectedTurnId })
-    if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+    const startupDeadline = Date.now() + 10_000
+    let before: number
+    for (;;) {
+      if (!this.managed || this.disposed || this.broken || this.state.connection !== 'ready') throw new Error('Claude worker is unavailable')
+      if (this.state.turnId !== expectedTurnId) throw new ManagedInputDeferred('turn-changed')
+      if (this.state.approvals.length || hasBlockingQuestions(this.state) || this.state.needsTerminal) throw new ManagedInputDeferred('waiting')
+      before = this.sequence
+      const ack = await this.reply({ op: 'reply', short: this.short, text, nextTurn: !expectedTurnId })
+      if (ack.ok) break
+      // The bridge can be ready before the daemon accepts its first turn. Only this explicit negative receipt is retryable.
+      if (expectedTurnId || ack.ok !== false || ack.error !== 'the session is still starting' || Date.now() >= startupDeadline) {
+        throw new Error(String(ack.error ?? 'Claude refused submission'))
+      }
+      await pause(150)
+    }
     if (expectedTurnId) return { turnId: expectedTurnId }
     const deadline = Date.now() + 10000
     while (!this.disposed && !this.broken && Date.now() < deadline) {

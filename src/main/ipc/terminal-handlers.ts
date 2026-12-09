@@ -66,6 +66,7 @@ import { officecliManager } from '../office/officecli-manager'
 import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
 import { workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
+import { codexWorkflowCliArgs } from '../plugins/codex-session-mcp'
 import {
   TERMINAL_EVENT_CHANNELS,
   TERMINAL_INVOKE_CHANNELS,
@@ -880,9 +881,13 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         ...(recoveryEnv?.codexHome ? { CODEX_HOME: recoveryEnv.codexHome } : {}),
       }
       const workflow = engine === 'claude' || engine === 'codex' ? await workflowMcp(workspaceId) : undefined
-      const sessionArgs = workflow ? [...workflowCliArgs(engine, workflow), ...programArgs] : programArgs
-      const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: sessionArgs }))
+      const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: programArgs }))
       Object.assign(launchEnv, providerLaunch.env)
+      if (workflow && launchProgramResolved) {
+        providerLaunch.args = engine === 'codex'
+          ? await codexWorkflowCliArgs(workflow, launchProgramResolved.command, providerLaunch.args, cwd, launchEnv)
+          : [...workflowCliArgs(engine, workflow), ...providerLaunch.args]
+      }
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]
       const runtimeStartedAt = performance.now()

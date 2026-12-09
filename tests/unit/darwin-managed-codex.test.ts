@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
+import { runChecked } from '../../src/main/platform/process-host'
+import { codexWorkflowCliArgs } from '../../src/main/plugins/codex-session-mcp'
 import { DarwinCodexWorker } from '../../src/main/janus/superagent/darwin-codex'
 import { workflowWorkerStart } from '../../src/main/janus/superagent/workflow-mcp'
 import { SuperAgentWorkerBroker } from '../../src/main/janus/superagent/worker-broker'
@@ -13,11 +15,60 @@ import type { ManagedWorkerStart } from '../../src/main/janus/superagent/workers
 import { fixtureWorkerReport } from '../helpers/worker-report'
 
 const command = process.env.JANUS_SUPERAGENT_CODEX_BINARY
+it.skipIf(!command)('reuses a registered Codex launcher and isolates a homonymous project MCP without editing configuration', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'workflowx-codex-')))
+  const home = join(root, 'config'), workspace = join(root, 'repo')
+  const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: home }
+  const launch = { command: process.execPath, args: [join(root, 'signed entry.cjs')], env: { FIXTURE: 'test' } }
+  try {
+    await mkdir(home)
+    await mkdir(workspace)
+    await runChecked('git', ['init', '--quiet'], { cwd: workspace, env })
+    await mkdir(join(workspace, '.codex'))
+    const accountFile = join(home, 'config.toml'), projectFile = join(workspace, '.codex', 'config.toml')
+    const account = ['[projects.' + JSON.stringify(workspace) + ']', 'trust_level="trusted"',
+      '[mcp_servers.janusx_workflowx]', 'command="existing-alias"', '[mcp_servers.other]', 'command="other"'].join('\n')
+    const project = '[mcp_servers.workflowx]\nurl="http://127.0.0.1:1/mcp"\n'
+    await writeFile(accountFile, account)
+    await writeFile(projectFile, project)
+    const flags = await codexWorkflowCliArgs(launch, command!, [], workspace, env)
+    expect(await codexWorkflowCliArgs(launch, command!, ['-C', workspace], root, env)).toEqual(['-C', workspace, ...flags])
+    const custom = ['-c', 'mcp_servers.workflowx.enabled=true']
+    const combined = await codexWorkflowCliArgs(launch, command!, [...custom, '--', 'a literal prompt'], workspace, env)
+    expect(combined).toEqual([...custom, ...flags, '--', 'a literal prompt'])
+    const list = await runChecked(command!, [...combined.slice(0, -2), 'mcp', 'list', '--json'], { cwd: workspace, env })
+    const rows = JSON.parse(list.stdout)
+    expect(rows).toHaveLength(4)
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'workflowx', enabled: false }),
+      expect.objectContaining({ name: 'janusx_workflowx', enabled: true }),
+      expect.objectContaining({ name: 'other', enabled: true }),
+      expect.objectContaining({ name: 'janusx_workflowx_2', enabled: true, transport: expect.objectContaining({ type: 'stdio', ...launch }) }),
+    ]))
+    expect(await readFile(projectFile, 'utf8')).toBe(project)
+    const registered = ['[mcp_servers.workflowx]', 'command=' + JSON.stringify(launch.command),
+      'args=' + JSON.stringify(launch.args), 'tool_timeout_sec=9', '[mcp_servers.workflowx.env]', 'FIXTURE="test"'].join('\n')
+    await writeFile(projectFile, registered)
+    const reuse = await codexWorkflowCliArgs(launch, command!, [], workspace, env)
+    expect(reuse).toEqual(['-c', 'mcp_servers.workflowx.required=true'])
+    const entry = await runChecked(command!, [...reuse, 'mcp', 'get', 'workflowx', '--json'], { cwd: workspace, env })
+    expect(JSON.parse(entry.stdout)).toMatchObject({ enabled: true, tool_timeout_sec: 9, transport: launch })
+    expect(await readFile(projectFile, 'utf8')).toBe(registered)
+    expect(await readFile(accountFile, 'utf8')).toBe(account)
+    await writeFile(accountFile, account + '\n[mcp_servers.workflowx]\ncommand="user-owned"\n')
+    const ignored = await codexWorkflowCliArgs(launch, command!, ['exec', '--ignore-user-config'], root, env)
+    expect(ignored).toHaveLength(4)
+    expect(ignored[3]).toMatch(/^mcp_servers\.workflowx=\{/)
+    await expect(codexWorkflowCliArgs(launch, process.execPath, [], root, env)).rejects.toThrow('codex mcp list --json')
+  } finally { await rm(root, { recursive: true, force: true }) }
+}, 30_000)
+
 it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delivers its MCP report, resumes the thread and confirms group exit', async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'Janus Worker 中文 ')))
   const broker = new SuperAgentWorkerBroker()
   let worker = new DarwinCodexWorker(randomUUID(), () => {})
   const reportId = randomUUID(), reports: unknown[] = []
+  let requestedRules = false, receivedRules = false
   const server = createServer(async (req, res) => {
     if (!req.url?.endsWith('/responses')) { res.writeHead(404).end(); return }
     const chunks: Buffer[] = []
@@ -25,10 +76,14 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     const body = JSON.parse(Buffer.concat(chunks).toString())
     const tools = body.tools.flatMap((tool: { name: string; tools?: {name: string}[] }) =>
       tool.tools?.map(child => ({ ...child, namespace: tool.name })) ?? [tool])
-    const tool = tools.find((row: { name: string }) => row.name === 'report_work' || row.name.endsWith('__report_work'))
-    const item = tool && !reports.length ? { type: 'function_call', id: 'report', call_id: 'report', name: tool.name,
-      namespace: tool.namespace, status: 'completed', arguments: JSON.stringify({ reportId, kind: 'ready', summary: 'Completed local check', report: fixtureWorkerReport('Native process delivered report') }) }
+    receivedRules ||= JSON.stringify(body.input).includes('No Task is required or created')
+    const toolName = requestedRules ? 'report_work' : 'workflowx_read'
+    const tool = tools.find((row: { name: string }) => row.name === toolName || row.name.endsWith('__' + toolName))
+    const args = requestedRules ? { reportId, kind: 'ready', summary: 'Completed local check', report: fixtureWorkerReport('Native process delivered report') } : { resource: 'xdo' }
+    const item = tool && !reports.length ? { type: 'function_call', id: toolName, call_id: toolName, name: tool.name,
+      namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
       : { type: 'message', id: 'reply', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
+    if (tool && toolName === 'workflowx_read') requestedRules = true
     const response = { id: randomUUID(), object: 'response', status: 'completed', model: body.model, output: [item] }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     const emit = (type: string, fields: object) => res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...fields }) + '\n\n')
@@ -43,15 +98,17 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     const entry = resolve('out/main/worker-mcp.js')
     const config = join(directory, 'config')
     await mkdir(config)
-    await writeFile(join(config, 'config.toml'), [
+    const nativeConfig = [
       'model_provider = "fixture"', 'model = "local-test"', '[model_providers.fixture]', 'name = "Local test provider"',
       'base_url = "http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1"', 'wire_api = "responses"',
       '[projects.' + JSON.stringify(directory) + ']', 'trust_level = "trusted"',
-    ].join('\n'))
+      '[mcp_servers.workflowx]', 'url = "http://127.0.0.1:1/mcp"', 'enabled = false',
+    ].join('\n')
+    await writeFile(join(config, 'config.toml'), nativeConfig)
     const options: ManagedWorkerStart = {
       command: command!, args: [], cwd: directory, env: { PATH: process.env.PATH, HOME: directory, CODEX_HOME: config },
       configure: () => ({ approvalPolicy: 'on-request', sandbox: 'read-only', config: {
-        mcp_servers: { janus_worker: { command: process.execPath, args: [entry], env: {
+        mcp_servers: { workflowx: { enabled: false }, janus_worker: { command: process.execPath, args: [entry], env: {
           JANUS_WORKER_ENDPOINT: grant.endpoint, JANUS_WORKER_TOKEN: grant.token,
         } } },
       } }),
@@ -60,11 +117,13 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     const rules = join(directory, 'workflowx.cjs')
     await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
     const workflow = { command: process.execPath, args: [rules], env: {} }
-    await worker.startManaged(workflowWorkerStart(options, workflow))
+    let selected = ''
+    await worker.startManaged(workflowWorkerStart(options, workflow, name => { selected = name }))
+    expect(selected).toBe('janusx_workflowx')
     const thread = worker.snapshot().threadId!
     expect(thread).toBeTruthy()
     await expect.poll(async () => JSON.stringify(await worker.managedCall('mcpServerStatus/list', {})), { timeout: 10000 }).toContain('report_work')
-    await expect.poll(async () => JSON.stringify(await worker.managedCall('mcpServerStatus/list', { serverName: 'workflowx', detail: 'toolsAndAuthOnly' }))).toContain('workflowx_read')
+    await expect.poll(async () => JSON.stringify(await worker.managedCall('mcpServerStatus/list', { serverName: selected, detail: 'toolsAndAuthOnly' }))).toContain('workflowx_read')
     expect(await worker.managedInput('Report the result of the fixture.', null)).toHaveProperty('turnId')
     await expect.poll(async () => {
       const state = worker.snapshot()
@@ -78,6 +137,7 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
       if (state.approvals[0]) await worker.command({ type: 'approve', requestId: state.approvals[0].id, decision: 'accept', controlEpoch: state.controlEpoch })
       return reports.length
     }, { timeout: 15000 }).toBe(1)
+    expect(receivedRules).toBe(true)
     await expect.poll(() => worker.snapshot().turnId, { timeout: 5000 }).toBeNull()
     await worker.dispose()
     expect(() => process.kill(-pid!, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))
@@ -86,6 +146,7 @@ it.skipIf(process.platform !== 'darwin' || !command)('runs a native turn, delive
     expect(JSON.stringify(await worker.managedCall('mcpServerStatus/list', {}))).not.toContain('workflowx_read')
     expect(worker.snapshot().threadId).toBe(thread)
     expect(reports).toHaveLength(1)
+    expect(await readFile(join(config, 'config.toml'), 'utf8')).toBe(nativeConfig)
     await worker.dispose()
     expect(() => process.kill(-pid!, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))
   } finally {

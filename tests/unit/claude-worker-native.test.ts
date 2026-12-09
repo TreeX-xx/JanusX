@@ -14,6 +14,7 @@ import { confirmDarwinGroupExit } from '../../src/main/janus/superagent/darwin-p
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
 
 const binary = process.env.JANUS_SUPERAGENT_CLAUDE_BINARY ?? process.env.JANUSX_TEST_CLAUDE_BIN
+const existingWorkflow = { type: 'http', url: 'http://127.0.0.1:1/mcp' }
 const verifyExit = (tree: WindowsProcessTree) => process.platform === 'darwin'
   ? confirmDarwinGroupExit(tree[0].pid) : verifyWindowsProcessTree(tree)
 describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('native Claude Worker with local provider', () => {
@@ -22,6 +23,9 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
     try {
       const rules = join(f.root, 'rules.cjs')
       await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      const projectConfig = JSON.stringify({ mcpServers: { workflowx: existingWorkflow } })
+      await writeFile(join(f.cwd, '.mcp.json'), projectConfig)
+      await writeFile(join(f.config, 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }))
       await writeFile(join(f.cwd, 'counter.cjs'), 'exports.add = (a, b) => a - b\n')
       await writeFile(join(f.cwd, 'check.cjs'), "require('node:assert/strict').equal(require('./counter.cjs').add(2, 3), 5)")
       const args = workflowCliArgs('claude', { command: process.execPath, args: [rules], env: {} })
@@ -31,6 +35,7 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       expect(f.requests.some(req => JSON.stringify(req.messages).includes('No Task is required or created'))).toBe(true)
       expect(f.requests.some(req => JSON.stringify(req.messages).includes('node check.cjs'))).toBe(true)
       await run(process.execPath, ['check.cjs'], { cwd: f.cwd })
+      expect(await readFile(join(f.cwd, '.mcp.json'), 'utf8')).toBe(projectConfig)
       await expect(readFile(join(f.cwd, '.agents', 'notes', 'module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally { await f.close(); await rm(f.root, { recursive: true, force: true }) }
   })
@@ -43,7 +48,7 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
     const entry = process.platform === 'darwin' ? join(process.cwd(), 'out/main/worker-mcp.js') : join(scratch, 'worker.mjs')
     const source = pathToFileURL(join(process.cwd(), 'node_modules/@janus-agent/janus-agent/dist/superagent/worker-mcp.js')).href
     if (process.platform === 'win32') await writeFile(entry, `import { runWorkerMcp } from ${JSON.stringify(source)}; await runWorkerMcp();`)
-    await writeFile(join(f.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true,
+    await writeFile(join(f.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, mcpServers: { workflowx: existingWorkflow },
       customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] },
       projects: { [(await realpath(f.cwd)).replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }))
     const options: ManagedWorkerStart = { command: binary!, cwd: await realpath(f.cwd), env: f.env, args: [], configure: async () => ({}),
@@ -80,8 +85,10 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await worker.managedInput('CC_CANCEL', null)
       await expect.poll(() => f.requests.some(req => req.marker === 'CC_CANCEL' && req.stream
         && JSON.stringify(req.messages).includes('CC_WORKER_REPORT')), { timeout: 15000 }).toBe(true)
+      expect(f.requests.filter(req => req.marker === 'CC_CANCEL').flatMap(req => req.tools ?? [])).not.toContain('mcp__workflowx__workflowx_read')
       await worker.managedInput('CC_FOLLOWUP', worker.snapshot().turnId)
       await worker.dispose(); await verifyExit(tree)
+      expect(JSON.parse(await readFile(join(f.config, '.claude.json'), 'utf8')).mcpServers.workflowx).toEqual(existingWorkflow)
     } finally {
       await worker.dispose().catch(() => {})
       await broker.close()

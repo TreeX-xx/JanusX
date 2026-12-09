@@ -1,0 +1,50 @@
+// Note: .agents/notes/planning/workflowx-plugin.md
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { runProcess } from '../platform/process-host'
+import { freeWorkflowMcpName, workflowCliArgs, type McpLaunch } from './session-mcp'
+
+/** Codex merges CLI tables with its effective project and user configuration, even for different transports. */
+export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) {
+  const { values } = parseArgs({ args, strict: false, allowPositionals: true, options: {
+    config: { type: 'string', short: 'c', multiple: true }, profile: { type: 'string', short: 'p' },
+    cd: { type: 'string', short: 'C' }, 'ignore-user-config': { type: 'boolean' },
+  } })
+  const ignoreUser = values['ignore-user-config']
+  const config = (values.config ?? []).flatMap(value => typeof value === 'string' ? ['-c', value] : [])
+  if (typeof values.profile === 'string' && !ignoreUser) config.push('--profile', values.profile)
+  const directory = typeof values.cd === 'string' ? resolve(cwd, values.cd) : cwd
+  // exec --ignore-user-config skips user and profile layers. The read-only mcp subcommand has no such flag.
+  const emptyHome = ignoreUser ? await mkdtemp(join(tmpdir(), 'janus-codex-config-')) : undefined
+  let rows: unknown
+  try {
+    const result = await runProcess(command, [...config, 'mcp', 'list', '--json'], {
+      cwd: directory, env: emptyHome ? { ...env, CODEX_HOME: emptyHome } : env, timeoutMs: 5000, maxOutputBytes: 512 * 1024,
+    })
+    if (result.status === 'exited' && result.exitCode === 0) {
+      try { rows = JSON.parse(result.stdout) } catch { /* Never echo configuration or credentials into diagnostics. */ }
+    }
+  } finally { if (emptyHome) await rm(emptyHome, { recursive: true, force: true }) }
+  if (!Array.isArray(rows) || !rows.every(row => row && typeof row.name === 'string')) {
+    throw new Error('WorkflowX could not read this Codex session’s MCP configuration. Check that codex mcp list --json works in this project.')
+  }
+  const existing = rows.find(row => row.name === 'workflowx')
+  const transport = existing?.transport
+  const registered = existing?.enabled && transport?.type === 'stdio' && transport.command === launch.command
+    && isDeepStrictEqual(transport.args, launch.args) && isDeepStrictEqual(transport.env ?? {}, launch.env)
+    && !transport.env_vars?.length && !transport.cwd
+  // Preserve tool permissions and timeouts on an already registered copy of this launcher.
+  let overrides = ['-c', 'mcp_servers.workflowx.required=true']
+  if (!registered) {
+    const name = freeWorkflowMcpName(new Set(rows.map(row => row.name)))
+    const deactivate = existing?.enabled ? ['-c', 'mcp_servers.workflowx.enabled=false'] : []
+    overrides = [...deactivate, ...workflowCliArgs('codex', launch, name)]
+  }
+  // Apply to the effective configuration after the original overrides and before a literal user prompt.
+  const result = [...args]
+  const separator = result.indexOf('--')
+  result.splice(separator < 0 ? result.length : separator, 0, ...overrides)
+  return result
+}
