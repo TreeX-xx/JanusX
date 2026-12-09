@@ -1,0 +1,854 @@
+diff --git a/janus-agent/dist/index.d.ts b/janus-agent/dist/index.d.ts
+index b885a3f..86c7fcb 100644
+--- a/janus-agent/dist/index.d.ts
++++ b/janus-agent/dist/index.d.ts
+@@ -3,8 +3,6 @@
+  */
+ export { runChatTurn } from './orchestrator/chat-turn.js';
+ export { INTERACTIVE_RUN_LIMIT } from './run-policy.js';
+-export { WORKFLOWX_DEFAULT_MODE, WORKFLOWX_MODES, parseWorkflowXCommand, resolveWorkflowXMode, workflowXPrompt } from './workflowx.js';
+-export type { WorkflowXMode } from './workflowx.js';
+ export type { ChatTurnRequest, ChatTurnResult } from './orchestrator/chat-turn.js';
+ export type { AgentSessionDescriptor, AskUserPortAnswer, AskUserPortQuestion, AskUserPortRequest, ChatTurnPorts, ChatLocalTool, KnowledgeCapturePort, ModelEndpoint, ModelResolverPort, ObservationTarget, QuestionPort, SessionResolverPort, ToolExecutorPort, TurnCapture, } from './ports.js';
+ export { ASKUSER_TOOL_NAME, askUserParameters } from './orchestrator/ask-tool.js';
+diff --git a/janus-agent/dist/index.js b/janus-agent/dist/index.js
+index 0e023e8..30f220e 100644
+--- a/janus-agent/dist/index.js
++++ b/janus-agent/dist/index.js
+@@ -3,7 +3,6 @@
+  */
+ export { runChatTurn } from './orchestrator/chat-turn.js';
+ export { INTERACTIVE_RUN_LIMIT } from './run-policy.js';
+-export { WORKFLOWX_DEFAULT_MODE, WORKFLOWX_MODES, parseWorkflowXCommand, resolveWorkflowXMode, workflowXPrompt } from './workflowx.js';
+ export { ASKUSER_TOOL_NAME, askUserParameters } from './orchestrator/ask-tool.js';
+ export { cancelRun, closeoutRun, dispatchRun, finishRun, handoffRun, markRun, maybeAutoRepair, pauseRun, rebaselineRun, recordReceipt, repairRun, resumeRun, startRun, takeoverRun, verifyRun, } from './harness/dispatcher.js';
+ export { listRuns, loadRun, readLaunches, readLease, recordLaunch } from './harness/run-store.js';
+diff --git a/janus-agent/dist/orchestrator/chat-turn.d.ts b/janus-agent/dist/orchestrator/chat-turn.d.ts
+index 428bc1d..6c77c9a 100644
+--- a/janus-agent/dist/orchestrator/chat-turn.d.ts
++++ b/janus-agent/dist/orchestrator/chat-turn.d.ts
+@@ -21,16 +21,13 @@ import { type ToolProfile } from './tool-profile.js';
+ import { AgentSteeringPort, type AgentStreamEvent } from '@janus-agent/agent-core';
+ import { ChatSessionRuntime, type ChatAgentEvent, type ChatMessage, type ChatTodoItem, type ChatToolTraceEntry, type ChatWorkspaceResource, type CompactionSummarizer, type KnowledgeRecallTrace } from '@janus-agent/chat-core';
+ import type { ChatTurnPorts } from '../ports.js';
+-import { type WorkflowXMode } from '../workflowx.js';
+ export interface ChatTurnRequest {
+-    /** Host-selected execution responsibility, independent of WorkflowX review mode. */
++    /** Host-selected execution responsibility. */
+     agentMode?: 'ordinary' | 'superagent';
+     /** Interactive policy ignores legacy model-port/user limits. Bounded consumers keep their own budget. */
+     runPolicy?: 'interactive';
+     requestId: string;
+     messages: ChatMessage[];
+-    /** Host resolves this from full user history before compaction. Never model supplied. */
+-    workflowMode?: WorkflowXMode;
+     providerId: string;
+     modelId?: string;
+     sourceTag?: string;
+diff --git a/janus-agent/dist/orchestrator/chat-turn.js b/janus-agent/dist/orchestrator/chat-turn.js
+index 8227f94..5b5bd03 100644
+--- a/janus-agent/dist/orchestrator/chat-turn.js
++++ b/janus-agent/dist/orchestrator/chat-turn.js
+@@ -18,16 +18,11 @@
+  * - observation capture skipped when aborted
+  */
+ import { profileOffers, resolveToolProfile } from './tool-profile.js';
+-import { z } from 'zod';
+ import { zodToJsonSchema } from 'zod-to-json-schema';
+ import { createJanusRuntimeToolsForResources, createToolManifests, createToolPreview, createVercelModelTools, createVercelStream, createWorkspaceChatTools, runJanusAgentLoop, toAgentStreamEvent, truncateModelText, toolResultToModelValue, } from '@janus-agent/agent-core';
+ import { ASK_MAX_CALLS_PER_TURN, ChatSessionRuntime, estimateContextTokens, buildChatSystemPrompt, cloneAskRequest, cloneTodos, emptyResponseFeedback, formatAskHistoryNote, formatAskSummary, formatTodoStateMessage, hasExplicitWorkspaceMutationIntent, isContextOverflowError, latestUserQuery, prepareJanusChatRecall, toChatAgentEvent, toolTraceEntryFromResult, toolTraceHistoryMessage, todoResumePrompt, workspaceRecoveryPrompt, CHAT_MAX_STEPS, TOOL_TRACE_MAX_ENTRIES, WORKSPACE_MUTATION_TOOLS, } from '@janus-agent/chat-core';
+ import { createTodoLoopTool, createTodoVercelTool, TODOWRITE_TOOL_NAME } from './todo-tool.js';
+ import { ASKUSER_TOOL_NAME, createAskLoopTool, createAskVercelTool } from './ask-tool.js';
+-import { parseWorkflowXCommand, resolveWorkflowXMode, workflowXPrompt } from '../workflowx.js';
+-import { executeWorkflowXTask } from '../workflowx-executor.js';
+-import { WorkflowXCloseout } from '../workflowx-closeout.js';
+-import { readTaskResult } from '@janus-agent/harness-node';
+ import { INTERACTIVE_RUN_LIMIT, RunProgress } from '../run-policy.js';
+ /**
+  * Tool names match loosely across dotted provider names and underscored
+@@ -81,14 +76,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+     let turnStarts = 0;
+     let lastTurnToolResults = 0;
+     let attemptProgress = false;
+-    const workflowMode = request.workflowMode ?? resolveWorkflowXMode(request.messages);
+-    const workflowCommand = parseWorkflowXCommand(latestUserQuery(request.messages));
+-    if (workflowCommand && !workflowCommand.prompt && sourceTag !== 'harness') {
+-        const text = `WorkflowX: ${workflowCommand.mode}`;
+-        onEvent({ type: 'text_delta', requestId, delta: text });
+-        onEvent({ type: 'stream_end', requestId, cancelled: false });
+-        return { requestId, text, toolTraces: [], cancelled: false, todos: request.chatSession?.getTodos() ?? [], compacted: false };
+-    }
+     const coordinator = request.agentMode === 'superagent';
+     const coordinatorTools = new Set([
+         ...(ports.localTools ?? []).filter(tool => tool.coordinatorAccess === 'read' || tool.coordinatorAccess === 'coordinate').map(tool => normalizeOfferedToolName(tool.name)),
+@@ -125,14 +112,9 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         ? [{ role: 'system', content: request.systemPromptPrefix.trim() }]
+         : [];
+     const query = latestUserQuery(request.messages);
+-    // Explicit restrictions remain in force across workflow switches. Automatic selection yields to a host whitelist or formal workflow.
+     const requestedProfile = request.toolProfile;
+-    const automatic = requestedProfile === 'auto' && !request.toolAllowlist && workflowMode === 'xdo' && !workflowCommand;
+-    const profile = sourceTag !== 'harness' && requestedProfile && (requestedProfile !== 'auto' || automatic)
++    const profile = sourceTag !== 'harness' && requestedProfile && (requestedProfile !== 'auto' || !request.toolAllowlist)
+         ? resolveToolProfile(requestedProfile, query) : undefined;
+-    if (!coordinator && trustedResources.size > 0 && sourceTag !== 'harness' && (!profile || profile === 'work') && request.toolAllowlist?.length !== 0) {
+-        prefixMessages.push({ role: 'system', content: workflowXPrompt(workflowMode) });
+-    }
+     const allowlistedTools = request.toolAllowlist
+         ? new Set(request.toolAllowlist.map(normalizeOfferedToolName))
+         : null;
+@@ -222,7 +204,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             readTools.add(normalizeOfferedToolName(tool.name));
+     const userRequestedMutation = hasExplicitWorkspaceMutationIntent(latestUserQuery(promptMessages));
+     let recoveryIssued = false;
+-    const closeout = sourceTag !== 'harness' && (!profile || profile === 'work') && workflowMode === 'xdo' ? new WorkflowXCloseout() : undefined;
+     // Open todos get one reminder per progress state, then return control.
+     // One-shot failure-repair nudge: fires once per turn when the loop ends a
+     // round without tool calls while fixable tool errors are still unaddressed.
+@@ -282,37 +263,13 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+     const { execute: _askExecute, ...askModelTool } = askVercelTool;
+     const askLoopTool = createAskLoopTool(askHooks);
+     const workspaceModelTools = workspaceTools ? createVercelModelTools(workspaceTools) : {};
+-    const workflowParameters = z.object({ taskUri: z.string().min(1), workspaceId: z.string().optional(), action: z.enum(['execute', 'status']).optional() }).strict();
+-    const workflowEnabled = trustedResources.size > 0 && workflowMode !== 'xdo' && sourceTag !== 'harness' && isToolAllowed('workflow_execute');
+-    const workflowTool = {
+-        name: 'workflow_execute', description: 'Execute an accepted task Note using the current WorkflowX mode, fixed scope, real checks and review receipts. Requires taskUri. No permission expansion.',
+-        parameters: workflowParameters, executionMode: 'sequential', runLast: false,
+-        execute: async (call, toolSignal) => {
+-            try {
+-                const args = workflowParameters.parse(call.arguments);
+-                const resource = args.workspaceId ? trustedResources.get(args.workspaceId) : soleResource?.[1];
+-                const parent = resource ? ports.sessions.getSession(resource.sessionId) : null;
+-                if (!parent)
+-                    throw new Error('Select one attached workspace for WorkflowX execution');
+-                if (args.action === 'status') {
+-                    const result = await readTaskResult(parent.workspaceRoot, args.taskUri, { closeout: true });
+-                    return { content: JSON.stringify(result), isError: result.errors.length > 0 };
+-                }
+-                const result = await executeWorkflowXTask({ taskUri: args.taskUri, mode: workflowMode, parent, request, ports, signal: toolSignal });
+-                return { content: JSON.stringify(result), details: { workflow: result }, isError: !result.completed };
+-            }
+-            catch (error) {
+-                return { content: error instanceof Error ? error.message : String(error), isError: true };
+-            }
+-        },
+-    };
+     // Stable tool order: sorted workspace tools first, local tools last. The same
+     // prefix every round keeps provider prompt-caching effective.
+     const sortedWorkspaceModelTools = Object.fromEntries(Object.keys(workspaceModelTools).sort((left, right) => left.localeCompare(right))
+         .map((name) => [name, workspaceModelTools[name]]));
+     const localTools = endpoint.supportsFunctionCalling === false ? [] : (ports.localTools ?? [])
+         .filter(tool => isToolAllowed(tool.name)).sort((left, right) => left.name.localeCompare(right.name));
+-    const reservedToolNames = new Set([...ports.tools.registry.list().map(tool => tool.name), ...Object.keys(sortedWorkspaceModelTools), 'workflow_execute', TODOWRITE_TOOL_NAME, ASKUSER_TOOL_NAME].map(normalizeOfferedToolName));
++    const reservedToolNames = new Set([...ports.tools.registry.list().map(tool => tool.name), ...Object.keys(sortedWorkspaceModelTools), TODOWRITE_TOOL_NAME, ASKUSER_TOOL_NAME].map(normalizeOfferedToolName));
+     for (const tool of localTools) {
+         const name = normalizeOfferedToolName(tool.name);
+         if (!name || reservedToolNames.has(name))
+@@ -322,7 +279,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+     const modelTools = {
+         ...sortedWorkspaceModelTools,
+         ...Object.fromEntries(localTools.map(tool => [tool.name, { description: tool.description, parameters: tool.parameters }])),
+-        ...(workflowEnabled ? { workflow_execute: { description: workflowTool.description, parameters: workflowParameters } } : {}),
+         ...(todoEnabled ? { [TODOWRITE_TOOL_NAME]: todoModelTool } : {}),
+         ...(askEnabled ? { [ASKUSER_TOOL_NAME]: askModelTool } : {}),
+     };
+@@ -339,7 +295,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+     const loopTools = [
+         ...runtimeLoopTools,
+         ...localTools,
+-        ...(workflowEnabled ? [workflowTool] : []),
+         ...(todoEnabled ? [todoLoopTool] : []),
+         ...(askEnabled ? [askLoopTool] : []),
+     ];
+@@ -414,7 +369,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+                     failedCalls.set(callKey(pending.call), 1);
+                 else
+                     failedCalls.clear();
+-                closeout?.record(result, pending.call.arguments);
+                 chatSession.recordToolResult(result);
+                 const trace = toolTraceEntryFromResult(result, requestId);
+                 if (pending.trace)
+@@ -477,12 +431,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+                 const completed = await collectBackground(true);
+                 return { block: true, reason: `Duplicate launch cancelled; no second process was launched. ${completed.map(message => message.content).join('\n') || 'Its original execution remains active.'}` };
+             }
+-            if (sourceTag !== 'harness' && workflowMode !== 'xdo') {
+-                const name = normalizeOfferedToolName(call.name);
+-                if (['workspaceedit', 'workspacecreate', 'workspacedelete', 'commandrun', 'gitpull', 'gitpush', 'projectapplyconfig', 'projectstartprocess', 'projectstopprocess'].includes(name) || name.startsWith('mcp') && name !== 'mcpstatus') {
+-                    return { block: true, reason: `${workflowMode}: prepare an accepted task Note and use workflow_execute for implementation and verification.` };
+-                }
+-            }
+             const failures = failedCalls.get(callKey(call));
+             if (failures !== undefined) {
+                 failedCalls.set(callKey(call), failures + 1);
+@@ -492,8 +440,8 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+                 return { block: true, reason: `ask_user budget exhausted (max ${ASK_MAX_CALLS_PER_TURN} calls per turn). Proceed with the answers so far and state assumptions.` };
+             }
+             const runtimeTool = runtimeLoopTools.find(tool => tool.name === call.name);
+-            if (runtimeTool?.executionMode === 'sequential' || call.name === 'workflow_execute') {
+-                await callbacks.onToolReceipt?.({ turnId: requestId, callId: call.id, toolName: runtimeTool?.canonicalName ?? call.name,
++            if (runtimeTool?.executionMode === 'sequential') {
++                await callbacks.onToolReceipt?.({ turnId: requestId, callId: call.id, toolName: runtimeTool.canonicalName ?? call.name,
+                     workspaceId: workspaceId ?? soleResource?.[0] ?? '', status: 'started', summary: 'Outcome pending; verify the target before repeating.' });
+             }
+             return undefined;
+@@ -517,10 +465,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+                 await callbacks.onToolReceipt?.(receipt);
+                 return receipt;
+             };
+-            if (call.name === 'workflow_execute') {
+-                await recordReceipt({ toolName: call.name, workspaceId: workspaceId ?? soleResource?.[0] ?? '',
+-                    status: result.isError ? 'failed' : 'completed', summary: result.content });
+-            }
+             // A successful mutation can repair the precondition of an identical
+             // command/read (e.g. edit code, then rerun the same failing test).
+             if (runtimeResult?.status === 'completed' && !result.isError && !waiting
+@@ -533,8 +477,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             if (runtimeResult?.toolName === 'mcp.search' && runtimeResult.status === 'completed')
+                 promoteDiscoveredTools(runtimeResult.output);
+             if (runtimeResult?.toolName) {
+-                if (!waiting)
+-                    closeout?.record(runtimeResult, call.arguments);
+                 chatSession.recordToolResult(runtimeResult);
+                 const trace = await recordReceipt(toolTraceEntryFromResult(runtimeResult, requestId));
+                 if (runtimeResult.continuation)
+@@ -566,7 +508,7 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             if (completed.length || signal?.aborted || request.steeringPort?.size)
+                 return completed;
+             const followUps = [];
+-            const mutationAttempted = executedToolTraces.some((entry) => WORKSPACE_MUTATION_TOOLS.has(entry.toolName) || entry.toolName === 'workflow_execute');
++            const mutationAttempted = executedToolTraces.some((entry) => WORKSPACE_MUTATION_TOOLS.has(entry.toolName));
+             const needsRecovery = !coordinator && request.workspaceMutationRecovery !== false && !!workspaceTools
+                 && canMutateOffered
+                 && !recoveryIssued
+@@ -715,12 +657,6 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         onEvent({ type: 'text_delta', requestId, delta: feedback });
+         streamedText = feedback;
+     }
+-    const closeoutGaps = closeout?.gaps() ?? [];
+-    if (closeoutGaps.length) {
+-        const notice = `\nWorkflowX：尚无${closeoutGaps.join('、')}的执行回执。`;
+-        streamedText += notice;
+-        onEvent({ type: 'text_delta', requestId, delta: notice });
+-    }
+     const observationTargets = trustedResources.size > 0
+         ? [...trustedResources].map(([id, resource]) => ({ workspaceId: id, workspacePath: resource.workspaceRoot, sessionId: resource.sessionId }))
+         : workspaceId && workspacePath
+diff --git a/janus-agent/dist/workflowx-closeout.d.ts b/janus-agent/dist/workflowx-closeout.d.ts
+deleted file mode 100644
+index ee5fbdd..0000000
+--- a/janus-agent/dist/workflowx-closeout.d.ts
++++ /dev/null
+@@ -1,11 +0,0 @@
+-import type { ToolResult } from '@janus-agent/agent-core';
+-/** Tool receipts provide observations, never proof that a command tested the right behavior. */
+-export declare class WorkflowXCloseout {
+-    private changed;
+-    private note;
+-    private command;
+-    private commit;
+-    record(result: ToolResult, input: unknown): void;
+-    gaps(): string[];
+-}
+-//# sourceMappingURL=workflowx-closeout.d.ts.map
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx-closeout.d.ts.map b/janus-agent/dist/workflowx-closeout.d.ts.map
+deleted file mode 100644
+index 8e01a63..0000000
+--- a/janus-agent/dist/workflowx-closeout.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflowx-closeout.d.ts","sourceRoot":"","sources":["../src/workflowx-closeout.ts"],"names":[],"mappings":"AACA,OAAO,KAAK,EAAE,UAAU,EAAE,MAAM,yBAAyB,CAAA;AAEzD,gGAAgG;AAChG,qBAAa,iBAAiB;IAC5B,OAAO,CAAC,OAAO,CAAQ;IACvB,OAAO,CAAC,IAAI,CAAQ;IACpB,OAAO,CAAC,OAAO,CAAQ;IACvB,OAAO,CAAC,MAAM,CAAQ;IAEtB,MAAM,CAAC,MAAM,EAAE,UAAU,EAAE,KAAK,EAAE,OAAO,GAAG,IAAI;IAchD,IAAI,IAAI,MAAM,EAAE;CAOjB"}
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx-closeout.js b/janus-agent/dist/workflowx-closeout.js
+deleted file mode 100644
+index b9401d3..0000000
+--- a/janus-agent/dist/workflowx-closeout.js
++++ /dev/null
+@@ -1,37 +0,0 @@
+-/** Tool receipts provide observations, never proof that a command tested the right behavior. */
+-export class WorkflowXCloseout {
+-    changed = false;
+-    note = false;
+-    command = false;
+-    commit = false;
+-    record(result, input) {
+-        if (result.status !== 'completed')
+-            return;
+-        const args = input;
+-        const output = result.output;
+-        if (['workspace.edit', 'workspace.create', 'workspace.delete'].includes(result.toolName)) {
+-            const path = String(args?.path ?? output?.path ?? '').replace(/\\/g, '/');
+-            if (path.startsWith('.agents/notes/'))
+-                this.note = true;
+-            else if (path) {
+-                this.changed = true;
+-                this.command = false;
+-                this.commit = false;
+-            }
+-        }
+-        if (result.toolName === 'note.write' && output?.status === 'applied')
+-            this.note = true;
+-        if (result.toolName === 'command.run' && output?.ok === true && output?.exitCode === 0 && output?.timedOut !== true)
+-            this.command = true;
+-        if (result.toolName === 'git.commit')
+-            this.commit = true;
+-    }
+-    gaps() {
+-        if (!this.changed)
+-            return [];
+-        return [
+-            ...(!this.command ? ['修改后的检查'] : []),
+-            ...(!this.commit ? ['Git 提交'] : []),
+-        ];
+-    }
+-}
+diff --git a/janus-agent/dist/workflowx-executor.d.ts b/janus-agent/dist/workflowx-executor.d.ts
+deleted file mode 100644
+index e3007a1..0000000
+--- a/janus-agent/dist/workflowx-executor.d.ts
++++ /dev/null
+@@ -1,21 +0,0 @@
+-import { type HarnessMode } from '@janus-agent/harness-core';
+-import type { ChatTurnPorts, AgentSessionDescriptor } from './ports.js';
+-import { type ChatTurnRequest } from './orchestrator/chat-turn.js';
+-export declare function executeWorkflowXTask(input: {
+-    taskUri: string;
+-    mode: HarnessMode;
+-    parent: AgentSessionDescriptor;
+-    request: ChatTurnRequest;
+-    ports: ChatTurnPorts;
+-    signal?: AbortSignal;
+-}): Promise<{
+-    closeout: import("@janus-agent/harness-node").TaskCloseout | undefined;
+-    message: string;
+-    receipt: import("@janus-agent/harness-core").Receipt;
+-    completed: boolean;
+-    errors: string[];
+-    implementationResult?: string;
+-    runId: string;
+-    mode: "xdo" | "xdel" | "xflow";
+-}>;
+-//# sourceMappingURL=workflowx-executor.d.ts.map
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx-executor.d.ts.map b/janus-agent/dist/workflowx-executor.d.ts.map
+deleted file mode 100644
+index 4e21176..0000000
+--- a/janus-agent/dist/workflowx-executor.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflowx-executor.d.ts","sourceRoot":"","sources":["../src/workflowx-executor.ts"],"names":[],"mappings":"AAGA,OAAO,EAAiC,KAAK,WAAW,EAAE,MAAM,2BAA2B,CAAA;AAG3F,OAAO,KAAK,EAAE,aAAa,EAAE,sBAAsB,EAAE,MAAM,YAAY,CAAA;AACvE,OAAO,EAAe,KAAK,eAAe,EAAE,MAAM,6BAA6B,CAAA;AAI/E,wBAAsB,oBAAoB,CAAC,KAAK,EAAE;IAChD,OAAO,EAAE,MAAM,CAAC;IAAC,IAAI,EAAE,WAAW,CAAC;IAAC,MAAM,EAAE,sBAAsB,CAAC;IAAC,OAAO,EAAE,eAAe,CAAA;IAC5F,KAAK,EAAE,aAAa,CAAC;IAAC,MAAM,CAAC,EAAE,WAAW,CAAA;CAC3C;;;;;;;;;GAsFA"}
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx-executor.js b/janus-agent/dist/workflowx-executor.js
+deleted file mode 100644
+index e4e0c2e..0000000
+--- a/janus-agent/dist/workflowx-executor.js
++++ /dev/null
+@@ -1,121 +0,0 @@
+-// Note: both hosts use the same WorkflowX task executor — see .agents/notes/harness/storage/history/workflowx-runtime.md
+-import { randomUUID } from 'node:crypto';
+-import { collectTaskBaseline, readTaskResult } from '@janus-agent/harness-node';
+-import { REVIEW_TEST_PLAN_INSTRUCTIONS } from '@janus-agent/harness-core';
+-import { ChatSessionRuntime } from '@janus-agent/chat-core';
+-import { createToolPreview } from '@janus-agent/agent-core';
+-import { runChatTurn } from './orchestrator/chat-turn.js';
+-import { dispatchRun, startRun, pauseRun } from './harness/dispatcher.js';
+-import { executeTaskExecution } from './harness/task-execution.js';
+-export async function executeWorkflowXTask(input) {
+-    const { ports, parent, request, signal } = input;
+-    signal?.throwIfAborted();
+-    if (!ports.sessions.forkSession || !ports.sessions.closeSession)
+-        throw new Error('CAPABILITY_UNAVAILABLE: WorkflowX requires isolated child sessions');
+-    const baseline = await collectTaskBaseline(parent.workspaceRoot, input.taskUri);
+-    if (!baseline.ok)
+-        throw new Error(baseline.problems.map(item => `${item.code}: ${item.message}`).join('\n'));
+-    const dispatched = await dispatchRun(parent.workspaceRoot, {
+-        taskUri: baseline.baseline.taskUri, mode: input.mode, taskContractHash: baseline.baseline.taskContractHash,
+-        inputs: baseline.baseline.inputs, closeout: 'commit-required', maxAutoRepairs: input.mode === 'xflow' ? 1 : 0,
+-        executor: 'internal',
+-    });
+-    if (!dispatched.ok)
+-        throw new Error(dispatched.errors.map(item => item.message).join('\n'));
+-    const owner = `${request.callerId ?? 'janus-agent'}:workflowx:${randomUUID()}`;
+-    const runId = dispatched.data.runId;
+-    const started = await startRun(parent.workspaceRoot, runId, owner, {
+-        baselineValid: true, dependenciesReady: true, authorization: { by: request.callerId ?? 'janus-agent' },
+-    });
+-    if (!started.ok)
+-        throw new Error(started.errors.map(item => item.message).join('\n'));
+-    const token = started.run.lease.token;
+-    const child = async (action) => {
+-        signal?.throwIfAborted();
+-        const session = await ports.sessions.forkSession(parent.sessionId, request.callerId ?? 'janus-agent');
+-        const cancel = () => { void ports.sessions.closeSession(session.sessionId).catch(() => undefined); };
+-        signal?.addEventListener('abort', cancel, { once: true });
+-        try {
+-            signal?.throwIfAborted();
+-            return await action(session);
+-        }
+-        finally {
+-            signal?.removeEventListener('abort', cancel);
+-            await ports.sessions.closeSession(session.sessionId);
+-        }
+-    };
+-    const turn = (context, prompt) => child(session => runChatTurn({
+-        ...request, ...context, requestId: randomUUID(), messages: [{ role: 'user', content: prompt }],
+-        toolAllowlist: request.toolAllowlist ? context.toolAllowlist?.filter(name => request.toolAllowlist.some(allowed => allowed.replace(/[._-]/g, '').toLowerCase() === name.replace(/[._-]/g, '').toLowerCase())) ?? request.toolAllowlist : context.toolAllowlist,
+-        toolGate: async (call) => await context.toolGate?.(call) ?? await request.toolGate?.(call),
+-        conversationId: `${context.conversationId}-${randomUUID()}`, chatSession: new ChatSessionRuntime(),
+-        workspaceResources: [{ workspaceId: parent.workspaceId, workspacePath: parent.workspaceRoot,
+-                workspaceName: parent.workspaceId, agentSessionId: session.sessionId }],
+-        toolTraces: [], steeringPort: undefined,
+-    }, ports, {}, signal));
+-    const review = async (reviewInput) => {
+-        let checks = reviewInput.checks;
+-        if (reviewInput.kind === 'independent') {
+-            if (!reviewInput.runTests)
+-                throw new Error('CAPABILITY_UNAVAILABLE: evaluator test execution is unavailable');
+-            const planned = await turn(reviewInput.turn, [REVIEW_TEST_PLAN_INSTRUCTIONS,
+-                JSON.stringify({ manifest: reviewInput.manifest, checks, criteria: reviewInput.criteria }),
+-            ].join('\n'));
+-            if (planned.cancelled || planned.toolTraces.some(trace => trace.status !== 'completed'))
+-                throw new Error('NOT_READY: evaluator test planning did not complete');
+-            let plan;
+-            try {
+-                plan = JSON.parse(planned.text);
+-            }
+-            catch {
+-                throw new Error('SCHEMA_INVALID: evaluator did not return a test plan');
+-            }
+-            checks = [...checks, ...await reviewInput.runTests(plan, signal)];
+-        }
+-        const result = await turn(reviewInput.turn, [
+-            `${reviewInput.kind === 'independent' ? 'Independent evaluation' : 'Implementor self-review'} of the pinned task. Read relevant files.`,
+-            'Return a JSON object with review and coverage. Cite only passing check IDs that demonstrate each acceptance criterion. Never approve failing or insufficient evidence.',
+-            JSON.stringify({ manifest: reviewInput.manifest, checks, criteria: reviewInput.criteria }),
+-            JSON.stringify({ review: { kind: reviewInput.kind, verdict: 'approved|needs-fix|blocked', reviewedManifestHash: reviewInput.manifestHash, actor: reviewInput.actor, summary: 'concrete findings' }, coverage: reviewInput.criteria }),
+-        ].join('\n'));
+-        if (result.cancelled || result.toolTraces.some(trace => trace.status !== 'completed'))
+-            throw new Error('NOT_READY: review did not complete');
+-        try {
+-            return JSON.parse(result.text);
+-        }
+-        catch {
+-            throw new Error('NOT_READY: reviewer did not return structured evidence');
+-        }
+-    };
+-    try {
+-        const result = await executeTaskExecution(parent.workspaceRoot, runId, token, {
+-            implement: context => turn(context, 'Implement the pinned task in the declared scope with engineeringX and specX, then self-review. Return Change Summary + Note draft with implementation facts, actual checks and unresolved issues for Main Agent integration. Include an entry reverse reference to the owning Note. All Task files are read-only: never edit metadata, prose, timestamps or paths. Preserve unrelated work; the executor owns formal execution records.'),
+-            review, independentReview: review,
+-            command: step => child(async (session) => {
+-                const input = { workspaceId: parent.workspaceId, program: step.program, args: step.args, cwd: step.cwd, background: false };
+-                let result = await ports.tools.executeFunctionCall({ sessionId: session.sessionId, call: {
+-                        toolName: 'command.run', input, preview: createToolPreview('command.run', input),
+-                        source: 'planner', evidenceConfidence: 'high',
+-                    } }, request.callerId ?? 'janus-agent', signal);
+-                if (result.continuation) {
+-                    if (!ports.tools.awaitBackground)
+-                        throw new Error('CAPABILITY_UNAVAILABLE: host cannot await verification command completion');
+-                    const [completed] = await ports.tools.awaitBackground([{ sessionId: session.sessionId, executionId: result.continuation.executionId }], { signal: signal ?? new AbortController().signal }, request.callerId ?? 'janus-agent');
+-                    if (!completed)
+-                        return { ok: false, summary: 'Verification command cancelled' };
+-                    result = completed.result;
+-                }
+-                const output = result.output;
+-                return { ok: result.status === 'completed' && output?.ok === true, exitCode: output?.exitCode,
+-                    timedOut: output?.timedOut, summary: [result.error, output?.stdout, output?.stderr].filter(Boolean).join('\n') || result.status };
+-            }),
+-        }, signal);
+-        const formal = await readTaskResult(parent.workspaceRoot, input.taskUri, { closeout: true });
+-        return { runId, mode: input.mode, ...result, closeout: formal.closeout,
+-            message: result.completed ? 'Verification completed. Commit scoped code, the task Note and its evidence together; use workflow_execute with action status to verify landing. Verification alone does not mean committed.' : 'Verification is incomplete; inspect the errors and receipt.' };
+-    }
+-    catch (error) {
+-        await pauseRun(parent.workspaceRoot, runId, token);
+-        throw error;
+-    }
+-}
+diff --git a/janus-agent/dist/workflowx.d.ts b/janus-agent/dist/workflowx.d.ts
+deleted file mode 100644
+index 72fd096..0000000
+--- a/janus-agent/dist/workflowx.d.ts
++++ /dev/null
+@@ -1,13 +0,0 @@
+-import type { ChatMessage } from '@janus-agent/chat-core';
+-import type { HarnessMode } from '@janus-agent/harness-core';
+-export declare const WORKFLOWX_MODES: readonly ["xdo", "xdel", "xflow"];
+-export type WorkflowXMode = HarnessMode;
+-export declare const WORKFLOWX_DEFAULT_MODE: WorkflowXMode;
+-export declare function parseWorkflowXCommand(text: string): {
+-    mode: WorkflowXMode;
+-    prompt: string;
+-} | null;
+-/** User commands are durable conversation data; tool output and quoted assistant text cannot switch modes. */
+-export declare function resolveWorkflowXMode(messages: Pick<ChatMessage, 'role' | 'content'>[]): WorkflowXMode;
+-export declare function workflowXPrompt(mode: WorkflowXMode): string;
+-//# sourceMappingURL=workflowx.d.ts.map
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx.d.ts.map b/janus-agent/dist/workflowx.d.ts.map
+deleted file mode 100644
+index 0e829e1..0000000
+--- a/janus-agent/dist/workflowx.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflowx.d.ts","sourceRoot":"","sources":["../src/workflowx.ts"],"names":[],"mappings":"AAEA,OAAO,KAAK,EAAE,WAAW,EAAE,MAAM,wBAAwB,CAAA;AACzD,OAAO,KAAK,EAAE,WAAW,EAAE,MAAM,2BAA2B,CAAA;AAE5D,eAAO,MAAM,eAAe,mCAAoC,CAAA;AAChE,MAAM,MAAM,aAAa,GAAG,WAAW,CAAA;AACvC,eAAO,MAAM,sBAAsB,EAAE,aAAqB,CAAA;AAE1D,wBAAgB,qBAAqB,CAAC,IAAI,EAAE,MAAM,GAAG;IAAE,IAAI,EAAE,aAAa,CAAC;IAAC,MAAM,EAAE,MAAM,CAAA;CAAE,GAAG,IAAI,CAGlG;AAED,8GAA8G;AAC9G,wBAAgB,oBAAoB,CAAC,QAAQ,EAAE,IAAI,CAAC,WAAW,EAAE,MAAM,GAAG,SAAS,CAAC,EAAE,GAAG,aAAa,CAQrG;AAED,wBAAgB,eAAe,CAAC,IAAI,EAAE,aAAa,GAAG,MAAM,CAiB3D"}
+\ No newline at end of file
+diff --git a/janus-agent/dist/workflowx.js b/janus-agent/dist/workflowx.js
+deleted file mode 100644
+index fe25dd0..0000000
+--- a/janus-agent/dist/workflowx.js
++++ /dev/null
+@@ -1,36 +0,0 @@
+-export const WORKFLOWX_MODES = ['xdo', 'xdel', 'xflow'];
+-export const WORKFLOWX_DEFAULT_MODE = 'xdo';
+-export function parseWorkflowXCommand(text) {
+-    const match = /^\s*\/(xdo|xdel|xflow)(?:\s+([\s\S]*))?\s*$/i.exec(text);
+-    return match ? { mode: match[1].toLowerCase(), prompt: (match[2] ?? '').trim() } : null;
+-}
+-/** User commands are durable conversation data; tool output and quoted assistant text cannot switch modes. */
+-export function resolveWorkflowXMode(messages) {
+-    let mode = WORKFLOWX_DEFAULT_MODE;
+-    for (const message of messages) {
+-        if (message.role !== 'user')
+-            continue;
+-        const command = parseWorkflowXCommand(message.content);
+-        if (command)
+-            mode = command.mode;
+-    }
+-    return mode;
+-}
+-export function workflowXPrompt(mode) {
+-    return [
+-        `WorkflowX is built in and active. Current engineering mode: ${mode}.`,
+-        'Apply it to engineering development; ordinary conversation and host-specific product actions keep their own scope.',
+-        'Before changes, inspect project instructions and search existing .agents/notes by requirement, title and code references. Reuse the owning Note when it fits.',
+-        'Implement only authorized scope, preserve unrelated edits, verify the real result, and self-review. Record actual checks and unrun checks distinctly.',
+-        'For code changes, maintain the owning module document in place; create a stable topic Note only when needed, add one reverse reference at the code entry, and land code plus Note together. The commit message includes the Note path. Never manufacture verification or completion evidence.',
+-        'If harness identity is missing, present note.init preview and initialize only within authorized scope; do not overwrite existing identity or silently install project configuration.',
+-        mode === 'xdo'
+-            ? 'xdo: execute directly, self-review, and archive the result. Do not create a Task. An explicitly selected existing Task retains acceptance and review obligations. Do not delegate unless explicitly requested.'
+-            : mode === 'xdel'
+-                ? 'xdel: use an accepted Task and call workflow_execute once. coderX uses engineeringX/specX and self-review, returning Change Summary + Note draft. No evaluator is dispatched; any existing independent-review obligation remains pending.'
+-                : 'xflow: repository discovery -> socratesX -> Ready Summary -> accepted Tasks -> dependency-ordered dispatch. coderX returns Change Summary + Note draft; evaluatorX runs focused checks against fixed AC and returns Evaluation Result. At most one automatic local repair.',
+-        'Use one module.md per module; parent explanations, topic Notes and submodules coexist. Preserve created and refresh updated on maintenance. Convert Ideas in place; expand or merge modules only when responsibilities warrant it. Stay within user-discussed modules and repair references during reorganization. Only Main Agent writes Tasks; children read all Task metadata and prose without mutation. Before each handoff integrate Progress (verified/unverified facts), Evidence (result references), Handoff (blockers/next action) once, without duplicating execution fields. Preserve work.review across mode changes.',
+-        'Delegation requires a real execution capability and fixed task evidence. Never impersonate a child agent or label an unrun review as passed.',
+-        'The user can switch the active mode with /xdo, /xdel, or /xflow; mode selection never grants extra filesystem or execution permissions.',
+-    ].join('\n');
+-}
+diff --git a/node-hosts/dist/index.d.ts b/node-hosts/dist/index.d.ts
+index 304cbc6..da4281d 100644
+--- a/node-hosts/dist/index.d.ts
++++ b/node-hosts/dist/index.d.ts
+@@ -22,6 +22,4 @@ import type { JobManager } from './jobs.js';
+ export declare function registerNodeHostTools(registry: ToolRegistry, jobs: JobManager): void;
+ export { registerNoteTools, NOTE_TOOL_DEFINITIONS } from './note-tools.js';
+ export { McpToolManager, connectConfiguredMcp, defaultMcpConfigPath, type McpConfiguration } from './mcp.js';
+-export { detectWorkflowX } from './workflowx-detection.js';
+-export type { WorkflowXDetection, WorkflowXDetectionOptions, WorkflowXSource, WorkflowXStatus } from './workflowx-detection.js';
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node-hosts/dist/index.d.ts.map b/node-hosts/dist/index.d.ts.map
+index a052cca..1e63687 100644
+--- a/node-hosts/dist/index.d.ts.map
++++ b/node-hosts/dist/index.d.ts.map
+@@ -1 +1 @@
+-{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":"AAAA;;;;;;GAMG;AACH,OAAO,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AACtC,YAAY,EAAE,OAAO,EAAE,UAAU,EAAE,UAAU,EAAE,aAAa,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAC3F,OAAO,EACL,oBAAoB,EACpB,oBAAoB,EACpB,gBAAgB,EAChB,oBAAoB,EACpB,qBAAqB,GACtB,MAAM,cAAc,CAAA;AACrB,YAAY,EAAE,wBAAwB,EAAE,MAAM,cAAc,CAAA;AAC5D,OAAO,EACL,aAAa,EACb,WAAW,EACX,UAAU,EACV,WAAW,EACX,WAAW,EACX,YAAY,EACZ,aAAa,EACb,cAAc,EACd,gBAAgB,GACjB,MAAM,UAAU,CAAA;AACjB,OAAO,EAAE,qBAAqB,EAAE,uBAAuB,EAAE,MAAM,mBAAmB,CAAA;AAClF,OAAO,EAAE,0BAA0B,EAAE,MAAM,2BAA2B,CAAA;AACtE,YAAY,EAAE,uBAAuB,EAAE,MAAM,2BAA2B,CAAA;AACxE,OAAO,EAAE,cAAc,EAAE,iBAAiB,EAAE,0BAA0B,EAAE,MAAM,qBAAqB,CAAA;AACnG,YAAY,EAAE,eAAe,EAAE,MAAM,qBAAqB,CAAA;AAC1D,YAAY,EAAE,cAAc,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3E,OAAO,KAAK,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3D,OAAO,KAAK,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAM3C,yFAAyF;AACzF,wBAAgB,qBAAqB,CAAC,QAAQ,EAAE,YAAY,EAAE,IAAI,EAAE,UAAU,GAAG,IAAI,CAMpF;AAED,OAAO,EAAE,iBAAiB,EAAE,qBAAqB,EAAE,MAAM,iBAAiB,CAAA;AAC1E,OAAO,EAAE,cAAc,EAAE,oBAAoB,EAAE,oBAAoB,EAAE,KAAK,gBAAgB,EAAE,MAAM,UAAU,CAAA;AAG5G,OAAO,EAAE,eAAe,EAAE,MAAM,0BAA0B,CAAA;AAC1D,YAAY,EAAE,kBAAkB,EAAE,yBAAyB,EAAE,eAAe,EAAE,eAAe,EAAE,MAAM,0BAA0B,CAAA"}
+\ No newline at end of file
++{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":"AAAA;;;;;;GAMG;AACH,OAAO,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AACtC,YAAY,EAAE,OAAO,EAAE,UAAU,EAAE,UAAU,EAAE,aAAa,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAC3F,OAAO,EACL,oBAAoB,EACpB,oBAAoB,EACpB,gBAAgB,EAChB,oBAAoB,EACpB,qBAAqB,GACtB,MAAM,cAAc,CAAA;AACrB,YAAY,EAAE,wBAAwB,EAAE,MAAM,cAAc,CAAA;AAC5D,OAAO,EACL,aAAa,EACb,WAAW,EACX,UAAU,EACV,WAAW,EACX,WAAW,EACX,YAAY,EACZ,aAAa,EACb,cAAc,EACd,gBAAgB,GACjB,MAAM,UAAU,CAAA;AACjB,OAAO,EAAE,qBAAqB,EAAE,uBAAuB,EAAE,MAAM,mBAAmB,CAAA;AAClF,OAAO,EAAE,0BAA0B,EAAE,MAAM,2BAA2B,CAAA;AACtE,YAAY,EAAE,uBAAuB,EAAE,MAAM,2BAA2B,CAAA;AACxE,OAAO,EAAE,cAAc,EAAE,iBAAiB,EAAE,0BAA0B,EAAE,MAAM,qBAAqB,CAAA;AACnG,YAAY,EAAE,eAAe,EAAE,MAAM,qBAAqB,CAAA;AAC1D,YAAY,EAAE,cAAc,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3E,OAAO,KAAK,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3D,OAAO,KAAK,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAM3C,yFAAyF;AACzF,wBAAgB,qBAAqB,CAAC,QAAQ,EAAE,YAAY,EAAE,IAAI,EAAE,UAAU,GAAG,IAAI,CAMpF;AAED,OAAO,EAAE,iBAAiB,EAAE,qBAAqB,EAAE,MAAM,iBAAiB,CAAA;AAC1E,OAAO,EAAE,cAAc,EAAE,oBAAoB,EAAE,oBAAoB,EAAE,KAAK,gBAAgB,EAAE,MAAM,UAAU,CAAA"}
+\ No newline at end of file
+diff --git a/node-hosts/dist/index.js b/node-hosts/dist/index.js
+index d5eebdb..c88dd41 100644
+--- a/node-hosts/dist/index.js
++++ b/node-hosts/dist/index.js
+@@ -26,4 +26,3 @@ export function registerNodeHostTools(registry, jobs) {
+ export { registerNoteTools, NOTE_TOOL_DEFINITIONS } from './note-tools.js';
+ export { McpToolManager, connectConfiguredMcp, defaultMcpConfigPath } from './mcp.js';
+ import { registerNoteTools } from './note-tools.js';
+-export { detectWorkflowX } from './workflowx-detection.js';
+diff --git a/node-hosts/dist/note-tools.js b/node-hosts/dist/note-tools.js
+index 38bb04c..c7b2796 100644
+--- a/node-hosts/dist/note-tools.js
++++ b/node-hosts/dist/note-tools.js
+@@ -38,7 +38,7 @@ export function registerNoteTools(registry, service = noteService, editor = new
+     const previews = new Map();
+     if (!registry.get('note.init'))
+         registry.register({
+-            name: 'note.init', actionRisk: 'create', description: 'Preview explicit minimal WorkflowX initialization. Call without previewId to see the files; apply only by returning that previewId after the user authorizes initialization. Existing identity is never overwritten.',
++            name: 'note.init', actionRisk: 'create', description: 'Preview explicit minimal Note repository initialization. Call without previewId to see the files; apply only by returning that previewId after the user authorizes initialization. Existing identity is never overwritten.',
+             inputSchema: { type: 'object', properties: { workspaceId: { type: 'string' }, name: { type: 'string' }, previewId: { type: 'string' } }, required: ['workspaceId'], additionalProperties: false },
+             execute: async (input, context) => {
+                 if (input.workspaceId !== context.workspaceId)
+diff --git a/node-hosts/dist/workflowx-detection.d.ts b/node-hosts/dist/workflowx-detection.d.ts
+deleted file mode 100644
+index b948558..0000000
+--- a/node-hosts/dist/workflowx-detection.d.ts
++++ /dev/null
+@@ -1,22 +0,0 @@
+-export type WorkflowXStatus = 'detected' | 'missing' | 'uncertain';
+-export interface WorkflowXSource {
+-    format: 'claude' | 'codex';
+-    scope: 'global' | 'workspace';
+-    path: string;
+-    status: 'detected' | 'uncertain';
+-    reason: 'entry' | 'skill' | 'plugin' | 'reference' | 'unreadable' | 'cache' | 'disabled';
+-}
+-export interface WorkflowXDetection {
+-    status: WorkflowXStatus;
+-    sources: WorkflowXSource[];
+-    checkedAt: number;
+-}
+-export interface WorkflowXDetectionOptions {
+-    workspacePath?: string;
+-    homeDir?: string;
+-    claudeDir?: string;
+-    codexDir?: string;
+-}
+-/** Bounded, read-only checks. Hosts own refresh scheduling and presentation. */
+-export declare function detectWorkflowX(options?: WorkflowXDetectionOptions): Promise<WorkflowXDetection>;
+-//# sourceMappingURL=workflowx-detection.d.ts.map
+\ No newline at end of file
+diff --git a/node-hosts/dist/workflowx-detection.d.ts.map b/node-hosts/dist/workflowx-detection.d.ts.map
+deleted file mode 100644
+index c5c47c9..0000000
+--- a/node-hosts/dist/workflowx-detection.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflowx-detection.d.ts","sourceRoot":"","sources":["../src/workflowx-detection.ts"],"names":[],"mappings":"AAMA,MAAM,MAAM,eAAe,GAAG,UAAU,GAAG,SAAS,GAAG,WAAW,CAAA;AAClE,MAAM,WAAW,eAAe;IAC9B,MAAM,EAAE,QAAQ,GAAG,OAAO,CAAA;IAC1B,KAAK,EAAE,QAAQ,GAAG,WAAW,CAAA;IAC7B,IAAI,EAAE,MAAM,CAAA;IACZ,MAAM,EAAE,UAAU,GAAG,WAAW,CAAA;IAChC,MAAM,EAAE,OAAO,GAAG,OAAO,GAAG,QAAQ,GAAG,WAAW,GAAG,YAAY,GAAG,OAAO,GAAG,UAAU,CAAA;CACzF;AACD,MAAM,WAAW,kBAAkB;IACjC,MAAM,EAAE,eAAe,CAAA;IACvB,OAAO,EAAE,eAAe,EAAE,CAAA;IAC1B,SAAS,EAAE,MAAM,CAAA;CAClB;AACD,MAAM,WAAW,yBAAyB;IACxC,aAAa,CAAC,EAAE,MAAM,CAAA;IACtB,OAAO,CAAC,EAAE,MAAM,CAAA;IAChB,SAAS,CAAC,EAAE,MAAM,CAAA;IAClB,QAAQ,CAAC,EAAE,MAAM,CAAA;CAClB;AAsBD,gFAAgF;AAChF,wBAAsB,eAAe,CAAC,OAAO,GAAE,yBAA8B,GAAG,OAAO,CAAC,kBAAkB,CAAC,CA+J1G"}
+\ No newline at end of file
+diff --git a/node-hosts/dist/workflowx-detection.js b/node-hosts/dist/workflowx-detection.js
+deleted file mode 100644
+index c95cd12..0000000
+--- a/node-hosts/dist/workflowx-detection.js
++++ /dev/null
+@@ -1,230 +0,0 @@
+-import { open, opendir } from 'node:fs/promises';
+-import { homedir } from 'node:os';
+-import { join, resolve } from 'node:path';
+-import { parse as parseToml } from 'smol-toml';
+-const MAX_BYTES = 256 * 1024;
+-const MAX_ENTRIES = 100;
+-const isWorkflowX = (name) => /^workflowx(?:@|$)/i.test(name);
+-const record = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+-/** Only actual instruction text counts; fenced examples cannot supply a marker. */
+-function instructionText(text) {
+-    let fence;
+-    return text.split(/\r?\n/).filter(line => {
+-        const match = line.match(/^\s*(`{3,}|~{3,})/);
+-        if (match) {
+-            if (!fence)
+-                fence = match[1];
+-            else if (match[1][0] === fence[0] && match[1].length >= fence.length)
+-                fence = undefined;
+-            return false;
+-        }
+-        return !fence && !/^(?: {4}|\t|\s*>)/.test(line);
+-    }).join('\n');
+-}
+-/** Bounded, read-only checks. Hosts own refresh scheduling and presentation. */
+-export async function detectWorkflowX(options = {}) {
+-    const home = options.homeDir ?? homedir();
+-    const roots = [
+-        { format: 'claude', scope: 'global', path: options.claudeDir ?? (process.env.CLAUDE_CONFIG_DIR || join(home, '.claude')) },
+-        { format: 'codex', scope: 'global', path: options.codexDir ?? (process.env.CODEX_HOME || join(home, '.codex')) },
+-    ];
+-    const sources = [];
+-    let readsRemaining = 256;
+-    const add = (root, path, reason, detected = false) => {
+-        if (!sources.some(s => s.path === path && s.reason === reason && s.format === root.format)) {
+-            sources.push({ format: root.format, scope: root.scope, path, status: detected ? 'detected' : 'uncertain', reason });
+-        }
+-    };
+-    async function read(root, path) {
+-        if (--readsRemaining < 0) {
+-            add(root, root.path, 'unreadable');
+-            return;
+-        }
+-        try {
+-            const file = await open(path, 'r');
+-            try {
+-                const stat = await file.stat();
+-                if (!stat.isFile() || stat.size > MAX_BYTES) {
+-                    add(root, path, 'unreadable');
+-                    return;
+-                }
+-                const buffer = Buffer.alloc(MAX_BYTES + 1);
+-                const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
+-                if (bytesRead > MAX_BYTES) {
+-                    add(root, path, 'unreadable');
+-                    return;
+-                }
+-                return buffer.subarray(0, bytesRead).toString('utf8').replace(/^\uFEFF/, '');
+-            }
+-            finally {
+-                await file.close();
+-            }
+-        }
+-        catch (error) {
+-            if (!['ENOENT', 'ENOTDIR'].includes(error.code ?? ''))
+-                add(root, path, 'unreadable');
+-        }
+-    }
+-    async function json(root, path) {
+-        const raw = await read(root, path);
+-        if (!raw)
+-            return {};
+-        try {
+-            return record(JSON.parse(raw));
+-        }
+-        catch {
+-            add(root, path, 'unreadable');
+-            return {};
+-        }
+-    }
+-    async function directories(root, path) {
+-        const result = [];
+-        if (--readsRemaining < 0) {
+-            add(root, root.path, 'unreadable');
+-            return result;
+-        }
+-        try {
+-            const dir = await opendir(path);
+-            let count = 0;
+-            for await (const entry of dir) {
+-                if (++count > MAX_ENTRIES) {
+-                    add(root, path, 'unreadable');
+-                    break;
+-                }
+-                if (entry.isDirectory() || entry.isSymbolicLink())
+-                    result.push(entry.name);
+-            }
+-        }
+-        catch (error) {
+-            if (!['ENOENT', 'ENOTDIR'].includes(error.code ?? ''))
+-                add(root, path, 'unreadable');
+-        }
+-        return result.sort();
+-    }
+-    async function entry(root, path) {
+-        const raw = await read(root, path);
+-        if (raw === undefined)
+-            return false;
+-        const text = instructionText(raw);
+-        if (/^<!-- wfx-managed: workflowx-entry -->\s*$[\s\S]*^<!-- wfx-managed-end -->\s*$/m.test(text))
+-            add(root, path, 'entry', true);
+-        else if (/\bworkflowx\b|\borchestrateX\b/i.test(text))
+-            add(root, path, 'reference');
+-        return raw.trim().length > 0;
+-    }
+-    async function skill(root) {
+-        const path = join(root.path, 'skills', 'orchestrateX', 'SKILL.md');
+-        const raw = await read(root, path);
+-        if (raw === undefined)
+-            return;
+-        // A deployed, discoverable routing skill is a stable identity, not a package inventory.
+-        const header = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
+-        if (header && /^name:\s*["']?orchestrateX["']?\s*$/m.test(header))
+-            add(root, path, 'skill', true);
+-        else
+-            add(root, path, 'reference');
+-    }
+-    async function manifest(root, base, active, disabled = false) {
+-        const path = join(base, `.${root.format}-plugin`, 'plugin.json');
+-        const data = await json(root, path);
+-        if (typeof data.name !== 'string' || !isWorkflowX(data.name))
+-            return false;
+-        const repo = typeof data.repository === 'string' ? data.repository : record(data.repository).url;
+-        // Accept the new home and existing installations from the original account.
+-        const official = typeof repo === 'string' && /^https:\/\/github\.com\/TreeX-(?:X|xx)\/workflowx(?:\.git)?\/?$/i.test(repo);
+-        add(root, path, disabled ? 'disabled' : active && official ? 'plugin' : 'cache', active && official && !disabled);
+-        return true;
+-    }
+-    for (const globalRoot of roots) {
+-        const localRoot = options.workspacePath
+-            ? { format: globalRoot.format, scope: 'workspace', path: join(options.workspacePath, `.${globalRoot.format}`) } : undefined;
+-        for (const root of [globalRoot, ...(localRoot ? [localRoot] : [])]) {
+-            if (root.format === 'claude') {
+-                await entry(root, join(root.path, 'CLAUDE.md'));
+-                await entry(root, join(root.path, 'CLAUDE.local.md'));
+-                if (root.scope === 'workspace') {
+-                    await entry(root, join(options.workspacePath, 'CLAUDE.md'));
+-                    await entry(root, join(options.workspacePath, 'CLAUDE.local.md'));
+-                }
+-            }
+-            else {
+-                const base = root.scope === 'workspace' ? options.workspacePath : root.path;
+-                if (!await entry(root, join(base, 'AGENTS.override.md')))
+-                    await entry(root, join(base, 'AGENTS.md'));
+-            }
+-            await skill(root);
+-        }
+-        const enabled = {};
+-        const enabledSources = new Map();
+-        for (const root of [globalRoot, ...(localRoot ? [localRoot] : [])]) {
+-            if (root.format === 'claude') {
+-                for (const file of ['settings.json', 'settings.local.json']) {
+-                    const path = join(root.path, file);
+-                    for (const [key, value] of Object.entries(record((await json(root, path)).enabledPlugins))) {
+-                        enabled[key] = value;
+-                        enabledSources.set(key, { root, path });
+-                    }
+-                }
+-            }
+-            else {
+-                const path = join(root.path, 'config.toml');
+-                const raw = await read(root, path);
+-                if (raw) {
+-                    try {
+-                        for (const [key, value] of Object.entries(record(parseToml(raw).plugins))) {
+-                            enabled[key] = record(value).enabled;
+-                            enabledSources.set(key, { root, path });
+-                        }
+-                    }
+-                    catch {
+-                        add(root, path, 'unreadable');
+-                    }
+-                }
+-            }
+-        }
+-        const registered = new Set();
+-        const registryPath = join(globalRoot.path, 'plugins', 'installed_plugins.json');
+-        const registry = record((await json(globalRoot, registryPath)).plugins);
+-        for (const [key, value] of Object.entries(registry)) {
+-            if (!isWorkflowX(key))
+-                continue;
+-            for (const item of Array.isArray(value) ? value : [value]) {
+-                const installation = record(item);
+-                const project = installation.scope === 'project' || installation.scope === 'local';
+-                if (project && (typeof installation.projectPath !== 'string' || !options.workspacePath
+-                    || resolve(installation.projectPath) !== resolve(options.workspacePath)))
+-                    continue;
+-                const root = project && localRoot ? localRoot : globalRoot;
+-                if (typeof installation.installPath === 'string') {
+-                    registered.add(key);
+-                    if (!await manifest(root, installation.installPath, true, enabled[key] === false))
+-                        add(root, registryPath, 'reference');
+-                }
+-                else
+-                    add(root, registryPath, 'reference');
+-            }
+-        }
+-        // Only the WorkflowX package within the known cache layout, never arbitrary repo recursion.
+-        const cache = join(globalRoot.path, 'plugins', 'cache');
+-        for (const marketplace of await directories(globalRoot, cache)) {
+-            const base = join(cache, marketplace, 'workflowx');
+-            const key = Object.keys(enabled).find(key => key.toLowerCase() === `workflowx@${marketplace}`.toLowerCase());
+-            for (const version of await directories(globalRoot, base)) {
+-                await manifest(globalRoot, join(base, version), Boolean(key && (enabled[key] === true || registered.has(key))), Boolean(key && enabled[key] === false));
+-            }
+-        }
+-        for (const [key, active] of Object.entries(enabled)) {
+-            if (!isWorkflowX(key) || registered.has(key))
+-                continue;
+-            if (!sources.some(s => s.format === globalRoot.format && s.reason === 'plugin')) {
+-                const source = enabledSources.get(key);
+-                add(source.root, source.path, active === false ? 'disabled' : 'reference');
+-            }
+-        }
+-    }
+-    return {
+-        status: sources.some(s => s.status === 'detected') ? 'detected' : sources.length ? 'uncertain' : 'missing',
+-        sources,
+-        checkedAt: Date.now(),
+-    };
+-}

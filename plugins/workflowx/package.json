@@ -1,0 +1,9 @@
+{
+  "name": "@janusx/official-workflowx",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@janusx/plugin-sdk": "file:../../packages/plugin-sdk" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

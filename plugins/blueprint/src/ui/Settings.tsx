@@ -13,7 +13,7 @@ import { call, plugin } from './client'
 import { settingsText as reviewText } from './settings-text'
 import { Select } from './Select'
 import { Cpu, Eye, EyeOff, Minus, Plus, RefreshCw, Timer } from './SettingsIcons'
-import { NoteMcpSettings } from './NoteMcpSettings'
+import { WorkflowXSettings } from './WorkflowXSettings'
 import { settingsStyles } from '@janusx/ui'
 import styles from './BlueprintSettingsPanel.module.css'
 import './settings-surface.css'
@@ -374,7 +374,7 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
       {dirty && (saveState?.phase === 'failed' || draftStatus === 'failed' || notice) && <div className={settingsStyles.actions}>
         <SettingsButton type="button" disabled={busy || saving} onClick={reload}>{t('放弃草稿并重新载入')}</SettingsButton>
       </div>}
-      <NoteMcpSettings />
+      <WorkflowXSettings />
     </SettingsSurface>
   )
 }

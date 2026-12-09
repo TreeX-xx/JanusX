@@ -3,8 +3,21 @@
 :not(pre) > [data-jx-markdown-code] { color: var(--shell-accent-strong); background: transparent; border: 0; padding: 0; overflow-wrap: break-word; }
 pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; white-space: pre; }
 .markdown-preview .task-list-item { list-style-type: none; }
-.markdown-preview .md-tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
-.markdown-preview .md-tr:hover td { background: var(--shell-accent-soft); }
+
+/* Note: .agents/notes/workbench/theme-system.md */
+:is(.markdown-preview, .janus-chat-message-content) {
+  & tbody > tr:nth-child(even) > td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
+  & tbody > tr:is(:hover, :focus-within) > td { background: var(--shell-hover); }
+  & .md-table-wrap:focus-visible,
+  & table :focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
+}
+
+.neutral-text-selection::selection,
+.neutral-text-selection ::selection,
+:is(.markdown-preview, .janus-chat-message-content) table ::selection {
+  background: color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep));
+  color: var(--shell-text);
+}
 
 /* Note: .agents/notes/workbench/settings-layout.md. Public, theme-token based controls; no brand accent. */
 :root, [data-jx-surface='settings'] {

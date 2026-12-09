@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "official.blueprint",
   "name": "Blueprint",
-  "description": "Engineering Notes, architecture navigation, review and independent Note MCP.",
-  "version": "1.0.11",
+  "description": "Visualize WorkflowX Notes and maintain them with the built-in Janus conversation.",
+  "version": "1.0.12",
   "engines": {
     "pluginApi": ">=1.0.0 <2.0.0"
   },
@@ -99,10 +99,8 @@
       "settings.credential-status",
       "settings.credential-set",
       "models.catalog",
-      "mcp.status",
-      "mcp.change",
-      "mcp.probe",
-      "mcp.guide",
+      "workflowx.status",
+      "workflowx.open",
       "jobs.read",
       "jobs.cancel",
       "maintenance.list",
@@ -117,11 +115,7 @@
       "blueprint.graph-open",
       "blueprint.graph-part",
       "blueprint.graph-close"
-    ],
-    "mcp": {
-      "entry": "dist/note-mcp.cjs",
-      "command": "note"
-    }
+    ]
   },
   "contributes": {
     "views": [

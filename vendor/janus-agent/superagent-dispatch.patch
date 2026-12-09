@@ -1,0 +1,610 @@
+diff --git a/dist/superagent/contracts/superagent-scheduling.d.ts b/dist/superagent/contracts/superagent-scheduling.d.ts
+index c84186df5b16f1114758bd73e3a32e192cd469e2..46e2088dc11f6877d426bbf20e490905f4d9af7a 100644
+--- a/dist/superagent/contracts/superagent-scheduling.d.ts
++++ b/dist/superagent/contracts/superagent-scheduling.d.ts
+@@ -20,7 +20,7 @@ export interface SuperAgentScheduleEntry {
+     queuePosition?: number;
+     effectivePriority?: SuperAgentQueuePriority;
+     occupiesSlot?: boolean;
+-    waitReason?: 'capacity' | 'previous-execution' | 'paused' | 'environment';
++    waitReason?: 'capacity' | 'previous-execution' | 'paused' | 'environment' | 'checkpoint';
+ }
+ export interface SuperAgentScheduleSnapshot {
+     workspaceId: string;
+@@ -69,4 +69,3 @@ export interface SuperAgentWorkControl {
+     expectedRevision: number;
+     action: 'stop' | 'close';
+ }
+-//# sourceMappingURL=superagent-scheduling.d.ts.map
+\ No newline at end of file
+diff --git a/dist/superagent/contracts/superagent-scheduling.d.ts.map b/dist/superagent/contracts/superagent-scheduling.d.ts.map
+deleted file mode 100644
+index e3fecfcf0006a4902ca85c7f2d5860651e8bb16e..0000000000000000000000000000000000000000
+--- a/dist/superagent/contracts/superagent-scheduling.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"superagent-scheduling.d.ts","sourceRoot":"","sources":["../../../src/superagent/contracts/superagent-scheduling.ts"],"names":[],"mappings":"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"}
+\ No newline at end of file
+diff --git a/dist/superagent/git/controlled-worktree.d.ts b/dist/superagent/git/controlled-worktree.d.ts
+index 9a82d97decd2379033669a1fbf822346f9dff063..81d8492056d5619fde25e67fb797e15e0336ba00 100644
+--- a/dist/superagent/git/controlled-worktree.d.ts
++++ b/dist/superagent/git/controlled-worktree.d.ts
+@@ -7,6 +7,7 @@ export declare function controlledGit(cwd: string, args: string[], options?: {
+     input?: Buffer;
+     indexFile?: string;
+     timeout?: number;
++    signal?: AbortSignal;
+ }): Promise<string>;
+ export declare function canonicalDirectory(path: string): Promise<string>;
+ export declare function absentTarget(path: string): Promise<string>;
+@@ -28,4 +29,3 @@ export declare function removeControlledWorktree(root: string, path: string): Pr
+     branchKept: string;
+ }>;
+ export declare function mergeControlledWorktree(source: SuperAgentCheckout, target: SuperAgentCheckout): Promise<void>;
+-//# sourceMappingURL=controlled-worktree.d.ts.map
+\ No newline at end of file
+diff --git a/dist/superagent/git/controlled-worktree.d.ts.map b/dist/superagent/git/controlled-worktree.d.ts.map
+deleted file mode 100644
+index 260cf94d69d5620716ab877102f42db24a5cf5af..0000000000000000000000000000000000000000
+--- a/dist/superagent/git/controlled-worktree.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"controlled-worktree.d.ts","sourceRoot":"","sources":["../../../src/superagent/git/controlled-worktree.ts"],"names":[],"mappings":"AAIA,OAAO,KAAK,EAAE,kBAAkB,EAAE,MAAM,wCAAwC,CAAA;AAQhF,eAAO,MAAM,OAAO,GAAI,MAAM,MAAM,KAAG,MAAoF,CAAA;AAC3H,eAAO,MAAM,YAAY,GAAI,GAAG,MAAM,EAAE,GAAG,MAAM,KAAG,OAAoC,CAAA;AACxF,wBAAgB,QAAQ,CAAC,CAAC,EAAE,MAAM,EAAE,CAAC,EAAE,MAAM,GAAG,OAAO,CAItD;AAED,yEAAyE;AACzE,wBAAsB,aAAa,CAAC,GAAG,EAAE,MAAM,EAAE,IAAI,EAAE,MAAM,EAAE,EAAE,OAAO,GAAE;IAAE,KAAK,CAAC,EAAE,MAAM,CAAC;IAAC,SAAS,CAAC,EAAE,MAAM,CAAC;IAAC,OAAO,CAAC,EAAE,MAAM,CAAA;CAAO,GAAG,OAAO,CAAC,MAAM,CAAC,CAmBxJ;AAED,wBAAsB,kBAAkB,CAAC,IAAI,EAAE,MAAM,GAAG,OAAO,CAAC,MAAM,CAAC,CAKtE;AAOD,wBAAsB,YAAY,CAAC,IAAI,EAAE,MAAM,GAAG,OAAO,CAAC,MAAM,CAAC,CAShE;AAED,qBAAa,oBAAqB,SAAQ,KAAK;CAAG;AAElD,wBAAsB,aAAa,CAAC,IAAI,EAAE,MAAM,GAAG,OAAO,CAAC,KAAK,CAAC;IAAE,IAAI,EAAE,MAAM,CAAC;IAAC,MAAM,CAAC,EAAE,MAAM,CAAA;CAAE,CAAC,CAAC,CAInG;AAED,8FAA8F;AAC9F,wBAAsB,eAAe,CAAC,IAAI,EAAE,MAAM,EAAE,OAAO,GAAE,QAAQ,GAAG,QAAmB,GAAG,OAAO,CAAC,kBAAkB,CAAC,CAkCxH;AAED,wBAAsB,aAAa,CAAC,IAAI,EAAE,MAAM,EAAE,GAAG,EAAE,MAAM,GAAG,OAAO,CAAC,MAAM,CAAC,CAG9E;AAED,wBAAsB,iBAAiB,CAAC,IAAI,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,OAAO,CAAC,IAAI,CAAC,CAKnF;AAED,wBAAsB,wBAAwB,CAAC,IAAI,EAAE,MAAM,EAAE,IAAI,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,EAAE,UAAU,EAAE,MAAM,GAAG,OAAO,CAAC,kBAAkB,CAAC,CAQ1I;AAED,wBAAsB,wBAAwB,CAAC,IAAI,EAAE,MAAM,EAAE,IAAI,EAAE,MAAM;;;;;GAMxE;AAED,wBAAsB,uBAAuB,CAAC,MAAM,EAAE,kBAAkB,EAAE,MAAM,EAAE,kBAAkB,iBASnG"}
+\ No newline at end of file
+diff --git a/dist/superagent/git/controlled-worktree.js b/dist/superagent/git/controlled-worktree.js
+index e00b2e59703b182048a0eff191966757ca57739b..2681e71036838c3b04931c783bdba0da095c61c4 100644
+--- a/dist/superagent/git/controlled-worktree.js
++++ b/dist/superagent/git/controlled-worktree.js
+@@ -19,7 +19,7 @@ export async function controlledGit(cwd, args, options = {}) {
+     const env = { ...gitEnvironment(), ...(options.indexFile ? { GIT_INDEX_FILE: options.indexFile } : {}) };
+     // Even `status` may run repository clean/process filters. Host-controlled Git must not execute them.
+     const filters = await new Promise((resolve, reject) => {
+-        execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'config', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$'], { cwd, env, windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024, encoding: 'utf8' }, (error, stdout) => {
++        execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'config', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$'], { cwd, env, signal: options.signal, windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024, encoding: 'utf8' }, (error, stdout) => {
+             if (error && error.code !== 1) {
+                 reject(error);
+                 return;
+@@ -30,7 +30,7 @@ export async function controlledGit(cwd, args, options = {}) {
+     return new Promise((resolve, reject) => {
+         const child = execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
+             '-c', 'commit.gpgsign=false', '-c', 'submodule.recurse=false', ...filters, ...args], {
+-            cwd, env,
++            cwd, env, signal: options.signal,
+             windowsHide: true, timeout: options.timeout ?? 15000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8',
+         }, (error, stdout) => error ? reject(error) : resolve(stdout));
+         child.stdin?.on('error', () => { });
+diff --git a/dist/superagent/scheduler.d.ts b/dist/superagent/scheduler.d.ts
+index 92ea7906636fd69f10cb68ef232f299e5641574c..16f2a1890f72c46b473fa3e5b87056dcf86564b4 100644
+--- a/dist/superagent/scheduler.d.ts
++++ b/dist/superagent/scheduler.d.ts
+@@ -2,6 +2,7 @@ import type { SuperAgentScheduleEntry, SuperAgentScheduleSnapshot } from './cont
+ import { SuperAgentStore } from './store.js';
+ import { SuperAgentWorkers } from './workers.js';
+ import { SuperAgentSchedulingStore } from './scheduling-store.js';
++import { workflowCheckpoint } from './workflow-checkpoint.js';
+ /** Global capacity is independent of work count, workspace count and resident result cards.
+  * Note: .agents/notes/agent/superagent/module.md */
+ export declare class SuperAgentScheduler {
+@@ -20,9 +21,12 @@ export declare class SuperAgentScheduler {
+     private restoredCutoff;
+     private workspaces;
+     private admissionGuard?;
+-    constructor(store: SuperAgentStore, workers: SuperAgentWorkers, ledger?: SuperAgentSchedulingStore);
++    private checks;
++    readonly readCheckpoint: typeof workflowCheckpoint;
++    constructor(store: SuperAgentStore, workers: SuperAgentWorkers, ledger?: SuperAgentSchedulingStore, readCheckpoint?: typeof workflowCheckpoint);
+     subscribe(listener: (workspaceId: string) => void): () => void;
+-    setAdmissionGuard(guard: (workspaceId: string, workId: string, launching: boolean) => Promise<boolean>): void;
++    setAdmissionGuard(guard: (workspaceId: string, workId: string, launching: boolean) => Promise<boolean | { path: string; sha256: string }>): void;
++    isSettling(workId: string): boolean;
+     kick(): Promise<void>;
+     private publish;
+     private failedPersistence;
+@@ -46,8 +50,8 @@ export declare class SuperAgentScheduler {
+         closed: boolean;
+     }>, saveControls?: () => Promise<void>): Promise<void>;
+     approval(workspaceId: string, workId: string, operationId: string, succeeded: boolean): Promise<void>;
++    private startCheck;
+     private drain;
+     private observe;
+     close(): Promise<void>;
+ }
+-//# sourceMappingURL=scheduler.d.ts.map
+\ No newline at end of file
+diff --git a/dist/superagent/scheduler.d.ts.map b/dist/superagent/scheduler.d.ts.map
+deleted file mode 100644
+index 553a47472676757a8245a67697fab1e0de464954..0000000000000000000000000000000000000000
+--- a/dist/superagent/scheduler.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"scheduler.d.ts","sourceRoot":"","sources":["../../src/superagent/scheduler.ts"],"names":[],"mappings":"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"}
+\ No newline at end of file
+diff --git a/dist/superagent/scheduler.js b/dist/superagent/scheduler.js
+index fab66808fadbcc9c216a88dc8b3686ee45161ed1..7c3ecc72d439c15a2cd885fe0f2ee1034991ca50 100644
+--- a/dist/superagent/scheduler.js
++++ b/dist/superagent/scheduler.js
+@@ -1,6 +1,7 @@
+ import { SerialQueue } from './storage.js';
+ import { capacitySchema, queueControlSchema, SuperAgentSchedulingStore } from './scheduling-store.js';
+ import { effectivePriority, orderedQueue } from './queue-policy.js';
++import { workflowCheckpoint } from './workflow-checkpoint.js';
+ /** Global capacity is independent of work count, workspace count and resident result cards.
+  * Note: .agents/notes/agent/superagent/module.md */
+ export class SuperAgentScheduler {
+@@ -19,9 +20,11 @@ export class SuperAgentScheduler {
+     restoredCutoff = new Map();
+     workspaces = new Set();
+     admissionGuard;
+-    constructor(store, workers, ledger) {
++    checks = new Map();
++    constructor(store, workers, ledger, readCheckpoint = workflowCheckpoint) {
+         this.store = store;
+         this.workers = workers;
++        this.readCheckpoint = readCheckpoint;
+         this.ledger = ledger ?? new SuperAgentSchedulingStore(store.directory);
+         this.unsubscribe = workers.subscribe(snapshot => {
+             void this.queue.run(() => this.observe(snapshot)).catch(error => this.failedPersistence(error));
+@@ -35,6 +38,7 @@ export class SuperAgentScheduler {
+     }
+     subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+     setAdmissionGuard(guard) { this.admissionGuard = guard; }
++    isSettling(workId) { return this.settling.has(workId); }
+     kick() { return this.queue.run(async () => { await this.initialize(); this.available(); await this.drain(); }); }
+     publish(workspaceId) {
+         this.workspaces.add(workspaceId);
+@@ -102,7 +106,7 @@ export class SuperAgentScheduler {
+             entries: data.entries.filter(row => row.workspaceId === workspaceId).map(row => ({ ...row,
+                 queuePosition: positions.get(row.workId), effectivePriority: effectivePriority(row, now), occupiesSlot: this.occupied.has(row.workId),
+                 waitReason: row.status === 'paused' ? 'paused' : row.status === 'awaiting-approval' ? 'environment'
+-                    : row.status === 'queued' ? this.occupied.has(row.workId) ? 'previous-execution' : 'capacity' : undefined })), diagnostic: this.fault };
++                    : row.status === 'queued' ? this.occupied.has(row.workId) ? 'previous-execution' : this.checks.has(row.workId) ? 'checkpoint' : 'capacity' : undefined })), diagnostic: this.fault };
+     }
+     async configure(value) {
+         const capacity = capacitySchema.parse(value);
+@@ -135,6 +139,7 @@ export class SuperAgentScheduler {
+             const detail = await this.store.workDetail(workspaceId, workId);
+             if (detail.work.closedAt !== null || detail.work.revision !== previous.expectedRevision)
+                 throw new Error('Work changed; refresh its state');
++            this.checks.get(workId)?.controller.abort();
+             try {
+                 if (action === 'cancel') {
+                     // Freeze admission before cancelling pending deliveries. Keep the work and its history.
+@@ -193,6 +198,7 @@ export class SuperAgentScheduler {
+                 return previous;
+             }
+             this.cancelled.delete(workId);
++            this.checks.get(workId)?.controller.abort();
+             await this.workers.noteInput?.(workspaceId, workId);
+             const live = native && this.occupied.has(workId) && !native.stopConfirmed
+                 && !['stopping', 'stopped', 'failed'].includes(native.phase) && !this.settling.has(workId)
+@@ -236,6 +242,7 @@ export class SuperAgentScheduler {
+     blockEnvironment(workspaceId, workId, inputId, actionId, error) {
+         return this.queue.run(async () => {
+             this.available();
++            this.checks.get(workId)?.controller.abort();
+             const detail = await this.store.workDetail(workspaceId, workId);
+             const input = detail.inputs.find(row => row.id === inputId);
+             await this.ledger.change(data => {
+@@ -278,8 +285,10 @@ export class SuperAgentScheduler {
+             await this.initialize();
+             if (this.closing)
+                 throw new Error('SuperAgent is shutting down');
+-            for (const row of targets)
++            for (const row of targets) {
+                 this.cancelled.add(row.workId);
++                this.checks.get(row.workId)?.controller.abort();
++            }
+             const cancelledEntries = new Map();
+             let failure;
+             try {
+@@ -358,7 +367,29 @@ export class SuperAgentScheduler {
+                 this.publish(workspaceId);
+             });
+     }
+-    async drain() {
++    // A scan owns no execution slot. Its result is usable only on the next serialized
++    // admission pass, for the same queue entry and handoff. Never cache it across a full queue.
++    startCheck(row, expected) {
++        const controller = new AbortController();
++        const check = { row, expected, controller };
++        this.checks.set(row.workId, check);
++        this.publish(row.workspaceId);
++        check.finished = (async () => {
++            try {
++                const actual = await this.readCheckpoint(expected.path, controller.signal);
++                if (actual.sha256 !== expected.sha256)
++                    throw new Error('Handoff code changed while queued. Inspect the workflow before resuming.');
++            }
++            catch (error) { check.error = error; }
++            await this.queue.run(async () => {
++                this.checks.delete(row.workId);
++                if (this.closing) return;
++                this.publish(row.workspaceId);
++                await this.drain(controller.signal.aborted ? undefined : check);
++            });
++        })().catch(error => this.failedPersistence(error));
++    }
++    async drain(verified) {
+         if (this.closing || this.fault)
+             return;
+         let data = await this.ledger.snapshot();
+@@ -369,8 +400,21 @@ export class SuperAgentScheduler {
+             if (this.occupied.has(row.workId) || this.cancelled.has(row.workId))
+                 continue;
+             try {
+-                if (this.admissionGuard && !await this.admissionGuard(row.workspaceId, row.workId, true))
++                const permit = this.admissionGuard ? await this.admissionGuard(row.workspaceId, row.workId, true) : true;
++                if (this.closing || this.fault) return;
++                if (!permit)
+                     continue;
++                if (permit !== true) {
++                    const same = verified?.row.workId === row.workId && verified.row.queueVersion === row.queueVersion
++                        && verified.row.inputId === row.inputId && verified.row.expectedRevision === row.expectedRevision
++                        && verified.expected.path === permit.path && verified.expected.sha256 === permit.sha256;
++                    if (!same) {
++                        if (!this.checks.has(row.workId) && this.checks.size < data.maxConcurrentWorkers)
++                            this.startCheck(row, permit);
++                        continue;
++                    }
++                    if (verified.error) throw verified.error;
++                }
+             }
+             catch (error) {
+                 await this.ledger.change(draft => { const entry = draft.entries.find(item => item.workId === row.workId); entry.status = 'blocked'; entry.diagnostic = String(error); });
+@@ -389,6 +433,7 @@ export class SuperAgentScheduler {
+             }
+             // Persist intent before reserving capacity and launching. Startup never consumes restored intent.
+             await this.ledger.change(draft => { const entry = draft.entries.find(item => item.workId === row.workId); entry.status = 'starting'; entry.updatedAt = Date.now(); });
++            if (this.closing || this.fault) return;
+             const reservation = { previousExecutionId: this.workers.snapshots(row.workspaceId).find(item => item.workId === row.workId)?.executionId };
+             this.occupied.set(row.workId, reservation);
+             this.publish(row.workspaceId);
+@@ -488,6 +533,8 @@ export class SuperAgentScheduler {
+         this.closing = true;
+         this.unsubscribe();
+         this.listeners.clear();
+-        return this.queue.run(async () => { });
++        const checks = [...this.checks.values()];
++        for (const check of checks) check.controller.abort();
++        return Promise.all([...checks.map(check => check.finished), this.queue.run(async () => {})]).then(() => {});
+     }
+ }
+diff --git a/dist/superagent/worker-launch.js b/dist/superagent/worker-launch.js
+index 571e42efdddb1a761bd6f68b56ef55f7b0c36c82..e4d068156c00eaf835f005eaeb901252a1144348 100644
+--- a/dist/superagent/worker-launch.js
++++ b/dist/superagent/worker-launch.js
+@@ -47,7 +47,7 @@ export function workerLaunch(lease, config, bridge, scratchPath) {
+         'Work cards separate Janus interpretations, host facts and Worker reports. Summary coverage and confirmed delivery are not proof of incorporation. A later original supplement takes priority over a stale interpretation. Verify current branch, HEAD and code; historical reports and file references are historical evidence.',
+         'Report ready, question or failure with janus_worker.report_work. Use a new UUID reportId for each distinct report, and the same id only for an explicit retry of that report. Fill structured report sections: completed outcomes and covered requirements, artifacts, checks with actual method/status/result/evidence, limitations, questions and optional Markdown details. Explicitly mark unrun or inapplicable verification; never invent evidence or equate ready with acceptance. A normal turn ending is not a ready report.',
+         'New user supplements arrive through the native active-turn input channel. Respond to the current input within the existing scope; unchanged goals and constraints are not resent. A status-only question calls for checking and reporting, not repeating prior implementation or making new changes. Explicit implementation or repair requests authorize execution. Changed constraints explicitly add or withdraw requirements; a truncated preview never withdraws omitted requirements. Preserve all other constraints and report only what you have actually completed.',
+-        'Implement and verify the assigned work autonomously: choose relevant tests, run them, fix failures and rerun affected checks. Report actual verification evidence. The assigned checkout, including its entire .agents directory, is writable. Maintain relevant repository Notes as part of the assigned work using ordinary file tools; do not request extra filesystem permission merely because a path is under .agents. Preserve repository workflow instructions, Task ownership and unrelated edits. Git metadata, .codex and .aws remain protected. Local loopback networking is available for tests and development servers; external destinations remain subject to the native network proxy and approval policy. Use commit_work for an explicitly scoped host commit and git_work for tag creation or pushing the assigned branch/tag; the user reviews the concrete operation. Do not create, merge, remove or switch real project branches/worktrees through other tools. Task-required access beyond the supplied directories uses native scoped permission requests.',
++        'Implement and verify the assigned work autonomously: choose relevant tests, run them, fix failures and rerun affected checks. Report actual verification evidence. The assigned checkout, including its entire .agents directory, is writable. Do not request extra filesystem permission merely because a path is under .agents. Preserve repository workflow instructions, Task ownership and unrelated edits. Git metadata, .codex and .aws remain protected. Local loopback networking is available for tests and development servers; external destinations remain subject to the native network proxy and approval policy. Use commit_work for an explicitly scoped host commit and git_work for tag creation or pushing the assigned branch/tag; the user reviews the concrete operation. Do not create, merge, remove or switch real project branches/worktrees through other tools. Task-required access beyond the supplied directories uses native scoped permission requests.',
+         ...(scratchPath ? [`This execution has a private writable scratch directory: ${scratchPath}. TMPDIR points there. Use it for disposable test data and isolated fixture Git repositories, including their local configuration and commits. Windows MXC resets TEMP/TMP on shell startup: prefix test/build commands inside PowerShell with $env:TEMP=$env:TMPDIR; $env:TMP=$env:TMPDIR; then run the project's normal command. On other systems TMP, TEMP and TMPDIR are supplied directly. Run tests within these supplied permissions without requesting additional approval. Scratch is removed after this execution stops; put lasting results in the assigned checkout. Do not modify real project Git metadata or global Git configuration.`] : []),
+     ].filter(Boolean).join('\n\n');
+     return {
+diff --git a/dist/superagent/workflow-checkpoint.d.ts b/dist/superagent/workflow-checkpoint.d.ts
+index 1e052387d1d1cc4e119924d8995a8238563323db..e8d17f91fb4960aa542af0248abf75b029380896 100644
+--- a/dist/superagent/workflow-checkpoint.d.ts
++++ b/dist/superagent/workflow-checkpoint.d.ts
+@@ -1,6 +1,5 @@
+ /** Read-only identity of tracked and nonignored working files. No commit, checkout or copy. */
+-export declare function workflowCheckpoint(path: string): Promise<{
++export declare function workflowCheckpoint(path: string, signal?: AbortSignal): Promise<{
+     path: string;
+     sha256: string;
+ }>;
+-//# sourceMappingURL=workflow-checkpoint.d.ts.map
+\ No newline at end of file
+diff --git a/dist/superagent/workflow-checkpoint.d.ts.map b/dist/superagent/workflow-checkpoint.d.ts.map
+deleted file mode 100644
+index 30414f808ffebf8a2773880edf28ec2d7fcef302..0000000000000000000000000000000000000000
+--- a/dist/superagent/workflow-checkpoint.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflow-checkpoint.d.ts","sourceRoot":"","sources":["../../src/superagent/workflow-checkpoint.ts"],"names":[],"mappings":"AAMA,+FAA+F;AAC/F,wBAAsB,kBAAkB,CAAC,IAAI,EAAE,MAAM,GAAG,OAAO,CAAC;IAAE,IAAI,EAAE,MAAM,CAAC;IAAC,MAAM,EAAE,MAAM,CAAA;CAAE,CAAC,CA0BhG"}
+\ No newline at end of file
+diff --git a/dist/superagent/workflow-checkpoint.js b/dist/superagent/workflow-checkpoint.js
+index 71ec9333e54fdc2be0a457ebbfef14dc73de33f6..30759c690e499ce05fa14f60d32ad05685df12b2 100644
+--- a/dist/superagent/workflow-checkpoint.js
++++ b/dist/superagent/workflow-checkpoint.js
+@@ -2,18 +2,32 @@ import { createHash } from 'node:crypto';
+ import { createReadStream } from 'node:fs';
+ import { lstat, readlink } from 'node:fs/promises';
+ import { isAbsolute, resolve, sep } from 'node:path';
+-import { canonicalDirectory, controlledGit } from './git/controlled-worktree.js';
++import { canonicalDirectory, controlledGit, pathKey } from './git/controlled-worktree.js';
++const scans = new Map();
+ /** Read-only identity of tracked and nonignored working files. No commit, checkout or copy. */
+-export async function workflowCheckpoint(path) {
+-    const root = await canonicalDirectory(path), hash = createHash('sha256');
+-    const head = await controlledGit(root, ['rev-parse', 'HEAD']);
+-    const list = await controlledGit(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
++export async function workflowCheckpoint(path, signal) {
++    signal?.throwIfAborted();
++    const root = await canonicalDirectory(path), key = pathKey(root);
++    const previous = scans.get(key) ?? Promise.resolve();
++    const scan = previous.then(() => hashCheckout(root, signal));
++    const tail = scan.catch(() => {});
++    scans.set(key, tail);
++    try { return await scan; }
++    finally { if (scans.get(key) === tail) scans.delete(key); }
++}
++async function hashCheckout(root, signal) {
++    signal?.throwIfAborted();
++    const hash = createHash('sha256');
++    const git = args => controlledGit(root, args, { signal });
++    const head = await git(['rev-parse', 'HEAD']);
++    const list = await git(['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
+     const files = [...new Set(list.split('\0').filter(Boolean))].sort();
+     if (files.length > 100_000)
+         throw new Error('Too many files to establish a workflow checkpoint');
+     hash.update(JSON.stringify([head, files]));
+     let bytes = 0;
+     for (const relative of files) {
++        signal?.throwIfAborted();
+         const file = resolve(root, relative);
+         if (isAbsolute(relative) || !file.startsWith(root + sep))
+             throw new Error('Invalid checkpoint path');
+@@ -37,13 +51,13 @@ export async function workflowCheckpoint(path) {
+         bytes += before.size;
+         if (bytes > 1024 * 1024 * 1024)
+             throw new Error('Workflow checkpoint exceeds 1 GiB; narrow the checkout');
+-        for await (const chunk of createReadStream(file))
++        for await (const chunk of createReadStream(file, { signal }))
+             hash.update(chunk);
+         const after = await lstat(file);
+         if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino)
+             throw new Error('Files changed while recording workflow checkpoint');
+     }
+-    if (head !== await controlledGit(root, ['rev-parse', 'HEAD']) || list !== await controlledGit(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']))
++    if (head !== await git(['rev-parse', 'HEAD']) || list !== await git(['ls-files', '--cached', '--others', '--exclude-standard', '-z']))
+         throw new Error('Checkout changed while recording workflow checkpoint');
+     return { path: root, sha256: hash.digest('hex') };
+ }
+diff --git a/dist/superagent/workflows.d.ts b/dist/superagent/workflows.d.ts
+index df20de40e290bfbdf17cbef8c727342a49e47d20..264b33c95b75cf094542e08075a5da323811981d 100644
+--- a/dist/superagent/workflows.d.ts
++++ b/dist/superagent/workflows.d.ts
+@@ -19,6 +19,7 @@ export declare class SuperAgentWorkflows {
+     private closing;
+     private fault?;
+     private pending;
++    private checks;
+     constructor(store: SuperAgentStore, scheduler: SuperAgentScheduler, workers: SuperAgentWorkers, environments: SuperAgentEnvironments | undefined, dispatch: (work: SuperAgentWork, inputId: string) => Promise<void>, ledger?: SuperAgentWorkflowStore);
+     subscribe(listener: (workspaceId: string) => void): () => void;
+     private save;
+@@ -28,16 +29,17 @@ export declare class SuperAgentWorkflows {
+     create(workspaceId: string, value: SuperAgentWorkflowPlan, signal?: AbortSignal): Promise<SuperAgentWorkflow>;
+     /** Called outside the controller queue by the scheduler, including native continuations. */
+     admission(workspaceId: string, workId: string, verify?: boolean): Promise<boolean>;
++    private admissionPermit;
+     validateSupplement(workspaceId: string, workId: string): Promise<void>;
+     /** An explicit child stop revokes future workflow admission before native cancellation. */
+     stopChild(workspaceId: string, workId: string): Promise<void>;
+     control(value: unknown): Promise<SuperAgentWorkflow>;
+     stopScope(workspaceId?: string): Promise<void>;
+     private stop;
++    private nodeCheckpoint;
+     private handoff;
+     private admit;
+     private accept;
+     private advance;
+     close(): Promise<void>;
+ }
+-//# sourceMappingURL=workflows.d.ts.map
+\ No newline at end of file
+diff --git a/dist/superagent/workflows.d.ts.map b/dist/superagent/workflows.d.ts.map
+deleted file mode 100644
+index 4dfcce9f5726cc1c88abaf57594b4ad530df8abb..0000000000000000000000000000000000000000
+--- a/dist/superagent/workflows.d.ts.map
++++ /dev/null
+@@ -1 +0,0 @@
+-{"version":3,"file":"workflows.d.ts","sourceRoot":"","sources":["../../src/superagent/workflows.ts"],"names":[],"mappings":"AACA,OAAO,KAAK,EAAE,cAAc,EAAoB,MAAM,2BAA2B,CAAA;AACjF,OAAO,KAAK,EAAE,kBAAkB,EAA0B,sBAAsB,EAAE,0BAA0B,EAAE,MAAM,oCAAoC,CAAA;AACxJ,OAAO,EAAE,uBAAuB,EAAoE,MAAM,qBAAqB,CAAA;AAC/H,OAAO,KAAK,EAAE,eAAe,EAAE,MAAM,YAAY,CAAA;AACjD,OAAO,KAAK,EAAE,mBAAmB,EAAE,MAAM,gBAAgB,CAAA;AACzD,OAAO,KAAK,EAAE,iBAAiB,EAAE,MAAM,cAAc,CAAA;AACrD,OAAO,KAAK,EAAE,sBAAsB,EAAE,MAAM,mBAAmB,CAAA;AAK/D,+FAA+F;AAC/F,qBAAa,mBAAmB;IAQlB,OAAO,CAAC,KAAK;IAAmB,OAAO,CAAC,SAAS;IAAuB,OAAO,CAAC,OAAO;IACjG,OAAO,CAAC,YAAY;IAAsC,OAAO,CAAC,QAAQ;IAR5E,QAAQ,CAAC,MAAM,EAAE,uBAAuB,CAAA;IACxC,OAAO,CAAC,KAAK,CAAoB;IACjC,OAAO,CAAC,SAAS,CAA2C;IAC5D,OAAO,CAAC,aAAa,CAAmB;IACxC,OAAO,CAAC,OAAO,CAAQ;IACvB,OAAO,CAAC,KAAK,CAAC,CAAQ;IACtB,OAAO,CAAC,OAAO,CAAoB;gBACf,KAAK,EAAE,eAAe,EAAU,SAAS,EAAE,mBAAmB,EAAU,OAAO,EAAE,iBAAiB,EAC5G,YAAY,EAAE,sBAAsB,GAAG,SAAS,EAAU,QAAQ,EAAE,CAAC,IAAI,EAAE,cAAc,EAAE,OAAO,EAAE,MAAM,KAAK,OAAO,CAAC,IAAI,CAAC,EACpI,MAAM,CAAC,EAAE,uBAAuB;IAKlC,SAAS,CAAC,QAAQ,EAAE,CAAC,WAAW,EAAE,MAAM,KAAK,IAAI,GAAG,MAAM,IAAI;YAChD,IAAI;IAMZ,QAAQ,CAAC,WAAW,EAAE,MAAM,GAAG,OAAO,CAAC,0BAA0B,CAAC;IAIxE,OAAO,CAAC,SAAS;IAGjB,OAAO,CAAC,IAAI;IAWZ,MAAM,CAAC,WAAW,EAAE,MAAM,EAAE,KAAK,EAAE,sBAAsB,EAAE,MAAM,CAAC,EAAE,WAAW,GAAG,OAAO,CAAC,kBAAkB,CAAC;IAoC7G,4FAA4F;IACtF,SAAS,CAAC,WAAW,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,UAAQ,GAAG,OAAO,CAAC,OAAO,CAAC;IAoBhF,kBAAkB,CAAC,WAAW,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,OAAO,CAAC,IAAI,CAAC;IAM5E,2FAA2F;IAC3F,SAAS,CAAC,WAAW,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,OAAO,CAAC,IAAI,CAAC;IAS7D,OAAO,CAAC,KAAK,EAAE,OAAO,GAAG,OAAO,CAAC,kBAAkB,CAAC;IA6C9C,SAAS,CAAC,WAAW,CAAC,EAAE,MAAM,GAAG,OAAO,CAAC,IAAI,CAAC;YAKtC,IAAI;YAYJ,OAAO;YAgBP,KAAK;YA2BL,MAAM;YAqBN,OAAO;IAmCf,KAAK,IAAI,OAAO,CAAC,IAAI,CAAC;CAC7B"}
+\ No newline at end of file
+diff --git a/dist/superagent/workflows.js b/dist/superagent/workflows.js
+index 98a19cb71c09daa429d0c29fe3eeb8b6f704cae1..52b1e351fcb7ebe3dd59d007d678526540a0d221 100644
+--- a/dist/superagent/workflows.js
++++ b/dist/superagent/workflows.js
+@@ -1,7 +1,6 @@
+ import { randomUUID } from 'node:crypto';
+ import { SuperAgentWorkflowStore, workflowPlanSchema, validateWorkflowGraph, workflowControlSchema } from './workflow-store.js';
+ import { SerialQueue } from './storage.js';
+-import { workflowCheckpoint } from './workflow-checkpoint.js';
+ import { sameLocation } from './git/controlled-worktree.js';
+ /** A persisted DAG above the shared scheduler. Waiting dependencies never reserve capacity. */
+ export class SuperAgentWorkflows {
+@@ -17,6 +16,7 @@ export class SuperAgentWorkflows {
+     closing = false;
+     fault;
+     pending = new Set();
++    checks = new Map();
+     constructor(store, scheduler, workers, environments, dispatch, ledger) {
+         this.store = store;
+         this.scheduler = scheduler;
+@@ -25,10 +25,20 @@ export class SuperAgentWorkflows {
+         this.dispatch = dispatch;
+         this.ledger = ledger ?? new SuperAgentWorkflowStore(store.directory);
+         this.unsubscribers = [store.subscribe(event => this.wake(event.workspaceId)), scheduler.subscribe(id => this.wake(id))];
+-        scheduler.setAdmissionGuard((scope, id, launching) => this.admission(scope, id, launching));
++        scheduler.setAdmissionGuard((scope, id, launching) => this.admissionPermit(scope, id, launching));
+     }
+     subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+     async save(flow) {
++        for (const node of flow.nodes) {
++            const check = this.checks.get(node.workId);
++            if (!check) continue;
++            const active = check.stage === 'handoff' ? flow.state === 'running' && node.state === 'waiting'
++                : ['running', 'paused', 'blocked'].includes(flow.state) && ['queued', 'running'].includes(node.state);
++            if (!active || check.authorization !== flow.authorizationInputId) {
++                check.controller.abort();
++                this.checks.delete(node.workId);
++            }
++        }
+         flow.revision++;
+         flow.updatedAt = Date.now();
+         try {
+@@ -115,6 +125,13 @@ export class SuperAgentWorkflows {
+     }
+     /** Called outside the controller queue by the scheduler, including native continuations. */
+     async admission(workspaceId, workId, verify = false) {
++        const permit = await this.admissionPermit(workspaceId, workId, verify);
++        if (!permit || permit === true) return permit;
++        if ((await this.scheduler.readCheckpoint(permit.path)).sha256 !== permit.sha256)
++            throw new Error('Handoff code changed while queued. Inspect the workflow before resuming.');
++        return true;
++    }
++    async admissionPermit(workspaceId, workId, launching) {
+         const flows = (await this.snapshot(workspaceId)).workflows;
+         const flow = flows.find(row => row.nodes.some(node => node.workId === workId));
+         if (!flow && flows.some(row => row.state === 'creating' || row.nodes.some(node => !node.workId))) {
+@@ -126,18 +143,13 @@ export class SuperAgentWorkflows {
+             return true;
+         this.available();
+         const node = flow.nodes.find(row => row.workId === workId);
+-        if (!verify && flow.state === 'paused' && node.state === 'running'
++        if (!launching && flow.state === 'paused' && node.state === 'running'
+             && this.workers.snapshots(workspaceId).some(worker => worker.workId === workId && !worker.stopConfirmed))
+             return true;
+         if (flow.state !== 'running' || !['admitting', 'queued', 'running'].includes(node.state)
+             || node.dependencies.some(key => flow.nodes.find(row => row.key === key)?.state !== 'done'))
+             return false;
+-        if (verify && node.checkpoint) {
+-            const checkpoint = await workflowCheckpoint(node.checkpoint.path);
+-            if (checkpoint.sha256 !== node.checkpoint.sha256)
+-                throw new Error('Handoff code changed while queued. Inspect the workflow before resuming.');
+-        }
+-        return true;
++        return launching && node.checkpoint ? node.checkpoint : true;
+     }
+     async validateSupplement(workspaceId, workId) {
+         const flow = (await this.snapshot(workspaceId)).workflows.find(row => row.nodes.some(node => node.workId === workId));
+@@ -251,9 +263,33 @@ export class SuperAgentWorkflows {
+         await this.save(flow);
+         await this.advance(flow);
+     }
++    // Leave the workflow controller free for stop, pause and other projects. On wake,
++    // advance reads the current dependencies, execution and report before taking this result.
++    nodeCheckpoint(flow, node, stage, path, evidence) {
++        const key = JSON.stringify([stage, path, evidence, flow.authorizationInputId, flow.repairRound]);
++        const old = this.checks.get(node.workId);
++        if (old?.key === key) {
++            if (!old.done) return;
++            this.checks.delete(node.workId);
++            if (old.error) throw old.error;
++            return old.value;
++        }
++        old?.controller.abort();
++        if (this.closing) return;
++        const controller = new AbortController();
++        const check = { key, stage, controller, authorization: flow.authorizationInputId };
++        this.checks.set(node.workId, check);
++        check.finished = (async () => {
++            try { check.value = await this.scheduler.readCheckpoint(path, controller.signal); }
++            catch (error) { check.error = error; }
++            check.done = true;
++            if (this.checks.get(node.workId) === check && !controller.signal.aborted)
++                this.wake(flow.workspaceId);
++        })();
++    }
+     async handoff(flow, node) {
+         if (node.role !== 'test' || !node.dependencies.length)
+-            return;
++            return true;
+         const environments = await this.environments?.store.snapshot(flow.workspaceId);
+         const paths = node.dependencies.map(key => {
+             const workId = flow.nodes.find(row => row.key === key).workId;
+@@ -268,12 +304,15 @@ export class SuperAgentWorkflows {
+         const own = environments?.environments.find(row => row.workId === node.workId && row.removedAt === null && row.releasedAt === undefined);
+         if (own && !sameLocation(own.checkout.path, paths[0]))
+             throw new Error('Test checkout differs from the dependency checkout');
++        const checkpoint = this.nodeCheckpoint(flow, node, 'handoff', paths[0], node.dependencies.map(key => flow.nodes.find(row => row.key === key).reportId));
++        if (!checkpoint) return false;
+         if (!own)
+             await this.store.selectEnvironment(flow.workspaceId, node.workId, detail.work.revision, { mode: 'reuse', path: paths[0], includeChanges: true });
+-        node.checkpoint = await workflowCheckpoint(paths[0]);
++        node.checkpoint = checkpoint;
++        return true;
+     }
+     async admit(flow, node) {
+-        await this.handoff(flow, node);
++        if (!await this.handoff(flow, node)) return;
+         const detail = await this.store.workDetail(flow.workspaceId, node.workId);
+         if (detail.work.closedAt !== null)
+             throw new Error('Workflow child has been closed');
+@@ -306,8 +345,12 @@ export class SuperAgentWorkflows {
+         await this.save(flow);
+     }
+     async accept(flow, node, report) {
+-        if (node.checkpoint && (await workflowCheckpoint(node.checkpoint.path)).sha256 !== node.checkpoint.sha256)
+-            throw new Error('Code changed during verification; this report cannot complete the workflow');
++        if (node.checkpoint) {
++            const actual = this.nodeCheckpoint(flow, node, 'report', node.checkpoint.path, [node.checkpoint.sha256, report.id]);
++            if (!actual) return;
++            if (actual.sha256 !== node.checkpoint.sha256)
++                throw new Error('Code changed during verification; this report cannot complete the workflow');
++        }
+         node.reportId = report.id;
+         node.executionId = report.executionId;
+         flow.history.push({ reportId: report.id, workId: node.workId, round: flow.repairRound, kind: report.kind, summary: report.summary });
+@@ -361,18 +404,26 @@ export class SuperAgentWorkflows {
+                 continue;
+             try {
+                 const detail = await this.store.workDetail(flow.workspaceId, node.workId);
+-                const native = this.workers.snapshots(flow.workspaceId).find(row => row.workId === node.workId);
+                 const schedule = (await this.scheduler.snapshot(flow.workspaceId)).entries.find(row => row.workId === node.workId);
++                const native = this.workers.snapshots(flow.workspaceId).find(row => row.workId === node.workId);
+                 const report = detail.reports.at(-1);
+                 const current = report && report.executionId === native?.executionId && report.assignmentRevision === detail.work.assignment?.revision
+                     && detail.work.assignment?.revision !== undefined && report.availableInputIds?.includes(detail.work.assignment.inputId)
+                     && !detail.deliveries.some(row => ['pending', 'unknown'].includes(row.status));
+                 if (current && ['ready', 'failure'].includes(report.kind)) {
++                    if (native.phase === 'failed' || native.phase === 'interrupted')
++                        throw new Error(native.diagnostic ?? schedule?.diagnostic ?? 'Native execution did not finish successfully');
+                     if (!native.stopConfirmed) {
+                         if (report.kind === 'failure')
+                             await this.workers.stopWork(flow.workspaceId, node.workId);
+                         continue;
+                     }
++                    // Successful settlement briefly publishes stopped before the final ready snapshot.
++                    if (report.kind === 'ready' && native.phase !== 'ready') {
++                        if (native.phase === 'stopped' && !this.scheduler.isSettling(node.workId))
++                            throw new Error(native.diagnostic ?? 'Native execution stopped before confirming the ready report');
++                        continue;
++                    }
+                     await this.accept(flow, node, report);
+                 }
+                 else if (schedule && ['failed', 'blocked', 'stopped', 'closed', 'cancelled', 'interrupted'].includes(schedule.status)) {
+@@ -417,5 +468,13 @@ export class SuperAgentWorkflows {
+                 }
+             }
+     }
+-    async close() { this.closing = true; this.unsubscribers.forEach(unsubscribe => unsubscribe()); await this.queue.run(async () => { }); this.listeners.clear(); }
++    async close() {
++        this.closing = true;
++        this.unsubscribers.forEach(unsubscribe => unsubscribe());
++        const checks = [...this.checks.values()];
++        for (const check of checks) check.controller.abort();
++        this.checks.clear();
++        await Promise.all([...checks.map(check => check.finished), this.queue.run(async () => {})]);
++        this.listeners.clear();
++    }
+ }
+diff --git a/package.json b/package.json
+index f7ff5076d69d430c3d67c708804c178c8a0fafe5..a230e3b1e359dc3f4dce6bf3f17cd3ea0bac8039 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.a63496c7d7acc14b",
++  "version": "0.1.0-engine.a416b2d5b1625ee0",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",
+@@ -52,5 +52,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "d61fe00183e9ffdb823ff7b6c00dfa1c405821fbc37c637d3f01907c6e26e457"
++  "janusEngineBuild": "a416b2d5b1625ee0a57475602fa0ef338a291d7c25e3030e849727f670b931e3"
+ }

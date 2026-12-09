@@ -27,6 +27,7 @@
 .bp-note-wiki .markdown-preview .bp-note-link:is(:hover, :focus-visible):enabled {
   color: var(--shell-accent-strong); background: transparent; text-decoration: underline; text-underline-offset: 2px;
 }
+.bp-note-wiki .markdown-preview table :is(button, input, summary):focus-visible { outline-color: var(--interaction-accent); }
 .bp-note-source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--shell-pane); padding: 10px; border: 1px solid var(--shell-border); border-radius: 5px; font-size: 11px; max-height: 520px; }
 .bp-note-wiki__group { border-top: 1px solid var(--shell-border); padding-top: 10px; margin-top: 12px; }
 .bp-note-wiki__group h4 { margin: 6px 0 10px; font-size: 12px; color: var(--shell-text); }

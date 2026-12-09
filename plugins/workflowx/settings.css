@@ -1,0 +1,7 @@
+body { font: 14px Inter, system-ui, sans-serif; color: var(--shell-text); background: var(--shell-canvas); color-scheme: var(--theme-color-scheme); margin: 0; }
+main { max-width: 44rem; padding: 1rem 1.5rem; }
+h2 { font-size: 1.1rem; }
+p { line-height: 1.55; }
+section > div { display: flex; align-items: center; justify-content: space-between; padding: .7rem 0; }
+button { padding: .4rem .75rem; color: inherit; font: inherit; background: var(--shell-pane); border: 1px solid var(--shell-border); border-radius: .4rem; }
+button:disabled { color: var(--shell-muted); }
