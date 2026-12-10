@@ -102,7 +102,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
 
   if (embedded) {
     return (
-      <div ref={modalRootRef} className={styles.embeddedRoot}>
+      <div ref={modalRootRef} className={styles.embeddedRoot} data-jx-settings-layout="wide">
         {panel}
       </div>
     )

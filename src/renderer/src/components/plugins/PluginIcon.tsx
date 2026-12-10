@@ -8,6 +8,7 @@ import blueprintIcon from '@/assets/plugins/blueprint.svg'
 import profileIcon from '@/assets/plugins/personal-profile.svg'
 import roundtableIcon from '@/assets/plugins/roundtable.svg'
 import superagentIcon from '@/assets/plugins/superagent.svg'
+import workflowxIcon from '@/assets/plugins/workflowx.svg'
 import styles from './PluginSettingsPanel.module.css'
 
 const officialIcons: Record<string, string> = {
@@ -19,6 +20,7 @@ const officialIcons: Record<string, string> = {
   'official.personal-profile': profileIcon,
   'official.roundtable': roundtableIcon,
   'official.superagent': superagentIcon,
+  'official.workflowx': workflowxIcon,
 }
 
 export function PluginIcon({ id, name }: { id: string; name: string }) {

@@ -76,7 +76,7 @@ if (params.has('installCli')) {
 if (params.has('recentSessions')) {
   const base: AgentSessionSummary = {
     id: 'recent-closed', workspaceId: workspace.id, engine: 'claude', cwd: workspace.path, branch: 'main',
-    title: '补齐工作台使用说明', firstPrompt: '补一下窄窗用法。', conversationPreview: '已经补齐窄窗说明',
+    title: '补齐工作台使用说明', firstPrompt: '补一下窄窗用法。', conversationPreview: '**已经补齐窄窗说明**',
     turnCount: 2, checkpointCount: 0, status: 'done', providerSessionId: 'verified-claude',
     createdAt: '2026-11-25T02:00:00.000Z', updatedAt: '2026-11-25T03:00:00.000Z', archived: false,
   }

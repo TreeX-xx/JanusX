@@ -287,9 +287,9 @@
 .modelProviderFilter select:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
 .modelProviderFilter option { background: var(--shell-chrome-raised); color: var(--shell-text); }
 .modelGroupLabel { padding: 9px 8px 4px; color: var(--shell-muted); font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
-.modelRefresh { display: inline-flex; align-items: center; gap: 4px; color: var(--shell-muted); border-radius: 4px; }
-.modelRefresh:hover:not(:disabled), .modelRefresh:focus-visible { color: var(--shell-text); background: var(--shell-hover); }
-.modelRefresh:disabled { opacity: .5; cursor: default; }
+.pickerRefresh { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px; color: var(--shell-muted); border-radius: 4px; }
+.pickerRefresh:hover:not(:disabled), .pickerRefresh:focus-visible { color: var(--shell-text); background: var(--popover-hover); }
+.pickerRefresh:disabled { opacity: .5; cursor: default; }
 .modelControls .modelProviderTag { max-width: 100px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; border-right: 1px solid var(--shell-border); font-size: 10px; }
 .commandList { min-height: 0; padding: 0 6px 6px; }
 .commandList .commandOption { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 8px; text-align: left; border-radius: 7px; font-size: 12px; }
@@ -304,11 +304,10 @@
 .commandOption[aria-disabled=true] { opacity: .5; cursor: default; }
 .commandOption svg { flex-shrink: 0; }
 .pickerMessage, .pickerFootnote { padding: 6px 11px 8px; font-size: 11px; line-height: 1.5; color: var(--shell-muted); }
-.pickerFootnote { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--shell-border); padding: 6px 11px; flex-shrink: 0; font-size: 10px; }
-.commandPanel[data-panel=effort] { width: min(100%, 340px); }
+.pickerFootnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--shell-border); padding: 6px 11px; flex-shrink: 0; font-size: 10px; }
 .effortScale { margin: 2px 8px 8px; min-height: 0; flex-shrink: 0; outline: none; }
 .effortTrack { position: relative; display: grid; grid-template-columns: repeat(var(--effort-count), minmax(40px, 1fr)); min-width: calc(var(--effort-count) * 40px); isolation: isolate; }
-.effortIndicator { position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--effort-count)); border-radius: 7px; background: var(--shell-hover); transform: translateX(calc(var(--effort-active) * 100%)); transition: transform 200ms cubic-bezier(.22, 1, .36, 1); pointer-events: none; z-index: -1; }
+.effortIndicator { position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--effort-count)); border-radius: 7px; background: var(--popover-hover); transform: translateX(calc(var(--effort-active) * 100%)); transition: transform 200ms cubic-bezier(.22, 1, .36, 1); pointer-events: none; z-index: -1; }
 .effortScale .effortOption { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 3px 8px; color: var(--effort-color); font-size: 10px; line-height: 1.2; border-radius: 6px; }
 .effortOption > span:nth-child(2) { white-space: nowrap; }
 .effortSelected { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
@@ -352,11 +351,6 @@
 .contextAddButton:hover, .contextAddButton[aria-expanded=true] { background: var(--shell-hover); color: var(--shell-text); }
 .contextAddButton:focus-visible, .contextMenu button:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
 .contextMenu { width: min(100%, 280px); }
-.contextFileRow { display: flex; align-items: center; min-width: 0; }
-.contextFileRow .commandOption { min-width: 0; flex: 1; }
-.contextFileRow .commandOption > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.contextUseFolder { flex-shrink: 0; padding: 8px; font-size: 11px; color: var(--shell-muted); border-radius: 6px; }
-.contextUseFolder:hover { background: var(--shell-hover); color: var(--shell-text); }
 .contextMenu button:hover { background: var(--shell-hover); }
 .contextToolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--shell-muted); }
 .contextToolbar button { display: inline-flex; align-items: center; gap: 5px; padding: 5px; }

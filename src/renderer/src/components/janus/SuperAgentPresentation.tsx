@@ -3,18 +3,19 @@ import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 
 export interface ReportTarget { title: string; summary: string; content?: string; workspaceId?: string; resourceId?: string }
-export const workerReportKey = (workId: string, target: ReportTarget) => JSON.stringify([workId, target.resourceId ?? target.content ?? target.title])
+export const scopedWorkKey = (workspaceId: string, id: string) => JSON.stringify([workspaceId, id])
+export const workerReportKey = (workId: string, target: ReportTarget) => JSON.stringify([target.workspaceId, workId, target.resourceId ?? target.content ?? target.title])
+type ReportSource = { workId: string; workspaceId: string; resourceId: string }
 interface Link { roundId?: string; inputIds?: string[]; workIds: string[] }
 type Highlight = { owner: string; link: Link } | null
 interface Presentation {
-  focusWork(workId: string, target?: 'decisions'): void
+  focusWork(workspaceId: string, workId: string, target?: 'decisions'): void
   active: Link | null
   highlight(kind: 'hover' | 'focus', owner: string, value: Link | null): void
   refreshHighlight(owner: string, value: Link | null): void
   releaseHighlight(owner: string): void
   worksForInputs(ids: string[]): string[]
-  workForReport(reportId: string): string | undefined
-  reportSource(reportId: string): { workId: string; workspaceId: string; resourceId: string } | undefined
+  reportSource(reportId: string, workspaceId?: string): ReportSource | undefined
   registerReport(key: string, element: HTMLElement | null): void
   report: { workId: string; target: ReportTarget; trigger: HTMLElement; inline: boolean } | null
   openReport(workId: string, target: ReportTarget, trigger: HTMLElement): void
@@ -24,7 +25,7 @@ const Context = createContext<Presentation | null>(null)
 export const useSuperAgentPresentation = () => useContext(Context)
 
 /** Only explicit source/delivery identities link a round to work; never infer from log text. */
-export function SuperAgentPresentationProvider({ details, children, revealWork, revealConversation, workspaceId }: { details: SuperAgentWorkDetail[]; children: ReactNode; revealWork?(): void; revealConversation?(): void; workspaceId: string | null }) {
+export function SuperAgentPresentationProvider({ details, children, revealWork, revealConversation, workspaces }: { details: SuperAgentWorkDetail[]; children: ReactNode; revealWork?(): void; revealConversation?(): void; workspaces: readonly { id: string }[] }) {
   const [hovered, hover] = useState<Highlight>(null), [focused, focus] = useState<Highlight>(null)
   const [report, setReport] = useState<Presentation['report']>(null)
   const anchors = useRef(new Map<string, HTMLElement>())
@@ -32,7 +33,9 @@ export function SuperAgentPresentationProvider({ details, children, revealWork, 
     if (element) anchors.current.set(key, element); else anchors.current.delete(key)
     setReport(current => current && workerReportKey(current.workId, current.target) === key && current.inline !== !!element ? { ...current, inline: !!element } : current)
   }, [])
-  useEffect(() => { hover(null); focus(null); setReport(null) }, [workspaceId])
+  useEffect(() => {
+    setReport(current => current?.target.workspaceId && !workspaces.some(row => row.id === current.target.workspaceId) ? null : current)
+  }, [workspaces])
   useEffect(() => {
     const clear = () => { hover(null); focus(null) }
     window.addEventListener('blur', clear)
@@ -53,13 +56,19 @@ export function SuperAgentPresentationProvider({ details, children, revealWork, 
     hover(refresh); focus(refresh)
   }, [])
   const links = useMemo(() => {
-    const inputs = new Map<string, Set<string>>(), reports = new Map<string, { workId: string; workspaceId: string; resourceId: string }>()
+    const inputs = new Map<string, Set<string>>(), reports = new Map<string, ReportSource[]>()
     for (const detail of details) {
       const ids = new Set([detail.work.sourceInputId, ...detail.deliveries.map(row => row.inputId)])
       for (const input of detail.inputs.filter(row => ids.has(row.id))) {
-        const works = inputs.get(input.eventId) ?? new Set<string>(); works.add(detail.work.id); inputs.set(input.eventId, works)
+        const works = inputs.get(input.eventId) ?? new Set<string>()
+        works.add(scopedWorkKey(detail.work.workspaceId, detail.work.id))
+        inputs.set(input.eventId, works)
       }
-      for (const row of detail.reports) reports.set(row.id, { workId: detail.work.id, workspaceId: detail.work.workspaceId, resourceId: row.resourceId })
+      for (const row of detail.reports) {
+        const sources = reports.get(row.id) ?? []
+        sources.push({ workId: detail.work.id, workspaceId: detail.work.workspaceId, resourceId: row.resourceId })
+        reports.set(row.id, sources)
+      }
     }
     return { inputs, reports }
   }, [details])
@@ -67,13 +76,16 @@ export function SuperAgentPresentationProvider({ details, children, revealWork, 
   const selected = (hovered ?? focused)?.link
   const active = selected ? { ...selected, workIds: selected.inputIds ? worksForInputs(selected.inputIds) : selected.workIds } : null
   return <Context.Provider value={{ active, highlight, refreshHighlight, releaseHighlight, worksForInputs,
-    focusWork: (workId, target) => {
-      if (!workspaceId) return
+    focusWork: (workspaceId, workId, target) => {
+      if (!workspaces.some(row => row.id === workspaceId)) return
       if (target === 'decisions') revealConversation?.()
       else revealWork?.()
       useSuperAgentUIStore.setState({ workFocus: { workspaceId, workId, target } })
     },
-    workForReport: id => links.reports.get(id)?.workId, reportSource: id => links.reports.get(id), registerReport, report,
+    reportSource: (id, workspaceId) => {
+      const matches = links.reports.get(id)
+      return workspaceId ? matches?.find(row => row.workspaceId === workspaceId) : matches?.length === 1 ? matches[0] : undefined
+    }, registerReport, report,
     openReport: (workId, target, trigger) => {
       const anchor = anchors.current.get(workerReportKey(workId, target))
       for (let fold = anchor?.closest('details'); fold; fold = fold.parentElement?.closest('details') ?? null) {

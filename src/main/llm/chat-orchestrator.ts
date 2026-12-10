@@ -55,6 +55,8 @@ import type { UserMemoryDelivery } from '../../shared/memory-strength'
 import { containsMemoryDelivery, trackMemoryStream } from '../personal-profile/delivery'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
+import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
+import { workspaceDirectoryTool } from '../janus/superagent/workspace-directory'
 import { projectWorkflowLaunch, workflowMcp } from '../plugins/session-mcp'
 import { authorizeWorkflowNote, openWorkflowChat } from '../plugins/workflow-chat'
 import { hasNoteMutationIntent } from '@janus-agent/harness-node'
@@ -573,8 +575,14 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         releaseActivationListener = () => activation.removeEventListener('abort', stop)
       }
     }
-    if (explicitSuperAgent && sourceTag === 'janus-chat' && !toolAllowlist && conversationId && workspaceId && request.inputEventId) {
-      const service = admittedService = superAgentService(event.sender?.id, workspaceId)
+    if (explicitSuperAgent && sourceTag === 'janus-chat' && !toolAllowlist && conversationId && request.inputEventId) {
+      admittedService = superAgentService(event.sender?.id, workspaceId)
+      if (admittedService instanceof DesktopSuperAgentService && admittedService.workspaceDirectory) {
+        (ports.localTools ??= []).push(workspaceDirectoryTool(admittedService.workspaceDirectory, admittedService))
+      }
+    }
+    if (admittedService && conversationId && workspaceId && request.inputEventId) {
+      const service = admittedService
       const admission = createSuperAgentChatTurn({ service, workspaceId, conversationId,
         eventId: request.inputEventId, text: userText, signal: controller.signal, workerBackend: request.workerBackend, projectWorkflow: request.projectWorkflow,
         onDiagnostic: data => sendAgentEvent({ type: 'context_diagnostic', requestId, data }) })
@@ -659,6 +667,8 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       const context = endpoint.supportsFunctionCalling !== false ? await superAgentTurn.attach(ports)
         : 'Worker delegation is unavailable for this model because tool calling is disabled. The user input was saved; do not claim execution started.'
       projectContext = [projectContext, context].filter(Boolean).join('\n\n')
+    } else if (admittedService && !workspaceId) {
+      projectContext = [projectContext, 'This is the global SuperAgent conversation. Use workspaces_read to query registered workspaces and their current work. No execution workspace is bound to this input.'].filter(Boolean).join('\n\n')
     }
 
     // 运行配置专属工具族（照 attachNoteChatTools 端口拦截样板，只挂助手轮次）：

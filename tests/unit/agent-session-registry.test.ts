@@ -841,7 +841,7 @@ describe('agent session registry', () => {
     registry.notePrompt('summary-term', 'initial question')
     registry.recordTurnEnd('summary-term', 'done', undefined, 'initial answer')
     registry.notePrompt('summary-term', 'follow-up question')
-    registry.recordTurnEnd('summary-term', 'done', undefined, 'latest answer')
+    registry.recordTurnEnd('summary-term', 'done', undefined, '## Result\n- latest answer')
     registry.noteProviderSession('summary-term', 'summary-provider')
     registry.importExternalSession({
       engine: 'codex', cwd: '/repo', providerSessionId: 'summary-provider',
@@ -850,7 +850,7 @@ describe('agent session registry', () => {
     })
     expect(registry.listSessions()[0]).toMatchObject({
       title: 'Conversation overview', firstPrompt: 'initial question',
-      conversationPreview: 'follow-up question · latest answer',
+      conversationPreview: 'follow-up question\n\n·\n\n## Result\n- latest answer',
     })
     await registry.flush()
     const reloaded = track(new AgentSessionRegistry(data))

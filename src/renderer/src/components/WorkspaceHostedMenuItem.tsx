@@ -17,6 +17,7 @@ export function WorkspaceHostedMenuItem({ workspacePath, onSelect }: { workspace
   const ready = connection?.status === 'ready'
   const label = ready ? t('common:repository.open') : t('common:repository.connect', { platform: identity.host === 'github.com' ? 'GitHub' : 'GitLab' })
   return <button type="button" onClick={() => {
+    useHostedStore.setState({ repositoryWorkspaceId: null })
     onSelect()
     if (ready) useRightToolStore.getState().openTool('repository')
     else useHostedStore.getState().signIn(workspacePath)

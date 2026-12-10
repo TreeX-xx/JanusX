@@ -1,5 +1,5 @@
 // Note: repository collaboration lives in the right dock; sign-in is also in the workspace menu.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ExternalLink, MessageSquare, Plus, RefreshCw, Search } from 'lucide-react'
 import { RepositoryIcon } from './ui/RepositoryIcon'
 import { ScrollArea, Button, Input, Select, Textarea } from '@janusx/ui'
@@ -7,6 +7,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedQuery, HostedRepository, HostedTarget, HostedPage } from '../../../shared/ipc/hosted'
 import type { Workspace } from '@/types'
+import { workspaceOptionLabel } from '../../../shared/workspace-sidebar'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { DEFAULT_REPOSITORY_VIEW, useHostedStore } from '@/stores/hosted'
@@ -152,7 +153,7 @@ function ItemDetail({ target, kind, number, refreshKey, onBack, onChanged, onDev
   </div>
 }
 
-function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active: boolean }) {
+function RepositoryBrowser({ workspace, active, renderTitle }: { workspace: Workspace; active: boolean; renderTitle: (name: string) => ReactNode }) {
   const { t } = useI18n('common')
   const view = useHostedStore(state => state.views[workspace.path] ?? DEFAULT_REPOSITORY_VIEW)
   const connection = useHostedStore(state => state.connections[workspace.path])
@@ -241,7 +242,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
   if (!active) return null
   return <div className={styles.panel}>
     <header className={styles.header}>
-      <div className={styles.repoName}><RepositoryIcon size={16} strokeWidth={1.6} aria-hidden="true" /><strong>{repo?.fullName ?? workspace.name}</strong></div>
+      {renderTitle(repo?.fullName ?? workspace.name)}
       <div className={styles.toolbar}><span className={styles.hint}>{repo ? (repo.provider === 'github' ? 'GitHub' : 'GitLab') + ' · origin' : t('common:repository.titlePanel')}</span>
         <Button variant="ghost" aria-label={t('common:repository.refresh')} disabled={connecting || loading || saving} onClick={() => void refresh()}><RefreshCw size={14} /></Button>
         {repo && <Button variant="ghost" aria-label={t('common:repository.browser')} onClick={() => void openLink(repo.url).catch(error => setError(errorText(error)))}><ExternalLink size={14} /></Button>}
@@ -306,7 +307,25 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
 
 export function RepositoryPanel({ active = true }: { active?: boolean }) {
   const revision = useHostedStore(state => state.revision)
-  const workspace = useWorkspaceStore(state => state.workspaces.find(workspace => workspace.id === state.activeWorkspaceId))
+  const pinnedId = useHostedStore(state => state.repositoryWorkspaceId)
+  const workspaces = useWorkspaceStore(state => state.workspaces)
+  const activeId = useWorkspaceStore(state => state.activeWorkspaceId)
+  const pinned = workspaces.find(row => row.id === pinnedId)
+  const workspace = pinned ?? workspaces.find(row => row.id === activeId)
   const { t } = useI18n('common')
-  return workspace ? <RepositoryBrowser key={workspace.path + ':' + revision} workspace={workspace} active={active} /> : <p className={styles.empty}>{t('common:repository.noWorkspace')}</p>
+  useEffect(() => {
+    if (pinnedId && !pinned) useHostedStore.setState({ repositoryWorkspaceId: null })
+  }, [pinnedId, pinned])
+  const renderTitle = (name: string) => {
+    const icon = <RepositoryIcon size={16} strokeWidth={1.6} aria-hidden="true" />
+    if (workspaces.length < 2 && workspace) return <div className={styles.repoName}>{icon}<strong>{name}</strong></div>
+    return <Select role="combobox" ariaLabel={t('common:repository.workspace')} appearance="unstyled"
+      className={styles.workspacePicker} prefix={icon} displayLabel={name} showValueTitle
+      value={pinned?.id ?? ''} onChange={id => useHostedStore.setState({ repositoryWorkspaceId: id || null })}
+      options={[{ value: '', label: t('common:repository.followWorkspace') }, ...workspaces.map(row => ({
+        value: row.id, label: workspaceOptionLabel(row, workspaces),
+      }))]} />
+  }
+  if (!workspace) return active ? <div className={styles.header}>{workspaces.length > 0 && renderTitle(t('common:repository.workspace'))}<p className={styles.empty}>{t('common:repository.noWorkspace')}</p></div> : null
+  return <RepositoryBrowser key={JSON.stringify([workspace.id, workspace.path, revision])} workspace={workspace} active={active} renderTitle={renderTitle} />
 }

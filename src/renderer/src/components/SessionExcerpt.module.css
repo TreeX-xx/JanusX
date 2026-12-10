@@ -1,0 +1,15 @@
+.snippet { white-space: normal; overflow-wrap: anywhere; }
+.snippet strong,
+.answer :global(.markdown-preview.chat-markdown) :is(h1, h2, h3, h4, h5, h6, strong, a) {
+  color: color-mix(in srgb, var(--shell-accent-strong) 65%, var(--shell-text));
+}
+.snippet strong { font-weight: 600; }
+.snippet code,
+.answer :global(.markdown-preview.chat-markdown) :not(pre) > code {
+  color: var(--conversation-emphasis);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.answer { min-width: 0; margin-top: 6px; }
+.answer :global(.conversation-markdown) { font-size: 13px; line-height: 1.75; }
+
+.answer :global(.conversation-markdown) p { white-space: pre-line; }

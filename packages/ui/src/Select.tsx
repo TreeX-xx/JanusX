@@ -25,6 +25,8 @@ export interface SelectProps {
   onChange: (value: string) => void
   onOpenChange?: (open: boolean) => void
   options: SelectOption[]
+  /** Label for the closed trigger when it displays the resolved object. */
+  displayLabel?: string
   placeholder?: string
   prefix?: ReactNode
   /** A leading icon may convey the disclosure state itself. */
@@ -64,6 +66,7 @@ export function Select({
   onChange,
   onOpenChange,
   options,
+  displayLabel,
   placeholder,
   prefix,
   showArrow = true,
@@ -191,7 +194,7 @@ export function Select({
         type="button"
         className={className}
         style={style}
-        title={showValueTitle ? selected?.label ?? placeholder : undefined}
+        title={showValueTitle ? displayLabel ?? selected?.label ?? placeholder : undefined}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -219,7 +222,7 @@ export function Select({
       >
         {prefix && <span className="jx-select-prefix">{prefix}</span>}
         <span className="jx-select-label">
-          {selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>}
+          {displayLabel ?? (selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>)}
         </span>
         {showArrow && <svg
           className="jx-select-arrow"

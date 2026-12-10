@@ -187,7 +187,7 @@ export class PluginRuntime {
           }).catch(() => {})
         })
         port1.start()
-        contents.postMessage('janusx:plugin-port', { contextRevision: mount.context.revision }, [port2])
+        contents.postMessage('janusx:plugin-port', { contextRevision: mount.context.revision, location: mount.location }, [port2])
       } catch { this.service.failView(mount.instanceId, mount.binding) }
     })
     void contents.loadURL(mount.url).catch(() => this.service.failView(mount.instanceId, mount.binding))

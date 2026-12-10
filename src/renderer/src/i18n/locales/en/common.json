@@ -490,6 +490,8 @@
     "noReadme": "This repository has no README on its default branch.",
     "image": "View image",
     "titlePanel": "Repository",
+    "workspace": "Repository workspace",
+    "followWorkspace": "Follow active workspace",
     "open": "View repository",
     "connect": "Sign in to {{platform}}",
     "signIn": "Sign in to your repository",

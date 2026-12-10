@@ -1107,7 +1107,7 @@ function toSummary(record: AgentSessionRecord): AgentSessionSummary {
   const recent = turns.at(-1)
   const conversationPreview = [recent?.prompt, recent?.excerpt]
     .filter((text): text is string => typeof text === 'string' && Boolean(text.trim()) && !isEnvironmentInjectionText(text))
-    .map(text => text.trim().replace(/\s+/g, ' ')).join(' · ').slice(0, 500)
+    .map(text => text.trim().slice(0, 500)).join('\n\n·\n\n').slice(0, 500)
   return {
     id: record.id,
     workspaceId: record.workspaceId,

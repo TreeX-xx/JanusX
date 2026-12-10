@@ -24,7 +24,8 @@ function LoginSession({ path, onClose }: { path: string; onClose: () => void }) 
     if (useHostedStore.getState().loginPath !== path) return
     useHostedStore.getState().authorized()
     const state = useWorkspaceStore.getState()
-    if (state.workspaces.find(workspace => workspace.id === state.activeWorkspaceId)?.path === path) useRightToolStore.getState().openTool('repository')
+    const targetId = useHostedStore.getState().repositoryWorkspaceId ?? state.activeWorkspaceId
+    if (state.workspaces.find(workspace => workspace.id === targetId)?.path === path) useRightToolStore.getState().openTool('repository')
   }
   useEffect(() => {
     let alive = true

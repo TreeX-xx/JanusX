@@ -27,6 +27,7 @@ export const FILE_CHANNELS = {
   read: 'file:read',
   save: 'file:save',
   readBinary: 'file:readBinary',
+  readStl: 'file:readStl',
   stat: 'file:stat',
   openHtmlPreview: 'file:html-preview:open', updateHtmlPreview: 'file:html-preview:update', closeHtmlPreview: 'file:html-preview:close',
   openPreviewLink: 'file:preview:open-link',
@@ -124,6 +125,13 @@ export interface FileBinaryResult {
   error?: string
 }
 
+export const MAX_LOCAL_STL_BYTES = 64 * 1024 * 1024
+// The external Linux workspace host limits fs.binary to 32 MiB.
+export const MAX_REMOTE_STL_BYTES = 32 * 1024 * 1024
+export type StlReadResult = { bytes: ArrayBuffer }
+  | { error: 'too-large'; maxBytes: number }
+  | { error: 'read-failed' }
+
 export interface FileStatResult {
   size?: number
   mtime?: number
@@ -181,5 +189,6 @@ export interface FileAPI {
   read(filePath: string): Promise<FileReadResult>
   save(filePath: string, content: string, expectedVersion?: string): Promise<FileSaveResult>
   readBinary(filePath: string): Promise<FileBinaryResult>
+  readStl(filePath: string): Promise<StlReadResult>
   stat(filePath: string): Promise<FileStatResult>
 }

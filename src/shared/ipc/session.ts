@@ -44,7 +44,7 @@ export interface AgentSessionSummary {
   firstPrompt: string
   /** Provider-authored conversation title, independent of the first question. */
   title?: string
-  /** Recent conversation prose; a preview, not a generated summary. */
+  /** Bounded recent conversation prose with line breaks for Markdown previews. */
   conversationPreview?: string
   turnCount: number
   checkpointCount: number

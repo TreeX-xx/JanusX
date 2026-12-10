@@ -490,6 +490,8 @@
     "noReadme": "此仓库的默认分支尚无 README。",
     "image": "查看图片",
     "titlePanel": "仓库",
+    "workspace": "仓库工作区",
+    "followWorkspace": "跟随左侧工作区",
     "open": "查看仓库",
     "connect": "登录 {{platform}}",
     "signIn": "登录仓库平台",

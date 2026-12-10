@@ -111,7 +111,7 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targ
   }, [busy, reviewAfterInstall, selected?.id, installed, onAuthorize])
 
   const groupOf = (id: string) => {
-    if (['official.blueprint', 'official.superagent', 'official.personal-profile', 'official.roundtable'].includes(id)) return 'collaborationPlugins'
+    if (['official.blueprint', 'official.superagent', 'official.personal-profile', 'official.roundtable', 'official.workflowx'].includes(id)) return 'collaborationPlugins'
     if (['official.cpa', 'official.docker', 'official.figma', 'official.feishu'].includes(id)) return 'integrationPlugins'
     return 'otherPlugins'
   }

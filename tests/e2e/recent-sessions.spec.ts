@@ -19,6 +19,7 @@ test('recent sessions pair titles with muted terminal icons and reveal details o
 
   await entry.hover()
   await expect(preview).toBeVisible()
+  await expect(preview.locator('strong').filter({ hasText: '已经补齐窄窗说明' })).toBeVisible()
   await expect(preview).toContainText('Claude · 已关闭 · Intro project · main')
   await expect(actions).toHaveCSS('opacity', '1')
   expect(await row.boundingBox()).toEqual(bounds)
@@ -46,6 +47,7 @@ test('recent sessions keep closed conversations readable and resume only on expl
   await closed.click()
   const reader = page.getByRole('region', { name: '会话阅读' })
   await expect(reader.getByText('初版说明是什么？')).toBeVisible()
+  await expect(reader.locator('strong').filter({ hasText: '已经补齐窄窗说明' })).toBeVisible()
   await expect(reader.getByText('补一下窄窗用法。')).toBeVisible()
   await expect(closed).toHaveAttribute('aria-current', 'true')
   expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([])

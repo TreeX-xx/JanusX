@@ -6,12 +6,13 @@ import docker from '../../../plugins/docker/manifest.json'
 import profile from '../../../plugins/personal-profile/manifest.json'
 import figma from '../../../plugins/figma/manifest.json'
 import roundtable from '../../../plugins/roundtable/manifest.json'
+import workflowx from '../../../plugins/workflowx/manifest.json'
 import { parsePluginManifest } from '../../../packages/plugin-sdk/src/index'
 import type { PluginHostSnapshot } from '../../../src/shared/ipc/plugins'
 
 export function installPluginSettingsFixture() {
   const gallery = new URLSearchParams(location.search).has('plugin-gallery')
-  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, docker, cpa, figma] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
+  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
     developmentMode: false, plugins: [], logs: [],
     distribution: { configured: true, entries: manifests.map(manifest => ({
@@ -24,7 +25,9 @@ export function installPluginSettingsFixture() {
     request: async input => {
       if (input.type === 'import') return { ok: true, data: { imported: false } }
       if (input.type === 'installOfficial' || input.type === 'importPackage') {
-        const manifest = input.type === 'importPackage' ? manifests[0] : manifests.find(item => item.id === input.id)
+        const manifest = input.type === 'importPackage'
+          ? parsePluginManifest(JSON.stringify(workflowx))
+          : manifests.find(item => item.id === input.id)
         if (!manifest) throw new Error('Unknown fixture plugin')
         snapshot.plugins.push({ manifest, enabled: false, state: 'disabled', digest: 'synthetic-fixture',
           projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture', publisher: 'JanusX' } })

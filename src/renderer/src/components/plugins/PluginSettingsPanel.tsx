@@ -13,6 +13,7 @@ import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from '@/stores/workspace'
 import type { InstalledPlugin, PluginCatalogEntry, PluginManageRequest } from '../../../../shared/ipc/plugins'
 import styles from './PluginSettingsPanel.module.css'
+import pageStyles from '../AppSettingsModal.module.css'
 import { PluginConfigurationForm } from './PluginConfigurationForm'
 import { PluginBackgroundPanel } from './PluginBackgroundPanel'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
@@ -172,8 +173,8 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
   const importButton = <SettingsButton className={styles.solid} variant="primary" title={t('plugins:importPackageHint')}
     disabled={busy || !snapshot.developmentMode || Boolean(snapshot.distribution?.operation)} onClick={() => { void run({ type: 'importPackage' }) }}>
     <Upload size={14} aria-hidden="true" />{t('plugins:importPackage')}</SettingsButton>
-  return <div className={styles.root} data-plugin-settings><div className={styles.hub}>
-    <header className={styles.intro}><h2>{t('plugins:title')}</h2><p>{t('plugins:subtitle')}</p></header>
+  return <div className={styles.root} data-plugin-settings data-jx-settings-layout="wide"><div className={styles.hub}>
+    <header className={styles.intro}><h2 className={pageStyles.title}>{t('plugins:title')}</h2><p>{t('plugins:subtitle')}</p></header>
     <div className={styles.tabs} role="tablist" aria-label={t('plugins:title')}>
       {(['discover', 'installed', 'developer'] as const).map((id, index, tabs) => <SettingsButton variant="tab" key={id} role="tab" id={`plugin-tab-${id}`} aria-controls={`plugin-panel-${id}`}
         aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => { setTab(id); clearActions() }}

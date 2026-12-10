@@ -1,4 +1,4 @@
-import type { PluginManifest, PluginContext, PluginIslandStatus, PluginDocument, JsonValue, PluginSettingValue, PluginConfiguration } from '@janusx/plugin-sdk'
+import type { PluginManifest, PluginView, PluginContext, PluginIslandStatus, PluginDocument, JsonValue, PluginSettingValue, PluginConfiguration } from '@janusx/plugin-sdk'
 import type { PluginTaskRun, PluginMessage } from '@janusx/plugin-sdk'
 
 /** Host-only upgrade preview; no raw incompatible values leave storage. */
@@ -32,7 +32,7 @@ export interface PluginDistributionSnapshot {
   operation?: { id: string; percent: number; phase: 'downloading' | 'installing' }
 }
 export interface PluginHostSnapshot { pendingMemories?: number; developmentMode: boolean; plugins: InstalledPlugin[]; logs: PluginLog[]; island?: PluginIslandEntry[]; tasks?: PluginTaskRun[]; distribution?: PluginDistributionSnapshot }
-export interface PluginMount { instanceId: string; binding: string; url: string; context: PluginContext }
+export interface PluginMount { instanceId: string; binding: string; url: string; location: PluginView['location']; context: PluginContext }
 export interface PluginBounds { x: number; y: number; width: number; height: number }
 export type PluginManageRequest =
   | { type: 'taskStart'; id: string; task: string; projectId: string | null; scopePath: string | null; input: PluginMessage }

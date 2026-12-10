@@ -460,6 +460,7 @@
   },
   "conversation": {
     "capabilities": {
+      "menu": "会话工具",
       "design": "设计预览",
       "designHint": "发送时使用当前工作的设计预览",
       "figma": "Figma",
@@ -770,6 +771,7 @@
       "add": "添加上下文",
       "attach": "添加附件",
       "reference": "引用文件或目录（@）",
+      "workspaceFiles": "工作区文件",
       "remove": "移除 {{name}}",
       "importing": "正在导入文件…",
       "loading": "加载中…",

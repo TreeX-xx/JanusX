@@ -1,5 +1,6 @@
 // Note: .agents/notes/workbench/plugin-contract-v1.md — optional read-only plugin viewers in the embedded editor.
 import { productKindForPath } from '../../../shared/product'
+import { isTextFileView } from '../../../shared/editor'
 import { OfficeFileViewer } from './office/OfficeFileViewer'
 import { useEditorStore } from '@/stores/editor'
 import { MonacoViewer, MarkdownViewer, HtmlViewer, ImageViewer, BinaryInfo } from '@/components/viewers'
@@ -8,7 +9,9 @@ import type { FindableEditor } from '@/lib/editor-find'
 import type { OpenFile } from '@/types'
 import { DocumentViewerHost } from '@/extensions/DocumentViewerHost'
 import { lazy, Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
 const PdfViewer = lazy(() => import('./viewers/PdfViewer'))
+const StlViewer = lazy(() => import('./viewers/StlViewer'))
 
 interface FileViewerContentProps {
   pluginViewers?: boolean
@@ -22,7 +25,7 @@ interface FileViewerContentProps {
 
 export function FileViewerContent(props: FileViewerContentProps) {
   const builtin = <BuiltinFileViewerContent {...props} />
-  if (!props.pluginViewers || props.file.isLoading || props.file.error || ['image', 'binary', 'pdf'].includes(props.file.viewType)
+  if (!props.pluginViewers || props.file.isLoading || props.file.error || !isTextFileView(props.file.viewType)
     || productKindForPath(props.file.absolutePath) === 'office') return builtin
   return <DocumentViewerHost file={props.file} workspacePath={props.workspacePath}
     onReadOnlyChange={props.onReadOnlyChange}
@@ -30,6 +33,7 @@ export function FileViewerContent(props: FileViewerContentProps) {
 }
 
 function BuiltinFileViewerContent({ file, onContentChange, onEditorMount, diffOriginalContent, workspacePath }: FileViewerContentProps) {
+  const { t } = useTranslation('editor')
   if (file.isLoading) {
     return (
       <div
@@ -71,6 +75,10 @@ function BuiltinFileViewerContent({ file, onContentChange, onEditorMount, diffOr
   switch (file.viewType) {
     case 'pdf':
       return <Suspense fallback={<div role="status">Loading PDF…</div>}><PdfViewer key={file.id} file={file} /></Suspense>
+    case 'stl':
+      return <Suspense fallback={<div className="grid h-full place-items-center text-xs" role="status">{t('stl.loading')}</div>}>
+        <StlViewer key={file.id} file={file} />
+      </Suspense>
     case 'code':
       return (
         <MonacoViewer

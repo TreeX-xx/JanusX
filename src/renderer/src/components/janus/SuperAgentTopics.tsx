@@ -9,6 +9,7 @@ import styles from './SuperAgentTopics.module.css'
 import { MessageContextChips } from './MessageContextChips'
 import { ConversationPrompt } from '../ConversationPrompt'
 import { SuperAgentParallel, type ParallelView } from './SuperAgentParallel'
+import type { PersistedJanusConversation } from '../../../../shared/ipc/janus-chat'
 
 export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanusChatReturn; retry?: () => void; latestReplyId?: string }) {
   return <div className={styles.transcript}><JanusChat transcriptOnly conversationStyle visible focused={false}
@@ -19,7 +20,7 @@ export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanus
     onRetry={retry ?? chat.retry} onClear={chat.clear} /></div>
 }
 
-export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId: string; workspaceId: string | null; onSupplement?(id:string):void }) {
+export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: string; topics: PersistedJanusConversation[]; onSupplement?(id:string):void }) {
   const registry = useJanusChatRegistry(), { t } = useTranslation('janus')
   const registryRef=useRef(registry);registryRef.current=registry
   const mergedReplies=useRef(new Map<string,Set<string>>())
@@ -32,7 +33,6 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
     if(previousView.current==='history'&&view!=='history')historyTop.current=element.current?.closest('.janus-chat-messages')?.scrollTop??0
     setLayout(previous=>previous?.id===id&&previous.view===view?previous:{id,view})
   },[])
-  const topics = registry.topicConversations.filter(c => c.topic?.rootId === rootId && c.topic.workspaceId === workspaceId)
   const latestGroup=topics.filter(c=>c.topic?.fork).at(-1)?.topic?.fork?.id
   const groupStart=topics.findIndex(c=>c.topic?.fork?.id===latestGroup)
   const view=layout&&layout.id===latestGroup?layout.view:'conversation'
@@ -91,7 +91,7 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
       {topic.state === 'choice' && <div className={styles.choice}>
         {!topic.diagnostic && <p>{t('topics.chooseHint')}</p>}
         <button onClick={() => void registry.topics.resolve(c.id, { kind: 'new' })}>{t('topics.new')}</button>
-        {topics.filter(other => other.id !== c.id && other.topic?.state === 'ready' && other.topic.inputs.length > 0).map(other => <button key={other.id}
+        {topics.filter(other => other.id !== c.id && other.topic?.workspaceId === topic.workspaceId && other.topic?.state === 'ready' && other.topic.inputs.length > 0).map(other => <button key={other.id}
           onClick={() => void registry.topics.resolve(c.id, { kind: 'continue', targetId: other.id })}>{t('topics.join', { title: other.title })}</button>)}
       </div>}
       {topic.state === 'ready' && paused && <div className={styles.resume}><span>{t('topics.resumeHint')}</span><button onClick={() => void registry.topics.resume(c.id)}>{t('topics.resume')}</button></div>}

@@ -168,6 +168,7 @@ const fileAPI: FileAPI = {
   updateHtmlPreview: (id, content) => ipcRenderer.invoke(FILE_CHANNELS.updateHtmlPreview, id, content),
   closeHtmlPreview: (id) => ipcRenderer.invoke(FILE_CHANNELS.closeHtmlPreview, id),
   readBinary: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.readBinary, filePath),
+  readStl: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.readStl, filePath),
   stat: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.stat, filePath),
   reveal: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.reveal, filePath),
 }
@@ -528,6 +529,7 @@ const janusChatAPI: JanusChatAPI = {
 }
 
 const superAgentAPI: SuperAgentAPI = {
+  routeWorkspace: request => ipcRenderer.invoke(SUPERAGENT_CHANNELS.routeWorkspace, request),
   available: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.available, workspaceId),
   workerModels: backend => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerModels, backend),
   workerDefaults: backend => backend === undefined ? ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerDefaults) : ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerDefaults, backend),

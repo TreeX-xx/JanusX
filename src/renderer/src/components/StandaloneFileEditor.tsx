@@ -19,6 +19,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { ViewerAction, ViewerActive, ViewerToolbarTarget } from './viewers/ViewerToolbar'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
+import { isTextFileView } from '../../../shared/editor'
 
 interface EditorWindowParams {
   filePath: string
@@ -247,8 +248,8 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
   const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
   const diffEnabled = Boolean(activeFile && diffFileId === activeFile.id)
   const activeBaselineContent = diffEnabled && baselineFileId === activeFile?.id ? baselineContent : undefined
-  const canSave = Boolean(!pluginReadOnly && activeFile && !['image', 'binary', 'pdf'].includes(activeFile.viewType))
-  const canFind = !pluginReadOnly && (activeFile?.viewType === 'code' || activeFile?.viewType === 'markdown' || activeFile?.viewType === 'html')
+  const canFind = Boolean(!pluginReadOnly && activeFile && isTextFileView(activeFile.viewType))
+  const canSave = canFind
 
   return (
     <ViewerActive.Provider value={active}>

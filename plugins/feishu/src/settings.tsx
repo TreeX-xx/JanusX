@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SettingsLoading } from '@janusx/ui'
+import { SettingsLoading, SettingsSurface } from '@janusx/ui'
 import QRCode from 'qrcode'
 import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import type { FeishuControlStatus, FeishuRemoteProviderConfig, RemoteNotificationSettings } from '@janusx/plugin-sdk/remote-notifications'
@@ -78,7 +78,7 @@ function Settings({ api, t }: { api: PluginApi; t: Translate }) {
     ['notifyOnCompleted', t('完成', 'Completed')], ['notifyOnFailed', t('失败', 'Failed')],
     ['notifyOnAttention', t('等待输入', 'Needs input')], ['notifyOnApproval', t('等待批准', 'Needs approval')],
   ] as const
-  return <section>
+  return <section data-jx-settings-layout="form">
     <h1>{t('飞书通知与远程操作', 'Feishu notifications and control')}</h1>
     <p>{connected ? t('已配置飞书通知。', 'Feishu notifications are configured.') : t('连接飞书，在手机上接收这台电脑的任务通知。', 'Connect Feishu to receive task updates from this computer.')}</p>
     <fieldset disabled={busy || polling}>
@@ -126,6 +126,8 @@ async function main() {
   const { locale, theme } = await api.app.getInfo()
   document.documentElement.lang = locale
   for (const [key, value] of Object.entries(theme.tokens)) if (/^--[a-z0-9-]+$/i.test(key)) document.documentElement.style.setProperty(key, value)
-  createRoot(document.getElementById('root')!).render(<Settings api={api} t={(zh, en) => locale.startsWith('zh') ? zh : en} />)
+  createRoot(document.getElementById('root')!).render(
+    <SettingsSurface scrollable className="feishu-settings"><Settings api={api} t={(zh, en) => locale.startsWith('zh') ? zh : en} /></SettingsSurface>
+  )
 }
 void main().catch(error => { document.getElementById('root')!.textContent = String(error) })

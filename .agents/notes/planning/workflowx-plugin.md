@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | JanusX 普通项目聊天 | 已启用市场插件，工程回合可调用工具 | 连接 MCP，向模型提供工程规则及当前工作区获准的 Note 工具。纯聊天、只读分析、后台维护及 SuperAgent 主控沿用各自的工具限制。 |
 | JanusX 内的 Codex 与 Claude Code | 市场插件已启用，当前有注册项目 | 按会话传入 CLI 参数。用户自己启动 CLI 时，可在插件设置中另行注册稳定入口。撤销和卸载只删除与登记记录一致的配置项。 |
-| SuperAgent 的 Codex 与 Claude Worker | 项目可用该插件，且已打开「Worker 默认使用 WorkflowX」 | 新启动或重新启动的 Worker 按所选规则工作，可在派工的工作树中维护 Note。开关默认关闭。派工、报告、原生审批和其他继承扩展的隔离继续由 Worker 宿主管理。已打开开关但服务不可用时，启动报告原因。 |
+| SuperAgent 的 Codex 与 Claude Worker | 项目可用该插件，且已打开「Worker 默认使用 WorkflowX」 | 新启动或重新启动的 Worker 按所选规则工作，可在派工的工作树中维护 Note。开关默认关闭，安装并启用插件后可打开。SuperAgent 设置与蓝图设置都按安装状态提供市场详情、插件管理或插件设置入口。派工、报告、原生审批和其他继承扩展的隔离继续由 Worker 宿主管理。已打开开关但服务不可用时，启动报告原因。 |
 | 蓝图 | 可单独安装 | 原生 Janus 读取 Note 并支持维护提案、差异预览和确认应用。设置可打开 WorkflowX 市场详情或管理已安装的插件。 |
 
 `workflowx_read` 提供工程规则、角色约束、模板和标准。`workflowx_note_list` 用于查找，`workflowx_note_read` 按页读取原文，`workflowx_note_context` 读取选中 Note 与所属模块。需要新建仓库时，`workflowx_note_init` 先返回预览，再按授权应用。`workflowx_note_write` 一次提交创建、更新、移动和删除，修改既有文件需要同一连接读到的源版本。宿主固定工作树并控制写权限，Worker 的 Task 文档只读。
@@ -46,6 +46,12 @@
 3. 插件仓库可先归档为预发布版本。审核提交与构建输入均已固定，生产签名绑定独立插件仓库地址。兼容桌面版公开后再更新正式市场目录。以后自动上传新版本使用有发行仓库写权限的令牌，目录更新单独校验已发布的签名包。[发布入口](../../../.github/workflows/release-workflowx.yml) · [签名与目录发布](../../../.github/workflows/release-plugin.yml)
 
 WorkflowX 0.1.0、SuperAgent 0.1.2 和蓝图 1.0.12 已在插件仓库公开，完整安装包通过匿名下载、内容摘要、生产签名以及 0.9.13 宿主兼容性验证。上游 MCP 1.1.0 的标签与上游 main 同指 `1e28193`。验收时目录序列为 `1796740585`，0.9.12 仍可安装 SuperAgent 0.1.1 和蓝图 1.0.11。[WorkflowX](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/workflowx-v0.1.0) · [SuperAgent](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/superagent-v0.1.2) · [蓝图](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/blueprint-v1.0.12) · [生产签名](https://github.com/TreeX-xx/JanusX/actions/runs/48248825213)
+
+2026-12-09 上架前，公开稳定桌面版为 0.9.12，当时的签名目录含 7 项。本机 0.9.13 读取了同一份目录，在全新配置中开启本地开发模式后，经「开发者 → 添加本地插件 → 导入插件包」成功导入 WorkflowX 预发布包并进入待授权状态。[桌面发布](https://github.com/TreeX-xx/JanusX/releases/tag/v0.9.12) · [官方目录](https://treex-xx.github.io/JanusX/plugins/index.json)
+
+正式市场已收录 WorkflowX 0.1.0，SuperAgent 0.1.3 替换 0.1.1。两个条目均要求 JanusX 0.9.13 至 1.0.0 之前的版本，支持 macOS arm64 和 Windows x64。0.9.12 的市场新装入口随替换关闭。本地构建的 0.9.13 与发行版读取同一签名目录。使用全新配置从 macOS arm64 DMG 启动后，已从市场安装两者，并验证插件启用状态、Worker 开关自动保存和设置跳转。[发布输入](https://github.com/TreeX-xx/JanusX/pull/20) · [WorkflowX 上架](https://github.com/TreeX-xx/JanusX/actions/runs/48281600975) · [SuperAgent 上架](https://github.com/TreeX-xx/JanusX/actions/runs/48282540381)
+
+收录后，WorkflowX 在「工作与协作」下显示。桌面端按 `official.workflowx` 为市场列表、详情、权限审阅和已安装列表提供同一个图标。图标从左上圆点进入橙色判断菱形，一条路线直接完成，另一条先经过左下的处理步骤。两条箭头都指向带勾的终点。[图标](../../../src/renderer/src/assets/plugins/workflowx.svg) · [市场映射](../../../src/renderer/src/components/plugins/PluginIcon.tsx)
 
 ### 本地验收
 

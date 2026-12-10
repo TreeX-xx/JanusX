@@ -148,6 +148,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBlueprintReviewHandlers()
   registerJanusChatHandlers()
   const superAgent = registerSuperAgentHandlers({ ...options,
+    workflowxEnabled: () => !!pluginService?.snapshot().plugins.some(plugin => plugin.manifest.id === 'official.workflowx' && plugin.enabled),
     activation: workspaceId => pluginService?.officialNative('official.superagent', workspaceId),
     getOccupiedPaths: () => terminalManager.listInstances().map(instance => instance.config.cwd),
   })

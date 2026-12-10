@@ -15,6 +15,16 @@
     "unlock": "Open PDF",
     "loading": "Loading PDF…"
   },
+  "stl": {
+    "loading": "Loading 3D model…",
+    "model": "STL model",
+    "reset": "Reset view",
+    "retry": "Retry",
+    "readError": "Unable to read the STL file.",
+    "invalid": "This STL file is damaged or has no viewable geometry.",
+    "graphicsError": "Unable to render the 3D model. This preview requires WebGL 2.",
+    "tooLarge": "This STL exceeds the {{limit}} MiB preview limit."
+  },
   "fileTree": {
     "searchPlaceholder": "Search files...",
     "ariaContent": "File explorer content",

@@ -7,6 +7,7 @@
 - [SuperAgent](superagent.svg) connects a cream lead robot to two lilac workers on a plum tile.
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
+- [WorkflowX](workflowx.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
 
 These assets are bundled with the renderer and mapped by exact official plugin ID. Discovery does not need a network request or an installed plugin to display them. Unknown IDs and failed image loads retain the initial-letter fallback. This is a host-owned artwork mapping, not a new manifest or signed catalog field; new official icons require a host update.
 

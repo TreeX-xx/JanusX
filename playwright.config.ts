@@ -12,6 +12,7 @@ const desktopTestFiles = [
   'browser-control-desktop.spec.ts',
   'element-picker-desktop.spec.ts',
   'pdf-preview-desktop.spec.ts',
+  'stl-preview-desktop.spec.ts',
   'desktop-agy-conversation.spec.ts',
   'desktop-claude-conversation.spec.ts',
   'desktop-codex-conversation.spec.ts',

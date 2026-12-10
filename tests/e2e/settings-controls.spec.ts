@@ -24,15 +24,13 @@ for (const plugin of ['blueprint', 'superagent', 'feishu']) {
 }
 
 test('settings select supports keyboard selection and Escape without closing settings', async ({ page }) => {
-  await page.goto('/settings.html?tab=notifications&theme=dark')
-  await page.getByRole('checkbox', { name: '启用远程提醒', exact: true }).check()
-  await page.getByRole('checkbox', { name: '启用飞书提醒', exact: true }).check()
-  const mode = page.getByRole('button', { name: '发送模式', exact: true })
+  await page.goto('/settings.html?tab=general&theme=dark')
+  const mode = page.getByRole('button', { name: '新会话默认视图', exact: true })
   await mode.press('ArrowDown')
   await expect(page.getByRole('listbox')).toBeVisible()
   await mode.press('End')
   await mode.press('Enter')
-  await expect(page.getByRole('textbox', { name: 'App ID', exact: true })).toBeVisible()
+  await expect(mode).toHaveText('对话')
   await mode.press('ArrowDown')
   await mode.press('Escape')
   await expect(page.getByRole('listbox')).toHaveCount(0)
@@ -53,18 +51,11 @@ for (const theme of ['dark', 'planche', 'white']) {
         await provider.click()
         await frame.getByRole('option', { name: 'Local provider', exact: true }).click()
         await expect(provider).toContainText('Local provider')
-        const codex = frame.getByRole('group', { name: 'Codex', exact: true })
-        await expect(codex.locator('img')).toHaveCSS('filter', theme === 'dark' ? 'invert(1)' : 'none')
-        const install = codex.getByRole('button').first()
-        const colors = await install.evaluate(node => {
-          const probe = document.createElement('span'); probe.style.color = 'var(--shell-text)'; node.append(probe)
-          const result = { background: getComputedStyle(node).backgroundColor, neutral: getComputedStyle(probe).color }
-          probe.remove(); return result
-        })
-        expect(colors.background).toBe(colors.neutral)
-        await install.click()
-        await expect(install).toBeDisabled()
-        await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'mcp.change').length)).toBe(1)
+        const workflow = frame.getByRole('group', { name: 'WorkflowX', exact: true })
+        const open = workflow.getByRole('button', { name: 'View WorkflowX in the marketplace' })
+        await expect(open).toHaveCSS('color', await workflow.getByRole('heading').evaluate(node => getComputedStyle(node).color))
+        await open.click()
+        await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'workflowx.open').length)).toBe(1)
       } else if (plugin === 'cpa') {
         const mode = frame.getByRole('combobox')
         await mode.click()
@@ -77,8 +68,8 @@ for (const theme of ['dark', 'planche', 'white']) {
         const idle = frame.getByRole('spinbutton', { name: 'Idle auto-close time' })
         await expect(capacity).toHaveValue('3')
         expect((await capacity.boundingBox())!.x).toBe((await idle.boundingBox())!.x)
+        await expect(frame.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
         await capacity.fill('4')
-        await frame.getByRole('button', { name: 'Save', exact: true }).click()
         await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string; input: unknown }> }).settingsCalls
           .filter(call => call.method === 'settings.capacity').map(call => call.input))).toEqual([4])
       } else {
@@ -102,12 +93,32 @@ for (const theme of ['dark', 'planche', 'white']) {
       for (const width of [650, 360]) {
         await page.setViewportSize({ width, height: 900 })
         expect(await frame.locator('body').evaluate(node => node.scrollWidth <= window.innerWidth)).toBe(true)
-        if (plugin === 'superagent' || plugin === 'figma') {
-          const scroll = frame.locator('[data-jx-settings-scroll]')
-          expect(await scroll.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-        }
+        const scroll = frame.locator('[data-jx-settings-scroll]')
+        expect(await scroll.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
         await page.screenshot({ path: test.info().outputPath(`${plugin}-${theme}-${width}.png`) })
       }
     })
   }
+}
+
+for (const [state, label] of [
+  ['available', 'View WorkflowX in the marketplace'],
+  ['installed', 'Manage WorkflowX'],
+  ['enabled', 'Open WorkflowX settings'],
+]) {
+  test(`SuperAgent links to WorkflowX when its plugin state is ${state}`, async ({ page }) => {
+    await page.goto(`/settings-plugins.html?plugin=superagent&workflowx=${state}`)
+    const frame = page.frameLocator('iframe')
+    const toggle = frame.getByLabel('Use WorkflowX by default for Workers')
+    await frame.getByRole('button', { name: label }).click()
+    const calls = () => page.evaluate(() => (window as unknown as { settingsCalls: { method: string; input?: unknown }[] }).settingsCalls)
+    await expect.poll(async () => (await calls()).filter(row => row.method === 'workflowx.open').length).toBe(1)
+    if (state === 'enabled') {
+      await toggle.check()
+      await expect.poll(async () => (await calls()).find(row => row.method === 'settings.save')?.input).toMatchObject({ workflowx: true })
+    } else {
+      await expect(toggle).toBeDisabled()
+      expect((await calls()).some(row => row.method === 'settings.save')).toBe(false)
+    }
+  })
 }

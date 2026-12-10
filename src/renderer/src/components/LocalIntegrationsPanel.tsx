@@ -108,7 +108,7 @@ export function LocalIntegrationsPanel({ initialWorkspaceId, onManagePlugins }: 
     } catch (cause) { setRemoval(null); setError(failure(cause)) }
     finally { setRemoving(false) }
   }
-  return <section className={styles.panel} aria-label={t('title')}>
+  return <section className={styles.panel} data-jx-settings-layout="wide" aria-label={t('title')}>
     <div className={styles.context}>
       <label><span>{t('scope')}</span><Select value={scope} onChange={setScope} disabled={locked} ariaLabel={t('scope')}
         options={[{ value: 'user', label: t('userScope') }, ...workspaces.filter(workspace => !isExternalWorkspaceRuntime(workspace.runtime)).map(workspace => ({ value: `workspace:${workspace.id}`, label: workspace.name }))]} /></label>

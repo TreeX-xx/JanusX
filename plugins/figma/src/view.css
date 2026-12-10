@@ -17,7 +17,6 @@ body { margin: 0; color: var(--shell-text); background: var(--shell-canvas); fon
 .figma-settings {
   box-sizing: border-box;
   height: 100vh;
-  padding: 22px clamp(20px, 4vw, 44px) 24px;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 .credential-actions {

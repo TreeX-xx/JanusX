@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-10-21T16:03:27.979Z",
+  "updated": "2026-12-09T10:56:03Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bd612cd8-0676-4c46-98ba-81d1dc008505"
 }
 ---
@@ -41,7 +41,7 @@ Later moves also resolve through [knowledge reorientation evidence](../../../../
 
 `合并吸收（2026-10-21 起）另立删除映射 [note-consolidation.json](../../../../docs/migrations/note-consolidation.json)：被吸收 Note 的 UUID、created 与源哈希留在清单里，事实与取舍原文并入幸存 Note 正文，`verify-note-corpus` 对映射内目标改为校验吸收记录一致、幸存目标身份正确、被吸收路径不再存在；引用方在合并当批已修复到幸存身份。原始迁移报告保持原字节，吸收身份不再要求活体存在。
 
-scripts/check-skills-sync.mjs` compares shared `.claude` and `.codex` skill files with host paths normalized, including the shared WorkflowX v2 dispatch adapter. `check:notes` runs in `verify`; `check:skills-sync` is included by `verify:local`. The mechanical gate and relocation tests cover the real repository and invalid fixtures; corpus navigation tests independently check reachability.
+`scripts/check-skills-sync.mjs` compares shared Claude and Codex skill files after normalizing host paths. JanusX reads WorkflowX rules through the plugin MCP. When both local skill directories are absent, the check succeeds with zero comparisons. `check:notes` runs in `verify`; `check:skills-sync` is included by `verify:local`. The mechanical gate and relocation tests cover the real repository and invalid fixtures; corpus navigation tests independently check reachability.
 
 ## Alternatives considered
 
@@ -53,7 +53,7 @@ scripts/check-skills-sync.mjs` compares shared `.claude` and `.codex` skill file
 ## Consequences
 
 - **Original verification**: `check:notes` passed 106 old-shape notes with 0 errors; `check:skills-sync` passed 47 shared files; 3 notes received link-depth repairs. The five-test gate run and these counts describe the original delivery, not the current corpus.
-- **Costs and limits**: cross-checkout links resolving outside the repo root are skipped, not verified; the shared dispatch adapter is compared byte-for-byte after host-path normalization; two grandfathered version pins stay allowlisted until the cutover rewrites live constraints. Revisit when the new-shape gate (`verify-harness-standard`, managed-block sync) lands in WorkFlowX.
+- **Costs and limits**: cross-checkout links resolving outside the repo root are skipped, not verified; two grandfathered version pins stay allowlisted until the cutover rewrites live constraints. Revisit when the new-shape gate (`verify-harness-standard`, managed-block sync) lands in WorkFlowX.
 
 ## Verification
 

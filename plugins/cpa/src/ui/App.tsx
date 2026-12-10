@@ -57,7 +57,7 @@ export function App({ settingsPage }: {settingsPage: boolean}) {
     return () => { disposed = true; clearInterval(timer) }
   }, [opened])
   const action = (operation: () => Promise<void>, success = '') => { setError(''); void operation().then(() => setNotice(success)).catch(cause => setError(cpaError(cause))) }
-  return <div className={styles.shell}>
+  return <div className={styles.shell} data-cpa-settings-page={settingsPage || undefined}>
     <header className={styles.toolbar}>
       <span className="runtime-label">CPA · {settings?.mode === 'external' ? t('common:cpa.external') : status ? t(`common:cpa.phase.${status.phase}`) : t('common:status.loading')}</span>
       {settings?.mode === 'managed' && settings.enabled && <button aria-label={t('common:cpa.copyKey')} title={t('common:cpa.copyKey')} onClick={() => action(cpa.copyManagementKey,t('common:cpa.keyCopied'))}><KeyRound size={15}/></button>}

@@ -3,6 +3,7 @@
 // .agents/notes/sessions/requirements/session-content-truth.md
 // Codex instruction header variants and cached-title repair:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
+import { browserCompletionTitle } from '../../shared/codex-browser-completion'
 import { isRuntimeNotification } from './runtime-notification'
 
 export type TranscriptKernelEngine = 'claude' | 'codex' | 'pi' | 'janus' | 'agy'
@@ -114,20 +115,34 @@ export function codexUserText(record: Record<string, unknown>, allowMirror = fal
   return undefined
 }
 
-export function codexAssistantText(record: Record<string, unknown>, allowMirror = false): string | undefined {
-  if (codexMirror(record) && !allowMirror) return undefined
+// Preserve the original whitespace for phase-sensitive display markers.
+function codexAssistantContent(record: Record<string, unknown>, allowMirror: boolean): unknown {
+  if (codexMirror(record) && !allowMirror) return
   const payload = asRecord(record.payload)
-  if (payload) {
-    const role = readString(payload.role)?.toLowerCase()
-    if (readString(record.type)?.toLowerCase() === 'response_item' && role === 'assistant') {
-      return textOfContent(payload.content)
-    }
-    const payloadType = readString(payload.type)?.toLowerCase()
-    if (payloadType === 'agent_message') {
-      return readString(payload.message) ?? readString(payload.text) ?? textOfContent(payload.content)
-    }
+  if (!payload) return
+  if (readString(record.type)?.toLowerCase() === 'response_item' && readString(payload.role)?.toLowerCase() === 'assistant') {
+    return payload.content
   }
-  return undefined
+  if (readString(payload.type)?.toLowerCase() === 'agent_message') {
+    if (readString(payload.message)) return payload.message
+    if (readString(payload.text)) return payload.text
+    return payload.content
+  }
+}
+
+export function codexAssistantText(record: Record<string, unknown>, allowMirror = false): string | undefined {
+  return textOfContent(codexAssistantContent(record, allowMirror))
+}
+
+function codexHistoryAnswer(record: Record<string, unknown>, allowMirror: boolean): string | undefined {
+  const content = codexAssistantContent(record, allowMirror)
+  if (asRecord(record.payload)?.phase === 'commentary') {
+    const raw = Array.isArray(content) && content.length === 1 ? asRecord(content[0]) : undefined
+    const text = raw?.type === 'output_text' ? raw.text : content
+    const title = typeof text === 'string' && browserCompletionTitle(text)
+    if (title) return title
+  }
+  return textOfContent(content)
 }
 
 function piMessageText(record: Record<string, unknown>, role: string): string | undefined {
@@ -246,7 +261,7 @@ export function kernelMessagesFromRecords(
       engine === 'claude'
         ? claudeAssistantText(record)
         : engine === 'codex'
-          ? codexAssistantText(record, !hasSource)
+          ? codexHistoryAnswer(record, !hasSource)
           : engine === 'pi'
             ? piAssistantText(record)
             : janusMessage(record, 'assistant')

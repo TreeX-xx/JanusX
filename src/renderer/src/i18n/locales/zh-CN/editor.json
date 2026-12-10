@@ -15,6 +15,16 @@
     "unlock": "打开 PDF",
     "loading": "正在加载 PDF…"
   },
+  "stl": {
+    "loading": "正在加载 3D 模型…",
+    "model": "STL 模型",
+    "reset": "重置视角",
+    "retry": "重试",
+    "readError": "无法读取 STL 文件。",
+    "invalid": "STL 文件已损坏或没有可显示的几何形状。",
+    "graphicsError": "无法渲染 3D 模型。此预览需要 WebGL 2。",
+    "tooLarge": "此 STL 超出 {{limit}} MiB 的预览上限。"
+  },
   "fileTree": {
     "searchPlaceholder": "搜索文件...",
     "ariaContent": "文件浏览器内容",

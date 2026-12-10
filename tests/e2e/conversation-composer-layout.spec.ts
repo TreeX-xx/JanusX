@@ -156,6 +156,81 @@ test('context control stays on the bottom toolbar and its popup does not move th
   await expect(input).toHaveText('Keep this draft')
 })
 
+test('file, tool and command suggestions share the composer anchor and fit a short, narrow pane', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex' })
+  await expect(input).toBeVisible()
+  await page.evaluate(() => {
+    window.electron.fileTree.children = async () => Array.from({ length: 16 }, (_, i) => ({
+      name: `file-${i}.ts`, path: `file-${i}.ts`, type: 'file',
+    }))
+  })
+  const files = page.getByRole('group', { name: 'Workspace files' })
+  const tools = page.locator('[data-composer-suggestions="#"]')
+  const slash = page.locator('[data-composer-suggestions="/"]')
+  await input.fill('Inspect @')
+  const firstFile = files.getByRole('button', { name: 'file-0.ts', exact: true })
+  await expect(firstFile).toBeVisible()
+  const fileBox = (await files.boundingBox())!
+  const fileRowHeight = (await firstFile.boundingBox())!.height
+  await input.press('Escape')
+  await expect(files).toHaveCount(0)
+  await expect(input).toHaveText('Inspect @')
+
+  await input.fill('/')
+  const modelCommand = slash.getByRole('option', { name: /^\/model/ })
+  await expect(modelCommand).toBeVisible()
+  const commandBox = (await slash.boundingBox())!
+  expect(commandBox.width).toBe(fileBox.width)
+  expect(commandBox.x).toBe(fileBox.x)
+  expect(commandBox.y + commandBox.height).toBeCloseTo(fileBox.y + fileBox.height, 0)
+  expect((await modelCommand.boundingBox())!.height).toBe(fileRowHeight)
+  await modelCommand.click()
+  await expect(slash).toHaveAttribute('data-panel', 'model')
+  await expect(slash.getByRole('listbox', { name: 'Model' })).toBeVisible()
+  await input.press('Escape')
+  await expect(slash).toHaveAttribute('data-panel', 'commands')
+
+  await input.fill('Inspect #')
+  const figma = tools.getByRole('option', { name: /^Figma/ })
+  await expect(figma).toBeVisible()
+  const toolBox = (await tools.boundingBox())!
+  expect(toolBox.width).toBe(fileBox.width)
+  expect(toolBox.width).toBeLessThan((await input.boundingBox())!.width)
+  expect(toolBox.x).toBe(fileBox.x)
+  expect(toolBox.y + toolBox.height).toBeCloseTo(fileBox.y + fileBox.height, 0)
+  expect((await figma.boundingBox())!.height).toBe(fileRowHeight)
+  await input.press('ArrowDown')
+  await expect(figma).toHaveAttribute('aria-selected', 'true')
+  await expect(input).toHaveAttribute('aria-activedescendant', (await figma.getAttribute('id'))!)
+
+  await page.setViewportSize({ width: 320, height: 420 })
+  await expect.poll(async () => (await tools.boundingBox())!.width).toBeLessThan(toolBox.width)
+  await figma.click()
+  await expect(input.locator('[data-capability="figma"]')).toBeVisible()
+  await expect(input).toBeFocused()
+  await expect(tools).toHaveCount(0)
+
+  await input.fill('/effort ')
+  await expect(slash).toHaveAttribute('data-panel', 'effort')
+  await expect(slash.getByRole('listbox')).toHaveAttribute('aria-orientation', 'horizontal')
+  const effortBox = (await slash.boundingBox())!
+  expect(effortBox.x + effortBox.width).toBeLessThanOrEqual(320)
+
+  await input.fill('Inspect @')
+  await expect(firstFile).toBeVisible()
+  const editorBox = (await input.boundingBox())!
+  const narrowFiles = (await files.boundingBox())!
+  expect(narrowFiles.y).toBeGreaterThanOrEqual(0)
+  expect(narrowFiles.x + narrowFiles.width).toBeLessThanOrEqual(320)
+  expect(narrowFiles.y + narrowFiles.height).toBeLessThan(editorBox.y)
+  for (let i = 0; i < 9; i++) await input.press('ArrowDown')
+  await expect(files.getByRole('button', { name: 'file-9.ts', exact: true }).and(files.locator('[data-active=true]'))).toBeInViewport()
+  await input.press('Enter')
+  await expect(input.getByRole('button', { name: 'Remove file-9.ts' })).toBeVisible()
+  await expect(input).toBeFocused()
+})
+
 for (const engine of ['claude', 'opencode']) test(`${engine} delivers live input while working without sending it twice after completion`, async ({ page }) => {
   await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
   const input = page.getByRole('combobox', { name: engine === 'claude' ? 'Message Claude' : 'Message OpenCode' })

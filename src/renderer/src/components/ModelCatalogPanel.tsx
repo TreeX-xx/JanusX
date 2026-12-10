@@ -92,7 +92,7 @@ export function ModelCatalogPanel() {
   }
 
   return (
-    <section className={styles.root} aria-busy={loading || refreshing}>
+    <section className={styles.root} data-jx-settings-layout="wide" aria-busy={loading || refreshing}>
       <div className={styles.toolbar}>
         <InputGroup className={styles.searchField}>
           <Search className={styles.searchIcon} size={15} aria-hidden="true" />

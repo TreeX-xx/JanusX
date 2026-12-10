@@ -50,6 +50,18 @@ describe('JanusChatStore', () => {
     expect(await store.load()).toMatchObject({ activeConversationId: 'legacy' })
   })
 
+  it('restores project-local report IDs alongside older report messages', async () => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const saved = snapshot('shared')
+    saved.conversations[0].messages = [
+      { id: 'worker-report:R1', workspaceId: 'alpha', role: 'assistant', timestamp: 1, content: 'First result' },
+      { id: 'worker-report:message-2', workerReportId: 'R1', workspaceId: 'beta', role: 'assistant', timestamp: 2, content: 'Second result' },
+    ]
+    await new JanusChatStore({ journalPath, legacyPath }).save(saved)
+    const restored = await new JanusChatStore({ journalPath, legacyPath }).load()
+    expect(restored?.conversations[0].messages).toEqual(saved.conversations[0].messages)
+  })
+
   it.each(['00000000-0000-4000-8000-000000000123', '../outside', '', null])('round-trips valid memo bindings and discards invalid identities: %s', async memoId => {
     const { JanusChatStore } = await import('../../src/main/janus/chat-store')
     const state = snapshot('memo-chat')

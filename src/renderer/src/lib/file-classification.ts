@@ -71,6 +71,7 @@ const EXTENSION_RULES: Record<string, FileRule> = {
   '.txt': ['document', 'code', 'plaintext'],
   '.log': ['document', 'code', 'plaintext'],
   '.pdf': ['document', 'pdf', null],
+  '.stl': ['document', 'stl', null],
   '.doc': ['document', 'binary', null],
   '.docx': ['document', 'binary', null],
   '.xls': ['document', 'binary', null],

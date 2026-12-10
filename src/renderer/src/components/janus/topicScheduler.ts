@@ -9,6 +9,7 @@ export interface TopicPorts {
   update(change: (current: Conversation[]) => Conversation[]): void
   save(): Promise<void>
   route(request: TopicRouteRequest): Promise<TopicRoute>
+  resolveWorkspace?(root: Conversation, focusedId: string | null, text: string, boundId?: string): Promise<string | null>
   run(conversation: Conversation, message: JanusChatMessage): Promise<void>
   steer(conversation: Conversation, message: JanusChatMessage): Promise<ChatSteerResult>
   stop(id: string): void
@@ -20,6 +21,7 @@ export interface TopicPorts {
 /** Busy-input routing follows .agents/notes/agent/superagent-interface.md; the engine guards each active turn. */
 export class TopicScheduler {
   private routes = new Map<string, Promise<void>>()
+  private workspaceRoutes = new Map<string, Promise<void>>()
   private running = new Set<string>()
   private started = new Set<string>()
   private deliveries = new Map<string, Promise<void>>()
@@ -36,7 +38,12 @@ export class TopicScheduler {
   }
   private history(c: Conversation): JanusChatMessage[] {
     const all = this.ports.read(), before = all.slice(0, all.findIndex(other => other.id === c.id))
-    const history = [...(this.find(c.topic!.rootId)?.messages ?? [])]
+    let workspaceId: string | null = null
+    const history = (this.find(c.topic!.rootId)?.messages ?? []).filter(message => {
+      // Root replies inherit the preceding user's scope in older saved conversations.
+      if (message.role === 'user' || message.workspaceId !== undefined) workspaceId = message.workspaceId ?? null
+      return workspaceId === null || workspaceId === c.topic!.workspaceId
+    })
     for (const prior of before.filter(other => other.topic?.rootId === c.topic!.rootId && other.topic.workspaceId === c.topic!.workspaceId)) {
       if (prior.topic!.fork?.request) history.push(prior.topic!.fork.request)
       history.push(...prior.messages)
@@ -77,7 +84,28 @@ export class TopicScheduler {
     const delivery = run(); this.deliveries.set(id, delivery)
     try { await delivery } finally { this.deliveries.delete(id) }
   }
-  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: { targetId?: string }): Promise<void> {
+  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: { targetId?: string; resolveWorkspace?: boolean }): Promise<void> {
+    if (options?.resolveWorkspace && this.ports.resolveWorkspace) {
+      const resolve = this.ports.resolveWorkspace
+      const prior = this.workspaceRoutes.get(rootId)
+      // Resolve consecutive inputs in submission order so a follow-up sees the preceding assignment.
+      const route = async () => {
+        const root = this.find(rootId)
+        if (this.closed || !root) throw new Error('Conversation is no longer available')
+        const branch = options.targetId ? this.find(options.targetId)?.topic : undefined
+        if (options.targetId && branch?.rootId !== rootId) throw new Error('Topic is no longer available')
+        const boundId = context?.worker?.kind === 'worker' ? context.worker.workspaceId : context?.projectWorkflow?.workspaceId
+          ?? (context?.capabilities?.length ? workspaceId ?? undefined : undefined)
+        if (branch && boundId && branch.workspaceId !== boundId) throw new Error('Conflicting workspace targets')
+        const scoped = branch && !branch.workspaceId ? null : await resolve(root, workspaceId, text, branch?.workspaceId ?? boundId)
+        if (this.closed) throw new Error('Conversation is no longer available')
+        await this.submit(rootId, scoped, text, separate, context, { targetId: options.targetId })
+      }
+      const next = (prior ?? Promise.resolve()).catch(() => {}).then(route)
+      this.workspaceRoutes.set(rootId, next)
+      try { await next } finally { if (this.workspaceRoutes.get(rootId) === next) this.workspaceRoutes.delete(rootId) }
+      return
+    }
     if (this.closed) return
     const root = this.find(rootId), content = text.trim()
     if (!root || !content) return
@@ -107,7 +135,8 @@ export class TopicScheduler {
     }
     const scope = this.ports.read().filter(c => c.topic?.rootId === rootId && c.topic.workspaceId === workspaceId)
     const last = scope.at(-1)
-    if (last?.topic?.state === 'ready' && !last.topic.direct && !last.topic.fork && !last.topic.inputs.length
+    if (last?.topic?.state === 'ready' && last === this.ports.read().filter(c => c.topic?.rootId === rootId).at(-1)
+      && !last.topic.direct && !last.topic.fork && !last.topic.inputs.length
       && !scope.some(c => this.busy(c) || c.topic!.state === 'routing')) {
       this.change(last.id, c => ({ ...c,
         topic: { ...c.topic!, inputs: [{ message, state: 'queued' }], diagnostic: undefined,

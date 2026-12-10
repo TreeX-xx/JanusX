@@ -306,6 +306,12 @@ test('local signed build installs disabled, opens in the full desktop and visual
     }
     let plugin = await guest()
     await expect(plugin.getByRole('heading', { name: 'Blueprint settings', exact: true })).toBeVisible()
+    const title = (await page.locator('[data-workbench-settings] > section > header h2').boundingBox())!
+    const nativeView = (await page.locator('[data-plugin-settings-page] [data-plugin-native]').boundingBox())!
+    for (const target of ['.jx-settings-hint', 'fieldset h3', '[data-jx-settings-group]']) {
+      const element = (await plugin.locator(`.blueprint-settings ${target}`).first().boundingBox())!
+      expect(Math.abs(nativeView.x + element.x - title.x), target).toBeLessThanOrEqual(1)
+    }
     await plugin.getByLabel('Commits per check', { exact: true }).fill('9')
     await expect(plugin.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible()
     await page.locator('[data-settings-trigger]').click()

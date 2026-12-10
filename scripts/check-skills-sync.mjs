@@ -32,6 +32,7 @@ export function checkSkillsSync(root = process.cwd()) {
   const warnings = []
   const claudeDir = joinPath(root, '.claude', 'skills')
   const codexDir = joinPath(root, '.codex', 'skills')
+  if (!existsSync(claudeDir) && !existsSync(codexDir)) return { errors, warnings, compared: 0 }
   if (!existsSync(claudeDir)) errors.push('missing .claude/skills directory')
   if (!existsSync(codexDir)) errors.push('missing .codex/skills directory')
   if (errors.length) return { errors, warnings, compared: 0 }

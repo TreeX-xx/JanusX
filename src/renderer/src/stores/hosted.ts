@@ -16,6 +16,7 @@ export const DEFAULT_REPOSITORY_VIEW: RepositoryView = {
   query: { kind: 'issue', state: 'open', filter: 'all', search: '', page: 1 }, selected: null, scrollTop: 0,
 }
 interface HostedStore {
+  repositoryWorkspaceId: string | null
   connections: Record<string, HostedConnection | null>
   loginPath: string | null
   revision: number
@@ -27,7 +28,7 @@ interface HostedStore {
   setView: (path: string, view: RepositoryView) => void
 }
 export const useHostedStore = create<HostedStore>((set, get) => ({
-  connections: {}, loginPath: null, revision: 0, views: {},
+  repositoryWorkspaceId: null, connections: {}, loginPath: null, revision: 0, views: {},
   refresh: (path) => {
     const existing = pending.get(path)
     if (existing) return existing

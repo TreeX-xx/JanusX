@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
+import type { SuperAgentAPI } from '../../../../shared/ipc/superagent'
+import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
+import type { SuperAgentEnvironment, SuperAgentGitOperation } from '../../../../shared/superagent-environment'
+import type { SuperAgentScheduleEntry, SuperAgentScheduleSnapshot } from '../../../../shared/superagent-scheduling'
+import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
+import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
+import { useSuperAgentWorkspaceIds, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
+import { useSuperAgentUIStore } from '../../stores/superagent-ui'
+import { workerHeadline } from './workerPresentation'
+import { useSuperAgentAvailability } from './useSuperAgentAvailability'
+
+export interface WorkView {
+  detail: SuperAgentWorkDetail
+  report?: string
+  environment?: SuperAgentEnvironment
+  operation?: SuperAgentGitOperation
+  schedule?: SuperAgentScheduleEntry
+  node?: SuperAgentWorkflowNode
+  workflow?: SuperAgentWorkflow
+  worker?: SuperAgentWorkerSnapshot
+  workspaceLabel?: string
+}
+
+interface ProjectWork {
+  views: WorkView[]
+  workers: SuperAgentWorkerSnapshot[]
+  workflows: SuperAgentWorkflow[]
+  schedule?: SuperAgentScheduleSnapshot
+  total: number
+  error: string
+  order: number
+}
+
+const emptyProject: ProjectWork = { views: [], workers: [], workflows: [], total: 0, error: '', order: 0 }
+
+async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: number, current: () => boolean) {
+  const [snapshot, live, environments, scheduled, plans] = await Promise.all([
+    api.snapshot(workspaceId), api.workers(workspaceId), api.environments(workspaceId), api.schedule(workspaceId),
+    api.workflows?.(workspaceId),
+  ])
+  if (!current()) return
+  const flows = plans?.workflows ?? []
+  const workflowWorkIds = new Set(flows.flatMap(flow => flow.nodes.flatMap(node => node.workId ? [node.workId] : [])))
+  const resident = snapshot.works.filter(work => {
+    if (workflowWorkIds.has(work.id)) return true
+    if (pendingReportQuestion(work, snapshot.reports)) return true
+    const worker = live.find(row => row.workId === work.id && row.retiredAt === undefined)
+    const arranged = scheduled.entries.find(row => row.workId === work.id)
+    if (work.closedAt === null && environments.operations.some(row => row.workId === work.id && row.status === 'pending')) return true
+    return worker ? work.closedAt === null || !worker.stopConfirmed
+      : work.closedAt === null && arranged && ['queued', 'paused', 'cancelled', 'awaiting-approval', 'starting', 'interrupted', 'failed', 'blocked'].includes(arranged.status)
+  })
+  // Pagination must never hide an unanswered request or an explicitly located work.
+  const focus = useSuperAgentUIStore.getState().workFocus
+  const selected = resident.sort((a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null) || b.createdAt - a.createdAt)
+    .filter((work, index) => index < limit || (work.id === focus?.workId && workspaceId === focus.workspaceId) || !!pendingReportQuestion(work, snapshot.reports)
+      || workflowWorkIds.has(work.id)
+      || environments.operations.some(row => row.workId === work.id && row.status === 'pending')
+      || scheduled.entries.some(row => row.workId === work.id && ['queued', 'paused', 'starting', 'interrupted', 'failed', 'blocked'].includes(row.status))
+      || live.some(row => row.workId === work.id && !row.stopConfirmed)
+      || live.some(row => row.workId === work.id && !row.restored && !row.stopConfirmed &&
+        (row.conversation.approvals.length || row.conversation.questions?.some(question => question.status === 'pending')
+          || row.commitRequest?.status === 'pending' || row.conversation.startup || row.conversation.needsTerminal)))
+  const cards = await Promise.all(selected.map(async work => {
+    const detail = await api.workDetail(workspaceId, work.id)
+    const report = detail.reports.find(row => row.id === work.latestReportId)
+    const workflow = flows.find(flow => flow.nodes.some(node => node.workId === work.id))
+    return { detail, report: report?.summary,
+      workflow, node: workflow?.nodes.find(node => node.workId === work.id),
+      environment: environments.environments?.find(row => row.workId === work.id && row.removedAt === null && row.releasedAt === undefined),
+      operation: environments.operations.find(row => row.workId === work.id && row.status === 'pending'),
+      schedule: scheduled.entries.find(row => row.workId === work.id) }
+  }))
+  return { views: cards, workers: live, schedule: scheduled, workflows: flows, total: resident.length, error: plans?.diagnostic || scheduled.diagnostic || '' }
+}
+
+export function useSuperAgentWorkFeed(enabled: boolean) {
+  const workspaces = useSuperAgentWorkspaces()
+  const workspaceIds = useSuperAgentWorkspaceIds(workspaces)
+  const available = useSuperAgentAvailability(null, enabled && workspaceIds.length > 0)
+  const api = enabled && available ? window.electron?.superAgent : undefined
+  const workFocus = useSuperAgentUIStore(state => state.workFocus)
+  const [projects, setProjects] = useState(new Map<string, ProjectWork>())
+  const [limit, setLimit] = useState(10)
+  const refreshProject = useRef<(id: string, focusWorkId?: string) => Promise<void>>()
+  const sequence = useRef(0)
+  const refresh = useCallback(async (id: string) => { await refreshProject.current?.(id) }, [])
+
+  useLayoutEffect(() => {
+    if (!api || !workspaceIds.length) {
+      setProjects(new Map())
+      return
+    }
+    let active = true
+    const sources = new Map(workspaceIds.map(id => [id, { read: 0, runtime: 0, visible: new Set<string>(), poll: true }]))
+    setProjects(previous => new Map([...previous].filter(([id]) => sources.has(id))))
+    const update = (id: string, change: (previous: ProjectWork) => ProjectWork) => setProjects(previous => {
+      if (!active) return previous
+      return new Map(previous).set(id, change(previous.get(id) ?? emptyProject))
+    })
+    const read = async (id: string, focusWorkId?: string) => {
+      const source = sources.get(id)
+      if (!active || !source || (focusWorkId && source.visible.has(focusWorkId))) return
+      const revision = ++source.read, runtime = source.runtime, order = ++sequence.current
+      const current = () => active && source.read === revision
+      try {
+        const result = await readProjectWork(api, id, limit, current)
+        if (!result || !current()) return
+        source.visible = new Set(result.views.map(row => row.detail.work.id))
+        source.poll = !!(result.total || result.workflows.length || result.error)
+        update(id, previous => ({ ...result, order, workers: runtime === source.runtime ? result.workers : previous.workers }))
+      } catch (reason) {
+        if (!current()) return
+        source.poll = true
+        update(id, previous => ({ ...previous, error: String(reason) }))
+      }
+    }
+    refreshProject.current = read
+    // Bound initial fan-out. Subsequent changes only reread the project that emitted them.
+    const readBatch = async (ids: string[]) => {
+      for (let i = 0; active && i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(id => read(id)))
+    }
+    const onChange = (change: { workspaceId: string }) => { void read(change.workspaceId) }
+    const records = api.onChanged(onChange), environments = api.onEnvironmentsChanged(onChange)
+    const scheduling = api.onScheduleChanged(onChange), workflows = api.onWorkflowsChanged?.(onChange)
+    const runtime = api.onWorkerChanged(worker => {
+      const source = sources.get(worker.workspaceId)
+      if (!active || !source) return
+      source.runtime++
+      update(worker.workspaceId, previous => ({ ...previous, workers: worker.retiredAt !== undefined
+        ? previous.workers.filter(row => row.workId !== worker.workId || row.executionId !== worker.executionId)
+        : [...previous.workers.filter(row => row.workId !== worker.workId), worker] }))
+      if (worker.retiredAt !== undefined || !source.visible.has(worker.workId)) void read(worker.workspaceId)
+    })
+    void readBatch(workspaceIds)
+    const timer = window.setInterval(() => {
+      void readBatch(workspaceIds.filter(id => sources.get(id)?.poll))
+    }, 30_000)
+    return () => {
+      active = false
+      refreshProject.current = undefined
+      window.clearInterval(timer)
+      records(); environments(); scheduling(); workflows?.(); runtime()
+    }
+  }, [api, workspaceIds, limit])
+  useEffect(() => {
+    if (workFocus && !workFocus.handled) void refreshProject.current?.(workFocus.workspaceId, workFocus.workId)
+  }, [workFocus])
+
+  const feed = useMemo(() => {
+    const views: WorkView[] = [], workflows: SuperAgentWorkflow[] = [], errors: string[] = []
+    const schedules = new Map<string, SuperAgentScheduleSnapshot>()
+    const titleOwners = new Map<string, string>(), ambiguousTitles = new Set<string>()
+    const trackTitle = (title: string, workspaceId: string) => {
+      const previous = titleOwners.get(title)
+      if (previous && previous !== workspaceId) ambiguousTitles.add(title)
+      titleOwners.set(title, workspaceId)
+    }
+    let latest: ProjectWork | undefined, total = 0, settled = 0
+    for (const workspace of workspaces) {
+      const data = projects.get(workspace.id)
+      if (!data) continue
+      const workspaceLabel = workspaces.length > 1 ? workspace.label : undefined
+      for (const view of data.views) {
+        const worker = data.workers.find(row => row.workId === view.detail.work.id)
+        views.push({ ...view, workspaceLabel, worker })
+        trackTitle(workerHeadline(view.detail.work.title, worker), workspace.id)
+      }
+      for (const flow of data.workflows) {
+        workflows.push(flow)
+        trackTitle(flow.title, workspace.id)
+      }
+      total += data.total
+      if (data.schedule || data.error) settled++
+      if (data.error) errors.push(workspaceLabel ? workspaceLabel + ' · ' + data.error : data.error)
+      if (data.schedule) {
+        schedules.set(workspace.id, data.schedule)
+        if (!latest || data.order > latest.order) latest = data
+      }
+    }
+    // Capacity is global in every scheduler response. Keep a single recent reading.
+    return { views, workflows, ambiguousTitles, schedules, schedule: latest?.schedule, total, settled, error: errors.join('\n') }
+  }, [workspaces, projects])
+  const loading = enabled && workspaceIds.length > 0 && (available === undefined || (!!api && !feed.views.length && !feed.workflows.length && !feed.error && feed.settled < workspaceIds.length))
+  return { api, workspaces, loading, ...feed, setLimit, refresh }
+}

@@ -163,7 +163,7 @@ JanusX 将普通对话、工具调用、Task 执行和可选的 SuperAgent 编�
 
 普通工程对话按工作区权限使用工具，SuperAgent 自行派工。桌面提供已有 Task 的文档、状态、回执、交接与[线程历史](../sessions/threads/thread-registry-activation.md)。旧 Task 执行器和[蓝图维护循环](legacy-loop-removal.md)已退役。[Note 格式与接入历史](../blueprint/workflowx-v2-adoption.md)说明兼容范围。
 
-SuperAgent 的输入先持久化，工作绑定具体工作区与执行身份；[调度器](superagent-scheduling.md)控制容量、排队和恢复，[环境](superagent-environments.md)承载工作目录、批准与 Git 操作，[Worker](superagent-workers.md)维护原生线程、投递、汇报及停止语义。普通聊天和编排入口分别检查能力；当前宿主、官方实验插件和引擎的分工见[插件迁移](superagent-plugin-migration.md)，平台与真实模型验证见[验证记录](superagent-verification.md)。
+SuperAgent 使用左侧已登记且获授权的项目目录。输入按项目或全局查询归属接收，同一对话呈现各项目的消息。项目输入先持久化，工作绑定具体工作区与执行身份；[调度器](superagent-scheduling.md)控制容量、排队和恢复，[环境](superagent-environments.md)承载工作目录、批准与 Git 操作，[Worker](superagent-workers.md)维护原生线程、投递、汇报及停止语义。普通聊天和编排入口分别检查能力；当前宿主、官方实验插件和引擎的分工见[插件迁移](superagent-plugin-migration.md)，平台与真实模型验证见[验证记录](superagent-verification.md)。
 
 [项目流程](ideas/superagent-reusable-workflows.md)由 SuperAgent 在对话中保存和修订，同一项目中的新任务可以按名称调用。每次运行固定定义版本，输入框的逐步引擎标签只覆盖本次调用。
 

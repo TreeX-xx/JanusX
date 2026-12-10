@@ -129,3 +129,55 @@ test('a failed continuation stays visible in the confirmation dialog until retry
   await confirm.click()
   await expect(dialog).toHaveCount(0)
 })
+
+test('history renders a compact Markdown excerpt and a structured answer in details', async ({ page }) => {
+  await page.goto('/session-panel.html')
+  const card = page.locator('[data-session-id="session-0"]')
+  const answer = [
+    '## 检查结果', '', '- **通过**，运行 `npm test`。', '- 打开 [报告](https://example.org/report)。',
+    '', '| 项目 | 结果 |', '| --- | --- |', '| 输入 | 正常 |',
+    '', '```sh', 'echo "**literal**"', '```',
+  ].join('\n')
+  await page.evaluate(answer => {
+    const list = window.electron.session.list
+    window.electron.session.list = async (filter) => (await list(filter)).map(row => ({
+      ...row, conversationPreview: answer,
+    }))
+    const get = window.electron.session.get
+    window.electron.session.get = async (id) => {
+      const pending = get(id)
+      window.sessionFixture.resolve()
+      const detail = await pending
+      return detail && { ...detail, turns: detail.turns.map(turn => ({ ...turn, excerpt: answer })) }
+    }
+    window.electron.session.getTranscript = async () => null
+  }, answer)
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await expect(card.locator('strong').first()).toHaveText('检查结果')
+  await expect(card.locator('a')).toHaveCount(0)
+  await card.locator('button[aria-expanded]').click()
+  await expect(card.locator('strong').filter({ hasText: '通过' })).toHaveCount(2)
+  await card.getByRole('button', { name: '查看详情' }).click()
+  const dialog = page.getByRole('dialog')
+  const heading = dialog.getByRole('heading', { name: '检查结果' })
+  await expect(heading).toBeVisible()
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog.locator('pre code')).toHaveText('echo "**literal**"')
+  await expect(dialog.getByRole('link', { name: '报告' })).toHaveAttribute('href', 'https://example.org/report')
+  for (const theme of ['planche', 'dark', 'white']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    const colors = await dialog.locator('li').first().evaluate(el => ({
+      text: getComputedStyle(el).color,
+      emphasis: getComputedStyle(el.querySelector('strong')!).color,
+      code: getComputedStyle(el.querySelector('code')!).color,
+    }))
+    expect(colors.emphasis).not.toBe(colors.text)
+    expect(colors.code).not.toBe(colors.text)
+  }
+  await page.setViewportSize({ width: 390, height: 720 })
+  const table = dialog.getByRole('table')
+  await expect(table).toBeVisible()
+  const widths = await table.locator('..').evaluate(el => [el.clientWidth, el.scrollWidth])
+  expect(widths[1]).toBeGreaterThan(widths[0])
+  expect(await dialog.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390)
+})

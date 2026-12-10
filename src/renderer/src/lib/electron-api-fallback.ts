@@ -73,6 +73,7 @@ export function installElectronApiFallback(): void {
       read: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       save: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       readBinary: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
+      readStl: () => Promise.resolve({ error: 'read-failed' }),
       stat: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       reveal: () => Promise.resolve({ success: false, error: 'Electron file API is unavailable' }),
     },

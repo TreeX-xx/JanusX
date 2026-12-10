@@ -1,6 +1,8 @@
 import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
 import { expect, test, type Locator } from '@playwright/test'
 
+const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
+
 test('the plugin manager and installed plugin settings center the cold load hint', async ({ page }) => {
   await page.goto('/settings.html?plugin-market&en')
   const main = page.locator('[data-workbench-settings] main')
@@ -143,7 +145,9 @@ test('featured plugins and responsive catalog rows open standalone details and r
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&theme=white')
   await page.getByRole('tab', { name: '发现插件', exact: true }).click()
   const cards = page.locator('[data-catalog-id]')
-  await expect(cards).toHaveCount(7)
+  await expect(cards).toHaveCount(8)
+  const collaboration = page.locator('#plugin-group-collaborationPlugins')
+  await expect.poll(() => collaboration.locator(workflowxIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   const first = await cards.nth(0).boundingBox()
   const second = await cards.nth(1).boundingBox()
   expect(first!.y).toBe(second!.y)
@@ -172,17 +176,17 @@ test('featured plugins and responsive catalog rows open standalone details and r
   expect(await page.locator('[data-plugin-settings]').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.screenshot({ path: 'artifacts/plugins/market-grid-narrow.png', fullPage: true })
   const search = page.getByRole('searchbox')
-  await search.fill('架构')
+  await search.fill('工程标准')
   await expect(feature).toHaveCount(0)
   await expect(cards).toHaveCount(1)
   await cards.first().focus()
   await page.keyboard.press('Enter')
-  await expect(detail).toBeVisible()
+  await expect(detail.locator(workflowxIcon)).toBeVisible()
   await expect(cards.first()).toBeHidden()
   expect(await detail.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(detail).toHaveCount(0)
-  await expect(search).toHaveValue('架构')
+  await expect(search).toHaveValue('工程标准')
   await expect(cards.first()).toBeFocused()
 })
 
@@ -218,16 +222,20 @@ test('quick installation reviews the individual plugin, and developer tools disc
   await expect(page.getByText('共 0 条运行记录')).toBeVisible()
 })
 
-test('package import opens the signed plugin’s review inside its installed row', async ({ page }) => {
-  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&en')
+test('importing WorkflowX before catalog listing shows its icon in the installed row and permission review', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&en')
+  await expect(page.locator('[data-catalog-id="official.blueprint"]')).toBeVisible()
+  await expect(page.locator('[data-catalog-id="official.workflowx"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Import plugin package' })).toHaveCount(0)
   await (await developerPackageButton(page)).click()
-  const row = page.locator('[data-plugin-id="official.blueprint"]')
+  const row = page.locator('[data-plugin-id="official.workflowx"]')
   await expect(page.getByRole('tab', { name: /^Installed/ })).toHaveAttribute('aria-selected', 'true')
   const review = row.getByRole('region', { name: 'Review permissions' })
   await expect(review).toContainText('JanusX')
+  await expect(review.locator(workflowxIcon)).toBeVisible()
   await expect(review.getByRole('button', { name: 'Grant and enable' })).toBeVisible()
   await review.getByRole('button', { name: 'Cancel' }).click()
+  await expect(row.locator(workflowxIcon)).toBeVisible()
   await expect(row.getByRole('button', { name: 'Review permissions' })).toBeEnabled()
-  await expect(page.locator('[data-tab="extension:official.blueprint/settings"]')).toHaveCount(0)
+  await expect(page.locator('[data-tab="extension:official.workflowx/settings"]')).toHaveCount(0)
 })

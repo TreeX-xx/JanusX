@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import { fetch as fetchRuntime, EnvHttpProxyAgent } from 'undici'
 import type { Workspace } from '../../shared/ipc/workspace'
+import { sortWorkspaceSidebar } from '../../shared/workspace-sidebar'
 import { parseRuntimeResource, runtimeResource, normalizeWorkspaceRuntime, isExternalWorkspaceRuntime, type ExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { assertApplicationRunning } from '../shutdown/quit-state'
 
@@ -281,6 +282,22 @@ export function projectWorkspace(workspace: Workspace): Workspace {
   return isExternalWorkspaceRuntime(workspace.runtime)
     ? { ...workspace, path: runtimeResource(workspace.id, workspace.runtime.root) }
     : { ...workspace, runtime: normalizeWorkspaceRuntime(workspace.runtime) }
+}
+/** The sidebar and workspace-aware services read the same registered records. */
+export async function listSidebarWorkspaces(): Promise<Workspace[]> {
+  const directory = workspaceRecordsDirectory()
+  await mkdir(directory, { recursive: true })
+  const workspaces: Workspace[] = []
+  for (const name of await readdir(directory)) {
+    if (!name.endsWith('.json')) continue
+    try {
+      const data = await readFile(join(directory, name), 'utf8')
+      workspaces.push(projectWorkspace(JSON.parse(data)))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  return sortWorkspaceSidebar(workspaces)
 }
 export async function resolveRuntimeResource(value: unknown): Promise<{ runtime: ExternalRuntime; root: string; path: string; relative: string; workspaceId: string } | null> {
   const resource = parseRuntimeResource(value)

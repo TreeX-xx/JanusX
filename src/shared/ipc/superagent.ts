@@ -11,8 +11,19 @@ import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowS
 
 import type { ProjectWorkflowDefinition, ProjectWorkflowSummary } from '../project-workflow'
 
+export interface SuperAgentWorkspaceRequest {
+  text: string
+  focusedId: string | null
+  recent: Array<{ workspaceId: string | null; role: 'user' | 'assistant'; content: string }>
+  providerId?: string
+  modelId?: string
+}
+
+export type SuperAgentWorkspaceRoute = { kind: 'workspace'; workspaceId: string } | { kind: 'global' } | { kind: 'clarify' }
+
 export const SUPERAGENT_CHANNELS = {
   available: 'superagent:available',
+  routeWorkspace: 'superagent:route-workspace',
   workerModels: 'superagent:worker-models',
   workflows: 'superagent:workflows',
   projectWorkflows: 'superagent:project-workflows',
@@ -55,6 +66,7 @@ export const SUPERAGENT_CHANNELS = {
 /** Renderer can submit user input and read records, never forge worker reports or delivery. */
 export interface SuperAgentAPI {
   available(workspaceId?: string): Promise<boolean>
+  routeWorkspace(request: SuperAgentWorkspaceRequest): Promise<SuperAgentWorkspaceRoute>
   workerModels(backend: 'codex' | 'claude'): Promise<import('../conversation-display').ConversationModelOption[]>
   workflows(workspaceId: string): Promise<SuperAgentWorkflowSnapshot>
   projectWorkflows(workspaceId: string): Promise<ProjectWorkflowSummary[]>

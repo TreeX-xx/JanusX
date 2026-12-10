@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../../src/shared/ipc/superagent'
 import { SuperAgentService } from '../../src/main/janus/superagent/service'
 import { registerSuperAgentHandlers } from '../../src/main/ipc/superagent-handlers'
-import { WorkerSettingsStore, type WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
+import { WorkerSettingsStore, WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
 import { createWork, otherWorkspace, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), expose: vi.fn() }))
@@ -48,18 +48,31 @@ describe('SuperAgent host admission and IPC', () => {
     expect((await fixture.store.snapshot(scope)).inputs).toEqual([])
   })
 
-  function register(workerSettings?: WorkerSettingsEngines) {
+  function register(workerSettings?: WorkerSettingsEngines, workflowxEnabled = () => false) {
     const frame = {}
     const send = vi.fn()
     const contents = { id: 10, mainFrame: frame, isDestroyed: () => false, send }
     const window = { isDestroyed: () => false, webContents: contents }
     const closedWindow = { isDestroyed: () => true, webContents: { ...contents, id: 11, send: vi.fn() } }
-    const options = { getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
-    registerSuperAgentHandlers(options, service)
+    const options = { workflowxEnabled, getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
+    const host = registerSuperAgentHandlers(options, service)
     const handlers = new Map(mocks.handle.mock.calls.map(([channel, callback]) => [channel, callback]))
     const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent
-    return { handlers, event, send, closedWindow }
+    return { handlers, event, send, closedWindow, host }
   }
+
+  it('checks the current WorkflowX plugin state before enabling the Worker default', async () => {
+    let enabled = false
+    const { host } = register(new WorkerSettingsEngines(new WorkerSettingsStore(fixture.root)), () => enabled)
+    const save = (workflowx: boolean) => host.pluginCall('superagent.settings.save', {
+      workspaceId: null, input: { defaultBackend: 'codex', enabled: ['codex'], workflowx },
+    })
+    await expect(save(true)).rejects.toThrow('Enable the WorkflowX plugin first')
+    enabled = true
+    await expect(save(true)).resolves.toMatchObject({ workflowx: true })
+    enabled = false
+    await expect(save(false)).resolves.toMatchObject({ workflowx: false })
+  })
 
   it('reads and invalidates only the requested project library through authorized IPC', async () => {
     const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
@@ -96,6 +109,7 @@ describe('SuperAgent host admission and IPC', () => {
   it('permits only allowed main frames and broadcasts minimal changes after saving', async () => {
     const { handlers, event, send, closedWindow } = register()
     const submit = handlers.get(SUPERAGENT_CHANNELS.submitInput)!
+    expect(() => handlers.get(SUPERAGENT_CHANNELS.routeWorkspace)!({ ...event, senderFrame: {} }, {})).toThrow('main frames')
     await expect(submit({ ...event, sender: { id: 99 } }, submission())).rejects.toThrow('main frames')
     await expect(submit({ ...event, senderFrame: {} }, submission())).rejects.toThrow('main frames')
     expect(send).not.toHaveBeenCalled()
@@ -107,7 +121,7 @@ describe('SuperAgent host admission and IPC', () => {
     await submit(event, input)
     expect(send).toHaveBeenCalledTimes(1)
     expect([...handlers.keys()]).toEqual([
-      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.workerModels,
+      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.routeWorkspace, SUPERAGENT_CHANNELS.workerModels,
       SUPERAGENT_CHANNELS.workerDefaults, SUPERAGENT_CHANNELS.workerPolicy, SUPERAGENT_CHANNELS.updateWorkerPolicy, SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.updateWorkerDefaults, SUPERAGENT_CHANNELS.workerSettings,
       SUPERAGENT_CHANNELS.configureWorker, SUPERAGENT_CHANNELS.refreshWorkerModels,
       SUPERAGENT_CHANNELS.submitInput, SUPERAGENT_CHANNELS.snapshot, SUPERAGENT_CHANNELS.workDetail, SUPERAGENT_CHANNELS.readResource,

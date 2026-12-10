@@ -12,9 +12,8 @@
 .identity h1 { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 19px; line-height: 1.4; overflow-wrap: anywhere; }
 .identity h1 > [data-preset] { width: 18px; height: 18px; flex: none; }
 .meta { color: var(--shell-muted); font-size: 12px; }
-.content h2 { margin: 14px 0 0; font-size: 12px; color: var(--shell-muted); }
-.turn { display: grid; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--shell-border-soft); }
-.turn strong { color: var(--shell-muted); font-size: 12px; font-weight: 500; }
-.turn p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-.prompt { width: fit-content; max-width: 100%; padding: 7px 9px; border-radius: 8px; background: var(--shell-chrome); }
+.content > h2 { margin: 14px 0 0; font-size: 12px; color: var(--shell-muted); }
+.turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--shell-border-soft); }
+.turn > div > strong { color: var(--shell-muted); font-size: 12px; font-weight: 500; }
+.prompt { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; width: fit-content; max-width: 100%; padding: 7px 9px; border-radius: 8px; background: var(--shell-chrome); }
 .error { margin-top: 10px; color: var(--status-danger); overflow-wrap: anywhere; }

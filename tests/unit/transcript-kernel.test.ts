@@ -63,6 +63,18 @@ describe('transcript kernel', () => {
     expect(pairTurns(messages)).toEqual([{ prompt: 'q', excerpt: 'a' }])
   })
 
+  it('shows the title of a standalone Codex browser completion in commentary', () => {
+    const marker = '::browser-complete{title="Checked the page"}'
+    const message = (phase: string, text: string) => JSON.stringify({ type: 'response_item',
+      payload: { role: 'assistant', phase, content: [{ type: 'output_text', text }] },
+    })
+    const reply = (phase: string, text: string) => extractKernelMessages([message(phase, text)], 'codex')[0]?.text
+    expect(reply('commentary', marker)).toBe('Checked the page')
+    expect(reply('final_answer', marker)).toBe(marker)
+    expect(reply('commentary', '    ' + marker)).toBe(marker)
+    expect(reply('commentary', '`' + marker + '`')).toBe('`' + marker + '`')
+  })
+
   it('keeps mirrors when a codex file has no source records', () => {
     const lines = [
       JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'q' } }),

@@ -15,7 +15,7 @@ export function JanusContextComposer({ context, inputRef, references, draft, set
   inputRef: RefObject<ConversationInputHandle>
   references: ConversationReference[]; draft: string; setDraft(value: string): void
   onImporting(value: boolean): void; pickerActive: boolean
-  children(control?: ReactNode): ReactNode
+  children(control?: ReactNode, mentionMenu?: ReactNode): ReactNode
 }) {
   const [open, setOpen] = useState(false)
   useEffect(() => { if (pickerActive) setOpen(false) }, [pickerActive])

@@ -3,6 +3,12 @@ import type { Workspace, WorkspaceSidebarGroup } from './ipc/workspace'
 export type WorkspaceSidebarDropPosition = 'before' | 'after'
 export type WorkspaceSidebarBoundary = 'start' | 'end'
 
+type WorkspaceLabelFields = Pick<Workspace, 'id' | 'name' | 'path'>
+export function workspaceOptionLabel(workspace: WorkspaceLabelFields, choices: readonly WorkspaceLabelFields[]): string {
+  return choices.some(other => other.id !== workspace.id && other.name === workspace.name)
+    ? workspace.name + ' · ' + workspace.path : workspace.name
+}
+
 function groupId(workspace: Workspace): string | null {
   return workspace.sidebarGroup?.id ?? null
 }

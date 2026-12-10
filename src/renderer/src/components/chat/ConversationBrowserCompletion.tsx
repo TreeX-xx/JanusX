@@ -1,9 +1,7 @@
 import { Globe } from 'lucide-react'
 import type { ConversationEngine, ConversationItem } from '../../../../shared/conversation-display'
+import { browserCompletionPrefix, browserCompletionTitle } from '../../../../shared/codex-browser-completion'
 import styles from '../AgentSessionPane.module.css'
-
-const prefix = '::browser-complete{title="'
-const marker = /^::browser-complete\{title=("(?:[^"\\\r\n]|\\.)*")\}$/
 
 type BrowserCompletion = { state: 'streaming' } | { state: 'completed'; title: string }
 
@@ -11,18 +9,12 @@ type BrowserCompletion = { state: 'streaming' } | { state: 'completed'; title: s
 export function codexBrowserCompletion(item: ConversationItem | undefined, engine: ConversationEngine): BrowserCompletion | undefined {
   if (engine !== 'codex' || item?.type !== 'agentMessage' || item.phase !== 'commentary' || item.truncated) return
   const text = item.text.trimEnd()
-  if (item.status === 'inProgress' && !/[\r\n]/.test(text) && (prefix.startsWith(text) || text.startsWith(prefix))) {
+  if (item.status === 'inProgress' && !/[\r\n]/.test(text) && (browserCompletionPrefix.startsWith(text) || text.startsWith(browserCompletionPrefix))) {
     return { state: 'streaming' }
   }
-  if (item.status !== 'completed' || !text.startsWith(prefix)) return
-  const match = marker.exec(text)
-  if (!match) return
-  try {
-    const title: string = JSON.parse(match[1]).trim()
-    if (title && !/[\r\n]/.test(title)) return { state: 'completed', title }
-  } catch {
-    // Malformed markers remain regular message text.
-  }
+  if (item.status !== 'completed' || !text.startsWith(browserCompletionPrefix)) return
+  const title = browserCompletionTitle(text)
+  if (title) return { state: 'completed', title }
 }
 
 export function ConversationBrowserCompletion({ title }: { title: string }) {

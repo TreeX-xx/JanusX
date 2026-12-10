@@ -39,10 +39,10 @@ export function revealSuperAgentWorkers() {
 
 /** Browse the actual checkout through the existing Git/Diff tool; no Worker input is changed. */
 export async function openSuperAgentChanges(workspaceId: string, path: string) {
-  const [{ useWorkspaceStore }, { switchActiveWorktree }, { useRightToolStore }] = await Promise.all([
+  const [{ useWorkspaceStore }, { activateWorkspaceScope }, { useRightToolStore }] = await Promise.all([
     import('@/stores/workspace'), import('@/features/workspace/actions'), import('@/stores/right-tools'),
   ])
-  if (useWorkspaceStore.getState().activeWorkspaceId !== workspaceId) return
-  await switchActiveWorktree(workspaceId, path)
+  if (!isSuperAgentEnabled(workspaceId)) return
+  await activateWorkspaceScope(workspaceId, path)
   if (useWorkspaceStore.getState().activeWorkspaceId === workspaceId) useRightToolStore.getState().openTool('git')
 }

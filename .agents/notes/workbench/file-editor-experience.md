@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-19",
-  "updated": "2026-12-02T02:07:08Z",
+  "updated": "2026-12-08T03:30:18Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -71,6 +71,14 @@ Worker、CMap、标准字体及 WASM 随 renderer 构建分发，无 CDN 依赖�
 重打包后，`node scripts/check-packaged-runtime.mjs --portable --release-dir release/11-2` 通过，包含仓库外临时目录中的 unpacked、portable payload 和 portable stub 检查，模块图、模型适配器导入、renderer／preload 及原生 GPU 启动均通过。打包排除同步检查通过。
 
 本次 Note 校验为 321 篇、0 errors，保留 17 条既有外部链接诊断。主题 CSS 生成检查通过；主题审计仍有 6 条来自既有 ConversationAttachment、ConversationImages、ConversationStartupPanel 工作区改动的诊断，PDF 样式无剩余诊断，未将这些组件改动纳入本次提交。
+
+## STL 模型预览
+
+右侧文件预览与浮窗共用按需加载的只读 STL 查看器，支持 ASCII 和二进制文件。模型加载后自动适应画布，可旋转、缩放、平移和重置视角。解析在 Web Worker 中运行，Three.js 与 Worker 随 renderer 构建分发。画布随面板尺寸调整，交互时按需绘制，收起后停止绘制。关闭或切换标签时释放 GPU 资源。
+
+本机 STL 通过独立 IPC 读取原始字节，上限为 64 MiB。远程工作区复用运行时的二进制读取，上限为 32 MiB。主进程在读取前检查大小，查看器按需读取，文件会话仅保留元数据。STL 读入后仍需完整解析并向 GPU 上传网格，因此保留上限以控制内存占用。若需支持超过上限的模型，应先评估分块读取和网格简化。
+
+桌面验证使用约 50 MiB、1,048,576 个三角面的二进制 STL，覆盖右侧预览、拖动旋转、重置视角和浮窗。另验证 ASCII STL、损坏文件、超额提示，以及模拟远程工作区的 17 MiB 读取。
 
 ## Alternatives considered
 

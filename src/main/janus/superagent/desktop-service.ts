@@ -10,6 +10,7 @@ import type { WorkerPreviewBridge } from './worker-preview'
 export class DesktopSuperAgentService extends SuperAgentService {
   readonly projectWorkflows = new ProjectWorkflowLibrary(this.store.directory)
   readonly projectWorkflowStarts = new SerialQueue()
+  workspaceDirectory?: import('./workspace-directory').WorkspaceDirectory
   activation?: Pick<NativePluginService, 'signal' | 'call' | 'active'>
   removal?: import('./removal').SuperAgentRemoval
   workerPolicy?: WorkerSettingsStore

@@ -29,7 +29,7 @@ function Account({ api, t }: PageProps) {
     } catch (cause) { setMessage(failure(cause, t)) } finally { setBusy(false) }
   }
   useEffect(() => { void update('account.status') }, [api])
-  return <main><h1>{t('飞书文档', 'Feishu Docs')}</h1>
+  return <div data-jx-settings-scroll="viewport"><main data-jx-settings-layout="form"><h1>{t('飞书文档', 'Feishu Docs')}</h1>
     <p>{t('为飞书自建应用开通 docx:document 权限并发布该版本，再将目标云盘文件夹以可编辑权限共享给该应用。', 'Enable docx:document for your Feishu internal app and release that version. Give the app edit access to the destination Drive folder.')}</p>
     <div className="fields">
       <label>App ID<input value={id} onChange={e => setId(e.target.value)} required placeholder="cli_…" /></label>
@@ -38,7 +38,7 @@ function Account({ api, t }: PageProps) {
         onClick={() => void update('account.save')}>{t('验证并保存', 'Verify and save')}</button>
         {saved && <button type="button" disabled={busy} onClick={() => void update('account.remove')}>{t('断开应用', 'Disconnect app')}</button>}</div>
     </div><p role="status">{saved && t('已连接应用 ', 'Connected to ') + saved}</p>{message && <p role="alert">{message}</p>}
-  </main>
+  </main></div>
 }
 
 function Summary({ api, t }: PageProps) {

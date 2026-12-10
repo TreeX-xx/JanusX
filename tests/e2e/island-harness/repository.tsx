@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
+import { RightDockToggle } from '../../../src/renderer/src/components/right-tools/RightDockToggle'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
@@ -26,14 +27,18 @@ const overrides = new Map<string, Partial<HostedDetail>>()
 const imageReads: string[] = []
 const imageSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420"><rect width="960" height="420" rx="24" fill="#263742"/><rect x="60" y="140" width="220" height="140" rx="12" fill="#6e9a98"/><rect x="370" y="140" width="220" height="140" rx="12" fill="#b4c8b8"/><rect x="680" y="140" width="220" height="140" rx="12" fill="#e2cc9d"/><path d="M280 210h90m220 0h90" stroke="#fff" stroke-width="8"/><text x="60" y="80" fill="white" font-family="sans-serif" font-size="32">Repository workflow</text></svg>'
 Object.assign(fixture, { imageReads, failImage: params.has('image-error') })
-const comments: Record<number, string[]> = {}
+const comments = new Map<string, string[]>()
+const itemKey = (path: string, kind: HostedItemKind, number: number) => JSON.stringify([path, kind, number])
+const writeTargets: HostedTarget[] = []
+Object.assign(fixture, { writeTargets, activeWorkspace: () => useWorkspaceStore.getState().activeWorkspaceId,
+  removeWorkspace: (id: string) => useWorkspaceStore.setState(state => ({ workspaces: state.workspaces.filter(row => row.id !== id) })) })
 const repoName = (path: string) => path.endsWith('Beta') ? 'Beta' : 'Alpha'
 const makeItem = (path: string, kind: HostedItemKind, number: number): HostedDetail => ({
   kind, number, title: repoName(path) + (kind === 'issue' ? ' issue ' : ' review ') + number,
   body: '## Background\n\nKeep repository actions close to the work.\n\n- Preserve workspace context\n- Show clear status\n\n`literal code`',
   state: 'open', author: 'tree', labels: ['enhancement', 'workbench'], url: 'https://' + host + '/team/' + repoName(path) + '/issues/' + number,
   updatedAt: '2026-11-03T12:00:00Z', assignees: ['maintainer'], checks: kind === 'review' ? [{ name: 'Unit tests', state: 'pass' }] : [],
-  ...(kind === 'review' ? { head: 'feature/repository', base: 'main', sha: 'a'.repeat(40) } : {}), ...overrides.get(kind + ':' + number),
+  ...(kind === 'review' ? { head: 'feature/repository', base: 'main', sha: 'a'.repeat(40) } : {}), ...overrides.get(itemKey(path, kind, number)),
 })
 Object.assign(window.electron.hosted, {
   image: async (_target: HostedTarget, path: string) => {
@@ -57,15 +62,17 @@ Object.assign(window.electron.hosted, {
     return { items: Array.from({ length: query.page === 1 ? 20 : 1 }, (_, i) => makeItem(target.workspacePath, query.kind, start + i)), nextPage: query.page === 1 ? 2 : null }
   },
   detail: async (target: HostedTarget, kind: HostedItemKind, number: number) => makeItem(target.workspacePath, kind, number),
-  discussion: async (_target: HostedTarget, _kind: HostedItemKind, number: number) => ({ items: (comments[number] ?? ['Ready for review.']).map((body, index) => ({ id: String(index), body, author: 'maintainer', createdAt: '2026-11-03T12:30:00Z' })), nextPage: null }),
-  mutate: async (_target: HostedTarget, mutation: HostedMutation) => {
+  discussion: async (target: HostedTarget, kind: HostedItemKind, number: number) => ({ items: (comments.get(itemKey(target.workspacePath, kind, number)) ?? ['Ready for review.']).map((body, index) => ({ id: String(index), body, author: 'maintainer', createdAt: '2026-11-03T12:30:00Z' })), nextPage: null }),
+  mutate: async (target: HostedTarget, mutation: HostedMutation) => {
+    writeTargets.push(target)
     fixture.writes.push(mutation)
     if (!fixture.authorized) throw Error('HTTP 401 Unauthorized')
     if (fixture.failWrite) throw Error('Write denied')
     const number = mutation.action === 'create' ? 999 : mutation.number
-    if (mutation.action === 'comment') comments[number] = [...comments[number] ?? [], mutation.body]
-    if (mutation.action === 'edit' || mutation.action === 'create') overrides.set(mutation.kind + ':' + number, { title: mutation.title, body: mutation.body })
-    if (mutation.action === 'close' || mutation.action === 'reopen' || mutation.action === 'merge') overrides.set(mutation.kind + ':' + number, { ...overrides.get(mutation.kind + ':' + number), state: mutation.action === 'close' ? 'closed' : mutation.action === 'merge' ? 'merged' : 'open' })
+    const key = itemKey(target.workspacePath, mutation.kind, number)
+    if (mutation.action === 'comment') comments.set(key, [...comments.get(key) ?? [], mutation.body])
+    if (mutation.action === 'edit' || mutation.action === 'create') overrides.set(key, { title: mutation.title, body: mutation.body })
+    if (mutation.action === 'close' || mutation.action === 'reopen' || mutation.action === 'merge') overrides.set(key, { ...overrides.get(key), state: mutation.action === 'close' ? 'closed' : mutation.action === 'merge' ? 'merged' : 'open' })
     return { number }
   },
   loginStart: async (path: string) => { fixture.started.push(path); return { id: 'login-fixture', provider, output: '', finished: false } },
@@ -112,7 +119,7 @@ function Preview() {
   const collapsed = useAppStore(state => state.panelCollapsed)
   return <main style={{ display: 'flex', height: '100vh', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
     <style>{'.workspace-sidebar { width: 252px; }'}</style><Sidebar />
-    <div style={{ flex: 1, minWidth: 0, padding: 24, color: 'var(--shell-dim)' }}>Workspace</div>
+    <div style={{ flex: 1, minWidth: 0, padding: 24, color: 'var(--shell-dim)' }}>Workspace {params.has('login') && <RightDockToggle />}</div>
     <RightDock effectiveCollapsed={collapsed} effectiveMaxWidth={520} forcedCollapsed={false} onResizingChange={() => {}} />
   </main>
 }

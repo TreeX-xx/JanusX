@@ -64,6 +64,12 @@ jobs:
         working-directory: JanusX
         run: npm run plugins:check:platform
 
+      - name: Feature controls, workspace and settings layouts
+        working-directory: JanusX
+        run: |
+          npm run ui:check:controls
+          npm run ui:check:surfaces
+
       - name: Official plugin distribution
         working-directory: JanusX
         run: npm run plugins:distribution:test:tools

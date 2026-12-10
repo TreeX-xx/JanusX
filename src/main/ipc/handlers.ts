@@ -2,7 +2,7 @@ import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { randomUUID } from 'node:crypto'
 // Note: .agents/notes/desktop/workspace-state-storage.md
 import { workspaceIo } from '@janus-agent/agent-core'
-import { projectWorkspace, validateRuntime, runtimeRequest } from '../workspace/runtime'
+import { listSidebarWorkspaces, projectWorkspace, validateRuntime, runtimeRequest } from '../workspace/runtime'
 import { workspaceFileIpc } from '../workspace/runtime-ipc'
 import { spawnProcess as spawn } from '../platform/process-host'
 import { getGitIgnoredPaths } from './file-tree-ignore'
@@ -18,7 +18,6 @@ import {
   type WorkspaceCreateInput,
   type WorkspaceUpdates,
 } from '../../shared/ipc/workspace'
-import { sortWorkspaceSidebar } from '../../shared/workspace-sidebar'
 import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
 import { SHELL_PROFILE_CHANNELS } from '../../shared/ipc/shell-profiles'
 import { authorizeRendererAction, type RendererActionAuthorizer } from '../agent/runtime/shell-runtime'
@@ -377,16 +376,7 @@ export function registerWorkspaceHandlers(
 
   ipcMain.handle(WORKSPACE_CHANNELS.initialize, async () => {
     try {
-      await ensureDir(WORKSPACES_DIR)
-      const files = await readdir(WORKSPACES_DIR)
-      const workspaces: Workspace[] = []
-      for (const file of files) {
-        if (file.endsWith('.json')) {
-          const data = await readFile(join(WORKSPACES_DIR, file), 'utf-8')
-          workspaces.push(projectWorkspace(JSON.parse(data)))
-        }
-      }
-      const orderedWorkspaces = sortWorkspaceSidebar(workspaces)
+      const orderedWorkspaces = await listSidebarWorkspaces()
       return {
         loadState: orderedWorkspaces.length > 0 ? 'workspace-loaded' : 'no-workspace',
         workspaces: orderedWorkspaces,
@@ -397,18 +387,7 @@ export function registerWorkspaceHandlers(
     }
   })
 
-  ipcMain.handle(WORKSPACE_CHANNELS.list, async () => {
-    await ensureDir(WORKSPACES_DIR)
-    const files = await readdir(WORKSPACES_DIR)
-    const workspaces: Workspace[] = []
-    for (const file of files) {
-      if (file.endsWith('.json')) {
-        const data = await readFile(join(WORKSPACES_DIR, file), 'utf-8')
-        workspaces.push(projectWorkspace(JSON.parse(data)))
-      }
-    }
-    return sortWorkspaceSidebar(workspaces)
-  })
+  ipcMain.handle(WORKSPACE_CHANNELS.list, () => listSidebarWorkspaces())
 
   ipcMain.handle(WORKSPACE_CHANNELS.load, async (_event, id: string) => {
     const data = await readFile(join(WORKSPACES_DIR, `${id}.json`), 'utf-8')

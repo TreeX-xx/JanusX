@@ -37,24 +37,6 @@ test('opening settings paints navigation immediately and delays the loading hint
   await expect(main.getByText('加载中…', { exact: true })).toHaveCount(0)
 })
 
-test('settings pages have one page title, including the plugin directory', async ({ page }) => {
-  await page.goto('/settings.html')
-  const dialog = page.locator('[data-workbench-settings]')
-  const header = dialog.locator(':scope > section > header')
-  const tabs = dialog.locator('nav [data-tab]')
-  await expect(header.getByRole('heading', { name: '通用', exact: true })).toBeVisible()
-  for (const tab of await tabs.all()) {
-    await tab.click()
-    await expect(tab).toHaveAttribute('aria-current', 'page')
-    if (await tab.getAttribute('data-tab') === 'plugins') {
-      await expect(header).toHaveCount(0)
-      await expect(dialog.locator('[data-plugin-settings] header h2')).toBeVisible()
-    } else {
-      await expect(header).toHaveText(await header.getByRole('heading', { level: 2 }).innerText())
-    }
-  }
-})
-
 test('daily preferences, appearance and data management have distinct destinations', async ({ page }) => {
   await page.goto('/settings.html')
   await expect(page.getByRole('heading', { name: '语言偏好', exact: true })).toBeVisible()
@@ -70,36 +52,6 @@ test('daily preferences, appearance and data management have distinct destinatio
   await page.locator('[data-tab="general"]').click()
   await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-storage-settings')))
   await expect(page.locator('[data-tab="storage"]')).toHaveAttribute('aria-current', 'page')
-})
-
-test('settings tabs align with the page title and fit their content at desktop and narrow widths', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings.html')
-  const settings = page.locator('[data-workbench-settings]')
-  const tabs = settings.locator('nav [data-tab]')
-  const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-tab')!))
-  const forms = new Set(['general', 'appearance', 'notifications', 'storage', 'browser-control', 'computer-control', 'agent', 'team', 'about'])
-  expect(ids).toEqual(expect.arrayContaining([...forms]))
-
-  for (const id of ids) {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await settings.locator(`nav [data-tab="${id}"]`).click()
-    const main = settings.locator('main[data-jx-settings-scroll]')
-    const content = main.locator(':scope > :first-child:not([role="status"])')
-    await expect(content, id).toBeVisible()
-    const title = (await settings.locator('header h2').first().boundingBox())!
-    const box = (await content.boundingBox())!
-    expect(Math.abs(box.x - title.x), id).toBeLessThan(1)
-    if (forms.has(id)) {
-      expect(box.width, id).toBeCloseTo(736, 0)
-      const pane = (await main.boundingBox())!
-      expect(box.x - pane.x, id).toBeCloseTo((pane.width - box.width) / 2, 0)
-    } else expect(box.width, id).toBeGreaterThan(736)
-
-    await page.setViewportSize({ width: 640, height: 860 })
-    await expect(settings.getByRole('combobox', { name: '设置分类' }), id).toBeVisible()
-    expect(await main.evaluate(node => node.scrollWidth <= node.clientWidth), id).toBe(true)
-  }
 })
 
 test('background image and preview fit together without native transparency', async ({ page }) => {

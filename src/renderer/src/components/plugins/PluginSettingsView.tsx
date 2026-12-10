@@ -9,7 +9,7 @@ export function PluginSettingsView({ page, active, onManage }: { page: PluginSet
   return <section className="h-full min-h-0 w-full" data-plugin-settings-page={page.id}>
     {page.enabled ? <PluginViewShell key={`${page.id}:${page.digest}`} pluginId={page.pluginId} localViewId={page.viewId}
       viewId={page.id} location="settings" workspaceId={null} workspacePath={null} active={active} />
-      : <div className="p-4"><p role="status">{t('plugins:settingsEnableRequired')}</p>
+      : <div><p role="status">{t('plugins:settingsEnableRequired')}</p>
         <SettingsButton type="button" onClick={onManage}>{t('plugins:managePlugin')}</SettingsButton></div>}
   </section>
 }

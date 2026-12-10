@@ -11,6 +11,7 @@ import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/ext
 import { PLUGIN_SETTINGS_EVENT } from '@/extensions/plugin-configuration-navigation'
 import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
+import '@janusx/ui/settings-page.css'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
 import { ScrollArea, Select, SettingsLoading, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
@@ -209,7 +210,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
           <h2 className={styles.title}>{title}</h2>
         </header>}
 
-        <SettingsSurface as="main" scrollable className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage ? styles.pluginBody : ''}`}>
+        <SettingsSurface as="main" scrollable={!pluginPage?.enabled} className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage?.enabled ? styles.pluginBody : ''}`}>
           <Suspense fallback={<SettingsLoading label={tCommon('common:status.loading')} />}>
             {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
             {activeTab === 'general' && <GeneralSettingsPanel />}

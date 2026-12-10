@@ -16,7 +16,13 @@ import { Button, Input, Select, SettingsCheckbox, SettingsSurface, SettingsSecti
 </SettingsSurface>
 ```
 
-Use `layout="form"` for a reading column up to 736 px and `layout="wide"` for charts and directories that fill the available width. The desktop centers its form pages. A section with a `heading` places a thin rule below its title and between adjacent rows. Row labels align with the title on the page background. Place `SettingsGroup` inside an existing fieldset or below a custom section header to preserve its label, actions and disabled behavior.
+Use the shared controls in desktop feature panels, dialogs, sidebars and plugin views. For structural actions use `Button variant="plain"`; use native inputs for file, date, color and range selection. Run `npm run ui:check:controls` to check JSX across the renderer and plugin sources. When replacing a legacy raw control, reduce its count in `scripts/ui-controls-baseline.json`.
+
+All settings pages start at the same edge as the page title. Use `layout="form"` for a reading column up to 736 px and `layout="wide"` for charts and directories that can use the full 1024 px column. A section with a `heading` places a thin rule below its title and between adjacent rows. Row labels align with the title on the page background. Place `SettingsGroup` inside an existing fieldset or below a custom section header to preserve its label, actions and disabled behavior.
+
+In a plugin settings view, put `<SettingsSurface scrollable>` on a full-width scroll container and place the form inside it. The desktop applies the page margins to that container. A plain HTML page can use a full-height `<div data-jx-settings-scroll="viewport">` around `<main data-jx-settings-layout="form">`. Standalone previews can import `@janusx/ui/settings-page.css` for the same layout.
+
+For a new in-repository plugin settings entry, call `mountSettingsPage(YourSettings)` from `plugins/shared/settings-page.tsx` with a `#root` element in the entry HTML. The page receives `api` and `zh` props. Pass `'wide'` as the second argument for a directory or chart. Register the view in `tests/e2e/island-harness/settings-plugins.tsx` with its real component and SDK responses. Run `npm run ui:check:surfaces` to check the built-in settings navigation and manifest-declared plugin settings views at desktop and narrow widths, alongside workspace split panes and keyboard interactions.
 
 Render `<SettingsLoading label={loadingLabel} />` in the settings body while the page or its initial data loads. It fills the available body and announces the localized label in the center after 300 ms. Render errors and retry actions separately.
 

@@ -126,7 +126,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
     return mode === 'hour' ? t('settings:usageStats.customHourly') : mode === 'week' ? t('settings:usageStats.customWeekly') : t('settings:usageStats.customDaily')
   }, [range, normalized, t])
   return (
-    <section className={styles.panel} data-theme-base={definition.base} aria-label={t('settings:usageStats.title')}>
+    <section className={styles.panel} data-jx-settings-layout={embedded ? 'wide' : undefined} data-theme-base={definition.base} aria-label={t('settings:usageStats.title')}>
       <div className={styles.head}>
         <div className={styles.headInfo}>
           {!embedded && <h3 className={styles.title}>{t('settings:usageStats.title')}</h3>}

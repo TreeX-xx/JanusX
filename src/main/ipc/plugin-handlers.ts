@@ -111,7 +111,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
-        if (record.manifest.id === 'official.blueprint' && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
+        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
           signal.throwIfAborted()
           const pluginId = 'official.workflowx'
           const installed = service.snapshot().plugins.find(plugin => plugin.manifest.id === pluginId)

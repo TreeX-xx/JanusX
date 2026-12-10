@@ -9,6 +9,8 @@ export interface JanusChatMessage {
   context?: MessageContext
   /** Captured when sent; later workspace navigation never retargets this input. */
   workspaceId?: string | null
+  /** Reports and reviews retain their project-local source ID independently of the chat message ID. */
+  workerReportId?: string
   timeline?: ChatTimelineSnapshot
   id: string
   role: 'user' | 'assistant'
@@ -185,8 +187,9 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     if (message.role !== 'user' && message.role !== 'assistant') return []
     const timeline = message.role === 'assistant' ? normalizeChatTimeline(message.timeline) : undefined
     const workspaceId = message.workspaceId === null ? null : boundedString(message.workspaceId, MAX_ID_LENGTH) ?? undefined
+    const workerReportId = message.role === 'assistant' && /^worker-(report|review):/.test(messageId) ? boundedString(message.workerReportId, MAX_ID_LENGTH) : undefined
     const context = message.role === 'user' ? normalizeMessageContext(message.context) : undefined
-    return [{ id: messageId, role: message.role, content, timestamp, ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated) ? { timeline } : {}) }]
+    return [{ id: messageId, role: message.role, content, timestamp, ...(workerReportId ? { workerReportId } : {}), ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated) ? { timeline } : {}) }]
   })
 
   const attachedWorkspaceIds = Array.isArray(source.attachedWorkspaceIds)

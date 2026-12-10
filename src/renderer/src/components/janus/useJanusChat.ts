@@ -72,8 +72,14 @@ import {
 } from './janusRuntimeState'
 
 import { TopicScheduler, recoverTopics } from './topicScheduler'
+import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 
 export type Message = JanusChatMessage
+
+function matchesWorkerResult(message: Message, kind: 'report' | 'review', workspaceId: string, reportId: string) {
+  const prefix = 'worker-' + kind + ':'
+  return message.role === 'assistant' && message.id.startsWith(prefix) && message.workspaceId === workspaceId && (message.workerReportId ?? message.id.slice(prefix.length)) === reportId
+}
 
 export interface ConversationSummary {
   id: string
@@ -364,9 +370,11 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     let cancelled = false
     const unsubscribe = api.onChanged(change => {
       if (change.kind !== 'report' && change.kind !== 'review' && change.kind !== 'work') return
+      const canRead = () => !cancelled && isSuperAgentEnabled(change.workspaceId) && useWorkspaceStore.getState().workspaces.some(row => row.id === change.workspaceId)
+      if (!canRead()) return
       void (async () => {
         const [records, scheduling] = await Promise.all([api.snapshot(change.workspaceId), api.schedule(change.workspaceId)])
-        if (cancelled) return
+        if (!canRead()) return
         for (const work of records.works) {
           const review = work.review
           if (!review || ['pending', 'reviewing'].includes(review.state)) continue
@@ -374,15 +382,14 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
             ?? records.inputs.find(row => row.id === work.sourceInputId)?.conversationId
           const conversation = conversationsRef.current.find(row => row.id === conversationId)
           if (!conversation) continue
-          const messageId = 'worker-review:' + review.reportId
           const content = i18n.t(`janus:superagent.review.${review.state}`) + ' · ' + work.title + '\n\n' + review.summary
             + (review.findings.length ? '\n\n' + review.findings.map(text => '- ' + text).join('\n') : '')
           updateConversation(conversation.id, current => {
-            const previous = current.messages.find(row => row.id === messageId)
+            const previous = current.messages.find(row => matchesWorkerResult(row, 'review', change.workspaceId, review.reportId))
             if (previous && previous.timestamp >= review.updatedAt) return current
-            const message = { id: messageId, role: 'assistant' as const, timestamp: review.updatedAt, workspaceId: change.workspaceId, content }
+            const message = { id: previous?.id ?? 'worker-review:' + crypto.randomUUID(), workerReportId: review.reportId, role: 'assistant' as const, timestamp: review.updatedAt, workspaceId: change.workspaceId, content }
             return { ...current, updatedAt: Math.max(current.updatedAt, review.updatedAt), messages: capChatMessages(previous
-              ? current.messages.map(row => row.id === messageId ? message : row) : [...current.messages, message]) }
+              ? current.messages.map(row => row === previous ? message : row) : [...current.messages, message]) }
           })
         }
         for (const report of records.reports) {
@@ -391,13 +398,13 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           const conversationId = scheduling.entries.find(row => row.workId === work.id)?.conversationId
             ?? records.inputs.find(row => row.id === work.sourceInputId)?.conversationId
           const conversation = conversationsRef.current.find(row => row.id === conversationId)
-          const messageId = 'worker-report:' + report.id
-          if (!conversation || conversation.messages.some(row => row.id === messageId)) continue
+          const delivered = (row: Message) => matchesWorkerResult(row, 'report', change.workspaceId, report.id)
+          if (!conversation || conversation.messages.some(delivered)) continue
           const body = await api.readResource(change.workspaceId, report.resourceId)
-          if (cancelled) return
-          updateConversation(conversation.id, current => current.messages.some(row => row.id === messageId) ? current : {
+          if (!canRead()) return
+          updateConversation(conversation.id, current => current.messages.some(delivered) ? current : {
             ...current, updatedAt: Date.now(), messages: capChatMessages([...current.messages, {
-              id: messageId, role: 'assistant', timestamp: report.receivedAt, workspaceId: change.workspaceId,
+              id: 'worker-report:' + crypto.randomUUID(), workerReportId: report.id, role: 'assistant', timestamp: report.receivedAt, workspaceId: change.workspaceId,
               content: i18n.t('janus:superagent.report') + ' · ' + work.title + '\n\n' + body.text,
             }]),
           })
@@ -784,6 +791,9 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       let latest = conversationsRef.current.find((item) => item.id === id)
       if (!latest) return
       const automaticWorkspace = !!latest.topic
+      if (automaticWorkspace && userMessage.workspaceId && (!workspacesRef.current.some(row => row.id === userMessage.workspaceId) || !isSuperAgentEnabled(userMessage.workspaceId))) {
+        throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
+      }
       const resources = workspaceResources(automaticWorkspace
         ? { ...latest, attachedWorkspaceIds: userMessage.workspaceId ? [userMessage.workspaceId] : [] }
         : latest, workspacesRef.current)
@@ -1493,6 +1503,33 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const topicPorts = useRef({ startRequest, stop, islandConversationId, defaultApprovalMode })
   topicPorts.current = { startRequest, stop, islandConversationId, defaultApprovalMode }
   if (!topicSchedulerRef.current) topicSchedulerRef.current = new TopicScheduler({
+    resolveWorkspace: async (root, focusedId, text, boundId) => {
+      const registered = () => workspacesRef.current.filter(item => isSuperAgentEnabled(item.id))
+      const workspaces = registered()
+      if (boundId) {
+        if (!workspaces.some(item => item.id === boundId)) throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
+        return boundId
+      }
+      if (!workspaces.length) return null
+      if (workspacesRef.current.length === 1 && (!focusedId || focusedId === workspaces[0].id)) return workspaces[0].id
+      const recent = conversationsRef.current.filter(row => row.topic?.rootId === root.id)
+        .flatMap(row => {
+          const scoped = row.topic!.workspaceId
+          if (scoped && !workspaces.some(item => item.id === scoped)) return []
+          const recorded = new Set(row.messages.map(message => message.id))
+          return [...row.messages, ...row.topic!.inputs.map(input => input.message).filter(message => !recorded.has(message.id))]
+            .slice(-6).map(message => ({ workspaceId: scoped, role: message.role, content: message.content.slice(0, 600), timestamp: message.timestamp }))
+        }).sort((a, b) => a.timestamp - b.timestamp).slice(-6)
+        .map(({ workspaceId, role, content }) => ({ workspaceId, role, content }))
+      const model = await getSuperAgentModel(root.superAgentModel)
+      const api = window.electron.superAgent
+      if (!api) throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
+      const result = await api.routeWorkspace({ text, focusedId, recent, ...model })
+      if (result.kind === 'global') return null
+      if (result.kind === 'clarify') throw new Error(i18n.t('janus:superagent.clarifyWorkspace'))
+      if (!registered().some(item => item.id === result.workspaceId)) throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
+      return result.workspaceId
+    },
     direct: async (conversation, message) => {
       const target = message.context?.worker
       if (target?.kind !== 'worker' || target.workspaceId !== conversation.topic?.workspaceId) throw new Error('Invalid Worker target')

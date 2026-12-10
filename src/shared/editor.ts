@@ -7,7 +7,11 @@ export function editorTextByteLimit(filePath: string): number {
   return /\.html?$/i.test(filePath) ? MAX_HTML_PREVIEW_BYTES : MAX_EDITOR_TEXT_BYTES
 }
 
-export type FileViewType = 'code' | 'markdown' | 'html' | 'image' | 'pdf' | 'binary'
+export type FileViewType = 'code' | 'markdown' | 'html' | 'image' | 'pdf' | 'stl' | 'binary'
+
+export function isTextFileView(viewType: FileViewType): boolean {
+  return viewType === 'code' || viewType === 'markdown' || viewType === 'html'
+}
 export interface FileViewState {
   pdfPage?: number
   pdfScale?: string

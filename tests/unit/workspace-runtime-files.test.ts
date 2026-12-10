@@ -13,7 +13,7 @@ vi.mock('../../src/main/workspace/runtime', () => ({ runtimeRequest: mock.reques
 vi.mock('../../src/main/agent/runtime/shell-runtime', () => ({ authorizeRendererAction: vi.fn(async () => true) }))
 import { remoteOfficeFile, syncRemoteOfficeFile, retainRemoteOfficePreview, releaseRemoteOfficePreviews } from '../../src/main/office/remote-office-cache'
 import { workspaceFileIpc } from '../../src/main/workspace/runtime-ipc'
-import { FILE_CHANNELS, FILE_TREE_CHANNELS } from '../../src/shared/ipc/workspace'
+import { FILE_CHANNELS, FILE_TREE_CHANNELS, MAX_REMOTE_STL_BYTES } from '../../src/shared/ipc/workspace'
 
 afterEach(async () => {
   releaseRemoteOfficePreviews(['test-lease'])
@@ -55,6 +55,23 @@ describe('remote resource paths and previews', () => {
     mock.request.mockResolvedValue({ success: true })
     await mock.handlers.get(FILE_CHANNELS.save)!(event, runtimeResource('one', '/project/file.txt'), 'draft', 'new')
     expect(send).toHaveBeenCalledWith(FILE_TREE_CHANNELS.changed, { workspacePath: runtimeResource('one', '/project') })
+  })
+
+  it('reads a remote STL above 16 MiB and bounds it before requesting the payload', async () => {
+    const filePath = runtimeResource('one', '/project/model.STL')
+    mock.resolve.mockResolvedValue({ runtime: { kind: 'wsl', distro: 'test' }, root: '/project', path: '/project/model.STL', relative: 'model.STL' })
+    workspaceFileIpc.handle(FILE_CHANNELS.readStl, vi.fn())
+    const frame = {}, event = { senderFrame: frame, sender: { mainFrame: frame } }
+    const handler = mock.handlers.get(FILE_CHANNELS.readStl)!
+    const model = Buffer.alloc(17 * 1024 * 1024, 0x12)
+    mock.request.mockResolvedValueOnce({ isFile: true, size: model.length }).mockResolvedValueOnce({ base64: model.toString('base64') })
+    const result = await handler(event, filePath)
+    expect(result.bytes.byteLength).toBe(model.length)
+    expect(new Uint8Array(result.bytes).at(-1)).toBe(0x12)
+    mock.request.mockClear().mockResolvedValueOnce({ isFile: true, size: MAX_REMOTE_STL_BYTES + 1 })
+    await expect(handler(event, filePath)).resolves.toEqual({ error: 'too-large', maxBytes: MAX_REMOTE_STL_BYTES })
+    expect(mock.request).toHaveBeenCalledTimes(1)
+    expect(mock.request.mock.calls[0][1]).toBe('fs.stat')
   })
 
   it.each(['.docx', '.xlsx', '.pptx'])('refreshes %s preview cache without writing to the target', async ext => {

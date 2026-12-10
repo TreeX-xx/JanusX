@@ -1,7 +1,7 @@
 @import '@janusx/plugin-sdk/theme.css';
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--shell-canvas); color: var(--shell-text); font: 14px/1.55 system-ui, sans-serif; }
-main { width: min(100%, 880px); margin: 0 auto; padding: clamp(16px, 4vw, 36px); }
+main:not([data-jx-settings-layout]) { width: min(100%, 880px); margin: 0 auto; padding: clamp(16px, 4vw, 36px); }
 h1 { font-size: 22px; letter-spacing: -.03em; margin: 0 0 18px; }
 h2 { font-size: 16px; margin: 18px 0 10px; }
 p { margin: 8px 0; }

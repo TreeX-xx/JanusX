@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, ClipboardList, Maximize2, Minimize2, X } from 'lucide-react'
-import { useSuperAgentHighlight, useSuperAgentPresentation, workerReportKey, type ReportTarget } from './SuperAgentPresentation'
+import { scopedWorkKey, useSuperAgentHighlight, useSuperAgentPresentation, workerReportKey, type ReportTarget } from './SuperAgentPresentation'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { isUserFacingReportSummary, parseWorkerReport, type WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
 import { WorkerReportContent } from './WorkerReportContent'
@@ -27,8 +27,9 @@ export function WorkerReportCard({ title, summary, content, workspaceId, resourc
     register(key, host.current)
     return () => register(key, null)
   }, [key, buttonOnly, register])
-  const highlight = useSuperAgentHighlight(!buttonOnly && workId ? { workIds: [workId] } : null)
+  const highlight = useSuperAgentHighlight(!buttonOnly && workspaceId && workId ? { workIds: [scopedWorkKey(workspaceId, workId)] } : null)
   const shown = workId && presentation ? presentation.report?.workId === workId
+    && presentation.report.target.workspaceId === workspaceId
     && (resourceId ? presentation.report.target.resourceId === resourceId : presentation.report.target.content === content) : open
   const managedReport = presentation?.report
   const localReader = !buttonOnly || !workId || !presentation
@@ -47,7 +48,7 @@ export function WorkerReportCard({ title, summary, content, workspaceId, resourc
         {cardReport ? <><p>{isUserFacingReportSummary(cardReport.summary) ? cardReport.summary : t('superagent.reportLegacyCard')}</p><ReportCardChecks document={cardReport} /></>
           : <p>{content || !isUserFacingReportSummary(summary) ? t('superagent.reportLegacyCard') : summary}</p>}
         <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button>
-          {workId && presentation && <button type="button" onClick={() => presentation.focusWork(workId)}>{t('superagent.expandWorker')}</button>}
+          {workspaceId && workId && presentation && <button type="button" onClick={() => presentation.focusWork(workspaceId, workId)}>{t('superagent.expandWorker')}</button>}
         </footer>
       </article>}
     {localReader && <WorkerReportDisclosure id={bodyId} report={report} onClose={workId && presentation ? presentation.closeReport
@@ -137,12 +138,12 @@ function ReportCardChecks({ document }: { document: WorkerReportDocument }) {
 }
 
 /** Backward-compatible rendering for already persisted report messages; no model text classification. */
-export function WorkerReportMessage({ content, reportId }: { content: string; reportId?: string }) {
+export function WorkerReportMessage({ content, reportId, workspaceId }: { content: string; reportId?: string; workspaceId?: string }) {
   const presentation = useSuperAgentPresentation()
   const boundary = content.indexOf('\n\n')
   const heading = boundary < 0 ? content.split('\n')[0] : content.slice(0, boundary)
   const title = heading.includes(' · ') ? heading.slice(heading.indexOf(' · ') + 3) : heading
   const body = boundary < 0 ? content : content.slice(boundary + 2)
-  const source = reportId ? presentation?.reportSource(reportId) : undefined
+  const source = reportId ? presentation?.reportSource(reportId, workspaceId) : undefined
   return <WorkerReportCard title={title} summary={parseWorkerReport(body)?.summary ?? body.split(/\n\s*\n/)[0].slice(0, 240)} content={body} {...source} />
 }

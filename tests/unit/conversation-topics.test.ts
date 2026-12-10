@@ -27,6 +27,42 @@ function fixture(capacity = 4) {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('topic routing and scheduling', () => {
+  it('keeps previously scoped root messages and their replies out of another project’s execution', async () => {
+    const f = fixture()
+    f.ports.update(all => all.map(root => ({ ...root, messages: [...root.messages,
+      { id: 'a-input', role: 'user', workspaceId: 'a', timestamp: 2, content: 'Alpha context' },
+      { id: 'a-reply', role: 'assistant', timestamp: 3, content: 'Alpha reply' },
+    ] })))
+    f.ports.resolveWorkspace = async () => 'b'
+    await f.scheduler.submit('root', 'a', 'Continue Beta', false, undefined, { resolveWorkspace: true })
+    await tick()
+    expect(f.topics()[0].topic!.base.map(message => message.id)).toEqual(['base'])
+    expect(f.topics()[0].topic!.workspaceId).toBe('b')
+    f.runs[0].gate.resolve()
+  })
+
+  it('resolves consecutive inputs in order and delivers a named Worker to its own project', async () => {
+    const f = fixture(), first = deferred<string>()
+    const resolved: Array<[string, string | undefined]> = []
+    f.ports.resolveWorkspace = async (_root, _focusedId, text, boundId) => {
+      resolved.push([text, boundId])
+      return boundId ?? first.promise
+    }
+    f.ports.direct = vi.fn(async () => {})
+    const one = f.scheduler.submit('root', 'a', 'Fix Beta', false, undefined, { resolveWorkspace: true })
+    const two = f.scheduler.submit('root', 'a', 'Send to Beta Worker', false, {
+      text: 'Send to Beta Worker', references: [], worker: { kind: 'worker', workspaceId: 'b', workId: 'work', title: 'Beta Worker' },
+    }, { resolveWorkspace: true })
+    await tick()
+    expect(resolved).toEqual([['Fix Beta', undefined]])
+    first.resolve('b')
+    await Promise.all([one, two])
+    expect(resolved).toEqual([['Fix Beta', undefined], ['Send to Beta Worker', 'b']])
+    expect(f.topics().map(row => row.topic!.workspaceId)).toEqual(['b', 'b'])
+    expect(f.ports.direct).toHaveBeenCalledOnce()
+    for (const run of f.runs) run.gate.resolve()
+  })
+
   it('starts idle inputs without routing and forks independent continuous inputs into four analyses', async () => {
     const f = fixture(), titles = ['Login', 'Deploy', 'Test', 'API']
     for (const title of titles) {

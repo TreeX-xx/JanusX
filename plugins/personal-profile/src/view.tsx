@@ -23,7 +23,7 @@ function ProfileView({ location }: { location: string }) {
       {(['profile', 'review', ...(expanded ? ['settings' as const] : [])] as const).map(item =>
         <button key={item} type="button" aria-pressed={page === item} onClick={() => setPage(item)}>{t('domains.' + item)}</button>)}
     </nav>}
-    <section className="profile-content" key={page}>
+    <section className="profile-content" key={page} data-jx-settings-scroll={location === 'settings' ? '' : undefined}>
       {page === 'profile' && <UserPersonaTool active expanded={expanded} onOpenReview={() => setPage('review')} />}
       {page === 'review' && <MemoryReviewTool active expanded={expanded} />}
       {page === 'settings' && <PersonalMemorySettingsPanel />}

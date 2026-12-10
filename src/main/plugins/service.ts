@@ -639,7 +639,7 @@ export class PluginService {
       timer: setTimeout(() => this.loadFailed(instanceId), 10_000) }
     this.instances.set(instanceId, instance)
     record.state = 'loading'; this.publish()
-    return { instanceId, binding: instance.binding, url: instance.url, context }
+    return { instanceId, binding: instance.binding, url: instance.url, location: view!.location, context }
   }
   bind(id: string, binding: string): string {
     const instance = this.instance(id, binding)

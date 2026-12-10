@@ -1,7 +1,6 @@
 import { ScrollArea } from '@janusx/ui'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useWorkspaceStore } from '@/stores/workspace'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { openSuperAgentChanges, revealSuperAgent, revealSuperAgentWorkers } from '@/lib/superagent-navigation'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -35,7 +34,6 @@ export function SuperAgentWorkerLayout({ active, workspaceRef, toolbarHost, chil
 }) {
   const { t } = useTranslation('janus')
   const chat = useJanusChatController()
-  const workspaceId = useWorkspaceStore(s => s.activeWorkspaceId)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     // The workspace stays measurable while Saved work hides the chat layout.
@@ -102,7 +100,7 @@ export function SuperAgentWorkerLayout({ active, workspaceRef, toolbarHost, chil
           }} />
         </SuperAgentWorkHeader>
         {(expanded || hasOpened) && <WorkerPanelActive.Provider value={showingWorkers}>
-          <ScrollArea key={workspaceId} className={styles.workersScroll}><SuperAgentWork conversationId={chat.conversationId} /></ScrollArea>
+          <ScrollArea className={styles.workersScroll}><SuperAgentWork conversationId={chat.conversationId} /></ScrollArea>
         </WorkerPanelActive.Provider>}
       </section>
     </div>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { History, TerminalSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -44,20 +45,27 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const [directPreview, setDirectPreview] = useState<PreviewChoice>()
   const [workflowSelection, setWorkflowSelection] = useState<ProjectWorkflowSelection>()
   const [targetId,setTargetId]=useState<string|null>(null)
-  const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
+  const [pendingWorkspaceChecks, setPendingWorkspaceChecks] = useState(0)
+  const focusedWorkspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
+  const multipleWorkspaces = useWorkspaceStore(state => state.workspaces.length > 1)
+  const workspaces = useSuperAgentWorkspaces()
+  const focusedWorkspace = workspaces.find(row => row.id === focusedWorkspaceId)
+  const workspaceId = focusedWorkspace?.id ?? null
+  const workspacePath = focusedWorkspace?.path
+  const topics = registry.topicConversations.filter(row => row.topic?.rootId === chat.conversationId
+    && (!row.topic.workspaceId || workspaces.some(item => item.id === row.topic!.workspaceId)))
   const previews = useWorkerPreviews(chat.conversationId, workspaceId, visible && !historyOpen)
   const origin = useRef({ conversationId: chat.conversationId, workspaceId, visible: visible && !historyOpen })
   origin.current = { conversationId: chat.conversationId, workspaceId, visible: visible && !historyOpen }
-  const target=registry.topicConversations.find(c=>c.id===targetId&&c.topic?.rootId===chat.conversationId&&c.topic.workspaceId===workspaceId)
-  useEffect(() => { setTargetId(null); setWorkflowSelection(undefined); setSendError(''); setFigmaNotice(false); setPreviewChoices([]); setDirectPreview(undefined) }, [chat.conversationId, workspaceId])
-  const activeTopics = registry.topicConversations.filter(c => c.topic?.rootId === chat.conversationId && c.topic.workspaceId === workspaceId
-    && (registry.getController(c.id).isStreaming || c.topic.inputs.some(input => ['running', 'queued', 'steering', 'accepted'].includes(input.state))))
+  const target = topics.find(c => c.id === targetId)
+  useEffect(() => { setTargetId(null); setWorkflowSelection(undefined); setSendError('') }, [chat.conversationId])
+  useEffect(() => { setFigmaNotice(false); setPreviewChoices([]); setDirectPreview(undefined) }, [chat.conversationId, workspaceId])
+  const activeTopics = topics.filter(c => registry.getController(c.id).isStreaming || c.topic!.inputs.some(input => ['running', 'queued', 'steering', 'accepted'].includes(input.state)))
   const canStop = chat.isStreaming || activeTopics.length > 0
   const stopConversation = () => {
     for (const topic of activeTopics) registry.topics.stop(topic.id)
     if (chat.isStreaming) chat.stop()
   }
-  const workspacePath = useWorkspaceStore(state => state.workspaces.find(row => row.id === state.activeWorkspaceId)?.path)
   const hasProjectPanes = useWorkspaceStore(state => state.paneTree !== null)
   const launcherRequest = useSessionLauncherRequest(workspaceId)
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher) || !!launcherRequest
@@ -65,12 +73,12 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const [workerToolbarHost, setWorkerToolbarHost] = useState<HTMLDivElement | null>(null)
   const focusComposer = () => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({ preventScroll: true }))
   const selectWorkflow = (selection: ProjectWorkflowSelection) => {
-    if (selection.workspaceId !== workspaceId) return
+    if (!workspaces.some(item => item.id === selection.workspaceId)) return
     setWorkflowSelection(selection)
     setSendError('')
     focusComposer()
   }
-  const showingHistory = historyOpen && !!workspaceId
+  const showingHistory = historyOpen && workspaces.length > 0
   const showPreview = (item: PreviewChoice) => {
     if (!openSuperAgentDesign(item.target, item.source)) setSendError(t('terminal:conversation.capabilities.designUnavailable'))
     else setDirectPreview(item)
@@ -93,19 +101,19 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
           useGlobalToolsStore.getState().setFocused(terminalLauncher)
           if (terminalLauncher) window.requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>('.janus-chat-input')?.focus({ preventScroll: true }))
         }}><TerminalSquare size={16} strokeWidth={1.6} aria-hidden="true" /></button>}
-      {workspaceId && <button className={styles.toolbarButton} type="button" aria-label={t('superagent.history')} title={t('superagent.history')}
+      {workspaces.length > 0 && <button className={styles.toolbarButton} type="button" aria-label={t('superagent.history')} title={t('superagent.history')}
         aria-expanded={historyOpen} onClick={() => useSuperAgentUIStore.setState({ historyOpen: !historyOpen })}><History size={16} strokeWidth={1.6} aria-hidden="true" /></button>}
       <div ref={setWorkerToolbarHost} className={styles.workerToolbarSlot} />
     </div>, toolbarHost)}
-    {historyOpen && workspaceId && <SuperAgentHistory key={workspaceId} workspaceId={workspaceId} onBack={() => {
+    {showingHistory && <SuperAgentHistory workspaces={workspaces} onBack={() => {
       useSuperAgentUIStore.setState({ historyOpen: false, compactWorkersOpen: false })
       focusComposer()
     }} />}
     {!startupComplete ? <SuperAgentStartup ready={registry.persistenceReady} active={visible} onComplete={finishStartup} /> : <div className={styles.body} hidden={showingHistory}
       data-refresh-content={visible && !showingHistory ? 'ready' : 'inactive'}>
       <SuperAgentWorkerLayout active={visible && !showingHistory} workspaceRef={root} toolbarHost={workerToolbarHost}>{chatVisible => (
-        <JanusChat key={chat.conversationId + ':' + workspaceId} docked conversationStyle emptyState={false} showConversationNavigation={false} showWorkspaceScope={false} showContextIndicator={false}
-          aboveComposer={<>{figmaNotice && <p role="status" className={styles.branchTarget}>{t('terminal:conversation.capabilities.figmaLookupIssue')}</p>}{workflowSelection && <div className={styles.branchTarget} data-project-workflow-selection={workflowSelection.action}>
+        <JanusChat key={chat.conversationId} docked conversationStyle emptyState={false} showConversationNavigation={false} showWorkspaceScope={false} showContextIndicator={false}
+          aboveComposer={<>{pendingWorkspaceChecks > 0 && <p role="status" className={styles.branchTarget}>{t('superagent.checkingWorkspace')}</p>}{figmaNotice && <p role="status" className={styles.branchTarget}>{t('terminal:conversation.capabilities.figmaLookupIssue')}</p>}{workflowSelection && <div className={styles.branchTarget} data-project-workflow-selection={workflowSelection.action}>
             <span>{t(`projectWorkflow.action.${workflowSelection.action}`)} · {workflowSelection.name}{'version' in workflowSelection && ' · ' + t('projectWorkflow.version', { version: workflowSelection.version })}</span>
             <button type="button" aria-label={t('projectWorkflow.clear')} onClick={() => { setWorkflowSelection(undefined); setSendError(''); focusComposer() }}><X size={13} /></button>
           </div>}{previewChoices.length > 0 && <div className={styles.previewChoices}>
@@ -113,20 +121,24 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
             <button className={styles.toolbarButton} type="button" aria-label={t('topics.cancelTarget')} onClick={() => { setPreviewChoices([]); focusComposer() }}><X size={13} /></button>
           </div>}{target&&<div className={styles.branchTarget} data-branch-target={target.id}>
             <span>{t('topics.target',{title:target.title})}</span><button type="button" aria-label={t('topics.cancelTarget')} onClick={()=>{setTargetId(null);requestAnimationFrame(()=>root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({preventScroll:true}))}}><X size={13}/></button>
-          </div>}{!conversationPreviews.length && !previewChoices.length && <SuperAgentWelcome rootId={chat.conversationId} workspaceId={workspaceId} error={sendError} active={visible} />}</>}
-          contextComposer={{ id: 'superagent:' + chat.conversationId + ':' + workspaceId, workspacePath,
+          </div>}{!conversationPreviews.length && !previewChoices.length && !topics.length && <SuperAgentWelcome rootId={chat.conversationId}
+            workspaceName={workspaces.length > 1 ? t('superagent.allWorkspaces') : workspaces[0]?.name ?? t('superagent.noWorkspace')}
+            workspacePath={workspaces.length === 1 ? workspaces[0].path : undefined} error={sendError} active={visible} />}</>}
+          contextComposer={{ id: 'superagent:' + chat.conversationId, workspacePath,
             extraMenu: workspaceId ? close => <>
               {conversationPreviews.length > 0 && <button type="button" onClick={() => { choosePreview(); close() }}>{t('terminal:conversation.capabilities.openPreview')}</button>}
               {extensionRegistry.getView('extension:official.figma/design') && <button type="button" onClick={() => { openBesideSuperAgent('extension:official.figma/design', workspaceId); close() }}>Figma</button>}
               <ProjectWorkflowMenu key={workspaceId} workspaceId={workspaceId} onSelect={selection => { selectWorkflow(selection); close() }} />
             </> : undefined }}
-          workerShortcuts={{ workspaceId }}
+          workerShortcuts={workspaces}
           modelOptions={chat.modelOptions} activeModel={chat.activeModel} modelNotice={chat.modelNotice} onSelectModel={(provider, model) => chat.selectModel(provider, model, true)}
           inputPlaceholderOverride={workflowSelection ? t(`projectWorkflow.placeholder.${workflowSelection.action}`) : target?t('topics.targetPlaceholder',{title:target.title}):t('topics.placeholder')}
           visible={chatVisible} focused={chatVisible && focused} modeColor="var(--interaction-accent)"
-          messages={[]} pendingContent="" isStreaming={canStop} error={sendError || null}
+          messages={[]} pendingContent="" isStreaming={canStop} error={null}
           onSend={async (text, context) => {
             let previewRequest: string | undefined
+            const needsWorkspaceCheck = multipleWorkspaces && !targetId && !workflowSelection && context?.worker?.kind !== 'worker' && !context?.capabilities?.length
+            if (needsWorkspaceCheck) setPendingWorkspaceChecks(count => count + 1)
             try {
               if (!registry.persistenceReady) throw new Error(t('topics.loading'))
               setSendError('')
@@ -137,6 +149,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
               const selectedContext = workflowSelection ? { ...context, text: context?.text ?? text, references: context?.references ?? [], projectWorkflow: workflowSelection } : context
               const capabilities = context?.capabilities ?? []
               const useDesign = capabilities.includes('design')
+              if (capabilities.length && [target?.topic?.workspaceId, workflowSelection?.workspaceId, context?.worker?.kind === 'worker' ? context.worker.workspaceId : undefined].some(id => id && id !== workspaceId)) throw new Error(t('topics.targetConflict'))
               const workId = context?.worker?.kind === 'worker' ? context.worker.workId : undefined
               if (useDesign && (!workspaceId || !extensionRegistry.getView(DESIGN_VIEW))) throw new Error(t('terminal:conversation.capabilities.designUnavailable'))
               const view = useDesign && capabilities.length === 1 && !context?.references.length && !workflowSelection ? superAgentDesignViewRequest(text) : undefined
@@ -159,19 +172,20 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
                 ? window.electron.design.figmaContext(workspaceId, undefined, text, true)
                 : Promise.resolve({ url: findFigmaDesignLink(text), issue: 'unavailable' })) : undefined
               if (figma && !figma.url) throw new Error(t('terminal:conversation.capabilities.figmaLinkNeeded'))
-              if (origin.current.workspaceId !== workspaceId || origin.current.conversationId !== chat.conversationId) throw new Error(t('topics.targetUnavailable'))
+              if ((capabilities.length && origin.current.workspaceId !== workspaceId) || origin.current.conversationId !== chat.conversationId) throw new Error(t('topics.targetUnavailable'))
               if (figma?.issue) setFigmaNotice(true)
               if (useDesign) previewRequest = previews.begin(workId)
               const prompt = capabilityPrompt(text, capabilities, { design: previewRequest ? workerDesignInstruction(previewRequest) : undefined, figma })
-              await registry.topics.submit(chat.conversationId, workspaceId, prompt, !!workflowSelection, selectedContext, target ? { targetId: target.id } : undefined)
+              await registry.topics.submit(chat.conversationId, focusedWorkspaceId, prompt, !!workflowSelection, selectedContext, { resolveWorkspace: true, targetId: target?.id })
               setTargetId(null)
               setWorkflowSelection(current => current === workflowSelection ? undefined : current)
-            } catch (error) { if (previewRequest) previews.cancel(previewRequest); setSendError(String(error)); throw error }
+            } catch (error) { if (previewRequest) previews.cancel(previewRequest); setSendError(error instanceof Error ? error.message : String(error)); throw error }
+            finally { if (needsWorkspaceCheck) setPendingWorkspaceChecks(count => count - 1) }
           }} onRewrite={chat.rewrite} onStop={stopConversation}
           onRetry={chat.retry} onClear={chat.clear} conversationController={chat} resourceController={chat.resourceController}
           toolTraces={chat.toolTraces}
-          transcriptContent={<><SuperAgentTopics rootId={chat.conversationId} workspaceId={workspaceId} onSupplement={id=>{setTargetId(id);requestAnimationFrame(()=>root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({preventScroll:true}))}} /><SuperAgentWorkflowPlans onSelect={selectWorkflow} conversationId={chat.conversationId}
-            relatedConversationIds={registry.topicConversations.filter(c => c.topic?.rootId === chat.conversationId && c.topic.workspaceId === workspaceId).map(c => c.id)}
+          transcriptContent={<><SuperAgentTopics rootId={chat.conversationId} topics={topics} onSupplement={id=>{setTargetId(id);requestAnimationFrame(()=>root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({preventScroll:true}))}} /><SuperAgentWorkflowPlans onSelect={selectWorkflow} conversationId={chat.conversationId}
+            relatedConversationIds={topics.map(c => c.id)}
           />{conversationPreviews.length > 0 && <div data-conversation-previews="" className={styles.conversationPreviews}>{conversationPreviews.map(item =>
             <PreviewAction key={previewKey(item)} item={item} open={() => showPreview(item)} />)}</div>}<SuperAgentReportFallback /><SuperAgentDecisions conversationId={chat.conversationId} />{sendError && <p role="alert">{sendError}</p>}</>} />
       )}</SuperAgentWorkerLayout>
@@ -179,14 +193,13 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   </section>
 }
 
-function SuperAgentWelcome({ rootId, workspaceId, error, active }: { rootId: string; workspaceId: string | null; error: string; active: boolean }) {
+function SuperAgentWelcome({ rootId, workspaceName, workspacePath, error, active }: { rootId: string; workspaceName?: string; workspacePath?: string; error: string; active: boolean }) {
   const registry = useJanusChatRegistry()
   const presentation = useSuperAgentPresentation()
   const root = registry.getController(rootId)
-  const workspace = useWorkspaceStore(state => state.workspaces.find(row => row.id === workspaceId))
   const work = useSuperAgentWelcomeState(rootId)
   if (presentation?.report || error || root.error || root.messages.length || root.pendingContent || root.isStreaming || root.pendingQuestions.length
-    || registry.topicConversations.some(row => row.topic?.rootId === rootId && row.topic.workspaceId === workspaceId) || work.hasContent) return null
-  return <div className={styles.welcome}><ConversationWelcome brand="janusx" workspacePath={workspace?.path} workspaceName={workspace?.name}
+    || work.hasContent) return null
+  return <div className={styles.welcome}><ConversationWelcome brand="janusx" workspacePath={workspacePath} workspaceName={workspaceName}
     loading={!registry.persistenceReady || work.loading} active={active} /></div>
 }

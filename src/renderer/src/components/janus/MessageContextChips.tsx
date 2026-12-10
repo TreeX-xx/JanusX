@@ -8,9 +8,9 @@ import { WorkerShortcutIcon } from './WorkerShortcutIcon'
 
 export function MessageContextChips({ context, hideReferences = false }: { context?: MessageContext; hideReferences?: boolean }) {
   const { t } = useTranslation('janus')
-  const snapshot = useContext(WorkerScheduleContext)
+  const schedules = useContext(WorkerScheduleContext)
   const target = context?.worker?.kind === 'worker' ? context.worker : undefined
-  const schedule = target && snapshot?.workspaceId === target.workspaceId ? snapshot.entries.find(row => row.workId === target.workId) : undefined
+  const schedule = target && schedules.get(target.workspaceId)?.entries.find(row => row.workId === target.workId)
   if (!context) return null
   const visibleReferences = hideReferences ? [] : context.references
   const flow = context.projectWorkflow

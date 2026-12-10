@@ -1,4 +1,5 @@
 import type { EditorDelivery, EditorSession, FileViewState } from '../../../shared/editor'
+import { isTextFileView } from '../../../shared/editor'
 import { create } from 'zustand'
 import type { OpenFile, FileViewType } from '@/types'
 import type { PluginDraft } from '@janusx/plugin-sdk'
@@ -127,7 +128,7 @@ async function loadFileSnapshot(absolutePath: string, viewType: FileViewType): P
       }
     }
 
-    if (viewType === 'binary') {
+    if (viewType === 'binary' || viewType === 'stl') {
       const result = await window.electron.file.stat(absolutePath)
       const error = readResultError(result)
       if (error) throw new Error(error)
@@ -357,7 +358,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   updateContent: (id, content) => {
     set(s => ({
       openFiles: s.openFiles.map(f =>
-        f.id === id && f.content !== content ? { ...f, content, isDirty: true, draftRevision: (f.draftRevision ?? 0) + 1 } : f
+        f.id === id && isTextFileView(f.viewType) && f.content !== content ? { ...f, content, isDirty: true, draftRevision: (f.draftRevision ?? 0) + 1 } : f
       ),
     }))
   },
@@ -389,7 +390,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   saveFile: async (id) => {
     const file = get().openFiles.find(f => f.id === id)
-    if (!file || ['pdf', 'image', 'binary'].includes(file.viewType)) return false
+    if (!file || !isTextFileView(file.viewType)) return false
     try {
       const result = file.saveVersion
         ? await window.electron.file.save(file.absolutePath, file.content, file.saveVersion)

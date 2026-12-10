@@ -1,7 +1,7 @@
 // Note: .agents/notes/sessions/workspace-runtime-import.md
 import { ipcMain as electronIpc, type IpcMainInvokeEvent } from 'electron'
 import { posix } from 'node:path'
-import { FILE_CHANNELS, FILE_TREE_CHANNELS } from '../../shared/ipc/workspace'
+import { FILE_CHANNELS, FILE_TREE_CHANNELS, MAX_REMOTE_STL_BYTES, type StlReadResult } from '../../shared/ipc/workspace'
 import { parseRuntimeResource, runtimeResource } from '../../shared/workspace-runtime'
 import { resolveRuntimeResource, runtimeRequest } from './runtime'
 import { authorizeRendererAction } from '../agent/runtime/shell-runtime'
@@ -13,9 +13,24 @@ export async function remoteFileInvocation(channel: string, args: unknown[]): Pr
   const resource = await resolveRuntimeResource(args[0])
   if (!resource) return { handled: false }
   const { runtime, root, relative } = resource
-  const invoke = (method: string, params: Record<string, unknown> = {}) => runtimeRequest(runtime, method, { root, path: relative, ...params })
+  const invoke = <T = unknown>(method: string, params: Record<string, unknown> = {}) => runtimeRequest<T>(runtime, method, { root, path: relative, ...params })
   if (channel === FILE_CHANNELS.read) return { handled: true, result: await invoke('fs.read') }
   if (channel === FILE_CHANNELS.readBinary) return { handled: true, result: { ...await invoke('fs.binary') as object, mimeType: mime[posix.extname(resource.path).toLowerCase()] || 'application/octet-stream' } }
+  if (channel === FILE_CHANNELS.readStl) {
+    const read = async (): Promise<StlReadResult> => {
+      if (posix.extname(resource.path).toLowerCase() !== '.stl') return { error: 'read-failed' }
+      try {
+        const info = await invoke<{ size: number; isFile: boolean }>('fs.stat')
+        if (!info.isFile) return { error: 'read-failed' }
+        if (info.size > MAX_REMOTE_STL_BYTES) return { error: 'too-large', maxBytes: MAX_REMOTE_STL_BYTES }
+        const { base64 } = await invoke<{ base64: string }>('fs.binary')
+        return { bytes: Uint8Array.from(Buffer.from(base64, 'base64')).buffer }
+      } catch {
+        return { error: 'read-failed' }
+      }
+    }
+    return { handled: true, result: await read() }
+  }
   if (channel === FILE_CHANNELS.stat) return { handled: true, result: await invoke('fs.stat') }
   if (channel === FILE_CHANNELS.save) return { handled: true, result: await invoke('fs.save', { content: args[1], expectedVersion: args[2] }) }
   if (channel === FILE_TREE_CHANNELS.load || channel === FILE_TREE_CHANNELS.children) {

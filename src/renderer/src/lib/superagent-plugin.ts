@@ -1,11 +1,13 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
+import { workspaceOptionLabel } from '../../../shared/workspace-sidebar'
 import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
+import { useMemo } from 'react'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
 import { useGlobalToolsStore } from '@/stores/global-tools'
-import { useWorkspaceStore } from '@/stores/workspace'
 import { getPaneContentById, type WorkspacePaneNode } from './workspace-pane'
 
-function enabled(snapshot: PluginHostSnapshot, workspaceId: string | null) {
+function enabled(snapshot: Pick<PluginHostSnapshot, 'plugins'>, workspaceId: string | null) {
   return snapshot.plugins.some(plugin =>
     plugin.manifest.id === 'official.superagent' && plugin.source.kind === 'official' && plugin.enabled
     && (!workspaceId || hasPluginProjectAccess(plugin, workspaceId))
@@ -13,13 +15,27 @@ function enabled(snapshot: PluginHostSnapshot, workspaceId: string | null) {
   )
 }
 
-export function isSuperAgentEnabled(workspaceId = useWorkspaceStore.getState().activeWorkspaceId) {
+export function isSuperAgentEnabled(workspaceId: string | null = null) {
   return enabled(usePluginSnapshot.getState(), workspaceId)
 }
 
 export function useSuperAgentEnabled() {
-  const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
-  return usePluginSnapshot(snapshot => enabled(snapshot, workspaceId))
+  return usePluginSnapshot(snapshot => enabled(snapshot, null))
+}
+
+export function useSuperAgentWorkspaces() {
+  const workspaces = useWorkspaceStore(state => state.workspaces)
+  const plugins = usePluginSnapshot(state => state.plugins)
+  return useMemo(() => {
+    const allowed = workspaces.filter(item => enabled({ plugins }, item.id))
+    return allowed.map(item => ({ ...item, label: workspaceOptionLabel(item, allowed) }))
+  }, [workspaces, plugins])
+}
+
+/** Keep project reads stable when navigation, sidebar order or display names change. */
+export function useSuperAgentWorkspaceIds(workspaces: readonly { id: string }[]) {
+  const membership = JSON.stringify(workspaces.map(row => row.id).sort())
+  return useMemo<string[]>(() => JSON.parse(membership), [membership])
 }
 
 const hasSuperAgentTab = (tree: WorkspacePaneNode | null) => getPaneContentById(tree, 'superagent')?.type === 'superagent'

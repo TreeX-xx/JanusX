@@ -460,6 +460,7 @@
   },
   "conversation": {
     "capabilities": {
+      "menu": "Conversation tools",
       "design": "Design preview",
       "designHint": "Use the current work's design preview on send",
       "figma": "Figma",
@@ -749,6 +750,7 @@
       "add": "Add context",
       "attach": "Attach files",
       "reference": "Reference files or folders (@)",
+      "workspaceFiles": "Workspace files",
       "remove": "Remove {{name}}",
       "importing": "Importing files...",
       "loading": "Loading...",

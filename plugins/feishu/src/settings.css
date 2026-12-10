@@ -1,9 +1,8 @@
 @import '@janusx/plugin-sdk/theme.css';
-body { margin: 0; padding: 1.4rem; color: var(--text-primary, CanvasText); background: var(--bg-primary, Canvas); font: 14px/1.55 system-ui, sans-serif; }
-#root { display: flex; flex-direction: column; min-height: calc(100vh - 2.8rem); }
-section { width: 100%; max-width: 42rem; margin-inline: auto; }
+body { margin: 0; color: var(--shell-text); background: var(--shell-canvas); font: 14px/1.55 system-ui, sans-serif; }
+.feishu-settings { display: flex; flex-direction: column; height: 100vh; }
 h1 { margin: 0; font-size: 1.22rem; }
-fieldset { display: grid; gap: .85rem; margin: .75rem 0; padding: 0; border: 0; }
+fieldset { display: grid; gap: .85rem; min-inline-size: 0; margin: .75rem 0; padding: 0; border: 0; }
 label { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 label > input:not([type=checkbox]), label > textarea, label > select { flex: 1 1 12rem; min-width: 0; }
 input, textarea, select, button { color: inherit; font: inherit; }

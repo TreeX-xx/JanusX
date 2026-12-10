@@ -1,3 +1,4 @@
+import { SessionSnippet } from './SessionExcerpt'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -172,7 +173,7 @@ export function SidebarRecentSessions({
               <ThemedTooltip placement="left" variant="sessionPreview" disabled={!visible} label={
                 <div className={styles.preview}>
                   <strong>{name}</strong>
-                  {excerpt && <span className={styles.excerpt}>{excerpt}</span>}
+                  {excerpt && <span className={styles.excerpt}><SessionSnippet text={excerpt} /></span>}
                   <span className={styles.metadata}>{details}</span>
                 </div>
               }>

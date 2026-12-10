@@ -1,4 +1,5 @@
 import { ScrollArea } from '@janusx/ui'
+import { SessionAnswer, SessionSnippet } from './SessionExcerpt'
 import { HistorySourcesButton } from './HistorySourcesButton'
 import { ModalCloseButton } from './ModalCloseButton'
 import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
@@ -199,7 +200,7 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
     const q = query.trim().toLowerCase()
     if (!q) return scoped
     return scoped.filter((s) =>
-      [s.title, s.conversationPreview, s.firstPrompt].some(text => (text ?? '').toLowerCase().includes(q))
+      [s.title, s.conversationPreview?.replace(/\s+/g, ' '), s.firstPrompt].some(text => (text ?? '').toLowerCase().includes(q))
       || s.engine.toLowerCase().includes(q)
       || s.cwd.toLowerCase().includes(q)
       || (s.branch ?? '').toLowerCase().includes(q),
@@ -612,7 +613,7 @@ const SessionCard = memo(function SessionCard({
 
       {session.conversationPreview && (
         <div className={styles.promptPreview}>
-          {session.conversationPreview}
+          <SessionSnippet text={session.conversationPreview} />
         </div>
       )}
       <div className={styles.sessionMeta}>
@@ -697,8 +698,8 @@ const SessionCard = memo(function SessionCard({
                         </div>
                       )}
                       {turn.excerpt && (
-                        <div style={{ marginTop: 4, fontSize: 11.5, lineHeight: 1.6, color: 'var(--shell-muted)', wordBreak: 'break-all', whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {turn.excerpt}
+                        <div className={styles.answerSnippet}>
+                          <SessionSnippet text={turn.excerpt} />
                         </div>
                       )}
                     </div>
@@ -990,7 +991,7 @@ function SessionDetailWindow({
           </div>
         )}
         <div className="flex" style={{ flex: 1, minHeight: 0 }}>
-          <ScrollArea ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)',padding: '10px 8px', background: SURFACE_INSET }}>
+          <ScrollArea ref={navPaneRef} style={{ width: 'clamp(76px, 18vw, 168px)', flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)',padding: '10px 8px', background: SURFACE_INSET }}>
             <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', padding: '0 6px 6px' }}>
               {t('terminal:agentSession.turns', { count: displayTurns.length })}
             </div>
@@ -1059,11 +1060,7 @@ function SessionDetailWindow({
                         </span>
                         {!question && <span>turn {index + 1} · {formatDate(turn.startedAt, t)}</span>}
                       </div>
-                      {turn.excerpt && (
-                        <div style={{ marginTop: 6, fontSize: 12.5, lineHeight: 1.65, color: 'var(--shell-text)', wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
-                          {turn.excerpt}
-                        </div>
-                      )}
+                      {turn.excerpt && <SessionAnswer text={turn.excerpt} cwd={session.cwd} />}
                     </div>
                   )
                 })}

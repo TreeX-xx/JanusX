@@ -30,7 +30,7 @@
   /* Body padding, published as vars so the sticky footers inside each panel can
      bleed to the content edge without hard-coding a number that drifts. */
   --so-body-pad-x: clamp(20px, 4cqi, 44px);
-  --so-body-pad-y: 24px;
+  --so-body-pad-y: var(--jx-settings-body-bottom);
 }
 
 .sidebar {
@@ -173,6 +173,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--shell-canvas);
 }
@@ -183,32 +184,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: min(100%, 1100px);
-  margin-inline: auto;
-  padding: clamp(20px, 3.4cqi, 44px) var(--so-body-pad-x) 0;
+  padding: var(--jx-settings-page-top) var(--jx-settings-page-inset) 0;
 }
 
 .title {
   min-width: 0;
   margin: 0;
   color: var(--shell-text);
-  font-size: clamp(24px, 3cqi, 28px);
+  font-size: 28px;
   line-height: 1.25;
   font-weight: 630;
   letter-spacing: -.025em;
 }
 
 .body {
+  min-width: 0;
   min-height: 0;
-  width: min(100%, 1100px);
-  margin-inline: auto;
-  padding: clamp(24px, 3cqi, 38px) var(--so-body-pad-x) var(--so-body-pad-y);
 }
 
-/* Center the reading column while keeping the scrollbar at the viewport edge. */
-.content:has(> .body > [data-jx-settings-layout='form']) > :is(.header, .body) {
-  width: 100%;
-  padding-inline-start: max(var(--so-body-pad-x), calc((100cqi - var(--jx-settings-form-width)) / 2));
+@container settings-content (max-width: 800px) {
+  .title { font-size: 24px; }
 }
 
 .mobileCategories { display: none; }
@@ -685,10 +680,14 @@
 }
 .body.pluginBody {
   display: flex;
-  min-height: 0;
-  padding: 0;
   overflow: hidden;
 }
+
+.pluginBody :global([data-plugin-view]) > [role='alert'] {
+  margin: var(--jx-settings-body-top) var(--jx-settings-page-inset) 0;
+}
+
+.pluginBody :global([data-plugin-view]) > button { margin-inline-end: var(--jx-settings-page-inset); }
 
 .generalRow.generalToggleRow[data-jx-row] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .remoteActions { display: flex; align-items: center; gap: 10px; }
@@ -705,4 +704,4 @@
 .shortcutName > span { overflow-wrap: anywhere; }
 .shortcutActions { flex: none; gap: 2px; }
 
-.body.pluginManagerBody { grid-row: 1 / -1; width: min(100%, 1060px); padding-top: clamp(24px, 4cqi, 52px); }
+.pluginManagerBody { grid-row: 1 / -1; --jx-settings-body-top: var(--jx-settings-page-top); }

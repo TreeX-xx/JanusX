@@ -43,7 +43,6 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useThemeStore } from '@/stores/theme'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
-import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
 import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/stores/automations'
 import { automationNotification } from './islandNotifications'
@@ -309,7 +308,6 @@ export function JanusIsland({
       const { request } = command
       if (request.worker) {
         if (!isSuperAgentEnabled(request.workspaceId)) return false
-        useWorkspaceStore.getState().setActiveWorkspace(request.workspaceId)
         conversationController?.selectConversation(request.worker.conversationId)
         useSuperAgentUIStore.setState({ workFocus: { workspaceId: request.workspaceId, workId: request.worker.workId, target: 'decisions' } })
         revealSuperAgentWorkers()
@@ -401,12 +399,9 @@ export function JanusIsland({
       const target = notification.work
       const workspace = useWorkspaceStore.getState().workspaces.find(row => row.id === target.workspaceId)
       if (!workspace || !isSuperAgentEnabled(target.workspaceId)) { setPluginActionFailure(t('janus:superagent.workspaceUnavailable')); return }
-      useWorkspaceStore.getState().setActiveWorkspace(workspace.id)
       conversationController?.selectConversation(target.conversationId)
       useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
       revealSuperAgentWorkers()
-      const scopePath = getScopePathForWorkspace(workspace.id, workspace.path)
-      void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})
     } else if (actionId === 'open-automation') {
       const run = notification?.automation ?? useAutomationsStore.getState().notices.find(item => 'automation:' + item.id === notificationId)
       if (run) openAutomationRun(run)

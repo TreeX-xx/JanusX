@@ -14,6 +14,7 @@ import { useWorktreeStore } from '@/stores/worktree'
 import { buildProviderResumeArgs, canOfferSessionResume, type AgentSessionDetail, type TranscriptDetail } from '../../../shared/ipc/session'
 import { withinRuntimePath } from '../../../shared/runtime/path-identity'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
+import { SessionAnswer, SessionSnippet } from './SessionExcerpt'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './RecentSessionReader.module.css'
 
@@ -115,9 +116,9 @@ export function RecentSessionReader({ destination }: { destination: Destination 
         {!content && <p role="status">{t('terminal:agentSession.loading')}</p>}
         {turns.map(turn => <article key={turn.id} className={styles.turn}>
           {turn.prompt && <div><strong>{t('common:recentSessions.you')}</strong><p className={styles.prompt}>{turn.prompt}</p></div>}
-          {turn.excerpt && <div><strong>{engine}</strong><p>{turn.excerpt}</p></div>}
+          {turn.excerpt && <div><strong>{engine}</strong><SessionAnswer text={turn.excerpt} cwd={source.cwd} /></div>}
         </article>)}
-        {content && turns.length === 0 && <p>{source.conversationPreview || source.firstPrompt || t('terminal:agentSession.empty')}</p>}
+        {content && turns.length === 0 && <p>{source.conversationPreview ? <SessionSnippet text={source.conversationPreview} /> : source.firstPrompt || t('terminal:agentSession.empty')}</p>}
       </div>
     </section>
   )
