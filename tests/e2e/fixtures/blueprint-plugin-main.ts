@@ -77,17 +77,19 @@ void app.whenReady().then(async () => {
       return native
     },
   })
+  let releaseIndex: (() => void) | undefined
+  const indexReady = new Promise<void>(resolve => { releaseIndex = resolve })
   let initialPending = true
   let releaseInitial: (() => void) | undefined
   const initialReady = new Promise<void>(resolve => { releaseInitial = resolve })
   const failedCalls: Array<{ method: string; code: string }> = []
   const originalCall = service.nativeCall.bind(service)
   service.nativeCall = async (...args) => {
-    if (args[1] === 'blueprint.graph-open') await initialReady
+    if (args[1] === 'blueprint.graph-open') await (args[2] === 'gzip' ? indexReady : initialReady)
     let result: Awaited<ReturnType<typeof originalCall>>
     try { result = await originalCall(...args) }
     catch (cause) { failedCalls.push({ method: args[1], code: (cause as any).code ?? String(cause) }); throw cause }
-    if (initialPending && args[1] === 'workspace.status') return { ...(result as any), diagnostics: Array.from({ length: 33 }, (_, index) => ({ path: `.agents/notes/fixture-${index}.md`, code: 'FIXTURE', message: 'Fixture source warning' })) }
+    if (initialPending && args[1] === 'workspace.activate' && args[2] === 'status') return { ...(result as any), diagnostics: Array.from({ length: 33 }, (_, index) => ({ path: `.agents/notes/fixture-${index}.md`, code: 'FIXTURE', message: 'Fixture source warning' })) }
     return result
   }
   runtime = new PluginRuntime(service, () => window)
@@ -109,7 +111,7 @@ void app.whenReady().then(async () => {
     runtime.setBounds(mount.instanceId, mount.binding, { x: 0, y: 0, width: 1440, height: 920 })
     return mount.url
   }
-  ;(globalThis as any).blueprintProbe = { open, notifications, failedCalls, releaseInitial: () => { initialPending = false; releaseInitial?.() },
+  ;(globalThis as any).blueprintProbe = { open, notifications, failedCalls, releaseInitial: () => releaseInitial?.(), releaseIndex: () => { initialPending = false; releaseIndex?.() },
     resize: (width: number, height: number) => runtime.setBounds(mount!.instanceId, mount!.binding, { x: 0, y: 0, width, height }),
     lifecycle: () => ({ startsBeforeInstall, startsAfterInstall, nativeStarts, processes: nativeProcesses.size, modelCalls }),
     editDiscussionDraft: async (value: string) => new PluginStorage(join(pluginHome, 'data')).mutate('official.blueprint',

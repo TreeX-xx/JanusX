@@ -7,9 +7,8 @@ export type GraphViewport = { x: number; y: number; zoom: number }
 export type NavigationEntry = { nodeId: string | null; scopeId: string | null; viewport?: GraphViewport }
 export type NavigationHistory = { entries: NavigationEntry[]; index: number }
 
-export function navigateNote(history: NavigationHistory, blueprint: Blueprint, nodeId: string): NavigationHistory {
+export function navigateNote(history: NavigationHistory, blueprint: Blueprint, nodeId: string, projection = projectArchitecture(blueprint)): NavigationHistory {
   const previous = history.entries[history.index]
-  const projection = projectArchitecture(blueprint)
   const browse = projectModuleBrowse(blueprint, projection, previous?.scopeId ?? null)
   const scopeId = browse.graph.nodes[nodeId] ? browse.scopeId
     : browse.owners[nodeId] ?? (projection.roles[nodeId] ? nodeId : UNASSIGNED_SCOPE)

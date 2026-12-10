@@ -124,6 +124,7 @@
     "moduleHint": "单击预览模块说明，双击进入模块；使用返回恢复上次浏览位置。"
   },
   "workspace": {
+    "indexing": "正在加载完整 Note 索引…",
     "select": "切换工作区",
     "noWorkspace": "请先添加工作区",
     "current": "当前",

@@ -701,14 +701,15 @@
 .bp-flow-node--enter .bp-node-card {
   /* Release the composited text layer after entry so selection/zoom stays sharp.
      Note: .agents/notes/blueprint/navigation/requirements/module-browsing.md */
-  animation: blueprint-node-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: blueprint-node-enter 120ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--bp-entry-index, 0) * 8ms);
 }
 
 /* A branch edge is revealed with its child node, never ahead of it. */
 .bp-flow-edge--enter {
   animation: blueprint-edge-enter 140ms ease-out both;
   /* Note: --bp-edge-entry-index is capped at 8 in JS so large graphs stay readable. */
-  animation-delay: calc(320ms + var(--bp-edge-entry-index, 0) * 70ms + 170ms);
+  animation-delay: calc(var(--bp-edge-entry-index, 0) * 8ms + 40ms);
 }
 
 /* Hierarchy parent links render as vertical S-curves; relation links stay faint. */
@@ -742,34 +743,8 @@
   pointer-events: none;
 }
 
-.bp-flow-node--enter-1 .bp-node-card { animation-delay: 16ms; }
-.bp-flow-node--enter-2 .bp-node-card { animation-delay: 32ms; }
-.bp-flow-node--enter-3 .bp-node-card { animation-delay: 48ms; }
-.bp-flow-node--enter-4 .bp-node-card { animation-delay: 64ms; }
-.bp-flow-node--enter-5 .bp-node-card { animation-delay: 80ms; }
-.bp-flow-node--enter-6 .bp-node-card { animation-delay: 96ms; }
-.bp-flow-node--enter-7 .bp-node-card { animation-delay: 112ms; }
-.bp-flow-node--enter-8 .bp-node-card { animation-delay: 128ms; }
-
-/* The workbench canvas is itself revealed by a 260ms rise animation (plus
-   its 60ms card stagger).  Delay node entry until that reveal has completed;
-   otherwise the nodes animate behind an invisible parent on the first lazy
-   open and appear to pop in all at once. */
-.blueprint-view--workbench .bp-flow-node--enter-0 .bp-node-card { animation-delay: 320ms; }
-.blueprint-view--workbench .bp-flow-node--enter-1 .bp-node-card { animation-delay: 336ms; }
-.blueprint-view--workbench .bp-flow-node--enter-2 .bp-node-card { animation-delay: 352ms; }
-.blueprint-view--workbench .bp-flow-node--enter-3 .bp-node-card { animation-delay: 368ms; }
-.blueprint-view--workbench .bp-flow-node--enter-4 .bp-node-card { animation-delay: 384ms; }
-.blueprint-view--workbench .bp-flow-node--enter-5 .bp-node-card { animation-delay: 400ms; }
-.blueprint-view--workbench .bp-flow-node--enter-6 .bp-node-card { animation-delay: 416ms; }
-.blueprint-view--workbench .bp-flow-node--enter-7 .bp-node-card { animation-delay: 432ms; }
-.blueprint-view--workbench .bp-flow-node--enter-8 .bp-node-card { animation-delay: 448ms; }
-.blueprint-view--workbench .bp-flow-node--enter .bp-node-card {
-  animation-delay: calc(320ms + var(--bp-entry-index, 0) * 70ms);
-}
-
 @keyframes blueprint-node-enter {
-  from { opacity: 0; transform: translateZ(-32px) scale(0.97); }
+  from { opacity: .94; transform: translateY(2px); }
   to { opacity: 1; transform: none; }
 }
 

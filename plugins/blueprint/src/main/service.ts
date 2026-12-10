@@ -162,10 +162,13 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
         case 'legacy.preview': return json(await legacy.preview(root, z.string().min(1).max(128).parse(input), owner().identity, scopeSignal))
         case 'legacy.apply': return json(await legacy.apply(root, id.parse(input), owner().identity, scopeSignal))
         case 'workspace.activate': {
-          if ((await workspace.status(root)).state !== 'ok') return null
+          const status = await workspace.status(root)
           scopeSignal.throwIfAborted()
-          if (owner().watched.has(root)) return null
-          owner().watched.add(root); tracker.track(root, true); watched.add(root); await syncWatchers(); return null
+          if (status.state === 'ok' && !owner().watched.has(root)) {
+            owner().watched.add(root); tracker.track(root, true); watched.add(root)
+            await syncWatchers()
+          }
+          return input === 'status' ? json(status) : null
         }
         case 'workspace.release': owner().watched.delete(root); await releaseRoot(root); return null
         case 'workspace.status': return json(await workspace.status(root))
@@ -177,8 +180,15 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
         case 'workspace.init-undo': return json(await workspace.undo(root, id.parse(input), owner().identity))
         case 'blueprint.graph': return json(await notes.projectView(root))
         case 'blueprint.graph-open': {
+          if (input === 'home') {
+            // A noncanonical or changing directory falls through to the authoritative status and index.
+            const view = await notes.readHome(root, scopeSignal).catch(() => null)
+            scopeSignal.throwIfAborted()
+            return view ? graphs.encoded(key(root), owner().identity, view, scopeSignal) : null
+          }
           const graph = await notes.projectView(root)
           scopeSignal.throwIfAborted()
+          if (input === 'gzip') return graphs.encoded(key(root), owner().identity, graph, scopeSignal)
           return graphs.open(key(root), owner().identity, graph)
         }
         case 'blueprint.graph-part': {

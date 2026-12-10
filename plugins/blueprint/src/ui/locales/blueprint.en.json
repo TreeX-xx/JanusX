@@ -124,6 +124,7 @@
     "moduleHint": "Click to preview a module, double-click to enter it. Back restores your previous browsing position."
   },
   "workspace": {
+    "indexing": "Loading the full Note index…",
     "select": "Switch workspace",
     "noWorkspace": "Add a workspace to begin",
     "current": "Current",

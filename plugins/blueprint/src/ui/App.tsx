@@ -20,6 +20,7 @@ import type { NoteReadResult, NoteVersion } from '../shared/blueprint-attention'
 import { attentionNode, rowDestination, type AttentionRow, type AttentionMode } from './graph/attention-model'
 import { call, job, plugin } from './client'
 import { loadGraph } from './load-graph'
+import type { BlueprintHome } from '../shared/graph-opening'
 import { blueprintText as bt } from './blueprint-text'
 import { Select } from './Select'
 import { cardIndexStyle, useReducedMotion, useWorkbenchPhase } from './CardFrame'
@@ -100,6 +101,8 @@ export function App({ context, transitioning = false }: { context: PluginContext
     mounted = useRef(true)
   const scopeGeneration = useRef(0)
   const readController = useRef<AbortController>()
+  const triedHome = useRef(false)
+  const [home, setHome] = useState<BlueprintHome>()
   const reloadInFlight = useRef(false)
   const reloadAgain = useRef(false)
   const reducedMotion = useReducedMotion()
@@ -121,6 +124,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
     controller.current?.abort(); controller.current = undefined
     readController.current?.abort(); readController.current = undefined
     reloadInFlight.current = false; reloadAgain.current = false
+    triedHome.current = false; setHome(undefined)
     setStatus(undefined); setBlueprint(undefined); setReview(undefined); setSource(undefined)
     setSelection(saved?.selection ?? { entries: [], index: -1 }); setReaderVisit(undefined)
     setRepair(undefined); setInit(undefined); setInitDone(false); setConfirmForeign(false); setReadUndo(undefined); setUndoLayout(undefined)
@@ -137,42 +141,52 @@ export function App({ context, transitioning = false }: { context: PluginContext
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [discussion, context.workbenchFrame, requestClose])
+  const architecture = useMemo(() => blueprint && projectArchitecture(blueprint), [blueprint])
   const navigation = selection.entries[selection.index] ?? { nodeId: null, scopeId: null }
   const selected = navigation.nodeId,
     node = selected ? blueprint?.nodes[selected] : undefined
   const navigate = useCallback(
     (id: string) =>
-      blueprint && setSelection(previous => navigateNote(previous, blueprint, id)),
-    [blueprint],
+      blueprint && setSelection(previous => navigateNote(previous, blueprint, id, architecture)),
+    [blueprint, architecture],
   )
   const refresh = useCallback(() => setRefreshVersion((value) => value + 1), [])
   const reload = useCallback(async (signal: AbortSignal) => {
     if (!context.project || transitioning) return
     const version = ++generation.current
-    const nextStatus = await call<HarnessWorkspaceStatus>('workspace.status', null, signal)
-    if (!mounted.current || version !== generation.current) return
+    const current = () => mounted.current && !signal.aborted && version === generation.current
+    const display = (graph: Blueprint) => {
+      setBlueprint(graph)
+      setSelection(previous => {
+        if (graph.nodes[previous.entries[previous.index]?.nodeId ?? '']) return previous
+        const id = graph.nodeIds.find(id => graph.nodes[id].note?.metadata?.role === 'project') ?? graph.rootNodeId
+        return id ? navigateNote({ entries: [], index: -1 }, graph, id) : { entries: [], index: -1 }
+      })
+    }
+    if (!triedHome.current) {
+      triedHome.current = true
+      const opening = await loadGraph('home', signal).catch(() => null)
+      if (!current()) return
+      const history = scopeViews.current.get(scopeKey)?.selection
+      const saved = history?.entries[history.index]
+      if (opening && (!saved?.nodeId || opening.blueprint.nodes[saved.nodeId]) && (!saved?.scopeId || opening.blueprint.nodes[saved.scopeId])) {
+        setHome(opening); display(opening.blueprint)
+      }
+    }
+    const nextStatus = await call<HarnessWorkspaceStatus>('workspace.activate', 'status', signal)
+    if (!current()) return
     setStatus(nextStatus)
     if (nextStatus.state !== 'ok') {
-      setBlueprint(undefined)
-      setReview(undefined)
-      setError('')
+      setHome(undefined); setBlueprint(undefined); setReview(undefined); setError('')
       return
     }
-    await call('workspace.activate', null, signal)
-    const [graph, review] = await Promise.all([loadGraph(signal), call<BlueprintReviewView>('review.read', null, signal)])
-    if (!mounted.current || version !== generation.current) return
-    setBlueprint(graph.blueprint)
+    const graph = await loadGraph('gzip', signal)
+    if (!current()) return
+    display(graph.blueprint)
+    setHome(undefined)
     setError('')
-    setReview(review)
-    setSelection((previous) =>
-      previous.index >= 0 && graph.blueprint.nodes[previous.entries[previous.index].nodeId ?? '']
-        ? previous
-        : {
-            entries: graph.blueprint.nodeIds.length ? navigateNote({ entries: [], index: -1 }, graph.blueprint,
-              graph.blueprint.nodeIds.find(id => graph.blueprint.nodes[id].note?.metadata?.role === 'project') ?? graph.blueprint.rootNodeId ?? graph.blueprint.nodeIds[0]).entries : [],
-            index: graph.blueprint.nodeIds.length ? 0 : -1,
-          },
-    )
+    const review = await call<BlueprintReviewView>('review.read', null, signal)
+    if (current()) setReview(review)
   }, [scopeKey, transitioning])
   useEffect(() => {
     if (transitioning) return
@@ -245,7 +259,8 @@ export function App({ context, transitioning = false }: { context: PluginContext
   }, [reload, refreshVersion, refresh])
   useEffect(() => {
     const abort = new AbortController()
-    setSource(current => current?.note.meta.id === node?.note?.id ? current : undefined)
+    if (home) { setSource(node ? home.sources[node.id] : undefined); return }
+    setSource(current => current?.note.meta.id === node?.note?.id && current?.sha256 === node?.sourceHash ? current : undefined)
     if (node?.sourceUri)
       void call<NoteSource>('notes.read', node.sourceUri, abort.signal)
         .then(source => { if (!abort.signal.aborted) setSource(source) })
@@ -253,7 +268,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
           if (!abort.signal.aborted) setError(String(error))
         })
     return () => abort.abort()
-  }, [node?.sourceUri, node?.sourceHash, refreshVersion, scopeKey, transitioning])
+  }, [home, node?.sourceUri, node?.sourceHash, refreshVersion, scopeKey, transitioning])
   const action = async (label: string, work: (signal: AbortSignal) => Promise<void>) => {
     if (controller.current) return
     const abort = new AbortController()
@@ -309,7 +324,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
         (!query || `${node.title} ${node.sourceUri ?? ''}`.toLowerCase().includes(query.toLowerCase())),
     )
   const saveLayout = (patch: { canvasLayout?: Blueprint['canvasLayout']; collapsedNodeIds?: string[] | null }) => {
-    if (!blueprint) return
+    if (!blueprint || home) return
     const version = scopeGeneration.current
     setBlueprint({ ...blueprint, ...patch })
     void call('blueprint.layout', patch).catch((error) => {
@@ -355,14 +370,14 @@ export function App({ context, transitioning = false }: { context: PluginContext
     <BlueprintAttention key={scopeKey} blueprint={blueprint} review={review} busy={Boolean(busy) || transitioning} select={visitAttention} repair={startRepair}
       refresh={async () => { await call('notes.rescan'); refresh() }} mark={versions => markVersions(versions, true)}
       undoRead={readUndo ? undoReading : undefined} openFile={openFile}
-      activityTrigger={blueprint ? <><FileText size={15} /><span className="bp-review-title">{bt(reviewTitle)}</span>
+      activityTrigger={home ? <span role="status">{bt('workspace.indexing')}</span> : blueprint ? <><FileText size={15} /><span className="bp-review-title">{bt(reviewTitle)}</span>
         {reviewRunning && <span className="bp-review-track" aria-hidden="true"><span /></span>}</> : undefined} />
   </div>
   const readIssues = status && <NoteReadIssues diagnostics={status.diagnostics} />
   const readFailed = status?.state === 'invalid' || status?.state === 'error'
   if (!context.project) return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></ScrollArea></main>
   return (
-    <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-reveal-ready={revealReady ? 'true' : undefined}
+    <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-blueprint-review={review ? 'ready' : 'loading'} data-blueprint-graph={home ? 'home' : blueprint ? 'complete' : 'loading'} data-reveal-ready={revealReady ? 'true' : undefined}
       data-closing={isClosing ? 'true' : undefined} data-card-count={cardCount}
       style={{ '--card-count': cardCount, '--card-enter-stagger': '180ms', '--card-enter-duration': '260ms', '--card-exit-stagger': '60ms' } as CSSProperties}>
       <header className="blueprint-workbench-topbar" style={cardIndexStyle(0)}>
@@ -405,7 +420,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
               <Button variant="ghost" size="small" className="blueprint-btn" disabled={selection.index >= selection.entries.length - 1} onClick={() => setSelection(value => ({ ...value, index: value.index + 1 }))}>{t('前进 →')}</Button>
               <button className="blueprint-btn blueprint-workbench-icon" aria-label={t('设置')} title={t('设置')} onClick={() => void plugin().views.open({ view: 'settings' }).catch(error => setError(String(error)))}><SettingsIcon /></button>
               <button className="blueprint-btn blueprint-workbench-icon" aria-label={bt('action.refresh')} title={bt('action.refresh')} disabled={Boolean(busy)} onClick={refresh}><RefreshCw /></button>
-              <button className="blueprint-btn" disabled={Object.keys(projectArchitecture(blueprint).roles).length > 0}
+              <button className="blueprint-btn" disabled={Object.keys(architecture!.roles).length > 0}
                 onClick={() => { setUndoLayout(blueprint.canvasLayout); saveLayout({ canvasLayout: {} }) }}>{bt('action.restoreDefaultLayout')}</button>
               {undoLayout && <button className="blueprint-btn" onClick={() => { saveLayout({ canvasLayout: undoLayout }); setUndoLayout(undefined) }}>{bt('action.undoRestore')}</button>}
             </ToolbarMore>
@@ -502,7 +517,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
                   <button type="button" aria-pressed={detailOpen} onClick={() => setInspector('detail')}><FileText size={14} />{bt('action.nodeDetail')}</button>
                   <button type="button" aria-pressed={discussion} onClick={() => setInspector('chat')}><MessageSquare size={14} />{bt('workbench.copilotName')}</button>
                 </div>}
-                <div hidden={!detailOpen} className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>{node && <NoteReader key={node.id} blueprint={blueprint} node={node} visible={detailOpen} source={source} review={review} busy={Boolean(busy)} visit={readerVisit?.nodeId === node.id ? readerVisit.visit : undefined}
+                <div hidden={!detailOpen} className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>{node && <NoteReader key={node.id} blueprint={blueprint} projection={architecture!} node={node} visible={detailOpen} source={home ? home.sources[node.id] : source} review={review} indexing={Boolean(home)} busy={Boolean(busy)} visit={readerVisit?.nodeId === node.id ? readerVisit.visit : undefined}
                   select={(id, anchor) => {
                     navigate(id)
                     setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'body', anchor, sequence: (previous?.visit.sequence ?? 0) + 1 } }))
@@ -573,6 +588,8 @@ export function App({ context, transitioning = false }: { context: PluginContext
                 <section className="canvas blueprint-workbench-card blueprint-workbench-card--canvas blueprint-view blueprint-view--workbench" style={cardIndexStyle(detailOpen ? 2 : 1)} aria-label={t('蓝图画布')}>
                   <Graph
                     blueprint={blueprint}
+                    projection={architecture!}
+                    indexing={Boolean(home)}
                     navigation={navigation}
                     navigationKey={selection.index}
                     select={id => {

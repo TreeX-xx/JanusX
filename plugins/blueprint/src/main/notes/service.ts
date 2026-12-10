@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { NoteService, type NoteIndex } from '@janus-agent/harness-node'
 import * as sharedHarness from '@janus-agent/harness-node'
 import { setTimeout as delay } from 'node:timers/promises'
+import { BlueprintHomeReader } from './home'
 import { BlueprintNoteProjection, type ProjectView } from './projection'
 export type { ProjectView } from './projection'
 export type BlueprintNotes = Pick<NoteService, 'resolveRoot' | 'readSnapshot' | 'readNote' | 'applyBundleChangeSet'> & Pick<BlueprintNoteProjection, 'projectView'>
@@ -52,6 +53,10 @@ export class BlueprintNoteService extends NoteService {
     const { rev } = await this.refreshIndex(resolved.root)
     return { rev, ms: Date.now() - started }
   }
+
+  private readonly home = new BlueprintHomeReader()
+
+  async readHome(root: string, signal: AbortSignal) { return this.home.read(root, await this.repoName(root), signal) }
 
   private readonly projection = new BlueprintNoteProjection({
     readIndex: root => this.refreshIndex(root),
