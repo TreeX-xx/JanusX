@@ -42,6 +42,25 @@ async function fixture() {
   return { manifest, files, archive, release }
 }
 
+const echoNativeService: NonNullable<PluginServiceDeps['createNativeService']> = (_record, _directory, stopped) =>
+  new NativePluginService({
+    host: async () => null,
+    stopped,
+    spawn() {
+      let listener: (packet: unknown) => void = () => {}
+      return {
+        listen(callback) { listener = callback; return () => {} },
+        exited: () => () => {},
+        terminate() {},
+        send(packet: NativePacket) {
+          if (packet.type === 'request') queueMicrotask(() => listener({
+            protocol: 1, generation: packet.generation, type: 'result', id: packet.id, value: packet.value,
+          }))
+        },
+      }
+    },
+  })
+
 describe('official plugin distribution boundary', () => {
   it('installs one self-contained file offline and downloads the identical file through the catalog', async () => {
     const f = await fixture()
@@ -124,12 +143,7 @@ describe('official plugin distribution boundary', () => {
     const denied = await serviceFixture()
     await expect(denied.service.installPackage(packaged)).rejects.toThrow('explicitly trusted plugin')
     expect(denied.service.snapshot().plugins).toEqual([])
-    const createNativeService = vi.fn((_record, _directory, stopped) => new NativePluginService({ host: async () => null, stopped,
-      spawn() {
-        let listener: (packet: unknown) => void = () => {}
-        return { listen: callback => { listener = callback; return () => {} }, exited: () => () => {}, terminate() {},
-          send(packet: NativePacket) { if (packet.type === 'request') queueMicrotask(() => listener({ protocol: 1, generation: packet.generation, type: 'result', id: packet.id, value: packet.value })) } }
-      } }))
+    const createNativeService = vi.fn(echoNativeService)
     const host = await serviceFixture({ official: { keys, nativePlugins: { [f.manifest.id]: ['release'] }, hostVersion: '0.9.4', platform: 'win32-x64' }, createNativeService,
       resolveProject: async id => {
         if (id === 'missing') throw new Error('Project is not registered')
@@ -151,6 +165,34 @@ describe('official plugin distribution boundary', () => {
     await expect(host.service.installOfficial(incompatible, signer({ ...f.release, version: '2.0.0', bytes: incompatible.length, sha256: sha(incompatible), contentDigest: pluginContentDigest(f.files) }))).rejects.toThrow('supported data migration')
     expect(host.service.snapshot().plugins[0].manifest.version).toBe(f.release.version)
   })
+  it.each(['view', 'session'] as const)('starts a %s service on first use and shares concurrent callers', async lifecycle => {
+    const f = await fixture(), id = f.manifest.id
+    f.manifest.native = { entry: 'dist/service.cjs', dataVersion: 1, methods: ['echo'], lifecycle }
+    f.manifest.capabilities.required.push('runtime.native')
+    f.manifest.permissions.push({ name: 'runtime.native' })
+    f.files.set('manifest.json', Buffer.from(JSON.stringify(f.manifest)))
+    f.files.set('dist/service.cjs', Buffer.from('module.exports = {}'))
+    const archive = await encodePluginArchive(f.files)
+    const createNativeService = vi.fn(echoNativeService)
+    const host = await serviceFixture({ official: { keys, nativePlugins: { [id]: ['release'] }, hostVersion: '0.9.4', platform: 'win32-x64' }, createNativeService })
+    await host.service.installOfficial(archive, signer({ ...f.release, bytes: archive.length, sha256: sha(archive), contentDigest: pluginContentDigest(f.files) }))
+    await host.service.enable(id)
+    const cold = await host.create()
+    expect(createNativeService).not.toHaveBeenCalled()
+    await cold.setContext('a', host.directory, 'en', { id: '', tokens: {} })
+    const mount = await cold.mount(id, 'summary', 'a', host.directory)
+    await Promise.all([cold.nativeCall(id, 'echo', 'a'), cold.nativeCall(id, 'echo', 'b')])
+    expect(createNativeService).toHaveBeenCalledTimes(1)
+    expect(cold.officialNative(id)?.active).toBe(true)
+    cold.close(mount.instanceId, mount.binding)
+    expect(Boolean(cold.officialNative(id))).toBe(lifecycle === 'session')
+    await cold.nativeCall(id, 'echo', 'again')
+    expect(createNativeService).toHaveBeenCalledTimes(lifecycle === 'view' ? 2 : 1)
+    await cold.disable(id)
+    expect(cold.officialNative(id)).toBeUndefined()
+    await expect(cold.nativeCall(id, 'echo', 'disabled')).rejects.toMatchObject({ code: 'PLUGIN_DISABLED' })
+  })
+
   it('installs and runs without development mode, revalidates on restart, and preserves official activation when development is disabled', async () => {
     const f = await fixture(); const host = await serviceFixture()
     await host.service.installOfficial(f.archive, signer(f.release))

@@ -14,7 +14,8 @@ import {
 } from '@/services/llm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useIslandStore } from '@/stores/island'
-import { activateAutomationCompanion } from '@/stores/automations'
+import { AUTOMATIONS_VIEW } from '../../../../shared/optional-tools'
+import { extensionRegistry } from '@/extensions/registry'
 import { isAutomationRequest } from '../automations/automationIntent'
 import { memoBinding, useMemoStore } from '@/stores/memo'
 import type { MemoBinding } from '../../../../shared/memo'
@@ -411,7 +412,9 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     const active = conversationsRef.current.find(item => item.id === islandConversationId)
       ?? conversationsRef.current.find(item => !item.topic && !ephemeralIdsRef.current.has(item.id))
     if (id !== active?.id) return
-    if (isAutomationRequest(text)) activateAutomationCompanion()
+    if (isAutomationRequest(text) && extensionRegistry.getView(AUTOMATIONS_VIEW)) {
+      void import('@/stores/automations').then(module => module.activateAutomationCompanion())
+    }
     loadOpeningWorkspace()
   }, [islandConversationId, loadOpeningWorkspace])
 

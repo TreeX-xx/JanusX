@@ -3,17 +3,12 @@ import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { AUTOMATIONS_VIEW } from '../../../shared/optional-tools'
 import { createExtensionPaneContent, findPaneContent, hasSelectedExtension } from '@/lib/workspace-pane'
 import { extensionRegistry } from '@/extensions/registry'
-import { create } from 'zustand'
+import { useAutomationsStore } from './automation-notices'
+export { useAutomationsStore } from './automation-notices'
 import type { AutomationDraft, AutomationRun } from '../../../shared/automations'
 import { useGlobalToolsStore } from './global-tools'
 import { useWorkspaceStore } from './workspace'
 import { useIslandStore } from './island'
-
-export const useAutomationsStore = create<{
-  draft: AutomationDraft | null; notices: AutomationRun[]; draftSequence: number; removedIds: string[];
-  focusedRun: Pick<AutomationRun, 'definitionId' | 'id'> | null;
-  setDraft(draft: AutomationDraft | null): void;
-}>((set) => ({ draft: null, notices: [], draftSequence: 0, removedIds: [], focusedRun: null, setDraft: draft => set({ draft }) }))
 
 function showAutomations(): void {
   if (!extensionRegistry.getView(AUTOMATIONS_VIEW)) return

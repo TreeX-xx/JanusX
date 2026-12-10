@@ -125,8 +125,11 @@ test('review execution steps can be added, reordered and removed without changin
   await page.getByRole('button', { name: 'Preview range', exact: true }).click()
   await expect(page.locator('.automation-preview')).toContainText('example.ts')
   await page.getByRole('button', { name: 'Save task', exact: true }).click()
+  await expect.poll(async () => {
+    const definitions = await page.evaluate(() => window.electron.automations.list())
+    return definitions.find(item => item.name === 'Review')?.tasks.map(step => step.kind)
+  }).toEqual(dailyReviewTemplate().tasks.map(step => step.kind))
   const definitions = await page.evaluate(() => window.electron.automations.list())
-  expect(definitions.find(item => item.name === 'Review')?.tasks.map(step => step.kind)).toEqual(dailyReviewTemplate().tasks.map(step => step.kind))
   expect(definitions.find(item => item.name === 'Keep')).toMatchObject({ intervalMinutes: 10, tasks: [{ message: 'Keep message' }] })
 })
 

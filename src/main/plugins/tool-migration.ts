@@ -1,7 +1,7 @@
-import { access, readdir } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { OPTIONAL_TOOLS, isOptionalTool, toolPermission, type OptionalTool } from '../../shared/optional-tools'
-import { atomicJson, jsonFiles, readJson } from '../automations/storage'
+import { atomicJson, hasSavedAutomationTasks, jsonFiles, readJson } from '../automations/storage'
 import type { PluginService } from './service'
 import type { PluginDistributionService } from './distribution/service'
 
@@ -14,14 +14,7 @@ async function exists(path: string) {
   try { await access(path); return true } catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return false; throw cause }
 }
 async function hasSavedAutomations(directory: string): Promise<boolean> {
-  if (!await exists(directory)) return false
-  if ((await jsonFiles(join(directory, 'cards'))).length) return true
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === 'cards') continue
-    const task = join(directory, entry.name)
-    if (await exists(join(task, 'definition.json')) || await exists(join(task, 'edit.json'))) return true
-  }
-  return false
+  return (await jsonFiles(join(directory, 'cards'))).length > 0 || await hasSavedAutomationTasks(directory)
 }
 export async function prepareToolMigration(directory: string) {
   marker = join(directory, 'optional-tools-v1.json')

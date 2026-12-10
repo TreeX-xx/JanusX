@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { PLUGIN_API_VERSION } from '@janusx/plugin-sdk'
-import { readPluginPackage } from './files'
+import { readPluginIndex } from './files'
 import { verifyPluginRelease, assertPluginCompatibility, type PluginTrustKeys } from './distribution/package'
 import { permissionFingerprint } from './permission-fingerprint'
 import { leasePluginPackage, ownedPluginPackage, withPluginPackageLock } from './package-leases'
@@ -19,7 +19,7 @@ export async function resolveInstalledPluginMcp(options: { directory: string; pl
     const packageDirectory = await ownedPluginPackage(options.directory, record.packageDirectory)
     const release = verifyPluginRelease(record.release, options.keys)
     assertPluginCompatibility(release, options.hostVersion, PLUGIN_API_VERSION, options.platform)
-    const pkg = await readPluginPackage(packageDirectory, packageDirectory)
+    const pkg = await readPluginIndex(packageDirectory, packageDirectory)
     if (release.id !== options.pluginId || pkg.manifest.id !== release.id || release.version !== pkg.manifest.version
       || release.pluginApi !== pkg.manifest.engines.pluginApi || release.contentDigest !== pkg.digest || permissionFingerprint(pkg.manifest) !== record.grant) throw new Error('The installed package changed; reinstall or confirm its permissions in Settings > Plugins.')
     const contribution = pkg.manifest.native?.mcp

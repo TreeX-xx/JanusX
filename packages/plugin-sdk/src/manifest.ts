@@ -65,6 +65,7 @@ export const pluginManifestSchema = z.object({
   engines: z.object({ pluginApi: z.string().max(128).refine((value) => Boolean(value.trim()) && semver.validRange(value) !== null) }).strict(),
   capabilities: z.object({ required: uniqueStrings, optional: uniqueStrings }).strict(),
   native: z.object({ entry: path.refine(value => value.endsWith('.cjs')), dataVersion: z.number().int().positive(),
+    lifecycle: z.enum(['background', 'session', 'view']).optional(),
     methods: z.array(id).min(1).max(128).refine(items => new Set(items).size === items.length),
     mcp: z.object({ entry: path.refine(value => value.endsWith('.cjs')), command: id }).strict().optional() }).strict().optional(),
   permissions: z.array(permission).max(PLUGIN_PERMISSION_NAMES.length).refine((items) => new Set(items.map((item) => item.name)).size === items.length),

@@ -2,31 +2,46 @@ import { app, ipcMain, Notification, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { AUTOMATIONS_CHANNELS as channels } from '../../shared/automations'
 import type { AutomationService } from './service'
+import { hasSavedAutomationTasks } from './storage'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { appShutdown } from '../shutdown/AppShutdown'
 
 let instance: AutomationService | undefined
 let requested = false
-let create: (() => Promise<AutomationService>) | undefined
+let activation = 0
+let create: ((backgroundOnly: boolean) => Promise<AutomationService | undefined>) | undefined
 let transition = Promise.resolve()
+let clearNotices = () => {}
 export const hasAutomationAccess = () => requested
-export function setAutomationAccess(enabled: boolean): Promise<void> {
-  if (enabled === requested && (!enabled || instance)) return transition
-  requested = enabled
+
+function loadService(backgroundOnly: boolean): Promise<void> {
+  const active = activation
   transition = transition.catch(() => {}).then(async () => {
-    if (!requested && instance) {
-      const previous = instance
-      instance = undefined
-      await previous.stop()
-      clearNotices()
-    } else if (requested && !instance && create) instance = await create()
+    if (!requested || activation !== active || instance || !create) return
+    const next = await create(backgroundOnly)
+    if (requested && activation === active) instance = next
+    else await next?.stop()
   })
   return transition
 }
-let clearNotices = () => {}
+export function setAutomationAccess(enabled: boolean): Promise<void> {
+  if (requested === enabled) return transition
+  requested = enabled
+  activation++
+  if (enabled) return loadService(true)
+  transition = transition.catch(() => {}).then(async () => {
+    const previous = instance
+    instance = undefined
+    clearNotices()
+    await previous?.stop()
+  })
+  return transition
+}
 export async function automationService(): Promise<AutomationService> {
-  await transition
-  if (!requested || !instance) throw new Error('Enable the Automations plugin to use this service.')
+  const active = activation
+  await transition.catch(() => {})
+  if (requested && active === activation && !instance) await loadService(false)
+  if (!requested || active !== activation || !instance) throw new Error('Enable the Automations plugin to use this service.')
   return instance
 }
 export function registerAutomationHandlers(getWindow: () => BrowserWindow | null, resolveWorkspace: ResolveWorkspaceRoot): void {
@@ -36,9 +51,11 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
     if (window && !window.webContents.isDestroyed()) window.webContents.send(channel, value)
   }
   clearNotices = () => { for (const group of notifications.values()) for (const notice of group) notice.close(); notifications.clear() }
-  create = async () => {
+  const directory = join(app.getPath('userData'), 'janusx', 'automations')
+  create = async backgroundOnly => {
+    if (backgroundOnly && !await hasSavedAutomationTasks(directory)) return
     const { AutomationService } = await import('./service')
-    const next = new AutomationService(join(app.getPath('userData'), 'janusx', 'automations'), {
+    const next = new AutomationService(directory, {
       resolveWorkspace, review: async (...args) => (await import('./executors')).executeAutomationReview(...args), changed: () => publish(channels.changed),
       removed: id => {
         for (const notice of notifications.get(id) ?? []) notice.close()
@@ -63,6 +80,7 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
     })
     try { await next.initialize(); return next } catch (error) { await next.stop(); throw error }
   }
+  if (requested) void loadService(true).catch(error => console.error('[automations]', error))
   appShutdown.configure({ stopAutomations: () => setAutomationAccess(false) })
   const handle = (channel: string, action: (...args: any[]) => unknown) => {
     ipcMain.handle(channel, async (event, ...args: unknown[]) => {

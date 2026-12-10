@@ -133,9 +133,9 @@ export class PluginRuntime {
           if (!allowed) this.service.log('RESOURCE_DENIED')
           callback({ cancel: !allowed })
         })
-        isolated.protocol.handle('janusx-plugin', request => {
-          const resource = this.service.resource(request.url)
-          if (!resource || request.method !== 'GET') return new Response('Unavailable', { status: 404 })
+        isolated.protocol.handle('janusx-plugin', async request => {
+          const resource = request.method === 'GET' ? await this.service.readResource(request.url).catch(() => null) : null
+          if (!resource) return new Response('Unavailable', { status: 404 })
           const prefix = request.url.slice(0, request.url.indexOf('/', request.url.indexOf('/g/') + 3) + 1)
           return new Response(new Uint8Array(resource.bytes), { headers: {
             'Content-Type': mime[extname(resource.path)] ?? 'application/octet-stream', 'Access-Control-Allow-Origin': '*',

@@ -4,7 +4,6 @@ import { setAutomationAccess } from '../automations/host'
 import { isOptionalTool } from '../../shared/optional-tools'
 import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron'
 import { join, basename } from 'node:path'
-import { NativeDesktop } from '../plugins/native-desktop'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import { PluginError, messageSchema } from '@janusx/plugin-sdk'
@@ -12,16 +11,13 @@ import { PLUGIN_CHANNELS, type PluginManageRequest, type PluginHostResult } from
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { listRegisteredWorkspaces, resolveRegisteredWorkspace } from '../companion/workspace-registry'
 import { PluginService } from '../plugins/service'
-import { PluginRuntime } from '../plugins/runtime'
-import { hostPluginModelBackend } from '../plugins/model-backend'
+import type { PluginRuntime } from '../plugins/runtime'
 import { listWorktrees } from '../git/worktrees'
 import { promises as originalFiles } from 'original-fs'
 import { configurePluginFileSystem } from '../plugins/files'
-import { PluginWindowLayout } from '../plugins/window-layout'
 import { PluginDistributionService } from '../plugins/distribution/service'
 import { downloadHostAsset } from '../lib/download'
 import officialTrust from '../../../plugins/catalog/trust.json'
-import { createOfficialNativeService } from '../plugins/native-process'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { connectProfilePlugin } from '../personal-profile/port'
 import { syncProfileTools } from '../agent/runtime/tools/user-memory-tools'
@@ -95,13 +91,29 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     const workspace = await resolveRegisteredWorkspace(join(app.getPath('userData'), 'janusx', 'workspaces'), id).catch(() => undefined)
     return { root, name: workspace?.name ?? basename(registered) }
   }
+  let runtime: PluginRuntime | undefined
+  let openingRuntime: Promise<PluginRuntime> | undefined
+  let covered = false
+  let shuttingDown = false
+  function getRuntime(): Promise<PluginRuntime> {
+    return openingRuntime ??= Promise.all([import('../plugins/runtime'), import('../plugins/window-layout')]).then(([{ PluginRuntime }, { PluginWindowLayout }]) => {
+      if (shuttingDown) throw new PluginError('INSTANCE_CLOSED', 'The desktop is closing.')
+      const layout = new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE'))
+      runtime = new PluginRuntime(service, getWindow, layout)
+      runtime.setCovered(covered)
+      return runtime
+    }).catch(cause => { openingRuntime = undefined; throw cause })
+  }
   let pendingMemories = 0
   const service = new PluginService({
-    modelBackend: hostPluginModelBackend,
+    modelBackend: { resolve: async () => (await import('../plugins/model-backend')).hostPluginModelBackend.resolve() },
     directory: join(app.getPath('userData'), 'janusx', 'plugins'),
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
-    createNativeService: (record, directory, stopped, credentials) => {
-      const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
+    createNativeService: async (record, directory, stopped, credentials) => {
+      const [{ NativeDesktop }, { createOfficialNativeService }, carrier] = await Promise.all([
+        import('../plugins/native-desktop'), import('../plugins/native-process'), getRuntime(),
+      ])
+      const desktop = new NativeDesktop(record, () => carrier, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
         if (record.manifest.id === 'official.superagent' && method.startsWith('superagent.') && superAgentCall) {
           if (!native.active) throw new PluginError('PERMISSION_DENIED', 'Inactive SuperAgent plugin.')
@@ -172,7 +184,6 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
   }
   configureToolPanels(service)
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
-  const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
   host.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) service.closeAll() })
   host.webContents.on('render-process-gone', () => service.closeAll())
@@ -190,7 +201,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       await installLocalDevelopmentPlugin(service, __JANUSX_LOCAL_PLUGIN__, { packaged: app.isPackaged, profile: app.getPath('userData') })
     }
   })
-  appShutdown.configure({ stopPlugins: async () => { distribution.dispose(); const stopping = service.dispose(); runtime.dispose(); await stopping } })
+  appShutdown.configure({ stopPlugins: async () => { shuttingDown = true; distribution.dispose(); const stopping = service.dispose(); runtime?.dispose(); await stopping } })
   // Observe rejection immediately; management requests still report the original error.
   void ready.catch(() => service.log('STORAGE_UNAVAILABLE'))
   ipcMain.handle(PLUGIN_CHANNELS.manage, async (event, input: unknown): Promise<PluginHostResult> => {
@@ -221,8 +232,8 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       }
       if ((request.type === 'uninstall' || request.type === 'disable') && isOptionalTool(request.id)) await declineToolMigration(request.id)
       switch (request.type) {
-        case 'windowOpen': await runtime.openWindow(request.id, request.view, request.projectId, request.scopePath); break
-        case 'windowCover': runtime.setCovered(request.covered); break
+        case 'windowOpen': await (await getRuntime()).openWindow(request.id, request.view, request.projectId, request.scopePath); break
+        case 'windowCover': covered = request.covered; runtime?.setCovered(covered); break
         case 'taskStart': case 'taskCancel': case 'credentialStatus': case 'credentialSet': data = await service.backgroundManage(request); break
         case 'list': data = { ...service.snapshot(), pendingToolMigration: toolMigration(), pendingMemories: service.officialNative(PERSONAL_PROFILE_PLUGIN) ? pendingMemories : 0, distribution: distribution.snapshot() }; break
         case 'toolAvailable': data = Boolean(service.optionalToolPackage(request.id)); break
@@ -272,16 +283,17 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'context': await service.setContext(request.projectId, request.scopePath, request.locale, request.theme); break
         case 'mount': {
           const mount = await service.mount(request.id, request.view, request.projectId, request.scopePath, request.document, request.instanceKey)
-          try { await runtime.create(request.id, mount); data = mount }
+          try { await (await getRuntime()).create(request.id, mount); data = mount }
           catch (cause) { service.close(mount.instanceId); throw cause }
           break
         }
         case 'devtools': {
           const snapshot = service.snapshot()
           if (!snapshot.developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Local development mode is off.')
-          runtime.inspect(request.instanceId, request.binding); break
+          service.inspect(request.instanceId, request.binding)
+          runtime?.inspect(request.instanceId, request.binding); break
         }
-        case 'bounds': runtime.setBounds(request.instanceId, request.binding, request.bounds); break
+        case 'bounds': runtime?.setBounds(request.instanceId, request.binding, request.bounds); break
         case 'close': service.close(request.instanceId, request.binding); break
         case 'active': service.active(request.instanceId, request.binding, request.active); break
         case 'call': data = await service.call(request.instanceId, request.binding, request.packet); break

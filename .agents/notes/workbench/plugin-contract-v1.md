@@ -5,14 +5,14 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-10T16:30:50.000Z",
+  "updated": "2026-12-10T17:14:37.421Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/43efa5a7-e16c-4cc7-846b-f271f8366260" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/80e8b427-d263-42f4-b7cd-8313548c9e2a" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b" }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/43efa5a7-e16c-4cc7-846b-f271f8366260"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80e8b427-d263-42f4-b7cd-8313548c9e2a"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b"}
   ]
 }
 ---
@@ -36,6 +36,14 @@
 在同一台 Apple Silicon Mac 上使用相同 Electron 和依赖，对 main 与拆分版本各交替启动四次。每次使用全新配置、等待首个窗口空闲五秒，汇总四个 Electron 进程的 working set。中位数分别为 618.1 和 619.0 MiB，落在两组波动范围内。完整桌面构建输出从 47,059,463 降至 46,970,358 字节，共减少 89,105 字节，其中渲染端资源减少 102,095 字节。该口径不含安装程序的压缩与签名。普通安装的调度器已改为按需启动，本次实测未观察到启动总内存明显下降。
 
 拆分后的回归验证通过 6 项真实桌面场景和 52 项浏览器交互。定向单元测试通过 290 项，另有 5 项跳过。
+
+桌面恢复插件列表时，已停用的插件只读取登记信息。已启用的插件按签名摘要校验资源，宿主只保留文件大小与 SHA-256 索引。页面请求资源时，宿主读取对应文件并复核摘要和授权。关闭独立插件页面或停用插件会撤销相应的访问。圆桌继续在实际会话期间持有其工作流。
+
+原生服务的生命周期可以通过清单的 `native.lifecycle` 声明。`view` 在首次原生调用或事件订阅时启动，最后一个页面关闭且在途调用结束后退出。`session` 在首次使用时启动，持续到停用或退出桌面，允许任务在页面关闭后运行。`background` 在启用后随桌面启动。对于先前签名的包，Figma 和 WorkflowX 使用 `view`，Blueprint、CPA 和 Docker 使用 `session`。SuperAgent、个人档案和其余未声明生命周期的旧原生包保留后台启动行为。独立 MCP 服务仍由调用它的客户端启动。
+
+自动化插件开启后，宿主先检查磁盘上是否有任务定义或尚待恢复的编辑。空配置在首次调用时创建服务，只有存在已启用且已有下次执行时间的任务才开启轮询。真实桌面回归覆盖后台提醒、跨重启恢复和停用。
+
+在同一台 Apple Silicon Mac 上，使用 Electron 45.3.3 对拆分后的基线 `b689d4e3` 和按需加载版交替启动，每种配置每版各四次。使用隔离配置文件，主窗口就绪五秒后汇总全部 Electron 进程的工作集，取中位数。未装插件为 583.7 和 582.8 MiB，两个范围重叠。只启用官方签名的 Figma、保持页面关闭时为 657.8 和 583.8 MiB，同时启用官方签名的 Figma 和 WorkflowX 时为 730.5 和 585.4 MiB，相应的空闲进程数从 5 和 6 降至 4。首次打开 Figma 设置后启动其服务，关闭最后一页后进程退出，再次打开时能重新启动。另用相同测试签名的自动化和仓库包单独对照，两个面板均关闭且没有任务时为 588.0 和 585.4 MiB，两版均为四个进程。
 
 ## 单文件签名包导入
 

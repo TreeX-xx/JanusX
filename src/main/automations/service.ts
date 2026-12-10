@@ -27,6 +27,7 @@ export class AutomationService {
   private active = 0
   private waiters: Array<() => void> = []
   private lane: Promise<unknown> = Promise.resolve()
+  private automatic = false
   private timer?: ReturnType<typeof setInterval>
   private stopping = false
   constructor(private directory: string, private ports: AutomationPorts) {}
@@ -79,6 +80,7 @@ export class AutomationService {
           for (const run of this.runs.values()) if (run.definitionId === task.id) this.controllers.get(run.id)?.abort(new Error('Automation deleted'))
           this.ports.removed?.(task.id)
         }
+        this.syncTimer()
         this.ports.changed()
       }
       return { ids: marker.deletedTaskIds, flights: [...this.runs.values()].filter(run => marker.deletedTaskIds.includes(run.definitionId)).flatMap(run => this.flights.get(run.id) ?? []) }
@@ -144,7 +146,19 @@ export class AutomationService {
       }
       if (run.finishedAt && !run.notified) await this.notify(run)
     }
-    if (startTimer) { this.timer = setInterval(() => { void this.tick().catch(error => console.error('[automations]', error)) }, 30_000); this.timer.unref(); await this.tick() }
+    this.automatic = startTimer
+    this.syncTimer()
+    if (this.timer) await this.tick()
+  }
+  private syncTimer(): void {
+    const needed = this.automatic && !this.stopping && [...this.definitions.values()].some(task => task.enabled && task.nextRunAt)
+    if (needed && !this.timer) {
+      this.timer = setInterval(() => { void this.tick().catch(error => console.error('[automations]', error)) }, 30_000)
+      this.timer.unref()
+    } else if (!needed && this.timer) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
   }
   input(definition: AutomationDefinition): AutomationInput {
     const { id: _id, root: _root, revision: _revision, createdAt: _created, nextRunAt: _next, ...input } = definition
@@ -183,7 +197,7 @@ export class AutomationService {
       await atomicJson(this.path(nextId, 'cursor.json'), cursor); this.cursors.set(nextId, cursor)
       await atomicJson(this.path(nextId, 'definition.json'), definition); this.definitions.set(nextId, definition)
       await rm(this.path(nextId, 'edit.json'))
-      this.ports.changed(); return structuredClone(definition)
+      this.syncTimer(); this.ports.changed(); return structuredClone(definition)
     })
   }
   async run(id: string, requestKey: string, trigger: 'manual' | 'scheduled' = 'manual', skippedReason?: string): Promise<AutomationRun> {
@@ -222,7 +236,7 @@ export class AutomationService {
         await atomicJson(marker, { revision, deletedAt: new Date(this.now()).toISOString() })
         this.deleting.set(id, revision); this.definitions.delete(id)
         for (const run of this.runs.values()) if (run.definitionId === id) this.controllers.get(run.id)?.abort(new Error('Automation deleted'))
-        this.ports.removed?.(id); this.ports.changed()
+        this.syncTimer(); this.ports.removed?.(id); this.ports.changed()
       }
       return [...this.runs.values()].filter(run => run.definitionId === id).flatMap(run => this.flights.get(run.id) ?? [])
     })
@@ -249,7 +263,7 @@ export class AutomationService {
         current.nextRunAt = period
           ? new Date(Date.parse(due) + (Math.floor((this.now() - Date.parse(due)) / period) + 1) * period).toISOString()
           : nextOccurrence(current, this.now())
-        await atomicJson(this.path(current.id, 'definition.json'), current); this.ports.changed()
+        await atomicJson(this.path(current.id, 'definition.json'), current); this.syncTimer(); this.ports.changed()
       })
     }
   }

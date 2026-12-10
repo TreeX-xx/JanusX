@@ -4,7 +4,6 @@ import { homedir } from 'node:os'
 import type { HostedLoginSession } from '../../shared/ipc/hosted'
 import { terminalManager } from '../terminal/manager'
 import { resolveCLIPath } from '../janus-runner/cli-resolver'
-import { resolveHostedRepository } from './repository'
 import { localDefaultShell } from '../platform/local-shell'
 
 interface Session { owner: number; state: HostedLoginSession; timer: ReturnType<typeof setTimeout> }
@@ -20,6 +19,7 @@ function sessionFor(id: string, owner: number): Session {
 export async function startHostedLogin(workspacePath: string, owner: number): Promise<HostedLoginSession> {
   const generation = (starts.get(owner) ?? 0) + 1
   starts.set(owner, generation)
+  const { resolveHostedRepository } = await import('./repository')
   const repo = await resolveHostedRepository(workspacePath)
   if (!repo) throw new Error('Only GitHub.com and GitLab.com are supported')
   const command = repo.provider === 'github' ? 'gh' : 'glab'

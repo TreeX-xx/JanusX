@@ -45,7 +45,8 @@ import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
 import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree } from '@/features/workspace/actions'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
-import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/stores/automations'
+import { useAutomationsStore } from '@/stores/automation-notices'
+import { AUTOMATIONS_VIEW } from '../../../../shared/optional-tools'
 import { automationNotification } from './islandNotifications'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
@@ -94,7 +95,23 @@ export function JanusIsland({
   const workerNotices = useSuperAgentUIStore(state => state.notices)
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const removedAutomations = useAutomationsStore(state => state.removedIds)
-  useEffect(subscribeAutomations, [])
+  const pluginViews = useExtensionViews()
+  const automationEnabled = pluginViews.some(view => view.id === AUTOMATIONS_VIEW)
+  useEffect(() => {
+    if (!automationEnabled) {
+      const state = useAutomationsStore.getState()
+      if (state.draft || state.notices.length || state.removedIds.length || state.focusedRun) {
+        useAutomationsStore.setState({ draft: null, notices: [], removedIds: [], focusedRun: null })
+      }
+      return
+    }
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    void import('@/stores/automations').then(module => {
+      if (!cancelled) unsubscribe = module.subscribeAutomations()
+    })
+    return () => { cancelled = true; unsubscribe?.() }
+  }, [automationEnabled])
   const { mode, workspaceGlance, activeWorkspace, hasRunning } = useJanusState()
   const { janusRunning } = useProjectRunning(activeWorkspace)
   const eyeContainerRef = useRef<HTMLDivElement>(null)
@@ -102,14 +119,13 @@ export function JanusIsland({
   const [actionRail, setActionRail] = useState<HTMLDivElement | null>(null)
   const automationLayout = useIslandStore(state => state.companionToolId === 'automations' || (!!state.companionToolId && state.automationLocked))
   const [view, setStoredView] = useState<JanusExpandedView>('chat')
-  const companionVeil = useAutomationIslandLayout(shellRef, stage === 'expanded' && (view === 'chat' || view === 'roundtable') && automationLayout)
+  const companionVeil = useAutomationIslandLayout(shellRef, automationEnabled && stage === 'expanded' && (view === 'chat' || view === 'roundtable') && automationLayout)
   const pluginSnapshot = usePluginSnapshot()
   const roundtableEnabled = roundtablePluginEnabled(pluginSnapshot)
   const setView = useCallback((next: JanusExpandedView) => {
     setStoredView(ISLAND_CHAT_ONLY && !(next === 'roundtable' && roundtableEnabled) ? 'chat' : next)
   }, [roundtableEnabled])
   const hostCovered = useBrowserOcclusionStore(s => s.count > 0)
-  const pluginViews = useExtensionViews()
   const pluginViewRequest = useIslandStore(s => s.pluginViewRequest)
   const lastPluginRequest = useRef(0)
   const [pluginActionFailure, setPluginActionFailure] = useState('')
@@ -408,7 +424,7 @@ export function JanusIsland({
       void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath).catch(() => {})
     } else if (actionId === 'open-automation') {
       const run = notification?.automation ?? useAutomationsStore.getState().notices.find(item => 'automation:' + item.id === notificationId)
-      if (run) openAutomationRun(run)
+      if (run) void import('@/stores/automations').then(module => module.openAutomationRun(run))
       onDismiss()
     } else if (actionId === 'open-plugin') {
       const entry = notification?.plugin

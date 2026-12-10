@@ -6,7 +6,10 @@ import { resolve, join, relative, sep, isAbsolute } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parsePluginManifest, PluginError, validatePluginPath, isSensitivePluginPath, type PluginManifest } from '@janusx/plugin-sdk'
 
-export interface PluginPackage { manifest: PluginManifest; directory: string; digest: string; files: Map<string, Buffer> }
+export interface PluginBundle<T> { manifest: PluginManifest; directory: string; digest: string; files: Map<string, T> }
+export type PluginPackage = PluginBundle<Buffer>
+export interface PluginAsset { size: number; sha256: string }
+export type PluginIndex = PluginBundle<PluginAsset>
 let { lstat, realpath, open, readdir, opendir } = nodeFiles
 /** Bypass Electron's virtual ASAR paths; plugins contain only ordinary OS files. */
 export function configurePluginFileSystem(files: Pick<typeof nodeFiles, 'lstat' | 'realpath' | 'open' | 'readdir'> & Partial<Pick<typeof nodeFiles, 'opendir'>>): void {
@@ -108,7 +111,24 @@ export async function readPluginFile(root: string, path: string, limit: number):
   } finally { await file.close() }
 }
 
-export async function readPluginPackage(directory: string, expectedRoot?: string): Promise<PluginPackage> {
+export function readPluginPackage(directory: string, expectedRoot?: string): Promise<PluginPackage> {
+  return scanPackage(directory, expectedRoot, bytes => bytes)
+}
+
+/** Verify the existing archive digest, retaining only file sizes and hashes in the host. */
+export function readPluginIndex(directory: string, expectedRoot?: string): Promise<PluginIndex> {
+  return scanPackage(directory, expectedRoot, bytes => ({ size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }))
+}
+
+export async function readPluginAsset(directory: string, path: string, asset: PluginAsset): Promise<Buffer> {
+  const bytes = await readPluginFile(directory, path, asset.size)
+  if (bytes.length !== asset.size || createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+    throw new PluginError('RESOURCE_CHANGED', 'Plugin resource changed after verification.')
+  }
+  return bytes
+}
+
+async function scanPackage<T>(directory: string, expectedRoot: string | undefined, retain: (bytes: Buffer) => T): Promise<PluginBundle<T>> {
   const root = await realpath(directory).catch(() => fail('SOURCE_UNAVAILABLE', 'Plugin source is unavailable.'))
   if (expectedRoot && root !== expectedRoot) fail('RESOURCE_CHANGED', 'Registered plugin source root changed.')
   let manifestBytes: Buffer
@@ -122,9 +142,8 @@ export async function readPluginPackage(directory: string, expectedRoot?: string
     if (error instanceof PluginError) throw error
     fail('MANIFEST_INVALID', 'Manifest must be UTF-8 JSON.')
   }
-  const files = new Map<string, Buffer>([['manifest.json', manifestBytes]])
+  const limits = new Map<string, number>([['manifest.json', 64 * 1024]])
   const names = new Set(['manifest.json'])
-  let total = manifestBytes.length
   let nodes = 0
   async function walk(path: string, depth: number): Promise<void> {
     if (depth > 32 || ++nodes > 4000) fail('PACKAGE_LIMIT_EXCEEDED', 'Resource tree exceeds its limit.')
@@ -140,25 +159,30 @@ export async function readPluginPackage(directory: string, expectedRoot?: string
     }
     const image = /\.(png|jpe?g|webp|gif|ico)$/.test(path)
     if (!image && !/\.(html|js|mjs|css|json)$/.test(path) && !(manifest!.native && path.endsWith('.cjs'))) fail('INVALID_PACKAGE_PATH', 'Unsupported resource type.')
-    let bytes: Buffer
-    try { bytes = await readPluginFile(root, path, (image ? 10 : 5) * 1024 * 1024) } catch (error) {
-      if (error instanceof PluginError && error.code === 'FILE_TOO_LARGE') fail('PACKAGE_LIMIT_EXCEEDED', 'Resource exceeds its limit.')
-      throw error
-    }
-    total += bytes.length
-    if (files.size >= 2000 || total > 50 * 1024 * 1024) fail('PACKAGE_LIMIT_EXCEEDED', 'Package exceeds its limit.')
-    files.set(path, bytes)
+    if (limits.size >= 2000) fail('PACKAGE_LIMIT_EXCEEDED', 'Package exceeds its limit.')
+    limits.set(path, (image ? 10 : 5) * 1024 * 1024)
   }
   if (manifest!.contributes.views.length || manifest!.native) await walk('dist', 0)
-  else if (manifest!.contributes.roundtable) {
-    const { entry } = manifest!.contributes.roundtable
-    files.set(entry, await readPluginFile(root, entry, 64 * 1024))
-  }
-  for (const entry of [manifest!.native?.entry, manifest!.native?.mcp?.entry]) if (entry && !files.has(entry)) fail('ENTRY_NOT_FOUND', 'A native entry is missing.')
+  else if (manifest!.contributes.roundtable) limits.set(manifest!.contributes.roundtable.entry, 64 * 1024)
+  for (const entry of [manifest!.native?.entry, manifest!.native?.mcp?.entry]) if (entry && !limits.has(entry)) fail('ENTRY_NOT_FOUND', 'A native entry is missing.')
   const workflow = manifest!.contributes.roundtable
-  if (workflow && (!files.has(workflow.entry) || files.get(workflow.entry)!.length > 64 * 1024)) fail('MANIFEST_INVALID', 'Roundtable workflow must be a JSON file of at most 64 KiB.')
-  for (const view of manifest!.contributes.views) if (!files.has(view.entry)) fail('ENTRY_NOT_FOUND', 'A declared HTML entry is missing.')
+  if (workflow && !limits.has(workflow.entry)) fail('MANIFEST_INVALID', 'Roundtable workflow must be declared.')
+  for (const view of manifest!.contributes.views) if (!limits.has(view.entry)) fail('ENTRY_NOT_FOUND', 'A declared HTML entry is missing.')
+  const files = new Map<string, T>()
   const hash = createHash('sha256')
-  for (const [path, bytes] of [...files].sort(([a], [b]) => a.localeCompare(b))) hash.update(path).update('\0').update(String(bytes.length)).update('\0').update(bytes)
+  let total = 0
+  for (const [path, limit] of [...limits].sort(([a], [b]) => a.localeCompare(b))) {
+    let bytes: Buffer
+    try { bytes = path === 'manifest.json' ? manifestBytes : await readPluginFile(root, path, limit) }
+    catch (cause) {
+      if (cause instanceof PluginError && cause.code === 'FILE_TOO_LARGE') fail('PACKAGE_LIMIT_EXCEEDED', 'Resource exceeds its limit.')
+      throw cause
+    }
+    total += bytes.length
+    if (total > 50 * 1024 * 1024) fail('PACKAGE_LIMIT_EXCEEDED', 'Package exceeds its limit.')
+    if (workflow?.entry === path && bytes.length > 64 * 1024) fail('MANIFEST_INVALID', 'Roundtable workflow exceeds its limit.')
+    hash.update(path).update('\0').update(String(bytes.length)).update('\0').update(bytes)
+    files.set(path, retain(bytes))
+  }
   return { manifest: manifest!, directory: root, digest: hash.digest('hex'), files }
 }

@@ -21,6 +21,18 @@ export async function readJson<T>(path: string): Promise<T | undefined> {
     throw error
   }
 }
+/** Detect existing definitions or interrupted edits without loading task histories. */
+export async function hasSavedAutomationTasks(directory: string): Promise<boolean> {
+  try {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'cards') continue
+      const task = join(directory, entry.name)
+      const files = await jsonFiles(task)
+      if (files.includes(join(task, 'definition.json')) || files.includes(join(task, 'edit.json'))) return true
+    }
+    return false
+  } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error }
+}
 export async function jsonFiles(directory: string): Promise<string[]> {
   try { return (await readdir(directory)).filter(name => name.endsWith('.json')).map(name => join(directory, name)) }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }

@@ -72,6 +72,36 @@ it('enables current and future registered projects without a grant list and keep
   await expect(f.service.mount(f.manifest.id, 'desk', 'new-project', f.rootB)).rejects.toMatchObject({ code: 'PLUGIN_DISABLED' })
 })
 
+it('reads only the requested page resource, checks its current bytes and revokes it on close', async () => {
+  const f = await fixture()
+  await f.prepare()
+  const open = vi.fn(nodeFiles.open)
+  configurePluginFileSystem({ ...nodeFiles, open })
+  cleanups.push(() => configurePluginFileSystem(nodeFiles))
+  const page = await f.service.mount(f.manifest.id, 'summary', 'a', f.root)
+  expect(open).not.toHaveBeenCalled()
+  const resource = await f.service.readResource(page.url)
+  expect(resource?.bytes.toString()).toBe('<p>summary</p>')
+  expect(open.mock.calls.every(([path]) => String(path).endsWith('summary.html'))).toBe(true)
+  await writeFile(join(f.source, 'dist/summary.html'), '<p>updated</p>')
+  await expect(f.service.readResource(page.url)).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' })
+  f.service.close(page.instanceId, page.binding)
+  expect(await f.service.readResource(page.url)).toBeNull()
+})
+
+it('restores disabled entries without opening any package resources', async () => {
+  const f = await fixture()
+  await f.service.import(f.source, 'copied')
+  const open = vi.fn(nodeFiles.open)
+  configurePluginFileSystem({ ...nodeFiles, open })
+  cleanups.push(() => configurePluginFileSystem(nodeFiles))
+  const cold = new PluginService(f.deps)
+  cleanups.push(() => cold.dispose())
+  await cold.initialize()
+  expect(cold.snapshot().plugins[0]).toMatchObject({ enabled: false, state: 'disabled' })
+  expect(open).not.toHaveBeenCalled()
+})
+
 it('restores older enabled records into all-workspace access', async () => {
   const f = await fixture()
   await f.prepare()
