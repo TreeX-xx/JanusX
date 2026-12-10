@@ -48,6 +48,8 @@
 .collectionHeading button[aria-expanded=false] svg { transform: rotate(-90deg); }
 .catalogGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(20px, 5cqi, 64px); row-gap: 2px; }
 .catalogGrid[hidden] { display: none; }
+.builtinCards { list-style: none; margin: 0; padding: 0; }
+.builtinCards li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 4px; }
 .catalogRow { display: flex; align-items: center; gap: 6px; min-width: 0; border-radius: 10px; padding-right: 6px; }
 .catalogRow:hover, .catalogRow:focus-within { background: var(--shell-hover); }
 .root .catalogItem { flex: 1; justify-content: flex-start; gap: 12px; min-width: 0; padding: 12px 4px; background: transparent; color: inherit; text-align: start; border: 0; border-radius: 8px; cursor: pointer; }
