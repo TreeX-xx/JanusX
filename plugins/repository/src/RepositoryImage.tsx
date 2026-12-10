@@ -1,8 +1,9 @@
+import { repositoryApi } from './api'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { ScrollArea, Button } from '@janusx/ui'
-import type { HostedTarget } from '../../../shared/ipc/hosted'
+import type { HostedTarget } from '../../../src/shared/ipc/hosted'
 import { useI18n } from '@/i18n/useI18n'
 import { resolveRepositoryImage } from '@/lib/repository-image'
 import styles from './RepositoryPanel.module.css'
@@ -33,13 +34,13 @@ export function RepositoryImage({ src, alt, readmeUrl, revision, target }: { src
     setUrl(''); setLoaded(false); setFailed(false)
     if (visible) {
       if (!resourceUrl) setFailed(true)
-      else if (path) void hostedCache.load(hostedKey(target, 'image', path, revision), () => window.electron.hosted.image(target, path, revision), HOSTED_TTL.image, retry > 0).then(url => { if (alive) setUrl(url) }).catch(() => { if (alive) setFailed(true) })
+      else if (path) void hostedCache.load(hostedKey(target, 'image', path, revision), () => repositoryApi.image(target, path, revision), HOSTED_TTL.image, retry > 0).then(url => { if (alive) setUrl(url) }).catch(() => { if (alive) setFailed(true) })
       else setUrl(resourceUrl)
     }
     return () => { alive = false }
   }, [visible, path, resourceUrl, revision, target, retry])
   const openOriginal = () => {
-    if (resourceUrl) void window.electron.file.openPreviewLink(resourceUrl).catch(() => setOpenError(true))
+    if (resourceUrl) void repositoryApi.openLink(resourceUrl).catch(() => setOpenError(true))
   }
   return <span ref={holder} className={styles.readmeImage}>
     {url && !failed && <button type="button" className={styles.imagePreview} disabled={!loaded} aria-label={t('common:repository.previewImage', { name: alt || t('common:repository.image') })} onClick={() => dialog.current?.showModal()}>

@@ -1,0 +1,4 @@
+html, body, #root { height: 100%; margin: 0; min-width: 0; overflow: hidden }
+html { color-scheme: var(--theme-color-scheme, light dark); color: var(--shell-text); background: var(--shell-canvas); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
+*, *::before, *::after { box-sizing: border-box }
+button, input, select, textarea { font: inherit }

@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-01T01:56:32Z",
+  "updated": "2026-12-10",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce" },
@@ -129,7 +129,7 @@ Island 当前对话发送包含“自动化”、定时任务／提醒／通知�
 
 界面验证（2026-11-02）：`npx playwright test tests/e2e/automations.spec.ts --project=island --workers=1` 六项通过，覆盖原有编辑／预览／保存／运行取消、任务排序，以及 dark／planche × 300／420px 的无横向溢出、固定保存栏、手动和每周周期、中英文长名称、基准展开和键盘选择。最后补充任务区截图后以 `--grep 'layout stays'` 重跑四项通过。`npx playwright test tests/e2e/desktop-automations.spec.ts --project=desktop --workers=1` 一项通过，验证构建桌面的保存、无变化跳过和重启恢复。`npm run build:app`、`npx tsc --noEmit`、面板定向 ESLint、`node scripts/i18n-check.mjs` 通过；Note 检查 0 错误，仍有 17 项既有跨仓库链接诊断。人工检查了实际桌面及深浅主题的列表、编辑和任务区截图，文件位于 `artifacts/automations/`。本轮 UI 回归未调用真实模型。
 
-2026-10-31 用户确认：自动化作为原生功能提供，本身遵循插件机制，界面固定在右侧栏。按此理解，该功能随应用交付，不是第三方插件，也不是单独下载安装的官方插件包；按内置扩展的贡献语义登记命令、入口与视图，承载方式与文件树、Git、会话管理等内置扩展一致，通过宿主服务访问 Git、Agent、通知与存储能力。右侧栏入口常驻，配置卡片、运行历史与结果在该面板内承载；调度器、队列、账本、权限与恢复属于宿主，页面关闭或面板收起不中断运行。UI 设计须符合整体软件风格，现代化、简约化，以 Codex 桌面应用的 UI 设计为标准；具体视觉细则在设计阶段明确。
+2026-12-10 更新。自动化通过独立签名包 `official.automations` 交付。启用后从工具箱打开全局页签，即使尚未选择工作区也可以使用。调度器、队列、账本、权限与恢复由桌面宿主管理。关闭页签后继续运行，停用或卸载插件会停止调度并保留任务与历史。
 
 ## 卡片与任务
 
@@ -257,7 +257,7 @@ JanusX 可复用的入口是 `src/main/harness/execution-adapter.ts`、`src/main
 
 ### 模块归属与关键处理
 
-宿主独立模块为 `src/main/automations/`，共享类型与 IPC 单独命名，与知识库 automation 功能区分。界面通过现有内置扩展机制登记至右侧栏；本专题维护完整方案，工作台模块维护入口说明。普通自动化不强制创建工程 Task。
+宿主独立模块为 `src/main/automations/`，共享类型与 IPC 单独命名，与知识库 automation 功能区分。插件清单把界面登记为工具箱中的全局页签；本专题维护完整方案，工作台模块维护入口说明。普通自动化不强制创建工程 Task。
 
 只读执行能力最先验证。现有 runner 的默认审批与自动放行不能直接作为只读启动档；内置 Agent 固定工具范围，外部 CLI 验证实际限制、完成信号与取消，不能仅靠提示词声称只读。静态命令仅允许模板明确配置，并在专用工作区执行；worktree 不等于操作系统沙箱。
 

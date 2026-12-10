@@ -42,6 +42,7 @@ export type PluginManageRequest =
   | { type: 'windowOpen'; id: string; view: string; projectId: string | null; scopePath: string | null }
   | { type: 'windowCover'; covered: boolean }
   | { type: 'list' }
+  | { type: 'toolAvailable'; id: 'official.automations' | 'official.repository' }
   | { type: 'catalogRefresh' | 'installCancel' | 'importPackage' }
   | { type: 'installOfficial'; id: string }
   | { type: 'development'; enabled: boolean }

@@ -39,6 +39,7 @@ async function main() {
   })
   run(['run', 'build:plugin-sdk'])
   run(['run', 'build:llm-core'])
+  if (releasePlugin === 'automations' || releasePlugin === 'repository') run(['run', 'build:ui'])
   const { PLUGIN_API_VERSION } = await import('@janusx/plugin-sdk')
   const { version: hostVersion } = await readJson(join(repository, 'package.json'))
   const api = await distributionLibrary()

@@ -2,17 +2,16 @@ import { ipcMain } from 'electron'
 import { HOSTED_CHANNELS, type CreateReviewInput, type HostedTarget, type HostedQuery, type HostedItemKind, type HostedMutation } from '../../shared/ipc/hosted'
 import { detectProvider, hostedConnection } from '../hosted/github'
 import { worktreeMetaStore } from '../git/worktree-meta'
-import { resolveHostedRepository, repositoryOverview, repositoryImage, browseRepository, repositoryDetail, repositoryDiscussion, mutateRepository } from '../hosted/repository'
 import { startHostedLogin, readHostedLogin, inputHostedLogin, stopHostedLogin, stopHostedLoginsForOwner } from '../hosted/login'
 
 export function registerHostedHandlers(): void {
-  ipcMain.handle(HOSTED_CHANNELS.repository, (_event, workspacePath: string) => resolveHostedRepository(workspacePath))
-  ipcMain.handle(HOSTED_CHANNELS.overview, (_event, target: HostedTarget) => repositoryOverview(target))
-  ipcMain.handle(HOSTED_CHANNELS.image, (_event, target: HostedTarget, path: string, ref: string) => repositoryImage(target, path, ref))
-  ipcMain.handle(HOSTED_CHANNELS.browse, (_event, target: HostedTarget, query: HostedQuery) => browseRepository(target, query))
-  ipcMain.handle(HOSTED_CHANNELS.detail, (_event, target: HostedTarget, kind: HostedItemKind, number: number) => repositoryDetail(target, kind, number))
-  ipcMain.handle(HOSTED_CHANNELS.discussion, (_event, target: HostedTarget, kind: HostedItemKind, number: number, page: number) => repositoryDiscussion(target, kind, number, page))
-  ipcMain.handle(HOSTED_CHANNELS.mutate, (_event, target: HostedTarget, mutation: HostedMutation) => mutateRepository(target, mutation))
+  ipcMain.handle(HOSTED_CHANNELS.repository, async (_event, workspacePath: string) => (await import('../hosted/repository')).resolveHostedRepository(workspacePath))
+  ipcMain.handle(HOSTED_CHANNELS.overview, async (_event, target: HostedTarget) => (await import('../hosted/repository')).repositoryOverview(target))
+  ipcMain.handle(HOSTED_CHANNELS.image, async (_event, target: HostedTarget, path: string, ref: string) => (await import('../hosted/repository')).repositoryImage(target, path, ref))
+  ipcMain.handle(HOSTED_CHANNELS.browse, async (_event, target: HostedTarget, query: HostedQuery) => (await import('../hosted/repository')).browseRepository(target, query))
+  ipcMain.handle(HOSTED_CHANNELS.detail, async (_event, target: HostedTarget, kind: HostedItemKind, number: number) => (await import('../hosted/repository')).repositoryDetail(target, kind, number))
+  ipcMain.handle(HOSTED_CHANNELS.discussion, async (_event, target: HostedTarget, kind: HostedItemKind, number: number, page: number) => (await import('../hosted/repository')).repositoryDiscussion(target, kind, number, page))
+  ipcMain.handle(HOSTED_CHANNELS.mutate, async (_event, target: HostedTarget, mutation: HostedMutation) => (await import('../hosted/repository')).mutateRepository(target, mutation))
   const loginOwners = new Set<number>()
   ipcMain.handle(HOSTED_CHANNELS.loginStart, async (event, workspacePath: string) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Sign-in requires the application frame')

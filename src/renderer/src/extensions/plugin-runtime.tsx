@@ -1,6 +1,9 @@
+import { isOptionalTool, toolCapability } from '../../../shared/optional-tools'
+import { AutomationIcon } from '@/components/ui/AutomationIcon'
+import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — trusted shells only; plugin code stays in isolated native pages.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
 import type { ExtensionViewProps } from './types'
 import { extensionRegistry } from './registry'
@@ -27,6 +30,7 @@ import type { PluginConfigurationTarget } from './plugin-configuration-navigatio
 
 import { usePluginSnapshot } from './plugin-snapshot'
 export { usePluginSnapshot }
+const ToolPanel = lazy(() => import('./OptionalToolPanel').then(module => ({ default: module.OptionalToolPanel })))
 const mounted = new Map<string, { digest: string; unregister: () => void }>()
 let refreshSequence = 0
 let started = false
@@ -54,7 +58,20 @@ export async function refreshPlugins(): Promise<void> {
     && (record.state !== 'error' || record.error === 'VIEW_LOAD_FAILED') && !mounted.has(record.manifest.id)) {
     const id = record.manifest.id
     const definition = manifestContribution(record.manifest, view => props => <PluginViewShell {...props} pluginId={id} localViewId={view.id} />)
-    mounted.set(id, { digest: record.digest, unregister: extensionRegistry.register(definition) })
+    let localize: (() => void) | undefined
+    if (isOptionalTool(id) && record.source.kind === 'official' && record.manifest.capabilities.required.includes(toolCapability(id))) {
+      const view = definition.views.find(item => item.id === 'panel')
+      if (view) {
+        const automation = id === 'official.automations'
+        view.icon = automation ? AutomationIcon : RepositoryIcon
+        if (automation) view.launcher = 'tool-menu'
+        view.component = ({ active }) => <Suspense fallback={null}><ToolPanel tool={id} active={active} /></Suspense>
+        localize = () => extensionRegistry.setViewTitle(id, 'panel', 'open', i18n.t(automation ? 'common:automations.title' : 'common:rightTool.tool.repository.title'))
+      }
+    }
+    const unregister = extensionRegistry.register(definition)
+    if (localize) { localize(); i18n.on('languageChanged', localize) }
+    mounted.set(id, { digest: record.digest, unregister: () => { if (localize) i18n.off('languageChanged', localize); unregister() } })
   }
   usePluginSnapshot.setState(next, true)
   void syncPluginContext().catch(console.error)

@@ -70,7 +70,10 @@ describe('right tool rail', () => {
     )
 
     expect(markup).toContain('role="toolbar"')
-    expect(markup).toContain('data-state="closed"')
+    const closed = renderToStaticMarkup(createElement(RightToolRail, {
+      openToolIds: [], activeToolId: null, onToggleTool: vi.fn(),
+    }))
+    expect(closed).toContain('data-state="closed"')
     expect(markup).toContain('data-state="open"')
     expect(markup).toContain('data-state="active"')
     expect(markup).not.toContain('折叠右侧工具面板')

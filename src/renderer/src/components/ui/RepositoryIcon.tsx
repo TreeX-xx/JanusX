@@ -1,10 +1,8 @@
 import { createLucideIcon } from 'lucide-react'
 
-// A code container: generous spacing keeps the lid and brackets distinct at 16px.
-// Shares Lucide's sizing, stroke and currentColor behavior with the tool rail.
+// Note: .agents/notes/workbench/ideas/repository-sidebar.md
 export const RepositoryIcon = createLucideIcon('Repository', [
-  ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', key: 'container' }],
-  ['path', { d: 'M3 7h18', key: 'lid' }],
-  ['path', { d: 'm9 11-3 3 3 3', key: 'code-left' }],
-  ['path', { d: 'm15 11 3 3-3 3', key: 'code-right' }],
+  ['path', { d: 'M12 2.75 21 7v6l-9 4.25L3 13V7Z', key: 'case' }],
+  ['path', { d: 'm9.4 7.6-2.5 2.5 2.5 2.5m5.2-5 2.5 2.5-2.5 2.5', key: 'code' }],
+  ['path', { d: 'M3 16.75 12 21l9-4.25', key: 'layer' }],
 ])

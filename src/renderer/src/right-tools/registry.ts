@@ -15,6 +15,7 @@ export const RIGHT_TOOL_REGISTRY: readonly RightToolDefinition[] = [
 export const RIGHT_TOOL_IDS: readonly RightToolId[] = RIGHT_TOOL_REGISTRY.map(({ id }) => id)
 
 export function canonicalRightToolId(id: unknown): unknown {
+  if (id === 'repository' || id === 'extension:janusx.repository/panel') return 'extension:official.repository/panel'
   if (id === 'persona' || id === 'review' || id === 'assist') return 'extension:official.personal-profile/memories'
   return BUILTIN_RIGHT_EXTENSIONS.find((extension) => builtinRightViewId(extension) === id)?.tool.id ?? id
 }

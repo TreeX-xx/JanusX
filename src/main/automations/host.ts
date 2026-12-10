@@ -1,16 +1,32 @@
 import { app, ipcMain, Notification, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { AUTOMATIONS_CHANNELS as channels } from '../../shared/automations'
-import { AutomationService } from './service'
-import { executeAutomationReview } from './executors'
+import type { AutomationService } from './service'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { appShutdown } from '../shutdown/AppShutdown'
 
 let instance: AutomationService | undefined
-let ready: Promise<void> | undefined
+let requested = false
+let create: (() => Promise<AutomationService>) | undefined
+let transition = Promise.resolve()
+export const hasAutomationAccess = () => requested
+export function setAutomationAccess(enabled: boolean): Promise<void> {
+  if (enabled === requested && (!enabled || instance)) return transition
+  requested = enabled
+  transition = transition.catch(() => {}).then(async () => {
+    if (!requested && instance) {
+      const previous = instance
+      instance = undefined
+      await previous.stop()
+      clearNotices()
+    } else if (requested && !instance && create) instance = await create()
+  })
+  return transition
+}
+let clearNotices = () => {}
 export async function automationService(): Promise<AutomationService> {
-  await ready
-  if (!instance) throw new Error('Automation service unavailable')
+  await transition
+  if (!requested || !instance) throw new Error('Enable the Automations plugin to use this service.')
   return instance
 }
 export function registerAutomationHandlers(getWindow: () => BrowserWindow | null, resolveWorkspace: ResolveWorkspaceRoot): void {
@@ -19,36 +35,39 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
     const window = getWindow()
     if (window && !window.webContents.isDestroyed()) window.webContents.send(channel, value)
   }
-  instance = new AutomationService(join(app.getPath('userData'), 'janusx', 'automations'), {
-    resolveWorkspace, review: executeAutomationReview, changed: () => publish(channels.changed),
-    removed: id => {
-      for (const notice of notifications.get(id) ?? []) notice.close()
-      notifications.delete(id); publish(channels.removed, id)
-    },
-    completed: run => {
-      // These private executors do not use agent-notifier. One owner chooses one surface.
-      const window = getWindow()
-      if (window?.isVisible() && !window.isMinimized() && !window.webContents.isLoading()) publish(channels.completed, run)
-      else if (Notification.isSupported()) {
-        const notice = new Notification({ title: run.snapshot.name, body: run.message ?? `${run.state}: ${run.report?.summary.slice(0, 160) ?? run.reason ?? ''}` })
-        const group = notifications.get(run.definitionId) ?? new Set<Notification>()
-        notifications.set(run.definitionId, group); group.add(notice)
-        notice.on('close', () => { group.delete(notice); if (!group.size) notifications.delete(run.definitionId) })
-        notice.on('click', () => {
-          if (!instance?.list().some(card => card.id === run.definitionId)) return
-          const current = getWindow(); current?.show(); current?.focus(); publish(channels.focus, run)
-        })
-        notice.show()
-      }
-    },
-  })
-  ready = instance.initialize()
-  void ready.catch(error => console.error('[automations] startup failed', error))
-  appShutdown.configure({ stopAutomations: async () => { await instance?.stop() } })
+  clearNotices = () => { for (const group of notifications.values()) for (const notice of group) notice.close(); notifications.clear() }
+  create = async () => {
+    const { AutomationService } = await import('./service')
+    const next = new AutomationService(join(app.getPath('userData'), 'janusx', 'automations'), {
+      resolveWorkspace, review: async (...args) => (await import('./executors')).executeAutomationReview(...args), changed: () => publish(channels.changed),
+      removed: id => {
+        for (const notice of notifications.get(id) ?? []) notice.close()
+        notifications.delete(id); publish(channels.removed, id)
+      },
+      completed: run => {
+        // These private executors do not use agent-notifier. One owner chooses one surface.
+        const window = getWindow()
+        if (window?.isVisible() && !window.isMinimized() && !window.webContents.isLoading()) publish(channels.completed, run)
+        else if (Notification.isSupported()) {
+          const notice = new Notification({ title: run.snapshot.name, body: run.message ?? `${run.state}: ${run.report?.summary.slice(0, 160) ?? run.reason ?? ''}` })
+          const group = notifications.get(run.definitionId) ?? new Set<Notification>()
+          notifications.set(run.definitionId, group); group.add(notice)
+          notice.on('close', () => { group.delete(notice); if (!group.size) notifications.delete(run.definitionId) })
+          notice.on('click', () => {
+            if (!instance?.list().some(card => card.id === run.definitionId)) return
+            const current = getWindow(); current?.show(); current?.focus(); publish(channels.focus, run)
+          })
+          notice.show()
+        }
+      },
+    })
+    try { await next.initialize(); return next } catch (error) { await next.stop(); throw error }
+  }
+  appShutdown.configure({ stopAutomations: () => setAutomationAccess(false) })
   const handle = (channel: string, action: (...args: any[]) => unknown) => {
     ipcMain.handle(channel, async (event, ...args: unknown[]) => {
       if (event.sender !== getWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Untrusted automation caller')
-      await ready; return action(...args)
+      await automationService(); return action(...args)
     })
   }
   handle(channels.list, () => instance!.list())

@@ -1,4 +1,4 @@
-import type { AutomationInput } from '../../../../shared/automations'
+import type { AutomationInput } from '../../../src/shared/automations'
 import { useI18n } from '@/i18n/useI18n'
 
 type Task = AutomationInput['tasks'][number]

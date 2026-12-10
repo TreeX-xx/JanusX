@@ -339,6 +339,8 @@
         "ariaLabel": "Open memory review"
       },
       "repository": {
+    "workspace": "Repository workspace",
+    "followWorkspace": "Follow active workspace",
         "title": "Repository",
         "shortTitle": "Repository",
         "ariaLabel": "Open repository issues and reviews"

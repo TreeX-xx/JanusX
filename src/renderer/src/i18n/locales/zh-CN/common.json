@@ -339,6 +339,8 @@
         "ariaLabel": "打开记忆审核"
       },
       "repository": {
+    "workspace": "仓库工作区",
+    "followWorkspace": "跟随左侧工作区",
         "title": "仓库",
         "shortTitle": "仓库",
         "ariaLabel": "打开仓库 Issue 和 PR 面板"

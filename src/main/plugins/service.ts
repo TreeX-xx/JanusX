@@ -1,3 +1,4 @@
+import { isOptionalTool, toolCapability, toolPermission, type OptionalTool } from '../../shared/optional-tools'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
@@ -144,6 +145,7 @@ export class PluginService {
             this.watchSource(record)
             continue
           }
+          if (!record.enabled && isOptionalTool(manifest.id)) continue
           const pkg = await this.readPackage(record)
           if (pkg.manifest.id !== manifest.id) error('MANIFEST_INVALID', 'Plugin identity changed.')
           record.manifest = pkg.manifest
@@ -213,6 +215,13 @@ export class PluginService {
       this.log('IMPORTED', { pluginId: pkg.manifest.id })
       this.publish()
     })
+  }
+  optionalToolPackage(id: OptionalTool) {
+    const record = this.records.get(id)
+    if (record?.source.kind !== 'official' || !record.release || !record.manifest.capabilities.required.includes(toolCapability(id))
+      || !record.manifest.permissions.some(item => item.name === toolPermission(id))) return
+    try { this.allowed(record) } catch { return }
+    return this.packages.get(id)
   }
   private rememberPackage(pkg: PluginPackage): void {
     if (isStandaloneRoundtable(pkg.manifest)) this.packages.delete(pkg.manifest.id)
@@ -451,6 +460,7 @@ export class PluginService {
   private disableRecord(record: RecordData, reason?: string): void {
     this.revokePlugin(record.manifest.id)
     record.enabled = false; record.state = 'disabled'; record.error = reason
+    if (isOptionalTool(record.manifest.id)) this.packages.delete(record.manifest.id)
   }
   reload(id: string, force = false): Promise<void> {
     return this.queue.run(async () => {

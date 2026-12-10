@@ -11,6 +11,8 @@ import { PLUGIN_SETTINGS_EVENT } from './plugin-configuration-navigation'
 
 /** Opens an enabled contribution; project views require a selected project. */
 export function openExtensionView(viewId: ExtensionViewId, instanceKey?: string): boolean {
+  if (viewId === 'extension:janusx.automations/panel') viewId = 'extension:official.automations/panel'
+  if (viewId === 'extension:janusx.repository/panel') viewId = 'extension:official.repository/panel'
   // Older extension links to Sessions now open the shared workbench history.
   if (viewId === 'extension:janusx.sessions/panel') {
     useWorkbenchNavigation.getState().navigate('history')

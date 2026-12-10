@@ -1,6 +1,6 @@
 import { ScrollArea } from '@janusx/ui'
 import { Clock3 } from 'lucide-react'
-import type { AutomationRun } from '../../../../shared/automations'
+import type { AutomationRun } from '../../../src/shared/automations'
 import { useI18n } from '@/i18n/useI18n'
 
 export function AutomationTaskHistory({ runs, runId, setRunId, busy, cancel }: { runs: AutomationRun[]; runId: string | null; setRunId(id: string): void; busy: boolean; cancel(id: string): void }) {

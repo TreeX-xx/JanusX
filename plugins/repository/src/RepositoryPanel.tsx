@@ -1,25 +1,24 @@
+import { usePanel, call } from '../../shared/workbench-panel/client'
+import { repositoryApi } from './api'
 // Note: repository collaboration lives in the right dock; sign-in is also in the workspace menu.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ExternalLink, MessageSquare, Plus, RefreshCw, Search } from 'lucide-react'
-import { RepositoryIcon } from './ui/RepositoryIcon'
+import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import { ScrollArea, Button, Input, Select, Textarea } from '@janusx/ui'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedQuery, HostedRepository, HostedTarget, HostedPage } from '../../../shared/ipc/hosted'
-import type { Workspace } from '@/types'
-import { useWorkspaceStore } from '@/stores/workspace'
-import { useWorktreeStore } from '@/stores/worktree'
-import { DEFAULT_REPOSITORY_VIEW, useHostedStore } from '@/stores/hosted'
+import type { HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedQuery, HostedRepository, HostedTarget, HostedPage } from '../../../src/shared/ipc/hosted'
+import type { PanelProject as Workspace } from '../../../src/shared/optional-tools'
+import { DEFAULT_REPOSITORY_VIEW, useHostedStore } from './state'
 import { useI18n } from '@/i18n/useI18n'
-import { HostedConnectionNotice } from './HostedConnectionNotice'
-import { WorktreeComposer } from './WorktreeDialogs'
+import { HostedConnectionNotice } from '@/components/HostedConnectionNotice'
 import { RepositoryOverview, repositoryScrollBlocks } from './RepositoryOverview'
 import styles from './RepositoryPanel.module.css'
 import { hostedCache, hostedKey, HOSTED_TTL, invalidateHosted } from '@/lib/hosted-cache'
-import { useHostedResource } from './useHostedResource'
+import { useHostedResource } from '@/components/useHostedResource'
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error) }
-function openLink(url: string) { return window.electron.file.openPreviewLink(url) }
+function openLink(url: string) { return repositoryApi.openLink(url) }
 function Body({ text }: { text: string }) {
   return <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{
     ...repositoryScrollBlocks,
@@ -59,8 +58,8 @@ function ItemDetail({ target, kind, number, refreshKey, onBack, onChanged, onDev
   target: HostedTarget; kind: HostedItemKind; number: number; refreshKey: number; onBack: () => void; onChanged: (item: HostedDetail) => void; onDevelop: (item: HostedDetail) => void
 }) {
   const { t } = useI18n('common')
-  const detailResource = useHostedResource<HostedDetail>(hostedKey(target, 'detail', kind, number), () => window.electron.hosted.detail(target, kind, number), HOSTED_TTL.content, refreshKey)
-  const discussionResource = useHostedResource<HostedPage<HostedComment>>(hostedKey(target, 'discussion', kind, number), () => window.electron.hosted.discussion(target, kind, number, 1), HOSTED_TTL.content, refreshKey)
+  const detailResource = useHostedResource<HostedDetail>(hostedKey(target, 'detail', kind, number), () => repositoryApi.detail(target, kind, number), HOSTED_TTL.content, refreshKey)
+  const discussionResource = useHostedResource<HostedPage<HostedComment>>(hostedKey(target, 'discussion', kind, number), () => repositoryApi.discussion(target, kind, number, 1), HOSTED_TTL.content, refreshKey)
   const detail = detailResource.data
   const comments = discussionResource.data?.items ?? []
   const nextPage = discussionResource.data?.nextPage
@@ -82,7 +81,7 @@ function ItemDetail({ target, kind, number, refreshKey, onBack, onChanged, onDev
     const id = ++commentRequest.current
     setMoreBusy(true); setDiscussionError('')
     try {
-      const result = await hostedCache.load(hostedKey(target, 'discussion-page', kind, number, page), () => window.electron.hosted.discussion(target, kind, number, page), HOSTED_TTL.content)
+      const result = await hostedCache.load(hostedKey(target, 'discussion-page', kind, number, page), () => repositoryApi.discussion(target, kind, number, page), HOSTED_TTL.content)
       if (!alive.current || commentRequest.current !== id) return
       discussionResource.setData(previous => ({ ...result, items: [...previous?.items ?? [], ...result.items.filter(item => !previous?.items.some(existing => existing.id === item.id))] }))
     } catch (error) { if (alive.current && commentRequest.current === id) setDiscussionError(errorText(error)) }
@@ -94,7 +93,7 @@ function ItemDetail({ target, kind, number, refreshKey, onBack, onChanged, onDev
     const session = useHostedStore.getState().revision
     setBusy(true); setError('')
     try {
-      await window.electron.hosted.mutate(target, mutation)
+      await repositoryApi.mutate(target, mutation)
       if (session !== useHostedStore.getState().revision) return
       if (mutation.action !== 'comment') invalidateHosted(target, ['list', 'list-page'])
       hostedCache.invalidate(key => {
@@ -152,7 +151,7 @@ function ItemDetail({ target, kind, number, refreshKey, onBack, onChanged, onDev
   </div>
 }
 
-function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active: boolean }) {
+function RepositoryBrowser({ workspace, active, renderTitle }: { workspace: Workspace; active: boolean; renderTitle: (name: string) => ReactNode }) {
   const { t } = useI18n('common')
   const view = useHostedStore(state => state.views[workspace.path] ?? DEFAULT_REPOSITORY_VIEW)
   const connection = useHostedStore(state => state.connections[workspace.path])
@@ -164,19 +163,16 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
   const [reload, setReload] = useState(0)
   const [create, setCreate] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [issue, setIssue] = useState<HostedDetail | null>(null)
   const [search, setSearch] = useState(view.query.search)
   const list = useRef<HTMLDivElement>(null)
   const request = useRef(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const worktrees = useWorktreeStore(state => state.worktreesByWorkspace[workspace.id])
-  const worktreePath = useWorktreeStore(state => state.activePaths[workspace.id] ?? workspace.path)
   const target = useRef<HostedTarget>({ workspacePath: workspace.path, repositoryKey: '' })
   if (repo && target.current.repositoryKey !== repo.key) target.current = { workspacePath: workspace.path, repositoryKey: repo.key }
   const currentTarget = target.current
   const listKey = active && repo && connection?.status === 'ready' && view.tab !== 'overview' ? hostedKey(currentTarget, 'list', view.query) : null
-  const listResource = useHostedResource<HostedPage<HostedItem>>(listKey, () => window.electron.hosted.browse(currentTarget, view.query), HOSTED_TTL.content, reload)
+  const listResource = useHostedResource<HostedPage<HostedItem>>(listKey, () => repositoryApi.browse(currentTarget, view.query), HOSTED_TTL.content, reload)
   const items = listResource.data?.items ?? []
   const nextPage = listResource.data?.nextPage
   const truncated = listResource.data?.truncated
@@ -202,7 +198,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
     if (!active) return
     let alive = true
     setConnecting(true); setError('')
-    void Promise.all([window.electron.hosted.repository(workspace.path), useHostedStore.getState().ensure(workspace.path)])
+    void Promise.all([repositoryApi.repository(workspace.path), useHostedStore.getState().ensure(workspace.path)])
       .then(([repository]) => { if (alive) { setRepo(repository); setConnecting(false) } })
       .catch(error => { if (alive) { setError(errorText(error)); setConnecting(false) } })
     return () => { alive = false }
@@ -222,7 +218,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
     const id = request.current
     setMoreLoading(true); setError('')
     try {
-      const result = await hostedCache.load(hostedKey(currentTarget, 'list-page', { ...view.query, page: nextPage }), () => window.electron.hosted.browse(currentTarget, { ...view.query, page: nextPage }), HOSTED_TTL.content)
+      const result = await hostedCache.load(hostedKey(currentTarget, 'list-page', { ...view.query, page: nextPage }), () => repositoryApi.browse(currentTarget, { ...view.query, page: nextPage }), HOSTED_TTL.content)
       if (request.current !== id) return
       listResource.setData(previous => ({ ...result, items: [...previous?.items ?? [], ...result.items.filter(item => !previous?.items.some(old => old.number === item.number))] }))
     } catch (error) { if (request.current === id) setError(errorText(error)) }
@@ -231,7 +227,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
   const refresh = async () => {
     setError('')
     try {
-      const repository = await window.electron.hosted.repository(workspace.path)
+      const repository = await repositoryApi.repository(workspace.path)
       if (!alive.current) return
       if (repository?.key !== repo?.key) { if (repo) invalidateHosted(currentTarget, undefined, true); setRepo(repository); updateView({ selected: null, scrollTop: 0 }); return }
       if (repo) invalidateHosted(currentTarget, undefined, false, false)
@@ -241,7 +237,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
   if (!active) return null
   return <div className={styles.panel}>
     <header className={styles.header}>
-      <div className={styles.repoName}><RepositoryIcon size={16} strokeWidth={1.6} aria-hidden="true" /><strong>{repo?.fullName ?? workspace.name}</strong></div>
+      {renderTitle(repo?.fullName ?? workspace.name)}
       <div className={styles.toolbar}><span className={styles.hint}>{repo ? (repo.provider === 'github' ? 'GitHub' : 'GitLab') + ' · origin' : t('common:repository.titlePanel')}</span>
         <Button variant="ghost" aria-label={t('common:repository.refresh')} disabled={connecting || loading || saving} onClick={() => void refresh()}><RefreshCw size={14} /></Button>
         {repo && <Button variant="ghost" aria-label={t('common:repository.browser')} onClick={() => void openLink(repo.url).catch(error => setError(errorText(error)))}><ExternalLink size={14} /></Button>}
@@ -249,7 +245,7 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
     </header>
     {connecting && !repo && <p className={styles.empty} role="status">{t('common:repository.loading')}</p>}
     {!connecting && !repo && <p className={styles.empty}>{t('common:repository.unsupported')}</p>}
-    {repo && connection && connection.status !== 'ready' && <div className={styles.empty}><HostedConnectionNotice connection={connection} onRetry={() => { void useHostedStore.getState().refresh(workspace.path).catch(error => setError(errorText(error))) }} onLogin={() => useHostedStore.getState().signIn(workspace.path)} /></div>}
+    {repo && connection && connection.status !== 'ready' && <div className={styles.empty}><HostedConnectionNotice connection={connection} onRetry={() => { void useHostedStore.getState().refresh(workspace.path).catch(error => setError(errorText(error))) }} onLogin={() => void repositoryApi.signIn(workspace.id).catch(error => setError(errorText(error)))} /></div>}
     {(error || listResource.error) && <div role="alert" className={styles.error}>{error || listResource.error}</div>}
     {repo && connection?.status === 'ready' && <>
       <div className={styles.tabs} role="tablist" aria-label={t('common:repository.titlePanel')} onKeyDown={event => {
@@ -267,14 +263,14 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
           const matches = view.query.state === 'all' || updated.state === view.query.state || (view.query.state === 'open' && updated.state === 'draft')
           if (!matches) return previous.filter(item => item.number !== updated.number)
           return previous.some(item => item.number === updated.number) ? previous.map(item => item.number === updated.number ? updated : item) : [updated, ...previous]
-        })} onDevelop={setIssue} /></ScrollArea>
+        })} onDevelop={issue => { void repositoryApi.develop(workspace.id, issue).catch(error => setError(errorText(error))) }} /></ScrollArea>
         : create ? <ScrollArea className={styles.scroll}><div className={styles.content}><h3>{t(view.query.kind === 'issue' ? 'common:repository.newIssue' : repo.provider === 'github' ? 'common:repository.newPr' : 'common:repository.newMr')}</h3>
-          <ItemForm kind={view.query.kind} busy={saving} head={worktrees?.find(tree => tree.path === worktreePath)?.branch ?? ''} base={worktrees?.find(tree => tree.isMain)?.branch ?? ''}
+          <ItemForm kind={view.query.kind} busy={saving} head={workspace.branch} base={workspace.base}
             onCancel={() => setCreate(false)} onSave={async mutation => {
               setSaving(true); setError('')
               const session = useHostedStore.getState().revision
               try {
-                const result = await window.electron.hosted.mutate(currentTarget, mutation)
+                const result = await repositoryApi.mutate(currentTarget, mutation)
                 if (session !== useHostedStore.getState().revision) return
                 invalidateHosted(currentTarget, ['list', 'list-page'])
                 if (!alive.current) return
@@ -300,13 +296,31 @@ function RepositoryBrowser({ workspace, active }: { workspace: Workspace; active
             </ScrollArea>
           </>}
     </>}
-    {issue && <WorktreeComposer workspace={workspace} initialIssue={{ ...issue, state: issue.state === 'closed' ? 'closed' : 'open' }} onClose={() => setIssue(null)} />}
+
   </div>
 }
 
 export function RepositoryPanel({ active = true }: { active?: boolean }) {
   const revision = useHostedStore(state => state.revision)
-  const workspace = useWorkspaceStore(state => state.workspaces.find(workspace => workspace.id === state.activeWorkspaceId))
+  const pinnedId = useHostedStore(state => state.repositoryWorkspaceId)
+  const workspaces = usePanel(state => state.projects)
+  const activeId = usePanel(state => state.activeProjectId)
+  const pinned = workspaces.find(row => row.id === pinnedId)
+  const workspace = pinned ?? workspaces.find(row => row.id === activeId)
   const { t } = useI18n('common')
-  return workspace ? <RepositoryBrowser key={workspace.path + ':' + revision} workspace={workspace} active={active} /> : <p className={styles.empty}>{t('common:repository.noWorkspace')}</p>
+  useEffect(() => {
+    if (pinnedId && !pinned) useHostedStore.setState({ repositoryWorkspaceId: null })
+  }, [pinnedId, pinned])
+  const renderTitle = (name: string) => {
+    const icon = <RepositoryIcon size={16} strokeWidth={1.6} aria-hidden="true" />
+    if (workspaces.length < 2 && workspace) return <div className={styles.repoName}>{icon}<strong>{name}</strong></div>
+    return <Select role="combobox" ariaLabel={t('common:repository.workspace')} appearance="unstyled"
+      className={styles.workspacePicker} prefix={icon} showValueTitle
+      value={pinned?.id ?? ''} onChange={id => { void call('pin', id || null).then(() => useHostedStore.setState({ repositoryWorkspaceId: id || null })) }}
+      options={[{ value: '', label: t('common:repository.followWorkspace') }, ...workspaces.map(row => ({
+        value: row.id, label: row.name,
+      }))]} />
+  }
+  if (!workspace) return active ? <div className={styles.header}>{workspaces.length > 0 && renderTitle(t('common:repository.workspace'))}<p className={styles.empty}>{t('common:repository.noWorkspace')}</p></div> : null
+  return <RepositoryBrowser key={JSON.stringify([workspace.id, workspace.path, revision])} workspace={workspace} active={active} renderTitle={renderTitle} />
 }

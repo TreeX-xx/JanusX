@@ -110,9 +110,6 @@ export const useRightToolStore = create<RightToolStore>()(
         set(result.preferences)
         applyPanelCollapseCommand(result.panelCollapseCommand)
         if (useAppStore.getState().panelCollapsed) set({ pinned: false })
-        if (result.preferences.activeToolId !== 'automations' || useAppStore.getState().panelCollapsed) {
-          useIslandStore.getState().disconnectAutomation()
-        }
       }
       const available = (id: RightToolId) => isRightToolEnabled(id, useExperimentalStore.getState())
         && (getRightToolView(id)?.scope !== 'project' || !!useWorkspaceStore.getState().activeWorkspaceId)

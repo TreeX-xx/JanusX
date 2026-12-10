@@ -1,6 +1,6 @@
 {
   "name": "janusx",
-  "version": "0.9.12",
+  "version": "0.9.14",
   "type": "module",
   "description": "CLI 工作区管理器 - 统一管理多个 AI 编程助手",
   "main": "out/main/index.js",
@@ -37,6 +37,7 @@
     "build:plugin-sdk": "npm run build:ui && npm run build:note-tools && npm run build --workspace=@janusx/plugin-sdk",
     "plugins:create": "npm run build:plugin-sdk && node packages/plugin-sdk/tools/cli.mjs init",
     "plugins:verify-scaffold": "npm run build:plugin-sdk && node scripts/verify-plugin-scaffold.mjs",
+    "plugins:optional-tools:desktop": "node scripts/plugins/check-optional-tools-desktop.mjs",
     "plugins:distribution:check": "npm run plugins:distribution:test:tools && vitest run tests/unit/plugin-distribution.test.ts tests/unit/plugin-catalog.test.ts tests/unit/plugin-configuration-drafts.test.ts",
     "plugins:distribution:test:tools": "node --test tests/plugins/distribution-tools.test.mjs tests/plugins/public-archives.test.mjs tests/plugins/catalog-renewal.test.mjs",
     "plugins:audit-blueprint": "node scripts/plugins/audit-blueprint-boundary.mjs",

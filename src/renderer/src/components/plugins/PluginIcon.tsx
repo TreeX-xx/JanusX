@@ -1,3 +1,5 @@
+import automationsIcon from '../../../../../plugins/automations/icon.png'
+import repositoryIcon from '../../../../../plugins/repository/icon.png'
 // Note: .agents/notes/planning/blueprint-official-plugin.md
 import { useState } from 'react'
 import cpaIcon from '@/assets/plugins/cpa.jpg'
@@ -8,6 +10,8 @@ import superagentIcon from '@/assets/plugins/superagent.svg'
 import styles from './PluginSettingsPanel.module.css'
 
 const officialIcons: Record<string, string> = {
+  'official.automations': automationsIcon,
+  'official.repository': repositoryIcon,
   'official.cpa': cpaIcon,
   'official.docker': dockerIcon,
   'official.blueprint': blueprintIcon,

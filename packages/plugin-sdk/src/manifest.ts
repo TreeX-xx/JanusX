@@ -14,6 +14,7 @@ import { pluginThemeSchema } from './themes.js'
 export const PLUGIN_API_VERSION = '1.0.0'
 /** Implemented host features; old hosts reject unknown required capabilities. */
 export const PLUGIN_CAPABILITIES = [
+  'workbench.automations.v1', 'workbench.repository.v1',
   'views.workspace', 'views.multiple', 'views.right', 'commands.openView', 'menus.toolbox', 'menus.workspace-add',
   'keybindings.local', 'context.project', 'files.readText', 'files.listDirectory', 'storage.kv', 'storage.watch', 'ui.toast',
   'views.workbench', 'views.workbench.frame', 'views.workbench.worktrees', 'views.workbench.rebind', 'views.settings', 'views.island', 'views.window', 'themes.palette', 'island.status',
@@ -22,7 +23,7 @@ export const PLUGIN_CAPABILITIES = [
   'configuration.settings', 'configuration.open', 'configuration.migrations', 'configuration.customViews',
   'agent.roundtable.v1', 'tasks.declarative', 'tasks.inputBindings', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'agent.workflows', 'models.generate', 'agent.skills', 'agent.context',
 ] as const
-export const PLUGIN_PERMISSION_NAMES = ['workspace.directories.list', 'workspace.context.read', 'workspace.files.read', 'roundtable.run', 'roundtable.attachments.read', 'plugin.storage', 'ui.views.open', 'ui.workspace', 'ui.toast', 'ui.island', 'documents.read', 'documents.edit', 'documents.draft', 'configuration.read', 'configuration.propose', 'tasks.run', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'models.generate', 'agent.skills', 'agent.context', 'ui.windows', 'ui.themes', 'memory.personal', 'runtime.native'] as const
+export const PLUGIN_PERMISSION_NAMES = ['tools.automations', 'tools.repository', 'workspace.directories.list', 'workspace.context.read', 'workspace.files.read', 'roundtable.run', 'roundtable.attachments.read', 'plugin.storage', 'ui.views.open', 'ui.workspace', 'ui.toast', 'ui.island', 'documents.read', 'documents.edit', 'documents.draft', 'configuration.read', 'configuration.propose', 'tasks.run', 'network.fetch', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'models.generate', 'agent.skills', 'agent.context', 'ui.windows', 'ui.themes', 'memory.personal', 'runtime.native'] as const
 const identifier = (min: number, max: number) => z.string().min(min).max(max).regex(/^[a-z][a-z0-9.-]*$/).refine((value) => !value.endsWith('.') && !value.includes('..'))
 const id = identifier(1, 64)
 const title = z.string().min(1).max(80).refine((value) => value.trim().length > 0)
@@ -56,7 +57,7 @@ const permission = z.union([
   z.object({ name: z.literal('workspace.files.read'), paths: z.array(path).min(1).max(64)
     .refine((items) => new Set(items.map((item) => item.toLowerCase())).size === items.length)
     .refine((items) => !items.some(isSensitivePluginPath)) }).strict(),
-  z.object({ name: z.enum(['workspace.context.read', 'roundtable.run', 'roundtable.attachments.read', 'plugin.storage', 'ui.views.open', 'ui.workspace', 'ui.toast', 'ui.island', 'documents.read', 'documents.edit', 'documents.draft', 'configuration.read', 'configuration.propose', 'tasks.run', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'models.generate', 'agent.skills', 'agent.context', 'ui.windows', 'ui.themes', 'memory.personal', 'runtime.native']) }).strict(),
+  z.object({ name: z.enum(['tools.automations', 'tools.repository', 'workspace.context.read', 'roundtable.run', 'roundtable.attachments.read', 'plugin.storage', 'ui.views.open', 'ui.workspace', 'ui.toast', 'ui.island', 'documents.read', 'documents.edit', 'documents.draft', 'configuration.read', 'configuration.propose', 'tasks.run', 'credentials.use', 'events.public', 'services.public', 'agent.services', 'models.generate', 'agent.skills', 'agent.context', 'ui.windows', 'ui.themes', 'memory.personal', 'runtime.native']) }).strict(),
 ])
 export const pluginManifestSchema = z.object({
   schemaVersion: z.literal(1), id: identifier(3, 128).refine((value) => !value.startsWith('janusx.')),
@@ -89,6 +90,11 @@ export const pluginManifestSchema = z.object({
   if (manifest.contributes.roundtable && (manifest.id !== 'official.roundtable' || !manifest.capabilities.required.includes('agent.roundtable.v1')
     || !manifest.permissions.some(item => item.name === 'roundtable.run'))) fail('Roundtable requires the Island roundtable provider and model generation grant')
   if (!manifest.contributes.roundtable && (manifest.capabilities.required.includes('agent.roundtable.v1') || manifest.permissions.some(item => item.name === 'roundtable.run' || item.name === 'roundtable.attachments.read'))) fail('Roundtable capabilities require a workflow entry')
+  for (const tool of ['automations', 'repository'] as const) {
+    const capability = manifest.capabilities.required.includes('workbench.' + tool + '.v1')
+    const permission = manifest.permissions.some(item => item.name === 'tools.' + tool)
+    if ((capability || permission) && (!capability || !permission || manifest.id !== 'official.' + tool)) fail('Invalid workbench tool identity or grant')
+  }
   const skills = manifest.contributes.skills ?? []
   const providers = manifest.contributes.contextProviders ?? []
   const themes = manifest.contributes.themes ?? []

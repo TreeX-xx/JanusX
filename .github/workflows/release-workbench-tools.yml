@@ -1,0 +1,47 @@
+name: Publish optional workbench plugins
+on:
+  push:
+    branches: [main]
+    paths:
+      - plugins/automations/release.json
+      - plugins/repository/release.json
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.select.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          plugins=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- plugins/automations/release.json plugins/repository/release.json | cut -d/ -f2 | jq -Rsc 'split("\n") | map(select(length > 0))')
+          echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: changed
+    if: needs.changed.outputs.plugins != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        plugin: ${{ fromJSON(needs.changed.outputs.plugins) }}
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/release-plugin.yml
+    with:
+      plugin: ${{ matrix.plugin }}
+      operation: publish
+    secrets:
+      JANUSX_PLUGIN_SIGNING_KEY: ${{ secrets.JANUSX_PLUGIN_SIGNING_KEY }}
+      JANUSX_PLUGIN_RELEASE_TOKEN: ${{ secrets.JANUSX_PLUGIN_RELEASE_TOKEN }}

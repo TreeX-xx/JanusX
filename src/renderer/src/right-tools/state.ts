@@ -82,7 +82,9 @@ function normalizePanelWidths(value: unknown): RightToolPreferencesV1['panelWidt
 }
 
 function panelWidthDefinition(toolId?: RightToolId | null) {
-  return RIGHT_TOOL_REGISTRY.find(({ id }) => id === canonicalRightToolId(toolId))?.panelWidth
+  const id = canonicalRightToolId(toolId)
+  if (id === 'extension:official.repository/panel') return { min: 340, default: 380, max: 520 }
+  return RIGHT_TOOL_REGISTRY.find(item => item.id === id)?.panelWidth
 }
 
 export function normalizeRightToolIds(value: unknown): RightToolId[] {

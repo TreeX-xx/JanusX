@@ -1,3 +1,7 @@
+import { configureToolPanels } from '../plugins/tool-panels'
+import { toolMigration, migrateToolPackages, declineToolMigration } from '../plugins/tool-migration'
+import { setAutomationAccess } from '../automations/host'
+import { isOptionalTool } from '../../shared/optional-tools'
 import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron'
 import { join, basename } from 'node:path'
 import { NativeDesktop } from '../plugins/native-desktop'
@@ -42,6 +46,7 @@ const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('taskCancel'), runId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('credentialStatus'), id: text, slot: text, projectId: text.nullable(), scopePath: nullableText }).strict(),
   z.object({ type: z.literal('credentialSet'), id: text, slot: text, projectId: text.nullable(), scopePath: nullableText, value: z.string().min(1).max(4096).nullable() }).strict(),
+  z.object({ type: z.literal('toolAvailable'), id: z.enum(['official.automations', 'official.repository']) }).strict(),
   z.object({ type: z.literal('list') }).strict(),
   z.object({ type: z.literal('catalogRefresh') }).strict(),
   z.object({ type: z.literal('installCancel') }).strict(),
@@ -149,6 +154,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       return roots.length ? roots : [{ root: project.root, name: project.name, branch: null, isMain: true }]
     },
     changed: () => {
+      syncAutomationAccess()
       syncProfileTools(workspaceAgentRuntime.registry)
       if (!service.officialNative(PERSONAL_PROFILE_PLUGIN)) pendingMemories = 0
       send(PLUGIN_CHANNELS.changed)
@@ -160,6 +166,11 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     openView: (pluginId, viewId, instanceKey) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'openView', pluginId, viewId, ...(instanceKey ? { instanceKey } : {}) } }),
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
+  function syncAutomationAccess() {
+    const legacy = toolMigration().includes('official.automations')
+    void setAutomationAccess(Boolean(service.optionalToolPackage('official.automations')) || legacy).catch(error => console.error('[automations]', error))
+  }
+  configureToolPanels(service)
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
@@ -172,6 +183,8 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     download: downloadHostAsset, install: (bytes, release) => service.installOfficial(bytes, release), changed: () => send(PLUGIN_CHANNELS.changed),
   })
   const ready = Promise.all([service.initialize(), distribution.initialize()]).then(async () => {
+    syncAutomationAccess()
+    void migrateToolPackages(service, distribution).catch(error => console.warn('[tool migration]', error))
     syncProfileTools(workspaceAgentRuntime.registry)
     if (typeof __JANUSX_LOCAL_PLUGIN__ !== 'undefined' && __JANUSX_LOCAL_PLUGIN__) {
       await installLocalDevelopmentPlugin(service, __JANUSX_LOCAL_PLUGIN__, { packaged: app.isPackaged, profile: app.getPath('userData') })
@@ -206,12 +219,14 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
           if (!proceed || service.officialNative(request.id) !== activation) return { ok: true, data: null }
         }
       }
+      if ((request.type === 'uninstall' || request.type === 'disable') && isOptionalTool(request.id)) await declineToolMigration(request.id)
       switch (request.type) {
         case 'windowOpen': await runtime.openWindow(request.id, request.view, request.projectId, request.scopePath); break
         case 'windowCover': runtime.setCovered(request.covered); break
         case 'taskStart': case 'taskCancel': case 'credentialStatus': case 'credentialSet': data = await service.backgroundManage(request); break
         case 'list': data = { ...service.snapshot(), pendingMemories: service.officialNative(PERSONAL_PROFILE_PLUGIN) ? pendingMemories : 0, distribution: distribution.snapshot() }; break
-        case 'catalogRefresh': await distribution.refresh(); break
+        case 'toolAvailable': data = Boolean(service.optionalToolPackage(request.id)); break
+        case 'catalogRefresh': await distribution.refresh(); void migrateToolPackages(service, distribution).catch(error => console.warn('[tool migration]', error)); break
         case 'installCancel': distribution.cancel(); break
         case 'installOfficial': await distribution.install(request.id); break
         case 'importPackage': {
@@ -243,10 +258,16 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
           await service.enable(request.id, request.projects, source)
           break
         }
-        case 'disable': await service.disable(request.id); break
+        case 'disable':
+          await service.disable(request.id)
+          if (request.id === 'official.automations') await setAutomationAccess(false)
+          break
         case 'reload': await service.reload(request.id, true); break
         case 'rollback': await service.rollback(request.id); break
-        case 'uninstall': await service.uninstall(request.id); break
+        case 'uninstall':
+          await service.uninstall(request.id)
+          if (request.id === 'official.automations') await setAutomationAccess(false)
+          break
         case 'deleteData': await service.deleteData(request.id); break
         case 'context': await service.setContext(request.projectId, request.scopePath, request.locale, request.theme); break
         case 'mount': {

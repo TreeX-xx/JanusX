@@ -1,26 +1,27 @@
+import { repositoryApi } from './api'
 import { useState } from 'react'
 import { BookOpen, ExternalLink, GitBranch, Globe, Lock } from 'lucide-react'
 import { ScrollArea, Button } from '@janusx/ui'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { HostedOverview, HostedTarget } from '../../../shared/ipc/hosted'
+import type { HostedOverview, HostedTarget } from '../../../src/shared/ipc/hosted'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './RepositoryPanel.module.css'
 import { RepositoryImage } from './RepositoryImage'
 import { hostedKey, HOSTED_TTL } from '@/lib/hosted-cache'
-import { useHostedResource } from './useHostedResource'
+import { useHostedResource } from '@/components/useHostedResource'
 
 export const repositoryScrollBlocks = {
   pre: ({ children }) => <ScrollArea as="pre" axis="x">{children}</ScrollArea>,
-  table: ({ children }) => <ScrollArea axis="x"><table>{children}</table></ScrollArea>,
+  table: ({ children }) => <ScrollArea axis="x" className="markdown-preview"><table>{children}</table></ScrollArea>,
 } satisfies Components
 
 export function RepositoryOverview({ target, refreshKey }: { target: HostedTarget; refreshKey: number }) {
   const { t } = useI18n('common')
-  const { data, error: readError, loading, refresh } = useHostedResource<HostedOverview>(hostedKey(target, 'overview'), () => window.electron.hosted.overview(target), HOSTED_TTL.overview, refreshKey)
+  const { data, error: readError, loading, refresh } = useHostedResource<HostedOverview>(hostedKey(target, 'overview'), () => repositoryApi.overview(target), HOSTED_TTL.overview, refreshKey)
   const [openError, setOpenError] = useState('')
   const error = readError || openError
-  const open = (url: string) => { void window.electron.file.openPreviewLink(url).catch(error => setOpenError(String(error))) }
+  const open = (url: string) => { void repositoryApi.openLink(url).catch(error => setOpenError(String(error))) }
   const resolveLink = (href?: string) => {
     if (!href || !data?.readme) return undefined
     try {

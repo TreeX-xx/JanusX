@@ -1,19 +1,30 @@
 import { hasOpenSuperAgent } from '@/lib/superagent-plugin'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
+import { AUTOMATIONS_VIEW } from '../../../shared/optional-tools'
+import { getLeafPanes } from '@/lib/workspace-pane'
+import { extensionRegistry } from '@/extensions/registry'
 import { create } from 'zustand'
 import type { AutomationDraft, AutomationRun } from '../../../shared/automations'
-import { useRightToolStore } from './right-tools'
+import { useGlobalToolsStore } from './global-tools'
+import { useWorkspaceStore } from './workspace'
 import { useIslandStore } from './island'
 
 export const useAutomationsStore = create<{
   draft: AutomationDraft | null; notices: AutomationRun[]; draftSequence: number; removedIds: string[];
+  focusedRun: Pick<AutomationRun, 'definitionId' | 'id'> | null;
   setDraft(draft: AutomationDraft | null): void;
-}>((set) => ({ draft: null, notices: [], draftSequence: 0, removedIds: [], setDraft: draft => set({ draft }) }))
+}>((set) => ({ draft: null, notices: [], draftSequence: 0, removedIds: [], focusedRun: null, setDraft: draft => set({ draft }) }))
+
+function showAutomations(): void {
+  if (!extensionRegistry.getView(AUTOMATIONS_VIEW)) return
+  focusWorkspaceFront()
+  useWorkspaceStore.getState().openExtensionView(AUTOMATIONS_VIEW)
+}
 
 export function receiveAutomationRemoval(id: string): void {
-  const right = useRightToolStore.getState()
-  if (right.focusRequest?.toolId === 'automations' && right.focusRequest.itemId === id) right.consumeFocus(right.focusRequest.sequence)
   useAutomationsStore.setState(state => ({
     draft: state.draft?.id === id ? null : state.draft,
+    focusedRun: state.focusedRun?.definitionId === id ? null : state.focusedRun,
     notices: state.notices.filter(run => run.definitionId !== id),
     removedIds: state.removedIds.includes(id) ? state.removedIds : [...state.removedIds, id],
   }))
@@ -21,30 +32,36 @@ export function receiveAutomationRemoval(id: string): void {
 
 export function receiveAutomationDraft(draft: AutomationDraft): void {
   if (draft.id && useAutomationsStore.getState().removedIds.includes(draft.id)) return
-  const right = useRightToolStore.getState()
-  if (right.focusRequest?.toolId === 'automations') right.consumeFocus(right.focusRequest.sequence)
-  useAutomationsStore.setState(state => ({ draft, draftSequence: state.draftSequence + 1 }))
+  useAutomationsStore.setState(state => ({ draft, draftSequence: state.draftSequence + 1, focusedRun: null }))
   activateAutomationCompanion()
 }
 
 export function openAutomationRun(run: Pick<AutomationRun, 'definitionId' | 'id'>): void {
   if (useAutomationsStore.getState().removedIds.includes(run.definitionId)) return
-  useRightToolStore.getState().requestFocus('automations', run.definitionId, run.id)
+  showAutomations()
+  useAutomationsStore.setState({ focusedRun: { definitionId: run.definitionId, id: run.id } })
 }
 export function activateAutomationCompanion(): void {
-  useRightToolStore.getState().openTool('automations')
+  if (!extensionRegistry.getView(AUTOMATIONS_VIEW)) return
   const island = useIslandStore.getState()
   // Note: .agents/notes/workbench/ideas/automation-platform.md
   if (island.stage !== 'expanded' && hasOpenSuperAgent()) {
+    showAutomations()
     if (island.companionToolId !== 'automations') useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     return
   }
+  showAutomations()
   if (island.companionToolId !== 'automations' || island.stage !== 'expanded') island.openChat('', 'automations')
 }
 export function subscribeAutomations(): () => void {
   const api = window.electron.automations
   if (!api) return () => {}
   const subscriptions = [
+    useGlobalToolsStore.subscribe((state, previous) => {
+      const island = useIslandStore.getState()
+      if (!island.automationLocked || (state.paneTree === previous.paneTree && state.collapsed === previous.collapsed)) return
+      if (state.collapsed || !getLeafPanes(state.paneTree).some(pane => pane.tabs.some(tab => tab.id === pane.activeTabId && tab.type === 'extension' && tab.viewId === AUTOMATIONS_VIEW))) island.disconnectAutomation()
+    }),
     api.onDraft(receiveAutomationDraft),
     api.onRemoved(receiveAutomationRemoval),
     api.onCompleted(run => useAutomationsStore.setState(state => state.removedIds.includes(run.definitionId) ? state : ({ notices: [...state.notices.filter(item => item.id !== run.id).slice(-49), run] }))),

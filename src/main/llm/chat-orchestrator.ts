@@ -1,3 +1,4 @@
+import { hasAutomationAccess } from '../automations/host'
 /**
  * @file Chat 流式编排器（M3 收薄：Electron 壳适配器）
  * @description 整轮语义（资源校验、knowledge recall、工具装配、recovery、
@@ -695,11 +696,13 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
           projectContext = [projectContext, `Computer tools unavailable: ${error instanceof Error ? error.message : String(error)}`].filter(Boolean).join('\n')
         }
       }
-      const { attachReminderChatTools, REMINDER_CHAT_PROMPT } = await import('../automations/reminder-chat-tools')
-      attachReminderChatTools(ports, controller.signal, draft => { if (!event.sender?.isDestroyed?.()) event.reply('automations:draft', draft) })
-      projectContext = [projectContext, REMINDER_CHAT_PROMPT].filter(Boolean).join('\n\n')
+      if (hasAutomationAccess()) {
+        const { attachReminderChatTools, REMINDER_CHAT_PROMPT } = await import('../automations/reminder-chat-tools')
+        attachReminderChatTools(ports, controller.signal, draft => { if (!event.sender?.isDestroyed?.()) event.reply('automations:draft', draft) })
+        projectContext = [projectContext, REMINDER_CHAT_PROMPT].filter(Boolean).join('\n\n')
+      }
     }
-    if (sourceTag === 'janus-chat' && !request.compact && workspaceResources?.length) {
+    if (hasAutomationAccess() && sourceTag === 'janus-chat' && !request.compact && workspaceResources?.length) {
       const { attachAutomationTools } = await import('../automations/chat-tools')
       attachAutomationTools(ports, { workspaceId: workspaceId ?? workspaceResources[0].workspaceId,
         providerId, modelId: modelId ?? '', sessionIds: workspaceResources.map(resource => resource.agentSessionId), signal: controller.signal,

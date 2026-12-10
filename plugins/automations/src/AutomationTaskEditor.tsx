@@ -1,9 +1,10 @@
+import { automationApi } from './state'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Bell, Check, Clock3, GitBranch, Plus, Trash2 } from 'lucide-react'
-import { automationInputSchema, dailyReviewTemplate, isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationDraft, type AutomationInput } from '../../../../shared/automations'
-import { useAutomationsStore } from '@/stores/automations'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { automationInputSchema, dailyReviewTemplate, isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationDraft, type AutomationInput } from '../../../src/shared/automations'
+import { useAutomationsStore } from './state'
+import { usePanel, call } from '../../shared/workbench-panel/client'
 import { useI18n } from '@/i18n/useI18n'
 import { AutomationTaskFields } from './AutomationTaskFields'
 
@@ -12,18 +13,16 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
   action(fn: () => Promise<void>): Promise<void>;
   onSaved(task: AutomationDefinition, runId?: string): void;
 }) {
-  const { t } = useI18n('common'), api = window.electron.automations!
+  const { t } = useI18n('common'), api = automationApi
   const setDraft = useAutomationsStore(state => state.setDraft)
-  const workspaces = useWorkspaceStore(state => state.workspaces), workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
+  const workspaces = usePanel(state => state.projects), workspaceId = usePanel(state => state.activeProjectId)
   const [providers, setProviders] = useState<Array<{ id: string; name: string; models: string[] }>>([])
   const [baseline, setBaseline] = useState(''), [preview, setPreview] = useState('')
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const reminder = isReminder(draft.input), hasSteps = draft.input.tasks.length > 0
   const valid = automationInputSchema.safeParse(draft.input).success
   useEffect(() => {
-    void window.electron.llm.getTerminalProviders?.('janus').then(items => setProviders(items.filter(item => item.enabled !== false).map(item => ({
-      id: item.id, name: item.name, models: [...new Set([item.defaultModelId, item.modelId, ...(item.models ?? [])].filter((value): value is string => Boolean(value)))],
-    })))).catch(() => {})
+    void call<typeof providers>('providers').then(setProviders).catch(() => {})
   }, [])
   const update = (patch: Partial<AutomationInput>) => { setDraft({ ...draft, input: { ...draft.input, ...patch } }); setPreview('') }
   const changeStep = (index: number, patch: Partial<AutomationInput['tasks'][number]>) => update({ tasks: draft.input.tasks.map((step, at) => at === index ? { ...step, ...patch } : step) })
@@ -34,7 +33,7 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
     input.name = draft.input.name; input.enabled = draft.input.enabled; input.cardId = draft.input.cardId
     if (kind === 'daily') { input.schedule = 'daily'; delete input.intervalMinutes }
     if (kind === 'review') {
-      const model = await window.electron.llm.getTerminalDefault('janus')
+      const model = await call<{ provider: { id: string }; modelId: string } | null>('defaultModel')
       input.providerId = draft.input.providerId || model?.provider.id || ''; input.modelId = draft.input.modelId || model?.modelId || ''
     }
     if (useAutomationsStore.getState().draft !== draft) return

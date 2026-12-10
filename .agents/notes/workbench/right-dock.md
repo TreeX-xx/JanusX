@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-01T07:27:56Z",
+  "updated": "2026-12-10",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -43,11 +43,11 @@ Workspace and worktree changes share a glass transition in the Files, Git and Se
 
 Session history opens in the main workspace from the left navigation. The old `extension:janusx.sessions/panel` link opens that page. Saved dock preferences discard the retired session slot and retain other tool widths.
 
-Files, Git, repository collaboration and automations register as trusted bundled extensions through `extensions/builtins.tsx`. The adapter owns their tool IDs, translated labels, icons, order, gates and saved widths; the rail and content host do not branch on individual built-ins. Disabling removes an entry and unmounts its view, while re-enabling retains its width and leaves it closed. Application-scoped shells preserve existing local state across project switches while the original stores own project/worktree context. Host services remain independent of the view lifecycle. The container supplies the same retry/close boundary for every right-hand contribution. Migration verification and limits are recorded in the [plugin delivery plan](../planning/plugin-platform-roadmap.md).
+Files and Git are bundled right-hand views. The optional `official.repository` plugin contributes the project-scoped repository inspector. The optional `official.automations` plugin contributes an application-wide workspace tab in the toolbox. Enabled plugins own their view content. The host owns workspace access and scheduling.
 
 The [repository panel](./ideas/repository-sidebar.md) follows Git in tool navigation and uses the shared inspector width. Sign-in is available from the workspace three-dot menu and the repository panel's unauthenticated state; workspace rows retain their existing navigation layout. Collaboration browsing and writes live in the right panel. Hidden repository views stop starting requests, and responses are guarded by workspace/repository and request generation.
 
-Explicit automation topics submitted from Island Chat and returned automation drafts open the automation tool through one shared companion activation function. The layout waits for the lazy view to become visible before measuring it. Opening the docked automation panel or viewing a task from a notification shows the panel on its own. Clicking the eye connects chat. Collapsing, closing, or switching the panel releases the association. This automatic navigation does not save, enable or execute an automation. Opening Island also attaches the currently selected workspace to its conversation; context and routing details belong to [automation UI](./ideas/automation-platform.md#承载方式与界面).
+Explicit automation topics submitted from Island Chat and returned automation drafts open the automation tool through one shared companion activation function. The layout waits for the lazy view to become visible before measuring it. Opening the automation workspace tab or viewing a task from a notification shows the panel on its own. Clicking the eye connects chat. Collapsing, closing, or switching the panel releases the association. This automatic navigation does not save, enable or execute an automation. Opening Island also attaches the currently selected workspace to its conversation; context and routing details belong to [automation UI](./ideas/automation-platform.md#承载方式与界面).
 
 The eye stays available while chat is connected. Clicking it reveals an open SuperAgent tab when the current workspace can use it, or expands Island Chat. An outside click collapses Island and preserves the connection. Escape preserves both the expanded chat and the connection. The inverted neutral eyes, header band, and fine double outline mark the connected state. Island reserves the panel's measured bounds and its own action rail, stacking above the panel when horizontal space is insufficient. Responsive collapse retains a floating companion, while an explicit rail collapse releases it. Widths and stored display preferences retain their usual ownership. Details and verification belong to [automation UI](./ideas/automation-platform.md#承载方式与界面).
 

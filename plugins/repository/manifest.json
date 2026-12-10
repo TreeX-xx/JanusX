@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "official.repository",
+  "name": "仓库",
+  "description": "在当前工作区浏览仓库、处理议题和合并请求。",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "workbench.repository.v1",
+      "views.right"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "tools.repository"
+    },
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "panel",
+        "title": "仓库",
+        "location": "right",
+        "scope": "project",
+        "entry": "dist/panel.html",
+        "instancePolicy": "single",
+        "icon": "code",
+        "order": 2
+      }
+    ]
+  }
+}

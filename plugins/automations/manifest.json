@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "official.automations",
+  "name": "自动化",
+  "description": "创建定时提醒和工作区审查任务，查看运行历史。",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "workbench.automations.v1",
+      "views.workspace",
+      "commands.openView",
+      "menus.toolbox"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "tools.automations"
+    },
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "panel",
+        "title": "自动化",
+        "location": "workspace",
+        "scope": "application",
+        "entry": "dist/panel.html",
+        "instancePolicy": "single",
+        "icon": "clock",
+        "order": 6
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "自动化",
+        "action": {
+          "type": "openView",
+          "view": "panel"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open",
+        "when": "always"
+      }
+    ]
+  }
+}

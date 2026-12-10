@@ -1,34 +1,29 @@
 import { ScrollArea } from '@janusx/ui'
-import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
-import { revealSuperAgent } from '@/lib/superagent-navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2, Workflow } from 'lucide-react'
-import { JanusEye } from '../janus/JanusEye'
-import { PromptDialog } from '../common/PromptDialog'
+import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2 } from 'lucide-react'
+import { JanusEye } from '@/components/janus/JanusEye'
+import { AutomationIcon } from '@/components/ui/AutomationIcon'
+import { PromptDialog } from '@/components/common/PromptDialog'
 import { AutomationTaskEditor } from './AutomationTaskEditor'
 import { AutomationTaskHistory } from './AutomationTaskHistory'
-import { isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun } from '../../../../shared/automations'
-import { useRightToolStore } from '@/stores/right-tools'
-import { receiveAutomationRemoval, useAutomationsStore } from '@/stores/automations'
-import { useIslandStore } from '@/stores/island'
+import { isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun } from '../../../src/shared/automations'
+import { receiveAutomationRemoval, useAutomationsStore } from './state'
+import { usePanel, call } from '../../shared/workbench-panel/client'
+import { automationApi } from './state'
 import { useI18n } from '@/i18n/useI18n'
 import './automations.css'
 
 type DeleteTarget = { kind: 'card' | 'task'; id: string; revision: number; name: string; taskIds: string[]; active: boolean }
 export function AutomationPanel() {
-  const { t } = useI18n(['common', 'janus']), api = window.electron.automations
+  const { t } = useI18n(['common', 'janus']), api = automationApi
   const draft = useAutomationsStore(state => state.draft), setDraft = useAutomationsStore(state => state.setDraft), draftSequence = useAutomationsStore(state => state.draftSequence)
-  const focus = useRightToolStore(state => state.focusRequest)
-  const superAgentOpen = useHasOpenSuperAgent()
-  const islandLinked = useIslandStore(state => state.automationLocked)
+  const focus = useAutomationsStore(state => state.focusedRun)
+  const superAgentOpen = usePanel(state => state.automation?.superAgent)
+  const islandLinked = usePanel(state => state.automation?.linked)
   const eyeLabel = t(superAgentOpen ? 'janus:superagent.open' : 'automations.openIsland')
   // Note: .agents/notes/workbench/ideas/automation-platform.md — the eye explicitly opens chat.
-  const openAutomationChat = () => {
-    useRightToolStore.getState().openTool('automations')
-    if (revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
-    else useIslandStore.getState().openChat('', 'automations')
-  }
+  const openAutomationChat = () => { void call('chat').catch(error => setError(String(error))) }
   const [cards, setCards] = useState<AutomationCard[]>([]), [tasks, setTasks] = useState<AutomationDefinition[]>([])
   const [selected, setSelected] = useState<string | null>(null), [closedCards, setClosedCards] = useState<string[]>([])
   const [runs, setRuns] = useState<AutomationRun[]>([]), [runId, setRunId] = useState<string | null>(null)
@@ -53,9 +48,10 @@ export function AutomationPanel() {
     return () => { sequence.current++; unsubscribe?.() }
   }, [api, refresh])
   useEffect(() => {
-    if (focus?.toolId !== 'automations') return
-    setSelected(focus.itemId); setRunId(focus.runId ?? null); setDraft(null)
-    useRightToolStore.getState().consumeFocus(focus.sequence)
+    if (!focus || useAutomationsStore.getState().focusedRun !== focus) return
+    setSelected(focus.definitionId); setRunId(focus.id); setDraft(null)
+    useAutomationsStore.setState({ focusedRun: null })
+    void call('consumeFocus', focus.id)
   }, [focus, setDraft])
   useEffect(() => {
     if (selected) panelRef.current?.querySelector(`[data-task-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -116,7 +112,7 @@ export function AutomationPanel() {
       {error && !deleteTarget && !cardPrompt && <p role="alert" className="automation-error">{error}</p>}
       {!api && <p role="status" className="automation-muted">{t('automations.unavailable')}</p>}
       {draft && !cards.some(card => card.id === draftCardId) && <article className="automation-card automation-draft-card">{editor}</article>}
-      {api && !cards.length && !draft && <div className="automation-empty"><Workflow size={28} strokeWidth={1.25} /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
+      {api && !cards.length && !draft && <div className="automation-empty"><AutomationIcon size={28} strokeWidth={1.25} aria-hidden="true" /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
       <div className="automation-list">{cards.map(card => {
         const children = tasks.filter(task => task.cardId === card.id), containsDraft = draftCardId === card.id
         const open = !closedCards.includes(card.id) || containsDraft || children.some(task => task.id === selected)
