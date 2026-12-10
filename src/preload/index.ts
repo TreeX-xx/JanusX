@@ -743,6 +743,7 @@ const systemAPI: SystemAPI = {
 }
 const sessionAPI: SessionAPI = {
   list: (filter) => ipcRenderer.invoke(SESSION_CHANNELS.list, filter),
+  historyPage: request => ipcRenderer.invoke(SESSION_CHANNELS.historyPage, request),
   recent: (query) => ipcRenderer.invoke(SESSION_CHANNELS.recent, query),
   refreshLiveTitles: (terminalIds) => ipcRenderer.invoke(SESSION_CHANNELS.refreshLiveTitles, terminalIds),
   get: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.get, { sessionId }),

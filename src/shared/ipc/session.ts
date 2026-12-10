@@ -7,6 +7,7 @@ import type { ConversationDisplayMode } from '../conversation-display'
 
 export const SESSION_CHANNELS = {
   list: 'session:list',
+  historyPage: 'session:history-page',
   recent: 'session:recent',
   refreshLiveTitles: 'session:refresh-live-titles',
   get: 'session:get',
@@ -81,6 +82,28 @@ export interface SessionFilter {
   cwd?: string
   engine?: string
   includeArchived?: boolean
+}
+
+export const SESSION_PAGE_SIZE = 20
+
+export interface SessionHistoryFilter extends SessionFilter {
+  archivedOnly?: boolean
+  search?: string
+}
+
+export interface SessionHistoryRequest {
+  filter: SessionHistoryFilter
+  limit: number
+  offset?: number
+  revision?: number
+}
+
+export interface SessionHistoryPage {
+  sessions: AgentSessionSummary[]
+  total: number
+  counts: { all: number; archived: number }
+  offset: number
+  revision: number
 }
 
 export const RECENT_SESSION_COUNT = 4
@@ -218,6 +241,7 @@ export function canOfferSessionResume(source: { engine: string; external?: boole
 
 export interface SessionAPI {
   list(filter?: SessionFilter): Promise<AgentSessionSummary[]>
+  historyPage(request: SessionHistoryRequest): Promise<SessionHistoryPage>
   recent(query: RecentSessionQuery): Promise<RecentSessionResult>
   refreshLiveTitles(terminalIds: string[]): Promise<void>
   get(sessionId: string): Promise<AgentSessionDetail | null>

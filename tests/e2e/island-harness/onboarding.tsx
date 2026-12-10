@@ -1,3 +1,4 @@
+import { selectSessionHistory } from '../../../src/shared/session-history'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '../../../src/renderer/src/App'
@@ -13,7 +14,7 @@ import { useBrowserOcclusionStore } from '../../../src/renderer/src/stores/brows
 import { useOnboardingStore } from '../../../src/renderer/src/stores/onboarding'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
-import type { AgentSessionSummary, RecentSessionQuery, SessionContinueInput } from '../../../src/shared/ipc/session'
+import type { AgentSessionSummary, RecentSessionQuery, SessionContinueInput, SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/components/janus/janus-island.css'
@@ -111,6 +112,7 @@ if (params.has('recentSessions')) {
   })
   Object.assign(window.electron.session, {
     list: async () => rows,
+    historyPage: async (request: SessionHistoryRequest) => selectSessionHistory(rows, request, 0, row => row),
     onEvent: (listener: (event: { type: string; sessionId?: string }) => void) => {
       sessionEvents.add(listener)
       return () => sessionEvents.delete(listener)

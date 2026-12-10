@@ -1,3 +1,4 @@
+import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // Note: .agents/notes/terminal/terminal-sidebar-states.md
@@ -1236,7 +1237,8 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         <ThemedTooltip label={t('common:navigation.history')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.history')}
             aria-current={!detailOpen && page === 'history' ? 'page' : undefined}
-            onClick={() => { navigate('history'); closeOverlay?.() }}>
+            onPointerEnter={() => prepareSessionHistory()} onFocus={() => prepareSessionHistory()}
+            onClick={() => { prepareSessionHistory(); navigate('history'); closeOverlay?.() }}>
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
         </ThemedTooltip>

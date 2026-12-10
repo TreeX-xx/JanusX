@@ -483,9 +483,9 @@ test('external Codex growth refreshes the open conversation without reopening or
     await expect(dialog).toContainText('external initial answer')
 
     await appendFile(transcript, JSON.stringify(user('external follow-up question')) + '\n')
-    const pendingQuestion = dialog.getByText('external follow-up question', { exact: true })
+    const pendingQuestion = dialog.getByRole('article').getByText('external follow-up question', { exact: true })
     await expect(pendingQuestion).toBeVisible({ timeout: 20_000 })
-    await expect(pendingQuestion.locator('..').locator('..')).not.toContainText('external initial answer')
+    await expect(dialog.getByRole('article').filter({ hasText: 'external follow-up question' })).not.toContainText('external initial answer')
     await appendFile(transcript, JSON.stringify(assistant('external updated answer')) + '\n')
     await expect(dialog).toContainText('external updated answer', { timeout: 20_000 })
     await expect(dialog).toContainText('external follow-up question')

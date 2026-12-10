@@ -1,15 +1,17 @@
+import { selectSessionHistory } from '../../../src/shared/session-history'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { SessionPanel } from '../../../src/renderer/src/components/SessionPanel'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
-import type { AgentSessionDetail, AgentSessionSummary } from '../../../src/shared/ipc/session'
+import type { AgentSessionDetail, AgentSessionSummary, SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
-const sessions: AgentSessionSummary[] = Array.from({ length: 200 }, (_, index) => ({
+const params = new URLSearchParams(location.search)
+const sessions: AgentSessionSummary[] = Array.from({ length: params.has('empty') ? 0 : 200 }, (_, index) => ({
   id: `session-${index}`, workspaceId: 'sessions', engine: 'codex', cwd: 'C:/sessions',
   firstPrompt: `Session ${index}\n${'A long prompt for layout pressure. '.repeat(80)}`,
   title: index === 1 ? undefined : `Conversation overview ${index}`,
@@ -20,9 +22,21 @@ const sessions: AgentSessionSummary[] = Array.from({ length: 200 }, (_, index) =
 const listeners = new Set<() => void>()
 const pending: Array<(success: boolean) => void> = []
 let reads = 0
+let revision = 0
+let resumePage!: () => void
+let resumeScan!: () => void
+const firstPage = params.has('hold') ? new Promise<void>(resolve => { resumePage = resolve }) : undefined
+const firstScan = params.has('holdScan') ? new Promise<void>(resolve => { resumeScan = resolve }) : undefined
+const pages: number[] = []
 Object.assign(window.electron.session, {
   list: async () => sessions,
-  scanExternal: async () => ({}),
+  historyPage: async (request: SessionHistoryRequest) => {
+    await firstPage
+    const page = selectSessionHistory(await window.electron.session.list(request.filter), request, revision, row => row)
+    pages.push(page.sessions.length)
+    return structuredClone(page)
+  },
+  scanExternal: async () => { await firstScan; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
   onEvent: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
   get: (id: string) => {
     reads++
@@ -41,9 +55,9 @@ useWorkspaceStore.setState({
   activeWorkspaceId: 'sessions',
 })
 Object.assign(window, { sessionFixture: {
-  reads: () => reads,
+  reads: () => reads, pages: () => pages, releasePage: () => resumePage(), releaseScan: () => resumeScan(),
   resolve: (success = true) => { for (const resolve of pending.splice(0)) resolve(success) },
-  emit: () => { for (const listener of listeners) listener() },
+  emit: () => { revision++; for (const listener of listeners) listener() },
 } })
 await initI18n()
 await changeLanguage('zh-CN')

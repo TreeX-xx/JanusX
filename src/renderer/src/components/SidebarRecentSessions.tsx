@@ -1,3 +1,4 @@
+import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -144,7 +145,9 @@ export function SidebarRecentSessions({
     <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
-        <button type="button" className={styles.all} onClick={() => {
+        <button type="button" className={styles.all}
+          onPointerEnter={() => prepareSessionHistory(true)} onFocus={() => prepareSessionHistory(true)} onClick={() => {
+          prepareSessionHistory(true)
           useWorkbenchNavigation.getState().openAllSessions()
           onCloseSidebar?.()
         }}>

@@ -14,6 +14,7 @@ import { buildProviderResumeArgs, canOfferSessionResume, type AgentSessionDetail
 import { withinRuntimePath } from '../../../shared/runtime/path-identity'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
 import { SessionAnswer, SessionSnippet } from './SessionExcerpt'
+import { SessionListSkeleton } from './SessionHistoryState'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './RecentSessionReader.module.css'
 
@@ -22,7 +23,7 @@ type Destination = NonNullable<ReturnType<typeof useWorkbenchNavigation.getState
 export function RecentSessionReader({ destination }: { destination: Destination }) {
   const { session, terminalId, lastTurnOnly } = destination
   const { t, currentLanguage } = useI18n()
-  const [content, setContent] = useState<{ detail: AgentSessionDetail | null; transcript: TranscriptDetail | null }>()
+  const [content, setContent] = useState<{ detail: AgentSessionDetail | null; transcript: TranscriptDetail | null; reading: boolean }>()
   const [resuming, setResuming] = useState(false)
   const [resumeError, setResumeError] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -45,11 +46,14 @@ export function RecentSessionReader({ destination }: { destination: Destination 
     let active = true
     async function read() {
       const api = window.electron.session
-      const detail = await api.get(session.id).catch(() => null)
+      const ledger = api.get(session.id).catch(() => null)
+      const full = lastTurnOnly ? null : api.getTranscript(session.id).catch(() => null)
+      const detail = await ledger
       if (!active) return
       const hasPreview = detail && (detail.transcriptPreview?.length || detail.turns.length)
-      const transcript = lastTurnOnly && hasPreview ? null : await api.getTranscript(session.id).catch(() => null)
-      if (active) setContent({ detail, transcript })
+      if (hasPreview) setContent({ detail, transcript: null, reading: !lastTurnOnly })
+      const transcript = lastTurnOnly && hasPreview ? null : await (full ?? api.getTranscript(session.id).catch(() => null))
+      if (active) setContent({ detail, transcript, reading: false })
     }
     void read()
     return () => { active = false }
@@ -111,12 +115,12 @@ export function RecentSessionReader({ destination }: { destination: Destination 
         </header>
         {resumeError && <p className={styles.error} role="alert">{resumeError}</p>}
         {lastTurnOnly && <h2>{t('common:recentSessions.lastTurn')}</h2>}
-        {!content && <p role="status">{t('terminal:agentSession.loading')}</p>}
+        {(!content || content.reading) && !turns.length && <SessionListSkeleton compact />}
         {turns.map(turn => <article key={turn.id} className={styles.turn}>
           {turn.prompt && <div><strong>{t('common:recentSessions.you')}</strong><p className={styles.prompt}>{turn.prompt}</p></div>}
           {turn.excerpt && <div><strong>{engine}</strong><SessionAnswer text={turn.excerpt} cwd={source.cwd} /></div>}
         </article>)}
-        {content && turns.length === 0 && <p>{source.conversationPreview ? <SessionSnippet text={source.conversationPreview} /> : source.firstPrompt || t('terminal:agentSession.empty')}</p>}
+        {content && !content.reading && turns.length === 0 && <p>{source.conversationPreview ? <SessionSnippet text={source.conversationPreview} /> : source.firstPrompt || t('terminal:agentSession.noTurns')}</p>}
       </div>
     </section>
   )

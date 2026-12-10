@@ -14,6 +14,7 @@ import { isEnvironmentInjectionText } from './transcript-kernel'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { sameRuntimePath, withinRuntimePath } from '../../shared/runtime/path-identity'
 import { RECENT_SESSION_COUNT } from '../../shared/ipc/session'
+import { selectSessionHistory } from '../../shared/session-history'
 import type { CodexHistoryPrefix } from './codex-rollout'
 import type {
   AgentSessionDetail,
@@ -23,6 +24,7 @@ import type {
   RecentSessionQuery,
   RecentSessionResult,
   SessionFilter,
+  SessionHistoryRequest,
   SessionTurnRecord,
   ShellRestoreManifest,
   TranscriptTurn,
@@ -88,6 +90,7 @@ export class AgentSessionRegistry {
   private changeListener?: (sessionId?: string) => void
   private loadTask: Promise<void> | null = null
   private loadOk = false
+  private historyRevision = 0
   // Bulk-import suppression: scans import hundreds of rows; each row must
   // not emit its own session:event or the panel refetches per row, and must
   // not persist on its own either — a per-row persist stringifies the whole
@@ -124,6 +127,7 @@ export class AgentSessionRegistry {
   }
 
   private notify(sessionId?: string): void {
+    this.historyRevision++
     if (this.batchDepth > 0) {
       this.batchDirty = true
       return
@@ -1071,16 +1075,11 @@ export class AgentSessionRegistry {
   }
 
   listSessions(filter?: SessionFilter): AgentSessionSummary[] {
-    return Array.from(this.sessions.values())
-      .filter((record) => {
-        if (!filter?.includeArchived && record.archived) return false
-        if (filter?.workspaceId && record.workspaceId !== filter.workspaceId) return false
-        if (filter?.cwd && !matchesCwdScope(record.cwd, filter.cwd)) return false
-        if (filter?.engine && record.engine !== filter.engine) return false
-        return true
-      })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((record) => toSummary(record))
+    return this.historyPage({ filter: filter ?? {}, limit: this.sessions.size }).sessions
+  }
+
+  historyPage(request: SessionHistoryRequest) {
+    return selectSessionHistory(this.sessions.values(), request, this.historyRevision, toSummary)
   }
 
   recordForTerminal(terminalId: string): AgentSessionRecord | null {
@@ -1129,16 +1128,6 @@ function toSummary(record: AgentSessionRecord): AgentSessionSummary {
     archived: record.archived,
     ...(record.external === true ? { external: true } : {}),
   }
-}
-
-/**
- * Exact match still wins; external sessions may live under a child path of a
- * workspace scope, so fall back to a path-boundary prefix after normalizing
- * separators, trailing slashes, and case. No substring fallback: a sibling
- * directory sharing a name prefix must never leak into the scope.
- */
-function matchesCwdScope(recordCwd: string, scopeCwd: string): boolean {
-  return withinRuntimePath(recordCwd, scopeCwd)
 }
 
 function toStatus(record: AgentSessionRecord): AgentSessionStatus {

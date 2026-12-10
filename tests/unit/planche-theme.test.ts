@@ -227,36 +227,21 @@ describe('planche theme contract', () => {
       expect(session, hex).not.toContain(`'${hex}'`)
     }
     expect(session).toContain('var(--shell-diff-del)')
-    // 会话表面（列表卡片、详情 turn 卡片、轮次导航、输入框）
-    // Session surfaces use theme tokens; modal scrims remain independent.
-    // plankhe 的 --shell-void/canvas/pane/chrome/card 全是 #EFE4C5，纸面里没有更深的
-    // 台阶：写死 rgba(0,0,0,.2x) 是冷灰油渍，写死 rgba(255,255,255,.0x) 等于没画，
-    // 硬编码的 #8ab4ff 蓝在朱红纸面上完全跑调。三条都不许回来。
-    expect(session).toContain(
-      "const SURFACE_CARD = 'color-mix(in srgb, var(--shell-chrome) 94%, var(--shell-text))'",
-    )
-    expect(session).toContain(
-      "const SURFACE_INSET = 'color-mix(in srgb, var(--shell-chrome) 90%, var(--shell-text))'",
-    )
-    expect(session.match(/background: SURFACE_CARD/g) ?? []).toHaveLength(1)
-    // 内容卡（首轮提示/最近轮次）走 module .sheet 浅纸面，不占 SURFACE_INSET 名额
-    expect(session.match(/background: SURFACE_INSET/g) ?? []).toHaveLength(3)
-    // 会话面板三阶：地吃 --shell-canvas（planche=软件纸面底色，dark=v6 画布），
-    // 内卡沿用外卡色相，轻微提亮并通过细边框分层
+    // Card edges and selected surfaces stay legible on both paper and dark themes.
     const sessionMod = read('components/SessionPanel.module.css')
     expect(sessionMod).toContain('background: var(--shell-canvas)')
     expect(sessionMod).not.toContain('#E8E6E2')
-    expect(sessionMod).toContain('--session-card-surface: var(--shell-canvas)')
+    expect(sessionMod).toContain('--session-card-surface: var(--shell-card)')
+    expect(sessionMod).toContain('--session-card-surface: var(--tool-card)')
+    expect(sessionMod).toMatch(/\.cardSurface \{[^}]*border: 1px solid var\(--shell-border\)/s)
     expect(sessionMod).toContain('background: var(--session-card-surface)')
     expect(sessionMod).toContain('color-mix(in srgb, var(--session-card-surface) var(--session-sheet-base-weight), var(--shell-text))')
     expect(sessionMod).not.toContain(":global([data-theme='dark']) .sheet")
     expect(getThemeDefinition('planche').tokens['session-sheet-base-weight']).toBe('84%')
     expect(getThemeDefinition('dark').tokens['session-sheet-base-weight']).toBe('96%')
-    // 折叠控件为无边框 chevron 按钮（token 化，不吃填充；hover/聚焦走强调色）
-    expect(sessionMod).toContain('.foldBtn')
-    expect(sessionMod).toMatch(/\.foldBtn \{[^}]*border: none/s)
+    expect(sessionMod).toContain(".cardHeader[aria-expanded='true'] .foldIcon")
+    expect(sessionMod).toContain('.cardHeader:focus-visible')
     expect(sessionMod).toContain('var(--shell-accent-border)')
-    expect(session.match(/CARD_BORDER,/g) ?? []).toHaveLength(1)
     expect(session).not.toMatch(/background: 'rgba\(255,\s*255,\s*255/)
     expect(session).not.toMatch(/background: 'rgba\(0,\s*0,\s*0,\s*0\.[1-5]\d\)'/)
     expect(session).not.toMatch(/(solid|dashed) rgba\(255,\s*255,\s*255/)

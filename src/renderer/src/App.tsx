@@ -1,3 +1,5 @@
+import { loadSessionPanel } from '@/lib/preload-session-history'
+import { SessionListSkeleton } from '@/components/SessionHistoryState'
 import { useWorktreeStore } from '@/stores/worktree'
 import {
   lazy,
@@ -54,7 +56,7 @@ import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
 
 const ProjectLauncher = lazy(() => import('@/components/ProjectLauncher'))
-const SessionPanel = lazy(() => import('@/components/SessionPanel').then(m => ({ default: m.SessionPanel })))
+const SessionPanel = lazy(() => loadSessionPanel().then(m => ({ default: m.SessionPanel })))
 const RecentSessionReader = lazy(() => import('@/components/RecentSessionReader').then(m => ({ default: m.RecentSessionReader })))
 const TerminalArea = lazy(() => import('@/components/TerminalArea').then(m => ({ default: m.TerminalArea })))
 
@@ -181,6 +183,7 @@ export default function App() {
     const runWarmup = () => {
       warmDefaultShellCache()
       warmTerminalCreatePath()
+      void loadSessionPanel().catch(() => {})
     }
 
     if (idleWindow.requestIdleCallback) {
@@ -274,7 +277,7 @@ export default function App() {
           </div>
         </RightDockLayoutProvider>
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
-          <Suspense fallback={loading}>
+          <Suspense fallback={<SessionListSkeleton />}>
             <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
               active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
           </Suspense>

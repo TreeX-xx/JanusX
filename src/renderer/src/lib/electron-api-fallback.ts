@@ -297,6 +297,7 @@ export function installElectronApiFallback(): void {
     },
     session: {
       list: () => Promise.resolve([]),
+      historyPage: async () => ({ sessions: [], total: 0, counts: { all: 0, archived: 0 }, offset: 0, revision: 0 }),
       recent: () => Promise.resolve({ sessions: [], bindings: {} }),
       refreshLiveTitles: async () => {},
       get: () => Promise.resolve(null),

@@ -73,7 +73,7 @@
   "src/renderer/src/components/RemoteAgentSetup.tsx": {"button":3},
   "src/renderer/src/components/RepositoryImage.tsx": {"button":1},
   "src/renderer/src/components/RepositoryPanel.tsx": {"input":1,"button":2},
-  "src/renderer/src/components/SessionPanel.tsx": {"button":16,"input":1},
+  "src/renderer/src/components/SessionPanel.tsx": {"button":10,"input":1},
   "src/renderer/src/components/Sidebar.tsx": {"button":19,"input":1},
   "src/renderer/src/components/SidebarRecentSessions.tsx": {"button":5},
   "src/renderer/src/components/SidebarTerminalPopover.tsx": {"button":2},

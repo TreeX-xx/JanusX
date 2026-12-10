@@ -36,7 +36,7 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-10T16:44:12.795Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -49,7 +49,7 @@ Session cards flicker constantly and always flash on scope-tab switches. A tempo
 
 ## Decision
 
-Main collapses the storm at the source: `AgentSessionRegistry` gains `beginBatch`/`endBatch`, which suppress per-row notifies inside one bulk pass and emit a single event on close; `scanExternalSessions` wraps the whole pass in that batch; `registerSessionHandlers` serializes concurrent scans through one shared in-flight promise so boot plus panel-open plus tab-switch scans converge instead of overlapping. The renderer stops strobing: `subscribeToEvents` coalesces bursts with a 500ms trailing timer and refreshes silently (same scope key keeps the list with no loading flag), foreground fetches no longer clear the list on scope change (stale-while-revalidate), the loading banner renders only over a truly empty list, and expanded cards show the loading line only before the first detail load.
+The registry batches mutations during external scans and emits a single notification when a batch closes. The handler shares one in-flight scan across callers. The renderer coalesces event bursts with a 500ms trailing timer, invalidates first-page caches and refreshes the current scope silently. Cards in that scope retain their contents while reading. Selecting a different scope shows its own cached first page or skeleton rows. Expanded previews show loading feedback on the first detail read and retain previously loaded prose while refreshing.
 
 ## Alternatives considered
 
@@ -59,5 +59,5 @@ Main collapses the storm at the source: `AgentSessionRegistry` gains `beginBatch
 
 ## Consequences
 
-- **Gains**: one scan emits one list refresh instead of ~367; overlapping scans share one pass; background events refresh cards silently with a single reorder per burst; scope-tab switches keep stale cards with no empty flash; expanded previews no longer flash their loading line on refresh.
+- **Gains**: one scan emits one list refresh instead of ~367; overlapping scans share one pass; background events refresh cards silently with a single reorder per burst; scope-tab switches display the selected page or its loading skeleton; expanded previews no longer flash their loading line on refresh.
 - **Costs and limits**: background refreshes apply silently, so a reordered list arrives without a loading indicator (ordering still follows `updatedAt`); scans that start while one is in flight share its result rather than rescanning; per-mutation live events (submit, checkpoint, turn end) still emit immediately and are covered by the 500ms coalescing window. Verification is machine evidence on touched paths: `tsc --noEmit` is clean, `eslint` on all touched files reports zero problems, and `tests/unit/agent-session-registry.test.ts` passes 15/15 including the new batch-collapse test plus `worktree-store` 2/2 and `external-session-scanner` 7/7.

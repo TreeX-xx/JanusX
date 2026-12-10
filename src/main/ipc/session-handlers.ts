@@ -7,6 +7,7 @@ import {
   type RecentSessionQuery,
   type SessionContinueInput,
   type SessionFilter,
+  type SessionHistoryRequest,
   type ShellRestoreManifest,
 } from '../../shared/ipc/session'
 import { agentSessionRegistry } from '../sessions/session-registry'
@@ -63,6 +64,11 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
   ipcMain.handle(SESSION_CHANNELS.list, async (_event, filter?: SessionFilter) => {
     await agentSessionRegistry.load().catch(() => undefined)
     return agentSessionRegistry.listSessions(filter)
+  })
+
+  ipcMain.handle(SESSION_CHANNELS.historyPage, async (_event, request: SessionHistoryRequest) => {
+    await agentSessionRegistry.load()
+    return agentSessionRegistry.historyPage(request)
   })
 
   const ids = (value: unknown, limit = RECENT_SESSION_LOOKUP_LIMIT) => Array.isArray(value)

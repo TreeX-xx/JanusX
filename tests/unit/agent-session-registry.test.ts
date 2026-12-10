@@ -42,6 +42,35 @@ function createInput(terminalId: string, workspaceId = 'ws-1') {
 }
 
 describe('agent session registry', () => {
+  it('pages a consistent newest-first history, searches older prose and counts other scopes', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const importRow = (id: number, cwd: string) => registry.importExternalSession({
+      engine: 'claude', providerSessionId: String(id), transcriptPath: `/logs/${id}`, cwd,
+      firstPrompt: 'Initial question', lastExcerpt: id === 0 ? 'A unique search target' : 'Response',
+      turnCount: 1, updatedAt: new Date(1700000000000 + id * 1000).toISOString(),
+    })
+    registry.beginBatch()
+    const oldest = importRow(0, '/repo/linked')
+    for (let n = 1; n <= 24; n++) importRow(n, '/repo')
+    const archived = importRow(25, '/repo-other')
+    registry.archiveSession(archived.id)
+    const filter = { cwd: '/repo' }
+    const page = registry.historyPage({ filter, limit: 20 })
+    expect(page).toMatchObject({ total: 25, offset: 0, counts: { all: 25, archived: 1 } })
+    expect(page.sessions).toHaveLength(20)
+    const next = registry.historyPage({ filter, limit: 20, offset: 20, revision: page.revision })
+    expect(next.offset).toBe(20)
+    expect([...page.sessions, ...next.sessions]).toEqual(registry.listSessions(filter))
+    expect(registry.historyPage({ filter: { ...filter, search: 'UNIQUE search' }, limit: 20 }).sessions[0].id).toBe(oldest.id)
+    expect(registry.historyPage({ filter: { archivedOnly: true }, limit: 20 }).sessions.map(s => s.id)).toEqual([archived.id])
+    const newest = importRow(26, '/repo')
+    const changed = registry.historyPage({ filter, limit: 20, offset: 20, revision: page.revision })
+    expect(changed.offset).toBe(0)
+    expect(changed.sessions).toHaveLength(26)
+    expect(changed.sessions[0].id).toBe(newest.id)
+    registry.endBatch()
+  })
+
   it('reads recent summaries with exact live and unambiguous closed-terminal bindings', async () => {
     const registry = track(new AgentSessionRegistry(await userDataDir()))
     const live = registry.createSession(createInput('live'))

@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-02T16:41:52Z",
+  "updated": "2026-12-10T16:44:12.795Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -34,7 +34,7 @@ The file-tree scan expressed only one part of a workspace change, while Git and 
 
 ## Decision
 
-Files, Git and Sessions retain the previous scope inside `WorkspaceTransition` while the next scope loads. Files and Git cover their content with a theme-tinted 5px blur over 120ms and reveal it over 220ms. Session history blurs only the list. The header and search stay available. After 600ms a pending scope shows its name. Actions on the previous scope are inert.
+Files and Git retain the previous scope inside `WorkspaceTransition` while the next scope loads. They cover it with a theme-tinted 5px blur over 120ms and reveal it over 220ms. After 600ms a pending scope shows its name. Actions on the previous scope are inert. Session history displays a fresh or cached page for the selected scope immediately. While a new page is pending it uses themed skeleton rows and keeps search and scope selection interactive.
 
 Run configuration and foreground session views soften the changing content to 2.5px over 90ms and return to full clarity over 180ms when the read or mode switch settles. Run configuration keeps the form mounted while reading. The conversation blurs the reading area independently of the composer. The titlebar, sidebar and neighboring panes stay sharp. Replies, typing and background process checks do not start this transition. Reduced motion shows the result immediately.
 
@@ -48,7 +48,7 @@ File-tree state describes data only: `idle`, `loading`, or `error`. The retired 
 
 Git status exposes its pending state; history additionally tracks its scope and request generation, and keeps its own error so a later status success cannot erase a history failure. A late history response cannot replace the current scope, including A → B → A navigation. The Git panel reads and acts on the same active worktree as Files and Sessions. Failed session switches clear the previous scope's cards before revealing the error; same-scope background failures retain current data. Retry and subsequent switches remain available after failures.
 
-The presentation timer belongs to each content boundary and is canceled on scope changes, hiding and unmount. Background store commits cannot cut a transition short or restart it. Rendering the old content briefly is a visual bridge only: `inert` prevents its captured actions from targeting the previous workspace.
+The Files and Git presentation timers belong to their content boundaries and are canceled on scope changes, hiding and unmount. Background store commits cannot cut a transition short or restart it. Rendering the old content briefly is a visual bridge only: `inert` prevents its captured actions from targeting the previous workspace.
 
 ## Alternatives considered
 
@@ -56,7 +56,7 @@ A shared content boundary keeps the existing panel and navigation layouts while 
 
 ## Consequences
 
-The three built-in tools share one visual lifecycle without serializing their data loads. The boundary retains one rendered subtree while waiting and uses a viewport-sized backdrop filter only during motion. Revisit the blur radius or use a tint-only fallback if packaged-app profiling identifies a GPU cost on large panels; current browser coverage does not establish packaged-app performance.
+The three tools load their data independently. Files and Git retain one subtree while pending and apply a viewport-sized backdrop only during motion. Session history can publish a ready page in the same frame as the selection. An uncached scope can show the loading skeleton until its own data arrives. Desktop timings and measurement conditions are recorded in [session loading](../sessions/records/session-open-stall.md).
 
 ## Verification
 

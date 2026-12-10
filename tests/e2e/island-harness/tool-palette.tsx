@@ -1,3 +1,5 @@
+import { selectSessionHistory } from '../../../src/shared/session-history'
+import type { SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -51,6 +53,7 @@ Object.assign(window.electron.git, {
   stage: async (cwd: string, paths: string[]) => { stagedPaths.push(paths); return window.electron.git.status(cwd) },
 })
 Object.assign(window.electron.session, {
+  historyPage: async (request: SessionHistoryRequest) => selectSessionHistory(await window.electron.session.list(request.filter), request, 0, row => row),
   continue: async ({ sessionId }: { sessionId: string }) => {
     continuedSessions.push(sessionId)
     return { sessionId, terminalId: 'continued-terminal' }
