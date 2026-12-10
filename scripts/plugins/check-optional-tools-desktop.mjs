@@ -60,6 +60,11 @@ try {
     cardId, name: 'Keep me', workspaceId: '', branch: 'main', enabled: true, timezone: 'UTC', schedule: 'interval',
     intervalMinutes: 60, time: '09:00', weekday: 1, providerId: '', modelId: '', tasks: [{ id: 'notify', kind: 'notification', message: 'Hello' }],
   }), card.id)
+  await frame.getByRole('button', { name: 'Edit task', exact: true }).click()
+  await frame.getByRole('textbox', { name: 'Notification message', exact: true }).fill('Keep scheduled reminder')
+  await frame.getByRole('button', { name: 'Save task', exact: true }).click()
+  await expect(frame.getByRole('button', { name: 'Keep me', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(async id => (await window.electron.automations.list()).find(row => row.id === id)?.tasks[0]?.message, task.id)).toBe('Keep scheduled reminder')
   await mkdir(join(stage, 'example'))
   execFileSync('git', ['init', '-q', join(stage, 'example')])
   execFileSync('git', ['-C', join(stage, 'example'), 'remote', 'add', 'origin', 'https://github.com/janusx-fixtures/Example.git'])

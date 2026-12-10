@@ -72,7 +72,7 @@ export function OptionalToolPanel({ tool, active }: { tool: OptionalTool; active
   }, [load, origin, tool])
   const project = composer && workspaces.find(row => row.id === composer.project)
   return <div className={'optional-workbench-panel' + (tool === 'official.automations' ? ' automation-panel' : '')}>
-    <iframe ref={iframe} src={origin + '/panel.html'} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
+    <iframe ref={iframe} src={origin + '/panel.html'} sandbox="allow-scripts allow-same-origin allow-forms" referrerPolicy="no-referrer"
       title={t(tool === 'official.automations' ? 'common:automations.title' : 'common:rightTool.tool.repository.title')}
       style={{ border: 0, width: '100%', height: '100%', display: 'block' }} onLoad={() => setLoad(value => value + 1)} />
     {composer && project && <WorktreeComposer workspace={project} initialIssue={composer.issue} onClose={() => setComposer(null)} />}
