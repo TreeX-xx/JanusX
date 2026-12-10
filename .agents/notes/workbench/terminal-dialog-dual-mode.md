@@ -5,14 +5,14 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-08T08:43:12Z",
+  "updated": "2026-12-10T08:18:44.372Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
-  "tags": ["terminal", "conversation", "agent", "dual-mode"],
+  "tags": ["terminal","conversation","agent","dual-mode"],
   "relations": [
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e1bdfc5f-a4ff-4dea-b7e3-965ab2ffe161" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e546b79c-cdf2-49e5-8efd-8dcf5c11b017" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935" }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e1bdfc5f-a4ff-4dea-b7e3-965ab2ffe161"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e546b79c-cdf2-49e5-8efd-8dcf5c11b017"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"}
   ]
 }
 ---
@@ -230,7 +230,6 @@ Codex 适配器按会话提供商读取 `model/list`，使用 `serviceTiers`，�
 
 ## OpenCode 原生会话切换
 
-
 JanusX 管理的双模式 OpenCode 使用外层终端标签承载多个运行实例；原生 TUI 通过进程级 `OPENCODE_CLI_CONFIG_CONTENT` 覆盖 `tabs.mode=off` 与 `tabs.enabled=false`，不恢复或写入共享的内层 tab 列表。仍可打开 New session、主动新建或切换历史会话。覆盖合并已有 JSONC 环境配置，保留主题、快捷键及其他字段，不修改全局配置和原生历史；配置格式无效时在启动服务前明确失败。这样避免同目录的旧空会话在新 pane 中再次出现，以及窄窗内多层标签标题互相挤压；代价是双模式实例不提供 OpenCode 内层标签栏，需要多实例时使用 JanusX 的终端标签。
 
 验证（2026-11-02）：`vitest run tests/unit/opencode-terminal-config.test.ts tests/unit/opencode-tabs-cli.test.ts tests/unit/opencode-session-startup.test.ts tests/unit/opencode-conversation-cli.test.ts` 共 11 项通过，类型检查与适配器 ESLint 通过。真实 Windows OpenCode 2.2.5 的对照复现两个保存 tab 加新会话显示三个 New session；修复后 80／45 列终端不加载旧 tab、不追加新 tab、不额外创建会话，保存文件字节不变，双向对话／新建／切换回归通过。画面证据取真实 PTY 输出与 xterm buffer；窗口捕获工具初始化失败，未验收用户 dev 窗口整体是否另有裁切问题。测试清理仍有既有 ConPTY 警告。若后续需要保留内层多标签，应引入按 pane 隔离的 tab 状态及单独布局验收，不能直接恢复共享 tab 列表。
@@ -248,7 +247,6 @@ Claude、Codex、OpenCode、Pi 与 DSH 的双模式启动不再以 CLI 或 DSH T
 实际可执行文件解析、平台限制、DSH 的 dsh-tui profile、登录／目录信任、原生服务响应、桥认证、会话身份、事件序号及控制权校验仍保留。移除门禁不代表承诺任意上游版本兼容；协议或扩展 API 变化时按实际启动、握手或请求失败报错，不伪造就绪、不自动重发。这样消除每次 CLI 升级都需改允许列表的维护成本；出现真实接口变化时再适配该接口，而非恢复精确版本锁。
 
 验证（2026-11-02）：conversation-launch-version 新增 6 项行为测试，验证 Codex／OpenCode 直接进入后端启动、Claude 进入实际启动操作、Pi／DSH 无包版本清单时仍可准备桥且保持 starting、DSH 错误 profile 仍拒绝。连同 codex-conversation、claude-conversation、opencode-conversation 与 native-conversation 共 45 项单测通过；类型检查与四个适配器 ESLint 通过。Note 校验 321 篇、0 errors，保留 17 条既有外部链接诊断。启动测试使用子进程替身或本地扩展桥，不调用供应商；该轮未实测 OpenCode 2.2.5，后续真实 CLI 验证及边界见上方原生会话切换小节。
-
 
 对话首屏空态与助手回复身份复用 TerminalPresetIcon，按会话 engine 显示对应类型图标；快照尚未返回时沿用终端 preset，Codex 深色主题反色以保持可读。
 
@@ -755,7 +753,9 @@ Codex 原生 remote 传输会读取代理环境变量，127.0.0.1 也可能被�
 
 对话正文复用现有 Markdown renderer；工具活动默认收拢，命令卡显示结构化输出，文件卡显示路径和 diff。命令／文件审批保留原生授权范围，request_user_input 以独立问答卡片处理，边界见[对话内问答](#对话内审批选项和文字回答)。点击文件使用现有 openEditor 路由，HTML 等预览由既有文件窗口承担；预览按已确认规则由用户点击打开，不自动弹出。尚无独立产物目录、版本化产物卡或撤销。终端 Island 保留在终端视图；对话文件卡使用协议补丁记录，尚未与 checkpoint Island 合并为单一变更记录。
 
-显示投影按 turnId/itemId 更新，最多 500 项、总文本约 100 万字符，单项文本或 diff 预算 32000 字符，截断会显示提示，不修改原生记录。流式快照最多约 32ms 推送一次，后台工作区保留最新快照但暂停对话渲染。历史现已按轮次虚拟化并复用未变轮次的分组/文件统计；原生历史分页未实现，全量快照仍有传输成本，浏览器合成测试不代表 Electron 长时性能已验收。
+显示投影按 turnId/itemId 更新，最多 500 项、总文本约 100 万字符，单项文本或 diff 预算 32000 字符，截断会显示提示，不修改原生记录。流式快照最多约 32ms 推送一次，当时后台工作区保留最新快照并暂停对话渲染。历史现已按轮次虚拟化并复用未变轮次的分组/文件统计；原生历史分页未实现，全量快照仍有传输成本，浏览器合成测试不代表 Electron 长时性能已验收。
+
+2026-12-10 的实现让普通会话在后台停留 5 秒后退订正文并释放渲染历史。切回时先订阅，再读取当前快照，按修订号处理先后到达的结果。待发送消息、未填写完的问答、历史阅读和侧聊各自保留所需状态。终端查询和审批提醒继续由各自的生命周期管理。[双会话物理内存复测](./long-session-performance.md)
 
 切换模式、标签或工作区不结束运行。显式关闭终端标签沿用现有“结束会话”语义，PTY 退出、同 ID 替换、创建失败及应用退出均回收自有后端；killAll 等待后端进程树回收。关闭标签后后台保活、应用重启恢复、协议自动重连和断线增量重放未实现，不能把 P0 的重连探针记作产品恢复能力。
 
@@ -952,7 +952,6 @@ Codex 的 P1 可直接验证双向切换，不必把只读投影作为必经产�
 当前采用双数据通道、统一会话控制与共享内容 renderer。成本主要是每个引擎的结构化能力、恢复映射和输入控制测试；UI 组件只是其中一层。Codex 0.166.0 和 Claude 2.1.316 均已通过固定版本的同实例探针、产品接入及 localhost 桌面验收；Claude 已支持会话模型／强度选择，原生默认标签、复杂审批及子代理控制仍有上述限制。其它 CLI、安装版本矩阵、Janus 接缝与持久显示 journal 仍待实施。首版范围为本地新会话，不把移动端和远程双控制加入承诺。
 
 产品方向可以成立：JanusX 从以终端为主的工作区扩展为同时容纳终端与结构化 Agent 对话的工作区。关键成果是用户能持续看见同一工作的输入、过程、结果和产物，并清楚知道当前在哪个界面控制它。
-
 
 ## 直接进入对话的初始化状态
 

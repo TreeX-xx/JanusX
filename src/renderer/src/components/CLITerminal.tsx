@@ -515,7 +515,7 @@ export const CLITerminal = memo(function CLITerminal({
       if (seq !== undefined) {
         replaySeq = Math.max(replaySeq, seq)
       }
-    })
+    }, terminalId)
 
     void window.electron.terminal.replay(terminalId)
       .then((payload) => {

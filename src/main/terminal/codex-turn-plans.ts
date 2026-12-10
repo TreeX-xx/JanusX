@@ -1,7 +1,7 @@
 // Note: recover confirmed turn plans for conversation history — .agents/notes/workbench/terminal-dialog-dual-mode.md
 import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { readJsonlLinesWithCursor } from '../runtime-telemetry/history'
+import { scanJsonl } from '../runtime-telemetry/projected-jsonl'
 import { parseJsonLine } from '../sessions/transcript-kernel'
 import type { ConversationPlan } from '../../shared/conversation-display'
 
@@ -24,26 +24,25 @@ export async function readCodexTurnPlans(path: string, threadId: string): Promis
   const plans = new Map<string, ConversationPlan>()
   if (!/^[a-z0-9-]{1,100}$/i.test(threadId) || !basename(path).endsWith(`-${threadId}.jsonl`)) return plans
   if (!(await lstat(path).catch(() => null))?.isFile()) return plans
-  const { lines } = await readJsonlLinesWithCursor(path, true)
-  const meta = lines[0] ? parseJsonLine(lines[0]) : null
-  const identity = meta?.payload as { id?: unknown; session_id?: unknown } | undefined
-  if (meta?.type !== 'session_meta' || (identity?.id ?? identity?.session_id) !== threadId) return plans
-
+  let matched: boolean | undefined
   let turnId: string | undefined
   let latest: ConversationPlan | undefined
   const pending = new Map<string, Pick<ConversationPlan, 'steps' | 'explanation'>>()
-  for (const line of lines) {
-    if (!/task_started|turn_context|task_complete|turn_aborted|update_plan|function_call_output/.test(line)) continue
-    const record = parseJsonLine(line)
-    const payload = record?.payload as Record<string, unknown> | undefined
-    if (!payload) continue
-    const event = record?.type === 'event_msg' ? payload.type : undefined
-    if (event === 'task_started' || record?.type === 'turn_context') {
+  const { completeBytes } = await scanJsonl(path, record => {
+    if (matched === undefined) {
+      const meta = record.payload as { id?: unknown; session_id?: unknown } | undefined
+      matched = record.type === 'session_meta' && (meta?.id ?? meta?.session_id) === threadId
+    }
+    if (!matched) return
+    const payload = record.payload as Record<string, unknown> | undefined
+    if (!payload) return
+    const event = record.type === 'event_msg' ? payload.type : undefined
+    if (event === 'task_started' || record.type === 'turn_context') {
       const id = payload.turn_id
-      if (typeof id !== 'string' || (payload.root_turn_id && payload.root_turn_id !== id)) continue
+      if (typeof id !== 'string' || (payload.root_turn_id && payload.root_turn_id !== id)) return
       if (id !== turnId) { turnId = id; latest = undefined; pending.clear() }
     } else if (event === 'task_complete' || event === 'turn_aborted') {
-      if (payload.turn_id !== turnId) continue
+      if (payload.turn_id !== turnId) return
       if (latest) {
         plans.set(latest.turnId, { ...latest, outcome: event === 'turn_aborted' ? 'interrupted' : 'completed' })
         if (plans.size > MAX_RESTORED_PLANS) {
@@ -52,7 +51,7 @@ export async function readCodexTurnPlans(path: string, threadId: string): Promis
         }
       }
       turnId = undefined; latest = undefined; pending.clear()
-    } else if (turnId && record?.type === 'response_item' && typeof payload.call_id === 'string') {
+    } else if (turnId && record.type === 'response_item' && typeof payload.call_id === 'string') {
       if (payload.type === 'function_call' && payload.name === 'update_plan' && typeof payload.arguments === 'string' && payload.arguments.length <= 250_000) {
         const args = parseJsonLine(payload.arguments)
         const steps = readSteps(args?.plan)
@@ -63,6 +62,7 @@ export async function readCodexTurnPlans(path: string, threadId: string): Promis
         if (call && payload.output === 'Plan updated') latest = { ...call, turnId, outcome: 'running', version: (latest?.version ?? 0) + 1 }
       }
     }
-  }
+  })
+  if (!completeBytes) plans.clear()
   return plans
 }

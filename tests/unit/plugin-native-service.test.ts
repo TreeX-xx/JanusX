@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fork } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -10,7 +10,7 @@ import type { JsonValue } from '../../packages/plugin-sdk/src/api'
 
 const cleanups: Array<() => void | Promise<unknown>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
-async function fixture() {
+async function fixture(idleTimeoutMs?: number) {
   const root = await mkdtemp(join(tmpdir(), 'janus-native-'))
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const entry = join(root, 'service.cjs')
@@ -37,6 +37,7 @@ async function fixture() {
   const failures: string[] = []
   const children: ReturnType<typeof fork>[] = []
   const service = new NativePluginService({
+    idleTimeoutMs,
     spawn(generation) {
       const child = fork(entry, [`--janusx-native-generation=${generation}`], { execArgv: [], windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
       children.push(child)
@@ -51,10 +52,48 @@ async function fixture() {
   })
   cleanups.push(async () => { service.stop(); await Promise.all(children.map(child => child.exitCode !== null || child.signalCode ? Promise.resolve() : new Promise<void>(resolve => child.once('exit', () => resolve())))) })
   await service.start({ directory: root })
-  return { service, failures, root }
+  return { service, failures, root, children }
 }
 
 describe('native plugin supervision', () => {
+  it('shares cold startup, protects active calls and restarts a retired request-scoped worker', async () => {
+    const f = await fixture(25)
+    const events: JsonValue[] = []
+    const off = f.service.onEvent((_event, value) => events.push(value))
+    await f.service.call('lifecycle.release', { instanceId: 'unused' })
+    expect(f.service.active).toBe(true)
+    expect(f.children).toHaveLength(0)
+    await Promise.all([f.service.call('event', 'first'), f.service.call('wait', null)])
+    expect(f.children).toHaveLength(1)
+    await vi.waitFor(() => expect(f.children[0].exitCode !== null || f.children[0].signalCode !== null).toBe(true))
+    expect(f.service.active).toBe(true)
+    expect(f.service.signal.aborted).toBe(false)
+    expect(f.failures).toEqual([])
+    await f.service.call('event', 'second')
+    expect(f.children).toHaveLength(2)
+    expect(events).toEqual(['first', 'second'])
+    off()
+    await f.service.shutdown()
+    await expect(f.service.call('echo', null)).rejects.toThrow('SERVICE_STOPPED')
+  })
+  it('holds a worker for a live native watch and retires it when the last watch closes', async () => {
+    const f = await fixture(25)
+    const [first, second] = await Promise.all([f.service.retainEvents(), f.service.retainEvents()])
+    first(); first()
+    await new Promise(resolve => setTimeout(resolve, 75))
+    expect(f.children).toHaveLength(1)
+    expect(f.children[0].exitCode).toBeNull()
+    expect(f.children[0].signalCode).toBeNull()
+    second()
+    await vi.waitFor(() => expect(f.children[0].exitCode !== null || f.children[0].signalCode !== null).toBe(true))
+    expect(f.failures).toEqual([])
+  })
+  it('can revoke an unused activation without launching a worker', async () => {
+    const f = await fixture(25)
+    await f.service.shutdown()
+    expect(f.children).toHaveLength(0)
+    expect(f.service.signal.aborted).toBe(true)
+  })
   it('records spawn failures once and rejects retrying a failed activation', async () => {
     const failures: string[] = []
     const service = new NativePluginService({ spawn: () => { throw new Error('spawn failed') }, host: async () => null, stopped: code => failures.push(code) })

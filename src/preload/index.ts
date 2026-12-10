@@ -179,6 +179,31 @@ function subscribeIpcEvent<T>(channel: string, callback: (event: T) => void): ()
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
+// Route in the isolated world before contextBridge clones a transcript or PTY
+// buffer for each pane. Unscoped subscribers continue to receive every event.
+function terminalEvents<T extends { id: string }>(channel: string, changed?: (ids: Array<string | null>) => void) {
+  const subscribers = new Set<{ id: string | null; callback: (event: T) => void }>()
+  let off: (() => void) | undefined
+  const publish = () => changed?.([...new Set(Array.from(subscribers, entry => entry.id))])
+  if (changed && typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => { if (subscribers.size) changed([]) })
+    window.addEventListener('pageshow', event => { if (event.persisted && subscribers.size) publish() })
+  }
+  return (callback: (event: T) => void, terminalId?: string) => {
+    const entry = { id: terminalId ?? null, callback }
+    subscribers.add(entry)
+    off ??= subscribeIpcEvent<T>(channel, payload => {
+      for (const sub of subscribers) if (sub.id === null || sub.id === payload.id) sub.callback(payload)
+    })
+    publish()
+    return () => {
+      if (!subscribers.delete(entry)) return
+      if (!subscribers.size) { off?.(); off = undefined }
+      publish()
+    }
+  }
+}
+
 const terminalAPI: TerminalAPI = {
   conversation: (id) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversation, { id }),
   saveConversationImage: (id, itemId, imageId) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.saveConversationImage, { id, itemId, imageId }),
@@ -187,7 +212,8 @@ const terminalAPI: TerminalAPI = {
   sideChat: command => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.sideChat, command),
   onSideChat: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.sideChat, callback),
   conversationHistory: (id, request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversationHistory, { id, request }),
-  onConversation: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.conversation, callback),
+  onConversation: terminalEvents(TERMINAL_EVENT_CHANNELS.conversation,
+    ids => ipcRenderer.send(TERMINAL_SEND_CHANNELS.conversationInterest, ids)),
   onCodexQuota: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.codexQuota, callback),
   codexFigma: (id, threadId, epoch, action) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexFigma, { id, threadId, epoch, action }),
   readCodexQuota: (id, reason) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id, reason }),
@@ -198,7 +224,7 @@ const terminalAPI: TerminalAPI = {
   input: (id, data) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.input, { id, data }),
   resize: (id, cols, rows) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.resize, { id, cols, rows }),
   submitLine: (id, text) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.submitLine, { id, text }),
-  onData: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.data, callback),
+  onData: terminalEvents(TERMINAL_EVENT_CHANNELS.data),
   onExit: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.exit, callback),
   onFocus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.focus, callback),
   onCreated: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.created, callback),

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -44,6 +44,15 @@ it('restores only the last successful plan per finished turn from an identity-ma
     expect(plans.get('first')).toMatchObject({ version: 2, outcome: 'completed', steps: [{ step: 'Final first plan', status: 'inProgress' }] })
     expect(plans.get('second')).toMatchObject({ version: 1, outcome: 'interrupted', steps: [{ step: 'Second plan' }] })
     expect((await readCodexTurnPlans(path, 'other-thread')).size).toBe(0)
+  })
+})
+
+it('publishes confirmed plans before an unfinished tail and discards them after a corrupt complete row', async () => {
+  await withRollout(async path => {
+    await appendFile(path, '{"incomplete":')
+    expect([...(await readCodexTurnPlans(path, threadId)).keys()]).toEqual(['first', 'second'])
+    await appendFile(path, '\n')
+    expect((await readCodexTurnPlans(path, threadId)).size).toBe(0)
   })
 })
 

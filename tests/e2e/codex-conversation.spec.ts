@@ -470,3 +470,25 @@ test('Figma project handoff returns to the original Codex draft without launchin
   await expect(input).toHaveText('Keep these instructions\n\nhttps://www.figma.com/design/Fixture', { useInnerText: true })
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
 })
+
+test('a dormant conversation restores its draft, latest transcript and pending approval', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('Keep this draft')
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
+    turnId: null, items: [{ id: 'old', turnId: 'prior', type: 'agentMessage', text: 'Old transcript', status: 'completed' }],
+  }))
+  await expect(page.getByText('Old transcript', { exact: true })).toBeVisible()
+  const toggle = page.getByRole('button', { name: 'Other workspace' })
+  await toggle.click()
+  await expect(page.locator('[data-history-key]')).toHaveCount(0, { timeout: 10000 })
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
+    turnId: 'next', items: [{ id: 'new', turnId: 'next', type: 'agentMessage', text: 'Background update', status: 'completed' }],
+    approvals: [{ id: 'approval', itemId: 'tool', kind: 'command', description: 'Approve background operation' }],
+  }))
+  await expect(page.getByText('Background update', { exact: true })).toHaveCount(0)
+  await toggle.click()
+  await expect(page.getByText('Background update', { exact: true })).toBeVisible()
+  await expect(page.getByText('Approve background operation', { exact: true }).first()).toBeVisible()
+  await expect(input).toHaveText('Keep this draft')
+})

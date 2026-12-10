@@ -44,7 +44,7 @@ interface Instance {
   root: string | null; scope: string; context: PluginContext; bound: boolean; ready: boolean
   suspended?: boolean; nativeOwner?: string
   requests: Map<string, { cancelled: boolean; controller: AbortController }>; used: Set<string>; times: number[]; timer: ReturnType<typeof setTimeout>
-  subscriptions: Map<string, { kind: 'storage'; keys: string[] } | { kind: 'context' | 'configuration' | 'native' }>
+  subscriptions: Map<string, { kind: 'storage'; keys: string[] } | { kind: 'context' | 'configuration' } | { kind: 'native'; release: () => void }>
 }
 export interface PluginServiceDeps {
   directory: string
@@ -660,10 +660,15 @@ export class PluginService {
     instance.requests.clear()
     this.background.closePage(instance.id)
     for (const [key, entry] of this.island) if (entry.instanceId === instance.id) this.island.delete(key)
-    for (const [id, sub] of instance.subscriptions) if (sub.kind !== 'context') instance.subscriptions.delete(id)
+    for (const [id, sub] of instance.subscriptions) if (sub.kind !== 'context') this.dropSubscription(instance, id)
     this.releaseNativeOwner(instance)
     instance.nativeOwner = randomUUID()
     this.deps.event(instance.id, { protocol: 1, type: 'event', event: 'scope', contextRevision: this.current.revision, payload: { transitioning: true } })
+  }
+  private dropSubscription(instance: Instance, id: string): void {
+    const subscription = instance.subscriptions.get(id)
+    if (subscription?.kind === 'native') subscription.release()
+    instance.subscriptions.delete(id)
   }
   private releaseNativeOwner(instance: Instance): void {
     void this.nativeServices.get(instance.plugin)?.call('lifecycle.release', { instanceId: instance.nativeOwner ?? instance.id }, AbortSignal.timeout(3000))
@@ -722,7 +727,7 @@ export class PluginService {
     this.releaseNativeOwner(instance)
     for (const edit of this.documentEdits.values()) if (edit.instance === instance) edit.finish(false)
     for (const edit of this.documentDrafts.values()) if (edit.instance === instance) edit.finish(null)
-    instance.subscriptions.clear()
+    for (const id of instance.subscriptions.keys()) this.dropSubscription(instance, id)
     const record = this.records.get(instance.plugin)
     if (record?.enabled && record.state !== 'blocked' && record.state !== 'error') {
       const pages = [...this.instances.values()].filter(item => item.plugin === instance.plugin)
@@ -806,7 +811,7 @@ export class PluginService {
     const cancellation = cancelSchema.safeParse(packet)
     if (cancellation.success) { const request = instance.requests.get(cancellation.data.requestId); if (request) { request.cancelled = true; request.controller.abort() }; return null }
     const unsubscription = z.object({ protocol: z.literal(1), type: z.literal('unsubscribe'), subscriptionId: z.string().min(1).max(128) }).strict().safeParse(packet)
-    if (unsubscription.success) { instance.subscriptions.delete(unsubscription.data.subscriptionId); this.background.unsubscribe(instance.id, unsubscription.data.subscriptionId); return null }
+    if (unsubscription.success) { this.dropSubscription(instance, unsubscription.data.subscriptionId); this.background.unsubscribe(instance.id, unsubscription.data.subscriptionId); return null }
     const request = requestSchema.safeParse(packet)
     if (!request.success) error('INVALID_REQUEST', 'Invalid plugin packet.')
     const { requestId, method, params, contextRevision } = request.data!
@@ -871,11 +876,16 @@ export class PluginService {
     const record = this.record(instance.plugin)
     if (method === 'native.call') return this.nativeCall(instance.plugin, params.method as string, params.input as JsonValue, instance.context.project?.projectId ?? null, instance.root, signal, instance.nativeOwner ?? instance.id)
     if (method === 'native.watch') {
-      if (!this.nativeServices.has(instance.plugin)) error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
-      if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Subscription limit reached.')
-      const subscriptionId = randomUUID()
-      instance.subscriptions.set(subscriptionId, { kind: 'native' })
-      return { subscriptionId }
+      const native = this.nativeServices.get(instance.plugin)
+      if (!native) return error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
+      const release = await native.retainEvents(signal)
+      try {
+        valid()
+        if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Subscription limit reached.')
+        const subscriptionId = randomUUID()
+        instance.subscriptions.set(subscriptionId, { kind: 'native', release })
+        return { subscriptionId }
+      } catch (cause) { release(); throw cause }
     }
     if (['tasks.start', 'tasks.list', 'tasks.cancel', 'network.fetch', 'events.publish', 'events.subscribe', 'services.discover', 'services.call'].includes(method)) {
       valid()

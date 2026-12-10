@@ -367,6 +367,15 @@ function resolveOfficecliLaunchAssets(): {
 }
 
 export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null): void {
+  // The controller still owns history, pending requests and native PTY replies.
+  // Note: .agents/notes/workbench/long-session-performance.md
+  const conversationInterest = new WeakMap<Electron.WebContents, Set<string | null>>()
+  ipcMain.on(TERMINAL_SEND_CHANNELS.conversationInterest, (event, ids: unknown) => {
+    const sender = event.sender
+    if (sender !== getMainWindow()?.webContents || event.senderFrame !== sender.mainFrame || !Array.isArray(ids)) return
+    if (!conversationInterest.has(sender)) sender.once('render-process-gone', () => conversationInterest.delete(sender))
+    conversationInterest.set(sender, new Set(ids.filter((id): id is string | null => id === null || typeof id === 'string')))
+  })
   getHostWindow = getMainWindow
   const hookDiagnostics = new AgentHookDiagnostics()
   const turnChangeTracker = new TerminalTurnChangeTracker(event => {
@@ -906,7 +915,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
             }
             void nativeSideChats.reconcile(managed, snapshot.threadId).catch(error => console.error('[terminal] side chat cleanup failed:', error))
             if (conversations.get(id) === managed) observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
-            sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.conversation, snapshot)
+            const window = getMainWindow()
+            const interest = window && conversationInterest.get(window.webContents)
+            if (interest?.has(id) || interest?.has(null)) {
+              sendToRenderer(window, TERMINAL_EVENT_CHANNELS.conversation, snapshot)
+            }
           },
           (threadId, transcriptPath) => {
             nativeBinding = { providerSessionId: threadId, transcriptPath }

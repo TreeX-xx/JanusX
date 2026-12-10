@@ -8,7 +8,7 @@ import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronUp, 
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
-import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
+import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, needsOutboxUpdates, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
 import { WorkDisclosure } from './chat/WorkDisclosure'
 import { ConversationToolCall } from './chat/ConversationToolCall'
 import { HistoryItemText } from './chat/HistoryItemText'
@@ -17,7 +17,7 @@ import { ConversationImages } from './ConversationImages'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
 import { conversationImageText } from '../../../shared/conversation-images'
 import { createConversationTurns } from '../lib/conversation-turns'
-import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
+import { VirtualHistory, type HistoryNavigation, type HistoryDisclosureStates } from './chat/VirtualHistory'
 import { ConversationNavigation } from './ConversationNavigation'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { CodexUpdatePanel } from './CodexUpdatePanel'
@@ -68,10 +68,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const [editing, setEditing] = useState<{ item: ConversationItem; text: string; threadId: string | null; epoch: number } | null>(null)
   const [switching, setSwitching] = useState(false)
   const [readingSnapshot, setReadingSnapshot] = useState(true)
+  const [idleHidden, setIdleHidden] = useState(false)
+  const [parked, setParked] = useState(false)
   const [showLatest, setShowLatest] = useState(false)
   const [readingContext, setReadingContext] = useState(false)
   const interactionId = useId()
   const [historyView, setHistoryView] = useState<(ConversationHistoryBookmark & { threadId: string; pid?: number | null }) | null>(null)
+  const hasSideChat = useSideChats(state => !!state.chats[terminalId])
   const busyRef = useRef(false)
   const latest = useRef<ConversationSnapshot | null>(null)
   const visibleRef = useRef(visible)
@@ -84,6 +87,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const conversationHost = useRef<HTMLDivElement>(null)
   const composerOrigin = useRef<{ terminalId: string; top: number } | null>(null)
   const follow = useRef(true)
+  const resumeAtEnd = useRef(false)
   const readingTop = useRef<number | undefined>(undefined)
   const switchRequest = useRef(0)
   const switchLocked = useRef(false)
@@ -109,9 +113,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (!row || row.pid !== terminal?.pid || latest.current?.threadId !== snapshot?.threadId || latest.current?.mode === 'terminal') return false
     return appendPickedElement(terminalId, row.conversationDraft ?? '', ref, setDraft)
   }, terminalId)
-  const readingPending = switching || (readingSnapshot && !snapshot)
+  const readingPending = parked || switching || (readingSnapshot && !snapshot)
   const targetView = conversation ? 'terminal' : 'conversation'
-  const modeSwitchDisabled = switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
+  const modeSwitchDisabled = parked || switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
     !snapshot || ((snapshot.engine === 'codex' || snapshot.engine === 'claude' && !snapshot.needsTerminal) && snapshot.connection === 'starting')
   const switchLabel = t(conversation ? 'conversation.switchToTerminal' : 'conversation.switchToConversation')
   const ViewIcon = conversation ? TerminalSquare : MessageSquare
@@ -127,7 +131,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const projectTurns = useMemo(() => createConversationTurns(), [terminalId, snapshot?.threadId])
   const turns = useMemo(() => projectTurns(snapshot?.items ?? [], snapshot?.turnId ?? null, activePlanTurn), [projectTurns, snapshot?.items, snapshot?.turnId, activePlanTurn])
+  // Keep a reader's open rows across a dormant transcript's unmount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const disclosures = useMemo<HistoryDisclosureStates>(() => new Map(), [terminalId, terminal?.pid, snapshot?.threadId])
   const filePanel = useTurnFilesPanel()
+  const suspend = !visible && idleHidden && !busy && !switching && !editing && !needsOutboxUpdates(outgoing) && !hasSideChat
+    && !historyView && !filePanel.selection && !showLatest && !snapshot?.questions?.length
   const selectedFilesTurn = filePanel.selection && turns.find(turn => turn.key === filePanel.selection?.turnId && !turn.active)
   const resetFilePanel = filePanel.select
   useLayoutEffect(() => { resetFilePanel(null) }, [terminalId, terminal?.pid, snapshot?.threadId, resetFilePanel])
@@ -170,10 +179,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (side && (side.owner.threadId !== next.threadId || side.owner.pid !== terminal?.pid)) discardSideChat(terminalId)
     latest.current = next
     observeConversationOutbox(next)
-    if (visibleRef.current) setSnapshot(latest.current)
+    if (visibleRef.current) { setParked(false); setSnapshot(next) }
   }, [terminalId, terminal?.pid])
   useEffect(() => {
-    let mounted = true
     bindConversationOutbox(terminalId, terminal?.pid ?? undefined)
     latest.current = null
     setReadingSnapshot(true)
@@ -181,28 +189,57 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     setError('')
     setPendingSend(null)
     setEditing(null)
-    const off = window.electron.terminal.onConversation(accept)
+    setParked(false)
+    resumeAtEnd.current = false
+  }, [terminalId, terminal?.pid])
+  useEffect(() => {
+    setIdleHidden(false)
+    if (visible) return
+    const timer = setTimeout(() => setIdleHidden(true), 5000)
+    return () => clearTimeout(timer)
+  }, [terminalId, terminal?.pid, visible])
+  useEffect(() => {
+    if (suspend) {
+      resumeAtEnd.current = follow.current
+      setParked(true)
+      const current = latest.current
+      if (current) {
+        const summary = { ...current, items: [], plans: [], turnDurations: undefined }
+        latest.current = summary
+        setSnapshot(summary)
+      }
+      return
+    }
+    let mounted = true, received = false
+    const receive = (value: ConversationSnapshot) => {
+      if (mounted && value.id === terminalId) { received = true; accept(value) }
+    }
+    const unavailable = () => {
+      if (mounted && !received) { latest.current = null; setSnapshot(null); setParked(false) }
+    }
+    const off = window.electron.terminal.onConversation(receive, terminalId)
     void window.electron.terminal.conversation(terminalId)
-      .then(value => { if (mounted && value) accept(value) })
-      .catch(e => { if (mounted) setError(String(e)) })
+      .then(value => { if (value) receive(value); else unavailable() })
+      .catch(e => { unavailable(); if (mounted && !received) setError(String(e)) })
       .finally(() => { if (mounted) setReadingSnapshot(false) })
     return () => { mounted = false; off() }
-  }, [terminalId, terminal?.pid, accept])
-  useLayoutEffect(() => { if (visible && latest.current) setSnapshot(latest.current) }, [visible])
+  }, [terminalId, accept, suspend])
+  useLayoutEffect(() => { if (visible && !parked && latest.current) setSnapshot(latest.current) }, [visible, parked])
   useLayoutEffect(() => {
-    if (visible && conversation && scrollRef.current) {
+    if (visible && !parked && conversation && scrollRef.current) {
       const el = scrollRef.current
-      el.scrollTop = terminal?.conversationScrollTop ?? el.scrollHeight
+      el.scrollTop = resumeAtEnd.current ? el.scrollHeight : terminal?.conversationScrollTop ?? el.scrollHeight
+      resumeAtEnd.current = false
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
       setShowLatest(!follow.current)
     }
-  }, [visible, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
+  }, [visible, parked, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
   useEffect(() => () => {
     if (readingTop.current !== undefined) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: readingTop.current })
   }, [terminalId, visible])
   useLayoutEffect(() => {
-    if (visible && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-  }, [visible, conversation, snapshot?.revision, outgoing.length])
+    if (visible && !parked && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [visible, parked, conversation, snapshot?.revision, outgoing.length])
   useEffect(() => {
     if (!visible || !focused || switching) return
     if (conversation && !startupActive && !updatePrompt) { if (!editing) inputRef.current?.focus() }
@@ -261,7 +298,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }, [empty, showWelcome, creatingConversation, conversation, visible, switching, terminalId, snapshot?.capabilities.submit])
 
   const action = async (command: ConversationCommand): Promise<boolean> => {
-    if (busyRef.current || switchLocked.current || !visible) return false
+    if (parked || busyRef.current || switchLocked.current || !visible) return false
     // Catalog reads have their own loading/error state. They must not lock the
     // composer or trap the user in this view while a provider is responding.
     if (command.type === 'commands' || command.type === 'models') {
@@ -313,7 +350,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
       const path = ref.kind === 'element' ? ref.screenshotPath : ref.kind === 'image' ? ref.path : undefined
       return path && supportsNativeConversationImage(path) && (ref.size === undefined || ref.size <= CONVERSATION_NATIVE_IMAGE_BUDGET) ? [path] : []
     }) : undefined
-    if (!enqueueConversationMessage(snapshot, prompt, delivery, images, refs, text)) return
+    const current = latest.current
+    if (parked || !current || current.threadId !== snapshot.threadId || current.controlEpoch !== snapshot.controlEpoch) return
+    if (!enqueueConversationMessage(current, prompt, delivery, images, refs, text)) return
     setError('')
     rememberConversationInput(historyScope, prompt)
     setConversationReferences(terminalId, () => [])
@@ -416,6 +455,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         <ScrollArea className={styles.scroll} {...(historyView ? { inert: '', 'aria-hidden': true } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0}
           onScrollCapture={event => { if (pauseFollowOnOutputScroll(event, follow)) setShowLatest(true) }} onScroll={event => {
           const el = event.currentTarget
+          if (!visible || parked) return
           readingTop.current = el.scrollTop
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
           setShowLatest(!follow.current)
@@ -430,7 +470,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.truncated && (canReadHistory ? <div className={styles.historyBoundary}>
               <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
             </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
-            {snapshot && <VirtualHistory key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
+            {snapshot && !parked && <VirtualHistory disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
               const planDocument = turn.planDocument
               const changes = !turn.active ? turn.changes : undefined

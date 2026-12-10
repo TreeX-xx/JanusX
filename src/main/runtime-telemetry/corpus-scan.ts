@@ -8,11 +8,9 @@ import {
   parseClaudeSession,
   parseCodexSession,
   parsePiSession,
-  parseJsonObject,
   readJsonlLinesWithCursor,
   readString,
   type SessionFileRef,
-  type JsonlSourceRead,
 } from './history'
 import { collectCodexEvents } from './history-usage'
 import { agyTranscript, listAgySessions } from '../sessions/agy-sessions'
@@ -213,43 +211,33 @@ export async function scanNativeSessionCorpus(options: {
         summary.skipped += 1
         continue
       }
-      // Event accounting needs metadata, model transitions and token counters,
-      // not retained assistant/tool bodies. Legacy cumulative baselines keep
-      // the full source/hash path below, including prefix-rewrite detection.
-      if (pathId && locked?.mode !== 'cumulative') {
-        const projected = await readProjectedJsonl(file.path, isCodexAccountingRecord, signal)
-        const meta = projected.values.find(value => value.type === 'session_meta')
-        const sessionId = readString((meta?.payload as Record<string, unknown> | undefined)?.id) ?? pathId
-        // Preserve the legacy fallback when a nonstandard file names a different session.
-        const mode = locked?.mode ?? ledger.sessionState('codex', codexHome, sessionId)?.mode
-        // With no selected rows, retain legacy empty/corrupt-source semantics.
-        if (projected.values.length > 0 && mode !== 'cumulative') {
-          record(collectCodexEvents(codexHome, sessionId, projected.values, now), projected.completeBytes)
-          continue
+      const lookup = checkpointLookup ?? ((engine, namespace, id) => ledger.sourceCheckpoint(engine, namespace, id))
+      if (pathId && locked?.mode === 'cumulative') {
+        const snapshot = await parseCodexSession(file, undefined, codexHome, pathId, undefined, lookup, signal)
+        if (snapshot) { record(snapshot.usageObservation); continue }
+      }
+      // Nonstandard filenames can bind via metadata. Keep accounting rows only,
+      // including fork metadata, while validating discarded messages.
+      let rows = 0, identity: string | undefined
+      const read = await readProjectedJsonl(file.path, value => {
+        rows++
+        if (value.type === 'session_meta') {
+          identity = readString((value.payload as Record<string, unknown> | undefined)?.id) ?? readString(value.session_id) ?? identity
         }
-      }
-      let source: JsonlSourceRead | undefined
-      const read = await readJsonlLinesWithCursor(file.path, true, (buffer, info) => { source = { buffer, info } })
-      if (read.lines.length === 0) {
-        summary.unavailable += 1
-        continue
-      }
-      const values = read.lines.map(parseJsonObject).filter((value): value is Record<string, unknown> => value !== null)
-      const meta = values.find(value => value.type === 'session_meta')
+        return isCodexAccountingRecord(value)
+      }, signal)
+      const meta = read.values.find(value => value.type === 'session_meta')
       const sessionId = readString((meta?.payload as Record<string, unknown> | undefined)?.id) ?? pathId
-      if (!sessionId) {
+      if (!rows || !read.completeBytes || !sessionId) {
         summary.unavailable += 1
         continue
       }
-      // The filename carries the thread uuid; when it does not, fall back to
-      // the id inside the file so an existing baseline is still honoured.
       const mode = locked?.mode ?? ledger.sessionState('codex', codexHome, sessionId)?.mode
       if (mode === 'cumulative') {
-        const lookup = checkpointLookup ?? ((engine, namespace, id) => ledger.sourceCheckpoint(engine, namespace, id))
-        const snapshot = await parseCodexSession(file, undefined, codexHome, undefined, true, lookup, read.lines, source)
-        record(snapshot?.usageObservation, read.completeBytes)
+        const snapshot = identity ? await parseCodexSession(file, undefined, codexHome, identity, undefined, lookup, signal) : null
+        record(snapshot?.usageObservation)
       } else {
-        record(collectCodexEvents(codexHome, sessionId, values, now), read.completeBytes)
+        record(collectCodexEvents(codexHome, sessionId, read.values, now), read.completeBytes)
       }
     }
   }

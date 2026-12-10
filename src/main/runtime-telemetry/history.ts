@@ -9,13 +9,13 @@ import { statSync, type Stats } from 'node:fs'
 import type { RuntimeTelemetryRequest, RuntimeTelemetrySnapshot } from '../../shared/ipc/system'
 import type { UsageEngine, UsageObservation, UsageSourceCheckpoint } from '../../shared/usage'
 import { collectUsageEvents, cumulativeUsage, usageTokens } from './history-usage'
+import { scanJsonl } from './projected-jsonl'
 import { sourceVersion } from './source-version'
 import { OpenCodeUsageSource } from './opencode-source'
 import { resolveOpencodeDbPath } from '../sessions/opencode-store-path'
 
 export type HistoryTelemetrySnapshot = RuntimeTelemetrySnapshot & { usageObservation?: UsageObservation; sourceVersion?: string }
 export type HistoryTelemetryRequest = RuntimeTelemetryRequest & { codexHome?: string }
-export interface JsonlSourceRead { buffer: Buffer; info: Stats }
 type CheckpointLookup = (engine: UsageEngine, namespace: string, sessionId: string) => UsageSourceCheckpoint | undefined
 
 export interface SessionFileRef {
@@ -119,7 +119,7 @@ async function scanClaudeHistory(cwd: string, startedAt?: number, sessionId?: st
   return current
 }
 
-async function scanCodexHistory(codexHome: string, cwd: string, startedAt?: number, sessionId?: string, checkpointLookup?: CheckpointLookup): Promise<HistoryTelemetrySnapshot | null> {
+async function scanCodexHistory(codexHome: string, cwd: string, startedAt: number | undefined, sessionId: string, checkpointLookup?: CheckpointLookup): Promise<HistoryTelemetrySnapshot | null> {
   const roots = [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')]
   const groups = await Promise.all(roots.map(root => listJsonlFilesRecursive(root, (name) => name.startsWith('rollout-') && name.endsWith('.jsonl'))))
   // A resumed active rollout wins over a retained archived copy, regardless of mtime.
@@ -130,7 +130,7 @@ async function scanCodexHistory(codexHome: string, cwd: string, startedAt?: numb
     .slice(0, MAX_CODEX_CANDIDATES))
 
   for (const file of files) {
-    const snapshot = await parseCodexSession(file, cwd, codexHome, startedAt, true, checkpointLookup)
+    const snapshot = await parseCodexSession(file, cwd, codexHome, sessionId, startedAt, checkpointLookup)
     if (!snapshot) continue
     if (sessionId && snapshot.sessionId !== sessionId) continue
     if (snapshotMatchesCwd(snapshot, cwd)) {
@@ -254,28 +254,22 @@ export async function parseCodexSession(
   file: SessionFileRef,
   cwd: string | undefined,
   codexHome: string,
+  boundSessionId: string,
   startedAt?: number,
-  includeCompactions = false,
   checkpointLookup?: CheckpointLookup,
-  preRead?: string[],
-  preReadSource?: JsonlSourceRead,
+  signal?: AbortSignal,
 ): Promise<HistoryTelemetrySnapshot | null> {
   // Compression is an auditable count, not a best-effort tail sample. A bound
   // session is read completely so older compactions cannot disappear from a
   // long rollout file.
-  let source = preReadSource
-  const lines = preRead ?? await readJsonlLines(file.path, includeCompactions, (buffer, info) => { source = { buffer, info } })
   const snapshot: HistoryTelemetrySnapshot & { cwd?: string } = {
-    sourceVersion: source ? sourceVersion(source.info) : undefined,
     filePath: file.path,
     observedAt: file.updatedAt,
     source: 'history',
     confidence: 'authoritative',
   }
 
-  for (const line of lines) {
-    const value = parseJsonObject(line)
-    if (!value) continue
+  function observe(value: JsonRecord) {
     const payload = asRecord(value.payload)
     const rootType = readString(value.type)
 
@@ -286,12 +280,12 @@ export async function parseCodexSession(
       if (sessionCwd) snapshot.cwd = normalizePath(sessionCwd)
     }
 
-    if (!isLineAfterStartedAt(value, startedAt)) continue
+    if (!isLineAfterStartedAt(value, startedAt)) return
 
     const info = asRecord(payload?.info)
     const payloadType = readString(payload?.type)
 
-    if (payloadType === 'context_compacted' && includeCompactions) {
+    if (payloadType === 'context_compacted') {
       snapshot.compactionCount = (snapshot.compactionCount ?? 0) + 1
       snapshot.compactionCountConfidence = 'exact'
     }
@@ -311,7 +305,7 @@ export async function parseCodexSession(
       if (turnCwd) snapshot.cwd = normalizePath(turnCwd)
     }
 
-    if (payloadType !== 'token_count' || !info) continue
+    if (payloadType !== 'token_count' || !info) return
     const lastUsage = asRecord(info.last_token_usage) ?? asRecord(info.lastTokenUsage)
     const totalUsage = asRecord(info.total_token_usage) ?? asRecord(info.totalTokenUsage)
 
@@ -330,6 +324,18 @@ export async function parseCodexSession(
     snapshot.totalTokens = readNonNegativeNumber(totalUsage?.total_tokens ?? totalUsage?.totalTokens)
   }
 
+  const limit = checkpointLookup?.('codex', codexHome, boundSessionId)?.sourceSize
+  const hash = createHash('sha256')
+  const prefix = limit === undefined ? undefined : createHash('sha256')
+  let position = 0
+  const read = await scanJsonl(file.path, observe, signal, bytes => {
+    hash.update(bytes)
+    if (limit !== undefined && position < limit) prefix?.update(bytes.subarray(0, limit - position))
+    position += bytes.length
+  })
+  if (!read.info || !read.completeBytes || snapshot.sessionId !== boundSessionId) return null
+  snapshot.sourceVersion = sourceVersion(read.info)
+
   // A terminal read filters foreign workspaces; the corpus scan passes no cwd
   // and deliberately reads every session.
   if (snapshot.cwd && cwd && !pathsEqual(snapshot.cwd, cwd)) {
@@ -338,14 +344,11 @@ export async function parseCodexSession(
   if (snapshot.sessionId && snapshot.totalTokens !== undefined) {
     const namespace = codexHome
     snapshot.usageObservation = cumulativeUsage('codex', namespace, snapshot.sessionId, usageTokens(snapshot.inputTokens, snapshot.outputTokens, snapshot.cacheReadTokens, snapshot.cacheWriteTokens, snapshot.totalTokens), snapshot.detectedModel)
-    if (source) {
-      const checkpoint = checkpointLookup?.('codex', namespace, snapshot.sessionId)
-      snapshot.usageObservation.sourceIdentity = JSON.stringify([source.info.dev, source.info.ino, source.info.birthtimeMs])
-      snapshot.usageObservation.sourceSize = source.buffer.length
-      snapshot.usageObservation.sourceHash = createHash('sha256').update(source.buffer).digest('hex')
-      if (checkpoint?.sourceSize !== undefined) snapshot.usageObservation.sourcePrefixHash = createHash('sha256').update(source.buffer.subarray(0, checkpoint.sourceSize)).digest('hex')
-      snapshot.usageObservation.modelChangedAt = snapshot.modelChangedAt
-    }
+    snapshot.usageObservation.sourceIdentity = JSON.stringify([read.info.dev, read.info.ino, read.info.birthtimeMs])
+    snapshot.usageObservation.sourceSize = read.completeBytes
+    snapshot.usageObservation.sourceHash = hash.digest('hex')
+    snapshot.usageObservation.sourcePrefixHash = prefix?.digest('hex')
+    snapshot.usageObservation.modelChangedAt = snapshot.modelChangedAt
   }
   return hasTelemetry(snapshot) ? snapshot : null
 }
