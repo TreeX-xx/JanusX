@@ -8,8 +8,9 @@
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
 - [WorkflowX](workflowx.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
+- The built-in Automations card pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
 
-These assets are bundled with the renderer and mapped by exact official plugin ID. Discovery does not need a network request or an installed plugin to display them. Unknown IDs and failed image loads retain the initial-letter fallback. This is a host-owned artwork mapping, not a new manifest or signed catalog field; new official icons require a host update.
+The renderer bundles card artwork by plugin ID. The plugin manager can display the icons offline. Unknown IDs and failed image loads fall back to the initial letter. New artwork ships with the host.
 
 The built-in Design tool uses a [cream nib and rose ink stroke](design.svg) on a burgundy tile. Its [launcher icon](../../design/DesignIcon.ts) supplies the same artwork to the toolbox, sidebar shortcut and global tool tab.
 

@@ -3,6 +3,35 @@ import { expect, test, type Locator } from '@playwright/test'
 
 const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
 
+test('built-in cards show their artwork and launch locations on a fresh install', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&en')
+  const installed = page.getByRole('tab', { name: /^Installed/ })
+  await installed.click()
+  await expect(installed).toContainText('2')
+  const panel = page.getByRole('tabpanel', { name: /^Installed/ })
+  const builtins = panel.getByRole('region', { name: /^Built-in extensions/ })
+  for (const [id, name, location] of [
+    ['janusx.automations', 'Automations', 'Toolbox'],
+    ['janusx.repository', 'Repository', 'Right tool panel'],
+  ]) {
+    const card = builtins.getByRole('listitem').filter({ hasText: name })
+    await expect(card.getByText(location, { exact: true })).toBeVisible()
+    const icon = card.locator(`img[data-plugin-icon="${id}"]`)
+    await expect.poll(() => icon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64)
+  }
+  await expect(builtins.getByRole('button')).toHaveCount(0)
+  const search = page.getByRole('searchbox', { name: 'Search installed plugins…' })
+  await search.fill('  JANUSX.REPOSITORY  ')
+  await expect(builtins.getByRole('listitem')).toHaveCount(1)
+  await expect(builtins.getByText('Repository', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('status')).toHaveCount(0)
+  await search.fill('missing-plugin')
+  await expect(panel.getByRole('status')).toContainText('No matching plugins')
+  await page.getByRole('tab', { name: 'Discover plugins' }).click()
+  await expect(page.locator('[data-catalog-id="official.blueprint"]')).toBeVisible()
+  await expect(page.locator('[data-catalog-id^="janusx."]')).toHaveCount(0)
+})
+
 test('the plugin manager and installed plugin settings center the cold load hint', async ({ page }) => {
   await page.goto('/settings.html?plugin-market&en')
   const main = page.locator('[data-workbench-settings] main')

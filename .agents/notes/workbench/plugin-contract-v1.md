@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-03T18:01:29Z",
+  "updated": "2026-12-10T11:59:54.363Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
@@ -30,6 +30,8 @@
 ## 插件市场、更新与开发调试
 
 从 0.9.13 起，标准桌面包和本地打包产物都通过市场提供插件。「设计」「圆桌」和 Figma 采用同一安装流程。打包完成后检查应用目录、额外资源和 `app.asar`，发现插件归档或旧的内置插件目录会终止构建。[打包校验](../../../scripts/check-packaged-plugins.cjs)
+
+「设置 → 插件 → 已安装」在「内置扩展」分组展示自动化和仓库。卡片提供各自的彩色图标和工作台入口名称，并参与已安装页的搜索与计数。自动化从工具箱打开，仓库从右侧工具面板打开。这两项随宿主分发，卡片只展示信息。可安装版本仍来自签名市场目录。[内置卡片](../../../src/renderer/src/components/plugins/builtin-plugin-cards.ts) · [插件管理页](../../../src/renderer/src/components/plugins/PluginSettingsPanel.tsx)
 
 打开「已安装」会检查签名市场目录，也可手动点击「检查更新」。有新版时显示目标版本。启用中的插件先确认重启，下载及验证期间仍可使用旧版。原授权仍适用时延续启用状态，新增能力或权限变更时需要重新授权。下载失败或取消会保留旧版。停用后可恢复上一签名版本。市场发布按插件独立编号。[更新处理](../../../src/main/plugins/service.ts) · [发布流程](../../../docs/maintainers.md)
 

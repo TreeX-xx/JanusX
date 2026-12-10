@@ -23,6 +23,7 @@ import { hasPluginUpdate } from './catalog-update'
 import { PluginCatalog, PluginDistributionError } from './PluginCatalog'
 import { PermissionDetails, PluginPermissionReview, PluginContexts, PluginSkills, PluginThemes, PluginWindows, PluginWorkflows } from './PluginPermissions'
 import { PluginIcon } from './PluginIcon'
+import { builtinPluginCards } from './builtin-plugin-cards'
 
 export function PluginSettingsPanel({ configurationTarget, authorizationTarget, onOpened }: { configurationTarget?: PluginConfigurationTarget | null; authorizationTarget?: PluginAuthorizationTarget | null; onOpened?: () => void }) {
   const { t } = useI18n('plugins')
@@ -155,8 +156,10 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
   const descriptionOf = ({ source, manifest }: InstalledPlugin) => source.kind === 'official' && manifest.id.startsWith('official.')
     ? t('plugins:catalogSummary.' + manifest.id.slice('official.'.length), { defaultValue: manifest.description ?? '' })
     : manifest.description ?? ''
-  const visiblePlugins = snapshot.plugins.filter(record => [record.manifest.name, record.manifest.description ?? '', record.manifest.id, descriptionOf(record)]
-    .some(value => value.toLocaleLowerCase().includes(search)))
+  const matchesSearch = (...values: string[]) => values.some(value => value.toLocaleLowerCase().includes(search))
+  const visiblePlugins = snapshot.plugins.filter(record => matchesSearch(record.manifest.name, record.manifest.description ?? '', record.manifest.id, descriptionOf(record)))
+  const visibleBuiltins = builtinPluginCards.map(card => ({ id: card.id, name: t(card.nameKey), location: t(card.locationKey) }))
+    .filter(card => matchesSearch(card.id, card.name, card.location))
   const actions = (authorize || confirmation) && <>
     {authorize && <PluginPermissionReview sectionRef={actionSection} record={authorize} busy={busy}
       canEnable={authorize.source.kind === 'official' || snapshot.developmentMode}
@@ -181,7 +184,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
         onKeyDown={event => {
           const next = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1] : null
           if (next) { event.preventDefault(); clearActions(); setTab(next); document.getElementById(`plugin-tab-${next}`)?.focus() }
-        }}>{id === 'developer' && <Code2 size={14} aria-hidden="true" />}{t(`plugins:${id}`)}{id === 'installed' && <span className={styles.count}>{snapshot.plugins.length}</span>}</SettingsButton>)}
+        }}>{id === 'developer' && <Code2 size={14} aria-hidden="true" />}{t(`plugins:${id}`)}{id === 'installed' && <span className={styles.count}>{snapshot.plugins.length + builtinPluginCards.length}</span>}</SettingsButton>)}
     </div>
     {failure && <p role="alert" className={styles.error}>{failure}</p>}
     {tab === 'installed' && previouslyEnabled && !snapshot.plugins.some(record => record.manifest.id === 'official.personal-profile')
@@ -229,12 +232,10 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     </div>
     <PluginDistributionError code={snapshot.distribution?.error} />
     <div className={styles.installedPanel} role="tabpanel" id="plugin-panel-installed" aria-labelledby="plugin-tab-installed">
-    <h3 className={styles.collectionHeading}>{t('plugins:installedCollection')}<span className={styles.count}>{visiblePlugins.length}</span></h3>
+    {visiblePlugins.length > 0 && <h3 className={styles.collectionHeading}>{t('plugins:installedCollection')}<span className={styles.count}>{visiblePlugins.length}</span></h3>}
     {imported && <p role="status">{t('plugins:importSucceeded')}</p>}
-    {!visiblePlugins.length && <div className={styles.emptyState} role="status"><Package size={28} aria-hidden="true" /><strong>{t(snapshot.plugins.length ? 'plugins:noSearchResults' : 'plugins:emptyTitle')}</strong>
-      {!snapshot.plugins.length && <><p>{t('plugins:empty')}</p><SettingsButton onClick={() => setTab('discover')}>{t('plugins:discover')}<ArrowUpRight size={14} aria-hidden="true" /></SettingsButton></>}
-    </div>}
-    <div className={styles.installedList}>
+    {!visiblePlugins.length && !visibleBuiltins.length && <div className={styles.emptyState} role="status"><Package size={28} aria-hidden="true" /><strong>{t('plugins:noSearchResults')}</strong></div>}
+    {visiblePlugins.length > 0 && <div className={styles.installedList}>
     {visiblePlugins.map(record => {
       const ownMenus = extensionRegistry.getDefinitions().find(definition => definition.id === record.manifest.id)?.menus ?? []
       const ownCommands = commands.commands.filter(command => command.id.startsWith(`command:${record.manifest.id}/`))
@@ -316,7 +317,17 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
         {actionPending && actions}
       </section>
     })}
-    </div>
+    </div>}
+    {visibleBuiltins.length > 0 && <section className={styles.catalogList} aria-labelledby="plugin-builtins-title">
+      <h3 id="plugin-builtins-title" className={styles.collectionHeading}>{t('plugins:builtinCollection')}<span className={styles.count}>{visibleBuiltins.length}</span></h3>
+      <ul className={`${styles.catalogGrid} ${styles.builtinCards}`}>{visibleBuiltins.map(card => <li key={card.id}>
+        <PluginIcon id={card.id} name={card.name} />
+        <div className={styles.cardTitle}><strong>{card.name}</strong><span className={styles.meta}>{card.location}</span></div>
+      </li>)}</ul>
+    </section>}
+    {!snapshot.plugins.length && !search && <div className={styles.actions}><p className={styles.hint}>{t('plugins:empty')}</p>
+      <SettingsButton onClick={() => setTab('discover')}>{t('plugins:discover')}<ArrowUpRight size={14} aria-hidden="true" /></SettingsButton>
+    </div>}
     {conflicts.map(conflict => <p key={conflict.key} role="status" className={styles.error}>KEYBINDING_CONFLICT · {conflict.key} · {conflict.commandIds.join(', ')}</p>)}
     </div></>}
   </div></div>

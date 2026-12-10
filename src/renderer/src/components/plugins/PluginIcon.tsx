@@ -9,9 +9,11 @@ import profileIcon from '@/assets/plugins/personal-profile.svg'
 import roundtableIcon from '@/assets/plugins/roundtable.svg'
 import superagentIcon from '@/assets/plugins/superagent.svg'
 import workflowxIcon from '@/assets/plugins/workflowx.svg'
+import { builtinPluginCards } from './builtin-plugin-cards'
 import styles from './PluginSettingsPanel.module.css'
 
-const officialIcons: Record<string, string> = {
+const pluginIcons: Record<string, string> = {
+  ...Object.fromEntries(builtinPluginCards.map(card => [card.id, card.icon])),
   'official.cpa': cpaIcon,
   'official.design': designIcon,
   'official.docker': dockerIcon,
@@ -24,7 +26,7 @@ const officialIcons: Record<string, string> = {
 }
 
 export function PluginIcon({ id, name }: { id: string; name: string }) {
-  const source = officialIcons[id]
+  const source = pluginIcons[id]
   const [failedSource, setFailedSource] = useState<string>()
   return <span className={styles.avatar} aria-hidden="true">
     {source && source !== failedSource
