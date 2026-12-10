@@ -102,11 +102,16 @@ function openViews(): Array<{ id: string; instanceKey?: string }> {
 export function initializePluginRuntime(): void {
   if (started || !window.electron.plugins) return
   started = true
-  const coverWindows = () => {
-    void pluginRequest({ type: 'windowCover', covered: useBrowserOcclusionStore.getState().count > 0 }).catch(console.error)
-    void syncPluginContext().catch(console.error)
+  const coverWindows = (covered: boolean) => {
+    void pluginRequest({ type: 'windowCover', covered }).catch(console.error)
   }
-  useBrowserOcclusionStore.subscribe(coverWindows); coverWindows()
+  useBrowserOcclusionStore.subscribe((state, previous) => {
+    const covered = state.count > 0
+    if (covered === (previous.count > 0)) return
+    coverWindows(covered)
+    if (getThemeDefinition(useThemeStore.getState().theme).pluginBase) void syncPluginContext().catch(console.error)
+  })
+  coverWindows(useBrowserOcclusionStore.getState().count > 0)
   window.addEventListener('janusx:plugin-window-open', event => {
     const id = (event as CustomEvent<string>).detail
     const view = extensionRegistry.getView(id)

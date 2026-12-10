@@ -75,7 +75,7 @@ export function useThemeTokens(): Record<string, string> {
 export function useThemeDefinition() {
   const theme = useThemeStore(s => s.theme)
   useSyncExternalStore(subscribeThemeRegistry, themeRegistryRevision)
-  const covered = useBrowserOcclusionStore(s => s.count > 0)
   const definition = getThemeDefinition(theme)
-  return covered && definition.pluginBase ? getThemeDefinition(definition.pluginBase) : definition
+  return useBrowserOcclusionStore(s => s.count > 0 && definition.pluginBase
+    ? getThemeDefinition(definition.pluginBase) : definition)
 }

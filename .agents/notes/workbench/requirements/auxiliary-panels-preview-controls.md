@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-23",
-  "updated": "2026-12-02T13:46:12Z",
+  "updated": "2026-12-10T03:46:53.809Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/dfdaad8f-cf1b-40f5-8509-9a5d97bfb876"},
@@ -37,6 +37,8 @@
 HTML 与 Markdown 共用代码／双栏／预览图标单选组，提供本地化名称和提示、aria-checked、单个 Tab 停靠点及方向键／Home／End。按文件模式偏好保留，窄态不改写双栏。移除重复 EDITOR／PREVIEW 标题带；Markdown 同步滚动仅双栏显示，HTML 刷新、缩放与选项集中在同一操作区，视口和脚本状态在选项菜单可访问。
 
 控件共用 shell／control 令牌与 28px 图标按钮，浮窗保留拖动区域和平台窗口控件。ToolbarMenu portal 申请原生网页遮挡租约，关闭菜单后恢复；菜单按钮先执行动作再关闭，避免脚本开关在事件捕获阶段被提前卸载。Office 与图片保留专业查看器及必要数值，不重复注入 React 模式工具栏。
+
+使用内置主题时，展开右侧文件预览后打开「更多文件操作」沿用已生效的配色。只有启用插件配色时，进入受保护的浮层才切回宿主配色，最后一个浮层关闭后恢复。
 
 ## Alternatives and limits
 

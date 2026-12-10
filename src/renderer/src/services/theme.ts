@@ -7,7 +7,12 @@ export type { AppTheme }
 export { normalizeAppTheme }
 const ownedTokens = new Set<string>()
 let selectedTheme: AppTheme = DEFAULT_APP_THEME
-useBrowserOcclusionStore.subscribe(() => applyThemeToDocument(selectedTheme))
+// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+useBrowserOcclusionStore.subscribe((state, previous) => {
+  if ((state.count > 0) !== (previous.count > 0) && getThemeDefinition(selectedTheme).pluginBase) {
+    applyThemeToDocument(selectedTheme)
+  }
+})
 subscribeThemeRegistry(() => applyThemeToDocument(selectedTheme))
 useConversationPreferences.subscribe((state, previous) => {
   if (state.emphasisColors !== previous.emphasisColors) applyConversationEmphasis()

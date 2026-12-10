@@ -122,6 +122,25 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await main.locator('[data-tools-toggle]').click()
     await expect(embedded).toBeVisible()
     await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
+    const more = embedded.getByRole('button', { name: '更多文件操作' })
+    const menu = main.getByRole('dialog', { name: '更多文件操作' })
+    const themeWrites = await main.evaluateHandle(() => {
+      const attributes: string[] = []
+      const observer = new MutationObserver(records => {
+        for (const record of records) attributes.push(record.attributeName!)
+      })
+      observer.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-plugin-theme'] })
+      return () => {
+        observer.disconnect()
+        return attributes
+      }
+    })
+    await more.click()
+    await expect(menu.getByRole('button', { name: '复制绝对路径' })).toBeFocused()
+    expect(await themeWrites.evaluate(finish => finish())).toEqual([])
+    await themeWrites.dispose()
+    await main.keyboard.press('Escape')
+    await expect(more).toBeFocused()
     await open(second)
     await expect(embedded.locator('.preview-scroll-viewport')).toContainText('Hello file window')
     await expect(embedded.locator('.monaco-editor')).toHaveCount(0)
