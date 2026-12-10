@@ -1,0 +1,47 @@
+name: Verify and submit workbench plugin previews
+on:
+  push:
+    branches: [candidates/automations-repository-0.1.0]
+    paths: ['previews/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check SHA256SUMS
+        working-directory: previews
+      - uses: actions/upload-artifact@v4
+        with:
+          name: optional-workbench-0.1.0-preview
+          path: previews/
+          retention-days: 14
+  submit:
+    needs: verify
+    if: github.repository == 'TreeX-xx/JanusX'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Open the desktop compatibility pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: TreeX-xx/JanusX
+        run: |
+          set -euo pipefail
+          head=feat/optional-automation-repository
+          if test -n "$(gh pr list --head "$head" --base main --json number --jq '.[].number')"; then exit 0; fi
+          cat > "$RUNNER_TEMP/body.md" <<'BODY'
+          自动化和仓库分别通过 `official.automations`、`official.repository` 分发，最低宿主版本为 0.9.14。自动化从工具箱打开全局页签，仓库在右侧栏跟随工作区。两个插件均使用已确认的图标。
+
+          普通安装默认不加载面板或启动调度器。升级时迁移已有入口和任务，目录离线期间继续执行原有计划。停用自动化后停止调度，保留任务和历史。
+
+          本地真实桌面测试覆盖首次启动、安装和授权、页面隔离、启用和停用、卸载、离线升级及重新启动。两份候选包使用与集成测试相同的归档内容。合并后由 main 的既有官方签名流程向插件发布仓库上传包并核验市场目录。
+
+          [下载两份候选包、预览公钥及 SHA-256 校验文件](https://github.com/TreeX-xx/JanusX/tree/candidates/automations-repository-0.1.0/previews)
+          BODY
+          gh pr create --base main --head "$head" --title '将自动化和仓库拆为可选插件' --body-file "$RUNNER_TEMP/body.md"
