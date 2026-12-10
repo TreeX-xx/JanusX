@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
+import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
@@ -116,7 +117,7 @@ function Preview() {
   const collapsed = useAppStore(state => state.panelCollapsed)
   return <main style={{ display: 'flex', height: '100vh', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
     <style>{'.workspace-sidebar { width: 252px; }'}</style><Sidebar />
-    <div style={{ flex: 1, minWidth: 0, padding: 24, color: 'var(--shell-dim)' }}>Workspace</div>
+    <div style={{ flex: 1, minWidth: 0, padding: 24, color: 'var(--shell-dim)' }}>Workspace {params.has('login') && <RightDockToggle />}</div>
     <RightDock effectiveCollapsed={collapsed} effectiveMaxWidth={520} forcedCollapsed={false} onResizingChange={() => {}} />
   </main>
 }

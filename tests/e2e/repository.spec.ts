@@ -174,8 +174,7 @@ test('keeps sign-in in the workspace menu and opens the right repository panel a
 
 test('offers sign-in in the right panel only when the user chooses it', async ({ page }) => {
   await page.goto('/repository.html?login&gitlab')
-  const dock = page.getByRole('button', { name: 'Expand right tool panel' })
-  if (await dock.isVisible()) await dock.click()
+  await page.getByRole('button', { name: 'Expand right tool panel' }).click()
   await page.getByRole('button', { name: /^Open repository issues and reviews/ }).click()
   const panel = page.locator('[id="right-tool-panel-extension:official.repository/panel"]')
   const signIn = panel.getByRole('button', { name: 'Sign in to your repository', exact: true })
