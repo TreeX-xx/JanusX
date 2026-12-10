@@ -2,7 +2,7 @@ name: Verify and submit workbench plugin previews
 on:
   push:
     branches: [candidates/automations-repository-0.1.0]
-    paths: ['previews/**']
+    paths: ['previews/**', '.github/workflows/submit-workbench-preview.yml']
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           head=feat/optional-automation-repository
-          if test -n "$(gh pr list --head "$head" --base main --json number --jq '.[].number')"; then exit 0; fi
+          if test -n "$(gh api --method GET "repos/$GH_REPO/pulls" -f base=main -f head="TreeX-xx:$head" --jq '.[].number')"; then exit 0; fi
           cat > "$RUNNER_TEMP/body.md" <<'BODY'
           自动化和仓库分别通过 `official.automations`、`official.repository` 分发，最低宿主版本为 0.9.14。自动化从工具箱打开全局页签，仓库在右侧栏跟随工作区。两个插件均使用已确认的图标。
 
@@ -44,4 +44,8 @@ jobs:
 
           [下载两份候选包、预览公钥及 SHA-256 校验文件](https://github.com/TreeX-xx/JanusX/tree/candidates/automations-repository-0.1.0/previews)
           BODY
-          gh pr create --base main --head "$head" --title '将自动化和仓库拆为可选插件' --body-file "$RUNNER_TEMP/body.md"
+          if ! gh api --method POST "repos/$GH_REPO/pulls" -f base=main -f head="$head" -f title='将自动化和仓库拆为可选插件' -F body=@"$RUNNER_TEMP/body.md" --jq '.html_url' 2>"$RUNNER_TEMP/pr-error"; then
+            message=$(head -c 400 "$RUNNER_TEMP/pr-error" | tr '\n' ' ')
+            echo "::error::GitHub pull request submission failed. $message"
+            exit 1
+          fi
