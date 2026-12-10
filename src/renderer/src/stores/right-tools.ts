@@ -4,7 +4,6 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage, StateStorage } from 'zustand/middleware'
 import { useAppStore } from './app'
 import { useExperimentalStore } from './experimental'
-import { useIslandStore } from './island'
 import { canonicalRightToolId, getRightToolDefinitions, getRightToolView, isRightToolEnabled } from '../right-tools/registry'
 import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from './workspace'
@@ -28,7 +27,6 @@ import type {
 
 export const RIGHT_TOOL_STORAGE_KEY = 'janusx:right-tools:v1'
 export const RIGHT_TOOL_PERSIST_VERSION = RIGHT_TOOL_SCHEMA_VERSION
-let focusSequence = 0
 
 interface RightToolStore extends RightToolPreferencesV1 {
   pinned: boolean
@@ -39,9 +37,6 @@ interface RightToolStore extends RightToolPreferencesV1 {
   hidePanel(): void
   overlayDismissSequence: number
   dismissOverlay(): void
-  focusRequest: { toolId: RightToolId; itemId: string; runId?: string; sequence: number } | null
-  requestFocus: (toolId: RightToolId, itemId: string, runId?: string) => void
-  consumeFocus: (sequence: number) => void
   openTool: (toolId: RightToolId) => void
   activateTool: (toolId: RightToolId) => void
   closeTool: (toolId: RightToolId) => void
@@ -110,9 +105,6 @@ export const useRightToolStore = create<RightToolStore>()(
         set(result.preferences)
         applyPanelCollapseCommand(result.panelCollapseCommand)
         if (useAppStore.getState().panelCollapsed) set({ pinned: false })
-        if (result.preferences.activeToolId !== 'automations' || useAppStore.getState().panelCollapsed) {
-          useIslandStore.getState().disconnectAutomation()
-        }
       }
       const available = (id: RightToolId) => isRightToolEnabled(id, useExperimentalStore.getState())
         && (getRightToolView(id)?.scope !== 'project' || !!useWorkspaceStore.getState().activeWorkspaceId)
@@ -152,13 +144,9 @@ export const useRightToolStore = create<RightToolStore>()(
         hidePanel: () => {
           useAppStore.getState().setPanelCollapsed(true)
           set({ pinned: false })
-          useIslandStore.getState().disconnectAutomation()
         },
         overlayDismissSequence: 0,
         dismissOverlay: () => set(state => ({ overlayDismissSequence: state.overlayDismissSequence + 1 })),
-        focusRequest: null,
-        requestFocus: (toolId, itemId, runId) => { get().openTool(toolId); set({ focusRequest: { toolId, itemId, runId, sequence: ++focusSequence } }) },
-        consumeFocus: sequence => { if (get().focusRequest?.sequence === sequence) set({ focusRequest: null }) },
         openTool: toolId => route(toolId, openRightTool),
         activateTool: (toolId) => route(toolId, activateRightTool),
         closeTool: (toolId) => applyTransition(closeRightTool(get(), toolId)),

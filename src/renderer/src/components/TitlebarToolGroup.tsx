@@ -40,7 +40,7 @@ const WINDOW_MARGIN = 8
  *
  * 全局工具只有一个实例；重复点击定位原工具，并展开已收起的工具区。
  */
-export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden = false, onShortcutOpen }: { sidebar?: boolean; collapsed?: boolean; hidden?: boolean; onShortcutOpen?: () => void } = {}) {
+export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden = false, onToolSelected }: { sidebar?: boolean; collapsed?: boolean; hidden?: boolean; onToolSelected?: () => void } = {}) {
   const tools = useToolboxEntries()
   const pinned = useSidebarTools(state => state.pinned)
   const shortcuts = orderedSidebarTools(pinned, tools)
@@ -107,6 +107,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
 
   const pick = (tool: ToolboxEntry) => {
     setMenuOpen(false)
+    onToolSelected?.()
     // Reopening the active workbench must preserve its page and return target.
     if (tool.workbench) void tool.open()
     else openGlobalTool(tool.open)
@@ -136,6 +137,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
             {sidebar && paneTree && <button type="button" role="menuitem" className={styles.menuItem}
               onClick={() => {
                 setMenuOpen(false)
+                onToolSelected?.()
                 if (toolsVisible) useGlobalToolsStore.getState().setCollapsed(true)
                 else openGlobalTool(() => useGlobalToolsStore.getState().setCollapsed(false))
               }}>
@@ -176,7 +178,7 @@ export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden =
           <ThemedTooltip key={tool.id} label={tool.label} disabled={!collapsed} placement="left">
             <button type="button" className={sidebarStyles.navRow} disabled={tool.disabled}
               aria-label={tool.label} data-sidebar-tool={tool.id}
-              onClick={() => { pick(tool); onShortcutOpen?.() }}>
+              onClick={() => pick(tool)}>
               {tool.icon}<span data-sidebar-label>{tool.label}</span>
             </button>
           </ThemedTooltip>

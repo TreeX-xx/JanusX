@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { enableSuperAgentPlugin } from './superagent-plugin'
 import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -10,6 +11,70 @@ import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 type Host = Window & { reminderMessages?: string[]; electron: { automations: AutomationsAPI; workspace: WorkspaceAPI; system: { setLanguage(language: string): Promise<void> } } }
+
+async function openToolbox(page: Page) {
+  const sidebar = page.locator('.workbench-sidebar-trigger')
+  if (await sidebar.getAttribute('aria-expanded') === 'false') await sidebar.click()
+  await page.locator('button[data-id="tool-menu"]').click()
+}
+
+async function openAutomations(page: Page) {
+  await openToolbox(page)
+  await page.getByRole('menuitem', { name: 'Automations', exact: true }).click()
+  await expect(page.locator('[data-pane-region="tools"] .automation-panel')).toBeVisible()
+}
+
+async function closeAutomations(page: Page) {
+  const tab = page.getByRole('tab', { name: 'Automations', exact: true })
+  await tab.hover()
+  await tab.locator('[data-tab-close]').click({ delay: 1150 })
+}
+
+test('the global automation editor keeps an unsaved task across workspace switches', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'janusx-automation-navigation-'))
+  let application: ElectronApplication | undefined
+  try {
+    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
+    await seedIntroducedLearning(application.context())
+    const page = await application.firstWindow()
+    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 900))
+    await page.evaluate(() => window.electron.system.setLanguage('en'))
+    for (const project of ['First project', 'Second project']) {
+      const path = join(directory, project)
+      await mkdir(path)
+      await page.evaluate(input => (window as Host).electron.workspace.create(input), { name: project, path })
+    }
+    await page.reload()
+    await openToolbox(page)
+    await expect(page.getByRole('menuitem', { name: /Repository/i })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'Automations', exact: true }).click()
+    const panel = page.locator('#global-tools-region .automation-panel')
+    await expect(panel).toBeVisible()
+    await page.evaluate(input => window.electron.automations.save(input), { ...reminderTemplate('Initial reminder'), name: 'Global reminder' })
+    await panel.getByRole('button', { name: 'Edit task', exact: true }).click()
+    const name = panel.getByLabel('Task name', { exact: true })
+    await name.fill('Unsaved reminder')
+    for (const project of ['First project', 'Second project']) {
+      await page.getByRole('button', { name: project + ', drag to reorder or group', exact: true }).click()
+      await expect(name).toHaveValue('Unsaved reminder')
+    }
+    await openAutomations(page)
+    await expect(page.getByRole('tab', { name: 'Automations', exact: true })).toHaveCount(1)
+    await expect(name).toHaveValue('Unsaved reminder')
+    await page.locator('.workbench-dock-trigger').click()
+    await expect(page.locator('#right-tool-rail-repository')).toBeVisible()
+    await expect(page.locator('#right-tool-rail-automations')).toHaveCount(0)
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
+    await page.reload()
+    await openToolbox(page)
+    await expect(page.getByRole('menuitem', { name: '仓库', exact: true })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: '自动化', exact: true }).click()
+    await expect(page.getByRole('tab', { name: '自动化', exact: true })).toBeVisible()
+  } finally {
+    await application?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 test('desktop card contains independently editable tasks and persists changes through IPC', async () => {
   test.setTimeout(90_000)
@@ -34,9 +99,9 @@ test('desktop card contains independently editable tasks and persists changes th
     await expect(superAgent).toBeVisible()
     await superAgent.locator('.janus-chat-input').fill('Keep this automation conversation draft')
     const card = await page.evaluate(input => window.electron.automations.save(input), { ...reminderTemplate('Original reminder'), name: 'Task editing fixture', intervalMinutes: 30 })
-    const rail = page.getByRole('button', { name: /^Automations, / })
-    await page.locator('[data-pane-region="tools"]').getByRole('button', { name: 'Collapse tools', exact: true }).click()
-    await rail.click()
+    await openToolbox(page)
+    await page.getByRole('menuitem', { name: 'Collapse tools', exact: true }).click()
+    await openAutomations(page)
     const panel = page.locator('.automation-panel')
     const eyes = panel.getByRole('button', { name: 'Super Agent', exact: true })
     await expect(panel).toHaveAttribute('data-island-linked', 'false')
@@ -47,10 +112,10 @@ test('desktop card contains independently editable tasks and persists changes th
     await expect(page.locator('.janus-island-shell .janus-chat')).not.toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panel).toHaveAttribute('data-island-linked', 'true')
-    await rail.click()
+    await closeAutomations(page)
     await expect(panel).toBeHidden()
     await expect(superAgent).toBeVisible()
-    await rail.click()
+    await openAutomations(page)
     await expect(eyes).toBeEnabled()
     await expect(panel).toHaveAttribute('data-island-linked', 'false')
     await expect(superAgent.locator('.janus-chat-input')).toHaveText('Keep this automation conversation draft')
@@ -107,7 +172,7 @@ test('desktop card deletion clears its durable record and Island notification wh
     const input = { ...reminderTemplate('Delete this reminder'), name: 'Delete card fixture', enabled: true, intervalMinutes: 30 }
     const card = await page.evaluate(input => window.electron.automations.save(input), input)
     const keep = await page.evaluate(input => window.electron.automations.save(input), { ...input, name: 'Keep card fixture', enabled: false })
-    await page.getByRole('button', { name: /^Automations, / }).click()
+    await openAutomations(page)
     const target = page.locator('.automation-card').filter({ has: page.getByRole('button', { name: 'Delete card fixture', exact: true }) })
     await target.getByRole('button', { name: 'Run now', exact: true }).click()
     await expect(target.locator('.automation-report')).toContainText('Delete this reminder')
@@ -121,7 +186,7 @@ test('desktop card deletion clears its durable record and Island notification wh
     expect(await page.evaluate(id => window.electron.automations.history(id), card.id)).toEqual([])
     expect(await page.evaluate(async () => (await window.electron.automations.list()).map(card => card.id))).toEqual([keep.id])
     await page.reload()
-    await page.getByRole('button', { name: /^Automations, / }).click()
+    await openAutomations(page)
     await expect(page.locator('.automation-card')).toHaveCount(1)
     await expect(page.locator('.automation-card')).toContainText('Keep card fixture')
     await page.screenshot({ path: 'artifacts/automations/delete-desktop.png' })
@@ -132,7 +197,7 @@ test('desktop card deletion clears its durable record and Island notification wh
   }
 })
 
-test('Island reminder tool result reaches the real right panel through desktop IPC', async () => {
+test('Island reminder tool result reaches the toolbox through desktop IPC', async () => {
   test.setTimeout(90_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-reminder-chat-'))
   let application: ElectronApplication | undefined
@@ -193,6 +258,8 @@ test('Island reminder tool result reaches the real right panel through desktop I
     expect(await page.evaluate(() => window.electron.automations.list())).toEqual([])
     const linkedChat = page.locator('.janus-island-shell')
     await expect(linkedChat).toHaveAttribute('data-tool-companion', 'parallel')
+    await expect(page.locator('[data-global-tools-layout]')).toHaveAttribute('data-moving', 'false')
+    await linkedChat.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
     const frame = await linkedChat.boundingBox()
     await page.getByRole('button', { name: 'Open memo on the left', exact: true }).click()
     await expect(page.locator('.memo-panel')).toBeVisible()
@@ -230,7 +297,7 @@ test('desktop reminder runs on its minute schedule without a project and survive
   try {
     let page = await launch()
     await page.evaluate(() => (window as Host).electron.system.setLanguage('en')); await page.reload()
-    await page.getByRole('button', { name: /^Automations, / }).click()
+    await openAutomations(page)
     await page.getByRole('button', { name: 'New card', exact: true }).click()
     await page.getByRole('dialog').getByLabel('Card name', { exact: true }).fill('Personal')
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
@@ -244,7 +311,7 @@ test('desktop reminder runs on its minute schedule without a project and survive
     await expect(page.locator('.automation-card')).toContainText('Check phone')
     const card = await page.evaluate(async () => (await (window as Host).electron.automations.list())[0])
     expect(card).toMatchObject({ workspaceId: '', enabled: true, intervalMinutes: 1 })
-    await page.getByRole('button', { name: /^Automations, / }).click()
+    await closeAutomations(page)
     await expect(page.locator('.automation-panel')).toBeHidden()
     await expect.poll(() => page.evaluate(async id => (await (window as Host).electron.automations.history(id))[0]?.message, card.id), { timeout: 100_000, intervals: [1000] }).toBe('Check your phone')
     await expect.poll(() => page.evaluate(() => (window as Host).reminderMessages)).toEqual(['Check your phone'])
@@ -301,8 +368,7 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
     await expect.poll(async () => page.evaluate(async id => (await (window as Host).electron.automations.history(id))[0]?.reason, card.id)).toBe('no_changes')
     await page.evaluate(() => (window as Host).electron.system.setLanguage('en')); await page.reload()
     await page.getByRole('button', { name: 'Automation fixture, drag to reorder or group', exact: true }).click()
-    const rail = page.getByRole('button', { name: /^Automations, / })
-    await expect(rail).toBeVisible(); await rail.click()
+    await openAutomations(page)
     await expect(page.locator('.automation-card')).toContainText(input.name)
     await page.locator('.automation-task-title').click()
     await expect(page.locator('.automation-report')).toContainText('No new commits')
@@ -349,7 +415,9 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
     await page.keyboard.press('Escape')
     await expect(island).toHaveAttribute('data-stage', 'expanded')
     await expect(automation).toHaveAttribute('data-island-linked', 'true')
-    await rail.click()
+    await page.mouse.click(8, 85)
+    await openToolbox(page)
+    await page.getByRole('menuitem', { name: 'Collapse tools', exact: true }).click()
     await expect(island).toHaveAttribute('data-stage', 'collapsed')
     await expect(automation).toHaveAttribute('data-island-linked', 'false')
     await expect(island).not.toHaveAttribute('data-tool-companion')
@@ -357,7 +425,8 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
     await expect(nameField).toHaveValue('Companion draft')
     await expect(automation).toBeHidden()
     await page.setViewportSize({ width: 1400, height: 900 })
-    await expect(automation).toBeVisible()
+    await openAutomations(page)
+    await expect(nameField).toHaveValue('Companion draft')
     await expect(automation).toHaveAttribute('data-island-linked', 'false')
     await expect(island).toHaveAttribute('data-stage', 'collapsed')
     await eye.click()
@@ -365,8 +434,9 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
     await expect.poll(noOverlap).toBe(true)
     await page.evaluate(() => { document.documentElement.dataset.theme = 'planche' })
     await page.screenshot({ path: 'artifacts/automations/island-companion-planche.png', animations: 'disabled' })
-    await rail.click()
-    await expect(automation).toHaveAttribute('data-island-linked', 'false')
+    await page.mouse.click(8, 85)
+    await closeAutomations(page)
+    await expect(automation).toHaveCount(0)
     await application!.close(); application = undefined; page = await launch()
     expect(await page.evaluate(async id => (await (window as Host).electron.automations.history(id))[0]?.reason, card.id)).toBe('no_changes')
     expect(await page.evaluate(async id => (await (window as Host).electron.automations.run(id, 'desktop-fixture')).reason, card.id)).toBe('no_changes')

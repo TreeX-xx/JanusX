@@ -1,12 +1,12 @@
 // Note: .agents/notes/workbench/ideas/conversation-tool-shortcuts.md
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
-import type { PaneContent, WorkspacePaneLeaf, WorkspacePaneNode, WorkspacePaneSplit } from './workspace-pane'
+import { AUTOMATIONS_VIEW, type PaneContent, type WorkspacePaneLeaf, type WorkspacePaneNode, type WorkspacePaneSplit } from './workspace-pane'
 
 export const SUPERAGENT_PREVIEW_MIN_WIDTH = 760
 export const superAgentPreviewSplitElementId = (id: string) => `superagent-preview-split-${id}`
 
 export function isSuperAgentPreviewTab(tab: PaneContent): boolean {
-  return tab.type === 'extension' && (tab.viewId === DESIGN_VIEW || tab.viewId === 'extension:official.figma/design')
+  return tab.type === 'extension' && (tab.viewId === DESIGN_VIEW || tab.viewId === 'extension:official.figma/design' || tab.viewId === AUTOMATIONS_VIEW)
 }
 
 export type SuperAgentPreviewSplit = WorkspacePaneSplit & { first: WorkspacePaneLeaf; second: WorkspacePaneLeaf }

@@ -35,11 +35,6 @@ function builtinRightExtension(
 // The tools retain their existing project/worktree subscriptions and host services.
 export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
   builtinRightExtension({
-    id: 'automations', title: 'Automations', titleKey: 'common:automations.title',
-    iconComponent: Clock3, order: 6, instancePolicy: 'single', mountPolicy: 'while-open',
-    panelWidth: { min: 360, default: 420, max: 620 },
-  }, () => import('@/components/automations/AutomationPanel').then(({ AutomationPanel }) => ({ default: AutomationPanel }))),
-  builtinRightExtension({
     id: 'files', title: 'Files',
     titleKey: 'common:rightTool.tool.files.title',
     shortTitleKey: 'common:rightTool.tool.files.shortTitle',
@@ -64,6 +59,17 @@ export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
     panelWidth: { min: 340, default: 380, max: 520 },
   }, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel }))),
 ]
+
+// Note: .agents/notes/workbench/global-tool-layout.md — a schedule owns its project independently of the sidebar.
+const Automations = lazy(() => import('@/components/automations/AutomationPanel').then(({ AutomationPanel }) => ({ default: AutomationPanel })))
+export const AUTOMATIONS_EXTENSION: ExtensionDefinition = {
+  id: 'janusx.automations',
+  views: [{
+    id: 'panel', title: 'Automations', icon: Clock3,
+    location: 'workspace', launcher: 'tool-menu', scope: 'application', instancePolicy: 'single',
+    component: () => <Suspense fallback={null}><Automations /></Suspense>,
+  }],
+}
 
 export function builtinRightViewId(extension: BuiltinRightExtension): `extension:${string}/${string}` {
   return `extension:${extension.definition.id}/panel`

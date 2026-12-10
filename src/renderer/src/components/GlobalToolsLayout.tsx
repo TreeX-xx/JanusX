@@ -4,7 +4,7 @@ import { PanelRightOpen } from 'lucide-react'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useI18n } from '@/i18n/useI18n'
-import type { WorkspacePaneNode } from '@/lib/workspace-pane'
+import { AUTOMATIONS_VIEW, hasSelectedExtension, type WorkspacePaneNode } from '@/lib/workspace-pane'
 import { useReducedMotion } from './shared/CardFrame'
 import styles from './GlobalToolsLayout.module.css'
 import { projectMinimumWidth, PANEL_RESTORE_MARGIN } from '@/lib/auxiliary-layout'
@@ -38,9 +38,10 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   useLayoutEffect(() => {
     setCompact(previous => hasProject && width > 0 && available < minimum + 320 + (previous ? PANEL_RESTORE_MARGIN : -0.5))
   }, [hasProject, width, available, minimum])
+  const compactTools = compact && !hasSelectedExtension(paneTree, AUTOMATIONS_VIEW)
   useLayoutEffect(() => {
-    if (externalControls) useAuxiliaryPanelsStore.setState({ toolsCompact: compact })
-  }, [compact, externalControls])
+    if (externalControls) useAuxiliaryPanelsStore.setState({ toolsCompact: compactTools })
+  }, [compactTools, externalControls])
   // Constrain presentation only; restore the preferred ratio when space returns.
   const requiredRatio = minimum / available
   const allowedRatio = 1 - 320 / available
@@ -56,8 +57,8 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
     setWidth(element.clientWidth)
     return () => observer.disconnect()
   }, [])
-  const toolsVisible = !!paneTree && !collapsed && !compact
-  const projectVisible = hasProject
+  const toolsVisible = !!paneTree && !collapsed && !compactTools
+  const projectVisible = hasProject && !(compact && toolsVisible)
   useLayoutEffect(() => {
     if (!toolsVisible) useGlobalToolsStore.getState().setFocused(false)
   }, [toolsVisible])
