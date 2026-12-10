@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-10T10:35:22.627Z",
+  "updated": "2026-12-10T11:38:02.576Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce"},
@@ -131,7 +131,7 @@ Island 当前对话发送包含“自动化”、定时任务／提醒／通知�
 
 界面验证（2026-11-02）：`npx playwright test tests/e2e/automations.spec.ts --project=island --workers=1` 六项通过，覆盖原有编辑／预览／保存／运行取消、任务排序，以及 dark／planche × 300／420px 的无横向溢出、固定保存栏、手动和每周周期、中英文长名称、基准展开和键盘选择。最后补充任务区截图后以 `--grep 'layout stays'` 重跑四项通过。`npx playwright test tests/e2e/desktop-automations.spec.ts --project=desktop --workers=1` 一项通过，验证构建桌面的保存、无变化跳过和重启恢复。`npm run build:app`、`npx tsc --noEmit`、面板定向 ESLint、`node scripts/i18n-check.mjs` 通过；Note 检查 0 错误，仍有 17 项既有跨仓库链接诊断。人工检查了实际桌面及深浅主题的列表、编辑和任务区截图，文件位于 `artifacts/automations/`。本轮 UI 回归未调用真实模型。
 
-`janusx.automations` 随应用分发，作为应用级工具从工具箱打开。卡片、任务、运行历史及报告共用一个工具标签。关闭标签后，宿主继续处理已启用计划的调度、执行、记录和通知。[工具箱布局](../global-tool-layout.md#decision) · [自动化导航](../../../../src/renderer/src/stores/automations.ts)
+`janusx.automations` 随应用分发，作为应用级工具从工具箱打开。工具箱入口和空状态使用环形箭头包围闪电的图标，表示按规则触发执行。任务时间和运行记录用时钟表示。卡片、任务、运行历史及报告共用一个工具标签。关闭标签后，宿主继续处理已启用计划的调度、执行、记录和通知。[工具箱布局](../global-tool-layout.md#decision) · [自动化导航](../../../../src/renderer/src/stores/automations.ts)
 
 ## 卡片与任务
 

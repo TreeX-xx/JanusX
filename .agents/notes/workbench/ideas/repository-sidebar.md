@@ -5,17 +5,11 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-11-03",
-  "updated": "2026-12-08T10:18:42Z",
+  "updated": "2026-12-10T11:38:02.575Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/97a21dee-2b5e-4cf8-8298-28263eeb02bb"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/640a69dd-bbea-4606-b51a-f9b545de37a5"
-    }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/97a21dee-2b5e-4cf8-8298-28263eeb02bb"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/640a69dd-bbea-4606-b51a-f9b545de37a5"}
   ]
 }
 ---
@@ -32,7 +26,7 @@
 
 左侧工作区行保持原有导航布局，三个点菜单提供“登录 GitHub／GitLab”，打开菜单时检查授权，已有有效 CLI 授权则显示“查看仓库”。右侧“仓库”检测未登录后显示登录提示，用户点击才启动授权。两个入口共用登录窗口，启动本机 gh／glab 官方浏览器授权流程，并展示官方提示、一次性验证码和交互输入。缺少 CLI 时提供安装指引；关闭窗口会终止此次登录，十分钟超时也会回收进程。登录进程结束后重新检查平台授权，不能仅凭退出码宣布登录成功。JanusX 不注册 OAuth 应用，也不保存平台凭据。
 
-右侧注册 janusx.repository 内置扩展，复用[右侧工具容器](../right-dock.md)的悬浮预览、点击固定和宽度记忆，默认 380px，范围 340–520px。仓库入口和面板标题统一使用 RepositoryIcon：带顶部分隔线的圆角容器内置代码括号，表达代码仓库，与 Git 分支及 README 书本图标区分；16px 尺寸、1.6 线宽、颜色和选中状态沿用工具栏主题。只支持 GitHub.com 和 GitLab.com。仓库身份使用右栏所查看工作区的 origin，头部明确显示平台、仓库名和 origin；首版没有多远端切换，也不会把 upstream 自动当作操作目标。
+右侧注册 janusx.repository 内置扩展，复用[右侧工具容器](../right-dock.md)的悬浮预览、点击固定和宽度记忆，默认 380px，范围 340–520px。仓库入口和面板标题使用同一个 16px 图标。盒面上的一对尖括号代表源码，下方一层代表版本积累，描边随工具栏颜色和选中状态变化。只支持 GitHub.com 和 GitLab.com。仓库身份使用右栏所查看工作区的 origin，头部明确显示平台、仓库名和 origin；首版没有多远端切换，也不会把 upstream 自动当作操作目标。
 
 仓库页提供概览、Issues 与 Pull Requests／Merge Requests 三个标签，首次默认概览，标签支持方向键切换并记忆工作区选择。概览按需读取平台简介、可见性和默认分支，以及该分支的 README；未进入 Issue／PR 标签时不查询列表。README 用 Markdown 渲染，支持相对文档链接和内嵌图片，原始 HTML 继续跳过。正文预览上限为 512 KiB，缺失文件与权限／网络失败分别处理，README 失败保留仓库元信息。复杂内容可打开平台原页；不增加 Actions、Release 或项目看板。
 
