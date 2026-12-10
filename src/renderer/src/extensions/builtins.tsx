@@ -1,6 +1,7 @@
 // Note: built-in right-hand views and compatibility — see .agents/notes/workbench/right-dock.md
 import { lazy, Suspense, type ComponentType } from 'react'
-import { Files, GitBranch, Clock3 } from 'lucide-react'
+import { Files, GitBranch } from 'lucide-react'
+import { AutomationIcon } from '@/components/ui/AutomationIcon'
 import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import type { RightToolDefinition } from '@/right-tools/types'
 import type { ExtensionDefinition, ExtensionViewProps } from './types'
@@ -65,7 +66,7 @@ const Automations = lazy(() => import('@/components/automations/AutomationPanel'
 export const AUTOMATIONS_EXTENSION: ExtensionDefinition = {
   id: 'janusx.automations',
   views: [{
-    id: 'panel', title: 'Automations', icon: Clock3,
+    id: 'panel', title: 'Automations', icon: AutomationIcon,
     location: 'workspace', launcher: 'tool-menu', scope: 'application', instancePolicy: 'single',
     component: () => <Suspense fallback={null}><Automations /></Suspense>,
   }],

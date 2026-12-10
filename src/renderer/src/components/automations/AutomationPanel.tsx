@@ -4,8 +4,9 @@ import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigat
 import { AUTOMATIONS_VIEW } from '@/lib/workspace-pane'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2, Workflow } from 'lucide-react'
+import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2 } from 'lucide-react'
 import { JanusEye } from '../janus/JanusEye'
+import { AutomationIcon } from '../ui/AutomationIcon'
 import { PromptDialog } from '../common/PromptDialog'
 import { AutomationTaskEditor } from './AutomationTaskEditor'
 import { AutomationTaskHistory } from './AutomationTaskHistory'
@@ -115,7 +116,7 @@ export function AutomationPanel() {
       {error && !deleteTarget && !cardPrompt && <p role="alert" className="automation-error">{error}</p>}
       {!api && <p role="status" className="automation-muted">{t('automations.unavailable')}</p>}
       {draft && !cards.some(card => card.id === draftCardId) && <article className="automation-card automation-draft-card">{editor}</article>}
-      {api && !cards.length && !draft && <div className="automation-empty"><Workflow size={28} strokeWidth={1.25} /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
+      {api && !cards.length && !draft && <div className="automation-empty"><AutomationIcon size={28} strokeWidth={1.25} aria-hidden="true" /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
       <div className="automation-list">{cards.map(card => {
         const children = tasks.filter(task => task.cardId === card.id), containsDraft = draftCardId === card.id
         const open = !closedCards.includes(card.id) || containsDraft || children.some(task => task.id === selected)
