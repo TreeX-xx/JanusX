@@ -1,5 +1,5 @@
 import { InputGroup } from '@janusx/ui'
-import { Input as SettingsInput, SettingsLoading, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Input as SettingsInput, SettingsLoading, SettingsSurface, SettingsGroup, SettingsFieldset, SettingsRow, SettingsLabel, SettingsCheckbox, Button as SettingsButton } from '@janusx/ui'
 import { t } from './i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -90,9 +90,13 @@ export function ModelSelect({
   )
 }
 
-export function Settings({ models, saved }: { models: Models; saved(): void }) {
+export function BlueprintSettingsPage() {
+  return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings /></ScrollArea></main>
+}
+
+export function Settings() {
   const id = useId()
-  const [providers, setProviders] = useState(models)
+  const [providers, setProviders] = useState<Models>([])
   const [status, setStatus] = useState<ReviewConfigurationStatus | null>(null)
   const [testing, setTesting] = useState(false)
   const [checkRevision, setCheckRevision] = useState(0)
@@ -105,7 +109,6 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
   const latestCredentialRevision = useRef(0)
   const credentialQueue = useRef(Promise.resolve())
   const mounted = useRef(false)
-  useEffect(() => { setProviders(models) }, [models])
   useEffect(() => {
     mounted.current = true
     let active = true
@@ -138,8 +141,6 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
   const [saveState, setSaveState] = useState<SettingsSaveState>()
   const autosave = useRef<SettingsAutosave>()
   const latest = useRef<BlueprintReviewSettings>()
-  const savedCallback = useRef(saved)
-  savedCallback.current = saved
   const [migration, setMigration] = useState<LegacyDataMigration>()
   draft.current ??= new Draft(plugin().storage, 'blueprint-settings-draft')
   useEffect(() => {
@@ -158,7 +159,6 @@ export function Settings({ models, saved }: { models: Models; saved(): void }) {
           setSaveState(state)
           if (state.snapshot) {
             setBase(state.snapshot)
-            savedCallback.current()
             const value = latest.current
             const stored = !value || JSON.stringify(value) === JSON.stringify(state.snapshot.value) ? null : { base: state.snapshot, value }
             void draft.current!.write(stored).catch(() => {

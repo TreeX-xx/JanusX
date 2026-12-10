@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLoading, SettingsSurface } from '@janusx/ui'
 import QRCode from 'qrcode'
-import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import type { FeishuControlStatus, FeishuRemoteProviderConfig, RemoteNotificationSettings } from '@janusx/plugin-sdk/remote-notifications'
 import './settings.css'
 
@@ -13,7 +13,7 @@ interface View {
   connection: { state: string; url?: string; code?: string; message?: string }
 }
 type Translate = (zh: string, en: string) => string
-function Settings({ api, t }: { api: PluginApi; t: Translate }) {
+function Settings({ api, t, active }: { api: PluginApi; t: Translate; active: boolean }) {
   const [view, setView] = useState<View>()
   const [draft, setDraft] = useState<SettingsDraft>()
   const [control, setControl] = useState(false)
@@ -41,7 +41,7 @@ function Settings({ api, t }: { api: PluginApi; t: Translate }) {
   useEffect(() => { void act('settings.read') }, [])
   const polling = ['waiting', 'pairing'].includes(view?.connection.state ?? '')
   useEffect(() => {
-    if (!polling) return
+    if (!active || !polling) return
     let live = true
     let timer: ReturnType<typeof setTimeout>
     async function poll() {
@@ -57,7 +57,7 @@ function Settings({ api, t }: { api: PluginApi; t: Translate }) {
     }
     timer = setTimeout(poll, 500)
     return () => { live = false; clearTimeout(timer) }
-  }, [polling])
+  }, [active, polling])
   const url = view?.connection.url
   useEffect(() => {
     let live = true
@@ -122,12 +122,23 @@ function Settings({ api, t }: { api: PluginApi; t: Translate }) {
   </section>
 }
 async function main() {
-  const api = await connectPlugin()
-  const { locale, theme } = await api.app.getInfo()
-  document.documentElement.lang = locale
-  for (const [key, value] of Object.entries(theme.tokens)) if (/^--[a-z0-9-]+$/i.test(key)) document.documentElement.style.setProperty(key, value)
-  createRoot(document.getElementById('root')!).render(
-    <SettingsSurface scrollable className="feishu-settings"><Settings api={api} t={(zh, en) => locale.startsWith('zh') ? zh : en} /></SettingsSurface>
-  )
+  const { api, info } = await connectPluginWithInfo()
+  const root = createRoot(document.getElementById('root')!)
+  let locale = info.locale, active = true
+  const theme = (value: typeof info.theme) => {
+    document.documentElement.dataset.theme = value.id
+    for (const [key, token] of Object.entries(value.tokens)) if (/^--[a-z0-9-]+$/i.test(key)) document.documentElement.style.setProperty(key, token)
+  }
+  const render = () => {
+    document.documentElement.lang = locale
+    root.render(<SettingsSurface scrollable className="feishu-settings"><Settings api={api} active={active} t={(zh, en) => locale.startsWith('zh') ? zh : en} /></SettingsSurface>)
+  }
+  theme(info.theme); render()
+  await api.context.subscribe(event => {
+    if (event.theme) theme(event.theme)
+    if (event.locale) locale = event.locale
+    if (event.active !== undefined) active = event.active
+    if (event.locale || event.active !== undefined) render()
+  })
 }
 void main().catch(error => { document.getElementById('root')!.textContent = String(error) })

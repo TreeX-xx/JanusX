@@ -5,7 +5,7 @@
   "description": "Engineering standards, self-review and project Note maintenance for Janus chat, Codex and Claude Code.",
   "version": "0.1.1",
   "engines": { "pluginApi": "^1.0.0" },
-  "capabilities": { "required": ["runtime.native", "views.settings"], "optional": [] },
+  "capabilities": { "required": ["runtime.native", "views.settings"], "optional": ["views.settings.retain"] },
   "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],
   "native": {
     "entry": "dist/service.cjs", "dataVersion": 1,

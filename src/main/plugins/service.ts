@@ -1115,6 +1115,8 @@ export class PluginService {
       if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Too many subscriptions.')
       const subscriptionId = randomUUID()
       instance.subscriptions.set(subscriptionId, { kind: 'context' })
+      // A settings page may have been detached while its scripts were still starting.
+      if (!instance.context.active) this.send(instance, { type: 'event', subscriptionId, event: 'context', payload: { active: false } })
       return { subscriptionId }
     }
     error('UNKNOWN_METHOD', 'Plugin method is unavailable.')

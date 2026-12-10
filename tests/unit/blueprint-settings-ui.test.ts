@@ -12,7 +12,7 @@ beforeAll(async () => {
     import {setLocale} from './plugins/blueprint/src/ui/i18n';
     import './plugins/blueprint/src/ui/style.css';
     setLocale('zh-CN');
-    createRoot(document.getElementById('root')).render(<div className="settings-surface"><Settings models={[]} saved={() => {}} /></div>);
+    createRoot(document.getElementById('root')).render(<div className="settings-surface"><Settings /></div>);
   ` }, plugins: [{ name: 'isolated-settings-host', setup(builder) {
     builder.onResolve({ filter: /^\.\/client$/ }, () => ({ path: 'settings-host', namespace: 'fixture' }))
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'ts', contents: `
@@ -38,8 +38,8 @@ beforeAll(async () => {
           signal?.throwIfAborted();
           return {generation: {status: state.ready ? 'ready' : 'missing'}, jev: {status: state.value.jev.enabled ? 'ready' : 'disabled'}};
         }
-        if(method === 'mcp.status' || method === 'mcp.change') return {available: true, clients: [{id:'codex',label:'Codex',path:'C:/fixture/.codex/config.toml',hash:'a'.repeat(64),state: method === 'mcp.change' ? 'current' : 'absent'}]};
-        if(method === 'mcp.probe') return {ok: true, tools: ['note.read']};
+        if(method === 'workflowx.status') return 'enabled';
+        if(method === 'workflowx.open') return null;
         throw Error(method);
       }
     ` }))
@@ -106,7 +106,7 @@ it('edits JEV inline, masks replacement keys, clears host credentials and never 
   } finally { await page.close() }
 })
 
-it('keeps conflict recovery and same-page MCP actions at narrow widths', async () => {
+it('keeps conflict recovery and navigation to WorkflowX settings at narrow widths', async () => {
   const page = await mount(460)
   try {
     await page.evaluate(() => { (window as any).fixture.conflict = true })
@@ -115,12 +115,8 @@ it('keeps conflict recovery and same-page MCP actions at narrow widths', async (
     expect(await page.getByLabel('每轮检查的提交数', { exact: true }).inputValue()).toBe('8')
     await page.getByRole('button', { name: '放弃草稿并重新载入', exact: true }).click()
     await expect.poll(() => page.getByLabel('每轮检查的提交数', { exact: true }).inputValue()).toBe('5')
-    await page.getByRole('group', { name: 'Codex', exact: true }).getByRole('button', { name: '导入', exact: true }).click()
-    await expect.poll(() => count(page, 'mcp.change')).toBe(1)
-    await page.getByRole('button', { name: '检测服务', exact: true }).click()
-    await page.getByRole('status').filter({ hasText: '服务握手和 Note 读取已通过' }).waitFor()
-    await page.getByRole('button', { name: '了解 MCP 接入功能', exact: true }).click()
-    await page.getByRole('tooltip').waitFor()
+    await page.getByRole('group', { name: 'WorkflowX', exact: true }).getByRole('button', { name: '打开 WorkflowX 设置', exact: true }).click()
+    await expect.poll(() => count(page, 'workflowx.open')).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: 'artifacts/plugins/blueprint-settings-narrow.png', fullPage: true })
   } finally { await page.close() }

@@ -5,7 +5,8 @@ import type { SettingsDestination } from '@/stores/workbench-navigation'
 import { OPEN_STORAGE_SETTINGS, WorkspaceStoragePanel } from './WorkspaceStoragePanel'
 import { SUPERAGENT_SETTINGS_EVENT, SUPERAGENT_SETTINGS_TAB } from './worker-settings-navigation'
 import { installedPluginSettings } from '@/extensions/plugin-settings'
-import { refreshPlugins, usePluginSnapshot } from '@/extensions/plugin-runtime'
+import { ensurePluginSnapshot, usePluginSnapshot } from '@/extensions/plugin-runtime'
+import { PluginSettingsView, RetainedPluginSettings } from './plugins/PluginSettingsView'
 import type { ExtensionViewId } from '@/extensions/types'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 import { PLUGIN_SETTINGS_EVENT } from '@/extensions/plugin-configuration-navigation'
@@ -14,7 +15,7 @@ import { useI18n } from '@/i18n/useI18n'
 import '@janusx/ui/settings-page.css'
 import styles from './AppSettingsModal.module.css'
 import { LearningButton } from './onboarding/LearningButton'
-import { ScrollArea, Select, SettingsLoading, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { ScrollArea, Select, SettingsLoading, Button as SettingsButton } from '@janusx/ui'
 
 const TerminalManagerPanel = lazy(() => import('./TerminalManagerPanel').then(m => ({ default: m.TerminalManagerPanel })))
 const LlmConfigModal = lazy(() => import('./LlmConfigModal').then(m => ({ default: m.LlmConfigModal })))
@@ -22,7 +23,6 @@ const ModelCatalogPanel = lazy(() => import('./ModelCatalogPanel').then(m => ({ 
 const UsageStatsPanel = lazy(() => import('./UsageStatsPanel').then(m => ({ default: m.UsageStatsPanel })))
 const PluginSettingsPanel = lazy(() => import('./plugins/PluginSettingsPanel').then(m => ({ default: m.PluginSettingsPanel })))
 const LocalIntegrationsPanel = lazy(() => import('./LocalIntegrationsPanel').then(m => ({ default: m.LocalIntegrationsPanel })))
-const PluginSettingsView = lazy(() => import('./plugins/PluginSettingsView').then(m => ({ default: m.PluginSettingsView })))
 const TeamSettingsPanel = lazy(() => import('./team/TeamSettingsPanel').then(m => ({ default: m.TeamSettingsPanel })))
 const ControlSettingsPanel = lazy(() => import('./ControlSettingsPanel').then(m => ({ default: m.ControlSettingsPanel })))
 const NotificationSettingsPanel = lazy(() => import('./NotificationSettingsPanel').then(m => ({ default: m.NotificationSettingsPanel })))
@@ -89,12 +89,12 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   const pluginPage = pluginPages.find(page => page.id === activeTab)
 
   useEffect(() => {
-    void loadExperimental()
-  }, [loadExperimental])
+    if (isOpen && window.electron?.plugins) void ensurePluginSnapshot().catch(() => {})
+  }, [isOpen])
 
   useEffect(() => {
-    if (isOpen && window.electron?.plugins) void refreshPlugins().catch(() => {})
-  }, [isOpen])
+    void loadExperimental()
+  }, [loadExperimental])
 
   useEffect(() => {
     setActiveTab((prev) => (prev === 'team' && !teamCollabEnabled) ? 'general' : prev)
@@ -210,9 +210,10 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
           <h2 className={styles.title}>{title}</h2>
         </header>}
 
-        <SettingsSurface as="main" scrollable={!pluginPage?.enabled} className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage?.enabled ? styles.pluginBody : ''}`}>
+        <ScrollArea as="main" axis={pluginPage?.enabled ? 'layout' : 'both'} data-jx-surface="settings" data-jx-settings-scroll={pluginPage?.enabled ? undefined : ''}
+          className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage?.enabled ? styles.pluginBody : ''}`}>
           <Suspense fallback={<SettingsLoading label={tCommon('common:status.loading')} />}>
-            {pluginPage && <PluginSettingsView page={pluginPage} active={isOpen} onManage={() => setActiveTab('plugins')} />}
+            {pluginPage && !pluginPage.enabled && <PluginSettingsView page={pluginPage} active onManage={() => setActiveTab('plugins')} />}
             {activeTab === 'general' && <GeneralSettingsPanel />}
             {activeTab === 'appearance' && <GeneralSettingsPanel view="appearance" />}
             {activeTab === 'storage' && <WorkspaceStoragePanel />}
@@ -230,7 +231,8 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             {activeTab === 'models' && <ModelCatalogPanel />}
             {activeTab === 'team' && <TeamSettingsPanel />}
           </Suspense>
-        </SettingsSurface>
+          <RetainedPluginSettings pages={pluginPages} current={pluginPage?.enabled ? pluginPage : undefined} />
+        </ScrollArea>
       </section>
     </section>
   )

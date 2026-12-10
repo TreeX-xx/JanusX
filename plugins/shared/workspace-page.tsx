@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import './workspace-page.css'
 
 export type PageProps = { api: PluginApi; t: (zh: string, en: string) => string; active: boolean }
@@ -14,8 +14,7 @@ export async function call<T>(api: PluginApi, method: string, input: JsonValue =
 export function mount(Page: ComponentType<PageProps>) {
   const element = document.querySelector<HTMLElement>('#root')!
   async function start() {
-    const api = await connectPlugin()
-    const info = await api.app.getInfo()
+    const { api, info } = await connectPluginWithInfo()
     const root = createRoot(element)
     const context = await api.workspace.getContext()
     let key = context.project?.rootId ?? 'settings'

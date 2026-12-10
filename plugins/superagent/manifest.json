@@ -15,7 +15,7 @@
       "views.workspace",
       "commands.openView"
     ],
-    "optional": []
+    "optional": ["views.settings.retain"]
   },
   "permissions": [
     {

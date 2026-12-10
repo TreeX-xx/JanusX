@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import { Button, Input, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import '@janusx/plugin-sdk/theme.css'
 import { designReference, terminalDraft, type DesignResult } from './design'
@@ -145,8 +145,7 @@ function Design({ api, t }: Props) {
 }
 
 async function main() {
-  const api = await connectPlugin()
-  const info = await api.app.getInfo()
+  const { api, info } = await connectPluginWithInfo()
   const root = createRoot(document.querySelector('#root')!)
   let locale = info.locale
   const t: Translate = (zh, en) => locale.startsWith('zh') ? zh : en

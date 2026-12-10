@@ -61,8 +61,8 @@
       "name": "@janusx/plugin-sdk",
       "version": "0.1.0",
       "file": "janusx-plugin-sdk-0.1.0.tgz",
-      "sha256": "4dfb24026b8c13f43c916b4912c15786d5619c5ee2667f812e8041925c15deec",
-      "integrity": "sha512-6Nq+FjQrn6ap/t3pkIfQJqli8P6uEjGvCcvawzGgpp1kEZmF7GArB+8ikPYXNeLaP7hI+gwaUgO1KnfJ+E4Jhg=="
+      "sha256": "a3fb9797e58a3e374ad779be2eea9d54ee59165cd774295c0962d757027ff123",
+      "integrity": "sha512-f5ixbkoTGujs+jZHti2igqXxc/gdEkjQYTv+CX/erWohH0JmZsWq9xyt4AmPjFNQPHMmbIQNNIhY+v+fUcaI7A=="
     },
     {
       "name": "@janusx/ui",

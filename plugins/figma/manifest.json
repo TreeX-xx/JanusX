@@ -7,7 +7,7 @@
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": {
     "required": ["runtime.native", "desktop.native", "views.workspace", "views.settings", "commands.openView", "menus.toolbox", "context.project", "storage.kv", "workspace.handoff"],
-    "optional": []
+    "optional": ["views.settings.retain"]
   },
   "permissions": [
     { "name": "runtime.native" }, { "name": "workspace.context.read" }, { "name": "plugin.storage" },

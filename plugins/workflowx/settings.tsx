@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { mountSettingsPage, type PluginSettingsProps } from '../shared/settings-page'
 import { Button, SettingsLoading, SettingsRow, SettingsSection, settingsStyles as styles } from '@janusx/ui'
 import './settings.css'
@@ -8,7 +8,7 @@ type State = 'registered' | 'absent' | 'conflict' | 'unavailable'
 type Row = { client: Client; state: State; revision: string }
 const names = { codex: 'Codex', claude: 'Claude Code' }
 
-function Settings({ api, zh }: PluginSettingsProps) {
+function Settings({ api, zh, active }: PluginSettingsProps) {
   const [rows, setRows] = useState<Row[]>()
   const [pending, setPending] = useState<Client | 'refresh' | undefined>('refresh')
   const busy = pending !== undefined
@@ -20,18 +20,25 @@ function Settings({ api, zh }: PluginSettingsProps) {
     conflict: t('Another configuration uses this name. Check your CLI config, then refresh.', '同名配置已存在。请检查终端配置后刷新。'),
     unavailable: t('Cannot read the CLI config. Check the file and its permissions, then refresh.', '无法读取终端配置。请检查文件和权限后刷新。'),
   }
+  const reads = useRef(0), changing = useRef(false)
   const refresh = useCallback(async () => {
-    try { setRows(await api.native.call({ method: 'clients.status', input: {} }) as unknown as Row[]) }
-    catch { setRows(undefined); setError('read') }
-    finally { setPending(undefined) }
+    const sequence = ++reads.current
+    try {
+      const rows = await api.native.call({ method: 'clients.status', input: {} }) as unknown as Row[]
+      if (reads.current === sequence) setRows(rows)
+    } catch { if (reads.current === sequence) { setRows(undefined); setError('read') } }
+    finally { if (reads.current === sequence) setPending(undefined) }
   }, [api])
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    if (active && !changing.current) { setPending('refresh'); setError(undefined); void refresh() }
+  }, [active, refresh])
 
   function reload() {
     setPending('refresh'); setError(undefined)
     void refresh()
   }
   async function change(row: Row) {
+    changing.current = true
     setPending(row.client); setError(undefined)
     try {
       await api.native.call({ method: 'clients.change', input: {
@@ -39,6 +46,7 @@ function Settings({ api, zh }: PluginSettingsProps) {
       } })
     } catch { setError('write') }
     await refresh()
+    changing.current = false
   }
   if (!rows && busy) return <SettingsLoading label={t('Loading…', '加载中…')} />
   return <>

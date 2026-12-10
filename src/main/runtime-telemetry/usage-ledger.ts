@@ -284,6 +284,23 @@ export class UsageLedger {
     }
   }
 
+  private dailyTotals(database: DatabaseSync, query: UsageLedgerQuery, throughId: number) {
+    // Index range scans avoid converting and sorting every event's timestamp. JS sets the same local day boundaries as the calendar, including DST.
+    const sum = database.prepare(`SELECT SUM(json_extract(data, '$.totalTokens')) AS totalTokens FROM records
+      WHERE at>=? AND at<? AND at<=? AND id<=? AND (? IS NULL OR engine=?)`)
+    const days: NonNullable<UsageLedgerPage['dailyTotals']> = []
+    const cursor = new Date(query.start)
+    cursor.setHours(0, 0, 0, 0)
+    while (cursor.getTime() <= query.end) {
+      const at = cursor.getTime()
+      cursor.setDate(cursor.getDate() + 1)
+      cursor.setHours(0, 0, 0, 0)
+      const { totalTokens } = sum.get(Math.max(at, query.start), cursor.getTime(), query.end, throughId, query.engine ?? null, query.engine ?? null) as { totalTokens: number | null }
+      if (totalTokens !== null) days.push({ at, totalTokens })
+    }
+    return days
+  }
+
   list(query: UsageLedgerQuery): UsageLedgerPage {
     if (!Number.isFinite(query.start) || !Number.isFinite(query.end) || query.end < query.start || query.end - query.start > MAX_RANGE) throw new Error('Invalid usage date range')
     const limit = Math.min(MAX_PAGE, Math.max(1, Math.trunc(query.limit ?? MAX_PAGE)))
@@ -294,7 +311,8 @@ export class UsageLedger {
       database.exec('BEGIN')
       const throughId = query.throughId ?? Number((database.prepare('SELECT COALESCE(MAX(id),0) AS id FROM records').get() as { id: number }).id)
       if (!Number.isSafeInteger(throughId) || throughId < 0) throw new Error('Invalid usage cursor')
-      const rows = database.prepare('SELECT id, data FROM records WHERE at>=? AND at<=? AND id<=? AND (? IS NULL OR engine=?) ORDER BY at,id LIMIT ? OFFSET ?')
+      const dailyTotals = query.groupBy === 'local-day' ? this.dailyTotals(database, query, throughId) : undefined
+      const rows = dailyTotals ? [] : database.prepare('SELECT id, data FROM records WHERE at>=? AND at<=? AND id<=? AND (? IS NULL OR engine=?) ORDER BY at,id LIMIT ? OFFSET ?')
         .all(query.start, query.end, throughId, query.engine ?? null, query.engine ?? null, limit + 1, offset) as Array<{ id: number; data: string }>
       const statusFilter = "json_extract(data,'$.coverageStart')<=? AND (? IS NULL OR json_extract(data,'$.engine')=?)"
       const scope = [query.end, query.engine ?? null, query.engine ?? null]
@@ -302,7 +320,7 @@ export class UsageLedger {
       const sessions = (database.prepare(`SELECT data FROM sessions WHERE ${statusFilter} ORDER BY key LIMIT 2000`).all(...scope) as Array<{ data: string }>).map(row => JSON.parse(row.data) as UsageSessionStatus)
         .map(({ engine, sessionId, coverageStart, updatedAt, issue }) => ({ engine, sessionId, coverageStart, updatedAt, issue }))
       database.exec('COMMIT')
-      return { records: rows.slice(0, limit).map(row => ({ ...JSON.parse(row.data) as UsageRecord, id: String(row.id) })), sessions, coverageStart: summary.coverageStart ?? undefined, hasIssues: Boolean(summary.hasIssues), throughId, nextOffset: rows.length > limit ? offset + limit : undefined }
+      return { ...(dailyTotals && { dailyTotals }), records: rows.slice(0, limit).map(row => ({ ...JSON.parse(row.data) as UsageRecord, id: String(row.id) })), sessions, coverageStart: summary.coverageStart ?? undefined, hasIssues: Boolean(summary.hasIssues), throughId, nextOffset: rows.length > limit ? offset + limit : undefined }
     } catch (error) {
       try { database.exec('ROLLBACK') } catch { /* transaction may not have started */ }
       throw error

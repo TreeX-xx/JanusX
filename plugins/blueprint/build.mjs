@@ -16,10 +16,10 @@ await rm(resolve(dist, 'note-mcp.cjs'), { force: true })
 const backend = await build({ absWorkingDir: root, entryPoints: { service: 'src/main/service-entry.ts' },
   outdir: dist, outExtension: { '.js': '.cjs' }, platform: 'node', target: 'node22', format: 'cjs', bundle: true,
   mainFields: ['module', 'main'], metafile: true, sourcemap: false, minify: false, logLevel: 'info' })
-const ui = await build({ absWorkingDir: root, entryPoints: ['src/ui/main.tsx'], outdir: resolve(dist, 'ui'), platform: 'browser', target: 'chrome134',
+const ui = await build({ absWorkingDir: root, entryPoints: { main: 'src/ui/main.tsx', settings: 'src/ui/settings-entry.tsx' }, outdir: resolve(dist, 'ui'), platform: 'browser', target: 'chrome134',
   format: 'esm', bundle: true, splitting: true, jsx: 'automatic', metafile: true, sourcemap: false, minify: true,
   define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'info' })
-await copyFile(resolve(root, 'src/ui/index.html'), resolve(dist, 'ui/index.html'))
+for (const file of ['index.html', 'settings.html']) await copyFile(resolve(root, 'src/ui', file), resolve(dist, 'ui', file))
 const inputs = { ...backend.metafile.inputs, ...ui.metafile.inputs }, outputs = { ...backend.metafile.outputs, ...ui.metafile.outputs }
 // Public dependency packages are allowed; application source is never a build dependency.
 for (const input of Object.keys(inputs)) {

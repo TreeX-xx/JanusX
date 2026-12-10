@@ -9,7 +9,7 @@ import type { NoteRepairInput, NoteRepairPlan, NoteRepairUpdate, NoteRepairDiff 
 import type { HarnessWorkspaceStatus, HarnessInitPreview } from '../shared/workspace'
 import { Graph } from './Graph'
 import { Markdown } from './Markdown'
-import { Settings, type Models } from './Settings'
+import { BlueprintSettingsPage, type Models } from './Settings'
 import { Maintenance } from './Maintenance'
 import { BlueprintAttention } from './BlueprintAttention'
 import { NoteReader } from './NoteReader'
@@ -375,7 +375,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
   </div>
   const readIssues = status && <NoteReadIssues diagnostics={status.diagnostics} />
   const readFailed = status?.state === 'invalid' || status?.state === 'error'
-  if (!context.project) return <main className="blueprint-plugin settings-only"><ScrollArea className="settings-surface" data-jx-settings-scroll=""><Settings models={models} saved={() => {}} /></ScrollArea></main>
+  if (!context.project) return <BlueprintSettingsPage />
   return (
     <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-blueprint-review={review ? 'ready' : 'loading'} data-blueprint-graph={home ? 'home' : blueprint ? 'complete' : 'loading'} data-reveal-ready={revealReady ? 'true' : undefined}
       data-closing={isClosing ? 'true' : undefined} data-card-count={cardCount}

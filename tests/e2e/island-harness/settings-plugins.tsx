@@ -134,7 +134,7 @@ if (!params.has('frame')) {
     window.parent.postMessage('fixture-ready', location.origin)
     await connection; setLocale(locale)
     content = <>
-      <Settings models={[]} saved={() => undefined} />
+      <Settings />
       {!params.has('settings-only') && <LegacyImport changed={() => { document.body.dataset.imported = 'true' }} />}
     </>
   } else {

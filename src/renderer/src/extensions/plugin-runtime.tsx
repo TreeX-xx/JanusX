@@ -33,6 +33,10 @@ import { usePluginSnapshot } from './plugin-snapshot'
 export { usePluginSnapshot }
 const mounted = new Map<string, { digest: string; unregister: () => void }>()
 let refreshSequence = 0
+let hasSnapshot = false
+let initializingSnapshot: Promise<void> | undefined
+let paletteKey = ''
+let lastContext: { key: string; request: Promise<void> } | undefined
 let started = false
 export async function pluginRequest<T = unknown>(input: PluginManageRequest): Promise<T> {
   if (!window.electron.plugins) throw new Error('DESKTOP_REQUIRED')
@@ -40,13 +44,23 @@ export async function pluginRequest<T = unknown>(input: PluginManageRequest): Pr
   if (!result.ok) throw new Error(result.code)
   return result.data as T
 }
+export function ensurePluginSnapshot(): Promise<void> {
+  if (hasSnapshot) return Promise.resolve()
+  return initializingSnapshot ??= refreshPlugins().finally(() => { initializingSnapshot = undefined })
+}
 export async function refreshPlugins(): Promise<void> {
   const sequence = ++refreshSequence
   const next = await pluginRequest<PluginHostSnapshot>({ type: 'list' })
   if (sequence !== refreshSequence) return
   const sourceAllowed = (record: PluginHostSnapshot['plugins'][number]) => record.source.kind === 'official' || next.developmentMode
-  syncPluginThemes(next.plugins.filter(record => record.enabled && sourceAllowed(record)
-    && (['ready', 'loading', 'active'].includes(record.state) || record.state === 'error' && record.error === 'VIEW_LOAD_FAILED')).map(record => record.manifest))
+  const palettes = next.plugins.filter(record => record.enabled && sourceAllowed(record) && record.manifest.contributes.themes?.length
+    && (['ready', 'loading', 'active'].includes(record.state) || record.state === 'error' && record.error === 'VIEW_LOAD_FAILED'))
+  const nextPaletteKey = JSON.stringify(palettes.map(record => [record.manifest.id, record.digest]))
+  if (nextPaletteKey !== paletteKey) {
+    syncPluginThemes(palettes.map(record => record.manifest))
+    paletteKey = nextPaletteKey
+    void syncPluginContext().catch(console.error)
+  }
   for (const [id, entry] of mounted) {
     const record = next.plugins.find(record => record.manifest.id === id)
     if (!record || !record.enabled || !sourceAllowed(record) || !['ready', 'loading', 'active', 'error'].includes(record.state)
@@ -73,8 +87,8 @@ export async function refreshPlugins(): Promise<void> {
       unregister()
     } })
   }
+  hasSnapshot = true
   usePluginSnapshot.setState(next, true)
-  void syncPluginContext().catch(console.error)
 }
 function publicTheme() {
   const tokens: Record<string, string> = {}
@@ -90,12 +104,21 @@ function publicTheme() {
   for (const [key, value] of Object.entries(definition.xterm)) tokens[`--terminal-${key}`] = value
   return { id: document.documentElement.dataset.pluginTheme || document.documentElement.dataset.theme || '', tokens }
 }
-export function syncPluginContext(): Promise<void> {
+// Note: .agents/notes/workbench/settings-layout.md — reuse settled or in-flight app context for application settings.
+export function syncPluginContext(revalidateProject = false): Promise<void> {
   const state = useWorkspaceStore.getState()
   const id = state.activeWorkspaceId
   const workspace = state.workspaces.find(workspace => workspace.id === id)
   const scopePath = id ? useWorktreeStore.getState().activePaths[id] ?? workspace?.path ?? null : null
-  return pluginRequest({ type: 'context', projectId: id, scopePath, locale: i18n.language ?? 'en', theme: publicTheme() })
+  const input = { type: 'context' as const, projectId: id, scopePath, locale: i18n.language ?? 'en', theme: publicTheme() }
+  const key = JSON.stringify(input)
+  if (lastContext?.key === key && !(id && revalidateProject)) return lastContext.request
+  const request = pluginRequest<void>(input).catch(cause => {
+    if (lastContext?.request === request) lastContext = undefined
+    throw cause
+  })
+  lastContext = { key, request }
+  return request
 }
 function openViews(): Array<{ id: string; instanceKey?: string }> {
   const trees = [useWorkspaceStore.getState().paneTree, useGlobalToolsStore.getState().paneTree]
@@ -125,7 +148,7 @@ export function initializePluginRuntime(): void {
     const state = useWorkspaceStore.getState()
     const projectId = view.scope === 'project' ? state.activeWorkspaceId : null
     const path = projectId ? useWorktreeStore.getState().activePaths[projectId] ?? state.workspaces.find(item => item.id === projectId)?.path ?? null : null
-    void syncPluginContext().then(() => pluginRequest({ type: 'windowOpen', id: view.extensionId, view: id.slice(id.lastIndexOf('/') + 1), projectId, scopePath: path }))
+    void syncPluginContext(Boolean(projectId)).then(() => pluginRequest({ type: 'windowOpen', id: view.extensionId, view: id.slice(id.lastIndexOf('/') + 1), projectId, scopePath: path }))
       .catch(cause => window.dispatchEvent(new CustomEvent('janusx:plugin-toast', { detail: { source: view.extensionId, message: cause.message } })))
   })
   window.electron.plugins.onChanged(() => {
@@ -151,21 +174,23 @@ export function initializePluginRuntime(): void {
       window.dispatchEvent(new CustomEvent('janusx:plugin-toast', { detail: { source: packet.pluginId, message: packet.message } }))
     }
   })
-  let contextKey = ''
-  const sync = () => {
-    const state = useWorkspaceStore.getState()
-    const key = JSON.stringify([state.activeWorkspaceId, state.workspaces.find(workspace => workspace.id === state.activeWorkspaceId)?.path,
-      useWorktreeStore.getState().activePaths, publicTheme(), i18n.language])
-    if (key === contextKey) return
-    contextKey = key
-    void syncPluginContext().catch(console.error)
-  }
-  useWorkspaceStore.subscribe(sync); useWorktreeStore.subscribe(sync); useThemeStore.subscribe(() => requestAnimationFrame(sync)); i18n.on('languageChanged', sync)
+  const sync = () => { void syncPluginContext().catch(console.error) }
+  useWorkspaceStore.subscribe((state, previous) => {
+    const id = state.activeWorkspaceId
+    if (id !== previous.activeWorkspaceId || (state.workspaces !== previous.workspaces &&
+      state.workspaces.find(item => item.id === id)?.path !== previous.workspaces.find(item => item.id === id)?.path)) sync()
+  })
+  useWorktreeStore.subscribe((state, previous) => {
+    const id = useWorkspaceStore.getState().activeWorkspaceId
+    if (id && state.activePaths[id] !== previous.activePaths[id]) sync()
+  })
+  useThemeStore.subscribe((state, previous) => { if (state.theme !== previous.theme) requestAnimationFrame(sync) })
+  i18n.on('languageChanged', sync)
   useConversationPreferences.subscribe((state, previous) => {
     if (state.emphasisColors !== previous.emphasisColors) requestAnimationFrame(sync)
   })
   sync()
-  void refreshPlugins().catch(console.error)
+  void ensurePluginSnapshot().catch(console.error)
 }
 
 function handleFrameAction(packet: Record<string, unknown>, close: () => void) {
@@ -181,8 +206,8 @@ function handleFrameAction(packet: Record<string, unknown>, close: () => void) {
   }
 }
 
-export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, workspacePath, active, location, instanceKey, onClose, document: boundDocument, onFailure, onDocumentEdit, onDocumentDraft }: ExtensionViewProps & {
-  pluginId: string; localViewId: string; document?: PluginDocument; onFailure?: (code: string) => void
+export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, workspacePath, active, location, instanceKey, onClose, document: boundDocument, onFailure, onInactiveInvalidation, onDocumentEdit, onDocumentDraft }: ExtensionViewProps & {
+  pluginId: string; localViewId: string; document?: PluginDocument; onFailure?: (code: string) => void; onInactiveInvalidation?: () => void
   onDocumentEdit?: (baseText: string, text: string, version: string) => boolean
   onDocumentDraft?: (baseText: string, version: string, update?: { text: string; expectedRevision: number }) => PluginDraft | null
 }) {
@@ -220,7 +245,7 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
     let current: PluginMount | undefined
     setMount(null); setFailure('')
     if (workspaceId && selectedProject !== workspaceId) return
-    void syncPluginContext().then(() => cancelled ? undefined : pluginRequest<PluginMount>({ type: 'mount', id: pluginId, view: localViewId, projectId: workspaceId, scopePath: activeScope,
+    void syncPluginContext(Boolean(workspaceId)).then(() => cancelled ? undefined : pluginRequest<PluginMount>({ type: 'mount', id: pluginId, view: localViewId, projectId: workspaceId, scopePath: activeScope,
       ...(instanceKey ? { instanceKey } : {}),
       ...(documentViewer && documentPath ? { document: { viewer: documentViewer, path: documentPath } } : {}) }))
       .then(result => {
@@ -272,32 +297,33 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
         void pluginRequest({ type: 'documentEditResult', instanceId: mount.instanceId, binding: mount.binding, editId: packet.editId, applied }).catch(() => {})
       }
       if (packet.event === 'invalidated') {
+        if (!active && onInactiveInvalidation) { onInactiveInvalidation(); return }
         if (packet.reason === 'reload') setRetry(value => value + 1)
         else setFailure('INSTANCE_CLOSED')
       }
     })
-  }, [mount, location, viewId, visible, onClose, documentPath, onDocumentEdit, onDocumentDraft])
+  }, [mount, location, viewId, active, visible, onClose, onInactiveInvalidation, documentPath, onDocumentEdit, onDocumentDraft])
   useLayoutEffect(() => {
     if (!mount || !body.current) return
     const element = body.current
     let animation = 0
     const hide = () => pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: { x: 0, y: 0, width: 0, height: 0 } }).catch(() => {})
+    if (!visible) { void hide(); return }
+    const position = () => {
+      const { left, top, width, height } = element.getBoundingClientRect()
+      void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: { x: left, y: top, width, height } }).catch(() => {})
+    }
     const update = () => {
       cancelAnimationFrame(animation)
-      animation = requestAnimationFrame(() => {
-        const rect = element.getBoundingClientRect()
-        const bounds = visible ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : { x: 0, y: 0, width: 0, height: 0 }
-        void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds }).catch(() => {})
-      })
+      animation = requestAnimationFrame(position)
     }
-    if (!visible) void hide()
     const observer = new ResizeObserver(update); observer.observe(element)
     // Moving a floating panel changes the native view's origin without resizing it.
     const floatingHost = visible ? element.closest('#right-tool-panel') : null
     const positionObserver = floatingHost ? new MutationObserver(update) : null
     if (floatingHost) positionObserver?.observe(floatingHost, { attributes: true, attributeFilter: ['style'] })
     window.addEventListener('resize', update); window.addEventListener('scroll', update, true); document.addEventListener('transitionend', update); document.addEventListener('animationend', update)
-    update()
+    position()
     return () => {
       positionObserver?.disconnect(); observer.disconnect(); cancelAnimationFrame(animation)
       window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); document.removeEventListener('transitionend', update); document.removeEventListener('animationend', update)

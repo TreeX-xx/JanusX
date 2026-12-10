@@ -11,7 +11,7 @@ import { normalizeCpaSettings, validateCpaManagementKey } from '../shared/cpa'
 import { settingsStyles as formStyles } from '@janusx/ui'
 import styles from './CpaSettingsPanel.module.css'
 
-export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
+export function CpaSettingsPanel({ active = true, onOpened }: { active?: boolean; onOpened?: () => void }) {
   const { t } = useI18n('common')
   const fieldId = useId()
   const settings = useCpaStore((state) => state.settings)
@@ -41,12 +41,12 @@ export function CpaSettingsPanel({ onOpened }: { onOpened?: () => void }) {
     setEnabled(settings.enabled ?? false); setAutoUpdate(settings.autoUpdate ?? true)
   }, [settings])
   useEffect(() => {
-    if (mode !== 'managed') return
+    if (!active || mode !== 'managed') return
     const poll = () => { void useCpaStore.getState().refreshStatus().catch(() => {}) }
     poll()
     const timer = setInterval(poll, 1000)
     return () => clearInterval(timer)
-  }, [mode])
+  }, [active, mode])
 
   const save = async (open: boolean) => {
     setError(null)

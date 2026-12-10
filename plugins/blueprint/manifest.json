@@ -26,7 +26,7 @@
       "configuration.open",
       "storage.kv"
     ],
-    "optional": []
+    "optional": ["views.settings.retain"]
   },
   "permissions": [
     {
@@ -134,7 +134,7 @@
         "title": "蓝图设置",
         "location": "settings",
         "scope": "application",
-        "entry": "dist/ui/index.html",
+        "entry": "dist/ui/settings.html",
         "instancePolicy": "single",
         "icon": "book"
       }

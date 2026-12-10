@@ -53,11 +53,13 @@ export interface UsageLedgerQuery {
   start: number
   end: number
   engine?: UsageEngine
+  groupBy?: 'local-day'
   offset?: number
   limit?: number
   throughId?: number
 }
 export interface UsageLedgerPage {
+  dailyTotals?: Array<{ at: number; totalTokens: number }>
   records: UsageRecord[]
   sessions: UsageSessionStatus[]
   nextOffset?: number

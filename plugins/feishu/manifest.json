@@ -13,7 +13,7 @@
       "remote.sessions.v1",
       "views.settings"
     ],
-    "optional": []
+    "optional": ["views.settings.retain"]
   },
   "permissions": [
     {

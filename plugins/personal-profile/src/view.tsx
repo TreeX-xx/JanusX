@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import i18n from 'i18next'
 import { initReactI18next, useTranslation } from 'react-i18next'
-import { connectPlugin, type JsonValue } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type JsonValue } from '@janusx/plugin-sdk'
 import { profileViewMethods, type ProfileViewAPI } from '../../../src/shared/personal-profile-plugin'
 import { bindProfileView } from '@/services/personal-profile-api'
 import { UserPersonaTool } from '@/components/knowledge/UserPersonaTool'
@@ -32,8 +32,7 @@ function ProfileView({ location }: { location: string }) {
 }
 
 async function start() {
-  const api = await connectPlugin()
-  const info = await api.app.getInfo()
+  const { api, info } = await connectPluginWithInfo()
   const normalize = (locale: string) => locale.startsWith('zh') ? 'zh-CN' : 'en'
   await i18n.use(initReactI18next).init({ lng: normalize(info.locale), fallbackLng: 'en', defaultNS: 'knowledge',
     resources: { en: { knowledge: en, common: { select: { empty: 'No options' } } }, 'zh-CN': { knowledge: zh, common: { select: { empty: '无选项' } } } },

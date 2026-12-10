@@ -5,14 +5,14 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-03T18:01:29Z",
+  "updated": "2026-12-10T07:07:10.916Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/43efa5a7-e16c-4cc7-846b-f271f8366260" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/80e8b427-d263-42f4-b7cd-8313548c9e2a" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b" }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/43efa5a7-e16c-4cc7-846b-f271f8366260"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80e8b427-d263-42f4-b7cd-8313548c9e2a"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b"}
   ]
 }
 ---
@@ -227,7 +227,7 @@ scope=application 的字段仅能设置应用值；scope=project 允许在应用
 
 设置视图通过自有 open-view 命令、api.views.open 或管理页按钮定位应用设置，不改变工作台、项目或 Island 状态。重复请求也能切回目标页。页面上下文没有项目，不授予项目文件访问；它可消费自身已有授权接口，不强制声明普通配置字段，也不自动取得 configuration.propose 或 setter。视图声明参与授权指纹，新增或变更后需重新授权。
 
-设置弹窗提供一层遮挡租约，自己的原生设置页在入场结束后显示、离场开始即隐藏；其它对话或通知叠加遮挡时仍分离页面。切页、关闭、停用、重载及卸载释放端口与页面，重新打开从插件数据恢复；页面局部未保存状态仍随销毁丢失。此契约的代价是原生层需要显式同步边界和动画，不能仅靠 DOM z-index；真实 Electron 回归必须覆盖布局、叠加遮挡和资源清理。蓝图迁移与发布状态见[官方插件专项](../planning/blueprint-official-plugin.md)。
+设置中心显式同步原生页面的可见区域。切走或出现遮挡时，宿主将页面从窗口分离。默认在切页时销毁实例。支持 `views.settings.retain` 的插件可在清单的可选能力中声明复用。宿主在本次设置中心内按访问顺序保留最多两个已打开的页面，隐藏期间发送 `active: false`，再次选中发送 `active: true`。插件可据此暂停轮询、刷新外部状态和保留表单草稿。关闭设置中心、淘汰、停用、卸载与包替换会释放对应实例。强制重载会重新创建当前页面，并清理隐藏实例。蓝图迁移与发布状态见[官方插件专项](../planning/blueprint-official-plugin.md)。
 
 ## P5 后台任务、网络与公开协作
 

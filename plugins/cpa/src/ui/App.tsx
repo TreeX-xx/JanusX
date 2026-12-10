@@ -7,7 +7,7 @@ import { call, cpa } from './bridge'
 import { useI18n, cpaError } from './i18n'
 import styles from './Cpa.module.css'
 
-export function App({ settingsPage }: {settingsPage: boolean}) {
+export function App({ settingsPage, active = true }: { settingsPage: boolean; active?: boolean }) {
   const { t } = useI18n()
   const settings = useCpaStore(state => state.settings), status = useCpaStore(state => state.status)
   const [configure, setConfigure] = useState(settingsPage), [opened, setOpened] = useState(false)
@@ -17,6 +17,7 @@ export function App({ settingsPage }: {settingsPage: boolean}) {
   const started = useRef(false)
   useEffect(() => { void useCpaStore.getState().load().catch(cause => setError(cpaError(cause))) }, [])
   useEffect(() => {
+    if (!active) return
     let disposed = false
     const refresh = async () => {
       try {
@@ -29,7 +30,7 @@ export function App({ settingsPage }: {settingsPage: boolean}) {
     }
     void refresh(); const timer = setInterval(() => { void refresh() }, 1500)
     return () => { disposed = true; clearInterval(timer) }
-  }, [])
+  }, [active])
   useEffect(() => {
     if (!settings || settingsPage || started.current || settings.mode === 'managed' && !settings.enabled) return
     started.current = true
@@ -69,7 +70,7 @@ export function App({ settingsPage }: {settingsPage: boolean}) {
     {notice && <p className={styles.oauthNotice} role="status" onClick={() => setNotice('')}>{notice}</p>}
     {fallback && <div className={styles.oauthNotice} role="status"><strong>{t('common:cpa.oauthManual',fallback)}</strong><p>{t(`common:cpa.oauthReason.${fallback.reason}`)} {t('common:cpa.oauthManualHelp')}</p></div>}
     {configure || settings?.mode === 'managed' && !settings.enabled
-      ? <ScrollArea className={styles.setup} data-jx-settings-scroll=""><CpaSettingsPanel onOpened={() => { if (!settingsPage) setConfigure(false) }}/></ScrollArea>
+      ? <ScrollArea className={styles.setup} data-jx-settings-scroll=""><CpaSettingsPanel active={active} onOpened={() => { if (!settingsPage) setConfigure(false) }}/></ScrollArea>
       : canShow && opened ? <OnlinePage/> : <div className={styles.message} role="status">
         <p>{status ? t(`common:cpa.phase.${status.phase}`) : t('common:status.loading')}{status?.progress !== undefined ? ` · ${status.progress}%` : ''}</p>
         <button onClick={() => action(cpa.start)}>{t('common:cpa.start')}</button>
