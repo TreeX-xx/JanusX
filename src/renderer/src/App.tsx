@@ -13,7 +13,6 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
-import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { Titlebar } from '@/components/Titlebar'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
@@ -49,7 +48,7 @@ import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useDesignRequests } from '@/design/launcher'
-import { findPaneContent } from '@/lib/workspace-pane'
+import { findPaneContent, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -134,10 +133,9 @@ export default function App() {
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
   const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane || !!launcher?.compact
     || (hasRetainedWorkspacePane && (!!activeWorkspaceId || !!launcher)))
-  const blueprintOpen = useAppStore(s => s.activeWorkbench === WORKSPACE_BLUEPRINT) && page === 'workspace'
-  const covered = detailOpen || page === 'history' || blueprintOpen
+  const covered = detailOpen || page === 'history'
   useBrowserOcclusion(detailOpen || sidebar.floating)
-  useBrowserOcclusion(!detailOpen && (page === 'history' || blueprintOpen), 'workspace')
+  useBrowserOcclusion(!detailOpen && page === 'history', 'workspace')
   const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
   const hasSuperAgent = useHasOpenSuperAgent()
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
@@ -145,6 +143,7 @@ export default function App() {
   const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
   const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
+  const blueprintSelected = useGlobalToolsStore(s => hasSelectedExtension(s.paneTree, WORKSPACE_BLUEPRINT))
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const [rightDockResizing, setRightDockResizing] = useState(false)
@@ -152,7 +151,7 @@ export default function App() {
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
     hasActiveTool: rightToolActiveId !== null,
     hasProject: !!launcher || activeWorkspaceId !== null || projectTree !== null, projectTree,
-    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || (hasSuperAgent && (!!launcher || projectTree !== null || terminalLauncher))),
+    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || ((hasSuperAgent || blueprintSelected) && (!!launcher || projectTree !== null || terminalLauncher))),
   })
   useLayoutEffect(connectEditorToolPane, [])
 
@@ -202,7 +201,6 @@ export default function App() {
     })
     if (result?.ok && useWorkbenchNavigation.getState() === navigation
       && useWorkspaceStore.getState().activeWorkspaceId === activeWorkspace.id) {
-      if (useAppStore.getState().activeWorkbench === WORKSPACE_BLUEPRINT) useAppStore.getState().setActiveWorkbench(null)
       navigation.navigate('workspace', result.terminalId)
     }
     return result?.ok ?? false
@@ -271,8 +269,8 @@ export default function App() {
           forcedCollapsed={rightDockLayout.responsiveAutoCollapsed}
           onResizingChange={setRightDockResizing}
         >
-          <div className="workbench-dock-slot" data-workbench-covered={detailOpen || blueprintOpen} aria-hidden={detailOpen || blueprintOpen || undefined} {...(detailOpen || blueprintOpen ? { inert: '' } : {})}>
-            <Panel visible={!detailOpen && !blueprintOpen} />
+          <div className="workbench-dock-slot" data-workbench-covered={detailOpen} aria-hidden={detailOpen || undefined} {...(detailOpen ? { inert: '' } : {})}>
+            <Panel visible={!detailOpen} />
           </div>
         </RightDockLayoutProvider>
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>

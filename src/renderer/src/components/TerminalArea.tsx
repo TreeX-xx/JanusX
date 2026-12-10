@@ -63,6 +63,8 @@ import {
 import {
   activePaneTab,
   getLeafPanes,
+  hasSelectedExtension,
+  WORKSPACE_BLUEPRINT,
   type PaneDropEdge,
   type PaneContent,
   type WorkspacePaneLeaf,
@@ -1364,7 +1366,7 @@ function LeafPane({
               <div key={tab.id} className="absolute inset-0" hidden={!isActive}
                 aria-hidden={!isActive} {...(!isActive ? { inert: '' } : {})}>
                 <ExtensionViewHost viewId={tab.viewId} instanceKey={tab.instanceKey} location="workspace" active={workspaceVisible && isActive}
-                  workspaceId={projectId} workspacePath={workspace?.path ?? null} />
+                  workspaceId={projectId} workspacePath={workspace?.path ?? null} onClose={() => onCloseMarkdownTab(leaf.id, tab.id)} />
               </div>
             )
           }
@@ -1967,8 +1969,10 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   const toolPanes = getLeafPanes(globalTools.paneTree)
   const hasFilePreview = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'file-preview'))
   const hasSuperAgent = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
+  const blueprintSelected = hasSelectedExtension(globalTools.paneTree, WORKSPACE_BLUEPRINT)
   const launcherRequest = useSessionLauncherRequest(activeWorkspaceId)
-  const hasProject = !!launcherRequest || paneTree !== null || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !hasSuperAgent))
+  const hasProject = !!launcherRequest || paneTree !== null
+    || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !(hasSuperAgent || blueprintSelected)))
   return (
       <div
         ref={terminalAreaRef}

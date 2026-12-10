@@ -74,7 +74,8 @@ export class ExtensionRegistry {
     const definition = registration?.definition
     if (!registration || !definition || !title.trim()) return
     const view = definition.views.find(view => view.id === viewId)
-    if (!view || view.title === title) return
+    const command = definition.commands?.find(item => item.id === commandId)
+    if (!view || (view.title === title && (!command || command.title === title))) return
     registration.definition = Object.freeze({ ...definition,
       views: Object.freeze(definition.views.map(item => item === view ? { ...item, title } : item)),
       commands: definition.commands && Object.freeze(definition.commands.map(item => item.id === commandId ? { ...item, title } : item)),

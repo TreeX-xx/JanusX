@@ -88,10 +88,11 @@ export function createMarkdownPaneContent(panelId: string): MarkdownPaneContent 
   return { type: 'markdown', id: `markdown:${panelId}`, panelId }
 }
 
-// The Figma tool follows the selected project without occupying its terminal layout.
-// See .agents/notes/workbench/service-integrations.md.
+// Note: .agents/notes/blueprint/navigation/module.md — Blueprint follows the selected project in the shared tool area.
+export const WORKSPACE_BLUEPRINT = 'extension:official.blueprint/blueprint'
+
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
-  return scope === 'application' || viewId === 'extension:official.figma/design'
+  return scope === 'application' || viewId === WORKSPACE_BLUEPRINT || viewId === 'extension:official.figma/design'
 }
 
 export function createExtensionPaneContent(viewId: ExtensionViewId, projectId: string | null, instanceKey?: string): ExtensionPaneContent | null {
@@ -157,6 +158,13 @@ export function getLeafPanes(node: WorkspacePaneNode | null): WorkspacePaneLeaf[
 
 export function activePaneTab(leaf: WorkspacePaneLeaf) {
   return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
+}
+
+export function hasSelectedExtension(tree: WorkspacePaneNode | null, viewId: ExtensionViewId): boolean {
+  return getLeafPanes(tree).some(leaf => {
+    const tab = activePaneTab(leaf)
+    return tab?.type === 'extension' && tab.viewId === viewId
+  })
 }
 
 export function getVisibleSplitTerminalIds(tree: WorkspacePaneNode | null): ReadonlySet<string> {

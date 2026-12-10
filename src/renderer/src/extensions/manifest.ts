@@ -1,6 +1,7 @@
 import { BookOpen, ChartNoAxesColumn, Clock, Code, createLucideIcon, File, List, Puzzle } from 'lucide-react'
 import { parsePluginManifest, type PluginManifest, type PluginView } from '@janusx/plugin-sdk'
 import figmaMark from '@/assets/plugins/figma.svg'
+import { WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
 import type { ExtensionDefinition, ExtensionView } from './types'
 
 const icons = { puzzle: Puzzle, book: BookOpen, list: List, chart: ChartNoAxesColumn, file: File, code: Code, clock: Clock }
@@ -18,7 +19,9 @@ export function manifestContribution(manifest: PluginManifest, component: (view:
   return {
     id: checked.id,
     views: checked.contributes.views.map((view) => ({
-      id: view.id, title: view.title, location: view.location, scope: view.scope, instancePolicy: view.instancePolicy,
+      id: view.id, title: view.title, scope: view.scope, instancePolicy: view.instancePolicy,
+      // Signed Blueprint packages use the workbench frame API inside a host-managed tool tab.
+      location: view.location === 'workbench' && `extension:${checked.id}/${view.id}` === WORKSPACE_BLUEPRINT ? 'workspace' : view.location,
       order: view.order, frame: view.frame, rebindContext: view.frame === 'plugin' && checked.capabilities.required.includes('views.workbench.rebind'),
       icon: checked.id === 'official.figma' && view.id === 'design' ? FigmaIcon : icons[view.icon ?? 'puzzle'],
       component: component(view),

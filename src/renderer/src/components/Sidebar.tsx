@@ -15,7 +15,10 @@ import { WorkspaceUnavailableNotice, relocateWorkspaceData } from './WorkspaceDa
 import { WorktreeComposer, WorktreeDeleteDialog, WorktreeShipDialog } from './WorktreeDialogs'
 import { BranchIcon } from './ui/BranchIcon'
 import { useExtensionViews } from '@/extensions/react'
-import { openWorkspaceBlueprint, parkWorkspaceBlueprint, WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
+import { openExtensionView } from '@/extensions/workbench'
+import { openGlobalTool } from '@/lib/global-tool-entry'
+import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { WorkbenchIcon } from './ui/WorkbenchIcon'
 import { WorkspaceHostedMenuItem } from './WorkspaceHostedMenuItem'
 import { HostedLoginDialog } from './HostedLoginDialog'
@@ -30,7 +33,7 @@ import { TeamFooter } from './team/TeamFooter'
 import type { Workspace, WorkspaceSidebarGroup, Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
 import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
-import { getVisibleSplitTerminalIds } from '@/lib/workspace-pane'
+import { getVisibleSplitTerminalIds, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
 import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree, switchActiveWorktree } from '@/features/workspace/actions'
 import { invalidateEditorFileCache } from '@/stores/editor'
 import { TERMINAL_ATTENTION_ORDER, getTerminalStatusVisual, summarizeTerminalActivity } from '@/lib/terminal-sidebar-visual'
@@ -609,7 +612,8 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const page = useWorkbenchNavigation(s => s.page)
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { navigate, openSettings, closeSettings } = useWorkbenchNavigation.getState()
-  const compactLauncher = useSessionLauncherRequest(activeWorkspaceId)?.compact
+  const launcher = useSessionLauncherRequest(activeWorkspaceId)
+  const compactLauncher = launcher?.compact
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
   const splitTerminalIds = useWorkspaceStore(useShallow(s => getVisibleSplitTerminalIds(s.paneTree)))
   const splitWorkspaceIds = useMemo(() => new Set(
@@ -617,10 +621,11 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   ), [sidebarTerminals, splitTerminalIds])
   const runConfigOpen = useWorkbenchNavigation(s => s.runConfig !== null)
   const readerOpen = useWorkbenchNavigation(s => s.sessionReader !== null)
-  const blueprintAvailable = useExtensionViews().some(view => view.id === WORKSPACE_BLUEPRINT && view.location === 'workbench')
-  const blueprintActive = useAppStore(state => state.activeWorkbench === WORKSPACE_BLUEPRINT)
+  const blueprintAvailable = useExtensionViews().some(view => view.id === WORKSPACE_BLUEPRINT && view.location === 'workspace')
+  const blueprintSelected = useGlobalToolsStore(state => !state.collapsed && hasSelectedExtension(state.paneTree, WORKSPACE_BLUEPRINT))
+  const toolsCompact = useAuxiliaryPanelsStore(state => state.toolsCompact)
   const detailOpen = settingsOpen || runConfigOpen || readerOpen
-  const visibleTerminalId = !blueprintActive && page === 'workspace' && !detailOpen ? activeTerminalId : null
+  const visibleTerminalId = page === 'workspace' && !detailOpen ? activeTerminalId : null
   useEffect(() => {
     if (visibleTerminalId) useRecentSessions.getState().visit(terminalRecentKey(visibleTerminalId))
   }, [visibleTerminalId])
@@ -816,7 +821,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     if (!workspace) return
     useRecentSessions.getState().visit(terminalRecentKey(terminal.id), true)
     closeOverlay?.()
-    parkWorkspaceBlueprint()
     const switchingWorkspace = state.activeWorkspaceId !== workspace.id
     if (switchingWorkspace) state.setActiveWorkspace(workspace.id)
     useWorkspaceStore.getState().setActiveTerminal(terminal.id)
@@ -1072,7 +1076,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
 
   function renderWorkspace(ws: Workspace) {
     const isActive = ws.id === activeWorkspaceId
-    const blueprintPressed = isActive && blueprintActive && page === 'workspace' && !detailOpen
+    const blueprintCurrent = isActive && blueprintSelected && !toolsCompact && page === 'workspace' && !detailOpen
     const group = ws.sidebarGroup
     const workspaceTerminals = (isActive ? terminals : terminalSnapshots[ws.id]?.terminals ?? []).filter(
       (terminal) => terminal.workspaceId === ws.id
@@ -1158,16 +1162,16 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             className="shrink-0 text-[9px] font-mono"
             style={{ color: 'var(--shell-muted)' }}
           >{ws.runtime.kind.toUpperCase()}</span>}
-          {blueprintAvailable && <ThemedTooltip label={t(blueprintPressed ? 'plugins:returnToWorkspace' : 'janus:island.capsule.action.openBlueprint')}>
+          {blueprintAvailable && <ThemedTooltip label={t('common:workbench.blueprint')}>
             <button type="button" className={styles.blueprintButton} data-workspace-blueprint={ws.id}
               aria-label={`${t('common:workbench.blueprint')} · ${ws.name}`}
-              aria-pressed={blueprintPressed} draggable={false}
+              aria-current={blueprintCurrent || undefined} draggable={false}
               onPointerDown={event => event.stopPropagation()} onDragStart={event => event.stopPropagation()}
               onClick={event => {
                 event.stopPropagation()
                 closeOverlay?.()
-                if (blueprintPressed) parkWorkspaceBlueprint()
-                else openWorkspaceBlueprint(ws.id)
+                if (!isActive) setActiveWorkspace(ws.id)
+                openGlobalTool(() => { openExtensionView(WORKSPACE_BLUEPRINT) })
               }}>
               <WorkbenchIcon id="blueprint" size={15} />
             </button>
@@ -1224,7 +1228,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
             data-new-session-entry="" data-onboarding="new-terminal" aria-haspopup={terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
             aria-expanded={compactLauncher || undefined}
-            aria-current={!detailOpen && page === 'workspace' && !blueprintActive && !hasWorkspacePanes ? 'page' : undefined}
+            aria-current={!detailOpen && page === 'workspace' && !hasWorkspacePanes && (launcher || !blueprintSelected || toolsCompact) ? 'page' : undefined}
             onClick={() => { if (compactLauncher) navigate('workspace'); else openSessionLauncher(); closeOverlay?.() }}>
             <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
           </button>

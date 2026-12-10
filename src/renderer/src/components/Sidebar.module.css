@@ -335,8 +335,8 @@
   padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--shell-dim);
   cursor: pointer;
 }
-.blueprintButton[aria-pressed='true'] { color: var(--shell-muted); }
+.blueprintButton[aria-current='true'] { color: var(--shell-muted); }
 .workspaceRow:is(:hover, :focus-visible) .blueprintButton,
 .blueprintButton:focus-visible { color: var(--shell-text); }
-.workspaceRow:hover .blueprintButton[aria-pressed='true'],
+.workspaceRow:hover .blueprintButton[aria-current='true'],
 .blueprintButton:is(:hover, :focus-visible) { background: var(--shell-active); }

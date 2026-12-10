@@ -50,6 +50,25 @@ describe('commands independent of view positions and menu entries', () => {
     expect(legacy.contributes.menus).toEqual([oldEntry])
   })
 
+  it('presents installed Blueprint workbench packages as a project tool with a stable localized name', () => {
+    const manifest = parsePluginManifest(readFileSync('plugins/blueprint/manifest.json', 'utf8'))
+    const launcher = manifest.contributes.commands!.find(command => command.id === 'open-blueprint')!
+    expect(launcher.title).toBe('蓝图')
+    launcher.title = '打开蓝图' // Label in already installed packages.
+    const source = new ExtensionRegistry()
+    const registry = new ExtensionCommandRegistry(source)
+    source.register(manifestContribution(manifest, () => () => null))
+    const [entry] = registry.getToolboxMenus(true)
+    expect(entry.view).toMatchObject({ location: 'workspace', scope: 'project', frame: 'plugin', rebindContext: true })
+    expect(registry.getToolboxMenus(false)).toEqual([])
+    for (const title of ['蓝图', 'Blueprint']) {
+      source.setViewTitle(manifest.id, 'blueprint', launcher.id, title)
+      expect(registry.getToolboxMenus(true)).toMatchObject([{ id: entry.id, view: { title, activationId: entry.view.activationId } }])
+      expect(registry.getSnapshot().commands.find(command => command.id === entry.commandId)?.title).toBe(title)
+    }
+    registry.dispose()
+  })
+
   it('keeps two commands targeting one view as distinct entries', () => {
     const source = new ExtensionRegistry()
     const registry = new ExtensionCommandRegistry(source)

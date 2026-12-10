@@ -67,7 +67,7 @@ export interface PluginServiceDeps {
   /** Host renderer only: these packets contain canonical paths and must never enter the plugin port. */
   workspaceHandoff?(packet: JsonValue): void
   openView(pluginId: string, viewId: string, instanceKey?: string): void
-  workbenchAction?(packet: JsonValue): void
+  workbenchAction?(instanceId: string, packet: JsonValue): void
   toast(pluginId: string, message: string, level: string): void
 }
 const requestSchema = z.object({ protocol: z.literal(1), type: z.literal('request'), requestId: z.string().min(1).max(128),
@@ -1044,7 +1044,7 @@ export class PluginService {
         valid()
         if (scopePath !== entry!.root) error('STALE_CONTEXT', 'Worktree identity changed.')
       }
-      this.deps.workbenchAction!({ type: 'workbenchAction', pluginId: instance.plugin, viewId: instance.view,
+      this.deps.workbenchAction!(instance.id, { type: 'workbenchAction', pluginId: instance.plugin, viewId: instance.view,
         currentProjectId: instance.context.project?.projectId ?? null, root: instance.root, action: params.action as string,
         ...(params.action === 'selectProject' ? { projectId: params.projectId as string } : {}),
         ...(scopePath ? { scopePath } : {}) })

@@ -201,7 +201,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     },
     event: (instanceId, packet) => { runtime?.send(instanceId, packet); send(PLUGIN_CHANNELS.event, { instanceId, packet }) },
     workspaceHandoff: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
-    workbenchAction: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
+    workbenchAction: (instanceId, packet) => send(PLUGIN_CHANNELS.event, { instanceId, packet }),
     closed: instanceId => runtime?.close(instanceId),
     openView: (pluginId, viewId, instanceKey) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'openView', pluginId, viewId, ...(instanceKey ? { instanceKey } : {}) } }),
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),

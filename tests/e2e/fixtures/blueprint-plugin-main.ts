@@ -33,7 +33,7 @@ void app.whenReady().then(async () => {
     resolveProject: async () => ({ root, name: 'Plugin fixture' }), changed() {},
     event: (id, packet) => { runtime?.send(id, packet); notifications.push(packet) }, closed: id => runtime?.close(id),
     openView(_plugin, view) { setTimeout(() => { void open(view).catch(console.error) }, 0) }, toast() {},
-    workbenchAction: packet => { notifications.push(packet); if ((packet as any).action === 'close') setTimeout(() => { if (mount) service.close(mount.instanceId, mount.binding) }, 0) },
+    workbenchAction: (id, packet) => { notifications.push(packet); if ((packet as any).action === 'close') setTimeout(() => { if (mount?.instanceId === id) service.close(id, mount.binding) }, 0) },
     workspaceHandoff: packet => { notifications.push(packet) },
     createNativeService(record, packageDirectory, stopped, credentials) {
       let native: NativePluginService

@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/navigation/module.md — the canvas and inspector share the project's center surface. */
+/* Note: .agents/notes/blueprint/navigation/module.md — the canvas and inspector fit the tool pane. */
 .blueprint-plugin.bp-project-workspace {
   --bp-map: color-mix(in srgb, var(--workbench-canvas) 68%, var(--workbench-grid));
   --bp-divider: color-mix(in srgb, var(--shell-text) 9%, transparent);
@@ -59,9 +59,14 @@
 .bp-project-workspace .bp-card-review[data-state='failed'] { color: var(--status-danger); }
 .bp-project-workspace .bp-card-review[data-state='reviewing'] { color: var(--shell-accent); }
 @media (max-width: 650px) {
-  .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] { grid-template-columns: minmax(0, 1fr) min(82%, 300px); }
-  .bp-project-workspace .blueprint-workbench-card--canvas { grid-column: 1 / -1; }
-  .bp-project-workspace :is(.bp-inspector-switch, .blueprint-workbench-detail-slot, .blueprint-workbench-janus-slot) { position: relative; z-index: 5; background: var(--bp-paper); }
+  .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .bp-project-workspace .blueprint-workbench-body[data-detail-open='false'][data-janus-open='false'] { grid-template-rows: minmax(0, 1fr); }
+  .bp-project-workspace .blueprint-workbench-card--canvas { grid-area: 1 / 1; }
+  .bp-project-workspace .bp-inspector-switch { grid-area: 2 / 1; border-left: 0; border-top: 1px solid var(--bp-divider); }
+  .bp-project-workspace :is(.blueprint-workbench-detail-slot, .blueprint-workbench-janus-slot) { grid-area: 3 / 1; border-left: 0; }
 }
 
 .bp-project-workspace .blueprint-workbench-topbar .blueprint-workbench-toolbar {
@@ -83,6 +88,7 @@
 .bp-project-workspace .bp-note-wiki .bp-note-review { border-inline: 0; border-radius: 0; box-shadow: none; background: transparent; }
 @media (max-width: 620px) {
   .bp-project-workspace .blueprint-workbench-topbar { flex-wrap: wrap; }
+  .bp-project-workspace .blueprint-workbench-close { order: 0; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-workbench-toolbar { order: 1; flex: 1 1 100%; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-toolbar__search-wrap { flex: 1; }
 }

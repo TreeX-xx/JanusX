@@ -5,13 +5,13 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-12-09T06:06:24Z",
+  "updated": "2026-12-10T05:39:27.370Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd" }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/607e1d4b-8bf4-43c7-af1f-97da9ae9e30b"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd"}
   ]
 }
 ---
@@ -26,7 +26,7 @@ SuperAgent 合入后，宿主的六个引擎包从相邻源码目录切为 vendo
 
 自蓝图 1.0.12 起，工作台与 Janus 对话继续原生维护 Note，外部终端接入由 WorkflowX 市场插件提供。本篇早期阶段中有关独立蓝图 MCP 的验收记录对应 1.0.11 及更早版本。独立构建锁根据发布源生成，公共包排除本机 TypeScript 增量缓存。[当前接入](../blueprint/note-mcp.md)
 
-蓝图当前的桌面入口位于项目行，打开后在中部工作区显示。工作树在插件内切换，节点详情、内容审核与 Janus 对话共用右侧区域。下方版本记录中的全屏卡片布局属于迁移阶段，当前布局和切换语义见[模块投影与导航](../blueprint/navigation/module.md)。
+在工具箱选择「蓝图」会打开当前项目的工具标签。项目行的快捷按钮复用同一页，工作树可在插件内切换。全屏卡片布局的版本记录属于迁移阶段。[当前布局和切换语义](../blueprint/navigation/module.md)
 
 当前仓库的 `plugins/blueprint/manifest.json` 和 [0.9.10 发布说明](../../../docs/releases/v0.9.10.md) 均列出 Blueprint 1.0.9。下文的生产目录、依赖归档和功能矩阵按对应日期或候选版本理解。
 

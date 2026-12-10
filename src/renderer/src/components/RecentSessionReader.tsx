@@ -1,6 +1,5 @@
 import { Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { parkWorkspaceBlueprint } from '@/extensions/workspace-blueprint'
 import { activateWorkspaceScope } from '@/features/workspace/actions'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
@@ -80,7 +79,6 @@ export function RecentSessionReader({ destination }: { destination: Destination 
           snapshot.terminals.some(item => item.id === result.terminalId))?.[0] ?? workspace.id
       const worktree = useWorktreeStore.getState().worktreesByWorkspace[owner]
         ?.find(item => withinRuntimePath(source.cwd, item.path))
-      parkWorkspaceBlueprint()
       void activateWorkspaceScope(owner, worktree?.path).catch(() => {})
       useWorkspaceStore.getState().setActiveTerminal(result.terminalId)
       useAppStore.getState().setLoadState('terminal-active')

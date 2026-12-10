@@ -14,6 +14,8 @@ export interface ExtensionViewProps {
   active: boolean
   workspaceId: string | null
   workspacePath: string | null
+  /** Close this host container when its plugin frame requests dismissal. */
+  onClose?: () => void
 }
 
 export interface ExtensionView {

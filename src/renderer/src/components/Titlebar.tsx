@@ -14,7 +14,6 @@ import { RightDockToggle } from './right-tools/RightDockToggle'
 import { AuxiliaryPanelButtons, ToolAreaToggle } from './right-tools/AuxiliaryPanelButtons'
 import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { useAppStore } from '@/stores/app'
 import { JanusIsland } from '@/components/janus'
 import { openSessionLauncher } from '@/lib/session-launcher'
@@ -230,7 +229,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
           else if (state.runConfig) closeRunConfig()
           else closeSettings()
         }}><ArrowLeft /></button>
-          : page === 'workspace' && activeWorkbench !== WORKSPACE_BLUEPRINT && terminalPreset && <>
+          : page === 'workspace' && terminalPreset && <>
             <span data-session-name="" title={terminalName}>
               <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
               <span>{terminalName}</span>
@@ -290,7 +289,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <JanusRunOrbs />
         <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
         <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
-        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
+        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen}>
           <TitlebarRunButton />
           <ToolAreaToggle />
           {page === 'workspace' && <AuxiliaryPanelButtons />}

@@ -58,14 +58,20 @@ export async function refreshPlugins(): Promise<void> {
     && (record.state !== 'error' || record.error === 'VIEW_LOAD_FAILED') && !mounted.has(record.manifest.id)) {
     const id = record.manifest.id
     const definition = manifestContribution(record.manifest, view => props => <PluginViewShell {...props} pluginId={id} localViewId={view.id} />)
+    let localize: (() => void) | undefined
     if (id === DESIGN_PLUGIN && record.source.kind === 'official' && record.manifest.capabilities.required.includes('design.preview.v1') && record.manifest.native) {
       const view = definition.views.find(item => item.id === 'preview')
       if (view) { view.component = DesignSlot; view.icon = DesignIcon; view.launcher = 'tool-menu' }
-      const unregister = extensionRegistry.register(definition)
-      const localize = () => extensionRegistry.setViewTitle(id, 'preview', 'open', i18n.t('common:design.title'))
-      localize(); i18n.on('languageChanged', localize)
-      mounted.set(id, { digest: record.digest, unregister: () => { i18n.off('languageChanged', localize); unregister() } })
-    } else mounted.set(id, { digest: record.digest, unregister: extensionRegistry.register(definition) })
+      localize = () => extensionRegistry.setViewTitle(id, 'preview', 'open', i18n.t('common:design.title'))
+    } else if (id === 'official.blueprint') {
+      localize = () => extensionRegistry.setViewTitle(id, 'blueprint', 'open-blueprint', i18n.t('common:workbench.blueprint'))
+    }
+    const unregister = extensionRegistry.register(definition)
+    if (localize) { localize(); i18n.on('languageChanged', localize) }
+    mounted.set(id, { digest: record.digest, unregister: () => {
+      if (localize) i18n.off('languageChanged', localize)
+      unregister()
+    } })
   }
   usePluginSnapshot.setState(next, true)
   void syncPluginContext().catch(console.error)
@@ -133,19 +139,6 @@ export function initializePluginRuntime(): void {
   })
   window.electron.plugins.onEvent(({ packet }: PluginHostEvent) => {
     if (!packet || typeof packet !== 'object' || Array.isArray(packet)) return
-    if (packet.type === 'workbenchAction' && typeof packet.pluginId === 'string' && typeof packet.viewId === 'string') {
-      const id = `extension:${packet.pluginId}/${packet.viewId}`
-      const workspace = useWorkspaceStore.getState().workspaces.find(workspace => workspace.id === packet.currentProjectId)
-      const activePath = workspace ? useWorktreeStore.getState().activePaths[workspace.id] ?? workspace.path : null
-      if (useAppStore.getState().activeWorkbench !== id || packet.currentProjectId !== null
-        && (useWorkspaceStore.getState().activeWorkspaceId !== packet.currentProjectId || typeof packet.root !== 'string' || !activePath || !sameScopePath(activePath, packet.root))) return
-      if (packet.action === 'close') useAppStore.getState().closePluginWorkbench()
-      if (packet.action === 'selectProject' && typeof packet.projectId === 'string'
-        && useWorkspaceStore.getState().workspaces.some(workspace => workspace.id === packet.projectId)) useWorkspaceStore.getState().setActiveWorkspace(packet.projectId)
-      if (packet.action === 'selectWorktree' && workspace && typeof packet.scopePath === 'string') {
-        useWorktreeStore.getState().setActivePath(workspace.id, packet.scopePath)
-      }
-    }
     if (packet.type === 'openView' && typeof packet.pluginId === 'string' && typeof packet.viewId === 'string') openExtensionView(`extension:${packet.pluginId}/${packet.viewId}`, typeof packet.instanceKey === 'string' ? packet.instanceKey : undefined)
     if (packet.type === 'openPluginListing' && typeof packet.pluginId === 'string') openPluginConfiguration({ pluginId: packet.pluginId, scope: 'application', listing: true })
     if (packet.type === 'openConfiguration' && typeof packet.pluginId === 'string'
@@ -175,7 +168,20 @@ export function initializePluginRuntime(): void {
   void refreshPlugins().catch(console.error)
 }
 
-export function PluginViewShell({ pluginId, localViewId, workspaceId, workspacePath, active, location, instanceKey, document: boundDocument, onFailure, onDocumentEdit, onDocumentDraft }: ExtensionViewProps & {
+function handleFrameAction(packet: Record<string, unknown>, close: () => void) {
+  const state = useWorkspaceStore.getState()
+  const workspace = state.workspaces.find(item => item.id === packet.currentProjectId)
+  if (packet.currentProjectId !== null && (!workspace || state.activeWorkspaceId !== workspace.id
+    || typeof packet.root !== 'string' || !sameScopePath(useWorktreeStore.getState().activePaths[workspace.id] ?? workspace.path, packet.root))) return
+  if (packet.action === 'close') close()
+  if (packet.action === 'selectProject' && typeof packet.projectId === 'string'
+    && state.workspaces.some(item => item.id === packet.projectId)) state.setActiveWorkspace(packet.projectId)
+  if (packet.action === 'selectWorktree' && workspace && typeof packet.scopePath === 'string') {
+    useWorktreeStore.getState().setActivePath(workspace.id, packet.scopePath)
+  }
+}
+
+export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, workspacePath, active, location, instanceKey, onClose, document: boundDocument, onFailure, onDocumentEdit, onDocumentDraft }: ExtensionViewProps & {
   pluginId: string; localViewId: string; document?: PluginDocument; onFailure?: (code: string) => void
   onDocumentEdit?: (baseText: string, text: string, version: string) => boolean
   onDocumentDraft?: (baseText: string, version: string, update?: { text: string; expectedRevision: number }) => PluginDraft | null
@@ -193,7 +199,7 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
   const islandStage = useIslandStore(state => state.stage)
   const activeScope = useWorktreeStore(state => workspaceId ? state.activePaths[workspaceId] ?? workspacePath : null)
   const selectedProject = useWorkspaceStore(state => workspaceId ? state.activeWorkspaceId : null)
-  const rebindContext = location === 'workbench' && record?.manifest.capabilities.required.includes('views.workbench.rebind')
+  const rebindContext = extensionRegistry.getView(viewId)?.rebindContext
   const mountScope = rebindContext && projectGranted ? 'retained' : JSON.stringify([workspaceId, selectedProject, activeScope])
   const selectedScope = useRef({ workspaceId, selectedProject, activeScope })
   selectedScope.current = { workspaceId, selectedProject, activeScope }
@@ -242,29 +248,35 @@ export function PluginViewShell({ pluginId, localViewId, workspaceId, workspaceP
     return window.electron.plugins.onEvent(event => {
       if (event.instanceId !== mount.instanceId || event.instanceId !== currentInstance.current) return
       const packet = event.packet
-      if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.event === 'scope'
+      if (!packet || typeof packet !== 'object' || Array.isArray(packet)) return
+      if (packet.type === 'workbenchAction') {
+        if (location === 'workbench' && useAppStore.getState().activeWorkbench !== viewId) return
+        if (mount.context.workbenchFrame && visible && onClose) handleFrameAction(packet, onClose)
+        return
+      }
+      if (packet.event === 'scope'
         && packet.payload && typeof packet.payload === 'object' && !Array.isArray(packet.payload) && packet.payload.workspace) {
         const context = packet.payload.workspace as unknown as PluginMount['context']
         setMount(current => current ? { ...current, context } : current)
       }
-      if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.type === 'documentDraft'
+      if (packet.type === 'documentDraft'
         && packet.path === documentPath && typeof packet.editId === 'string' && typeof packet.baseText === 'string' && typeof packet.version === 'string') {
         const update = typeof packet.text === 'string' && typeof packet.expectedRevision === 'number' ? { text: packet.text, expectedRevision: packet.expectedRevision } : undefined
         const draft = onDocumentDraft?.(packet.baseText, packet.version, update) ?? null
         void pluginRequest({ type: 'documentDraftResult', instanceId: mount.instanceId, binding: mount.binding, editId: packet.editId, draft }).catch(() => {})
       }
-      if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.type === 'documentEdit'
+      if (packet.type === 'documentEdit'
         && packet.path === documentPath && typeof packet.editId === 'string' && typeof packet.baseText === 'string'
         && typeof packet.text === 'string' && typeof packet.version === 'string') {
         const applied = Boolean(onDocumentEdit?.(packet.baseText, packet.text, packet.version))
         void pluginRequest({ type: 'documentEditResult', instanceId: mount.instanceId, binding: mount.binding, editId: packet.editId, applied }).catch(() => {})
       }
-      if (packet && typeof packet === 'object' && !Array.isArray(packet) && packet.event === 'invalidated') {
+      if (packet.event === 'invalidated') {
         if (packet.reason === 'reload') setRetry(value => value + 1)
         else setFailure('INSTANCE_CLOSED')
       }
     })
-  }, [mount, documentPath, onDocumentEdit, onDocumentDraft])
+  }, [mount, location, viewId, visible, onClose, documentPath, onDocumentEdit, onDocumentDraft])
   useLayoutEffect(() => {
     if (!mount || !body.current) return
     const element = body.current

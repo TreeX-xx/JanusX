@@ -142,7 +142,7 @@
     "commands": [
       {
         "id": "open-blueprint",
-        "title": "打开蓝图",
+        "title": "蓝图",
         "action": {
           "type": "openView",
           "view": "blueprint"
