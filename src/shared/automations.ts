@@ -7,7 +7,7 @@ export const automationTaskSchema = z.object({
   input: z.string().max(128).optional(), prompt: z.string().max(8000).optional(),
   command: z.literal('diff-check').optional(),
 }).strict()
-export const automationInputSchema = z.object({
+const automationFields = z.object({
   cardId: id.optional(),
   name: z.string().trim().min(1).max(120), workspaceId: z.union([id, z.literal('')]),
   branch: z.string().min(1).max(200).regex(/^(?!-)[a-zA-Z0-9_./-]+$/),
@@ -20,7 +20,18 @@ export const automationInputSchema = z.object({
   providerId: z.string().max(128), modelId: z.string().max(128),
   // Persisted legacy field: these are execution steps within one independently scheduled task.
   tasks: z.array(automationTaskSchema).min(1).max(12),
-}).strict().superRefine((value, context) => {
+}).strict()
+
+// An editor may leave values empty while the user is changing a task.
+export const automationDraftSchema = z.object({
+  id: id.optional(), revision: z.number().int().positive().optional(),
+  input: automationFields.extend({
+    name: z.string().max(120), branch: z.string().max(200), time: z.string().max(8),
+    timezone: z.string().max(80), intervalMinutes: z.number().finite().optional(),
+    tasks: z.array(automationTaskSchema.extend({ message: z.string().max(2000).optional() })).max(12),
+  }),
+}).strict()
+export const automationInputSchema = automationFields.superRefine((value, context) => {
   if (value.schedule === 'interval' && !value.intervalMinutes) context.addIssue({ code: 'custom', message: 'Interval minutes are required' })
   if (value.tasks.some(task => task.kind === 'notification')) {
     if (value.tasks.length !== 1 || !value.tasks[0].message || value.tasks[0].input || value.workspaceId)

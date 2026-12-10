@@ -1,0 +1,7 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": [
+    "./*.ts", "./*.tsx", "../../automations/src", "../../repository/src",
+    "../../../src/renderer/src/types/*.d.ts", "../../../src/**/*.d.ts"
+  ]
+}

@@ -10,7 +10,10 @@ import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { useExperimentalStore } from '../../../src/renderer/src/stores/experimental'
-import { DEFAULT_REPOSITORY_VIEW, useHostedStore } from '../../../src/renderer/src/stores/hosted'
+import { DEFAULT_REPOSITORY_VIEW, useHostedStore as useRepository } from '../../../plugins/repository/src/state'
+import { RepositoryPanel } from '../../../plugins/repository/src/RepositoryPanel'
+import { installPanelFixture } from './optional-tool-fixture'
+import { useHostedStore } from '../../../src/renderer/src/stores/hosted'
 import type { HostedDetail, HostedItemKind, HostedMutation, HostedQuery, HostedTarget } from '../../../src/shared/ipc/hosted'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
@@ -98,13 +101,14 @@ const worktrees = Object.fromEntries(workspaces.map(workspace => [workspace.id, 
 Object.assign(window.electron.worktree, { list: async (id: string) => worktrees[id], unwatch: async () => undefined })
 useWorktreeStore.setState({ identities: Object.fromEntries(workspaces.map(workspace => [workspace.path, { host, owner: 'team', repo: workspace.name, avatarUrl: null }])), worktreesByWorkspace: worktrees, activePaths: Object.fromEntries(workspaces.map(workspace => [workspace.id, workspace.path + '-feature'])) })
 useWorkspaceStore.setState({ workspaces, activeWorkspaceId: workspaces[0].id, terminals: [], activeTerminalId: null })
+installPanelFixture('official.repository', RepositoryPanel)
 // Existing collaboration scenarios resume an Issues view; overview scenarios exercise the default.
-if (!params.has('overview')) useHostedStore.setState({ views: Object.fromEntries(workspaces.map(workspace => [workspace.path, { ...DEFAULT_REPOSITORY_VIEW, tab: 'issue' }])) })
+if (!params.has('overview')) useRepository.setState({ views: Object.fromEntries(workspaces.map(workspace => [workspace.id, { ...DEFAULT_REPOSITORY_VIEW, tab: 'issue' }])) })
 Object.assign(window, { repositoryFixture: fixture })
 await initI18n(); await changeLanguage(language)
 if (!params.has('login')) {
   const inspector = useRightToolStore.getState()
-  inspector.openTool('repository')
+  inspector.openTool('extension:official.repository/panel')
   inspector.setPinned(true)
   if (params.has('minimum')) inspector.setInspectorWidth(360)
 }

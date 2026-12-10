@@ -93,6 +93,13 @@ export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope)
   return scope === 'application' || viewId === 'extension:official.figma/design'
 }
 
+export function hasSelectedExtension(tree: WorkspacePaneNode | null, viewId: ExtensionViewId): boolean {
+  return getLeafPanes(tree).some(leaf => {
+    const tab = activePaneTab(leaf)
+    return tab?.type === 'extension' && tab.viewId === viewId
+  })
+}
+
 export function createExtensionPaneContent(viewId: ExtensionViewId, projectId: string | null, instanceKey?: string): ExtensionPaneContent | null {
   const view = extensionRegistry.getView(viewId)
   if (!view || view.location !== 'workspace' || (view.scope === 'project' && !projectId)) return null

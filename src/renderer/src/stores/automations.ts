@@ -1,7 +1,7 @@
 import { hasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { AUTOMATIONS_VIEW } from '../../../shared/optional-tools'
-import { getLeafPanes } from '@/lib/workspace-pane'
+import { createExtensionPaneContent, findPaneContent, hasSelectedExtension } from '@/lib/workspace-pane'
 import { extensionRegistry } from '@/extensions/registry'
 import { create } from 'zustand'
 import type { AutomationDraft, AutomationRun } from '../../../shared/automations'
@@ -19,6 +19,21 @@ function showAutomations(): void {
   if (!extensionRegistry.getView(AUTOMATIONS_VIEW)) return
   focusWorkspaceFront()
   useWorkspaceStore.getState().openExtensionView(AUTOMATIONS_VIEW)
+}
+
+export function showAutomationWithSuperAgent(): boolean {
+  if (!hasOpenSuperAgent()) return false
+  const content = createExtensionPaneContent(AUTOMATIONS_VIEW, null)
+  const tools = useGlobalToolsStore.getState()
+  const agent = findPaneContent(tools.paneTree, 'superagent')
+  if (!content || !agent.paneId) return false
+  showAutomations()
+  const current = useGlobalToolsStore.getState()
+  const panel = findPaneContent(current.paneTree, content.id)
+  if (panel.paneId === agent.paneId) current.dropContent(content.id, agent.paneId, 'right')
+  useGlobalToolsStore.getState().setPaneTab(agent.paneId, 'superagent')
+  useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
+  return true
 }
 
 export function receiveAutomationRemoval(id: string): void {
@@ -45,11 +60,7 @@ export function activateAutomationCompanion(): void {
   if (!extensionRegistry.getView(AUTOMATIONS_VIEW)) return
   const island = useIslandStore.getState()
   // Note: .agents/notes/workbench/ideas/automation-platform.md
-  if (island.stage !== 'expanded' && hasOpenSuperAgent()) {
-    showAutomations()
-    if (island.companionToolId !== 'automations') useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
-    return
-  }
+  if (island.stage !== 'expanded' && showAutomationWithSuperAgent()) return
   showAutomations()
   if (island.companionToolId !== 'automations' || island.stage !== 'expanded') island.openChat('', 'automations')
 }
@@ -60,7 +71,7 @@ export function subscribeAutomations(): () => void {
     useGlobalToolsStore.subscribe((state, previous) => {
       const island = useIslandStore.getState()
       if (!island.automationLocked || (state.paneTree === previous.paneTree && state.collapsed === previous.collapsed)) return
-      if (state.collapsed || !getLeafPanes(state.paneTree).some(pane => pane.tabs.some(tab => tab.id === pane.activeTabId && tab.type === 'extension' && tab.viewId === AUTOMATIONS_VIEW))) island.disconnectAutomation()
+      if (state.collapsed || !hasSelectedExtension(state.paneTree, AUTOMATIONS_VIEW)) island.disconnectAutomation()
     }),
     api.onDraft(receiveAutomationDraft),
     api.onRemoved(receiveAutomationRemoval),

@@ -1,4 +1,4 @@
-import { isOptionalTool, toolCapability } from '../../../shared/optional-tools'
+import { isOptionalTool, toolCapability, type OptionalTool } from '../../../shared/optional-tools'
 import { AutomationIcon } from '@/components/ui/AutomationIcon'
 import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
@@ -32,6 +32,23 @@ import { usePluginSnapshot } from './plugin-snapshot'
 export { usePluginSnapshot }
 const ToolPanel = lazy(() => import('./OptionalToolPanel').then(module => ({ default: module.OptionalToolPanel })))
 const mounted = new Map<string, { digest: string; unregister: () => void }>()
+const pendingViews = new Map<OptionalTool, () => void>()
+function MigrationView({ tool }: { tool: OptionalTool }) {
+  const { t } = useI18n()
+  const [retrying, setRetrying] = useState(false)
+  const [error, setError] = useState(false)
+  const retry = async () => {
+    setRetrying(true)
+    setError(false)
+    try { await pluginRequest({ type: 'catalogRefresh' }) } catch { setError(true) } finally { setRetrying(false) }
+  }
+  return <div className="p-4 text-sm" role="status">
+    <p>{t(tool === 'official.automations' ? 'plugins:waitingAutomations' : 'plugins:waitingRepository')}</p>
+    <button className="mt-2" disabled={retrying} onClick={() => void retry()}>{t('plugins:retryDownload')}</button>
+    {error && <p role="alert">{t('plugins:catalogUnavailable')}</p>}
+  </div>
+}
+
 let refreshSequence = 0
 let started = false
 export async function pluginRequest<T = unknown>(input: PluginManageRequest): Promise<T> {
@@ -53,6 +70,22 @@ export async function refreshPlugins(): Promise<void> {
       || (record.state === 'error' && record.error !== 'VIEW_LOAD_FAILED') || record.digest !== entry.digest) {
       entry.unregister(); mounted.delete(id)
     }
+  }
+  const waiting = (next.pendingToolMigration ?? []).filter(id => !next.plugins.some(record => record.manifest.id === id && record.enabled))
+  for (const [id, unregister] of pendingViews) {
+    if (!waiting.includes(id)) { unregister(); pendingViews.delete(id) }
+  }
+  for (const id of waiting) {
+    if (pendingViews.has(id) || mounted.has(id)) continue
+    const automation = id === 'official.automations'
+    const titleKey = automation ? 'common:automations.title' : 'common:rightTool.tool.repository.title'
+    const unregister = extensionRegistry.register({ id, views: [{ id: 'panel', title: i18n.t(titleKey),
+      location: automation ? 'workspace' : 'right', scope: automation ? 'application' : 'project',
+      ...(automation ? { launcher: 'tool-menu' as const } : {}), order: automation ? 6 : 2,
+      icon: automation ? AutomationIcon : RepositoryIcon, component: () => <MigrationView tool={id} /> }] })
+    const localize = () => extensionRegistry.setViewTitle(id, 'panel', 'open', i18n.t(titleKey))
+    i18n.on('languageChanged', localize)
+    pendingViews.set(id, () => { i18n.off('languageChanged', localize); unregister() })
   }
   for (const record of next.plugins) if (record.enabled && sourceAllowed(record) && ['ready', 'loading', 'active', 'error'].includes(record.state)
     && (record.state !== 'error' || record.error === 'VIEW_LOAD_FAILED') && !mounted.has(record.manifest.id)) {

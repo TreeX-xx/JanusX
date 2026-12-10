@@ -1,5 +1,11 @@
 {
+  "waitingAutomations": "Waiting to download Automations. Your existing schedules will keep running.",
+  "waitingRepository": "Waiting to download the Repository plugin.",
+  "retryDownload": "Retry download",
+  "catalogUnavailable": "The plugin catalog is unavailable.",
   "catalogSummary": {
+    "automations": "Schedule reminders and code reviews, and inspect run history.",
+    "repository": "Browse the active repository and manage issues and pull requests.",
     "blueprint": "Explore project notes, architecture and reviews in one workbench.",
     "cpa": "Manage a local CLIProxyAPI gateway or connect to an existing one.",
     "docker": "Inspect local containers, read logs and open a container terminal.",

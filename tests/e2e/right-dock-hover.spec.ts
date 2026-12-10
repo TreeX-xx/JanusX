@@ -16,11 +16,12 @@ test('loads only the tool or settings tab selected by pointer or keyboard', asyn
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await trigger.click()
   await expect(page.locator('#right-tool-panel-files').getByText('README.md')).toBeVisible()
-  await page.locator('#right-tool-rail-repository').focus()
-  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'RepositoryPanel'])
+  await expect(page.locator('[id="right-tool-rail-extension:official.repository/panel"]')).toHaveCount(0)
+  await page.locator('#right-tool-rail-git').focus()
+  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'GitPanel'])
   await page.keyboard.press('Control+,')
   await page.locator('[data-tab="usage"]').click()
-  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'RepositoryPanel', 'UsageStatsPanel'])
+  await expect.poll(() => [...requested]).toEqual(['FileExplorerTool', 'GitPanel', 'UsageStatsPanel'])
 })
 
 for (const theme of ['dark', 'white', 'planche']) {

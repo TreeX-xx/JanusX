@@ -24,35 +24,35 @@ export function call<T>(method: string, ...args: unknown[]): Promise<T> {
     channel.postMessage({ id, method, args })
   })
 }
+export function connectPanelPort(channel: MessagePort, context: (value: ToolPanelContext) => void, notify: (event: string, value: unknown) => void) {
+  port = channel
+  channel.onmessage = ({ data }) => {
+    if (data.context) return context(data.context)
+    if (typeof data.event === 'string') return notify(data.event, data.value)
+    const waiter = pending.get(data.id)
+    if (!waiter) return
+    pending.delete(data.id)
+    if (data.error) waiter.fail(new Error(data.error))
+    else waiter.finish(data.value)
+  }
+  channel.start()
+}
 export function startPanel(tool: OptionalTool, render: () => ReactNode, notify: (event: string, value: unknown) => void) {
   const root = createRoot(document.getElementById('root')!)
   window.addEventListener('message', function connect(event) {
     if (event.source !== window.parent || event.data !== tool || !event.ports[0]) return
     window.removeEventListener('message', connect)
-    const channel = event.ports[0]
-    port = channel
     let initialized: Promise<unknown> | undefined
-    channel.onmessage = ({ data }) => {
-      if (data.context) {
-        const ctx = data.context as ToolPanelContext
-        const lang = ctx.locale.startsWith('zh') ? 'zh-CN' : 'en'
-        document.documentElement.lang = lang
-        document.documentElement.dataset.theme = ctx.theme
-        for (const [key, value] of Object.entries(ctx.tokens)) document.documentElement.style.setProperty(key, value)
-        usePanel.setState(ctx)
-        if (!initialized) {
-          initialized = i18n.use(initReactI18next).init({ lng: lang, fallbackLng: 'en', defaultNS: 'common', resources: __PANEL_LOCALES__, interpolation: { escapeValue: false } })
-          void initialized.then(() => root.render(render()))
-        } else if (lang !== i18n.language) void initialized.then(() => i18n.changeLanguage(lang))
-      } else if (typeof data.event === 'string') notify(data.event, data.value)
-      else {
-        const waiter = pending.get(data.id)
-        if (!waiter) return
-        pending.delete(data.id)
-        if (data.error) waiter.fail(new Error(data.error))
-        else waiter.finish(data.value)
-      }
-    }
-    channel.start()
+    connectPanelPort(event.ports[0], ctx => {
+      const lang = ctx.locale.startsWith('zh') ? 'zh-CN' : 'en'
+      document.documentElement.lang = lang
+      document.documentElement.dataset.theme = ctx.theme
+      for (const [key, value] of Object.entries(ctx.tokens)) document.documentElement.style.setProperty(key, value)
+      usePanel.setState(ctx)
+      if (!initialized) {
+        initialized = i18n.use(initReactI18next).init({ lng: lang, fallbackLng: 'en', defaultNS: 'common', resources: __PANEL_LOCALES__, interpolation: { escapeValue: false } })
+        void initialized.then(() => root.render(render()))
+      } else if (lang !== i18n.language) void initialized.then(() => i18n.changeLanguage(lang))
+    }, notify)
   })
 }

@@ -224,7 +224,7 @@ export class PluginService {
     return this.packages.get(id)
   }
   private rememberPackage(pkg: PluginPackage): void {
-    if (isStandaloneRoundtable(pkg.manifest)) this.packages.delete(pkg.manifest.id)
+    if (isStandaloneRoundtable(pkg.manifest) || (isOptionalTool(pkg.manifest.id) && !this.records.get(pkg.manifest.id)?.enabled)) this.packages.delete(pkg.manifest.id)
     else this.packages.set(pkg.manifest.id, pkg)
   }
   async acquireRoundtable(): Promise<RoundtableAccess> {

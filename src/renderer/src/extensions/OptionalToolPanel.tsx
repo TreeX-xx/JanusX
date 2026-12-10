@@ -11,6 +11,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { WorktreeComposer } from '@/components/WorktreeDialogs'
+import './optional-tool-panel.css'
 import { automationAction, repositoryAction } from './optional-tool-actions'
 
 export function OptionalToolPanel({ tool, active }: { tool: OptionalTool; active: boolean }) {
@@ -70,7 +71,7 @@ export function OptionalToolPanel({ tool, active }: { tool: OptionalTool; active
     return () => { alive = false; port1.close(); port.current = undefined; subscriptions.forEach(unsubscribe => unsubscribe()) }
   }, [load, origin, tool])
   const project = composer && workspaces.find(row => row.id === composer.project)
-  return <div className={tool === 'official.automations' ? 'automation-panel' : undefined} style={{ height: '100%', width: '100%', minHeight: 0 }}>
+  return <div className={'optional-workbench-panel' + (tool === 'official.automations' ? ' automation-panel' : '')}>
     <iframe ref={iframe} src={origin + '/panel.html'} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
       title={t(tool === 'official.automations' ? 'common:automations.title' : 'common:rightTool.tool.repository.title')}
       style={{ border: 0, width: '100%', height: '100%', display: 'block' }} onLoad={() => setLoad(value => value + 1)} />

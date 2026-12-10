@@ -1,11 +1,10 @@
 import { z } from 'zod'
-import { automationInputSchema, type AutomationDraft } from '../../../shared/automations'
+import { automationInputSchema, automationDraftSchema } from '../../../shared/automations'
 import type { HostedIssue } from '../../../shared/ipc/hosted'
-import { useAutomationsStore } from '@/stores/automations'
+import { showAutomationWithSuperAgent, useAutomationsStore } from '@/stores/automations'
 import { useIslandStore } from '@/stores/island'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useHostedStore } from '@/stores/hosted'
-import { revealSuperAgent } from '@/lib/superagent-navigation'
 
 const id = z.string().min(1).max(128)
 const revision = z.number().int().positive()
@@ -39,14 +38,11 @@ export function automationAction(method: string, args: unknown[]) {
     })))
     case 'defaultModel': return window.electron.llm.getTerminalDefault('janus').then(row => row ? { provider: { id: row.provider.id }, modelId: row.modelId } : null)
     case 'chat': {
-      if (revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
-      else useIslandStore.getState().openChat('', 'automations')
+      if (!showAutomationWithSuperAgent()) useIslandStore.getState().openChat('', 'automations')
       return
     }
     case 'keepDraft': {
-      // An in-progress editor can contain incomplete steps. It never executes this draft.
-      if (a !== null && (!a || typeof a !== 'object' || !('input' in a) || JSON.stringify(a).length > 65536)) throw new Error('Invalid draft')
-      useAutomationsStore.getState().setDraft(a as AutomationDraft | null)
+      useAutomationsStore.getState().setDraft(automationDraftSchema.nullable().parse(a))
       return
     }
     case 'consumeFocus': {

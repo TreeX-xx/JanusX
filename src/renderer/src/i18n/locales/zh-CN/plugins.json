@@ -1,5 +1,11 @@
 {
+  "waitingAutomations": "正在等待下载自动化插件。已有定时任务会继续运行。",
+  "waitingRepository": "正在等待下载仓库插件。",
+  "retryDownload": "重新下载",
+  "catalogUnavailable": "暂时无法连接插件目录。",
   "catalogSummary": {
+    "automations": "创建定时提醒与代码审查任务，查看运行历史。",
+    "repository": "浏览当前工作区的仓库，处理 Issue 和合并请求。",
     "blueprint": "在蓝图工作台中浏览项目架构、工程笔记和审阅记录。",
     "cpa": "管理本地 CLIProxyAPI 网关，或连接已有实例。",
     "docker": "查看本地容器、跟踪日志并打开容器终端。",

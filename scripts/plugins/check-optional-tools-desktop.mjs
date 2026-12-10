@@ -20,7 +20,9 @@ const config = join(stage, 'openssl.cnf')
 await writeFile(config, '[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=server\n[dn]\nCN=localhost\n[server]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign,digitalSignature,keyEncipherment\n')
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-config', config, '-keyout', tlsKey, '-out', cert], { stdio: 'ignore' })
 const files = new Map()
+let catalogOffline = false
 const server = createServer({ cert: await readFile(cert), key: await readFile(tlsKey) }, (req, res) => {
+  if (catalogOffline && req.url === '/index.json') { res.writeHead(503); res.end(); return }
   const bytes = files.get(req.url)
   res.writeHead(bytes ? 200 : 404); res.end(bytes)
 })
@@ -76,6 +78,9 @@ try {
   await launch(profile)
   assert.deepEqual((await manage({ type: 'list' })).plugins, [])
   await expect(page.evaluate(() => window.electron.automations.list())).rejects.toThrow(/Enable the Automations plugin/)
+  await close()
+  await launch(profile)
+  assert.deepEqual((await manage({ type: 'list' })).pendingToolMigration, [])
   await manage({ type: 'catalogRefresh' })
   for (const id of [automation, repository]) {
     await manage({ type: 'installOfficial', id })
@@ -121,7 +126,13 @@ try {
 
   const legacy = join(stage, 'upgrade')
   await cp(join(profile, 'janusx/automations'), join(legacy, 'janusx/automations'), { recursive: true })
+  catalogOffline = true
   await launch(legacy)
+  assert.deepEqual([...(await manage({ type: 'list' })).pendingToolMigration].sort(), [automation, repository])
+  await expect.poll(async () => (await page.evaluate(() => window.electron.automations.list())).some(item => item.id === task.id && item.enabled)).toBe(true)
+  await expect.poll(async () => (await manage({ type: 'list' })).plugins.length).toBe(0)
+  catalogOffline = false
+  await manage({ type: 'catalogRefresh' })
   await expect.poll(async () => (await manage({ type: 'list' })).plugins.filter(item => item.enabled).length, { timeout: 25000 }).toBe(2)
   const definitions = await page.evaluate(() => window.electron.automations.list())
   assert.equal(definitions.find(item => item.id === task.id)?.enabled, true)

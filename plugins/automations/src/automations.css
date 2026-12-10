@@ -8,12 +8,7 @@
   box-sizing: border-box; font: inherit; color: inherit; border: 1px solid var(--control-border);
   background: var(--tool-card); border-radius: 6px;
 }
-.automation-panel[data-island-companion='automations'] {
-  width: min(100%, 420px);
-  margin-left: auto;
-  top: var(--island-companion-offset, 0px);
-  height: calc(100% - var(--island-companion-offset, 0px));
-}
+
 .automation-panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 5px 10px; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
 .automation-panel button:hover:not(:disabled) { background: var(--shell-hover); border-color: var(--shell-border); }
 .automation-panel button:disabled { opacity: .4; cursor: default; }

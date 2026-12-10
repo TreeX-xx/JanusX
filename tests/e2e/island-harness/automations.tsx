@@ -1,10 +1,10 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { AutomationPanel } from '../../../src/renderer/src/components/automations/AutomationPanel'
+import { AutomationPanel } from '../../../plugins/automations/src/AutomationPanel'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
-import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
+import { installPanelFixture } from './optional-tool-fixture'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
-import { receiveAutomationDraft, useAutomationsStore } from '../../../src/renderer/src/stores/automations'
+import { receiveAutomationDraft } from '../../../src/renderer/src/stores/automations'
 import { automationInputSchema, dailyReviewTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun, type AutomationsAPI } from '../../../src/shared/automations'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
@@ -59,10 +59,10 @@ const api: AutomationsAPI = {
   onChanged: callback => { listeners.add(callback); return () => { listeners.delete(callback) } },
   onDraft: () => () => {}, onCompleted: () => () => {}, onFocus: () => () => {},
 }
-Object.assign(window, { electron: { automations: api, llm: { getTerminalDefault: async () => ({ provider: { id: 'fixture-provider' }, modelId: 'fixture-model' }) } } })
+Object.assign(window, { electron: { automations: api, llm: { getTerminalProviders: async () => [{ id: 'fixture-provider', name: 'Fixture model', models: ['fixture-model'] }], getTerminalDefault: async () => ({ provider: { id: 'fixture-provider' }, modelId: 'fixture-model' }) } } })
 Object.assign(window, { automationFixture: { receiveDraft: receiveAutomationDraft } })
 useWorkspaceStore.setState({ activeWorkspaceId: 'project', workspaces: [{ id: 'project', name: 'Fixture project', path: '/fixture', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' }] })
-useRightToolStore.setState({ activeToolId: 'automations', openToolIds: ['automations'] })
+installPanelFixture('official.automations', AutomationPanel)
 useAppStore.setState({ panelCollapsed: false })
 const params = new URLSearchParams(location.search)
 useThemeStore.getState().applyExternal(params.get('theme') === 'planche' ? 'planche' : 'dark')
@@ -70,7 +70,7 @@ const panelWidth = Number(params.get('width') ?? 420)
 function Harness() {
   const [visible, setVisible] = React.useState(true)
   return <><div style={{ display: 'flex', gap: 12, padding: 8 }}><button onClick={() => setVisible(!visible)}>Toggle panel</button><button onClick={() => {
-    const input = { ...dailyReviewTemplate('project'), providerId: 'fixture-provider', modelId: 'fixture-model' }; useAutomationsStore.getState().setDraft({ input })
+    const input = { ...dailyReviewTemplate('project'), providerId: 'fixture-provider', modelId: 'fixture-model' }; receiveAutomationDraft({ input })
   }}>Receive chat draft</button></div><div style={{ width: panelWidth, height: 680, background: 'var(--tool-canvas)', '--shell-canvas': 'var(--tool-canvas)' } as React.CSSProperties}>{visible && <AutomationPanel />}</div></>
 }
 void initI18n().then(() => changeLanguage(params.get('lang') === 'en' ? 'en' : 'zh-CN')).then(() => createRoot(document.getElementById('root')!).render(<Harness />))

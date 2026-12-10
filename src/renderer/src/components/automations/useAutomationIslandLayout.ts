@@ -26,43 +26,40 @@ export function useAutomationIslandLayout(shellRef: RefObject<HTMLDivElement>, e
     if (!enabled) { setVeil(null); return }
     const island = shellRef.current
     const automation = automationRoot
-    const panel = automation?.closest<HTMLElement>('#right-tool-panel') ?? automation
-    if (!island || !automation || !panel) return
+    const container = automation?.parentElement
+    if (!island || !automation || !container) return
     const cluster = island.closest<HTMLElement>('.janus-island-cluster')
     const owners = [island, cluster].filter((element): element is HTMLElement => Boolean(element))
-    const region = automation.closest<HTMLElement>('[id="right-tool-panel-automations"]')
+    automation.dataset.islandCompanion = 'automations'
     let frame = 0
     const apply = () => {
       if (!automation.isConnected || automation.closest('[hidden], [aria-hidden="true"]')) {
         useIslandStore.getState().releaseCompanion(); return
       }
-      const bounds = panel.getBoundingClientRect()
-      const dockTop = panel.closest('aside')?.getBoundingClientRect().top ?? 40
+      const bounds = automation.getBoundingClientRect()
+      const dockTop = container.getBoundingClientRect().top
       const layout = layoutAutomationIsland({ viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, panelLeft: bounds.left, dockTop })
       for (const element of owners) {
         element.dataset.toolCompanion = layout.mode
         for (const key of Object.keys(geometryProperties) as (keyof typeof geometryProperties)[]) element.style.setProperty(geometryProperties[key], `${layout.island[key]}px`)
       }
-      panel.dataset.islandCompanion = 'automations'
-      panel.style.setProperty('--island-companion-offset', `${layout.panelOffset}px`)
+      automation.style.setProperty('--island-companion-offset', `${layout.panelOffset}px`)
       setVeil(previous => previous?.right === layout.veil.right && previous.bottom === layout.veil.bottom ? previous : layout.veil)
     }
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(apply) }
     const resize = new ResizeObserver(schedule)
-    resize.observe(panel)
-    const mutation = new MutationObserver(schedule)
-    if (region) mutation.observe(region, { attributes: true, attributeFilter: ['hidden', 'aria-hidden'] })
+    resize.observe(container)
     window.addEventListener('resize', schedule)
     apply()
     return () => {
-      cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect()
+      cancelAnimationFrame(frame); resize.disconnect()
       window.removeEventListener('resize', schedule)
       for (const element of owners) {
         delete element.dataset.toolCompanion
         for (const property of Object.values(geometryProperties)) element.style.removeProperty(property)
       }
-      delete panel.dataset.islandCompanion
-      panel.style.removeProperty('--island-companion-offset')
+      delete automation.dataset.islandCompanion
+      automation.style.removeProperty('--island-companion-offset')
     }
   }, [shellRef, enabled, automationRoot])
   return enabled ? veil : null

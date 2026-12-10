@@ -72,7 +72,9 @@ useWorkspaceStore.setState({
   fileTreeLoadState: 'idle',
 })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
+const repository = 'extension:official.repository/panel' as const
+extensionRegistry.register({ id: 'official.repository', views: [{ id: 'panel', title: 'Repository', location: 'right', scope: 'project', order: 2, component: () => <div>Repository fixture</div> }] })
+useRightToolStore.setState({ openToolIds: ['files', 'git', repository], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
 useAppStore.setState({ panelCollapsed: false })
 const toolActivations: Array<string | null> = []
 useRightToolStore.subscribe((state, previous) => {
@@ -88,9 +90,9 @@ Object.assign(window, { builtinExtensionFixture: {
   },
   close: (id: string) => useRightToolStore.getState().closeTool(id),
   collapse: () => useAppStore.getState().setPanelCollapsed(true),
-  disable: (id: string) => extensionRegistry.disable(`janusx.${id}`),
-  enable: (id: string) => extensionRegistry.enable(`janusx.${id}`),
-  open: (id: string) => openExtensionView(`extension:janusx.${id}/panel`),
+  disable: (id: string) => extensionRegistry.disable(id === 'repository' ? 'official.repository' : `janusx.${id}`),
+  enable: (id: string) => extensionRegistry.enable(id === 'repository' ? 'official.repository' : `janusx.${id}`),
+  open: (id: string) => openExtensionView(id === 'repository' ? repository : `extension:janusx.${id}/panel`),
   selectProject: (id: string) => useWorkspaceStore.setState({ activeWorkspaceId: id,
     workspaces: ['palette', 'other'].map((projectId) => ({ id: projectId, name: projectId, path: `C:/${projectId}`,
       clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '' })),

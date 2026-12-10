@@ -224,7 +224,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'windowOpen': await runtime.openWindow(request.id, request.view, request.projectId, request.scopePath); break
         case 'windowCover': runtime.setCovered(request.covered); break
         case 'taskStart': case 'taskCancel': case 'credentialStatus': case 'credentialSet': data = await service.backgroundManage(request); break
-        case 'list': data = { ...service.snapshot(), pendingMemories: service.officialNative(PERSONAL_PROFILE_PLUGIN) ? pendingMemories : 0, distribution: distribution.snapshot() }; break
+        case 'list': data = { ...service.snapshot(), pendingToolMigration: toolMigration(), pendingMemories: service.officialNative(PERSONAL_PROFILE_PLUGIN) ? pendingMemories : 0, distribution: distribution.snapshot() }; break
         case 'toolAvailable': data = Boolean(service.optionalToolPackage(request.id)); break
         case 'catalogRefresh': await distribution.refresh(); void migrateToolPackages(service, distribution).catch(error => console.warn('[tool migration]', error)); break
         case 'installCancel': distribution.cancel(); break
