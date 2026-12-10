@@ -9,13 +9,20 @@ function checkPath(path) {
     throw new Error('Desktop packages must obtain plugins from the marketplace: ' + path)
   }
 }
+function checkArchiveEntry(path) {
+  checkPath(path)
+  const name = path.replaceAll('\\', '/').replace(/^\/+/, '')
+  if (name.startsWith('docs/') || /^node_modules\/pdfjs-dist\/[^/]+\//.test(name)) {
+    throw new Error('Package the built renderer assets and omit the source copy: ' + path)
+  }
+}
 async function verifyDesktopPlugins(directory) {
   async function scan(current) {
     for (const item of await readdir(current, { withFileTypes: true })) {
       const path = join(current, item.name)
       checkPath(relative(directory, path))
       if (item.isDirectory()) await scan(path)
-      else if (item.name === 'app.asar') for (const entry of listPackage(path)) checkPath(entry)
+      else if (item.name === 'app.asar') for (const entry of listPackage(path)) checkArchiveEntry(entry)
     }
   }
   await scan(directory)

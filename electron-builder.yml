@@ -50,6 +50,9 @@ files:
   - "!CLAUDE.md"
   - "!artifacts{,/**/*}"
   - "!apps{,/**/*}"
+  # Marketplace previews imported from docs are emitted into out/renderer by Vite.
+  # Note: .agents/notes/desktop/packaged-hoisted-deps.md
+  - "!docs{,/**/*}"
   - "!scripts/android-lab{,/**/*}"
   - "!scripts/remote-lab{,/**/*}"
   - "!design{,/**/*}"
@@ -80,9 +83,10 @@ files:
   - "!node_modules/.vite-cache{,/**/*}"
   - "!node_modules/.vite-*{,/**/*}"
   - "!node_modules/monaco-editor{,/**/*}"
-  # PDF rendering uses Chromium Canvas; its optional Node/Skia backend is unused.
-  # Keep pdfjs-dist metadata and bundled renderer assets.
+  # Vite emits the PDF viewer, worker, fonts, CMaps and WASM. Keep the npm
+  # package's root metadata and license, and omit its duplicate distribution.
   # Note: .agents/notes/workbench/file-editor-experience.md
+  - "!node_modules/pdfjs-dist/*/**/*"
   - "!**/node_modules/@napi-rs/canvas{,/**/*}"
   - "!**/node_modules/@napi-rs/canvas-*{,/**/*}"
 

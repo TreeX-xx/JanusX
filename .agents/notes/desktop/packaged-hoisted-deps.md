@@ -13,10 +13,7 @@
       "originalBodyHash": "a1ad61bf0d817d4c8d2cf532836d55b3bc508dbbd3f5d7b47548a9dd1e893fca",
       "category": "formal",
       "reason": "Retains the source decision in implemented lifecycle; body documents Packaged node_modules is copied verbatim, not re-derived. No age-based archival.",
-      "edits": [
-        "Removed redundant Agent Note title prefix",
-        "Removed lifecycle duplicated by frontmatter"
-      ],
+      "edits": ["Removed redundant Agent Note title prefix","Removed lifecycle duplicated by frontmatter"],
       "baseline": {
         "revision": "d59d9a8808cf2e3a2f02520144d8371a20ebdf56",
         "path": ".agents/notes/implemented/bug-fix/2026-09-20-packaged-hoisted-deps.md",
@@ -25,13 +22,14 @@
       }
     }
   },
-  "updated": "2026-11-18T02:25:50Z",
+  "updated": "2026-12-10T09:03:44.115Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
 # Packaged node_modules: verbatim copy and production closure
 
 ## Problem
+
 The 0.8.7 portable and setup builds start and immediately exit: no window, no error dialog, no log. The packaged main process rejects during `bootstrapApp` with `ERR_MODULE_NOT_FOUND` for `micromark-util-subtokenize` (imported by `micromark-core-commonmark`) and `unist-util-visit-parents` (imported by `mdast-util-find-and-replace`), and `src/main/index.ts` turns that rejection into `process.exit(1)` before Electron is ready. Nothing is written anywhere because `electron-log` is itself reached through the broken chain (`src/main/updater/service.ts` is one of the bootstrap dynamic imports), so the failure is invisible from the user's side.
 
 The packages are not missing from the install: `package-lock.json` hoists both to the project root and they exist there on disk. They are missing from `app.asar`'s `node_modules` root. electron-builder does not copy `node_modules` verbatim; it re-derives the tree with `node-dep-tree --flatten` (`app-builder-lib`'s `computeNodeModuleFileSets`) and writes anything that tool calls a conflict one level down, under whichever parent it picked. Measured on the shipped 0.8.7 archive, 35 packages end up nested-only. Two of them sit on the startup path, so startup dies; the rest (`semver`, `fs-extra`, `chalk`, `negotiator`, `iconv-lite`, `lru-cache`, `ajv`, `side-channel-list/map/weakmap`, `socks-proxy-agent`, `http-proxy-agent`, `node-addon-api`, `mdast-util-gfm-*`, `micromark-extension-gfm-*`) would have failed later at runtime, and the same missing set breaks the renderer's `react-markdown` chain, which is also resolved from inside the archive.
@@ -41,8 +39,8 @@ Local verification never saw this. `scripts/check-packaged-runtime.mjs` launched
 ### Packaged node_modules carries the production closure only
 The portable installer of 0.8.7 ships 301 MiB because app.asar carries the entire installed node_modules. The archive holds 870 MiB of file payload, and 612 MiB of that belongs to packages the production dependency closure never reaches: `electron`'s own dist (284 MiB, including the 192 MiB electron.exe that electron-builder also places beside the app), every platform binary of `app-builder-bin` (207 MiB), `typescript` (19 MiB) and the test and build toolchain. smart unpacking writes the same 490 MiB a second time into app.asar.unpacked, because it flags every .exe and .dll inside those trees as unpacked, so the packaged build holds 1.3 GiB on disk for an app whose own code is 39 MiB. node_modules reaches the archive verbatim so that hoisted dependencies stay resolvable from the archive root, and the note that introduced that copy records the size as a follow-up for a resolution audit: Packaged node_modules is copied verbatim, not re-derived.
 
-
 ## Decision
+
 `node_modules` is now copied exactly as npm installed it. `electron-builder.yml` sets `beforeBuild: ./scripts/electron-before-pack.cjs`, whose `false` return tells electron-builder that dependencies are prepared outside of it, which switches off `computeNodeModuleFileSets` entirely; Electron-builder 26 skips the root `node_modules` during the main file walk. The `beforePack` hook adds a separate copy of that directory with the existing package exclusions. An explicit nested `node_modules` pattern retains dependencies beside workspace packages. Keep `npmRebuild` at its default so the `beforeBuild` hook runs and disables the dependency collector. Nothing is re-derived, so no hoisted package can be nested away from the archive root, and the fix covers main, preload and renderer in one move.
 
 `files` excludes only what provably cannot reach a packaged runtime: repository sources, caches and build outputs, and `packages` plus `node_modules/monaco-editor`, both of which are bundled into `out` (`electron.vite.config.ts` lists `@janusx/llm-core` under `externalizeDepsPlugin({ exclude })`, and Monaco ships as per-language renderer assets).
@@ -60,9 +58,14 @@ The exclusions keep the verbatim layout. They remove whole package directories i
 
 Maintained `design/` prototypes and `vendor/janus-agent` archives are excluded from the application. The retired `_design` root remains excluded to protect older local material. The engine archives remain repository build inputs; runtime loads the installed packages under `node_modules`. Accumulating historical archives and prototype screenshots previously raised a local build to 274.5 MiB of asar payload. The package boundary gate requires these exclusions, preserving the existing 260 MiB budget. Design source consolidation does not change the runtime boundary.
 
+### 桌面安装包中的市场预览图和离线 PDF
 
+Vite 将蓝图插件详情页使用的 PNG、PDF 阅读器和 worker 编译进 `out/renderer`，同时复制 PDF 解码所需的 CMaps、字体、WASM 与许可证。桌面包排除仓库 `docs/` 和根 `node_modules/pdfjs-dist/` 下各子目录的分发副本，保留 npm 包根元数据与许可证。[打包规则](../../../electron-builder.yml) · [成品校验](../../../scripts/check-packaged-plugins.cjs)
+
+2026-12-10 在 macOS arm64 用相同的 583 个桌面构建输出制作两套本地签名安装包。DMG 从 193.99 降到 167.07 MiB，ZIP 从 187.49 降到 161.27 MiB，`app.asar` 从 197.18 降到 155.94 MiB。将精简后的 ZIP 解压到仓库外，验证了空白配置的插件数为零、市场蓝图详情页可显示 1760 × 940 的预览图、单独导入的 WorkflowX 插件可打开设置页，以及离线 PDF 可在主窗口和浮窗间切换并保留页码。[录入回归的打包边界](../../../tests/packaging/marketplace-only.test.mjs) · [PDF 桌面测试](../../../tests/e2e/pdf-preview-desktop.spec.ts)
 
 ## Alternatives considered
+
 - Repair the archive after packaging by hoisting nested-only packages — closest to the original layout and the smallest diff, but `@electron/asar` cannot reproduce electron-builder's asar writer: electron-builder marks unpacked paths through its own smartUnpack detection, so a re-pack from `asarUnpack` globs alone silently repacked `node_modules/node-pty/LICENSE` into the archive and would have broken the native module.
 - Overlay only the affected packages through `files` object-form entries — keeps the archive within a few megabytes of the old one, but the affected set cannot be predicted: a lockfile rule of "required by more than one declared dependency" missed 29 of the 35 nested-only packages, and the only exact source is the archive electron-builder already wrote, which forces a two-pass build.
 - Ship a flat `node_modules` beside the archive under `resources/` — resolution does reach it, but the overlay must be self-contained, so it costs the whole tree again instead of the 1.5 MB that verbatim selection adds.
@@ -71,8 +74,8 @@ Maintained `design/` prototypes and `vendor/janus-agent` archives are excluded f
 ### Packaged node_modules carries the production closure only
 Re-deriving the tree with electron-builder's own dependency pass, by dropping the `beforeBuild` hook, produces an exact production selection for free. That pass writes a package it calls a conflict one level down, which is what removed hoisted packages from the archive root and killed packaged startup; the verbatim copy is the fix that keeps them resolvable. Pruning node_modules inside `beforePack` mutates the working tree that dev and verify run against, and a staging copy would have to carry `out/`, `packages/` and `package.json` as well, making the packaged build depend on a second tree that can drift from the first. Keeping a hand-maintained exclusion list without the closure generator is fragile in the other direction: the list is 416 entries, it drifts with every dependency change, and nothing notices until an installer grows back to 300 MiB. Excluding only the largest trees leaves most of the weight in place, since the 436 dev-only packages total 741 MiB on disk and the largest 45 of them account for under half.
 
-
 ## Consequences
+
 - **Gains**: the packaged app launches from a directory outside the repository; 35 nested-only packages, including runtime-required `semver`, `fs-extra` and the markdown chain, resolve from the archive root; `check:packaged-runtime` fails loudly instead of passing on a build whose artifacts are broken. Verification: `npm run typecheck`, `npm run build`, `npm run check:notes`, `npm run package:win` (which ends in `check:portable-runtime`) and a neutral-directory launch of both the unpacked and portable builds.
 - **Costs and limits**: `app.asar` grows because npm's hoisted tree is larger than electron-builder's pruned selection, so both installers grow with it; `package:win` and the release workflow now spend a launch on verification; the smoke covers the main-process module graph, so a renderer-only unresolvable import still needs the archive-root assertion or a renderer check to catch. Revisit the size by excluding build-toolchain packages once a resolution audit can prove each exclusion is safe.
 

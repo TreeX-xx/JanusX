@@ -10,6 +10,7 @@ const REQUIRED_TREE_EXCLUSIONS = [
   'scripts/plugins',
   'packages/plugin-sdk/template',
   'tests',
+  'docs',
   'wiki',
   'design',
   '_design',

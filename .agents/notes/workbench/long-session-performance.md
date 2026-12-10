@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-10T08:19:31.322Z",
+  "updated": "2026-12-10T09:03:44.115Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0"}
@@ -151,6 +151,18 @@ Note 索引在空闲时只预热当前工作区所选的工作树，没有选择
 150 项单元测试和 40 项浏览器回归通过，包含工具首次加载、设置导航、工作区或工作树切换，以及回到已预热项目。[按需加载回归](../../../tests/e2e/right-dock-hover.spec.ts) · [索引切换回归](../../../tests/e2e/host-boundary.spec.ts)
 
 本机原始结果在 `artifacts/startup-workbench-20261201-001657/` 下。`release-empty.json`、`release-workspaces.json` 和 `release-windows-all.json` 保留每次采样的进程、内存和对应功能检查。
+
+### 普通版在不同插件安装状态下的冷启动
+
+2026-12-10 在 macOS arm64 的生产构建 `d4437376` 上对照 Blueprint 1.0.11、CPA 1.0.1 与 WorkflowX 0.1.0 三个签名插件。每组用独立配置，工作区、会话与插件页面均为零。每次取启动后第 28、30、32 秒的 JanusX 进程树物理内存中位数，各组再取三次启动的中位数。
+
+| 普通版配置 | 进程树物理内存 | 插件原生子进程 |
+| --- | ---: | ---: |
+| 全新安装 | 267.35 MiB | 0 |
+| 三个插件已安装并停用 | 270.65 MiB | 0 |
+| 三个插件已启用，未打开页面 | 338.93 MiB | 2 |
+
+停用组仍会读取并持有包资源。主进程的 V8 外部分配从 6.25 增至 14.85 MiB，三个插件的文件合计 8.56 MiB。启用组的 Blueprint 与 CPA 原生进程各占 35.31 和 25.63 MiB。WorkflowX 0.1.0 在首次调用时启动，同一启用配置在前一构建 `2fd3c4d3` 中启动三个原生进程，物理内存为 355.76 MiB。原始采样位于本机 `artifacts/plugin-startup-audit.26Qif1/startup-samples.json`。[插件恢复](../../../src/main/plugins/service.ts) · [原生进程生命周期](../../../src/main/plugins/native-process.ts)
 
 ## Windows 空白启动与圆桌依赖
 
