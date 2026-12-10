@@ -253,12 +253,6 @@
 .panel[data-float-gesture=corner] { cursor: nesw-resize; }
 .panel[data-transient='true'] .resizeHandle { display: none; }
 
-.panel[data-island-companion='automations'] {
-  top: var(--island-companion-offset, 0px);
-  bottom: 8px;
-  height: auto;
-  transition: none;
-}
 
 /* Note: .agents/notes/workbench/git-workbench.md — the list remains the drag/resize anchor. */
 @property --git-reader-progress {

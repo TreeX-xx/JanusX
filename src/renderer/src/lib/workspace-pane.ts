@@ -88,6 +88,8 @@ export function createMarkdownPaneContent(panelId: string): MarkdownPaneContent 
   return { type: 'markdown', id: `markdown:${panelId}`, panelId }
 }
 
+export const AUTOMATIONS_VIEW = 'extension:janusx.automations/panel'
+
 // The Figma tool follows the selected project without occupying its terminal layout.
 // See .agents/notes/workbench/service-integrations.md.
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
@@ -157,6 +159,13 @@ export function getLeafPanes(node: WorkspacePaneNode | null): WorkspacePaneLeaf[
 
 export function activePaneTab(leaf: WorkspacePaneLeaf) {
   return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
+}
+
+export function hasSelectedExtension(tree: WorkspacePaneNode | null, viewId: ExtensionViewId): boolean {
+  return getLeafPanes(tree).some(leaf => {
+    const tab = activePaneTab(leaf)
+    return tab?.type === 'extension' && tab.viewId === viewId
+  })
 }
 
 export function getVisibleSplitTerminalIds(tree: WorkspacePaneNode | null): ReadonlySet<string> {

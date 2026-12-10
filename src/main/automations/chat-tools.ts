@@ -44,7 +44,7 @@ export function attachAutomationTools(ports: ChatTurnPorts, options: {
           const input = automationInputSchema.parse({ ...dailyReviewTemplate(options.workspaceId), providerId: options.providerId, modelId: options.modelId,
             ...(previous ? service.input(previous) : {}), ...args.input, enabled: previous ? args.input?.enabled ?? previous.enabled : false })
           if (method === 'preview') output = await service.preview(input, previous?.id)
-          else { const draft = { input, id: previous?.id, revision: previous?.revision }; options.onDraft(draft); output = { draft, saved: false, message: 'Review, preview or save the task in the right panel.' } }
+          else { const draft = { input, id: previous?.id, revision: previous?.revision }; options.onDraft(draft); output = { draft, saved: false, message: 'Review, preview or save the task in Automations in the toolbox.' } }
         }
         return { ...result, status: 'completed', completedAt: new Date().toISOString(), durationMs: Date.now() - Date.parse(startedAt), summary: 'Automation operation completed', output }
       } catch (error) {

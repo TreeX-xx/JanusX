@@ -35,7 +35,7 @@ JanusX 是面向 AI 编程的桌面工作台。左栏按项目和 Git 工作树�
 
 ### 自动化
 
-用卡片组织提醒与代码审查任务，为每项任务设置运行周期。也可以立即运行并查看结果。定时任务在 JanusX 运行期间执行。
+从工具箱打开「自动化」，用卡片组织提醒与代码审查任务，为每项任务设置运行周期。也可以立即运行并查看结果。定时任务在 JanusX 运行期间执行。
 
 <a href="./docs/assets/readme/zh-CN/automations.gif"><img src="./docs/assets/readme/zh-CN/automations.gif" alt="调整发布提醒的运行间隔，手动运行一次，并查看结果。" width="1000" /></a>
 

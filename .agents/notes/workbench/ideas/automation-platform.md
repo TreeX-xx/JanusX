@@ -5,12 +5,12 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-30",
-  "updated": "2026-12-01T01:56:32Z",
+  "updated": "2026-12-10T10:35:22.627Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/a73f2f05-7198-52b1-90ca-187f682460c1" },
-    { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/144067d8-ab32-445a-bef0-d5e0c2075cc3" }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/a73f2f05-7198-52b1-90ca-187f682460c1"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/144067d8-ab32-445a-bef0-d5e0c2075cc3"}
   ]
 }
 ---
@@ -32,6 +32,8 @@
 本轮先交付独立通知提醒闭环：自然对话生成草案、分钟间隔、编辑内容和周期、保存启用、试跑、停用与重启恢复，并回归原有代码审查。通用 Agent 任意任务执行、更多资源与事件触发作为后续阶段，不能将现有审查执行器宣传为已经支持通用任务。保持本地应用常驻约束，休眠或关闭期间不持续执行；恢复后不逐次补发积压提醒。
 
 ## 当前实现与验证
+
+2026-12-10 工具箱导航在构建后的 macOS 桌面通过六项自动化回归。覆盖中英文入口、无项目时打开、跨两个工作区保留未保存的任务、从通知定位运行结果、与 Island 及 SuperAgent 联动，以及关闭页面后按原计划运行提醒。[桌面回归](../../../../tests/e2e/desktop-automations.spec.ts)
 
 2026-11-08 侧栏默认连接与锁定：`npx vitest run tests/unit/automation-island-layout.test.ts tests/unit/automation-intent.test.ts tests/unit/right-tool-state.test.ts` 56 项通过。`npx playwright test tests/e2e/automation-chat-routing.spec.ts tests/e2e/automations.spec.ts tests/e2e/island-notifications.spec.ts tests/e2e/island-chat-surface.spec.ts --project=island --workers=1 --output=artifacts/automation-companion-browser-final` 31 项通过，覆盖未启动／已启动 SuperAgent、自动点亮与禁用眼睛、Esc 保持连接、切换／关闭／重开、草稿与既有通知及编辑流程。
 
@@ -105,7 +107,7 @@ Island 接收 automation 通知并定位右侧卡片／运行，右栏有一次�
 
 2026-10-31 用户实施约束：除必要实施外不设计多余机制；不提供阈值、预算、保留期、重试等可调参数与设置，内部限定一律用固定常量表达；首版验证不需要的机制不预先建设。
 
-建议采用宿主自动化服务，统一管理定义、调度、运行记录、权限、恢复和结果。Janus 对话负责生成结构化草案，执行器负责运行已固定的任务。自动化作为原生功能按插件机制组织，界面固定在右侧栏；定时器、队列和持久化不依赖页面存活。首版是本地桌面常驻执行，退出应用后不能继续调度；服务化与远程常驻另行实施。
+建议采用宿主自动化服务，统一管理定义、调度、运行记录、权限、恢复和结果。Janus 对话负责生成结构化草案，执行器负责运行已固定的任务。自动化作为原生功能按插件机制组织，界面从工具箱打开。定时器、队列和持久化由宿主独立维护。首版是本地桌面常驻执行，退出应用后不能继续调度；服务化与远程常驻另行实施。
 
 最终本地检查：`npx vitest run tests/unit/automations.test.ts tests/unit/automation-chat-tools.test.ts tests/unit/right-tool-state.test.ts tests/unit/app-shutdown.test.ts` 共 54 项通过；自动化浏览器两项与真实桌面一项通过。`npm run build:app`、`npx tsc --noEmit`、新增模块及接入文件定向 ESLint、`node scripts/i18n-check.mjs` 通过；Note 检查为 0 错误、17 项既有跨仓库链接诊断。截图保存在 `artifacts/automations/panel.png` 与 `artifacts/automations/desktop.png`。首次并发冷启动校验曾触发夹具等待超时，改为等待真实运行结束并为浏览器冷启动留足时间后顺序复验通过。
 
@@ -117,19 +119,19 @@ Island 接收 automation 通知并定位右侧卡片／运行，右栏有一次�
 
 桌面回归暴露了现存的会话 ID／加载列表不一致：界面原先会显示首个会话，却继续使用已不存在的活动 ID 创建控制器。默认加载前现在校正为实际显示的有效会话，控制器的资源、发送和运行状态统一使用该 ID；回退跳过临时工程面板会话，避免把默认项目附加到不可见目标。
 
-Island 当前对话发送包含“自动化”、定时任务／提醒／通知或周期提醒等中英文明确模式的消息时，立即打开自动化侧栏、进入伴随态并使用现有并排／上下避让布局，无需等待模型回复；普通聊天保持当前工具。模型通过 `automation:draft` 返回草案时也激活相同入口，保证未命中本地文本规则的实际草案可见。侧栏首次懒加载期间保留伴随请求，待 DOM 可见后才测量，避免提前解除。该入口联动不自动保存、启用或运行计划，也不扩展现有调度／任务类型。
+Island 当前对话发送包含“自动化”、定时任务／提醒／通知或周期提醒等中英文明确模式的消息时，立即打开全局自动化标签、进入伴随态并使用现有并排／上下避让布局，无需等待模型回复；普通聊天保持当前工具。模型通过 `automation:draft` 返回草案时也激活相同入口，保证未命中本地文本规则的实际草案可见。工具页首次按需加载期间保留伴随请求，待 DOM 可见后才测量，避免提前解除。该入口联动不自动保存、启用或运行计划，也不扩展现有调度／任务类型。
 
-当前面板采用 RightDock 的 `shell-*`／`tool-*` 主题令牌和 30–32px 控件尺度：顶部工具栏固定，卡片分层显示项目、分支、周期与状态，选中后在列表下方展示运行记录和报告。编辑页按基本信息、周期、顺序任务与模型分组，任务使用可读名称和编号，输入绑定仍保存原始任务 ID；仅手动执行隐藏时间与时区控件，高级选项收纳重选基准。保存操作固定在面板底部，预览与试跑保留在表单末尾。宽度不超过 320px 时通过容器查询将并排字段转为单列，图标操作提供双语名称及键盘焦点，减少动态效果时关闭控件过渡。该调整不改变宿主调度、授权及持久化语义。
+当前面板采用工作台的 `shell-*`／`tool-*` 主题令牌和 30–32px 控件尺度：顶部工具栏固定，卡片分层显示项目、分支、周期与状态，选中后在列表下方展示运行记录和报告。编辑页按基本信息、周期、顺序任务与模型分组，任务使用可读名称和编号，输入绑定仍保存原始任务 ID；仅手动执行隐藏时间与时区控件，高级选项收纳重选基准。保存操作固定在面板底部，预览与试跑保留在表单末尾。宽度不超过 320px 时通过容器查询将并排字段转为单列，图标操作提供双语名称及键盘焦点，减少动态效果时关闭控件过渡。该调整不改变宿主调度、授权及持久化语义。
 
-从右栏打开自动化或从通知查看任务时，侧栏保持独立浏览状态，Eye 保持默认样式。点击标题栏 Eye 建立对话联动并点亮双眼，面板以双层中性细框和标题带提示连接。SuperAgent 标签已打开且在当前工作区可用时，Eye 唤出该标签，否则展开 Island Chat。Eye 的无障碍名称随目标切换。Island 内发起的请求使用[普通只读对话](../island-hifi-optimized-alignment.md#chat-单界面展开)生成草案，实际运行由用户在自动化面板启动。点击 Island 和伴随面板之外会收起 Island 并保留连接。Esc 和终端切换也保留连接。显式收起、关闭或切换侧栏时释放连接，会话和草稿均保留。
+从工具箱打开自动化或从通知查看任务时，工具页保持独立浏览状态，Eye 保持默认样式。点击标题栏 Eye 建立对话联动并点亮双眼，面板以双层中性细框和标题带提示连接。SuperAgent 标签已打开且在当前工作区可用时，Eye 唤出该标签，否则展开 Island Chat。Eye 的无障碍名称随目标切换。Island 内发起的请求使用[普通只读对话](../island-hifi-optimized-alignment.md#chat-单界面展开)生成草案，实际运行由用户在自动化面板启动。点击 Island 和伴随面板之外会收起 Island 并保留连接。Esc 和终端切换也保留连接。显式收起工具区、关闭或离开自动化标签时释放连接，会话和草稿均保留。
 
-`useAutomationIslandLayout` 继续只处理 Island 对话的临时几何：宽度足够时并排，左侧不足 360px（另预留边距和 48px 功能按钮列）时上下排列，右栏使用独立滚动区；背景遮罩避开自动化面板。响应式折叠时临时保持伴随浮动面板可见，显式收起侧栏则恢复几何；普通悬浮预览不主动打开对话。切换备忘录时，连接和自动化布局持续生效。2026-11-03 移除的“一句话生成”卡片及预设提示词继续保持移除，原有自然对话工具消费任务请求。下述 2026-11-03 的 Esc／重复激活解锁证据属于历史行为，由本轮侧栏锁定规则替代。
+`useAutomationIslandLayout` 按当前工具区的位置避让 Island。宽窗口并排展示对话和编辑器，宽度不足时上下排列，各自滚动。收起工具区、关闭或离开自动化标签会释放联动。切换到备忘录时，自动化保持连接。下列旧版验证保留当时的侧栏交互记录。
 
 联动验证（2026-11-03）：`npx vitest run tests/unit/automation-island-layout.test.ts tests/unit/right-tool-state.test.ts` 36 项通过，后续补充功能按钮列边界后布局六项复验通过。`npx playwright test tests/e2e/automations.spec.ts tests/e2e/island-chat-surface.spec.ts --project=island --workers=1` 13 项通过。`npx playwright test tests/e2e/desktop-automations.spec.ts --project=desktop --workers=1` 最终一项通过：真实构建桌面验证不注入提示词、并排／680px 窄窗上下排列、外侧按钮不越界、单列 Chat 与会话选择器、编辑时不收起、Esc／重复激活解锁、草案保留、恢复响应式显隐，以及原有保存和重启恢复。检查截图时修正了浮动面板 top 覆盖、功能按钮列预留和 Chat 网格／相对定位的选择器优先级。最终构建、类型检查、定向 ESLint、双语检查通过，未调用模型。人工复核 dark 宽窗／窄窗与 planche 宽窗，截图为 `artifacts/automations/island-locked-desktop.png`、`island-locked-narrow.png` 和 `island-locked-planche.png`。
 
 界面验证（2026-11-02）：`npx playwright test tests/e2e/automations.spec.ts --project=island --workers=1` 六项通过，覆盖原有编辑／预览／保存／运行取消、任务排序，以及 dark／planche × 300／420px 的无横向溢出、固定保存栏、手动和每周周期、中英文长名称、基准展开和键盘选择。最后补充任务区截图后以 `--grep 'layout stays'` 重跑四项通过。`npx playwright test tests/e2e/desktop-automations.spec.ts --project=desktop --workers=1` 一项通过，验证构建桌面的保存、无变化跳过和重启恢复。`npm run build:app`、`npx tsc --noEmit`、面板定向 ESLint、`node scripts/i18n-check.mjs` 通过；Note 检查 0 错误，仍有 17 项既有跨仓库链接诊断。人工检查了实际桌面及深浅主题的列表、编辑和任务区截图，文件位于 `artifacts/automations/`。本轮 UI 回归未调用真实模型。
 
-2026-10-31 用户确认：自动化作为原生功能提供，本身遵循插件机制，界面固定在右侧栏。按此理解，该功能随应用交付，不是第三方插件，也不是单独下载安装的官方插件包；按内置扩展的贡献语义登记命令、入口与视图，承载方式与文件树、Git、会话管理等内置扩展一致，通过宿主服务访问 Git、Agent、通知与存储能力。右侧栏入口常驻，配置卡片、运行历史与结果在该面板内承载；调度器、队列、账本、权限与恢复属于宿主，页面关闭或面板收起不中断运行。UI 设计须符合整体软件风格，现代化、简约化，以 Codex 桌面应用的 UI 设计为标准；具体视觉细则在设计阶段明确。
+`janusx.automations` 随应用分发，作为应用级工具从工具箱打开。卡片、任务、运行历史及报告共用一个工具标签。关闭标签后，宿主继续处理已启用计划的调度、执行、记录和通知。[工具箱布局](../global-tool-layout.md#decision) · [自动化导航](../../../../src/renderer/src/stores/automations.ts)
 
 ## 卡片与任务
 

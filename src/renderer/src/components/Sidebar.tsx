@@ -1236,7 +1236,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
         </ThemedTooltip>
-        <TitlebarToolGroup sidebar collapsed={compact} hidden={hidden} onShortcutOpen={closeOverlay} />
+        <TitlebarToolGroup sidebar collapsed={compact} hidden={hidden} onToolSelected={closeOverlay} />
       </nav>
       <div className="workspace-sidebar__expanded" aria-hidden={!visible} aria-busy={visible && !treeMounted || undefined} {...(!visible ? { inert: '' } : {})}>
         {treeMounted && <>

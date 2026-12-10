@@ -1,5 +1,7 @@
 // Note: S1 registration and lifecycle contract — see .agents/notes/workbench/requirements/plugin-architecture-forms.md
 import type { ExtensionDefinition, ExtensionViewId, RegisteredExtensionView } from './types'
+import { AUTOMATIONS_EXTENSION, BUILTIN_RIGHT_EXTENSIONS } from './builtins'
+import i18n from 'i18next'
 import { pluginCommandSchema, pluginMenuSchema, pluginKeybindingSchema } from '@janusx/plugin-sdk'
 
 const ID_PATTERN = /^[a-z][a-z0-9.-]*$/
@@ -117,6 +119,11 @@ export class ExtensionRegistry {
 }
 
 export const extensionRegistry = new ExtensionRegistry()
+for (const { definition } of BUILTIN_RIGHT_EXTENSIONS) extensionRegistry.register(definition)
+extensionRegistry.register(AUTOMATIONS_EXTENSION)
+const localizeAutomations = () => extensionRegistry.setViewTitle(AUTOMATIONS_EXTENSION.id, 'panel', 'panel', i18n.t('common:automations.title'))
+if (i18n.isInitialized) localizeAutomations()
+i18n.on('languageChanged', localizeAutomations)
 
 export function isExtensionViewId(id: string): id is ExtensionViewId {
   return /^extension:[a-z][a-z0-9.-]*\/[a-z][a-z0-9.-]*$/.test(id)

@@ -4,26 +4,8 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { extensionRegistry } from '@/extensions/registry'
 import { openExtensionView } from '@/extensions/workbench'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
-import { useGlobalToolsStore } from '@/stores/global-tools'
-import { createExtensionPaneContent, findPaneContent } from '@/lib/workspace-pane'
-import { focusWorkspaceFront } from '@/lib/global-tool-entry'
-import { SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
-import { revealSuperAgent } from '@/lib/superagent-navigation'
+import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigation'
 import { designSessionKey, setDesignSession, useDesignSessions, useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
-
-export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView>[0], workspaceId: string): boolean {
-  const content = createExtensionPaneContent(viewId, workspaceId)
-  if (!content) return false
-  const tools = useGlobalToolsStore.getState()
-  const agent = findPaneContent(tools.paneTree, 'superagent')
-  if (!agent.paneId) return openExtensionView(viewId)
-  const paired = tools.superAgentPreviewSplitId ? document.getElementById(superAgentPreviewSplitElementId(tools.superAgentPreviewSplitId)) : null
-  const anchor = document.querySelector<HTMLElement>(`[data-pane-id="${CSS.escape(agent.paneId)}"]`)
-  const width = paired?.clientWidth || anchor?.clientWidth || document.getElementById('global-tools-region')?.clientWidth || 0
-  const compact = paired?.dataset.companionCompact === 'true' || width < SUPERAGENT_PREVIEW_MIN_WIDTH
-  focusWorkspaceFront()
-  return tools.openSuperAgentPreview(content, compact)
-}
 
 export function openSuperAgentDesign(target: SuperAgentDesignTarget, source: string): boolean {
   if (useWorkspaceStore.getState().activeWorkspaceId !== target.workspaceId || !extensionRegistry.getView(DESIGN_VIEW)) return false

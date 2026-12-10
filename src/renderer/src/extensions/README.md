@@ -47,7 +47,7 @@ Open but inactive views remain mounted and receive `active: false`, allowing the
 
 The example is opt-in, and is not registered in production. A runnable harness is at `tests/e2e/island-harness/extensions.html`. Third-party imports, credential APIs and the marketplace remain separate stages.
 
-Files, Git, repository collaboration and automations register right-hand panel views. The registry maps each view ID to its tool key and owns its icon, position and width. Session history opens in the main workspace. Existing links to `extension:janusx.sessions/panel` open the same history page. See the [built-in definitions](builtins.tsx).
+Files, Git and repository collaboration register project tools in the right-hand panel. Automations opens from the toolbox as one application-wide tab and keeps its task list when the selected project changes. The registry maps each view ID to its tool key and owns its icon, position and width. Session history opens in the main workspace. Existing links to `extension:janusx.sessions/panel` open the same history page. See the [built-in definitions](builtins.tsx).
 
 Built-in metadata registers before right-tool preference hydration. Components load lazily to avoid a metadata/store/component import cycle. These application-scoped shells continue reading the current project/worktree from their existing stores, preserve local UI state across project switches as before, and remain usable without a selected project. Disable removes their entry and open panel; re-enable leaves them closed and retains their width preference. The right container supplies its existing retry/close error boundary for all contributions; workspace views use the workspace error boundary.
 

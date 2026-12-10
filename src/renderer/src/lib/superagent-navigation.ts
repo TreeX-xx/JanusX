@@ -4,7 +4,9 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useIslandStore } from '@/stores/island'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { focusWorkspaceFront } from './global-tool-entry'
-import { findPaneContent } from './workspace-pane'
+import { createExtensionPaneContent, findPaneContent } from './workspace-pane'
+import { openExtensionView } from '@/extensions/workbench'
+import { SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from './superagent-preview-split'
 
 /** Both launchers reveal one global pane and reuse the existing Janus controller. */
 export function openSuperAgent() {
@@ -28,6 +30,20 @@ export function revealSuperAgent(): boolean {
   tools.setPaneTab(paneId, 'superagent')
   useIslandStore.getState().dispatch({ type: 'outside-dismiss' })
   return true
+}
+
+export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView>[0], workspaceId: string | null): boolean {
+  const content = createExtensionPaneContent(viewId, workspaceId)
+  if (!content) return false
+  const tools = useGlobalToolsStore.getState()
+  const agent = findPaneContent(tools.paneTree, 'superagent')
+  if (!agent.paneId) return openExtensionView(viewId)
+  const paired = tools.superAgentPreviewSplitId ? document.getElementById(superAgentPreviewSplitElementId(tools.superAgentPreviewSplitId)) : null
+  const anchor = document.querySelector<HTMLElement>(`[data-pane-id="${CSS.escape(agent.paneId)}"]`)
+  const width = paired?.clientWidth || anchor?.clientWidth || document.getElementById('global-tools-region')?.clientWidth || 0
+  const compact = paired?.dataset.companionCompact === 'true' || width < SUPERAGENT_PREVIEW_MIN_WIDTH
+  focusWorkspaceFront()
+  return tools.openSuperAgentPreview(content, compact)
 }
 
 export function revealSuperAgentWorkers() {

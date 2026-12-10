@@ -1,6 +1,7 @@
 import { ScrollArea } from '@janusx/ui'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
-import { revealSuperAgent } from '@/lib/superagent-navigation'
+import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigation'
+import { AUTOMATIONS_VIEW } from '@/lib/workspace-pane'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2, Workflow } from 'lucide-react'
@@ -9,7 +10,6 @@ import { PromptDialog } from '../common/PromptDialog'
 import { AutomationTaskEditor } from './AutomationTaskEditor'
 import { AutomationTaskHistory } from './AutomationTaskHistory'
 import { isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun } from '../../../../shared/automations'
-import { useRightToolStore } from '@/stores/right-tools'
 import { receiveAutomationRemoval, useAutomationsStore } from '@/stores/automations'
 import { useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
@@ -19,14 +19,13 @@ type DeleteTarget = { kind: 'card' | 'task'; id: string; revision: number; name:
 export function AutomationPanel() {
   const { t } = useI18n(['common', 'janus']), api = window.electron.automations
   const draft = useAutomationsStore(state => state.draft), setDraft = useAutomationsStore(state => state.setDraft), draftSequence = useAutomationsStore(state => state.draftSequence)
-  const focus = useRightToolStore(state => state.focusRequest)
+  const focus = useAutomationsStore(state => state.focusedRun)
   const superAgentOpen = useHasOpenSuperAgent()
   const islandLinked = useIslandStore(state => state.automationLocked)
   const eyeLabel = t(superAgentOpen ? 'janus:superagent.open' : 'automations.openIsland')
   // Note: .agents/notes/workbench/ideas/automation-platform.md — the eye explicitly opens chat.
   const openAutomationChat = () => {
-    useRightToolStore.getState().openTool('automations')
-    if (revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
+    if (superAgentOpen && openBesideSuperAgent(AUTOMATIONS_VIEW, null) && revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     else useIslandStore.getState().openChat('', 'automations')
   }
   const [cards, setCards] = useState<AutomationCard[]>([]), [tasks, setTasks] = useState<AutomationDefinition[]>([])
@@ -53,9 +52,9 @@ export function AutomationPanel() {
     return () => { sequence.current++; unsubscribe?.() }
   }, [api, refresh])
   useEffect(() => {
-    if (focus?.toolId !== 'automations') return
-    setSelected(focus.itemId); setRunId(focus.runId ?? null); setDraft(null)
-    useRightToolStore.getState().consumeFocus(focus.sequence)
+    if (!focus || useAutomationsStore.getState().focusedRun !== focus) return
+    setSelected(focus.definitionId); setRunId(focus.id); setDraft(null)
+    useAutomationsStore.setState({ focusedRun: null })
   }, [focus, setDraft])
   useEffect(() => {
     if (selected) panelRef.current?.querySelector(`[data-task-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })

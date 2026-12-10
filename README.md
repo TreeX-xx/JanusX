@@ -35,7 +35,7 @@ Read a diff, stage the change, and inspect the files in earlier commits from the
 
 ### Automations
 
-Group reminders and code reviews into cards. Give each task its own schedule, or run it immediately and inspect the result. Scheduled tasks run while JanusX is open.
+Open Automations from the toolbox to group reminders and code reviews into cards. Give each task its own schedule, or run it immediately and inspect the result. Scheduled tasks run while JanusX is open.
 
 <a href="./docs/assets/readme/en/automations.gif"><img src="./docs/assets/readme/en/automations.gif" alt="Edit the release reminder schedule, run the task manually, and check the completed run." width="1000" /></a>
 

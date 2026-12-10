@@ -1,4 +1,9 @@
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
+import { TitlebarToolGroup } from '@/components/TitlebarToolGroup'
+import { GlobalToolsLayout } from '@/components/GlobalToolsLayout'
+import { ExtensionViewHost } from '@/extensions/ExtensionViewHost'
+import { openExtensionView } from '@/extensions/workbench'
+import { useAutomationsStore } from '@/stores/automations'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parsePluginManifest } from '@janusx/plugin-sdk'
@@ -15,7 +20,7 @@ import { useIslandStore } from '../../../src/renderer/src/stores/island'
 import { usePluginSnapshot } from '../../../src/renderer/src/extensions/plugin-snapshot'
 import { openSuperAgent } from '../../../src/renderer/src/lib/superagent-navigation'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
-import { findPaneContent } from '../../../src/renderer/src/lib/workspace-pane'
+import { AUTOMATIONS_VIEW, createExtensionPaneContent, findPaneContent, hasSelectedExtension } from '../../../src/renderer/src/lib/workspace-pane'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { dailyReviewTemplate, reminderTemplate, type AutomationCard, type AutomationRun, type AutomationDefinition, type AutomationDraft, type AutomationsAPI } from '../../../src/shared/automations'
@@ -117,10 +122,10 @@ Object.assign(window, { automationChatFixture: {
     runs.push(run); changed.forEach(fn => fn()); completed.forEach(callback => callback(run))
   },
   collapse: () => useIslandStore.getState().dispatch({ type: 'dismiss' }),
-  focus: () => useRightToolStore.getState().focusRequest,
+  focus: () => useAutomationsStore.getState().focusedRun,
   state: () => ({ loaded, resources: controller?.resourceController?.resources.map(resource => resource.workspaceId), conversationId: controller?.conversationId,
     messages: controller?.messages.map(message => message.content), isStreaming: controller?.isStreaming,
-    topicCount, activeTool: useRightToolStore.getState().activeToolId,
+    topicCount, automationSelected: hasSelectedExtension(useGlobalToolsStore.getState().paneTree, AUTOMATIONS_VIEW), activeTool: useRightToolStore.getState().activeToolId,
     companionToolId: useIslandStore.getState().companionToolId,
     superAgentTab: findPaneContent(useGlobalToolsStore.getState().paneTree, 'superagent').tabId,
     superAgentCollapsed: useGlobalToolsStore.getState().collapsed, saveCount }),
@@ -137,9 +142,14 @@ Object.assign(window, { automationChatFixture: {
     if (paneId) tools.closePaneTab(paneId, 'superagent')
   },
   showGit: () => useRightToolStore.getState().openTool('git'),
-  showAutomations: () => useRightToolStore.getState().openTool('automations'),
-  closeAutomations: () => useRightToolStore.getState().closeTool('automations'),
-  queuePreviousRunFocus: () => useRightToolStore.setState({ focusRequest: { toolId: 'automations', itemId: 'previous-card', runId: 'previous-run', sequence: 1 } }),
+  showAutomations: () => openExtensionView(AUTOMATIONS_VIEW),
+  closeAutomations: () => {
+    const tools = useGlobalToolsStore.getState()
+    const tab = createExtensionPaneContent(AUTOMATIONS_VIEW, null)!
+    const { paneId } = findPaneContent(tools.paneTree, tab.id)
+    if (paneId) tools.closePaneTab(paneId, tab.id)
+  },
+  queuePreviousRunFocus: () => useAutomationsStore.setState({ focusedRun: { definitionId: 'previous-card', id: 'previous-run' } }),
   send: (text: string) => controller.send(text),
   finish: () => { const request = requests.at(-1)!; done.forEach(callback => callback({ requestId: request.requestId, done: true })) },
   draft: () => drafts.forEach(callback => callback({ input: { ...dailyReviewTemplate('workspace-1'), name: 'Proposed review', providerId: 'fixture', modelId: 'fixture-model' } })),
@@ -151,15 +161,19 @@ function Harness() {
   topicCount = registry.topicConversations.length
   loaded = registry.persistenceReady
   const stage = useIslandStore(state => state.stage)
+  const selected = useGlobalToolsStore(state => hasSelectedExtension(state.paneTree, AUTOMATIONS_VIEW))
+  const workspaceId = useWorkspaceStore(state => state.activeWorkspaceId)
   const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const panelCollapsed = useAppStore(state => state.panelCollapsed)
   const [width, setWidth] = useState(innerWidth)
   useEffect(() => { const resize = () => setWidth(innerWidth); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
   const layout = getRightDockLayout({ availableWidth: width, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <>
-    <div className="titlebar-drag" style={{ height: 38 }}><RightDockToggle /></div>
+    <div className="titlebar-drag" style={{ height: 38 }}><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button><TitlebarToolGroup /><RightDockToggle /></div>
     <main style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 38px)' }}>
-      <div><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button></div>
+      <GlobalToolsLayout hasProject={!!workspaceId} projectTree={null}
+        project={() => <button data-testid="open-project-chat" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open project chat</button>}
+        tools={visible => selected && <ExtensionViewHost viewId={AUTOMATIONS_VIEW} location="workspace" active={visible} workspaceId={null} workspacePath={null} />} />
       <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={() => {}} />
     </main>
     <div className="janus-island-cluster" style={{ zIndex: 2000 }}>

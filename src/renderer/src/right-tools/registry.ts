@@ -5,9 +5,6 @@ import { extensionRegistry } from '@/extensions/registry'
 import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId } from '@/extensions/builtins'
 import type { TypedI18nKey } from '@/i18n/types'
 
-// Register built-in view metadata before resolving saved tool preferences.
-for (const { definition } of BUILTIN_RIGHT_EXTENSIONS) extensionRegistry.register(definition)
-
 // Compatibility catalog also retains widths while a built-in is disabled.
 export const RIGHT_TOOL_REGISTRY: readonly RightToolDefinition[] = [
   ...BUILTIN_RIGHT_EXTENSIONS.map(({ tool }) => tool),
