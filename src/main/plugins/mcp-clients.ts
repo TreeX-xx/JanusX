@@ -75,12 +75,17 @@ export class PluginMcpClients {
     return this.queue.run(async () => {
       const rows = await this.receipts()
       for (const { path, client } of rows) {
+        let current: Awaited<ReturnType<typeof this.inspect>>
         try {
-          const { raw, mode, state } = await this.inspect(client, path, rows)
-          if (state === 'registered') await replace(path, raw, updateServer(raw, client, keys(client), this.name, undefined), mode)
+          current = await this.inspect(client, path, rows)
         } catch (error) {
           // A replaced file or an unrecognizable user configuration no longer proves ownership.
           if (!(error instanceof IntegrationError && ['invalid-config', 'not-regular-file'].includes(error.code))) throw error
+          continue
+        }
+        if (current.state === 'registered') {
+          const next = updateServer(current.raw, client, keys(client), this.name, undefined)
+          await replace(path, current.raw, next, current.mode)
         }
       }
       if (rows.length) await rm(this.receiptFile, { force: true })

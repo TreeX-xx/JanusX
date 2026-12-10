@@ -3,7 +3,7 @@
   "id": "official.workflowx",
   "name": "WorkflowX",
   "description": "Engineering standards, self-review and project Note maintenance for Janus chat, Codex and Claude Code.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": { "required": ["runtime.native", "views.settings"], "optional": [] },
   "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],

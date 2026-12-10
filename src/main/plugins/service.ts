@@ -534,7 +534,8 @@ export class PluginService {
       if (await pluginDataInUse(this.deps.directory, id)) error('INVALID_REQUEST', 'Close the independent MCP clients using this plugin before uninstalling.')
       this.disableRecord(record)
       await this.nativeStops.get(id)
-      try { if (record.manifest.native?.mcp) await this.deps.removeMcpClients?.(id) }
+      // An earlier installed version may still own registrations.
+      try { await this.deps.removeMcpClients?.(id) }
       catch (cause) { await this.persist(); this.publish(); throw cause }
       this.stopWatch(id)
       this.records.delete(id)

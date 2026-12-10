@@ -39,8 +39,8 @@ it('installs a signed market package, connects chat and terminals through the re
   const controllers: Awaited<ReturnType<typeof openWorkflowChat>>[] = []
   const signal = AbortSignal.timeout(50_000)
   const connect = async () => { const chat = await openWorkflowChat(launch, signal); controllers.push(chat); return chat }
-  async function pack(version: string) {
-    await writeFile(join(stage, 'manifest.json'), JSON.stringify({ ...manifest, version }))
+  async function pack(version: string, includeMcp = true) {
+    await writeFile(join(stage, 'manifest.json'), JSON.stringify({ ...manifest, version, native: { ...manifest.native, mcp: includeMcp ? manifest.native.mcp : undefined } }))
     const name = id + '-' + version
     const pkg = await packagePlugin({ ...meta, platforms: [...new Set([...meta.platforms, platform])], url: 'https://example.com/' + name + '.jxp', directory: stage, output, keys, keyId: 'test',
       privateKey: key.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() })
@@ -108,7 +108,19 @@ it('installs a signed market package, connects chat and terminals through the re
     expect((await connect()).instructions).toBe(old.instructions)
     await Promise.all(controllers.splice(0).map(client => client.close()))
     await writeFile(join(workspace, 'design.md'), 'project-owned Note')
+    // Ownership survives an upgrade that stops advertising MCP. Failed cleanup is retryable.
+    v2[2]++
+    const withoutMcp = await pack(v2.join('.'), false)
+    await service.installOfficial(withoutMcp.bytes, withoutMcp.pkg.signed, { digest: service.snapshot().plugins[0].digest, version: v2.join('.') })
+    const receiptPath = join(root, 'receipts.json')
+    const receipt = await readFile(receiptPath)
+    await writeFile(receiptPath, '{')
+    await expect(service.uninstall(id)).rejects.toThrow()
+    expect(service.snapshot().plugins.some(plugin => plugin.manifest.id === id)).toBe(true)
+    expect(await readFile(paths.codex, 'utf8')).toContain('workflowx')
+    await writeFile(receiptPath, receipt)
     await service.uninstall(id)
+    await expect(readFile(receiptPath)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(paths.codex, 'utf8')).toContain('model = "custom"')
     expect(await readFile(paths.codex, 'utf8')).not.toContain('workflowx')
     expect(await readFile(paths.claude, 'utf8')).toContain('my-own')
@@ -152,9 +164,16 @@ it('registers both external clients on request and leaves subsequently edited co
     const claude = installed.find(row => row.client === 'claude')!
     await clients.change({ client: 'claude', revision: claude.revision, register: false })
     expect(JSON.parse(await readFile(paths.claude, 'utf8')).mcpServers).toEqual({})
+    const unregistered = (await clients.status()).find(row => row.client === 'claude')!
+    await clients.change({ client: 'claude', revision: unregistered.revision, register: true })
+    const manual = JSON.parse(await readFile(paths.claude, 'utf8'))
+    manual.mcpServers.workflowx.args.push('--custom')
+    const edited = JSON.stringify(manual)
+    await writeFile(paths.claude, edited)
     const changed = 'model = "user draft with unfinished edits'
     await writeFile(paths.codex, changed)
     await clients.removeOwned()
     expect(await readFile(paths.codex, 'utf8')).toBe(changed)
+    expect(await readFile(paths.claude, 'utf8')).toBe(edited)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

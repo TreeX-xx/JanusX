@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-09T07:10:43Z",
+  "updated": "2026-12-09T13:50:18Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1aef97e6-77fe-4bae-af51-ff560a737282",
   "relations": [
     { "type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/7359ef5b-8cbb-4e30-a727-9a4907ac5fa0" },
@@ -36,6 +36,8 @@
 清晰的工程实施任务默认走 `xdo`，普通 `xdo` 无需创建 Task。已有记录过时或产生长期决策时按 `noteX` 维护 Note。项目原有约定继续生效，本次明确指定的模式、只分析或跳过要求优先。`xdel` 和 `xflow` 由具备相应能力的宿主实际委派和评审。受管 Worker 的原生子代理权限仍由宿主控制。[会话配置](../../../src/main/plugins/session-mcp.ts) · [Worker 适配](../../../src/main/janus/superagent/workflow-mcp.ts)
 
 已启用插件的普通 Codex 终端通过 CLI 读取本次启动生效的 MCP 名称。已登记相同启动器时复用其工具权限和超时设置。其他同名服务在本次会话中停用，插件使用空闲名称。Codex Worker 从原生线程的隔离配置中选择名称。Claude 终端使用会话参数，Claude Worker 使用独立的服务清单。上述选择不写入用户或项目配置。[Codex 会话适配](../../../src/main/plugins/codex-session-mcp.ts)
+
+外部终端设置按客户端展示图标、登记状态及可用操作。写入携带读取时的配置版本，操作完成后重新读取状态。同名冲突和不可读配置仅提供状态说明与刷新。卸载时，运行中的独立 MCP 客户端须先退出。宿主按插件 ID 查找登记记录，当前版本移除 MCP 声明后仍会清理旧版本的登记。只有与登记一致的配置项会被删除；用户接管的同名项、无法解析的用户文件及项目 Notes 保留。已确认归属的配置无法写回时，宿主保留插件和登记记录供重试。[终端设置](../../../plugins/workflowx/settings.tsx) · [登记清理](../../../src/main/plugins/mcp-clients.ts)
 
 ### 版本同步与首发
 
