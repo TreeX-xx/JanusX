@@ -226,7 +226,7 @@
     "paneHint": "Drag to move · Click for pane actions",
     "reorderHint": "Drag to reorder, or press Alt+Up or Alt+Down.",
     "paneContents": "Contents of this pane",
-    "newInPane": "New terminal in this pane",
+    "newInPane": "New session in this pane…",
     "holdHint": "Hold",
     "mergePanes": "Merge panes",
     "emptyPane": "Empty pane",

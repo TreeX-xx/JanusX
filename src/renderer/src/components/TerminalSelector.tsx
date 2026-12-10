@@ -38,6 +38,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
   const request = useSessionLauncherRequest(activeId)
   const [target, setTarget] = useState<{ id: string; cwd?: string }>()
   const workspace = workspaces.find(ws => ws.id === (target?.id ?? request?.target?.workspaceId ?? activeId))
+  const paneId = workspace && request?.target?.workspaceId === workspace.id ? request.target.paneId : undefined
   const activePath = useWorktreeStore(s => workspace && s.activePaths[workspace.id])
   const cwd = (target ? target.cwd : request?.target?.cwd) ?? activePath ?? workspace?.path ?? ''
   const settings = useShellProfilesStore(s => s.settings)
@@ -55,7 +56,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
   const engineOptions = [
     ...cli.map(preset => ({ value: preset as string, label: getTerminalPresetMeta(preset).label, icon: <span className={styles.optionIcon}><TerminalPresetIcon preset={preset} /><TerminalInstallBadge preset={preset} workspaceId={workspace?.id} compact inOption /></span> })),
     ...shells.map(entry => ({ value: 'shell:' + entry.id, label: entry.name, icon: <TerminalPresetIcon preset="shell" /> })),
-    ...(superAgent ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
+    ...(superAgent && !paneId ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
   ]
   const engine = engineOptions.find(option => option.value === choice) ?? engineOptions[0]
   const preset: TerminalPreset = engine && cli.some(item => item === engine.value) ? engine.value as TerminalPreset : 'shell'
@@ -109,7 +110,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
       // Scope changes synchronously. The file tree refresh finishes independently.
       void activateWorkspaceScope(workspace.id, cwd).catch(() => {})
       if (terminalId) {
-        useWorkspaceStore.getState().setActiveTerminal(terminalId)
+        useWorkspaceStore.getState().setActiveTerminal(terminalId, paneId)
         useAppStore.getState().setLoadState('terminal-active')
       }
       navigation.navigate('workspace', terminalId)

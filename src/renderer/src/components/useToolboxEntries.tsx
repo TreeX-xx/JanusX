@@ -64,7 +64,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
       opened: openState.markdown,
       open: () => openMarkdownInWorkspace(),
     },
-    ...extensionCommands.getMenus('toolbox', Boolean(workspaceId)).map((entry) => {
+    ...extensionCommands.getToolboxMenus(Boolean(workspaceId)).map((entry) => {
       const view = entry.view
       const Icon = view.icon ?? Puzzle
       const title = extensionCommands.getSnapshot().commands.find((command) => command.id === entry.commandId)?.title ?? view.title

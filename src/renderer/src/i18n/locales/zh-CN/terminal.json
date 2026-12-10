@@ -226,7 +226,7 @@
     "paneHint": "拖动可移动，点按打开窗格操作",
     "reorderHint": "拖动排序，也可按 Alt＋上或下方向键调整。",
     "paneContents": "此窗格中的内容",
-    "newInPane": "在此窗格新建终端",
+    "newInPane": "在此窗格新建会话…",
     "holdHint": "长按",
     "mergePanes": "合并分屏",
     "emptyPane": "空窗格",

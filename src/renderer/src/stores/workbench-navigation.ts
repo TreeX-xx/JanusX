@@ -23,7 +23,7 @@ export interface SettingsDestination {
   pluginAuthorization?: PluginAuthorizationTarget
 }
 
-export type LauncherTarget = { workspaceId: string; cwd: string }
+export type LauncherTarget = { workspaceId: string; cwd?: string; paneId?: string }
 export type LauncherRequest = { page: 'compose'; workspaceId: string | null; compact: boolean; target?: LauncherTarget }
 type SessionEntry = LauncherRequest | { page: 'history' } | { page: 'workspace'; terminalId: string }
 interface SessionReaderDestination {

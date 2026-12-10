@@ -69,7 +69,7 @@ interface WorkspaceStore {
   addTerminal: (terminal: Terminal, paneId?: string) => void
   addTerminalForWorkspace: (terminal: Terminal, paneId?: string) => void
   removeTerminal: (id: string) => void
-  setActiveTerminal: (id: string) => void
+  setActiveTerminal: (id: string, paneId?: string) => void
   updateTerminal: (id: string, patch: Partial<Terminal>) => void
   setFocusedPane: (paneId: string) => void
   setPaneTab: (paneId: string, tabId: string) => void
@@ -381,7 +381,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }
     })
   },
-  setActiveTerminal: (id) =>
+  setActiveTerminal: (id, paneId) =>
     set((s) => {
       const terminal = s.terminals.find((t) => t.id === id)
       if (!terminal) return {}
@@ -399,7 +399,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
 
       const result = addTerminalToPaneTree(
         s.paneTree,
-        s.focusedPaneId,
+        findLeafPane(s.paneTree, paneId ?? null)?.id ?? s.focusedPaneId,
         createTerminalPaneContent(terminal.id, terminal.workspaceId),
         createPaneId()
       )

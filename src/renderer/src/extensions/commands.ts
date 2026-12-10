@@ -91,6 +91,15 @@ export class ExtensionCommandRegistry {
       && !(location === 'workspace-add' && !projectOpen && entry.view.scope === 'project'))
   }
 
+  getToolboxMenus(projectOpen: boolean): readonly ExtensionMenuEntry[] {
+    // Explicit toolbox contributions own their visibility and project conditions.
+    const declared = new Set(this.source.getDefinitions().flatMap(definition =>
+      (definition.menus ?? []).filter(menu => menu.location === 'toolbox')
+        .map(menu => `command:${definition.id}/${menu.command}`)))
+    return [...this.getMenus('toolbox', projectOpen),
+      ...this.getMenus('workspace-add', projectOpen).filter(entry => !declared.has(entry.commandId))]
+  }
+
   getToolbarWorkbenches(projectOpen: boolean): readonly RegisteredExtensionView[] {
     const toolboxViews = new Set(this.source.getDefinitions().flatMap(definition => (definition.menus ?? [])
       .filter(menu => menu.location === 'toolbox')

@@ -1222,7 +1222,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
         <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
-            data-new-session-entry="" aria-haspopup={terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
+            data-new-session-entry="" data-onboarding="new-terminal" aria-haspopup={terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
             aria-expanded={compactLauncher || undefined}
             aria-current={!detailOpen && page === 'workspace' && !blueprintActive && !hasWorkspacePanes ? 'page' : undefined}
             onClick={() => { if (compactLauncher) navigate('workspace'); else openSessionLauncher(); closeOverlay?.() }}>

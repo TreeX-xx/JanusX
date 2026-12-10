@@ -14,6 +14,7 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { FileEditor } from './FileEditor'
 import { useEditorStore } from '@/stores/editor'
 import { GlobalToolsLayout } from './GlobalToolsLayout'
+import { openSessionLauncher } from '@/lib/session-launcher'
 import { useSessionLauncherRequest } from '@/stores/workbench-navigation'
 import { TerminalSelector } from './TerminalSelector'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -222,7 +223,7 @@ interface PaneTreeViewProps {
   paneMenuOwner: string | null
   onTogglePaneMenu: (owner: string) => void
   onClosePaneMenu: (owner?: string) => void
-  onCreateTerminal: (preset: TerminalPresetOption, paneId: string, cwd?: string) => void
+  onCreateTerminal: (preset: TerminalPresetOption, paneId: string) => void
   /** 新建终端菜单内容（shell 条目 + 可见 CLI 预设），由顶层按设置算出。 */
   terminalMenuItems: TerminalPresetOption[]
 }
@@ -473,8 +474,7 @@ function PaneActionsMenu({
   // Shell 区默认折叠：头部即默认 shell，展开后才铺开全部
   const defaultShell = shellItems.find((item) => item.isDefaultShell) ?? shellItems[0]
   const [shellOpen, setShellOpen] = useState(false)
-  const [presetsExpanded, setPresetsExpanded] = useState(false)
-  const showPresets = !pane || (!pane.tools && presetsExpanded)
+  const showPresets = !pane && !onEndSession
   const current = pane && activePaneTab(pane.leaf)
   const currentTerminal = current?.type === 'terminal' ? pane?.terminals.get(current.terminalId) : undefined
   const [anchorRect, setAnchorRect] = useState<PopoverAnchorRect | null>(null)
@@ -497,7 +497,6 @@ function PaneActionsMenu({
   useEffect(() => {
     if (open) {
       wasOpenRef.current = true
-      setPresetsExpanded(false)
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current)
         exitTimerRef.current = null
@@ -604,7 +603,7 @@ function PaneActionsMenu({
       <button
         type="button"
         ref={toggleRef}
-        data-onboarding={pane?.tools ? undefined : 'new-terminal'}
+        data-onboarding={showPresets ? 'new-terminal' : undefined}
         data-tool-pane-actions={pane?.tools || undefined}
         data-pane-drag-handle={pane && !pane.tools && current ? current.id : undefined}
         aria-label={pane && !pane.tools ? undefined : triggerLabel}
@@ -695,10 +694,6 @@ function PaneActionsMenu({
               <PaneContentPicker {...pane} onClose={onClose} />
               {(!pane.tools || !!pane.commands) && <div role="separator" className={styles.menuDivider} />}
             </>}
-            {pane && !pane.tools && <button type="button" role="menuitem" className={styles.paneMenuItem}
-              aria-expanded={presetsExpanded} onClick={() => setPresetsExpanded(value => !value)}>
-              <Plus size={14} aria-hidden="true" />{t('terminal:tab.newInPane')}
-            </button>}
             {/* Shell 区默认折叠：头部一行就是默认 shell（点了直接开终端），
                 箭头展开后才铺开全部已配置 shell —— 与空白页 Shell 卡片同一套交互 */}
             {showPresets && shellItems.length > 0 && (
@@ -873,14 +868,13 @@ function PaneActionsMenu({
               )
             })}
             {pane?.commands}
-            {onEndSession && <>
-              <div role="separator" className={styles.menuDivider} />
+            {onEndSession && (
               <HoldToConfirm role="menuitem" label={t('terminal:tab.killCurrentTerminal')}
                 className={styles.endSession} onConfirm={onEndSession} disabled={!open}>
                 <X size={14} strokeWidth={1.6} aria-hidden="true" />
                 {t('common:holdToConfirm.aria', { label: t('terminal:tab.killCurrentTerminal') })}
               </HoldToConfirm>
-            </>}
+            )}
           </div>,
           document.body,
         )}
@@ -1150,7 +1144,17 @@ function LeafPane({
       onCloseMarkdownTab={onCloseMarkdownTab} />
   )
 
+  const openPaneLauncher = () => {
+    onClosePaneMenu()
+    const workspaceId = useWorkspaceStore.getState().activeWorkspaceId
+    if (workspaceId) openSessionLauncher({ workspaceId, cwd: activeTerminal?.cwd, paneId: leaf.id })
+    else openSessionLauncher()
+  }
+
   const paneCommands = (paneHeading || (toolsRegion && showFocusChrome)) && <>
+    {paneHeading && showFocusChrome && <button type="button" role="menuitem" className={styles.paneMenuItem} onClick={openPaneLauncher}>
+      <Plus size={14} aria-hidden="true" />{t('terminal:tab.newInPane')}
+    </button>}
     {showFocusChrome && <HoldToConfirm role="menuitem" label={t('terminal:tab.mergePanes')}
       className={styles.paneHold} disabled={!terminalMenuOpen} onConfirm={() => { onClosePaneMenu(); onCollapseLayout() }}>
       <Minimize2 size={14} strokeWidth={1.6} aria-hidden="true" />
@@ -1169,7 +1173,7 @@ function LeafPane({
       onDrag: (id, event) => onFluidCandidate(id, leaf.id, event) } : undefined}
     open={terminalMenuOpen}
     onToggle={openMenu}
-    onSelect={item => onCreateTerminal(item, leaf.id, paneHeading ? activeTerminal?.cwd : undefined)}
+    onSelect={item => onCreateTerminal(item, leaf.id)}
     onClose={onClosePaneMenu}
     items={terminalMenuItems}
     onEndSession={actionsHost && activeTerminal ? () => {
@@ -1450,7 +1454,7 @@ function LeafPane({
             <div>Empty pane</div>
             <button
               type="button"
-              onClick={openMenu}
+              onClick={paneHeading ? openPaneLauncher : openMenu}
               className="terminal-empty-new rounded border px-3 py-1.5 text-[11px] transition-colors"
               style={{
                 borderColor: 'var(--shell-accent-border)',
@@ -1458,7 +1462,7 @@ function LeafPane({
                 background: 'transparent',
               }}
             >
-              New Terminal
+              {paneHeading ? t('common:navigation.newSession') : 'New Terminal'}
             </button>
           </div>
         )}
@@ -1835,7 +1839,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }, [setTabDragInFlight, handleReorderTab, handleMoveTabToIndex, setPaneTab, handleTerminalDrop, handlePaneContentDrop])
 
   const handlePresetSelect = useCallback(
-    async (item: TerminalPresetOption, paneId: string, cwd?: string) => {
+    async (item: TerminalPresetOption, paneId: string) => {
       closePaneMenu()
       if (!activeWorkspaceId) return
       // AC7: reject concurrent preset launches (double-click, rapid reselect).
@@ -1851,7 +1855,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           paneId,
           workspaceId: activeWorkspaceId,
           workspacePath: workspace.path,
-          cwd: cwd ?? useWorktreeStore.getState().activePaths[activeWorkspaceId] ?? workspace.path,
+          cwd: useWorktreeStore.getState().activePaths[activeWorkspaceId] ?? workspace.path,
           // shell 条目保留用户写的名称（新建后终端显示实际 shell 名），CLI 预设沿用原小写名。
           name: item.type === 'shell' ? item.name : item.name.toLowerCase(),
           // 临时选择只作用本次新建：传条目 id，不动全局默认值。

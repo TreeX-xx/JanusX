@@ -38,11 +38,11 @@ for (const theme of ['planche', 'dark']) {
   })
 }
 
-test('opens registered workspace views from the existing menu and holds to close without disabling', async ({ page }) => {
+test('opens registered workspace views from the toolbox and holds to close without disabling', async ({ page }) => {
   await page.goto('/extensions.html')
   await openPinnedTool(page, 'Example inspector')
   await example(page, 'right').getByRole('button', { name: 'Open project view' }).click()
-  await page.getByRole('button', { name: 'New Terminal', exact: true }).click()
+  await page.locator('button[data-id="tool-menu"]').click()
   await page.getByRole('menuitem', { name: 'Example project', exact: true }).click()
   await expect(example(page, 'workspace', 'project')).toContainText('one · 0')
   const tab = page.locator('[data-tab-id*="/project:"]')
