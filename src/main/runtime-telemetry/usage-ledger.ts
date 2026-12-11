@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { UsageEvent, UsageLedgerPage, UsageLedgerQuery, UsageObservation, UsageRecord, UsageSessionStatus, UsageTokens, UsageSourceCheckpoint } from '../../shared/usage'
+import type { CodexPricingEvidence, UsageEvent, UsageLedgerPage, UsageLedgerQuery, UsageObservation, UsageRecord, UsageSessionStatus, UsageTokens, UsageSourceCheckpoint } from '../../shared/usage'
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'totalTokens'] as const
 const MAX_PAGE = 2000
@@ -24,6 +24,7 @@ interface SessionState extends UsageSessionStatus {
   claudeReplaySize?: number
   codexCacheWrites?: true
   codexEventModels?: true
+  codexPricingSize?: number
   counters?: UsageTokens
   model?: string
   sourceIdentity?: string
@@ -49,6 +50,28 @@ function repairClaudeBooking(database: DatabaseSync, key: string, identity: stri
   database.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({ ...booked, ...tokens }), rows[0].id)
   database.prepare('UPDATE identities SET tokens=? WHERE key=?').run(JSON.stringify(tokens), identity)
   return true
+}
+
+/** Scan disjoint cumulative intervals in booking order. Keep the original booking id and timestamp. */
+function reconcileCodexPricing(database: DatabaseSync, key: string, evidence: CodexPricingEvidence[]) {
+  if (!evidence.length) return
+  const samples = database.prepare(`SELECT id,data FROM records WHERE engine='codex' AND json_extract(data,'$.sessionId')=?
+    AND json_extract(data,'$.intervalStart') IS NOT NULL AND json_extract(data,'$.pricingRequests') IS NULL ORDER BY at,id`).all(key) as Array<{ id: number; data: string }>
+  const update = database.prepare('UPDATE records SET data=? WHERE id=?')
+  let cursor = 0
+  for (const row of samples) {
+    const sample = JSON.parse(row.data) as UsageRecord
+    while (cursor < evidence.length && evidence[cursor].at <= sample.intervalStart!) cursor++
+    const start = cursor
+    while (cursor < evidence.length && evidence[cursor].at <= sample.at) cursor++
+    if (start === cursor) continue
+    const requests = evidence.slice(start, cursor).flatMap(e => e.request ? [e.request] : [])
+    if (requests.length !== cursor - start || requests.some(r => sample.model && r.model !== sample.model)) continue
+    if (!FIELDS.every(k => requests.reduce((sum, r) => sum + (r[k] ?? 0), 0) === (sample[k] ?? 0))) continue
+    sample.pricingRequests = requests
+    if (requests.every(r => r.model === requests[0].model)) sample.model = requests[0].model
+    update.run(JSON.stringify(sample), row.id)
+  }
 }
 
 /** SQLite commits dedup identities, baselines and deltas together, including across processes. */
@@ -268,6 +291,10 @@ export class UsageLedger {
         state.sourceHash = observation.sourceHash
       }
       if (observation.engine === 'codex' && !state.issue) state.codexCacheWrites = true
+      if (observation.engine === 'codex' && lockedMode === 'cumulative' && !state.issue && observation.codexPricingEvidence) {
+        reconcileCodexPricing(database, key, observation.codexPricingEvidence)
+        state.codexPricingSize = observation.sourceSize
+      }
       if (observation.engine === 'codex' && observation.mode === 'events' && !state.issue) state.codexEventModels = true
       if (pausedClaude && (!repairedClaude || state.issue)) {
         database.exec('ROLLBACK TO claude_replay')
@@ -345,10 +372,11 @@ export class UsageLedger {
     const database = this.open()
     const row = database.prepare('SELECT data FROM sessions WHERE key=?').get(JSON.stringify([engine, namespace, sessionId])) as { data: string } | undefined
     if (!row) return undefined
-    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, claudeReplaySize } = JSON.parse(row.data) as SessionState
+    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, codexPricingSize, claudeReplaySize } = JSON.parse(row.data) as SessionState
     const lockedMode = mode ?? (counters ? 'cumulative' : 'events')
     // Old Claude cursors predate completed-response accounting.
     if (engine === 'claude' && lockedMode === 'events') return { mode: lockedMode, sourceSize: claudeReplaySize }
+    if (engine === 'codex' && lockedMode === 'cumulative' && codexPricingSize !== sourceSize) return { mode: lockedMode }
     const needsReplay = engine === 'codex' && (!codexCacheWrites || (lockedMode === 'events' && !codexEventModels))
     return { mode: lockedMode, sourceSize: needsReplay ? undefined : sourceSize }
   }

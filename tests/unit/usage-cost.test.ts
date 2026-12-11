@@ -55,4 +55,17 @@ describe('reference usage costs', () => {
     expect(cost.rows).toHaveLength(2)
     expect(aggregateUsageCosts(rows, [model], 2000, 3000).totalTokens).toBe(0)
   })
+  it('prices reconciled requests individually and excludes automatic reviews from the eligible total', () => {
+    const tiered = { ...model, pricing: { ...model.pricing, overrides: [{ min_prompt_tokens: 4000, completion: '0.00002' }] } }
+    const request = { ...record, inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 110 }
+    const review = { ...request, model: 'codex-auto-review', engine: 'codex' as const }
+    const booked = { ...record, engine: 'codex' as const, timeBasis: 'sample' as const, inputTokens: 1200, outputTokens: 220, totalTokens: 4820,
+      pricingRequests: [record, request, review] }
+    // The excluded model remains excluded even if the catalog publishes a price.
+    const catalog = [tiered, { ...model, id: review.model }]
+    const cost = aggregateUsageCosts([booked, booked, { ...review, id: '2' }], catalog, 0, 2000)
+    expect(cost).toMatchObject({ pricedTokens: 4710, totalTokens: 4710, excludedTokens: 220 })
+    expect(cost.usd).toBeCloseTo(0.0076 + 0.0003, 8)
+    expect(cost.rows.map(row => row.model)).toEqual([model.id])
+  })
 })

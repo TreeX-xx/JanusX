@@ -14,6 +14,9 @@ export interface UsageEvent extends UsageTokens {
   /** Earlier Claude blocks with identical input/cache counts, for repairing old bookings. */
   partialOutputs?: Array<{ at: number; outputTokens: number }>
 }
+export interface UsageRequest extends UsageTokens { model: string }
+/** Missing request details invalidate the sample containing this emission. */
+export interface CodexPricingEvidence { at: number; request?: UsageRequest }
 export interface UsageObservation {
   engine: UsageEngine
   namespace: string
@@ -28,6 +31,7 @@ export interface UsageObservation {
   sourceHash?: string
   sourcePrefixHash?: string
   modelChangedAt?: number
+  codexPricingEvidence?: CodexPricingEvidence[]
   /** A source failure is visible but never advances accounting state. */
   issue?: string
 }
@@ -41,6 +45,8 @@ export interface UsageRecord extends UsageTokens {
   intervalStart?: number
   timeBasis: 'event' | 'sample'
   model?: string
+  /** Reconciled subdivisions of this booking, used only for pricing. */
+  pricingRequests?: UsageRequest[]
 }
 export interface UsageSessionStatus {
   engine: UsageEngine

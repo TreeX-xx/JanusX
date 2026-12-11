@@ -1,6 +1,6 @@
 import { matchAiModel } from '@janusx/llm-core/model-registry'
 import type { AiModelRegistryEntry } from '@janusx/llm-core'
-import type { UsageRecord } from '../../../shared/usage'
+import type { UsageRecord, UsageTokens } from '../../../shared/usage'
 import { asRecord, readModelPricing } from '../components/modelCatalogPanelLogic'
 
 export interface UsageCost {
@@ -34,7 +34,7 @@ const exclusive272kModels = new Set([
 ])
 
 /** Current catalog reference quote. See .agents/notes/terminal/requirements/usage-telemetry-single-source.md */
-export function estimateUsageCost(record: UsageRecord, model?: AiModelRegistryEntry): UsageCost {
+export function estimateUsageCost(record: UsageTokens & Pick<UsageRecord, 'timeBasis'>, model?: AiModelRegistryEntry): UsageCost {
   const result = { ...emptyCost(), totalTokens: record.totalTokens, inputUnpriced: record.inputTokens, outputUnpriced: record.outputTokens, cacheReadUnpriced: record.cacheReadTokens ?? 0, cacheWriteUnpriced: record.cacheWriteTokens ?? 0 }
   if (!model) return result
   let pricing = readModelPricing(model)
@@ -82,22 +82,31 @@ export function aggregateUsageCosts(records: readonly UsageRecord[], models: AiM
   const rows = new Map<string, UsageModelCost>()
   const matches = new Map<string, AiModelRegistryEntry | undefined>()
   const seen = new Set<string>()
-  for (const record of records) {
-    if (seen.has(record.id) || record.at < start || record.at > end || (engine && record.engine !== engine)) continue
-    seen.add(record.id)
-    const name = record.model ?? ''
+  let excludedTokens = 0
+  function add(tokens: UsageTokens, name: string, engine: string, timeBasis: UsageRecord['timeBasis']) {
+    if (name === 'codex-auto-review') {
+      excludedTokens += tokens.totalTokens
+      return
+    }
     if (!matches.has(name)) {
       const match = name ? matchAiModel(name, models) : undefined
       matches.set(name, match && (match.confidence === 'exact' || match.confidence === 'high') ? match.match ?? undefined : undefined)
     }
-    const cost = estimateUsageCost(record, matches.get(name))
-    const key = JSON.stringify([record.engine, name])
-    const row = rows.get(key) ?? { ...emptyCost(), engine: record.engine, model: name }
+    const cost = estimateUsageCost({ ...tokens, timeBasis }, matches.get(name))
+    const key = JSON.stringify([engine, name])
+    const row = rows.get(key) ?? { ...emptyCost(), engine, model: name }
     for (const field of Object.keys(total) as Array<keyof UsageCost>) {
       total[field] += cost[field]
       row[field] += cost[field]
     }
     rows.set(key, row)
   }
-  return { ...total, rows: [...rows.values()].sort((a, b) => b.usd - a.usd || b.totalTokens - a.totalTokens) }
+  for (const record of records) {
+    if (seen.has(record.id) || record.at < start || record.at > end || (engine && record.engine !== engine)) continue
+    seen.add(record.id)
+    if (record.pricingRequests?.length) {
+      for (const request of record.pricingRequests) add(request, request.model, record.engine, 'event')
+    } else add(record, record.model ?? '', record.engine, record.timeBasis)
+  }
+  return { ...total, excludedTokens, rows: [...rows.values()].sort((a, b) => b.usd - a.usd || b.totalTokens - a.totalTokens) }
 }

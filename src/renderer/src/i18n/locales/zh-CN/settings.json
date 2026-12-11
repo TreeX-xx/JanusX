@@ -649,6 +649,9 @@
   "usageStats": {
     "costTitle": "预估费用",
     "costCoverage": "已计价 {{percent}}% tokens",
+    "costEligibleCoverage": "应计用量覆盖 {{percent}}%",
+    "costExcluded": "不计价",
+    "costAutoReviewExcluded": "codex-auto-review 不计入费用及计价覆盖率。",
     "costRefresh": "更新价格",
     "costRefreshing": "更新中…",
     "costLoading": "正在读取价格",

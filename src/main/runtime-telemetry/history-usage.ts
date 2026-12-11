@@ -1,4 +1,4 @@
-import type { UsageEngine, UsageEvent, UsageObservation, UsageTokens } from '../../shared/usage'
+import type { CodexPricingEvidence, UsageEngine, UsageEvent, UsageObservation, UsageTokens } from '../../shared/usage'
 
 type RecordValue = Record<string, unknown>
 function record(value: unknown): RecordValue | undefined {
@@ -78,6 +78,40 @@ export function collectUsageEvents(engine: 'claude' | 'pi', namespace: string, s
 
 export function cumulativeUsage(engine: UsageEngine, namespace: string, sessionId: string, counters: UsageTokens | undefined, model?: string): UsageObservation {
   return { engine, namespace, sessionId, mode: 'cumulative', counters, model, collectedAt: Date.now(), issue: counters ? undefined : 'invalid-counter' }
+}
+
+function codexCounts(raw: RecordValue | undefined) {
+  if (!raw) return undefined
+  const input = count(raw.input_tokens ?? raw.inputTokens)
+  const read = count(raw.cached_input_tokens ?? raw.cachedInputTokens)
+  const rawWrite = raw.cache_write_input_tokens ?? raw.cacheWriteInputTokens
+  const write = count(rawWrite)
+  const total = count(raw.total_tokens ?? raw.totalTokens)
+  if (input === undefined || read === undefined || total === undefined || (rawWrite !== undefined && write === undefined)) return undefined
+  return usageTokens(input - read - (write ?? 0), raw.output_tokens ?? raw.outputTokens, read, write, total)
+}
+
+/** Pair each native request with its cumulative delta. Repeated counters are not new requests. */
+export function codexPricingReplay() {
+  const events: CodexPricingEvidence[] = []
+  const fields = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'] as const
+  let previous = usageTokens(0, 0, 0, 0)
+  let validTimes = true
+  return {
+    observe(info: RecordValue, at: number | undefined, model: string | undefined, inherited: boolean) {
+      const raw = record(info.total_token_usage ?? info.totalTokenUsage)
+      if (!raw) return
+      const current = codexCounts(raw)
+      const prior = previous
+      previous = current
+      if (inherited || (prior && current && fields.every(k => (current[k] ?? 0) === (prior[k] ?? 0)))) return
+      if (at === undefined) { validTimes = false; return }
+      const last = codexCounts(record(info.last_token_usage ?? info.lastTokenUsage))
+      const verified = last && model && prior && current && fields.every(k => (last[k] ?? 0) === (current[k] ?? 0) - (prior[k] ?? 0))
+      events.push({ at, request: verified ? { ...last, model } : undefined })
+    },
+    finish() { return validTimes ? events.sort((a, b) => a.at - b.at) : [] },
+  }
 }
 
 /**

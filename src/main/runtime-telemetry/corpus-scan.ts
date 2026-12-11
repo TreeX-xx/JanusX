@@ -213,7 +213,7 @@ export async function scanNativeSessionCorpus(options: {
       }
       const lookup = checkpointLookup ?? ((engine, namespace, id) => ledger.sourceCheckpoint(engine, namespace, id))
       if (pathId && locked?.mode === 'cumulative') {
-        const snapshot = await parseCodexSession(file, undefined, codexHome, pathId, undefined, lookup, signal)
+        const snapshot = await parseCodexSession(file, undefined, codexHome, pathId, undefined, lookup, signal, true)
         if (snapshot) { record(snapshot.usageObservation); continue }
       }
       // Nonstandard filenames can bind via metadata. Keep accounting rows only,
@@ -234,7 +234,7 @@ export async function scanNativeSessionCorpus(options: {
       }
       const mode = locked?.mode ?? ledger.sessionState('codex', codexHome, sessionId)?.mode
       if (mode === 'cumulative') {
-        const snapshot = identity ? await parseCodexSession(file, undefined, codexHome, identity, undefined, lookup, signal) : null
+        const snapshot = identity ? await parseCodexSession(file, undefined, codexHome, identity, undefined, lookup, signal, true) : null
         record(snapshot?.usageObservation)
       } else {
         record(collectCodexEvents(codexHome, sessionId, read.values, now), read.completeBytes)

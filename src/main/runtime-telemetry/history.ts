@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { statSync, type Stats } from 'node:fs'
 import type { RuntimeTelemetryRequest, RuntimeTelemetrySnapshot } from '../../shared/ipc/system'
 import type { UsageEngine, UsageObservation, UsageSourceCheckpoint } from '../../shared/usage'
-import { collectUsageEvents, cumulativeUsage, usageTokens } from './history-usage'
+import { codexPricingReplay, collectUsageEvents, cumulativeUsage, usageTokens } from './history-usage'
 import { scanJsonl } from './projected-jsonl'
 import { sourceVersion } from './source-version'
 import { OpenCodeUsageSource } from './opencode-source'
@@ -258,6 +258,7 @@ export async function parseCodexSession(
   startedAt?: number,
   checkpointLookup?: CheckpointLookup,
   signal?: AbortSignal,
+  reconcilePricing = false,
 ): Promise<HistoryTelemetrySnapshot | null> {
   // Compression is an auditable count, not a best-effort tail sample. A bound
   // session is read completely so older compactions cannot disappear from a
@@ -269,11 +270,15 @@ export async function parseCodexSession(
     confidence: 'authoritative',
   }
 
+  const pricing = reconcilePricing ? codexPricingReplay() : undefined
+  let inheritedUntil: number | undefined
+  let requestModel: string | undefined
   function observe(value: JsonRecord) {
     const payload = asRecord(value.payload)
     const rootType = readString(value.type)
 
     if (rootType === 'session_meta') {
+      inheritedUntil = readNonNegativeNumber(payload?.subagent_history_start_ordinal)
       const sessionId = readString(payload?.id) ?? readString(value.session_id)
       const sessionCwd = readString(payload?.cwd)
       if (sessionId) snapshot.sessionId = sessionId
@@ -297,6 +302,7 @@ export async function parseCodexSession(
 
     if (rootType === 'turn_context' || payloadType === 'thread_settings_applied') {
       const model = readString(payload?.model) ?? readString(asRecord(payload?.thread_settings)?.model)
+      if (rootType === 'turn_context' || model) requestModel = model
       const turnCwd = readString(payload?.cwd)
       if (model && model !== snapshot.detectedModel) {
         snapshot.detectedModel = model
@@ -306,6 +312,8 @@ export async function parseCodexSession(
     }
 
     if (payloadType !== 'token_count' || !info) return
+    if (rootType === 'event_msg') pricing?.observe(info, readRecordTimestampMs(value), requestModel,
+      inheritedUntil !== undefined && (typeof value.ordinal !== 'number' || value.ordinal < inheritedUntil))
     const lastUsage = asRecord(info.last_token_usage) ?? asRecord(info.lastTokenUsage)
     const totalUsage = asRecord(info.total_token_usage) ?? asRecord(info.totalTokenUsage)
 
@@ -349,6 +357,7 @@ export async function parseCodexSession(
     snapshot.usageObservation.sourceHash = hash.digest('hex')
     snapshot.usageObservation.sourcePrefixHash = prefix?.digest('hex')
     snapshot.usageObservation.modelChangedAt = snapshot.modelChangedAt
+    if (pricing && read.completeBytes === read.size) snapshot.usageObservation.codexPricingEvidence = pricing.finish()
   }
   return hasTelemetry(snapshot) ? snapshot : null
 }

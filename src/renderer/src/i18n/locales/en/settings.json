@@ -649,6 +649,9 @@
   "usageStats": {
     "costTitle": "Estimated cost",
     "costCoverage": "{{percent}}% of tokens priced",
+    "costEligibleCoverage": "{{percent}}% of eligible tokens priced",
+    "costExcluded": "Excluded",
+    "costAutoReviewExcluded": "Codex auto-review is excluded from cost and coverage.",
     "costRefresh": "Update prices",
     "costRefreshing": "Updating…",
     "costLoading": "Loading prices",

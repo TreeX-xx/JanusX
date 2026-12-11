@@ -318,6 +318,36 @@ describe('corpus usage scan', () => {
     expect(readRecords()).toHaveLength(1)
   })
 
+  it('enriches unchanged Codex samples only when request and ledger breakdowns reconcile', async () => {
+    const sessionId = '01a77777-7777-4777-8777-777777777777'
+    const namespace = join(testContext.homeDir, '.codex')
+    const at = Date.parse('2026-10-14T06:00:00Z')
+    const events = [1, 2, 3].map(minute => ({ at: new Date(at + minute * 60000).toISOString(), input: 100, cached: 80, output: 10, total: 110 }))
+    await writeCodexRollout(sessionId, events)
+    const path = join(namespace, 'sessions/2026/10/14', `rollout-2026-10-14T06-00-00-${sessionId}.jsonl`)
+    const lines = (await readFile(path, 'utf8')).split('\n')
+    // Reject a request with the correct total but the wrong cache breakdown.
+    const invalid = JSON.parse(lines[3])
+    invalid.payload.info.last_token_usage.cached_input_tokens = 0
+    lines[3] = JSON.stringify(invalid)
+    lines.splice(1, 0, JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-6.2-sol' } }))
+    await writeFile(path, lines.join('\n'))
+    const baseline = { engine: 'codex' as const, namespace, sessionId, mode: 'cumulative' as const }
+    const counters = (n: number) => ({ inputTokens: 20 * n, cacheReadTokens: 80 * n, outputTokens: 10 * n, totalTokens: 110 * n })
+    ledger.record({ ...baseline, collectedAt: at, counters: counters(0) })
+    ledger.record({ ...baseline, collectedAt: at + 120000, counters: counters(2) })
+    ledger.record({ ...baseline, collectedAt: at + 180000, counters: counters(3), sourceSize: (await stat(path)).size })
+    const previous = readRecords()
+    expect((await scanNativeSessionCorpus({ ledger })).recorded).toBe(1)
+    const [first, last] = readRecords()
+    expect(first).toMatchObject({ ...previous[0], model: 'gpt-6.2-sol', pricingRequests: [
+      { model: 'gpt-6.2-sol', ...counters(1) }, { model: 'gpt-6.2-sol', ...counters(1) },
+    ] })
+    expect(last).toEqual(previous[1])
+    expect((await scanNativeSessionCorpus({ ledger })).skipped).toBe(1)
+    expect(readRecords()).toEqual([first, last])
+  })
+
   it('imports a never-opened codex session by event time and dedups re-scans', async () => {
     await writeCodexRollout('01a11111-1111-4111-8111-111111111111', [
       { at: '2026-10-14T06:01:00.000Z', input: 1000, cached: 200, output: 100, total: 1100 },

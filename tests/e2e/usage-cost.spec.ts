@@ -4,6 +4,14 @@ async function selectEngine(page: Page, name: string) {
   await page.locator('[data-usage-engine]').getByRole('button', { name, exact: true }).click()
 }
 
+test('keeps automatic review tokens visible and out of cost coverage', async ({ page }) => {
+  await page.goto('/usage.html?autoReview')
+  await expect(page.getByText('应计用量覆盖 0%', { exact: true })).toBeVisible()
+  await selectEngine(page, 'Codex')
+  await expect(page.getByTestId('usage-total')).toHaveText('12ktokens')
+  await expect(page.getByTestId('usage-cost')).toHaveText('不计价')
+})
+
 for (const theme of ['dark', 'planche']) {
   test(`compact cost total and engine filters in ${theme}`, async ({ page }) => {
     await page.goto(`/usage.html?theme=${theme}`)
