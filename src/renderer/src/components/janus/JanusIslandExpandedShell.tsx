@@ -14,6 +14,7 @@ import { useWorktreeStore } from '@/stores/worktree'
 import { JanusIdentityCore } from './JanusIdentityCore'
 import { getJanusAgentIdentity } from './janusIdentity'
 import { JanusChat } from './JanusChat'
+import composerStyles from '../ComposerOptions.module.css'
 import { RoundtableArrival } from './RoundtableArrival'
 import type { RoundtableView } from './JanusRoundtablePane'
 import type { RoundtableTopicDraft } from './RoundtableTopic'
@@ -148,11 +149,11 @@ export function JanusIslandExpandedShell({
   }
   const resumeMeeting = roundtableEnabled && !inRoom && (hasMeeting || !!saved(meetingKey, true))
   const entryLabel = t(inRoom ? 'room.back' : resumeMeeting ? 'room.resume' : 'room.launch')
-  const roundtableAction = (chatDraft: string) => roundtableEnabled && <button type="button" className="rt-entry" data-roundtable-control
+  const roundtableAction = (chatDraft: string) => roundtableEnabled && <button type="button" className={`rt-entry ${composerStyles.control}`} data-roundtable-control
     aria-pressed={inRoom} aria-label={inRoom ? t('island.expanded.view.roundtable') : entryLabel} title={entryLabel}
     onFocus={event => { if (event.relatedTarget instanceof HTMLTextAreaElement) rememberSelection(event.relatedTarget) }}
     onPointerDown={() => rememberSelection(document.activeElement)} onClick={() => inRoom ? setView('chat') : enterRoom(chatDraft)}>
-    <RoundtableMark />{t(resumeMeeting ? 'room.resume' : 'island.expanded.view.roundtable')}
+    <RoundtableMark /><span>{t(resumeMeeting ? 'room.resume' : 'island.expanded.view.roundtable')}</span>
   </button>
   const visibleViews: JanusExpandedView[] = ['monitor', 'chat']
 

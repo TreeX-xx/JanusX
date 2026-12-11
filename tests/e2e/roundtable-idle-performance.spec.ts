@@ -48,6 +48,25 @@ test('only an enabled plugin contributes the entry and the idle Island loads no 
   expect(await page.evaluate(() => window.__room.starts.length)).toBe(0)
 })
 
+test('the roundtable entry shares the model control hover treatment', async ({ page }) => {
+  await openChat(page)
+  const entry = page.getByRole('button', { name: 'Start a roundtable' })
+  const model = page.locator('.janus-chat-status-bar [data-composer-option-trigger]:visible')
+  for (const theme of ['dark', 'white']) {
+    await page.evaluate(theme => (window as unknown as { __applyRunTheme(theme: string): void }).__applyRunTheme(theme), theme)
+    await model.hover()
+    const expected = await model.evaluate(el => {
+      const style = getComputedStyle(el)
+      return { background: style.backgroundColor, color: style.color, radius: style.borderRadius, border: style.borderTopWidth }
+    })
+    await entry.hover()
+    await expect(entry).toHaveCSS('background-color', expected.background)
+    await expect(entry).toHaveCSS('color', expected.color)
+    await expect(entry).toHaveCSS('border-radius', expected.radius)
+    await expect(entry).toHaveCSS('border-top-width', expected.border)
+  }
+})
+
 test('topic preparation uses the selected text, keeps chat history and drafts, and respects composition', async ({ page }) => {
   await openChat(page)
   const chat = page.locator('.janus-chat-view textarea:visible').last()
