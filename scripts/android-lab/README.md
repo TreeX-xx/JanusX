@@ -2,6 +2,14 @@
 
 Android 原生测试 App 已接入 JanusX 桌面配对与真实 Claude Code 终端；本目录的合成主机仅验证 WebRTC DataChannel 的 UDP 消息往返。仅使用 ICE/STUN，不配置 TURN，不中继业务消息，手机配对不依赖账号。
 
+## Android 工作台
+
+手机首次打开「连接电脑」。扫码或粘贴配对信息后，在电脑批准设备。手机的「设备」页显示本次授权工作区，点「进入工作区」可查看会话，在「新建」中输入名称并启动 Claude Code。点会话行可恢复电脑终端，已退出的进程在历史列表中保留输出。
+
+在会话底部输入并发送，电脑确认送达后清除对应草稿。「终端工具」提供特殊按键、字号、适宽、到底部和同步。点顶部连接状态可返回设备页查看「连接记录」，或打开「连接诊断」检查网络。右上角可选跟随 Android 系统、浅色或深色外观。
+
+要在 JanusX Design 打开同一份界面，在仓库根目录运行 `node scripts/android-lab/build-terminal.mjs`，然后运行 `node "$JANUSX_DESIGN_CLIENT" apps/android-lab/app/build/generated/terminalAssets/terminal/workbench.html`。配对、授权和终端输入在 Android 应用中操作。
+
 ## v0.9.4 局域网测试包（Android 0.1.13-lan）
 
 分发产物：`artifacts/android-lab/JanusX-Android-0.1.13-lan.apk`。这是 debug 签名的安卓测试包，应用名 `JanusX LAN Test`，包名 `com.janusx.p2plab.lan`，Android 8.0 及以上可安装。它与原开发测试 App 使用不同包名，可同时安装；已有开发版的数据和配对不受覆盖，新 App 需要重新扫码授权。

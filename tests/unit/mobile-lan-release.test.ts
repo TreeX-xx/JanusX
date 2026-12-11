@@ -6,10 +6,10 @@ vi.mock('electron', () => ({ app: { getPath: () => 'profile', getAppPath: () => 
 vi.mock('../../src/main/config/service', () => ({ configService: { getExperimentalFeatures: mocks.features } }))
 vi.mock('../../src/main/terminal/manager', () => ({ terminalManager: {}, terminalOutputEvents: { off: vi.fn(), on: vi.fn() } }))
 vi.mock('../../src/main/ipc/terminal-handlers', () => ({ createCompanionTerminal: vi.fn(), submitCompanionTerminalLine: vi.fn() }))
-vi.mock('../../src/main/companion/workspace-registry', () => ({ listRegisteredWorkspaces: async () => [], resolveRegisteredWorkspace: async () => ({ path: '.' }) }))
+vi.mock('../../src/main/companion/workspace-registry', () => ({ listRegisteredWorkspaces: async () => [], resolveRegisteredWorkspace: async () => ({ id: 'w', name: 'Workspace', path: '.' }) }))
 vi.mock('qrcode', () => ({ default: { toDataURL: mocks.qr } }))
 vi.mock('../../src/main/remote/signaling', () => ({ startSignaling: mocks.signal }))
-vi.mock('node:os', () => ({ networkInterfaces: () => ({ Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.31.5' }] }) }))
+vi.mock('node:os', () => ({ hostname: () => 'LAN desktop', networkInterfaces: () => ({ Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.31.5' }] }) }))
 import { startMobileHost, stopMobileHost } from '../../src/main/remote/mobile-host'
 import { mobileRemoteSettings } from '../../src/renderer/src/lib/mobile-remote-settings'
 

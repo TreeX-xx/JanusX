@@ -16,10 +16,20 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayDeque;
 import org.json.JSONObject;
 
-/** Offline xterm surface. Only bundled assets can invoke the narrow native bridge. */
+/** Offline workbench and xterm surface. Only packaged assets can invoke the native actions. */
 public final class TerminalView extends WebView {
-    public interface Listener { void resync(); void status(String text); }
+    public interface Listener {
+        void ready();
+        void resync();
+        void status(String text);
+        void failed(String text);
+        void action(String name, String value);
+    }
     private static final String ORIGIN = "appassets.androidplatform.net";
+    private static final java.util.List<String> ASSETS = java.util.Arrays.asList(
+        "/terminal/workbench.html", "/terminal/workbench.js", "/terminal/workbench.css", "/terminal/boot.js",
+        "/terminal/terminal.js", "/terminal/terminal.css", "/terminal/xterm.css", "/terminal/favicon.svg",
+        "/terminal/wordmark.svg", "/terminal/wordmark-accent.svg", "/terminal/claude.svg");
     private final ArrayDeque<String> pending = new ArrayDeque<>();
     private boolean ready, disposed, overflow, failed;
     private int pendingBytes;
@@ -32,7 +42,7 @@ public final class TerminalView extends WebView {
         if (reloads++ == 0) {
             listener.status("终端页面启动超时，正在重新加载…");
             loadTerminal();
-        } else listener.status("终端页面未就绪（已收到 " + received + " 条输出消息）。请复制日志中的 WebView 版本及终端错误。");
+        } else fail("工作台未就绪（已收到 " + received + " 条输出消息）。请查看连接记录中的 WebView 版本及错误。");
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -41,6 +51,7 @@ public final class TerminalView extends WebView {
         this.listener = listener;
         setBackgroundColor(Color.rgb(17, 21, 27));
         getSettings().setJavaScriptEnabled(true);
+        getSettings().setDomStorageEnabled(true);
         getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         getSettings().setAllowFileAccess(false);
         getSettings().setAllowContentAccess(false);
@@ -54,7 +65,7 @@ public final class TerminalView extends WebView {
                     if (ready) return;
                     ready = true;
                     removeCallbacks(startupTimeout);
-                    listener.status(selectedId.isEmpty() ? "终端显示已就绪 · 等待选择或新建终端" : "终端页面已就绪，正在同步电脑输出");
+                    listener.ready();
                     evaluateJavascript("window.mobileTerminal.select(" + JSONObject.quote(selectedId) + ")", null);
                     if (overflow) {
                         pending.clear(); overflow = false;
@@ -66,6 +77,10 @@ public final class TerminalView extends WebView {
             @JavascriptInterface public void resync() { post(() -> { if (!disposed) listener.resync(); }); }
             @JavascriptInterface public void status(String text) { post(() -> { if (!disposed) listener.status(text); }); }
             @JavascriptInterface public void failed(String text) { post(() -> fail(text)); }
+            @JavascriptInterface public void action(String name, String value) {
+                if (name != null && value != null && value.length() <= 32768)
+                    post(() -> { if (!disposed && ready) listener.action(name, value); });
+            }
         }, "AndroidTerminal");
         setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage message) {
@@ -90,8 +105,7 @@ public final class TerminalView extends WebView {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String path = uri.getPath();
-                if ("https".equals(uri.getScheme()) && ORIGIN.equals(uri.getHost()) && path != null
-                    && java.util.Arrays.asList("/terminal/index.html", "/terminal/boot.js", "/terminal/terminal.js", "/terminal/xterm.css", "/terminal/terminal.css", "/terminal/favicon.svg").contains(path)) {
+                if ("https".equals(uri.getScheme()) && ORIGIN.equals(uri.getHost()) && ASSETS.contains(path)) {
                     try {
                         String mime = path.endsWith(".js") ? "application/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : "text/html";
                         return new WebResourceResponse(mime, "UTF-8", context.getAssets().open(path.substring(1)));
@@ -114,12 +128,12 @@ public final class TerminalView extends WebView {
         if (disposed || failed) return;
         failed = true; ready = false; removeCallbacks(startupTimeout);
         pending.clear(); pendingBytes = 0; overflow = true;
-        listener.status(text.substring(0, Math.min(400, text.length())));
+        listener.failed(text.substring(0, Math.min(400, text.length())));
     }
     private void loadTerminal() {
         ready = false; failed = false; pending.clear(); pendingBytes = 0; overflow = false;
         removeCallbacks(startupTimeout);
-        loadUrl("https://" + ORIGIN + "/terminal/index.html");
+        loadUrl("https://" + ORIGIN + "/terminal/workbench.html");
         postDelayed(startupTimeout, 10000);
     }
     public void sync() {
@@ -136,8 +150,15 @@ public final class TerminalView extends WebView {
     }
     public void select(String id) { selectedId = id; run("window.mobileTerminal.select(" + JSONObject.quote(id) + ")"); }
     public void receive(JSONObject message) { received++; run("window.mobileTerminal.receive(" + message + ")"); }
-    public void font(int delta) { run("window.mobileTerminal.font(" + delta + ")"); }
-    public void bottom() { run("window.mobileTerminal.bottom()"); }
-    public void fit() { run("window.mobileTerminal.fit()"); }
+    public void update(JSONObject state) {
+        if (ready && !disposed) evaluateJavascript("window.mobileWorkbench.update(" + state + ")", null);
+    }
+    public void delivered(String id, String text) {
+        run("window.mobileWorkbench.delivered(" + JSONObject.quote(id) + "," + JSONObject.quote(text) + ")");
+    }
+    public void back(Runnable finish) {
+        if (!ready || disposed) { finish.run(); return; }
+        evaluateJavascript("window.mobileWorkbench.back()", result -> { if (!disposed && !"true".equals(result)) finish.run(); });
+    }
     @Override public void destroy() { disposed = true; removeCallbacks(startupTimeout); pending.clear(); removeJavascriptInterface("AndroidTerminal"); super.destroy(); }
 }

@@ -6,28 +6,34 @@
   "lifecycle": "accepted",
   "created": "2026-09-26",
   "class": "architecture",
-  "tags": [
-    "remote",
-    "hosted"
-  ],
+  "tags": ["remote","hosted"],
   "relations": [
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/636764b9-0105-4944-91f7-72fcbd3c4869"
-    },
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bda5aa81-dc65-4408-9544-60fdfdf8c836"
-    }
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/636764b9-0105-4944-91f7-72fcbd3c4869"},
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bda5aa81-dc65-4408-9544-60fdfdf8c836"}
   ],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b2e7f160-2d77-4cc4-8828-b9cf3e5d931a",
   "codeRefs": [
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/remote/mobile-host.ts", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/companion/gateway.ts", "symbol": "CompanionGateway", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/github.ts", "symbol": "detectProvider", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/hosted/gitlab.ts", "symbol": "GitlabProvider", "role": "implementation"}
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/remote/mobile-host.ts","role":"entry"},
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/companion/gateway.ts",
+      "symbol": "CompanionGateway",
+      "role": "entry"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/hosted/github.ts",
+      "symbol": "detectProvider",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/hosted/gitlab.ts",
+      "symbol": "GitlabProvider",
+      "role": "implementation"
+    }
   ],
-  "updated": "2026-12-03T07:29:44Z",
+  "updated": "2026-12-11T16:56:19.400Z",
   "moduleState": "partial"
 }
 ---
@@ -45,6 +51,8 @@
 公网信令的部署账户承担连接协商用量。按配对建立房间、休眠计费及业务回退的成本见[Open Vetta 的连接架构与中继成本](open-vetta-relay.md)。
 
 通用设置与工作区标题栏可打开同一个配对面板。扫码、审批和连接管理各有对应的首屏操作。[桌面手机远程面板](ideas/mobile-remote-panel.md)
+
+Android 工作台以「设备」页引导扫码或粘贴配对信息，获批后进入该工作区的会话列表。终端详情支持真实输入、输出回放、字号与按键操作。[Android 工作台](../../../apps/android-lab/terminal/Workbench.tsx)
 
 iPhone 预览以「会话」为已连接首页。「设备」负责配对、授权与连接状态。会话标题旁可以切换工作区或新建会话，对话内的侧栏支持跳到其他会话或本会话的消息。
 

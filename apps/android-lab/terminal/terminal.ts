@@ -1,5 +1,13 @@
 import { Terminal } from '@xterm/xterm'
 
+type ScreenGeometry = { cols?: number; rows?: number }
+export type TerminalEvent =
+  | ({ type: 'replay-start'; seq: number; truncated?: boolean } & ScreenGeometry)
+  | { type: 'replay-data'; data: string }
+  | { type: 'replay-end'; seq: number; alive?: boolean }
+  | ({ type: 'output'; seq: number; data: string; final?: boolean } & ScreenGeometry)
+type TerminalMessage = TerminalEvent & { terminalId: string }
+
 // Note: .agents/notes/remote/android-pairing-handshake.md
 // The phone mirrors the desktop PTY size. It never competes with desktop resize.
 export class TerminalStream {
@@ -17,10 +25,10 @@ export class TerminalStream {
     this.id = id; this.seq = 0; this.fragment = undefined; this.replaying = false; this.waiting = true
     this.screen.write('\x1bc')
   }
-  private geometry(m: any): void {
-    if (Number.isInteger(m.cols) && Number.isInteger(m.rows) && m.cols >= 2 && m.cols <= 1000 && m.rows >= 1 && m.rows <= 1000) this.screen.resize(m.cols, m.rows)
+  private geometry({ cols = 0, rows = 0 }: ScreenGeometry): void {
+    if (Number.isInteger(cols) && Number.isInteger(rows) && cols >= 2 && cols <= 1000 && rows >= 1 && rows <= 1000) this.screen.resize(cols, rows)
   }
-  receive(m: any): void {
+  receive(m: TerminalMessage): void {
     if (!this.id || m.terminalId !== this.id) return
     if (m.type === 'replay-start') {
       this.waiting = false; this.replaying = true; this.fragment = undefined
@@ -33,7 +41,8 @@ export class TerminalStream {
     if (m.type === 'replay-data' && this.replaying && typeof m.data === 'string') this.screen.write(m.data)
     if (m.type === 'replay-end' && this.replaying) {
       this.seq = m.seq; this.replaying = false
-      this.screen.write('', () => this.status((m.alive === false ? '终端已退出 · 可查看历史输出' : '终端已同步') + (this.truncated ? ' · 较早历史已截断' : '')))
+      const status = (m.alive === false ? '终端已退出 · 可查看历史输出' : '终端已同步') + (this.truncated ? ' · 较早历史已截断' : '')
+      this.screen.write('', () => { if (this.id === m.terminalId && !this.waiting) this.status(status) })
     }
     if (m.type !== 'output' || this.waiting || this.replaying || m.seq <= this.seq) return
     if (m.seq !== this.seq + 1 || (this.fragment !== undefined && this.fragment !== m.seq)) {
@@ -48,8 +57,8 @@ export class TerminalStream {
 
 declare global {
   interface Window {
-    AndroidTerminal: { ready(): void; resync(): void; status(text: string): void; failed(text: string): void }
-    mobileTerminal: { select(id: string): void; receive(m: unknown): void; font(delta: number): void; fit(): void; bottom(): void }
+    AndroidTerminal: { ready(): void; resync(): void; status(text: string): void; failed(text: string): void; action?(name: string, value: string): void }
+    mobileTerminal: { select(id: string): void; receive(m: TerminalMessage): void; font(delta: number): void; fit(): void; bottom(): void }
   }
 }
 
@@ -72,6 +81,7 @@ if (typeof document !== 'undefined') {
     if (screen) {
       const width = parseFloat(screen.style.width), height = parseFloat(screen.style.height)
       if (!width || !height) return
+      if (viewport.clientWidth <= 16) return
       const scale = fitWidth ? Math.min(1, (viewport.clientWidth - 16) / width) : 1
       host.style.width = `${width}px`; host.style.height = `${height}px`
       host.style.transform = `scale(${scale})`
@@ -82,17 +92,15 @@ if (typeof document !== 'undefined') {
   const stream = new TerminalStream({
     write: (data, callback) => terminal.write(data, () => {
       layout()
-      if (followOutput) {
-        terminal.scrollToBottom()
-        viewport.scrollTop = viewport.scrollHeight
-      }
+      // xterm preserves its own scrollback position. Follow the outer pane only at the live edge.
+      if (followOutput && terminal.buffer.active.viewportY >= terminal.buffer.active.baseY) viewport.scrollTop = viewport.scrollHeight
       callback?.()
     }),
     resize: (cols, rows) => { if (terminal.cols !== cols || terminal.rows !== rows) { terminal.resize(cols, rows); layout() } },
   }, () => window.AndroidTerminal.resync(), text => window.AndroidTerminal.status(text))
   let fontSize = 12
   window.mobileTerminal = {
-    select: id => stream.select(id), receive: m => stream.receive(m),
+    select: id => { followOutput = true; stream.select(id) }, receive: m => stream.receive(m),
     font: delta => { fitWidth = false; fontSize = Math.max(8, Math.min(24, fontSize + delta)); terminal.options.fontSize = fontSize; requestAnimationFrame(layout) },
     fit: () => { fitWidth = true; layout() },
     bottom: () => { followOutput = true; terminal.scrollToBottom(); viewport.scrollTop = viewport.scrollHeight },
@@ -103,5 +111,5 @@ if (typeof document !== 'undefined') {
   // suspend while the Activity is being laid out or resumed.
   layout()
   document.getElementById('loading')!.hidden = true
-  window.AndroidTerminal.ready()
+  window.AndroidTerminal?.ready()
 }

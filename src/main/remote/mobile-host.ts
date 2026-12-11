@@ -1,6 +1,7 @@
 import { localDefaultShell } from '../platform/local-shell'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { randomBytes } from 'node:crypto'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import QRCode from 'qrcode'
 import { startSignaling } from './signaling'
@@ -19,10 +20,11 @@ import { assertApplicationRunning } from '../shutdown/quit-state'
 const BRIDGE = 'remote:transport'
 const PAIRING_TTL = 5 * 60 * 1000
 type HostEntry = { window: BrowserWindow; session: MobileSession; state: string; qr: string }
+type ActiveOptions = MobileHostOptions & { workspaceName: string }
 const hosts = new Map<BrowserWindow, HostEntry>()
 let current: HostEntry | undefined
 let latest: HostEntry | undefined
-let options: MobileHostOptions | undefined
+let options: ActiveOptions | undefined
 let localSignal: Awaited<ReturnType<typeof startSignaling>> | undefined
 let starting = false, refreshing = false, generation = 0
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -91,7 +93,7 @@ export async function refreshMobileQr(): Promise<void> {
     throw error
   } finally { refreshing = false }
 }
-async function createHost(selected: MobileHostOptions, activation: number): Promise<HostEntry> {
+async function createHost(selected: ActiveOptions, activation: number): Promise<HostEntry> {
   const invite = randomBytes(24).toString('hex'), secret = randomBytes(32).toString('hex')
   const expiresAt = Date.now() + PAIRING_TTL
   const active = new MobileSession(selected.workspaceId, expiresAt, secret, {
@@ -107,7 +109,7 @@ async function createHost(selected: MobileHostOptions, activation: number): Prom
     replay: id => terminalManager.getOutputReplay(id),
     alive: id => { const t = terminalManager.getInstance(id); return Boolean(t && t.status !== 'exited') },
     geometry: id => { const t = terminalManager.getInstance(id); return { cols: t?.lastCols ?? 80, rows: t?.lastRows ?? 30 } },
-  }, () => {})
+  }, () => {}, { workspaceName: selected.workspaceName, desktopName: hostname() })
   const qr = await QRCode.toDataURL(JSON.stringify({ v: 1, signalUrl: selected.signalUrl, invite, secret, stun: selected.stunUrl, expiresAt }), { scale: 8, margin: 4, errorCorrectionLevel: 'M' })
   if (activation !== generation) throw Error('远程开启已取消')
   const hostWindow = new BrowserWindow({ show: false, webPreferences: {
@@ -142,7 +144,7 @@ export async function startMobileHost(input: MobileHostOptions): Promise<void> {
     const activation = generation
     if (!(await configService.getExperimentalFeatures()).remoteControl) throw Error('请先在设置 → 创新功能中开启远程协作控制')
     if (REMOTE_LAN_ONLY && (input.signalUrl.trim() || input.stunUrl.trim())) throw Error('此发布构建仅支持局域网测试，不支持公网信令或 STUN；请使用开发构建测试跨网')
-    await resolveRegisteredWorkspace(workspacesRoot(), input.workspaceId)
+    const workspace = await resolveRegisteredWorkspace(workspacesRoot(), input.workspaceId)
     if (activation !== generation) throw Error('远程开启已取消')
     if (input.stunUrl && !/^stun:[^\s]+$/.test(input.stunUrl)) throw Error('只允许 STUN，不支持 TURN')
     let signalUrl = input.signalUrl.trim()
@@ -153,7 +155,7 @@ export async function startMobileHost(input: MobileHostOptions): Promise<void> {
       signalUrl = `ws://${address}:${localSignal.port}/signal`
     }
     validateSignalUrl(signalUrl)
-    options = { ...input, signalUrl }
+    options = { ...input, signalUrl, workspaceName: workspace.name }
     const entry = await createHost(options, activation)
     if (activation !== generation || !(await configService.getExperimentalFeatures()).remoteControl) throw Error('远程开启已取消')
     current = entry; latest = entry
