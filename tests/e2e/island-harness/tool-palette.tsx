@@ -18,6 +18,9 @@ import { installElectronApiFallback } from '../../../src/renderer/src/lib/electr
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { extensionRegistry, manifestContribution, openExtensionView } from '../../../src/renderer/src/extensions'
 import { parsePluginManifest } from '@janusx/plugin-sdk'
+import blueprint from '../../../plugins/blueprint/manifest.json'
+import automations from '../../../plugins/automations/manifest.json'
+import repository from '../../../plugins/repository/manifest.json'
 import figma from '../../../plugins/figma/manifest.json'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import '../../../src/renderer/src/styles/globals.css'
@@ -35,7 +38,9 @@ const killTerminal = window.electron.terminal.kill
 window.electron.terminal.kill = async (...args) => { terminalKills++; return killTerminal(...args) }
 const params = new URLSearchParams(location.search)
 if (params.has('figma')) {
-  extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(figma)), () => () => null))
+  for (const manifest of [figma, blueprint, automations, repository]) {
+    extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(manifest)), () => () => null))
+  }
 }
 const theme = params.get('theme') ?? 'planche'
 const previewWidth = Number(params.get('panel')) || null

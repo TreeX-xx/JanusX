@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "official.automations",
+  "name": "自动化 · Automations",
+  "description": "Create scheduled tasks and review their runs.",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "views.hostTools.v1",
+      "views.workspace",
+      "commands.openView",
+      "menus.toolbox"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "panel",
+        "title": "Automations",
+        "entry": "dist/panel.html",
+        "location": "workspace",
+        "scope": "application",
+        "instancePolicy": "single",
+        "icon": "clock"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Automations",
+        "action": {
+          "type": "openView",
+          "view": "panel"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open"
+      }
+    ]
+  }
+}

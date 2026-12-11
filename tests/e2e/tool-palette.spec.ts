@@ -60,6 +60,9 @@ test('the expanded toolbox shows the bundled Figma mark', async ({ page }, testI
     const menu = page.getByRole('menu', { name: '工作区工具' })
     const mark = menu.getByRole('menuitem', { name: 'Figma', exact: true }).locator('svg image')
     await expect(mark).toBeVisible()
+    for (const plugin of ['blueprint', 'automations', 'repository']) {
+      await expect(menu.locator(`image[data-plugin-icon="official.${plugin}"]`)).toBeVisible()
+    }
     const fills = await mark.evaluate(async image => {
       const response = await fetch(image.getAttribute('href')!)
       const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml')

@@ -50,7 +50,7 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
   }, [busy, children, installed])
   const project = useWorkspaceStore(state => state.activeWorkspaceId)
   const views = useExtensionViews().filter(view => view.extensionId === entry.id && (view.scope === 'application' || project))
-  const launch = views.find(view => view.location === 'workbench' || view.location === 'workspace') ?? views.find(view => view.location === 'settings')
+  const launch = views.find(view => view.location === 'workbench' || view.location === 'workspace') ?? views.find(view => view.location === 'right') ?? views.find(view => view.location === 'settings')
   const update = hasPluginUpdate(installed, entry)
   const usage = usageKeys[entry.id]
   const smallPackage = entry.bytes < 1_000_000

@@ -12,9 +12,10 @@ interface BuiltinRightExtension {
   tool: RightToolDefinition
 }
 
-function builtinRightExtension(
+function hostRightExtension(
   tool: RightToolDefinition & { title: string },
   load: () => Promise<{ default: ComponentType<{ active?: boolean }> }>,
+  extensionId = `janusx.${tool.id}`,
 ): BuiltinRightExtension {
   // Defer tool imports: stores consult contribution metadata during hydration.
   const Tool = lazy(load)
@@ -26,7 +27,7 @@ function builtinRightExtension(
       if (!useThemeStore.getState().preferences.memorySaver) void load().catch(() => {})
     } },
     definition: {
-      id: `janusx.${tool.id}`,
+      id: extensionId,
       views: [{
         id: 'panel', title: tool.title, location: 'right', scope: 'application',
         icon: tool.iconComponent, order: tool.order, component: View,
@@ -38,7 +39,7 @@ function builtinRightExtension(
 // Application-scoped shells preserve existing local UI state across project switches.
 // The tools retain their existing project/worktree subscriptions and host services.
 export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
-  builtinRightExtension({
+  hostRightExtension({
     id: 'files', title: 'Files',
     titleKey: 'common:rightTool.tool.files.title',
     shortTitleKey: 'common:rightTool.tool.files.shortTitle',
@@ -46,7 +47,7 @@ export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
     iconComponent: Files, order: 0, instancePolicy: 'single', mountPolicy: 'while-open',
     panelWidth: { min: 240, default: 320, max: 420 },
   }, () => import('@/components/FileExplorerTool').then(({ FileExplorerTool }) => ({ default: FileExplorerTool }))),
-  builtinRightExtension({
+  hostRightExtension({
     id: 'git', title: 'Git',
     titleKey: 'common:rightTool.tool.git.title',
     shortTitleKey: 'common:rightTool.tool.git.shortTitle',
@@ -54,20 +55,21 @@ export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
     iconComponent: GitBranch, order: 1, instancePolicy: 'single', mountPolicy: 'while-open',
     panelWidth: { min: 340, default: 360, max: 520 },
   }, () => import('@/components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel }))),
-  builtinRightExtension({
-    id: 'repository', title: 'Repository',
-    titleKey: 'common:rightTool.tool.repository.title',
-    shortTitleKey: 'common:rightTool.tool.repository.shortTitle',
-    ariaLabelKey: 'common:rightTool.tool.repository.ariaLabel',
-    iconComponent: RepositoryIcon, order: 2, instancePolicy: 'single', mountPolicy: 'while-open',
-    panelWidth: { min: 340, default: 380, max: 520 },
-  }, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel }))),
 ]
+
+export const repositoryExtension = hostRightExtension({
+  id: 'repository', title: 'Repository',
+  titleKey: 'common:rightTool.tool.repository.title',
+  shortTitleKey: 'common:rightTool.tool.repository.shortTitle',
+  ariaLabelKey: 'common:rightTool.tool.repository.ariaLabel',
+  iconComponent: RepositoryIcon, order: 2, instancePolicy: 'single', mountPolicy: 'while-open',
+  panelWidth: { min: 340, default: 380, max: 520 },
+}, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel })), 'official.repository')
 
 // Note: .agents/notes/workbench/global-tool-layout.md — a schedule owns its project independently of the sidebar.
 const Automations = lazy(() => import('@/components/automations/AutomationPanel').then(({ AutomationPanel }) => ({ default: AutomationPanel })))
 export const AUTOMATIONS_EXTENSION: ExtensionDefinition = {
-  id: 'janusx.automations',
+  id: 'official.automations',
   views: [{
     id: 'panel', title: 'Automations', icon: AutomationIcon,
     location: 'workspace', launcher: 'tool-menu', scope: 'application', instancePolicy: 'single',

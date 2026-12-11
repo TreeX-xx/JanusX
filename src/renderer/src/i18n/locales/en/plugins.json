@@ -54,6 +54,8 @@
   "usageFeishu": "Connect from Feishu settings and scan the QR code. Select remote control during setup to reply to a session or approve requests.",
   "usageFeishuDocs": "Connect a Feishu app with document write access in plugin settings. Open Feishu Docs in your project's toolbox, edit the summary and confirm the destination folder.",
   "catalogSummary": {
+    "repository": "Browse GitHub and GitLab issues and pull requests.",
+    "automations": "Create scheduled tasks and review their runs.",
     "workflowx": "Apply engineering standards, self-review and Note maintenance in project chat, terminals and Workers.",
     "feishu": "Receive task notifications and control a selected session from Feishu.",
     "feishu-docs": "Preview an iteration summary and publish it to a Feishu Drive folder.",
@@ -86,7 +88,6 @@
   "searchInstalled": "Search installed plugins…",
   "catalogCollection": "Explore plugins",
   "installedCollection": "My plugins",
-  "builtinCollection": "Built-in extensions",
   "noSearchResults": "No matching plugins. Try another keyword.",
   "manageShort": "Manage",
   "manageNamed": "Manage {{name}}",

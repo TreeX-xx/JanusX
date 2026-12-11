@@ -46,10 +46,25 @@ export const test = base.extend<{}, { market: Market }>({
       await symlink(resolve('node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
       const ca = join(root, 'ca.pem')
       await writeFile(ca, cert.cert)
-      await writeFile(join(root, 'trust.json'), JSON.stringify({ catalogUrl: origin + '/index.json', keys, nativePlugins: { 'official.design': [keyId] } }))
+      await writeFile(join(root, 'trust.json'), JSON.stringify({ catalogUrl: origin + '/index.json', keys, nativePlugins: { 'official.design': [keyId], 'official.superagent': [keyId] } }))
       await writeFile(join(root, 'build.json'), '{}')
       await run(process.execPath, ['plugins/design/build.mjs'], { env: { ...process.env, JANUSX_PLUGIN_BUILD_ROOT: pkg } })
       const manifest = JSON.parse(await readFile('plugins/design/manifest.json', 'utf8'))
+      const tools = []
+      for (const name of ['automations', 'repository', 'superagent']) {
+        const directory = resolve('plugins', name)
+        const stage = join(root, name)
+        const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'))
+        await run(process.execPath, [name === 'superagent' ? 'build.mjs' : '../shared/build-host-panel.mjs'], {
+          cwd: directory, env: { ...process.env, JANUSX_PLUGIN_BUILD_ROOT: stage },
+        })
+        await writeFile(join(stage, 'manifest.json'), JSON.stringify(manifest))
+        const path = '/' + manifest.id + '-' + manifest.version + '.jxp'
+        const result = await packagePlugin({ ...signing, directory: stage, output: root, publisher: 'Fixture', host: '>=0.9.13',
+          platforms: [process.platform + '-' + process.arch], url: origin + path })
+        files.set(path, await readFile(join(root, result.basename + '.jxp')))
+        tools.push(result.signed)
+      }
       for (const [index, next] of ['0.1.0', '0.1.1', '0.1.2'].entries()) {
         manifest.version = next
         if (index === 2) { manifest.capabilities.required.push('ui.toast'); manifest.permissions.push({ name: 'ui.toast' }) }
@@ -58,7 +73,7 @@ export const test = base.extend<{}, { market: Market }>({
         const result = await packagePlugin({ ...signing, directory: pkg, output: root, publisher: 'Fixture', host: '>=0.9.13',
           platforms: [process.platform + '-' + process.arch], url: origin + path })
         files.set(path, await readFile(join(root, result.basename + '.jxp')))
-        catalogs.push(Buffer.from(JSON.stringify(await buildCatalog({ ...signing, releases: [result.signed], sequence: index + 1 }))))
+        catalogs.push(Buffer.from(JSON.stringify(await buildCatalog({ ...signing, releases: [result.signed, ...tools], sequence: index + 1 }))))
       }
       await run(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', 'build', '--config', 'scripts/plugins/blueprint-dev.config.ts', '--outDir', out],
         { env: { ...process.env, JANUSX_LOCAL_PLUGIN_DIRECTORY: root }, maxBuffer: 16 * 1024 * 1024 })

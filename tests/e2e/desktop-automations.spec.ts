@@ -1,6 +1,7 @@
+import { test } from './fixtures/design-market'
 import type { Page } from '@playwright/test'
 import { enableSuperAgentPlugin } from './superagent-plugin'
-import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
+import { expect, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -11,6 +12,22 @@ import type { WorkspaceAPI } from '../../src/shared/ipc/workspace'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 type Host = Window & { reminderMessages?: string[]; electron: { automations: AutomationsAPI; workspace: WorkspaceAPI; system: { setLanguage(language: string): Promise<void> } } }
+
+async function installToolPlugins(page: Page) {
+  await page.waitForFunction(() => Boolean(window.electron?.plugins))
+  await page.evaluate(async () => {
+    const list = await window.electron.plugins!.request({ type: 'list' })
+    if (!list.ok) throw Error(list.code)
+    const plugins = (list.data as import('../../src/shared/ipc/plugins').PluginHostSnapshot).plugins
+    for (const id of ['official.automations', 'official.repository']) {
+      if (plugins.some(record => record.manifest.id === id && record.enabled)) continue
+      const installed = await window.electron.plugins!.request({ type: 'installOfficial', id })
+      if (!installed.ok) throw Error(installed.code)
+      const enabled = await window.electron.plugins!.request({ type: 'enable', id })
+      if (!enabled.ok) throw Error(enabled.code)
+    }
+  })
+}
 
 async function openToolbox(page: Page) {
   const sidebar = page.locator('.workbench-sidebar-trigger')
@@ -30,13 +47,14 @@ async function closeAutomations(page: Page) {
   await tab.locator('[data-tab-close]').click({ delay: 1150 })
 }
 
-test('the global automation editor keeps an unsaved task across workspace switches', async () => {
+test('the global automation editor keeps an unsaved task across workspace switches', async ({ market }) => {
   const directory = await mkdtemp(join(tmpdir(), 'janusx-automation-navigation-'))
   let application: ElectronApplication | undefined
   try {
-    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
     await seedIntroducedLearning(application.context())
     const page = await application.firstWindow()
+    await installToolPlugins(page)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 900))
     await page.evaluate(() => window.electron.system.setLanguage('en'))
     for (const project of ['First project', 'Second project']) {
@@ -46,7 +64,7 @@ test('the global automation editor keeps an unsaved task across workspace switch
     }
     await page.reload()
     await openToolbox(page)
-    await expect(page.getByRole('menuitem', { name: /Repository/i })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: /Repository/i })).toBeVisible()
     await page.getByRole('menuitem', { name: 'Automations', exact: true }).click()
     const panel = page.locator('#global-tools-region .automation-panel')
     await expect(panel).toBeVisible()
@@ -67,27 +85,43 @@ test('the global automation editor keeps an unsaved task across workspace switch
     await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
     await page.reload()
     await openToolbox(page)
-    await expect(page.getByRole('menuitem', { name: '仓库', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: '仓库', exact: true })).toBeVisible()
     await page.getByRole('menuitem', { name: '自动化', exact: true }).click()
     await expect(page.getByRole('tab', { name: '自动化', exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '自动化', exact: true }).locator('image[data-plugin-icon="official.automations"]')).toBeVisible()
+    await openToolbox(page)
+    await page.getByRole('menuitem', { name: '仓库', exact: true }).click()
+    await expect(page.locator('#right-tool-panel-repository')).toBeVisible()
+    for (const id of ['official.automations', 'official.repository']) {
+      const result = await page.evaluate(async id => {
+        const api = window.electron.plugins!
+        const disabled = await api.request({ type: 'disable', id })
+        return disabled.ok ? api.request({ type: 'uninstall', id }) : disabled
+      }, id)
+      expect(result.ok).toBe(true)
+    }
+    await openToolbox(page)
+    await expect(page.getByRole('menuitem', { name: /^(自动化|仓库)$/ })).toHaveCount(0)
+    await expect(page.locator('#right-tool-rail-repository')).toHaveCount(0)
   } finally {
     await application?.close()
     await rm(directory, { recursive: true, force: true })
   }
 })
 
-test('desktop card contains independently editable tasks and persists changes through IPC', async () => {
+test('desktop card contains independently editable tasks and persists changes through IPC', async ({ market }) => {
   test.setTimeout(90_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-task-edit-'))
   let application: ElectronApplication | undefined
   try {
-    application = await electron.launch({
+    application = await market.launch({
       args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(directory, 'profile')}`],
       // This fixture exercises automations. Keep the OfficeCLI updater out of its Electron process tree.
       env: { ...createDesktopTestEnv(directory), JANUSX_OFFICECLI_BINARY: join(directory, 'absent-officecli') },
     })
     await seedIntroducedLearning(application.context())
     const page = await application.firstWindow()
+    await installToolPlugins(page)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
     await page.waitForFunction(() => Boolean(window.electron?.automations))
     await page.evaluate(() => window.electron.system.setLanguage('en')); await page.reload()
@@ -158,14 +192,15 @@ test('desktop card contains independently editable tasks and persists changes th
   }
 })
 
-test('desktop card deletion clears its durable record and Island notification while preserving another card', async () => {
+test('desktop card deletion clears its durable record and Island notification while preserving another card', async ({ market }) => {
   test.setTimeout(90_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-delete-card-'))
   let application: ElectronApplication | undefined
   try {
-    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
     await seedIntroducedLearning(application.context())
     const page = await application.firstWindow()
+    await installToolPlugins(page)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
     await page.waitForFunction(() => Boolean(window.electron?.automations))
     await page.evaluate(() => window.electron.system.setLanguage('en')); await page.reload()
@@ -197,7 +232,7 @@ test('desktop card deletion clears its durable record and Island notification wh
   }
 })
 
-test('Island reminder tool result reaches the toolbox through desktop IPC', async () => {
+test('Island reminder tool result reaches the toolbox through desktop IPC', async ({ market }) => {
   test.setTimeout(90_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-reminder-chat-'))
   let application: ElectronApplication | undefined
@@ -225,9 +260,10 @@ test('Island reminder tool result reaches the toolbox through desktop IPC', asyn
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   try {
-    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
     await seedIntroducedLearning(application.context())
     const page = await application.firstWindow()
+    await installToolPlugins(page)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
     await page.waitForFunction(() => Boolean(window.electron?.automations))
     await page.evaluate(() => window.electron.system.setLanguage('en'))
@@ -283,14 +319,15 @@ test('Island reminder tool result reaches the toolbox through desktop IPC', asyn
     await rm(directory, { recursive: true, force: true })
   }
 })
-test('desktop reminder runs on its minute schedule without a project and survives restart disabled', async () => {
+test('desktop reminder runs on its minute schedule without a project and survives restart disabled', async ({ market }) => {
   test.setTimeout(180_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-reminder-desktop-')), profile = join(directory, 'profile')
   let application: ElectronApplication | undefined
   const launch = async () => {
-    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(directory) })
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(directory) })
     await seedIntroducedLearning(application.context())
     const page = await application.firstWindow()
+    await installToolPlugins(page)
     await page.waitForFunction(() => Boolean((window as Host).electron?.automations))
     return page
   }
@@ -345,7 +382,7 @@ test('desktop reminder runs on its minute schedule without a project and survive
     await rm(directory, { recursive: true, force: true })
   }
 })
-test('built desktop saves a card, skips unchanged Git, reopens its panel and restores history after restart', async () => {
+test('built desktop saves a card, skips unchanged Git, reopens its panel and restores history after restart', async ({ market }) => {
   test.setTimeout(120_000)
   const directory = await mkdtemp(join(tmpdir(), 'janusx-automation-desktop-')), repository = join(directory, 'repo'), profile = join(directory, 'profile')
   await mkdir(repository)
@@ -354,9 +391,10 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
   await writeFile(join(repository, 'example.ts'), 'export const value = 1\n'); git('add', '.'); git('commit', '-m', 'fixture')
   let application: ElectronApplication | undefined
   const launch = async () => {
-    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(directory) })
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${profile}`], env: createDesktopTestEnv(directory) })
     await seedIntroducedLearning(application.context())
-    const page = await application.firstWindow(); await page.waitForFunction(() => Boolean((window as Host).electron?.automations))
+    const page = await application.firstWindow()
+    await installToolPlugins(page)
     return page
   }
   try {

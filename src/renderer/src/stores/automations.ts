@@ -1,3 +1,5 @@
+import { extensionRegistry } from '@/extensions/registry'
+import { openPluginConfiguration } from '@/extensions/plugin-configuration-navigation'
 import { hasOpenSuperAgent } from '@/lib/superagent-plugin'
 import { openBesideSuperAgent } from '@/lib/superagent-navigation'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
@@ -13,6 +15,12 @@ export const useAutomationsStore = create<{
   focusedRun: Pick<AutomationRun, 'definitionId' | 'id'> | null;
   setDraft(draft: AutomationDraft | null): void;
 }>((set) => ({ draft: null, notices: [], draftSequence: 0, removedIds: [], focusedRun: null, setDraft: draft => set({ draft }) }))
+
+function canOpenAutomations(): boolean {
+  if (extensionRegistry.getView(AUTOMATIONS_VIEW)) return true
+  openPluginConfiguration({ pluginId: 'official.automations', scope: 'application', listing: true })
+  return false
+}
 
 function showAutomations(): void {
   focusWorkspaceFront()
@@ -36,10 +44,12 @@ export function receiveAutomationDraft(draft: AutomationDraft): void {
 
 export function openAutomationRun(run: Pick<AutomationRun, 'definitionId' | 'id'>): void {
   if (useAutomationsStore.getState().removedIds.includes(run.definitionId)) return
+  if (!canOpenAutomations()) return
   showAutomations()
   useAutomationsStore.setState({ focusedRun: { definitionId: run.definitionId, id: run.id } })
 }
 export function activateAutomationCompanion(): void {
+  if (!canOpenAutomations()) return
   const island = useIslandStore.getState()
   // Note: .agents/notes/workbench/ideas/automation-platform.md
   if (island.stage !== 'expanded' && hasOpenSuperAgent() && openBesideSuperAgent(AUTOMATIONS_VIEW, null)) {

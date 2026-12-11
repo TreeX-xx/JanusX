@@ -2,22 +2,25 @@
 import type { RightToolDefinition, RightToolId } from './types'
 import type { ExperimentalFeatures } from '../../../shared/ipc/experimental'
 import { extensionRegistry } from '@/extensions/registry'
-import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId } from '@/extensions/builtins'
+import { BUILTIN_RIGHT_EXTENSIONS, builtinRightViewId, repositoryExtension } from '@/extensions/builtins'
 import type { TypedI18nKey } from '@/i18n/types'
+
+const toolLayouts = [...BUILTIN_RIGHT_EXTENSIONS, repositoryExtension]
 
 // Compatibility catalog also retains widths while a built-in is disabled.
 export const RIGHT_TOOL_REGISTRY: readonly RightToolDefinition[] = [
-  ...BUILTIN_RIGHT_EXTENSIONS.map(({ tool }) => tool),
+  ...toolLayouts.map(({ tool }) => tool),
 ].sort((a, b) => a.order - b.order)
 export const RIGHT_TOOL_IDS: readonly RightToolId[] = RIGHT_TOOL_REGISTRY.map(({ id }) => id)
 
 export function canonicalRightToolId(id: unknown): unknown {
+  if (id === 'extension:janusx.repository/panel') return 'repository'
   if (id === 'persona' || id === 'review' || id === 'assist') return 'extension:official.personal-profile/memories'
-  return BUILTIN_RIGHT_EXTENSIONS.find((extension) => builtinRightViewId(extension) === id)?.tool.id ?? id
+  return toolLayouts.find((extension) => builtinRightViewId(extension) === id)?.tool.id ?? id
 }
 
 export function getRightToolView(toolId: RightToolId) {
-  const builtin = BUILTIN_RIGHT_EXTENSIONS.find(({ tool }) => tool.id === toolId)
+  const builtin = toolLayouts.find(({ tool }) => tool.id === toolId)
   return extensionRegistry.getView(builtin ? builtinRightViewId(builtin) : toolId)
 }
 
@@ -35,8 +38,8 @@ export function getRightToolDefinitions(): readonly RightToolDefinition[] {
   return extensionRegistry.getSnapshot()
     .filter((view) => view.location === 'right')
     .map((view): RightToolDefinition => {
-      const builtin = BUILTIN_RIGHT_EXTENSIONS.find((extension) => builtinRightViewId(extension) === view.id)
-      return builtin?.tool ?? {
+      const builtin = toolLayouts.find((extension) => builtinRightViewId(extension) === view.id)
+      return builtin ? { ...builtin.tool, iconComponent: view.icon ?? builtin.tool.iconComponent } : {
         id: view.id, title: view.title, iconComponent: view.icon, order: view.order ?? 100,
         instancePolicy: 'single', mountPolicy: 'while-open',
       }

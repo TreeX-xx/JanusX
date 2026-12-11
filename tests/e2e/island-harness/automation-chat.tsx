@@ -1,3 +1,5 @@
+import { AUTOMATIONS_EXTENSION } from '@/extensions/builtins'
+import { extensionRegistry } from '@/extensions/registry'
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import { TitlebarToolGroup } from '@/components/TitlebarToolGroup'
 import { GlobalToolsLayout } from '@/components/GlobalToolsLayout'
@@ -31,6 +33,7 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/components/janus/janus-island.css'
 
 installElectronApiFallback()
+extensionRegistry.register(AUTOMATIONS_EXTENSION)
 const workspaces = ['JanusX', 'AgentX'].map((name, index) => ({ id: `workspace-${index + 1}`, name, path: `C:/fixture/${name}`, clis: [], layout: { mode: 'tabs' as const, positions: [] }, createdAt: '' }))
 useWorkspaceStore.setState({ workspaces, activeWorkspaceId: new URLSearchParams(location.search).has('no-workspace') ? null : workspaces[0].id })
 const requests: ChatStreamRequest[] = []

@@ -45,6 +45,8 @@ export class ExtensionCommandRegistry {
         if (preferences.menus && typeof preferences.menus === 'object' && !Array.isArray(preferences.menus)
           && preferences.keybindings && typeof preferences.keybindings === 'object' && !Array.isArray(preferences.keybindings)) {
           for (const [entries, oldId, nextId] of [
+            [preferences.menus, 'menu:janusx.automations/toolbox/panel', 'menu:official.automations/toolbox/open'],
+            [preferences.keybindings, 'command:janusx.automations/panel', 'command:official.automations/open'],
             [preferences.menus, 'menu:janusx.design/toolbox/open', 'menu:official.design/toolbox/open'],
             [preferences.keybindings, 'command:janusx.design/open', 'command:official.design/open'],
           ] as const) {

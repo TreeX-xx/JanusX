@@ -3,7 +3,8 @@ import { Globe, Puzzle } from 'lucide-react'
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import { MarkdownIcon } from './ui/MarkdownIcon'
-import { JanusIcon } from './ui/JanusIcon'
+import { pluginViewIcons } from '@/extensions/plugin-icons'
+
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -16,6 +17,8 @@ import { useAppStore } from '@/stores/app'
 import { useExtensionCommands } from '@/extensions/react'
 import { resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
 import styles from './TitlebarToolGroup.module.css'
+
+const SuperAgentIcon = pluginViewIcons.get('official.superagent') ?? Puzzle
 
 export interface ToolboxEntry {
   id: string
@@ -43,7 +46,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
   return [
     ...(superAgentEnabled ? [{
-      id: 'superagent', icon: <JanusIcon className={styles.menuIcon} size={16} />,
+      id: 'superagent', icon: <SuperAgentIcon className={styles.menuIcon} size={16} />,
       label: 'Janus SuperAgent', actionLabel: t('janus:superagent.open'),
       opened: getLeafPanes(paneTree).some(leaf => leaf.tabs.some(tab => tab.type === 'superagent')),
       open: openSuperAgent,

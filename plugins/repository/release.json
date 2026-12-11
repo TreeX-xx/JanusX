@@ -1,0 +1,11 @@
+{
+  "publisher": "JanusX",
+  "firstRelease": "0.1.0",
+  "host": ">=0.9.13 <1.0.0",
+  "platforms": [
+    "win32-x64",
+    "darwin-arm64",
+    "darwin-x64"
+  ],
+  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/repository-v0.1.0/official.repository-0.1.0.jxp"
+}

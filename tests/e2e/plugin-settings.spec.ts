@@ -3,33 +3,20 @@ import { expect, test, type Locator } from '@playwright/test'
 
 const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
 
-test('built-in cards show their artwork and launch locations on a fresh install', async ({ page }) => {
-  await page.goto('/settings.html?tab=plugins&plugin-market&en')
+test('automations and repository are installable marketplace plugins on a fresh profile', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&en')
   const installed = page.getByRole('tab', { name: /^Installed/ })
   await installed.click()
-  await expect(installed).toContainText('2')
-  const panel = page.getByRole('tabpanel', { name: /^Installed/ })
-  const builtins = panel.getByRole('region', { name: /^Built-in extensions/ })
-  for (const [id, name, location] of [
-    ['janusx.automations', 'Automations', 'Toolbox'],
-    ['janusx.repository', 'Repository', 'Right tool panel'],
-  ]) {
-    const card = builtins.getByRole('listitem').filter({ hasText: name })
-    await expect(card.getByText(location, { exact: true })).toBeVisible()
-    const icon = card.locator(`img[data-plugin-icon="${id}"]`)
-    await expect.poll(() => icon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64)
-  }
-  await expect(builtins.getByRole('button')).toHaveCount(0)
-  const search = page.getByRole('searchbox', { name: 'Search installed plugins…' })
-  await search.fill('  JANUSX.REPOSITORY  ')
-  await expect(builtins.getByRole('listitem')).toHaveCount(1)
-  await expect(builtins.getByText('Repository', { exact: true })).toBeVisible()
-  await expect(panel.getByRole('status')).toHaveCount(0)
-  await search.fill('missing-plugin')
-  await expect(panel.getByRole('status')).toContainText('No matching plugins')
+  await expect(installed).toContainText('0')
+  await expect(page.locator('[data-plugin-id]')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Discover plugins' }).click()
-  await expect(page.locator('[data-catalog-id="official.blueprint"]')).toBeVisible()
-  await expect(page.locator('[data-catalog-id^="janusx."]')).toHaveCount(0)
+  for (const id of ['official.automations', 'official.repository']) {
+    const card = page.locator(`[data-catalog-id="${id}"]`)
+    await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    await card.click()
+    await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeEnabled()
+    await page.locator('[data-catalog-detail] button').first().click()
+  }
 })
 
 test('the plugin manager and installed plugin settings center the cold load hint', async ({ page }) => {
@@ -174,7 +161,7 @@ test('featured plugins and responsive catalog rows open standalone details and r
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&theme=white')
   await page.getByRole('tab', { name: '发现插件', exact: true }).click()
   const cards = page.locator('[data-catalog-id]')
-  await expect(cards).toHaveCount(8)
+  await expect(cards).toHaveCount(10)
   const collaboration = page.locator('#plugin-group-collaborationPlugins')
   await expect.poll(() => collaboration.locator(workflowxIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   const first = await cards.nth(0).boundingBox()

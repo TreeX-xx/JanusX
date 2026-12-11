@@ -1,3 +1,4 @@
+import { useExtensionViews } from '@/extensions/react'
 import { useEffect } from 'react'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useHostedStore } from '@/stores/hosted'
@@ -9,7 +10,8 @@ export function WorkspaceHostedMenuItem({ workspacePath, onSelect }: { workspace
   const provider = identity?.host === 'github.com' ? 'github' : 'gitlab'
   const connection = useHostedStore(state => state.connections[workspacePath] ?? Object.values(state.connections).find(connection => connection?.provider === provider && connection.status === 'ready'))
   const { t } = useI18n('common')
-  const supported = identity?.host === 'github.com' || identity?.host === 'gitlab.com'
+  const available = useExtensionViews().some(view => view.id === 'extension:official.repository/panel')
+  const supported = available && (identity?.host === 'github.com' || identity?.host === 'gitlab.com')
   useEffect(() => {
     if (supported) void useHostedStore.getState().ensure(workspacePath).catch(() => {})
   }, [supported, workspacePath])

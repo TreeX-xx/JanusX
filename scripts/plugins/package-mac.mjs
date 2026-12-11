@@ -53,7 +53,7 @@ async function main() {
     : undefined
 
   // WorkflowX ships from JanusX-Plugins as soon as its compatible desktop is public.
-  const names = releasePlugin ? [releasePlugin] : ['blueprint', 'cpa', 'design', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma', 'feishu', 'feishu-docs',
+  const names = releasePlugin ? [releasePlugin] : ['automations', 'repository', 'blueprint', 'cpa', 'design', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma', 'feishu', 'feishu-docs',
     ...(!releaseTag ? ['workflowx'] : []),
     ...(macPlatforms.includes('darwin-arm64') ? ['build-apple-apps'] : [])]
   const plugins = await Promise.all(names.map(async name => {

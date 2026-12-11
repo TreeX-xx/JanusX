@@ -1,4 +1,6 @@
 // Isolated synthetic market data for renderer lifecycle tests; no download or signature claim.
+import automations from '../../../plugins/automations/manifest.json'
+import repository from '../../../plugins/repository/manifest.json'
 import blueprint from '../../../plugins/blueprint/manifest.json'
 import superagent from '../../../plugins/superagent/manifest.json'
 import cpa from '../../../plugins/cpa/manifest.json'
@@ -12,7 +14,7 @@ import type { PluginHostSnapshot } from '../../../src/shared/ipc/plugins'
 
 export function installPluginSettingsFixture() {
   const gallery = new URLSearchParams(location.search).has('plugin-gallery')
-  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
+  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma, automations, repository] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
     developmentMode: false, plugins: [], logs: [],
     distribution: { configured: true, entries: manifests.map(manifest => ({

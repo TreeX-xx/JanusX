@@ -1,3 +1,5 @@
+import { repositoryExtension } from '@/extensions/builtins'
+import { extensionRegistry } from '@/extensions/registry'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
@@ -17,6 +19,7 @@ import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
+extensionRegistry.register(repositoryExtension.definition)
 const params = new URLSearchParams(location.search)
 const provider = params.has('gitlab') ? 'gitlab' : 'github'
 const language = params.has('zh') ? 'zh-CN' : 'en'

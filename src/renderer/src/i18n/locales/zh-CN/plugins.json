@@ -54,6 +54,8 @@
   "usageFeishu": "在飞书插件设置中扫码连接。如需回复会话或处理审批，连接时勾选远程操作。",
   "usageFeishuDocs": "在插件设置连接有文档写权限的飞书应用。从项目工具箱打开飞书文档，编辑摘要并确认目标文件夹后发布。",
   "catalogSummary": {
+    "repository": "查看 GitHub 和 GitLab 的议题与合并请求。",
+    "automations": "创建定时任务，查看运行记录。",
     "workflowx": "在项目对话、终端和 Worker 中使用工程标准、自检和 Note 维护工具。",
     "feishu": "在飞书接收任务通知，向选中的会话输入、审批或停止任务。",
     "feishu-docs": "预览迭代摘要，确认后发布到选定的飞书云盘文件夹。",
@@ -86,7 +88,6 @@
   "searchInstalled": "搜索已安装的插件…",
   "catalogCollection": "探索插件",
   "installedCollection": "我的插件",
-  "builtinCollection": "内置扩展",
   "noSearchResults": "没有找到匹配的插件，请尝试其他关键词。",
   "manageShort": "管理",
   "manageNamed": "管理 {{name}}",

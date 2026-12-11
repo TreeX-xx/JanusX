@@ -90,7 +90,7 @@ export function createMarkdownPaneContent(panelId: string): MarkdownPaneContent 
 
 // Note: .agents/notes/blueprint/navigation/module.md — Blueprint follows the selected project in the shared tool area.
 export const WORKSPACE_BLUEPRINT = 'extension:official.blueprint/blueprint'
-export const AUTOMATIONS_VIEW = 'extension:janusx.automations/panel'
+export const AUTOMATIONS_VIEW = 'extension:official.automations/panel'
 
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
   return scope === 'application' || viewId === WORKSPACE_BLUEPRINT || viewId === 'extension:official.figma/design'

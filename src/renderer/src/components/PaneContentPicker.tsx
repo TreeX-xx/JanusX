@@ -6,10 +6,13 @@ import { extensionRegistry } from '@/extensions/registry'
 import { providerLabel } from '@/lib/terminal-labels'
 import type { PaneContent, WorkspacePaneLeaf } from '@/lib/workspace-pane'
 import type { Terminal } from '@/types'
+import { pluginViewIcons } from '@/extensions/plugin-icons'
 import { JanusIcon } from './ui/JanusIcon'
 import { MarkdownIcon } from './ui/MarkdownIcon'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './TerminalArea.module.css'
+
+const SuperAgentIcon = pluginViewIcons.get('official.superagent') ?? JanusIcon
 
 function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isActive: boolean }) {
   const surface = useBrowserStore((s) => s.surfaces[surfaceId])
@@ -30,7 +33,7 @@ export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: {
   if (toolTab && tab.type === 'browser') return <><Globe size={13} aria-hidden="true" /><span className="truncate">{t('common:toolGroup.browser')}</span></>
   if (tab.type === 'extension') {
     const view = extensionRegistry.getView(tab.viewId)
-    const Icon = toolTab ? view?.icon : undefined
+    const Icon = view?.icon
     return <>{Icon && <Icon size={13} aria-hidden="true" />}<span className="min-w-0 flex-1 truncate">{view?.title ?? tab.viewId}</span></>
   }
   return <>
@@ -51,7 +54,7 @@ export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: {
         </span>
       </span>
     ) : tab.type === 'superagent' ? (
-      <span className="flex min-w-0 flex-1 items-center gap-1.5"><JanusIcon size={16} /><span className="truncate">{toolTab ? 'SuperAgent' : 'Janus'}</span></span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5"><SuperAgentIcon size={16} /><span className="truncate">{toolTab ? 'SuperAgent' : 'Janus'}</span></span>
     ) : (
       <span className="min-w-0 flex-1 truncate" style={{ color: isActive ? 'var(--shell-text)' : 'inherit' }}>
         {terminal?.name || (terminal ? providerLabel(terminal.preset, t) : tab.type === 'terminal' ? tab.terminalId.slice(0, 8) : '')}

@@ -7,7 +7,7 @@ import type { ExtensionViewProps } from './types'
 import { extensionRegistry } from './registry'
 import { DESIGN_PLUGIN } from '../../../shared/design/plugin'
 import { DesignSlot } from '@/design/launcher'
-import { DesignIcon } from '@/design/DesignIcon'
+import { AUTOMATIONS_EXTENSION, repositoryExtension } from './builtins'
 import { manifestContribution } from './manifest'
 import { openExtensionView } from './workbench'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -75,8 +75,17 @@ export async function refreshPlugins(): Promise<void> {
     let localize: (() => void) | undefined
     if (id === DESIGN_PLUGIN && record.source.kind === 'official' && record.manifest.capabilities.required.includes('design.preview.v1') && record.manifest.native) {
       const view = definition.views.find(item => item.id === 'preview')
-      if (view) { view.component = DesignSlot; view.icon = DesignIcon; view.launcher = 'tool-menu' }
+      if (view) { view.component = DesignSlot; view.launcher = 'tool-menu' }
       localize = () => extensionRegistry.setViewTitle(id, 'preview', 'open', i18n.t('common:design.title'))
+    } else if (record.source.kind === 'official' && (id === 'official.automations' || id === 'official.repository')
+      && record.manifest.capabilities.required.includes('views.hostTools.v1')) {
+      const automation = id === 'official.automations'
+      const host = (automation ? AUTOMATIONS_EXTENSION : repositoryExtension.definition).views[0]
+      const panel = definition.views.find(view => view.id === host.id && view.location === host.location && view.scope === host.scope)
+      if (panel) {
+        panel.component = host.component
+        localize = () => extensionRegistry.setViewTitle(id, panel.id, 'open', i18n.t(automation ? 'common:automations.title' : 'common:rightTool.tool.repository.title'))
+      }
     } else if (id === 'official.blueprint') {
       localize = () => extensionRegistry.setViewTitle(id, 'blueprint', 'open-blueprint', i18n.t('common:workbench.blueprint'))
     }
