@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '@janusx/ui'
 import { Archive, MessagesSquare, Search } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -32,5 +33,14 @@ export function SessionEmptyState({ search, archived, counts, onClear, onBrowse 
       : elsewhere && <Button size="small" onClick={() => onBrowse(!counts.all)}>
         {t(counts.all ? 'agentSession.browseAll' : 'agentSession.browseArchive')}
       </Button>}
+  </div>
+}
+
+export function SessionTurnsEmpty({ compact, children }: { compact?: boolean; children?: ReactNode }) {
+  const { t } = useI18n('terminal')
+  return <div className={styles.turnsEmpty} data-compact={compact || undefined}>
+    <span className={styles.emptyThread} aria-hidden="true"><i /><i /></span>
+    <p role="status">{t('agentSession.noTurns')}</p>
+    {children}
   </div>
 }

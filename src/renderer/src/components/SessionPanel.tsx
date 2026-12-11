@@ -15,11 +15,11 @@ import { buildContinueResumeArgs, buildProviderResumeCommand, canOfferSessionRes
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
 import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
-import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
+import { SessionTurnHistory } from './SessionTurnHistory'
 import { mergeTranscriptTurns, type DisplayTurn } from '@/lib/session-turn-merge'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
 import styles from './SessionPanel.module.css'
-import { SessionEmptyState, SessionListSkeleton } from './SessionHistoryState'
+import { SessionEmptyState, SessionListSkeleton, SessionTurnsEmpty } from './SessionHistoryState'
 
 type Scope = 'workspace' | 'project' | 'all' | 'archived'
 
@@ -611,7 +611,7 @@ const SessionCard = memo(function SessionCard({
               {!detail ? (
                 <div className={styles.inlineStatus}>{detailLoading ? <SessionListSkeleton compact /> : t('agentSession.unavailable')}</div>
               ) : recentTurns.length === 0 ? (
-                <p className={styles.inlineStatus}>{t('agentSession.noTurns')}</p>
+                <SessionTurnsEmpty compact />
               ) : (
                 recentTurns.map((turn, index) => {
                   const question = turn.prompt
@@ -742,17 +742,12 @@ function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onRe
 }) {
   const { t, currentLanguage } = useI18n('terminal')
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const turnsPane = useRef<HTMLDivElement>(null)
-  const navPane = useRef<HTMLElement>(null)
-  const navigation = useRef<HistoryNavigation>(null)
-  const following = useRef(false)
   const initialTick = useRef(timelineTick)
   const [attempt, setAttempt] = useState(0)
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
   const [transcript, setTranscript] = useState<TranscriptDetail | null>(null)
   const [reading, setReading] = useState(true)
   const [error, setError] = useState('')
-  const [activeTurnId, setActiveTurnId] = useState<string | null>(null)
   const resumeCommand = buildResumeCommand(session)
 
   useLayoutEffect(() => {
@@ -788,31 +783,6 @@ function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onRe
   }, [detail, transcript, session.createdAt, session.updatedAt])
   const totalTurns = Math.max(transcript?.totalTurns ?? detail?.turnCount ?? session.turnCount, turns.length)
   const skippedTurns = totalTurns - turns.length
-  const activeId = turns.some(turn => turn.id === activeTurnId) ? activeTurnId : turns[0]?.id
-
-  // Only measure mounted turns once per scroll frame. The navigation can also
-  // locate turns that the shared conversation virtualizer has not mounted yet.
-  useEffect(() => {
-    const pane = turnsPane.current
-    if (!pane) return
-    let frame = 0
-    const update = () => {
-      frame = 0
-      if (navigation.current?.isLocating()) return
-      const line = pane.getBoundingClientRect().top + 24
-      const row = Array.from(pane.querySelectorAll<HTMLElement>('[data-history-key]')).find(node => node.getBoundingClientRect().bottom > line)
-      if (row?.dataset.historyKey) setActiveTurnId(row.dataset.historyKey)
-    }
-    const scroll = () => { if (!frame) frame = requestAnimationFrame(update) }
-    pane.addEventListener('scroll', scroll, { passive: true })
-    scroll()
-    return () => { pane.removeEventListener('scroll', scroll); cancelAnimationFrame(frame) }
-  }, [turns])
-
-  useEffect(() => {
-    if (activeId) navPane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeId])
-
   const renderTurn = useCallback((turn: DisplayTurn, index: number) => (
     <article className={styles.detailTurn} data-user-message={turn.id}>
       <header><strong>{t('agentSession.turnLabel', { count: skippedTurns + index + 1 })}</strong>
@@ -823,7 +793,6 @@ function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onRe
       {turn.excerpt && <SessionAnswer text={turn.excerpt} cwd={session.cwd} />}
     </article>
   ), [session.cwd, skippedTurns, t, currentLanguage])
-  const cancelJump = () => { if (navigation.current?.isLocating()) navigation.current.cancel() }
   const providerId = detail?.providerSessionId ?? session.providerSessionId
   const path = detail?.transcriptPath ?? session.transcriptPath
 
@@ -855,26 +824,15 @@ function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onRe
         </div>
       </div>
     </details>
-    <div className={styles.detailBody}>
-      {turns.length > 0 && <ScrollArea as="nav" ref={navPane} className={styles.turnNav} aria-label={t('agentSession.turnNav')}>
-        <div className={styles.navCaption}>{t('agentSession.turnNav')}</div>
-        {turns.map((turn, index) => <Button variant="plain" key={turn.id} type="button" data-nav={turn.id}
-          aria-current={turn.id === activeId ? 'location' : undefined}
-          onClick={() => { setActiveTurnId(turn.id); navigation.current?.locate(turn.id, turn.id) }}>
-          <span>{skippedTurns + index + 1}</span><span>{(turn.prompt || turn.excerpt || t('agentSession.turnLabel', { count: skippedTurns + index + 1 })).slice(0, 100)}</span>
-        </Button>)}
-      </ScrollArea>}
-      <ScrollArea ref={turnsPane} className={styles.turnPane} tabIndex={0} role="region" aria-label={t('agentSession.viewDetail')}
-        onWheel={cancelJump} onTouchStart={cancelJump} onPointerDown={cancelJump} onKeyDown={cancelJump}>
-        {error && <div className={styles.listError} role="alert">{error}
-          <Button variant="plain" className={styles.sessionAction} onClick={() => setAttempt(n => n + 1)}>{t('common:action.retry')}</Button></div>}
-        {transcript?.truncated && <p className={styles.inlineStatus}>
-          {t('agentSession.transcriptTruncated', { total: transcript.totalTurns, shown: transcript.turns.length })}</p>}
-        {turns.length ? <VirtualHistory items={turns} itemKey={turnKey} renderItem={renderTurn}
-          scrollRef={turnsPane} following={following} navigationRef={navigation} />
-          : reading ? <SessionListSkeleton compact /> : !error && <p className={styles.inlineStatus} role="status">{t(!detail && session.turnCount ? 'agentSession.unavailable' : 'agentSession.noTurns')}</p>}
-      </ScrollArea>
-    </div>
+    <SessionTurnHistory turns={turns} skippedTurns={skippedTurns} renderTurn={renderTurn}>
+      {error && <div className={styles.listError} role="alert">{error}
+        <Button variant="plain" className={styles.sessionAction} onClick={() => setAttempt(n => n + 1)}>{t('common:action.retry')}</Button></div>}
+      {transcript?.truncated && <p className={styles.inlineStatus}>
+        {t('agentSession.transcriptTruncated', { total: transcript.totalTurns, shown: transcript.turns.length })}</p>}
+      {!turns.length && (reading ? <SessionListSkeleton compact /> : !error && (
+        !detail && session.turnCount ? <p className={styles.inlineStatus} role="status">{t('agentSession.unavailable')}</p> : <SessionTurnsEmpty />
+      ))}
+    </SessionTurnHistory>
     <footer className={styles.detailFooter}>
       <p id="session-detail-hint">{t(canOfferSessionResume(session) && !resumeCommand ? 'agentSession.resumeUnavailable' : 'agentSession.detailReadOnlyHint')}</p>
       {canOfferSessionResume(session) && <button className={styles.sessionAction} onClick={onResume}
@@ -883,5 +841,3 @@ function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onRe
     </footer>
   </dialog>
 }
-
-function turnKey(turn: DisplayTurn) { return turn.id }

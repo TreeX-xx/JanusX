@@ -55,6 +55,41 @@
 .emptyState { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; text-align: center; }
 .emptyState > div { max-width: 32ch; }
 .emptyIcon { width: 44px; height: 44px; margin: 0 auto 12px; display: grid; place-items: center; color: var(--shell-muted); background: var(--shell-hover); border: 1px solid var(--shell-border-soft); border-radius: 12px; }
+.turnsEmpty {
+  display: grid; justify-items: center; align-content: center; gap: 12px;
+  min-height: min(100%, 330px); padding: 28px 16px; text-align: center;
+}
+.turnsEmpty p { margin: 0; color: var(--shell-muted); font-size: 14px; font-weight: 500; }
+.emptyThread {
+  position: relative; width: 114px; height: 78px;
+  background: radial-gradient(circle, var(--shell-border) 1px, transparent 1.2px) center / 8px 8px;
+  mask-image: radial-gradient(ellipse, black 45%, transparent 78%);
+}
+.emptyThread i {
+  position: absolute; top: 14px; left: 24px; width: 42px; height: 25px;
+  border: 1px solid var(--shell-border); border-radius: 8px 8px 8px 2px;
+  background: var(--shell-card); transform: rotate(-6deg);
+}
+.emptyThread i:last-child {
+  top: 34px; left: 48px; border-radius: 8px 8px 2px 8px; transform: rotate(5deg);
+  border-color: color-mix(in srgb, var(--interaction-accent) 44%, var(--shell-border));
+}
+.emptyThread i::before, .emptyThread i::after {
+  content: ''; position: absolute; top: 8px; left: 8px; width: 22px; height: 2px;
+  border-radius: 1px; background: var(--shell-muted); opacity: .45;
+}
+.emptyThread i::after { top: 14px; width: 14px; }
+.emptyThread i:last-child::before {
+  top: 10px; width: 4px; height: 4px; border-radius: 50%; opacity: .7;
+  background: var(--interaction-accent); box-shadow: 8px 0 var(--interaction-accent), 16px 0 var(--interaction-accent);
+}
+.emptyThread i:last-child::after { content: none; }
+.detailBody[data-reader] .turnsEmpty { min-height: 100%; }
+.detailBody[data-reader] .emptyThread { zoom: 1.2; }
+.detailBody[data-reader] .turnsEmpty p { color: var(--shell-text); }
+.turnsEmpty[data-compact] { min-height: auto; display: flex; align-items: center; gap: 4px; padding: 6px 0; }
+.turnsEmpty[data-compact] .emptyThread { zoom: .55; }
+.turnsEmpty[data-compact] p { font-size: 12px; }
 .emptyState h3 { margin: 0; color: var(--shell-text); font-size: 15px; font-weight: 550; }
 .emptyState p, .inlineStatus { margin: 5px 0 0; color: var(--shell-muted); font-size: 12px; line-height: 1.6; }
 .inlineStatus { padding-block: 6px; }
@@ -233,10 +268,10 @@
   .detailDialog { width: calc(100vw - 12px); height: calc(100dvh - 16px); }
   .detailHeader { padding: 12px 14px 6px; }
   .detailInfo { padding: 0 14px 8px; }
-  .detailBody { flex-direction: column; }
-  .turnNav { display: flex; flex: none; align-items: center; gap: 4px; overflow-x: auto; padding: 5px 10px; border-inline-end: 0; border-bottom: 1px solid var(--shell-border); }
-  .turnNav button { flex: none; width: auto; max-width: 128px; }
-  .navCaption { display: none; }
+  .detailDialog .detailBody { flex-direction: column; }
+  .detailDialog .turnNav { display: flex; flex: none; align-items: center; gap: 4px; overflow-x: auto; padding: 5px 10px; border-inline-end: 0; border-bottom: 1px solid var(--shell-border); }
+  .detailDialog .turnNav button { flex: none; width: auto; max-width: 128px; }
+  .detailDialog .navCaption { display: none; }
   .detailFooter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 12px; }
   .detailFooter p, .detailFooter button:only-of-type { grid-column: 1 / -1; }
 }
@@ -247,4 +282,18 @@
   .foldIcon {
     transition: none;
   }
+}
+
+.detailBody[data-reader] { border: 0; }
+.detailBody[data-reader] .turnNav {
+  flex-basis: clamp(150px, 22cqi, 210px); margin-block: 16px; padding: 0 10px 0 0;
+  background: transparent; overscroll-behavior: contain;
+}
+.detailBody[data-reader] .turnPane { padding-inline: 0; }
+.detailBody[data-reader] .turnNav + .turnPane { padding-inline-start: clamp(12px, 3cqi, 32px); }
+@container (max-width: 620px) {
+  .detailBody[data-reader] .turnNav { flex-basis: 44px; padding-inline-end: 6px; }
+  .detailBody[data-reader] .turnNav button { justify-content: center; padding-inline: 3px; }
+  .detailBody[data-reader] .turnNav button > span:first-child { min-width: 0; }
+  .detailBody[data-reader] .turnNav button > span:last-child, .detailBody[data-reader] .navCaption { display: none; }
 }
