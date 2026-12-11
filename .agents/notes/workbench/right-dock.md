@@ -22,7 +22,7 @@
       }
     }
   },
-  "updated": "2026-12-10T10:29:01.709Z",
+  "updated": "2026-12-11T03:00:20.313Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -40,7 +40,7 @@ Mobile remote appears in the titlebar when enabled in General settings. Its pair
 
 Workspace and worktree changes share a glass transition in the Files, Git and Sessions content areas. The visible panel defocuses in 120ms, waits for its own data and refocuses in 220ms; navigation remains readable and background refreshes do not replay motion. Loading, failure and late-response handling are owned by [workspace context readiness](./file-tree-reveal-race.md).
 
-Session history opens in the main workspace from the left navigation. The old `extension:janusx.sessions/panel` link opens that page. Saved dock preferences discard the retired session slot and retain other tool widths.
+Session history opens in the main workspace from the left navigation. The titlebar back button returns to the view that opened history. In a split terminal workspace, the previously focused pane receives keyboard input again. The old `extension:janusx.sessions/panel` link opens that page. Saved dock preferences discard the retired session slot and retain other tool widths.
 
 Files, Git and repository collaboration register as trusted bundled extensions through `extensions/builtins.tsx`. The adapter owns their tool IDs, translated labels, icons, order, gates and saved widths; the rail and content host do not branch on individual built-ins. Disabling removes an entry and unmounts its view, while re-enabling retains its width and leaves it closed. Application-scoped shells preserve existing local state across project switches while the original stores own project/worktree context. Host services remain independent of the view lifecycle. The container supplies the same retry/close boundary for every right-hand contribution. Migration verification and limits are recorded in the [plugin delivery plan](../planning/plugin-platform-roadmap.md).
 

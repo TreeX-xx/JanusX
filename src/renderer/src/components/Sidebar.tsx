@@ -1235,7 +1235,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           </button>
         </ThemedTooltip>
         <ThemedTooltip label={t('common:navigation.history')} placement="left" disabled={!compact}>
-          <button type="button" className={styles.navRow} aria-label={t('common:navigation.history')}
+          <button type="button" className={styles.navRow} data-session-history-entry="" aria-label={t('common:navigation.history')}
             aria-current={!detailOpen && page === 'history' ? 'page' : undefined}
             onPointerEnter={() => prepareSessionHistory()} onFocus={() => prepareSessionHistory()}
             onClick={() => { prepareSessionHistory(); navigate('history'); closeOverlay?.() }}>

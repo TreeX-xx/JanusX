@@ -26,7 +26,7 @@ export function useSessionLauncherFocus(request: LauncherRequest | null, choosin
     const outside = (event: PointerEvent | FocusEvent) => {
       const target = event.target
       if (choosingFolder.current || !(target instanceof Element) || root.current?.contains(target)
-        || target.closest('[data-new-session-entry], [aria-modal="true"], dialog[open]')) return
+        || target.closest('[data-new-session-entry], [data-session-history-entry], [aria-modal="true"], dialog[open]')) return
       const list = target.closest('[role="listbox"]')
       if (list && root.current?.querySelector(`[aria-controls="${CSS.escape(list.id)}"]`)) return
       dismiss(false)

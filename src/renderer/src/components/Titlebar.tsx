@@ -223,11 +223,12 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       <WindowControls mainWindow onClose={handleCloseClick} />
       <WorkspaceSidebarToggle layout={sidebar} />
       <div className="workbench-location">
-        {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {
+        {detailOpen || page === 'history' ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {
           const state = useWorkbenchNavigation.getState()
           if (state.sessionReader) closeSessionReader()
           else if (state.runConfig) closeRunConfig()
-          else closeSettings()
+          else if (state.settings) closeSettings()
+          else state.closeHistory()
         }}><ArrowLeft /></button>
           : page === 'workspace' && terminalPreset && <>
             <span data-session-name="" title={terminalName}>

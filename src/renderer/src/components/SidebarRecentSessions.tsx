@@ -145,7 +145,7 @@ export function SidebarRecentSessions({
     <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
-        <button type="button" className={styles.all}
+        <button type="button" className={styles.all} data-session-history-entry=""
           onPointerEnter={() => prepareSessionHistory(true)} onFocus={() => prepareSessionHistory(true)} onClick={() => {
           prepareSessionHistory(true)
           useWorkbenchNavigation.getState().openAllSessions()

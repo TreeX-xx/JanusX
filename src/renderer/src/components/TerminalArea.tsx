@@ -2023,7 +2023,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
                 sessionActionsHost={titlebarHost}
                 workspaceVisible={workspaceVisible}
                 terminalsById={terminalsById}
-                focusedPaneId={globalTools.focused ? null : surface.focusedPaneId}
+                focusedPaneId={visible && !launcherRequest && !globalTools.focused ? surface.focusedPaneId : null}
                 activeTerminalId={surface.activeTerminalId}
                 showFocusChrome={workspaceVisible && panes.length > 1}
                 onCollapseLayout={collapsePaneLayout}

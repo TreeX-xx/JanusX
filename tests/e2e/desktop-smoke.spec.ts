@@ -175,6 +175,9 @@ test('the session launcher starts in the selected checkout and preserves it acro
     const historyRow = sidebar.getByRole('button', { name: '会话历史', exact: true })
     await historyRow.click()
     await expect(page.locator('.workbench-history [data-refresh-content]')).toBeVisible()
+    const historyBack = page.getByRole('button', { name: '返回工作区', exact: true })
+    await historyBack.click()
+    await expect(projectPane.locator('.xterm-helper-textarea')).toBeFocused()
     const entries = [
       [historyRow, '.workbench-history [data-refresh-content]'],
       [terminal, sessionTarget],
@@ -225,6 +228,10 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await expect(page.locator('[data-session-name]')).toBeHidden()
     await expect(actions).toHaveCount(0)
     expect(await clickAndSampleSessionEntry(firstSession, sessionTarget)).toContain('blur(7px)')
+    await historyRow.click()
+    await historyBack.press('Enter')
+    await expect(headings).toHaveCount(2)
+    await expect(page.locator(sessionTarget).locator('.xterm-helper-textarea')).toBeFocused()
     const firstHeading = projectPane.locator(`[data-pane-drag-handle="terminal:${terminalId}"]`)
     await firstHeading.press('Enter')
     const paneMenu = page.getByRole('menu', { name: '窗格操作' })
@@ -304,6 +311,12 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await page.screenshot({ path: info.outputPath('workspace.png') })
     await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
+    await trigger.click()
+    await historyBack.click()
+    await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
+    await historyBack.click()
+    await expect(launcher).toHaveAttribute('data-session-launcher', 'compact')
+    await historyRow.click()
     const toggle = page.locator('.workbench-titlebar [aria-controls="workspace-sidebar-content"]')
     await toggle.click()
     await expect(sidebar.locator('.workspace-sidebar__expanded')).toHaveAttribute('inert', '')
