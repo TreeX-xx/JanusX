@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowUp, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -26,7 +27,7 @@ export default function JanusDesktopPet() {
   useLayoutEffect(() => { api.panel(panel) }, [api, panel])
   useEffect(() => {
     if (quick !== 'opening') return
-    const timer = setTimeout(() => setQuick('open'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
+    const timer = setTimeout(() => setQuick('open'), prefersReducedMotion() ? 0 : 160)
     return () => clearTimeout(timer)
   }, [quick])
   useLayoutEffect(() => { if (quick === 'open') input.current?.focus() }, [quick])

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -123,7 +124,7 @@ export function JanusIslandExpandedShell({
     }
     const body = bodyRef.current
     const width = body?.querySelector('.janus-chat-sidebar')?.getBoundingClientRect().width
-    if (!width || !body?.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return open()
+    if (!width || !body?.startViewTransition || prefersReducedMotion()) return open()
     sidebarFold.current?.skipTransition()
     body.style.setProperty('--rt-sidebar-width', width + 'px')
     body.dataset.sidebarFold = ''

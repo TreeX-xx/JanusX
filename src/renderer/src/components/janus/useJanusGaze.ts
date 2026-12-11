@@ -3,6 +3,7 @@
 // 停帧策略：输出收敛且下个事件 >300ms 时取消 rAF，按 nextWakeupAt 唤醒。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { useThemeStore } from '@/stores/theme'
 import type { JanusMode } from './janusIdentity'
 import { JanusGazeScheduler, type JanusGazeFrame, type JanusReaction } from './janusBehavior'
 
@@ -36,6 +37,7 @@ export interface JanusGazeControls {
 
 export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
   const { faceRef, islandRef, mode, enabled, panelOpen = false, chatOpen, suspendRef, busyRef } = options
+  const lightweight = useThemeStore(state => state.preferences.memorySaver)
   const schedulerRef = useRef<JanusGazeScheduler | null>(null)
   if (!schedulerRef.current) schedulerRef.current = new JanusGazeScheduler()
   const scheduler = schedulerRef.current
@@ -61,6 +63,12 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
 
   useEffect(() => {
     if (!enabled) return
+    scheduler.reset(performance.now())
+    writeVars({
+      gazeX: 0, gazeY: 0, faceX: 0, faceY: 0, lid: 1, sx: 1, sy: 1, rot: 0, act: null,
+      state: 'wander', settled: true, nextWakeupAt: Infinity,
+    })
+    if (lightweight) return
 
     let raf = 0
     let wakeTimer: ReturnType<typeof setTimeout> | null = null
@@ -153,11 +161,6 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
       resume()
     }
 
-    scheduler.reset(performance.now())
-    writeVars({
-      gazeX: 0, gazeY: 0, faceX: 0, faceY: 0, lid: 1, sx: 1, sy: 1, rot: 0, act: null,
-      state: 'wander', settled: false, nextWakeupAt: performance.now() + 2000,
-    })
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     document.documentElement.addEventListener('pointerleave', clearPointer)
     window.addEventListener('blur', clearPointer)
@@ -175,7 +178,7 @@ export function useJanusGaze(options: UseJanusGazeOptions): JanusGazeControls {
       if (near) setPointerNear(false)
       motionPreference.removeEventListener('change', resume)
     }
-  }, [busyRef, enabled, islandRef, scheduler, suspendRef, writeVars])
+  }, [busyRef, enabled, islandRef, lightweight, scheduler, suspendRef, writeVars])
 
   useEffect(() => { resumeRef.current?.() }, [mode, panelOpen, chatOpen])
 

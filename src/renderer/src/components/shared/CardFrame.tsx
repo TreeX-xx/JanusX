@@ -1,3 +1,4 @@
+import { useReducedMotion } from '@/lib/motion-preference'
 import { useCallback, useEffect, useReducer, type CSSProperties } from 'react'
 
 /**
@@ -177,13 +178,13 @@ export function useAnimatedOpen(open: boolean, durationMs = SIDE_PANEL_EXIT_MS):
 
   useEffect(() => {
     if (!state.rendered || state.visible || !open) return
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    if (reducedMotion || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
       dispatch({ type: 'opened' })
       return
     }
     const frame = window.requestAnimationFrame(() => dispatch({ type: 'opened' }))
     return () => window.cancelAnimationFrame(frame)
-  }, [open, state.rendered, state.visible])
+  }, [open, state.rendered, state.visible, reducedMotion])
 
   useEffect(() => {
     if (!state.rendered || state.visible || open) return
@@ -198,11 +199,7 @@ export function useAnimatedOpen(open: boolean, durationMs = SIDE_PANEL_EXIT_MS):
   return state
 }
 
-/** Prefers-reduced-motion probe (SSR-safe; Electron renderer always has matchMedia). */
-export function useReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+export { useReducedMotion }
 
 export function CardSkeleton({ lines = 3, label }: { lines?: number; label: string }) {
   return (

@@ -1,3 +1,4 @@
+import { useReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -1483,6 +1484,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }
 }) {
   const { sessionActionsHost, onInstallStatusHostChange } = workbench ?? {}
+  const reducedMotion = useReducedMotion()
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const { t } = useI18n('terminal')
@@ -1561,9 +1563,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }, [])
   useEffect(() => {
     if (drawerOpen) { setDrawerMounted(true); return }
-    const timer = window.setTimeout(() => setDrawerMounted(false), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190)
+    const timer = window.setTimeout(() => setDrawerMounted(false), reducedMotion ? 0 : 190)
     return () => window.clearTimeout(timer)
-  }, [drawerOpen])
+  }, [drawerOpen, reducedMotion])
   useLayoutEffect(() => {
     if (drawerPanelRef.current) drawerPanelRef.current.inert = !drawerOpen
     if (drawerOpen && drawerScrollRef.current) drawerScrollRef.current.scrollTop = 0

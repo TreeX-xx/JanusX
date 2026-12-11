@@ -53,6 +53,8 @@ export interface AppearancePreferences {
 }
 export interface AppearanceSnapshot extends AppearancePreferences {
   systemDark: boolean
+  /** No explicit application choice yet. Renderers follow their platform's live motion preference. */
+  memorySaverFollowsSystem?: boolean
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
@@ -61,14 +63,14 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   janusOutfit: 'original', janusBackplateColor: null,
 }
 
-export function readAppearance(value: Partial<AppearancePreferences> = {}): AppearancePreferences {
+export function readAppearance(value: Partial<AppearancePreferences> = {}, systemReducedMotion = false): AppearancePreferences {
   return {
     theme: normalizeAppTheme(value.theme),
     followSystemTheme: value.followSystemTheme === true,
     lightTheme: typeof value.lightTheme === 'string' && value.lightTheme ? value.lightTheme : DEFAULT_APPEARANCE.lightTheme,
     darkTheme: normalizeAppTheme(value.darkTheme),
     uiZoom: UI_ZOOM_LEVELS.find(level => level === value.uiZoom) ?? DEFAULT_APPEARANCE.uiZoom,
-    memorySaver: value.memorySaver === true,
+    memorySaver: typeof value.memorySaver === 'boolean' ? value.memorySaver : systemReducedMotion,
     janusDesktop: value.janusDesktop === true,
     janusDesktopSize: DESKTOP_PET_SIZES.find(size => size === value.janusDesktopSize) ?? 96,
     janusOutfit: isCustomJanusId(value.janusOutfit) ? value.janusOutfit : JANUS_OUTFITS.find(outfit => outfit === value.janusOutfit) ?? DEFAULT_APPEARANCE.janusOutfit,

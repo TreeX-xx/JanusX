@@ -4,18 +4,20 @@
 @tailwind components;
 @tailwind utilities;
 
+:root[data-memory-saver] { --janusx-lightweight: on; }
+
 /* Foreground loads, scoped to the content being replaced.
    Note: .agents/notes/workbench/file-tree-reveal-race.md */
 @media (prefers-reduced-motion: no-preference) {
-  :where(:root:not([data-memory-saver])) [data-refresh-content] {
+  [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
   }
-  :where(:root:not([data-memory-saver])) :is([data-refresh-content='pending'], [data-refresh-content='inactive']) {
+  [data-refresh-content='pending'], [data-refresh-content='inactive'] {
     filter: blur(2.5px);
     transition-duration: 90ms;
   }
   @starting-style {
-    :where(:root:not([data-memory-saver])) [data-refresh-content='ready'] { filter: blur(2.5px); }
+    [data-refresh-content='ready'] { filter: blur(2.5px); }
   }
 }
 

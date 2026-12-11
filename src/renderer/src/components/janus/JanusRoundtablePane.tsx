@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
@@ -176,7 +177,7 @@ export function JanusRoundtablePane({ visible, topicHost, historyHost, topicForm
   </div>
   const enabled = !!api && !loading && !busy && !restorePending && state?.phase !== 'running' && state?.phase !== 'ended'
   const send = (text: string) => {
-    if (!id && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    if (!id && !prefersReducedMotion()) {
       const seats = topicHost?.closest('.rt-topic-scene')?.querySelectorAll<HTMLElement>('.rt-seat')
       entrySeats.current.clear()
       seats?.forEach(seat => {

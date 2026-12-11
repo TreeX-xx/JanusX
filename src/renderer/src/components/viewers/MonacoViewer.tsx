@@ -9,7 +9,7 @@ import { Uri } from 'monaco-editor/esm/vs/editor/editor.main'
 import type { FindableEditor } from '@/lib/editor-find'
 import { defineJanusxThemes, getMonacoThemeName } from '@/lib/monaco-theme'
 import { useThemeDefinition, useThemeStore } from '@/stores/theme'
-import { configureMonacoRuntime } from '@/lib/monaco-runtime'
+import { configureMonacoRuntime, previewEditorLanguage } from '@/lib/monaco-runtime'
 import { useI18n } from '@/i18n/useI18n'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import { numberInlineDeletions } from '@/lib/monaco-diff-line-numbers'
@@ -109,6 +109,8 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   }, [])
 
   const appTheme = useThemeDefinition().id
+  const lightweight = useThemeStore(state => state.preferences.memorySaver)
+  const editorLanguage = previewEditorLanguage(language, lightweight)
   const monacoThemeName = getMonacoThemeName(appTheme)
 
   useEffect(() => {
@@ -315,7 +317,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         {scrollbar => originalContent !== undefined ? (
           <DiffEditor
             height="100%"
-            language={language}
+            language={editorLanguage}
             original={originalContent}
             modified={content}
             originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
@@ -329,7 +331,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         ) : (
           <Editor
             height="100%"
-            language={language}
+            language={editorLanguage}
             value={content}
             path={modelPath ? monacoFileUri(modelPath) : undefined}
             onChange={handleChange}

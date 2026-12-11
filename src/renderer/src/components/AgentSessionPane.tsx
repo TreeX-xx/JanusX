@@ -1,3 +1,4 @@
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 import { openFileForReading } from '@/lib/file-utils'
 import { appendPickedElement, useElementPickerTarget } from '../hooks/useElementPickerTarget'
 import { ScrollArea } from '@janusx/ui'
@@ -265,7 +266,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     // The pending /new notice can move the form before the new thread is ready.
     if (creatingConversation) return
     const origin = composerOrigin.current
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let animation: Animation | undefined
     const remember = () => {
       // Store layout coordinates, never an intermediate animated position.
@@ -274,7 +274,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     }
     const destination = composer.getBoundingClientRect().top
     composerOrigin.current = { terminalId, top: destination }
-    if (origin?.terminalId === terminalId && !motion.matches) {
+    if (origin?.terminalId === terminalId && !prefersReducedMotion()) {
       const offset = origin.top - destination
       if (Math.abs(offset) >= 1) {
         // The same mounted form moves both into history and back to the empty state.
@@ -289,11 +289,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (conversationHost.current) observer.observe(conversationHost.current)
     if (scrollRef.current) observer.observe(scrollRef.current)
     const cancel = () => { animation?.cancel(); remember() }
-    motion.addEventListener('change', cancel)
+    const unsubscribe = subscribeReducedMotion(cancel)
     return () => {
       observer.disconnect()
       animation?.cancel()
-      motion.removeEventListener('change', cancel)
+      unsubscribe()
     }
   }, [empty, showWelcome, creatingConversation, conversation, visible, switching, terminalId, snapshot?.capabilities.submit])
 

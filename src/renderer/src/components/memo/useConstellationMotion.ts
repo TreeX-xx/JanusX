@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { reducedMotion } from '../island/islandMotion'
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 import type { ConstellationPoint } from './constellationGeometry'
 import type { StarLayout } from './constellationLayout'
 
@@ -20,8 +20,7 @@ export function useConstellationMotion(layout: StarLayout, birth: StarBirth | nu
     const publish = (next: typeof points) => { current.current = next; setPoints(next) }
     const finish = () => { cancelAnimationFrame(frame); publish(layout.points); setMoving(false); setCompletedBirth(birth) }
     const changed = layout.order.some(id => Math.hypot(from[id].x - layout.points[id].x, from[id].y - layout.points[id].y) > .1)
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (!visible || reducedMotion() || !changed) { finish(); return }
+    if (!visible || prefersReducedMotion() || !changed) { finish(); return }
     setMoving(true)
     publish(from)
     const started = performance.now()
@@ -36,9 +35,8 @@ export function useConstellationMotion(layout: StarLayout, birth: StarBirth | nu
       else { setMoving(false); setCompletedBirth(birth) }
     }
     frame = requestAnimationFrame(tick)
-    const changedPreference = () => { if (media.matches) finish() }
-    media.addEventListener('change', changedPreference)
-    return () => { cancelAnimationFrame(frame); media.removeEventListener('change', changedPreference) }
+    const unsubscribe = subscribeReducedMotion(finish)
+    return () => { cancelAnimationFrame(frame); unsubscribe() }
   }, [layout, birth, visible])
   return { points, moving, completedBirth }
 }

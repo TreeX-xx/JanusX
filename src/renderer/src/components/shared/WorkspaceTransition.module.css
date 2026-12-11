@@ -54,11 +54,6 @@
   pointer-events: none;
 }
 
-:global(:root[data-memory-saver]) .surface[data-workspace-transition] .glass {
-  backdrop-filter: none;
-  transition: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .surface[data-workspace-transition] .glass {
     backdrop-filter: none;

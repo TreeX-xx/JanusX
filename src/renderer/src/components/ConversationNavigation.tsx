@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState, type RefObject, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +31,7 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
     list.scrollTo({
       top: list.scrollTop + active.getBoundingClientRect().top - list.getBoundingClientRect().top
         - (list.clientHeight - active.offsetHeight) / 2,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
     })
   }, [current, size.height, inputs.length])
   useEffect(() => {

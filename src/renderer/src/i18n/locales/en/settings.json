@@ -172,8 +172,8 @@
       "application": "Application maintenance"
     },
     "memorySaver": {
-      "label": "Memory saver",
-      "help": "Load the code editor and workspace note index on demand, release file caches, and reduce visual effects. Files may take longer to open."
+      "label": "Lightweight mode",
+      "help": "Save memory by releasing file caches and rendering fewer offscreen messages. Reduces motion and pauses JavaScript and TypeScript smart completion and live checks. Syntax highlighting stays on."
     },
     "autoSave": "Preferences are saved automatically",
     "language": {

@@ -18,7 +18,10 @@ let loadPromise: Promise<void> | null = null
 const initialPreferences: AppearanceSnapshot = { ...DEFAULT_APPEARANCE, systemDark: false }
 let broadcasts = 0
 
-function applyPreferences(preferences: AppearanceSnapshot): void {
+function applyPreferences(snapshot: AppearanceSnapshot): void {
+  const preferences = snapshot.memorySaverFollowsSystem && typeof window !== 'undefined' && window.matchMedia
+    ? { ...snapshot, memorySaver: window.matchMedia('(prefers-reduced-motion: reduce)').matches }
+    : snapshot
   const theme = resolveAppearanceTheme(preferences)
   const previous = useThemeStore.getState()
   const modeChanged = preferences.followSystemTheme !== previous.preferences.followSystemTheme
@@ -36,6 +39,10 @@ export const useThemeStore = create<ThemeStore>()((_set, get) => ({
     if (loadPromise) return loadPromise
     const api = window.electron?.theme
     const version = broadcasts
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+      const { preferences } = get()
+      if (preferences.memorySaverFollowsSystem) applyPreferences(preferences)
+    })
     api?.onPreferencesChanged?.(snapshot => {
       broadcasts++
       applyPreferences(snapshot)

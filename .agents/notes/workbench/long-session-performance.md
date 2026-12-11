@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-11T07:23:16.606Z",
+  "updated": "2026-12-11T08:10:23.645Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0"}
@@ -164,13 +164,28 @@ Note 索引在空闲时只预热当前工作区所选的工作树，没有选择
 
 停用组仍会读取并持有包资源。主进程的 V8 外部分配从 6.25 增至 14.85 MiB，三个插件的文件合计 8.56 MiB。启用组的 Blueprint 与 CPA 原生进程各占 35.31 和 25.63 MiB。WorkflowX 0.1.0 在首次调用时启动，同一启用配置在前一构建 `2fd3c4d3` 中启动三个原生进程，物理内存为 355.76 MiB。原始采样位于本机 `artifacts/plugin-startup-audit.26Qif1/startup-samples.json`。[插件恢复](../../../src/main/plugins/service.ts) · [原生进程生命周期](../../../src/main/plugins/native-process.ts)
 
-### 节省内存开关
+### 轻量模式
 
-设置的「外观 → 显示与主题」提供「节省内存」开关，默认关闭，选择保存在应用配置中并同步到已打开的窗口。开启后，选中文件会推迟载入 Monaco，打开编辑器时再载入。工作区笔记索引、内置右侧工具、会话历史和终端创建也会跳过相应的后台预热。文件缓存会释放可从磁盘重读的快照，后续读取和保存继续更新打开的标签及其草稿。重新打开文件可能需要再读一次磁盘。[设置](../../../src/renderer/src/components/AppearanceSettings.tsx) · [编辑器缓存](../../../src/renderer/src/stores/editor.ts)
+设置 → 外观 → 显示与主题只有一个「轻量模式」开关控制动效和资源占用。已有应用选择沿用配置中的 `memorySaver`。尚未选择时，开关跟随系统「减少动态效果」。手动选择会保存并同步到已打开的工作台和编辑窗口。手动关闭轻量模式后，系统辅助功能仍可单独减少动效。[设置](../../../src/renderer/src/components/AppearanceSettings.tsx) · [偏好同步](../../../src/renderer/src/stores/theme.ts)
 
-聊天视口会更早回收屏幕外的消息视图。侧栏浮层、会话跳转与工作区切换省去模糊过渡，新会话页面移除动态点阵，自定义 Janus 形象使用静态预览图。加载状态、消息编辑和终端进程继续工作。[聊天视口](../../../src/renderer/src/components/chat/VirtualHistory.tsx) · [工作区过渡](file-tree-reveal-race.md)
+开启时，文件编辑器、内置右侧工具、会话历史、终端创建及工作区笔记索引按需加载。可从磁盘重读的文件快照会被释放，重开文件可能需要再次读取。长聊天更早回收屏幕外的消息视图。工作区弹层、侧窗和会话切换采用系统减少动效时的呈现方式。桌宠停止待机绘制，SuperAgent 启动页省去动态画布。加载状态仍按实际数据进度显示。[文件缓存](../../../src/renderer/src/stores/editor.ts) · [聊天视口](../../../src/renderer/src/components/chat/VirtualHistory.tsx) · [工作区过渡](file-tree-reveal-race.md)
 
-macOS 27.0、Apple M6、Electron 45.3.3 生产构建使用独立新配置，每种模式各三轮。每个场景显示后等 5 秒，用系统 `footprint` 读取 Electron 报告的四个进程，合计每个进程的 `phys_footprint`。每轮采样三次，间隔 0.5 秒，先取轮内中位数，再取三轮中位数。下表单位为 MiB。
+JavaScript 和 TypeScript 编辑器保留语法高亮、查找、保存和差异对比，暂停智能补全和实时检查。编辑期间开启会切换当前文本模型的语言并释放编译器线程。关闭后恢复语言服务，未保存的文字和撤销记录可以继续使用。[文件编辑](file-editor-experience.md) · [编辑器运行时](../../../src/renderer/src/lib/monaco-runtime.ts)
+
+2026-12-11 在 macOS 27.0、Apple M6、Electron 45.3.3 生产构建中对照两种模式。每种模式独立启动三轮，各用全新配置。每个场景稳定 5 秒后，用系统 `footprint` 对 Electron 报告的四个进程求 `phys_footprint` 之和。每轮取三个间隔 0.5 秒读数的中位数，再取三轮中位数。单位为 MiB，测试负载限于桌面应用自身。
+
+| 场景 | 关闭 | 开启 | 降幅 |
+| --- | ---: | ---: | ---: |
+| 打开文件树，尚未选中文件 | 306.7 | 269.9 | 12.0% |
+| 单击选中 TypeScript 文件 | 332.1 | 270.6 | 18.5% |
+| 编辑 TypeScript 文件，已输入未保存的文字 | 495.9 | 374.4 | 24.5% |
+| 阅读 16 条消息，含 8 个各 50 行的表格 | 471.8 | 354.8 | 24.8% |
+
+同一编辑会话中途开启后，三轮配对的物理内存各下降 33.5、33.4、36.5 MiB，中位数为 33.5 MiB（6.7%）。工作线程从 1 个降至 0 个，关闭后会恢复。内嵌窗口验证了高亮、输入和撤销。独立 JSX 差异窗口验证了跨窗口切换、查找和写回磁盘。原始读数与汇总在本机 `artifacts/lightweight-mode/comparison.json`。用 `JANUSX_MEASURE_MEMORY=1` 运行桌面对照可重测。[桌面对照](../../../tests/e2e/desktop-memory-saver.spec.ts)
+
+#### 节省内存开关
+
+首版 `37015480` 已支持按需加载和消息虚拟化。2026-12-10 的桌面对照在编辑器刚显示正文时取样，当时尚未实现释放编译器线程。该轮工作负载与原始读数保存在本机 `artifacts/memory-saver/comparison.json`。
 
 | 场景 | 默认 | 节省内存 |
 | --- | ---: | ---: |
@@ -178,8 +193,6 @@ macOS 27.0、Apple M6、Electron 45.3.3 生产构建使用独立新配置，每�
 | 单击选中 TypeScript 文件 | 325.9 | 295.2 |
 | 双击打开同一文件，编辑器显示正文 | 459.9 | 458.3 |
 | 阅读 16 条已保存的聊天消息，含 8 个 50 行表格 | 440.3 | 399.2 |
-
-聊天取样时显示最新回复，两组分别挂载了 16 和 4 条消息。文件真正进入编辑后，两组都已加载 Monaco，占用差值位于轮间波动范围内。测量中未启动 CLI 会话。使用 `JANUSX_MEASURE_MEMORY=1` 运行桌面回归可生成原始进程计数，本机本次汇总位于 `artifacts/memory-saver/comparison.json`。[桌面对照夹具](../../../tests/e2e/desktop-memory-saver.spec.ts)
 
 ## Windows 空白启动与圆桌依赖
 
@@ -256,7 +269,7 @@ Codex 原生读取器属于 agentX，桌面提供 IPC 和显示。读取限于�
 
 用户反馈同一应用中长对话输入、上下滚动迟钝，切到短对话立即恢复。共享显示层此前一直挂载历史正文和折叠的工具/diff；输入隔离只避免草稿更新重算历史，不能降低这些常驻节点的布局成本。本次参考 [ZCode ConversationTimeline](https://github.com/zai-org/ZCode/blob/a60ba6a7e5a06742270ca605f5d2cc2766afa7e1/packages/ui/src/v4/ConversationTimeline.tsx) 的历史窗口、正常流最新内容和阅读锚点方向，在 JanusX 公共层实现，未复制其业务控制器。
 
-`VirtualHistory` 供 `AgentSessionPane` 与 `JanusChat` 共用，后者覆盖 Chat、项目讨论与 Launch。默认超过 20 个显示单元后只挂载可视历史及前后各 2 项缓冲。开启节省内存后，超过 6 项即启用虚拟列表，前后各保留 1 项缓冲。最新单元始终保持正常文档流；终端以轮次为单元，Chat 以消息/业务卡为单元，正在生成的 Chat 内容继续由原实时区域展示。测量实际高度，旧消息前插按稳定 key 保持位置；只补偿视口上方的估算误差和高度变化，当前阅读行内部增长不拉动位置。窗口宽度变化重测可见节点，不清空所有历史高度估算。正在编辑的消息额外保留挂载，底部跟随继续服从原有阅读状态。
+`VirtualHistory` 供 `AgentSessionPane` 与 `JanusChat` 共用，后者覆盖 Chat、项目讨论与 Launch。默认超过 20 个显示单元后只挂载可视历史及前后各 2 项缓冲。开启轻量模式后，超过 6 项即启用虚拟列表，前后各保留 1 项缓冲。最新单元始终保持正常文档流；终端以轮次为单元，Chat 以消息/业务卡为单元，正在生成的 Chat 内容继续由原实时区域展示。测量实际高度，旧消息前插按稳定 key 保持位置；只补偿视口上方的估算误差和高度变化，当前阅读行内部增长不拉动位置。窗口宽度变化重测可见节点，不清空所有历史高度估算。正在编辑的消息额外保留挂载，底部跟随继续服从原有阅读状态。
 
 `WorkDisclosure`、工具明细、文件列表和逐行 diff 在展开时才构建子树；按显示单元保存展开选择，滚出再滚回恢复。会话切换或记录删除时释放相应状态。`createConversationTurns` 在终端 IPC 边界比较快照值并复用未变轮次的分组和文件统计，避免流式每次重新解析旧补丁；这仍需扫描快照内容，不是增量传输。JanusChat 的历史合并排序改为随消息/卡片变化计算。
 

@@ -1,4 +1,4 @@
-import { app, nativeTheme } from 'electron'
+import { app, nativeTheme, systemPreferences } from 'electron'
 import { localDefaultShell, localShellProfileSeed } from '../platform/local-shell'
 import { join } from 'node:path'
 import { readFile, rename } from 'node:fs/promises'
@@ -380,8 +380,10 @@ export class ConfigService {
   }
 
   getAppearance(): AppearanceSnapshot {
-    const preferences = readAppearance(this.config ?? {})
-    return { ...preferences, systemDark: preferences.followSystemTheme && nativeTheme.shouldUseDarkColors }
+    const memorySaverFollowsSystem = typeof this.config?.memorySaver !== 'boolean'
+    const systemReducedMotion = memorySaverFollowsSystem && systemPreferences.getAnimationSettings().prefersReducedMotion
+    const preferences = readAppearance(this.config ?? {}, systemReducedMotion)
+    return { ...preferences, memorySaverFollowsSystem, systemDark: preferences.followSystemTheme && nativeTheme.shouldUseDarkColors }
   }
 
   async getTheme(): Promise<AppTheme> {

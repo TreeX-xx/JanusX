@@ -1,6 +1,6 @@
 import { APP_REPOSITORY_URL, UPDATER_RELEASES_URL } from '../../../shared/ipc/updater'
 import { EXPERIMENTAL_ENABLED_ALL } from '../../../shared/ipc/experimental'
-import { DEFAULT_APPEARANCE, readAppearance, type AppearancePreferences, type AppearanceSnapshot } from '../../../shared/ipc/theme'
+import { readAppearance, type AppearancePreferences, type AppearanceSnapshot } from '../../../shared/ipc/theme'
 import type { ExternalCliToolId } from '../../../shared/ipc/external-cli'
 
 export function installElectronApiFallback(): void {
@@ -9,16 +9,19 @@ export function installElectronApiFallback(): void {
   const appearanceKey = 'janusx-preview-appearance'
   const languageKey = 'janusx-preview-language'
   const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
-  function storedAppearance(): AppearancePreferences | null {
+  function storedAppearance(): Partial<AppearancePreferences> | null {
     try {
       const raw = localStorage.getItem(appearanceKey)
-      return raw === null ? null : readAppearance(JSON.parse(raw))
+      const saved = raw === null ? null : JSON.parse(raw)
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null
     } catch { return null }
   }
   async function appearance(): Promise<AppearanceSnapshot> {
-    const saved = storedAppearance() ?? { ...DEFAULT_APPEARANCE, theme: await window.electron.theme.get() }
+    const raw = storedAppearance() ?? { theme: await window.electron.theme.get() }
+    const memorySaverFollowsSystem = typeof raw.memorySaver !== 'boolean'
+    const saved = readAppearance(raw, !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     document.documentElement.style.zoom = saved.uiZoom === 100 ? '' : String(saved.uiZoom / 100)
-    return { ...saved, systemDark: saved.followSystemTheme && Boolean(colorScheme?.matches) }
+    return { ...saved, memorySaverFollowsSystem, systemDark: saved.followSystemTheme && Boolean(colorScheme?.matches) }
   }
   window.electron = {
     blueprintReview: {
@@ -377,12 +380,12 @@ export function installElectronApiFallback(): void {
       update: (settings) => Promise.resolve({ ...EXPERIMENTAL_ENABLED_ALL, ...settings }),
     },
     theme: {
-      get: async () => storedAppearance()?.theme ?? DEFAULT_APPEARANCE.theme,
+      get: async () => readAppearance(storedAppearance() ?? {}).theme,
       getPreferences: appearance,
       updatePreferences: async patch => {
         const current = await appearance()
         const theme = patch.theme === undefined ? current.theme : await window.electron.theme.update(patch.theme)
-        localStorage.setItem(appearanceKey, JSON.stringify(readAppearance({ ...current, ...patch, theme })))
+        localStorage.setItem(appearanceKey, JSON.stringify({ ...storedAppearance(), ...patch, theme }))
         return appearance()
       },
       onPreferencesChanged: callback => {

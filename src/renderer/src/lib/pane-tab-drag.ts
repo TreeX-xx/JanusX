@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { getPaneDropHint, midpointInsertIndex, paneDropHintLabel, type PaneDropHint } from './pane-drop-hint'
 import styles from '@/components/TerminalArea.module.css'
 
@@ -152,7 +153,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
       remember(strip.spacer)
       for (const tab of strip.tabs) {
         remember(tab)
-        tab.style.transition = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'transform 160ms ease'
+        tab.style.transition = prefersReducedMotion() ? 'none' : 'transform 160ms ease'
       }
     }
     remember(source)

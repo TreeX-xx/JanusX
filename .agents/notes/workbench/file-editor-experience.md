@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-19",
-  "updated": "2026-12-08T03:30:18Z",
+  "updated": "2026-12-11T08:10:23.645Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -25,6 +25,8 @@
 2026-11-05 路径操作验证：`editor-preview.spec.ts` 新增 3 项浏览器行为测试通过，覆盖两种宿主、当前标签切换、360px 窄窗、中文与空格文件名、只读二进制预览及失败重试。剪贴板与文件树 IPC 使用 fixture 记录调用参数；未实测系统资源管理器弹出。`npm run typecheck`、触达组件 ESLint、`npm run i18n:check` 与 `npm run check:notes` 通过；Note 校验保留 17 条既有外部链接诊断。
 
 文件窗口定位为 ADE 中的当前文件阅读与轻量编辑界面。代码定位保留 Ctrl/Cmd+F 文件内搜索，移除定义／引用／符号导航、F12 跳转及设置中的语言服务区。clangd 安装、探测、IPC 和进程管理，以及 TS/JS 工作区源码预加载均已移除；Monaco 内置定义、引用和符号提供器关闭，语法高亮、编辑保存、差异对比与文件视图状态继续保留。
+
+轻量模式下，JavaScript、TypeScript 及其 JSX、TSX 文件复用 Monaco 的语法高亮规则。打开文件时跳过编译器，编辑途中开启会释放已经启动的语言服务，暂停智能补全、悬停提示和实时检查。切换时在同一个文本模型上替换语言，保留草稿、撤销记录和差异视图。关闭轻量模式后恢复原有语言服务。[编辑器运行时](../../../src/renderer/src/lib/monaco-runtime.ts) · [内存实测](long-session-performance.md#轻量模式)
 
 文件树单击 HTML/HTM 在内置浏览器阅读。打开后，未固定的文件面板自动收起；其他文件双击按当前编辑宿主打开。代码、Markdown 和 HTML 源码默认使用普通 Monaco 编辑器；独立窗口的“与 HEAD 比较”按钮才读取 Git 基线并切换 DiffEditor。没有可用基线时提示原因并继续普通编辑，不阻塞文件打开。退出比较保留草稿、光标和滚动状态；基线按需读取，不沿用长期缓存。
 

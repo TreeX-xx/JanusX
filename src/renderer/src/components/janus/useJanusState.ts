@@ -1,3 +1,4 @@
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 import { useEffect, useState } from 'react'
 import { useRunningStore } from '@/stores/running'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -35,7 +36,6 @@ export function useJanusState(): JanusState {
 
   useEffect(() => {
     let settleTimer: number | undefined
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const settle = () => {
       window.clearTimeout(settleTimer)
       setWorkspaceGlance(undefined)
@@ -46,7 +46,7 @@ export function useJanusState(): JanusState {
       if (from === to) return
 
       const pair = sortWorkspaceSidebar(next.workspaces.filter(w => w.id === from || w.id === to))
-      if (pair.length !== 2 || reducedMotion.matches) {
+      if (pair.length !== 2 || prefersReducedMotion()) {
         settle()
         return
       }
@@ -55,10 +55,10 @@ export function useJanusState(): JanusState {
       window.clearTimeout(settleTimer)
       settleTimer = window.setTimeout(settle, WORKSPACE_GLANCE_HOLD_MS)
     })
-    reducedMotion.addEventListener('change', settle)
+    const unsubscribeMotion = subscribeReducedMotion(settle)
     return () => {
       unsubscribe()
-      reducedMotion.removeEventListener('change', settle)
+      unsubscribeMotion()
       window.clearTimeout(settleTimer)
     }
   }, [])

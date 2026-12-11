@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { useRef, useCallback, useEffect } from 'react'
 import {
   isDoubleTapWithinTolerance,
@@ -218,7 +219,7 @@ export function useIslandGesture({
               pendingSingleTapTimer.current = window.setTimeout(() => {
                 pendingSingleTapTimer.current = null
                 singleTapCallbackRef.current?.()
-              }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
+              }, prefersReducedMotion() ? 0 : 160)
             }
           }
         }

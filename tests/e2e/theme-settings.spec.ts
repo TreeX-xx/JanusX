@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-test('memory saver follows its saved switch and preserves workbench loading indicators', async ({ page }) => {
+test('lightweight mode persists and preserves workbench loading indicators', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/theme-settings.html')
-  const toggle = page.getByRole('switch', { name: 'Memory saver' })
+  const toggle = page.getByRole('switch', { name: 'Lightweight mode' })
   await expect(toggle).toBeEnabled()
   await expect(toggle).not.toBeChecked()
   await toggle.focus()
@@ -25,6 +25,24 @@ test('memory saver follows its saved switch and preserves workbench loading indi
   await expect.poll(() => probe.evaluate(el => getComputedStyle(el).filter)).toBe('blur(2.5px)')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(() => probe.evaluate(el => getComputedStyle(el).filter)).toBe('none')
+  await expect(toggle).not.toBeChecked()
+})
+
+test('lightweight mode follows system motion until the user chooses a value', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/theme-settings.html')
+  const toggle = page.getByRole('switch', { name: 'Lightweight mode' })
+  await expect(toggle).toBeChecked()
+  await page.evaluate(() => window.electron.theme.updatePreferences({ uiZoom: 100 }))
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(toggle).not.toBeChecked()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(toggle).toBeChecked()
+  await toggle.uncheck()
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
 })
 
 test('session startup preference persists and migrates the retired opt-in to terminal first', async ({ page }) => {

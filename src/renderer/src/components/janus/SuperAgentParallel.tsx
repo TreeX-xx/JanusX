@@ -1,3 +1,4 @@
+import { useReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,6 +19,7 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
   locating: {id:string;version:number;after:boolean}|null
 }) {
   const { t } = useTranslation('janus')
+  const reduced = useReducedMotion()
   const [phase,setPhase]=useState<Phase>(active && busy && !continued ? 'preparing':'merged')
   const [history,setHistory]=useState(false),[selected,setSelected]=useState(0),[width,setWidth]=useState(0)
   const [ratios,setRatios]=useState({x:.5,y:.5})
@@ -40,7 +42,6 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
   useEffect(()=>{
     if (!active) {setPhase('merged');return}
     if(busy&&['gathering','held','merging'].includes(phase)){intentionalMerge.current=false;setPhase('analyzing');return}
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
     let next:Phase|undefined,delay=0
     if (phase==='preparing') {next='splitting';delay=350}
     if (phase==='splitting') {next='analyzing';delay=reduced?0:560}
@@ -51,7 +52,7 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
     const timer=setTimeout(()=>setPhase(phase==='gathering'
       ? reading.current || current.current.attention || current.current.history ? 'held':'merging' : next!),delay)
     return()=>clearTimeout(timer)
-  },[active,phase,busy])
+  },[active,phase,busy,reduced])
   useLayoutEffect(()=>{
     if(!active||inspected.current)return
     inspected.current=true

@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { useRef, type DragEvent } from 'react'
 import { useAnimatedOpen } from '../shared/CardFrame'
 import { CornerRightUp, RotateCcw, X } from 'lucide-react'
@@ -19,7 +20,7 @@ export function endReviewDrag() {
 
 function animateHandoff(from: HTMLElement) {
   const face = document.querySelector('.janus-island[data-stage="collapsed"] .janus-companion')
-  if (!face || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!face || prefersReducedMotion()) return
   const start = from.getBoundingClientRect()
   const end = face.getBoundingClientRect()
   const x = start.left + start.width / 2
