@@ -110,9 +110,15 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targ
     onAuthorize(installed)
   }, [busy, reviewAfterInstall, selected?.id, installed, onAuthorize])
 
+  // Catalog categories: .agents/notes/workbench/plugin-contract-v1.md
   const groupOf = (id: string) => {
-    if (['official.blueprint', 'official.superagent', 'official.personal-profile', 'official.roundtable', 'official.workflowx'].includes(id)) return 'collaborationPlugins'
-    if (['official.cpa', 'official.docker', 'official.figma', 'official.feishu'].includes(id)) return 'integrationPlugins'
+    if ([
+      'official.blueprint', 'official.superagent', 'official.personal-profile',
+      'official.roundtable', 'official.workflowx', 'official.automations',
+    ].includes(id)) return 'collaborationPlugins'
+    if ([
+      'official.cpa', 'official.docker', 'official.figma', 'official.feishu', 'official.repository',
+    ].includes(id)) return 'integrationPlugins'
     return 'otherPlugins'
   }
   const groups = search ? ['searchResults'] : ['collaborationPlugins', 'integrationPlugins', 'otherPlugins']

@@ -3,15 +3,19 @@ import { expect, test, type Locator } from '@playwright/test'
 
 const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
 
-test('automations and repository are installable marketplace plugins on a fresh profile', async ({ page }) => {
+test('automations and repository are installable from their catalog categories on a fresh profile', async ({ page }) => {
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&en')
   const installed = page.getByRole('tab', { name: /^Installed/ })
   await installed.click()
   await expect(installed).toContainText('0')
   await expect(page.locator('[data-plugin-id]')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Discover plugins' }).click()
-  for (const id of ['official.automations', 'official.repository']) {
-    const card = page.locator(`[data-catalog-id="${id}"]`)
+  for (const [id, category] of [
+    ['official.automations', 'collaborationPlugins'],
+    ['official.repository', 'integrationPlugins'],
+  ]) {
+    const card = page.locator(`#plugin-group-${category} [data-catalog-id="${id}"]`)
+    await expect(card).toBeVisible()
     await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
     await card.click()
     await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeEnabled()
