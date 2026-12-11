@@ -59,6 +59,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
   const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
+  const backLabel = t(page === 'history' && detailOpen ? 'common:navigation.backToHistory' : 'common:navigation.back')
   const { openSettings, closeSettings, closeRunConfig, closeSessionReader } = useWorkbenchNavigation.getState()
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
@@ -223,7 +224,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       <WindowControls mainWindow onClose={handleCloseClick} />
       <WorkspaceSidebarToggle layout={sidebar} />
       <div className="workbench-location">
-        {detailOpen || page === 'history' ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {
+        {detailOpen || page === 'history' ? <button type="button" aria-label={backLabel} title={backLabel} className="workbench-title-action" onClick={() => {
           const state = useWorkbenchNavigation.getState()
           if (state.sessionReader) closeSessionReader()
           else if (state.runConfig) closeRunConfig()

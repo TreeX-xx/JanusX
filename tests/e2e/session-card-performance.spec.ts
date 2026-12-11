@@ -159,7 +159,7 @@ test('history renders a compact Markdown excerpt and a structured answer in deta
   await card.locator('button[aria-expanded]').click()
   await expect(card.locator('strong').filter({ hasText: '通过' })).toHaveCount(2)
   await card.getByRole('button', { name: '查看详情' }).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('region', { name: '会话阅读' })
   const heading = dialog.getByRole('heading', { name: '检查结果' })
   await expect(heading).toBeVisible()
   await expect(dialog.getByRole('listitem')).toHaveCount(2)
@@ -208,7 +208,7 @@ test('cold loading, an empty archive and an unmatched search have distinct acces
   await expect(page.locator('[data-session-id]')).toHaveCount(20)
 })
 
-test('a collapsed card opens a modal reader and can navigate a long transcript before the ledger arrives', async ({ page }) => {
+test('a collapsed card opens the workbench reader and can navigate a long transcript before the ledger arrives', async ({ page }) => {
   await page.goto('/session-panel.html')
   await page.evaluate(() => {
     window.electron.session.getTranscript = async () => ({ transcriptPath: 'fixture', totalTurns: 120, truncated: true,
@@ -218,12 +218,11 @@ test('a collapsed card opens a modal reader and can navigate a long transcript b
   const open = row.getByRole('button', { name: '查看详情' })
   await open.focus()
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Conversation overview 0' })
+  const dialog = page.getByRole('region', { name: '会话阅读' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('heading', { name: 'Conversation overview 0' })).toBeFocused()
   await expect(dialog.getByRole('navigation').getByRole('button')).toHaveCount(80)
-  await expect(dialog.locator('header').first()).toContainText('120 轮次')
-  await expect(dialog.getByRole('article').first()).toContainText('第 41 轮')
+  await expect(dialog.getByRole('navigation').getByRole('button').first()).toHaveAccessibleName('第 41 轮 · Question 0')
   expect(await dialog.getByRole('article').count()).toBeLessThan(20)
   const last = dialog.getByRole('navigation').getByRole('button', { name: /Question 79$/ })
   await last.click()

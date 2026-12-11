@@ -1,6 +1,8 @@
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { RecentSessionReader } from '../../../src/renderer/src/components/RecentSessionReader'
+import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { SessionPanel } from '../../../src/renderer/src/components/SessionPanel'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
@@ -61,6 +63,11 @@ Object.assign(window, { sessionFixture: {
 } })
 await initI18n()
 await changeLanguage('zh-CN')
-createRoot(document.getElementById('root')!).render(
-  <div style={{ width: 380, height: '100vh', display: 'flex', flexDirection: 'column' }}><SessionPanel /></div>,
-)
+function Fixture() {
+  const reader = useWorkbenchNavigation(state => state.sessionReader)
+  return <>
+    <div hidden={!!reader}><div style={{ width: 380, height: '100vh', display: 'flex', flexDirection: 'column' }}><SessionPanel /></div></div>
+    {reader && <div style={{ height: '100vh' }}><RecentSessionReader destination={reader} /></div>}
+  </>
+}
+createRoot(document.getElementById('root')!).render(<Fixture />)

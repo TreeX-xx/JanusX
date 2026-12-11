@@ -479,7 +479,7 @@ test('external Codex growth refreshes the open conversation without reopening or
     await card.getByRole('button', { name: '展开', exact: true }).click()
     await expect(card).toContainText('external initial answer')
     await card.getByRole('button', { name: '查看详情', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('region', { name: '会话阅读' })
     await expect(dialog).toContainText('external initial answer')
 
     await appendFile(transcript, JSON.stringify(user('external follow-up question')) + '\n')
@@ -585,6 +585,8 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
       expect(bound?.providerSessionId).toBe(manifest[engine].id)
       expect(bound?.transcriptPath).toBe(manifest[engine].transcriptPath)
       const argv = engine === 'claude' ? ['--resume', manifest[engine].id] : engine === 'codex' ? ['resume', manifest[engine].id] : ['--session', manifest[engine].id]
+      // Exercise recovery from a closed record. An open record selects its existing terminal.
+      await page.evaluate(id => window.electron.terminal.kill(id), sourceTerminal)
       for (const mode of ['continue', 'resume'] as const) {
         await page.getByRole('button', { name: /^(会话历史|Session history)$/ }).click()
         const beforeRows = await listLive(page)
@@ -601,11 +603,11 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
         } else {
           await expect(sourceCard.getByRole('button', { name: '回到原会话', exact: true })).toBeEnabled()
           await sourceCard.getByRole('button', { name: '查看详情', exact: true }).click()
-          const detailWindow = page.getByRole('dialog')
+          const detailWindow = page.getByRole('region', { name: '会话阅读' })
           await expect(detailWindow).toContainText('initial ' + engine + ' prompt')
           await expect(detailWindow).not.toContainText('还原点')
           await expect(detailWindow.getByRole('button', { name: /查看 diff|确认恢复/ })).toHaveCount(0)
-          await detailWindow.getByRole('button', { name: '回到原会话', exact: true }).click()
+          await detailWindow.getByRole('button', { name: '继续会话', exact: true }).click()
         }
         await expect.poll(async () => (await listLive(page!)).length).toBe(beforeRows.length + 1)
         const newRow = (await listLive(page)).find((row) => !beforeRows.some((before) => before.id === row.id))!

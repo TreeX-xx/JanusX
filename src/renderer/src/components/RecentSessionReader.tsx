@@ -10,10 +10,12 @@ import { continueDesktopSession } from '@/stores/session'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
-import { buildProviderResumeArgs, canOfferSessionResume, type AgentSessionDetail, type TranscriptDetail } from '../../../shared/ipc/session'
+import { buildProviderResumeCommand, canOfferSessionResume, type AgentSessionDetail, type TranscriptDetail } from '../../../shared/ipc/session'
 import { withinRuntimePath } from '../../../shared/runtime/path-identity'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
 import { SessionAnswer, SessionSnippet } from './SessionExcerpt'
+import { SessionCopyButton } from './SessionCopyButton'
+import { SessionContinueDialog } from './SessionContinueDialog'
 import { SessionTurnHistory } from './SessionTurnHistory'
 import { SessionListSkeleton, SessionTurnsEmpty } from './SessionHistoryState'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
@@ -40,28 +42,47 @@ export function RecentSessionReader({ destination }: { destination: Destination 
   const title = source.title || engine
   const updated = new Date(source.updatedAt)
   const close = useWorkbenchNavigation.getState().closeSessionReader
-  const canResume = !live && workspace && canOfferSessionResume(source)
-    && buildProviderResumeArgs(source.engine, source.providerSessionId, source.transcriptPath)
+  const resumeCommand = canOfferSessionResume(source) ? buildProviderResumeCommand(source.engine, source.providerSessionId, source.transcriptPath) : null
+  const canResume = !live && workspace && !!resumeCommand
 
+  const [continuing, setContinuing] = useState(false)
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
+    let timer: ReturnType<typeof setTimeout>
+    const unsubscribe = window.electron.session.onEvent(event => {
+      if (event.sessionId && event.sessionId !== session.id) return
+      clearTimeout(timer)
+      timer = setTimeout(() => setRevision(n => n + 1), 600)
+    })
+    return () => { clearTimeout(timer); unsubscribe() }
+  }, [session.id])
+
+  useEffect(() => {
     let active = true
-    async function read() {
-      const api = window.electron.session
-      let failed = false
-      const readFailure = () => { failed = true; return null }
-      const ledger = api.get(session.id).catch(readFailure)
-      const full = lastTurnOnly ? null : api.getTranscript(session.id).catch(readFailure)
-      const detail = await ledger
-      if (!active) return
-      const hasPreview = detail && (detail.transcriptPreview?.length || detail.turns.length)
-      if (hasPreview) setContent({ detail, transcript: null, reading: !lastTurnOnly })
-      const transcript = lastTurnOnly && hasPreview ? null : await (full ?? api.getTranscript(session.id).catch(readFailure))
-      if (active) setContent({ detail, transcript, reading: false, failed })
+    const api = window.electron.session
+    let detail: AgentSessionDetail | null = null
+    let transcript: TranscriptDetail | null = null
+    let failed = false
+    const publish = (reading: boolean) => {
+      if (active) setContent({ detail, transcript, reading, failed })
     }
-    void read()
+    const readTranscript = () => api.getTranscript(session.id).then(value => {
+      transcript = value
+      if (value && !revision) publish(true)
+    })
+    const ledger = revision === 0 && destination.initialRead ? destination.initialRead : api.get(session.id)
+    const readLedger = ledger.catch(() => { failed = true; return null }).then(async value => {
+      detail = value
+      if (value && !revision) publish(true)
+      if (active && lastTurnOnly && !value?.transcriptPreview?.length && !value?.turns.length) await readTranscript()
+    })
+    void Promise.allSettled(lastTurnOnly ? [readLedger] : [readLedger, readTranscript()]).then(results => {
+      failed ||= results.some(result => result.status === 'rejected')
+      publish(false)
+    })
     return () => { active = false }
-  }, [session.id, lastTurnOnly])
+  }, [session.id, lastTurnOnly, revision, destination.initialRead])
 
   const turns = useMemo(() => {
     const detail = content?.detail
@@ -114,7 +135,7 @@ export function RecentSessionReader({ destination }: { destination: Destination 
   return (
     <section className={styles.reader} aria-label={t('common:recentSessions.reader')}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() }
+        if (event.key === 'Escape' && !continuing && !event.defaultPrevented) { event.preventDefault(); close() }
       }}>
       <div className={styles.content}>
         <header className={styles.header}>
@@ -129,7 +150,22 @@ export function RecentSessionReader({ destination }: { destination: Destination 
           </div>
           {!empty && resumeButton}
         </header>
+        {!lastTurnOnly && <details className={styles.info}>
+          <summary>{t('terminal:agentSession.sessionInfo')}</summary>
+          <p>{source.cwd}</p>
+          {source.archived && <p>{t('terminal:agentSession.archivedHint')}</p>}
+          <div>
+            {source.firstPrompt && <SessionCopyButton text={source.firstPrompt} label={t('terminal:agentSession.copyPrompt')} />}
+            {source.transcriptPath && <SessionCopyButton text={source.transcriptPath} label={t('terminal:agentSession.copyLogPath')} />}
+            {source.providerSessionId && <SessionCopyButton text={source.providerSessionId} label={t('terminal:agentSession.copySessionId')} />}
+            {resumeCommand && <SessionCopyButton text={resumeCommand} label={t('terminal:agentSession.resumeCopy')} />}
+            {!source.archived && <button type="button" className={styles.resume} onClick={() => setContinuing(true)}>{t('terminal:agentSession.continue')}</button>}
+          </div>
+        </details>}
+        {continuing && <SessionContinueDialog session={source} onClose={() => setContinuing(false)}
+          onOpenTerminal={id => useWorkbenchNavigation.getState().navigate('workspace', id)} />}
         {resumeError && <p className={styles.error} role="alert">{resumeError}</p>}
+        {content?.failed && <button type="button" className={styles.resume} onClick={() => setRevision(n => n + 1)}>{t('common:action.retry')}</button>}
         {lastTurnOnly && <h2>{t('common:recentSessions.lastTurn')}</h2>}
         <SessionTurnHistory turns={turns} skippedTurns={skippedTurns} renderTurn={renderTurn} reader>
           {(!content || content.reading) && !turns.length && <SessionListSkeleton compact />}

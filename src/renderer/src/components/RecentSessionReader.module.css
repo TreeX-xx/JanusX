@@ -21,3 +21,8 @@
 .turn > div > strong { color: var(--shell-muted); font-size: 12px; font-weight: 500; }
 .prompt { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; width: fit-content; max-width: 100%; padding: 7px 9px; border-radius: 8px; background: var(--shell-chrome); }
 .error { margin-top: 10px; color: var(--status-danger); overflow-wrap: anywhere; }
+
+.info { margin-block: 8px; max-height: 25%; overflow: auto; color: var(--shell-muted); font-size: 12px; }
+.info summary { width: fit-content; cursor: pointer; }
+.info p { margin-block: 4px; overflow-wrap: anywhere; }
+.info > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

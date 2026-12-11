@@ -226,7 +226,7 @@ describe('planche theme contract', () => {
     for (const hex of ['#d4d4d4', '#ddd', '#e06c75', '#4ec9b0']) {
       expect(session, hex).not.toContain(`'${hex}'`)
     }
-    expect(session).toContain('var(--shell-diff-del)')
+    expect(read('components/SessionContinueDialog.tsx')).toContain('var(--shell-diff-del)')
     // Card edges and selected surfaces stay legible on both paper and dark themes.
     const sessionMod = read('components/SessionPanel.module.css')
     expect(sessionMod).toContain('background: var(--shell-canvas)')

@@ -3,7 +3,7 @@ import type { SettingsTab } from '@/components/AppSettingsModal'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 
 import type { LaunchConfig } from '@/types/project'
-import type { AgentSessionSummary } from '../../../shared/ipc/session'
+import type { AgentSessionDetail, AgentSessionSummary } from '../../../shared/ipc/session'
 
 export interface RunConfigDestination {
   workspaceId: string
@@ -29,6 +29,7 @@ type SessionEntry = LauncherRequest | { page: 'history' } | { page: 'workspace';
 interface SessionReaderDestination {
   session: AgentSessionSummary
   terminalId?: string
+  initialRead?: Promise<AgentSessionDetail | null>
   lastTurnOnly: boolean
 }
 

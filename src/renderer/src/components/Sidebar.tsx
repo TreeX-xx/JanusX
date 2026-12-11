@@ -1,3 +1,4 @@
+import { groupTerminalsByWorktree, selectWorkspaceTerminal } from '@/lib/select-workspace-terminal'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
@@ -35,7 +36,7 @@ import type { Workspace, WorkspaceSidebarGroup, Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
 import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
 import { getVisibleSplitTerminalIds, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
-import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree, switchActiveWorktree } from '@/features/workspace/actions'
+import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree } from '@/features/workspace/actions'
 import { invalidateEditorFileCache } from '@/stores/editor'
 import { TERMINAL_ATTENTION_ORDER, getTerminalStatusVisual, summarizeTerminalActivity } from '@/lib/terminal-sidebar-visual'
 import {
@@ -125,56 +126,9 @@ function worktreeDisplayName(path: string, branch: string | null): string {
   return parts.at(-1) ?? path
 }
 
-// Note: terminals are level-3 items grouped under their worktree (hi-fi:
-// design/session-mgmt-hifi.html `.terms` block follows each `.ws` row) — see
-// .agents/notes/terminal/terminal-sidebar-states.md
-/** Terminal cwd belongs to a worktree path across git/native spellings and case. */
-function isCwdWithinWorktree(cwd: string, base: string): boolean {
-  const norm = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '')
-  const left = norm(cwd)
-  const right = norm(base)
-  if (!left || !right) return false
-  if (left === right || left.startsWith(`${right}/`)) return true
-  if (left.startsWith('janusx-workspace://') || right.startsWith('janusx-workspace://')) return false
-  const lowerLeft = left.toLowerCase()
-  const lowerRight = right.toLowerCase()
-  return lowerLeft === lowerRight || lowerLeft.startsWith(`${lowerRight}/`)
-}
-
 /** Display-only base ref: `origin/main` reads as `main`. */
 function displayBaseRef(ref: string): string {
   return ref.startsWith('origin/') ? ref.slice(7) : ref
-}
-
-interface WorktreeTerminalGroup {
-  worktree: WorktreeInfo | null
-  terminals: Terminal[]
-}
-
-/** Terminals follow their worktree; unmatched fall back to main, then to a bare group. */
-function groupTerminalsByWorktree(worktrees: WorktreeInfo[], terminals: Terminal[]): WorktreeTerminalGroup[] {
-  const buckets = new Map<string, Terminal[]>()
-  const unmatched: Terminal[] = []
-  for (const terminal of terminals) {
-    const owner = terminal.cwd
-      ? worktrees.find((worktree) => isCwdWithinWorktree(terminal.cwd, worktree.path))
-      : undefined
-    if (owner) {
-      const list = buckets.get(owner.id) ?? []
-      list.push(terminal)
-      buckets.set(owner.id, list)
-    } else {
-      unmatched.push(terminal)
-    }
-  }
-  const groups = worktrees.map((worktree) => ({ worktree, terminals: buckets.get(worktree.id) ?? [] }))
-  if (unmatched.length === 0) return groups
-  const fallback = groups.find((group) => group.worktree?.isMain) ?? groups[0]
-  if (fallback) {
-    fallback.terminals.push(...unmatched)
-    return groups
-  }
-  return [{ worktree: null, terminals: unmatched }]
 }
 
 function sortTerminalsByAttention(terminals: Terminal[]): Terminal[] {
@@ -817,28 +771,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   }, [setExpandedWorkspaceIds])
 
   const handleTerminalSelect = useCallback((terminal: Terminal) => {
-    const state = useWorkspaceStore.getState()
-    const workspace = state.workspaces.find((item) => item.id === terminal.workspaceId)
-    if (!workspace) return
-    useRecentSessions.getState().visit(terminalRecentKey(terminal.id), true)
     closeOverlay?.()
-    const switchingWorkspace = state.activeWorkspaceId !== workspace.id
-    if (switchingWorkspace) state.setActiveWorkspace(workspace.id)
-    useWorkspaceStore.getState().setActiveTerminal(terminal.id)
-    useWorkbenchNavigation.getState().navigate('workspace', terminal.id)
-    setLoadState('terminal-active')
-    // Resolve scope exactly as the rendered groups do; cwd may be a subdirectory.
-    const worktrees = useWorktreeStore.getState().worktreesByWorkspace[workspace.id] ?? EMPTY_WORKTREE_LIST
-    const group = groupTerminalsByWorktree(worktrees, [terminal]).find((item) => item.terminals.length > 0)
-    const scopePath = group?.worktree?.path ?? getScopePathForWorkspace(workspace.id, workspace.path)
-    if (switchingWorkspace) {
-      useWorktreeStore.getState().setActivePath(workspace.id, scopePath)
-      invalidateEditorFileCache(scopePath)
-      void loadWorkspaceFileTree(scopePath, () => getActiveScopePath() === scopePath, { visualTransition: true }).catch(() => {})
-    } else {
-      void switchActiveWorktree(workspace.id, scopePath)
-    }
-  }, [closeOverlay, setLoadState])
+    selectWorkspaceTerminal(terminal)
+  }, [closeOverlay])
 
   const handleTerminalPreviewDragStart = useCallback(
     (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => {

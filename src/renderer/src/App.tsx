@@ -280,7 +280,7 @@ export default function App() {
         {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
           <Suspense fallback={<SessionListSkeleton />}>
             <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
-              active={!detailOpen} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+              active={!detailOpen || !!sessionReader} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
           </Suspense>
         </section>}
         {sessionReader && <div className="workbench-page">

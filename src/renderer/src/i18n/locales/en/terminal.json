@@ -347,7 +347,7 @@
     "recentTurns": "Recent turns",
     "copy": "Copy",
     "copied": "Copied",
-    "detailHint": "{{count}} turns · read the full conversation in the detail window",
+    "detailHint": "{{count}} turns",
     "externalHint": "External session from a terminal outside JanusX; its transcript is read-only.",
     "identityConflict": "Conflicting history ID",
     "identityConflictHint": "Multiple history files share this session ID and have been kept separately. Review the original files before continuing from a terminal.",

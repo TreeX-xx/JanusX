@@ -100,6 +100,7 @@
     "history": "会话历史",
     "toolbox": "工具箱",
     "back": "返回工作区",
+    "backToHistory": "返回会话历史",
     "dock": "右侧工具面板",
     "mode": "启动视图",
     "project": "选择工作区",

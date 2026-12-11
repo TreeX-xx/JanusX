@@ -1,3 +1,4 @@
+import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
 import { useEffect, useMemo, useState } from 'react'
@@ -132,11 +133,11 @@ export function SidebarRecentSessions({
   }, [visible, titleTerminalIds])
 
   if (rows.length === 0) return null
-  const openReader = (row: RecentRow, lastTurnOnly: boolean) => {
+  const openLastTurn = (row: RecentRow) => {
     if (!row.session) return
     useRecentSessions.getState().visit(row.key, true)
     useWorkbenchNavigation.getState().openSessionReader({
-      session: row.session, terminalId: row.terminal?.id, lastTurnOnly,
+      session: row.session, terminalId: row.terminal?.id, lastTurnOnly: true,
     })
     onCloseSidebar?.()
   }
@@ -183,10 +184,10 @@ export function SidebarRecentSessions({
                 <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
                   aria-description={[excerpt, details].filter(Boolean).join('\n')}
                   onClick={() => {
-                    if (terminal) {
-                      useRecentSessions.getState().visit(key, true)
-                      onSelectTerminal(terminal)
-                    } else openReader(row, false)
+                    if (session) {
+                      openWorkspaceSession(session, terminal)
+                      onCloseSidebar?.()
+                    } else if (terminal) onSelectTerminal(terminal)
                   }}>
                   <span className={styles.typeIcon}><TerminalPresetIcon preset={preset} /></span>
                   <span className={styles.name}>{name}</span>
@@ -194,7 +195,7 @@ export function SidebarRecentSessions({
               </ThemedTooltip>
               <div className={styles.menu}>
                 <SidebarActionMenu label={t('common:recentSessions.actions', { name })}>
-                  {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}
+                  {session && <button type="button" onClick={() => openLastTurn(row)}>{t('common:recentSessions.lastTurn')}</button>}
                   <button type="button" disabled={!isPinned && pinned.length >= RECENT_SESSION_COUNT}
                     onClick={() => useRecentSessions.getState().togglePin(key)}>
                     {t(isPinned ? 'common:recentSessions.unpin' : 'common:recentSessions.pin')}

@@ -1,8 +1,9 @@
 import { Button, ScrollArea } from '@janusx/ui'
-import { SessionAnswer, SessionSnippet } from './SessionExcerpt'
+import { SessionSnippet } from './SessionExcerpt'
 import { HistorySourcesButton } from './HistorySourcesButton'
-import { ModalCloseButton } from './ModalCloseButton'
-import { memo, useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef, type ReactNode } from 'react'
+import { SessionContinueDialog } from './SessionContinueDialog'
+import { SessionCopyButton } from './SessionCopyButton'
+import { memo, useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, ChevronDown } from 'lucide-react'
 import { useSessionStore, type AgentSessionDetail, type AgentSessionSummary } from '@/stores/session'
@@ -11,12 +12,12 @@ import { EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useI18n } from '@/i18n/useI18n'
 import type { SupportedLanguage } from '@/i18n/config'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
-import { buildContinueResumeArgs, buildProviderResumeCommand, canOfferSessionResume, isNativeResumeEngine, type TranscriptDetail } from '../../../shared/ipc/session'
+import { buildProviderResumeCommand, canOfferSessionResume } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
-import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
-import { SessionTurnHistory } from './SessionTurnHistory'
-import { mergeTranscriptTurns, type DisplayTurn } from '@/lib/session-turn-merge'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
+import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
 import styles from './SessionPanel.module.css'
 import { SessionEmptyState, SessionListSkeleton, SessionTurnsEmpty } from './SessionHistoryState'
@@ -52,7 +53,6 @@ function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) =
   return Number.isFinite(d.getTime()) ? shortDates[language].format(d) : ''
 }
 
-const SURFACE_INSET = 'color-mix(in srgb, var(--shell-chrome) 90%, var(--shell-text))'
 const CARD_BORDER_SOFT = '1px solid var(--shell-border-soft)'
 
 // Note: transcript-only session reading and native continuation — see
@@ -61,26 +61,6 @@ const CARD_BORDER_SOFT = '1px solid var(--shell-border-soft)'
 /** Provider resume command; null when the record has no native identity. */
 function buildResumeCommand(session: AgentSessionSummary): string | null {
   return buildProviderResumeCommand(session.engine, session.providerSessionId, session.transcriptPath)
-}
-
-function CopyButton({ text, label }: { text: string; label?: string }) {
-  const { t } = useI18n('terminal')
-  const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
-  const reset = useRef<ReturnType<typeof setTimeout>>()
-  useEffect(() => () => clearTimeout(reset.current), [])
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setResult('copied')
-    } catch {
-      setResult('copyFailed')
-    }
-    clearTimeout(reset.current)
-    reset.current = setTimeout(() => setResult(null), 1400)
-  }
-  return <Button size="small" variant="ghost" onClick={() => void copy()} aria-live="polite">
-    {result ? t(`agentSession.${result}`) : label ?? t('agentSession.copy')}
-  </Button>
 }
 
 export function SessionPanel({ active = true, initialScope = 'workspace', onOpenTerminal }: {
@@ -99,7 +79,6 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   const error = useSessionStore((s) => s.error)
   const scopeKey = useSessionStore((s) => s.scopeKey)
   const fetchSessions = useSessionStore((s) => s.fetchSessions)
-  const continueSession = useSessionStore((s) => s.continueSession)
   const subscribeToEvents = useSessionStore((s) => s.subscribeToEvents)
   const clearWorkspaceScope = useSessionStore((s) => s.clearWorkspaceScope)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
@@ -127,10 +106,35 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   // rather than keeping a stale no-id snapshot while main will resume it.
   const continueSource = continueTarget
     ? sessions.find((session) => session.id === continueTarget.id) ?? continueTarget : null
-  const [detailTarget, setDetailTarget] = useState<{ session: AgentSessionSummary; preview?: Promise<AgentSessionDetail | null> } | null>(null)
-  const handleReadDetail = useCallback((session: AgentSessionSummary, preview?: Promise<AgentSessionDetail | null>) => {
-    if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
-    setDetailTarget({ session, preview })
+  const detailButton = useRef<HTMLButtonElement | null>(null)
+  const reader = useWorkbenchNavigation(state => state.sessionReader)
+  useLayoutEffect(() => {
+    if (!reader && detailButton.current) {
+      detailButton.current.focus({ preventScroll: true })
+      detailButton.current = null
+    }
+  }, [reader])
+
+  const handleReadDetail = useCallback(async (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => {
+    const navigation = useWorkbenchNavigation.getState()
+    const candidates = () => {
+      const current = useWorkspaceStore.getState()
+      return current.activeWorkspaceId === session.workspaceId ? current.terminals : current.terminalSnapshots[session.workspaceId]?.terminals ?? []
+    }
+    detailButton.current = button
+    const terminals = candidates()
+    if (!session.archived && terminals.length) {
+      const result = await window.electron.session.recent({
+        workspaceIds: [session.workspaceId], terminalIds: terminals.map(item => item.id),
+        historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [],
+      }).catch(() => null)
+      if (!button.isConnected || detailButton.current !== button || navigation !== useWorkbenchNavigation.getState()) return
+      const matches = candidates().filter(item => result?.bindings[item.id] === session.id)
+      const terminal = matches.find(item => item.id === useWorkspaceStore.getState().activeTerminalId) ?? matches.at(-1)
+      openWorkspaceSession(session, terminal, preview)
+      return
+    }
+    openWorkspaceSession(session, undefined, preview)
   }, [])
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
@@ -284,130 +288,11 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
         </ScrollArea>
       </div>
 
-      {detailTarget && createPortal(
-        <SessionDetailWindow
-          key={detailTarget.session.id} session={sessions.find(session => session.id === detailTarget.session.id) ?? detailTarget.session}
-          initialRead={detailTarget.preview}
-          timelineTick={timelineTick}
-          onClose={() => setDetailTarget(null)}
-          onResume={() => {
-            // Re-enter the provider's own session id in a fresh terminal;
-            // failures surface on the panel error line.
-            const id = detailTarget.session.id
-            setDetailTarget(null)
-            void continueSession(id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) })
-          }}
-          onContinue={() => {
-            setDetailTarget(null)
-            setContinueTarget(detailTarget.session)
-          }}
-        />,
-        document.body,
-      )}
-
       {continueSource && createPortal(
         <SessionContinueDialog key={continueSource.id} session={continueSource}
           onClose={() => setContinueTarget(null)} onOpenTerminal={onOpenTerminal} />,
         document.body,
       )}
-    </div>
-  )
-}
-
-function SessionContinueDialog({ session, onClose, onOpenTerminal }: {
-  session: AgentSessionSummary
-  onClose: () => void
-  onOpenTerminal?: (terminalId: string) => void
-}) {
-  const { t } = useI18n('terminal')
-  const [continuing, setContinuing] = useState(false)
-  const [error, setError] = useState('')
-  const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
-  const resumeArgs = buildContinueResumeArgs(session)
-  const bodyKey = resumeArgs ? 'terminal:agentSession.continueResumeBody'
-    : isNativeResumeEngine(session.engine) ? 'terminal:agentSession.continueHandoffBody' : 'terminal:agentSession.continueBody'
-  async function confirm() {
-    if (continuing || session.identityConflict) return
-    setContinuing(true)
-    setError('')
-    const result = await useSessionStore.getState().continueSession(session.id, undefined, 'continue')
-    if (!mounted.current) return
-    setContinuing(false)
-    if ('error' in result) setError(result.error)
-    else { onClose(); onOpenTerminal?.(result.terminalId) }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('terminal:agentSession.continueTitle')}
-        className="overflow-hidden"
-        style={{
-          width: 460,
-          background: 'var(--shell-chrome)',
-          border: '1px solid var(--shell-border)',
-          borderRadius: 8,
-          boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
-        }}
-      >
-        <SessionDialogHeader
-          heading={t('terminal:agentSession.continueTitle')}
-          onClose={onClose}
-        />
-        <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
-          {session.identityConflict
-            ? <div role="alert">{t('terminal:agentSession.continueIdentityConflict')}</div>
-            : t(bodyKey)}
-          {!session.identityConflict && !resumeArgs && <div
-            style={{
-              marginTop: 10,
-              padding: '8px 10px',
-              background: SURFACE_INSET,
-              border: '1px solid var(--shell-border-soft)',
-              borderRadius: 6,
-              color: 'var(--shell-text)',
-              whiteSpace: 'pre-wrap',
-              maxHeight: '35vh',
-              overflowY: 'auto',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            &ldquo;{session.firstPrompt || session.engine}&rdquo;
-          </div>}
-          {error && <div role="alert" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>}
-        </div>
-        <div
-          className="flex justify-end"
-          style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
-        >
-          <button
-            onClick={onClose}
-            className="rounded cursor-pointer"
-            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
-          >
-            {t('common:action.cancel')}
-          </button>
-          <button
-            onClick={() => void confirm()}
-            disabled={continuing || session.identityConflict}
-            className={`rounded cursor-pointer ${styles.cardAction}`}
-            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
-          >
-            {t(resumeArgs
-              ? 'terminal:agentSession.continueResumeStart'
-              : 'terminal:agentSession.continueStart')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -429,18 +314,6 @@ function baseNameOf(path: string): string {
   return path.split(/[/\\]/).filter(Boolean).at(-1) ?? path
 }
 
-/** In-app dialogs expose only the close operation they support. */
-function SessionDialogHeader({ heading, onClose }: { heading: ReactNode; onClose: () => void }) {
-  return (
-    <div className="flex shrink-0 items-center gap-3 px-3 select-none" style={{
-      height: 38, background: 'var(--shell-pane-chrome)', borderBottom: '1px solid var(--shell-border-soft)',
-    }}>
-      <div className="min-w-0 flex-1 truncate text-xs" style={{ color: 'var(--shell-muted)' }}>{heading}</div>
-      <ModalCloseButton onClose={onClose} />
-    </div>
-  )
-}
-
 const SessionCard = memo(function SessionCard({
   session,
   expanded,
@@ -456,7 +329,7 @@ const SessionCard = memo(function SessionCard({
   onToggle: (sessionId: string) => void
   onOpenTerminal?: (terminalId: string) => void
   onContinue: (session: AgentSessionSummary) => void
-  onDetail: (session: AgentSessionSummary, preview?: Promise<AgentSessionDetail | null>) => void
+  onDetail: (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => void
 }) {
   const { t, currentLanguage } = useI18n('terminal')
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
@@ -539,7 +412,7 @@ const SessionCard = memo(function SessionCard({
         </Button>
         <Button variant="plain" type="button" className={styles.readAction} aria-haspopup="dialog"
           aria-description={session.title || session.engine}
-          onClick={() => onDetail(session, previewRequest.current?.version === previewVersion ? previewRequest.current.promise : undefined)}>
+          onClick={event => void onDetail(session, event.currentTarget, previewRequest.current?.version === previewVersion ? previewRequest.current.promise : undefined)}>
           <BookOpen size={14} strokeWidth={1.6} aria-hidden="true" /><span>{t('agentSession.viewDetail')}</span>
         </Button>
       </div>
@@ -566,7 +439,7 @@ const SessionCard = memo(function SessionCard({
                 <div className="flex items-center" style={{ gap: 8, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 6 }}>
                   <span>{t('terminal:agentSession.firstPrompt')}</span>
                   <span style={{ marginLeft: 'auto' }}>
-                    <CopyButton text={session.firstPrompt} />
+                    <SessionCopyButton text={session.firstPrompt} />
                   </span>
                 </div>
                 <div
@@ -731,113 +604,3 @@ const SessionCard = memo(function SessionCard({
     </div>
   )
 })
-
-function SessionDetailWindow({ session, initialRead, timelineTick, onClose, onResume, onContinue }: {
-  session: AgentSessionSummary
-  initialRead?: Promise<AgentSessionDetail | null>
-  timelineTick: number
-  onClose: () => void
-  onResume: () => void
-  onContinue: () => void
-}) {
-  const { t, currentLanguage } = useI18n('terminal')
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const initialTick = useRef(timelineTick)
-  const [attempt, setAttempt] = useState(0)
-  const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
-  const [transcript, setTranscript] = useState<TranscriptDetail | null>(null)
-  const [reading, setReading] = useState(true)
-  const [error, setError] = useState('')
-  const resumeCommand = buildResumeCommand(session)
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-
-  useEffect(() => {
-    let current = true
-    setReading(true)
-    setError('')
-    const ledger = initialRead && timelineTick === initialTick.current && !attempt ? initialRead : window.electron.session.get(session.id)
-    // Either source can paint the conversation while the other is still reading.
-    void Promise.allSettled([
-      ledger.then(value => { if (current && value) setDetail(value) }),
-      window.electron.session.getTranscript(session.id).then(value => { if (current) setTranscript(value) }),
-    ]).then(results => {
-      if (!current) return
-      const failure = results.find(result => result.status === 'rejected')
-      if (failure?.status === 'rejected') setError(failure.reason instanceof Error ? failure.reason.message : String(failure.reason))
-      setReading(false)
-    })
-    return () => { current = false }
-  }, [session.id, initialRead, timelineTick, attempt])
-
-  const turns = useMemo(() => {
-    const base = detail?.turns ?? []
-    const cached = (detail?.transcriptUpdatedAt ?? '') >= (base.at(-1)?.endedAt ?? '') ? detail?.transcriptPreview : undefined
-    return mergeTranscriptTurns(base, transcript?.turns ?? cached ?? [], {
-      createdAt: session.createdAt, updatedAt: session.updatedAt,
-    })
-  }, [detail, transcript, session.createdAt, session.updatedAt])
-  const totalTurns = Math.max(transcript?.totalTurns ?? detail?.turnCount ?? session.turnCount, turns.length)
-  const skippedTurns = totalTurns - turns.length
-  const renderTurn = useCallback((turn: DisplayTurn, index: number) => (
-    <article className={styles.detailTurn} data-user-message={turn.id}>
-      <header><strong>{t('agentSession.turnLabel', { count: skippedTurns + index + 1 })}</strong>
-        <time dateTime={turn.startedAt}>{formatDate(turn.startedAt, t, currentLanguage)}</time>
-        <span>{turnKindLabel(turn.kind, t)}</span>
-      </header>
-      {turn.prompt && <p className={styles.questionBubble}>{turn.prompt}</p>}
-      {turn.excerpt && <SessionAnswer text={turn.excerpt} cwd={session.cwd} />}
-    </article>
-  ), [session.cwd, skippedTurns, t, currentLanguage])
-  const providerId = detail?.providerSessionId ?? session.providerSessionId
-  const path = detail?.transcriptPath ?? session.transcriptPath
-
-  return <dialog ref={dialogRef} className={styles.detailDialog} aria-labelledby="session-detail-title"
-    onCancel={event => { event.preventDefault(); onClose() }}
-    onClick={event => {
-      if (event.target !== event.currentTarget) return
-      const box = event.currentTarget.getBoundingClientRect()
-      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose()
-    }}>
-    <header className={styles.detailHeader}>
-      <div className={styles.detailTitle}>
-        <TerminalPresetIcon preset={sessionEnginePreset(session.engine)} alt="" style={{ width: 20, height: 20 }} />
-        <h2 id="session-detail-title" tabIndex={-1} autoFocus>{session.title || session.engine}</h2>
-      </div>
-      <ModalCloseButton onClose={onClose} className={styles.detailClose} />
-      <p>{[baseNameOf(session.cwd), session.branch, session.engine, t('agentSession.turns', { count: totalTurns })].filter(Boolean).join(' · ')}</p>
-    </header>
-    <details className={styles.detailInfo}>
-      <summary>{t('agentSession.sessionInfo')}</summary>
-      <div>
-        <p>{session.cwd}</p>
-        {session.archived ? <p>{t('agentSession.archivedHint')}</p> : session.external && <p>{t('agentSession.detailExternalBanner')}</p>}
-        <div className={styles.copyActions}>
-          {session.firstPrompt && <CopyButton text={session.firstPrompt} label={t('agentSession.copyPrompt')} />}
-          {path && <CopyButton text={path} label={t('agentSession.copyLogPath')} />}
-          {providerId && <CopyButton text={providerId} label={t('agentSession.copySessionId')} />}
-          {canOfferSessionResume(session) && resumeCommand && <CopyButton text={resumeCommand} label={t('agentSession.resumeCopy')} />}
-        </div>
-      </div>
-    </details>
-    <SessionTurnHistory turns={turns} skippedTurns={skippedTurns} renderTurn={renderTurn}>
-      {error && <div className={styles.listError} role="alert">{error}
-        <Button variant="plain" className={styles.sessionAction} onClick={() => setAttempt(n => n + 1)}>{t('common:action.retry')}</Button></div>}
-      {transcript?.truncated && <p className={styles.inlineStatus}>
-        {t('agentSession.transcriptTruncated', { total: transcript.totalTurns, shown: transcript.turns.length })}</p>}
-      {!turns.length && (reading ? <SessionListSkeleton compact /> : !error && (
-        !detail && session.turnCount ? <p className={styles.inlineStatus} role="status">{t('agentSession.unavailable')}</p> : <SessionTurnsEmpty />
-      ))}
-    </SessionTurnHistory>
-    <footer className={styles.detailFooter}>
-      <p id="session-detail-hint">{t(canOfferSessionResume(session) && !resumeCommand ? 'agentSession.resumeUnavailable' : 'agentSession.detailReadOnlyHint')}</p>
-      {canOfferSessionResume(session) && <button className={styles.sessionAction} onClick={onResume}
-        disabled={!resumeCommand} aria-describedby={!resumeCommand ? 'session-detail-hint' : undefined}>{t('agentSession.resume')}</button>}
-      {!session.archived && <button className={styles.sessionAction} onClick={onContinue}>{t('agentSession.continue')}</button>}
-    </footer>
-  </dialog>
-}

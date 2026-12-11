@@ -347,7 +347,7 @@
     "recentTurns": "近期轮次",
     "copy": "复制",
     "copied": "已复制",
-    "detailHint": "共 {{count}} 轮 · 完整内容在详情窗阅读",
+    "detailHint": "共 {{count}} 轮",
     "externalHint": "外部会话来自软件外终端，可只读查阅转录。",
     "identityConflict": "历史标识冲突",
     "identityConflictHint": "多个历史文件使用同一会话标识，已分别保留。核对原始文件后再从终端继续。",
