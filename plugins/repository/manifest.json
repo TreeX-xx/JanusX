@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "official.repository",
+  "name": "仓库 · Repository",
+  "description": "Browse GitHub and GitLab issues and pull requests.",
+  "version": "0.1.0",
+  "engines": {
+    "pluginApi": "^1.0.0"
+  },
+  "capabilities": {
+    "required": [
+      "views.hostTools.v1",
+      "views.right",
+      "commands.openView",
+      "menus.toolbox"
+    ],
+    "optional": []
+  },
+  "permissions": [
+    {
+      "name": "ui.views.open"
+    }
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "panel",
+        "title": "Repository",
+        "entry": "dist/panel.html",
+        "location": "right",
+        "scope": "application",
+        "instancePolicy": "single",
+        "icon": "code"
+      }
+    ],
+    "commands": [
+      {
+        "id": "open",
+        "title": "Repository",
+        "action": {
+          "type": "openView",
+          "view": "panel"
+        }
+      }
+    ],
+    "menus": [
+      {
+        "location": "toolbox",
+        "command": "open"
+      }
+    ]
+  }
+}

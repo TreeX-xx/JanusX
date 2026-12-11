@@ -14,7 +14,7 @@ import { pluginThemeSchema } from './themes.js'
 export const PLUGIN_API_VERSION = '1.0.0'
 /** Implemented host features; old hosts reject unknown required capabilities. */
 export const PLUGIN_CAPABILITIES = [
-  'views.workspace', 'views.multiple', 'views.right', 'commands.openView', 'menus.toolbox', 'menus.workspace-add',
+  'views.hostTools.v1', 'views.workspace', 'views.multiple', 'views.right', 'commands.openView', 'menus.toolbox', 'menus.workspace-add',
   'keybindings.local', 'context.project', 'files.readText', 'files.listDirectory', 'storage.kv', 'storage.watch', 'ui.toast',
   'views.workbench', 'views.workbench.frame', 'views.workbench.worktrees', 'views.workbench.rebind', 'views.settings', 'views.island', 'views.window', 'themes.palette', 'island.status',
   'runtime.native', 'agent.personal-memory.v1', 'agent.superagent.v1', 'desktop.native', 'desktop.containers', 'models.agent.progress', 'workspace.handoff',

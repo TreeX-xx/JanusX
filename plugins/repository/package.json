@@ -1,0 +1,9 @@
+{
+  "name": "@janusx/official-repository",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../shared/build-host-panel.mjs"
+  }
+}

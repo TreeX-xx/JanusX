@@ -1,0 +1,9 @@
+{
+  "name": "@janusx/official-automations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../shared/build-host-panel.mjs"
+  }
+}
