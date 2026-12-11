@@ -1,17 +1,25 @@
 {
-  "reviewedSourceRevision": "a1aedce8d580faaecb95b8babbb457139daaae02",
-  "buildRevision": "5c229df0f666bf087e5780ff70e049d4f830c18f",
+  "reviewedSourceRevision": "b92f9594287b9c973d15c965a7d23634620b8c73",
+  "buildRevision": "b92f9594287b9c973d15c965a7d23634620b8c73",
   "testedHost": "0.9.13",
   "packages": {
-    "superagent": {
-      "version": "0.1.3",
-      "contentDigest": "910a1b3456c3e201902f46166eef17295386a0724b22a7da1d3fdf886603becd"
+    "automations": {
+      "version": "0.1.0",
+      "contentDigest": "89316e67fe8e5ecc6497a4956f7a4c92ee945bd9cb974e6747e7fa5df900bf89"
+    },
+    "repository": {
+      "version": "0.1.0",
+      "contentDigest": "0a4f7d9409f4447ad1b46a0478659f97b09b445834a584ac5d95601ba818f4ad"
     }
   },
   "published": {
     "workflowx": {
       "version": "0.1.0",
       "contentDigest": "ec2cdefd37ad874612db215d0c4cd821136a4b13e873fa3529d4cc7c76a24629"
+    },
+    "superagent": {
+      "version": "0.1.3",
+      "contentDigest": "910a1b3456c3e201902f46166eef17295386a0724b22a7da1d3fdf886603becd"
     }
   }
 }
