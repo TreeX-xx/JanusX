@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-11T08:42:09.375Z",
+  "updated": "2026-12-11T09:07:32.559Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
@@ -32,6 +32,8 @@
 从 0.9.13 起，标准桌面包和本地打包产物都通过市场提供插件。「设计」「圆桌」和 Figma 采用同一安装流程。打包完成后检查应用目录、额外资源和 `app.asar`，发现插件归档或旧的内置插件目录会终止构建。[打包校验](../../../scripts/check-packaged-plugins.cjs)
 
 「自动化」和「仓库」使用官方插件包和签名市场目录。安装后计入「已安装」，启用后可从工具箱打开。自动化在工具标签中显示，仓库使用右侧工具面板。宿主为已启用的官方包提供原有面板。市场、工具箱和标签共用官方插件图标。[自动化清单](../../../plugins/automations/manifest.json) · [仓库清单](../../../plugins/repository/manifest.json)
+
+2026-12-11，「自动化」和「仓库」0.1.0 已发布到正式签名目录。两个版本均要求支持 `views.hostTools.v1` 的 0.9.13 及后续兼容宿主，覆盖 macOS arm64、macOS x64 和 Windows x64。公开附件已与正式签名产物逐字节核对。[发布记录](https://github.com/TreeX-xx/JanusX/pull/21) · [自动化 0.1.0](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/automations-v0.1.0) · [仓库 0.1.0](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/repository-v0.1.0)
 
 打开「已安装」会检查签名市场目录，也可手动点击「检查更新」。有新版时显示目标版本。启用中的插件先确认重启，下载及验证期间仍可使用旧版。原授权仍适用时延续启用状态，新增能力或权限变更时需要重新授权。下载失败或取消会保留旧版。停用后可恢复上一签名版本。市场发布按插件独立编号。[更新处理](../../../src/main/plugins/service.ts) · [发布流程](../../../docs/maintainers.md)
 
