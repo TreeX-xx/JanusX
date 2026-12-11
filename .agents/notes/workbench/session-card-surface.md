@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-09-29",
   "class": "bug-fix",
-  "updated": "2026-12-10T16:44:12.795Z",
+  "updated": "2026-12-11T02:14:58.940Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -25,9 +25,9 @@ Session cards need continuous open/close motion without making each toggle rende
 
 ## Decision
 
-The dock uses the shared tool palette and shell canvas. Each session owns a rounded, one-pixel border and has eight pixels of space to the next session. An expanded session uses the tool-card fill, a stronger neutral outline and a three-pixel inset edge spanning the header and contents. Prompt and recent-turn sheets use the theme’s existing surface mix. The skeleton rows follow the same geometry. Empty states use the shell text, icon, border and standard button tokens.
+The dock uses the shared tool palette and shell canvas. Each session owns a rounded, one-pixel border and has eight pixels of space to the next session. An expanded session has a lightly tinted surface and the same one-pixel border on all four sides. Prompt and recent-turn sheets use the theme’s existing surface mix. The skeleton rows follow the same geometry. Empty states use the shell text, icon, border and standard button tokens.
 
-The entire title and chevron form one keyboard-focusable disclosure. An adjacent View details button opens the reader directly for active and archived sessions. Resume and Continue remain in the expanded body with their existing availability rules. The reading window groups metadata and copy actions under a disclosure and renders questions and answers using the conversation typography. Its turn navigation and keyboard behavior are documented in [windowed session reading](../sessions/records/session-windowed-reading.md).
+The entire title and chevron form one keyboard-focusable disclosure. An adjacent View details button opens the reader directly for active and archived sessions. Resume and Continue remain in the expanded body with their existing availability rules. The current turn uses a rounded active fill, a uniform border and a semibold label in both the vertical and horizontal navigation. The sidebar marks the current history entry with a full-row fill. Keyboard focus outlines the whole control. The reading window groups metadata and copy actions under a disclosure and renders questions and answers using the conversation typography. Its turn navigation and keyboard behavior are documented in [windowed session reading](../sessions/records/session-windowed-reading.md).
 
 ### Session list summary prioritizes title and freshness
 `SessionCard` renders a 13px provider-authored conversation title beside the engine icon, a secondary status and a persistent chevron. Missing titles fall back to the engine name. A muted one-line preview shows the latest discussion, independently of the first prompt; titles are no longer derived by cutting the first prompt. Search covers the title, recent discussion and original first prompt. The detail dialog shares the conversation title, while the original first prompt remains in expanded details. Provider sources, synchronization and cached injection repair belong to [transcript content truth](../sessions/records/session-content-truth-kernel.md). An 11px inherited-font meta row carries engine, optional external-source text and turns, with relative time aligned right. The L2 region keeps cwd/branch and detailed prompt/turn content described in Session list surfaces; checkpoint counts remain absent. The header button links to its expandable body through aria-controls.
@@ -60,3 +60,5 @@ Independent borders keep the full extent of each session visible while its conte
 Browsed cards keep their mounted preview and one successful request until they unmount. Background summary changes can still rerender cards. The first read of a session ledger transfers its saved turns through IPC. Subsequent reads, the transcript cache and the reader’s visible turn count are covered in [windowed session reading](../sessions/records/session-windowed-reading.md).
 
 The browser fixture with 200 summaries verifies a direct read action on a closed card, a single expanded card, rapid close and reopen, retained prose during refresh and keyboard focus restoration. The loading, empty, expanded, desktop reader and 390-pixel reader layouts were inspected on December 10, 2026. Images and local Electron measurements are under `artifacts/session-history-performance/`.
+
+The browser checks compare expanded cards and current turns at 390px and 1000px across the dark, white and paper themes. The selected surfaces have matching borders on all four sides and a different fill from adjacent items. Updated screenshots are under `artifacts/session-selection/`.

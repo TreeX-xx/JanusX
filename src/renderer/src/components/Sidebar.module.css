@@ -279,7 +279,6 @@
 .navRow[aria-current='page'], .terminalRow[aria-current='true'] {
   color: var(--shell-text);
   background: color-mix(in srgb, var(--shell-text) 8%, transparent);
-  box-shadow: inset 0 1px color-mix(in srgb, var(--shell-text) 5%, transparent);
   font-weight: 550;
 }
 .navRow[aria-current='page']:active, .terminalRow[aria-current='true']:active { background: color-mix(in srgb, var(--shell-text) 13%, transparent); }

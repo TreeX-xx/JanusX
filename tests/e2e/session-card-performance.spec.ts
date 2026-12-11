@@ -230,7 +230,13 @@ test('a collapsed card opens a modal reader and can navigate a long transcript b
   await expect(last).toHaveAttribute('aria-current', 'location')
   await expect(last).toContainText('120')
   await expect(dialog.getByRole('article').getByText('Question 79', { exact: true })).toBeInViewport()
-  await page.setViewportSize({ width: 390, height: 720 })
+  const idleFill = await dialog.getByRole('navigation').getByRole('button').first().evaluate(el => getComputedStyle(el).backgroundColor)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(last).toHaveCSS('box-shadow', 'none')
+    await expect(last).toHaveCSS('border-width', '1px')
+    await expect(last).not.toHaveCSS('background-color', idleFill)
+  }
   await dialog.getByText('会话信息', { exact: true }).click()
   await expect(dialog.getByRole('button', { name: '复制首次提问' })).toBeVisible()
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

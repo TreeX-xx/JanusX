@@ -232,7 +232,7 @@ describe('planche theme contract', () => {
     expect(sessionMod).toContain('background: var(--shell-canvas)')
     expect(sessionMod).not.toContain('#E8E6E2')
     expect(sessionMod).toContain('--session-card-surface: var(--shell-card)')
-    expect(sessionMod).toContain('--session-card-surface: var(--tool-card)')
+    expect(sessionMod).toMatch(/--session-card-surface:.*var\(--tool-card\).*var\(--shell-active\)/)
     expect(sessionMod).toMatch(/\.cardSurface \{[^}]*border: 1px solid var\(--shell-border\)/s)
     expect(sessionMod).toContain('background: var(--session-card-surface)')
     expect(sessionMod).toContain('color-mix(in srgb, var(--session-card-surface) var(--session-sheet-base-weight), var(--shell-text))')
