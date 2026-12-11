@@ -652,7 +652,7 @@
     "costRefresh": "更新价格",
     "costRefreshing": "更新中…",
     "costLoading": "正在读取价格",
-    "costUnavailable": "暂无可匹配的模型报价",
+    "costUnavailable": "现有用量和报价不足以估算费用",
     "costError": "价格更新失败，可重试",
     "heatmapTitle": "用量热力图",
     "heatmapPeriod": "最近一年 · 每日 token 用量",

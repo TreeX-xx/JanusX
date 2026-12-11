@@ -652,7 +652,7 @@
     "costRefresh": "Update prices",
     "costRefreshing": "Updating…",
     "costLoading": "Loading prices",
-    "costUnavailable": "No matching model rates available",
+    "costUnavailable": "Insufficient usage or pricing details to estimate cost",
     "costError": "Price update failed; retry available",
     "heatmapTitle": "Token activity",
     "heatmapPeriod": "Past year · daily token usage",

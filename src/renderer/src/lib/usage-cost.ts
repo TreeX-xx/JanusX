@@ -26,21 +26,33 @@ function rate(value: unknown): number | undefined {
   return Number.isFinite(amount) && amount >= 0 ? amount : undefined
 }
 
-/** Today's catalog is a reference quote, never a historical provider bill. */
+// OpenAI documents the long tier for these models as *over* 272K inputs.
+// Other models and thresholds retain the catalog's inclusive minimum.
+const exclusive272kModels = new Set([
+  'openai/gpt-6.2-astra', 'openai/gpt-6.2-astra:batch',
+  'openai/gpt-6.2-sol', 'openai/gpt-6.2-sol:batch',
+])
+
+/** Current catalog reference quote. See .agents/notes/terminal/requirements/usage-telemetry-single-source.md */
 export function estimateUsageCost(record: UsageRecord, model?: AiModelRegistryEntry): UsageCost {
   const result = { ...emptyCost(), totalTokens: record.totalTokens, inputUnpriced: record.inputTokens, outputUnpriced: record.outputTokens, cacheReadUnpriced: record.cacheReadTokens ?? 0, cacheWriteUnpriced: record.cacheWriteTokens ?? 0 }
   if (!model) return result
   let pricing = readModelPricing(model)
   if (pricing.overrides !== undefined) {
     if (!Array.isArray(pricing.overrides)) return result
-    if (pricing.overrides.length && record.timeBasis !== 'event') return result
     const prompt = record.inputTokens + (record.cacheReadTokens ?? 0) + (record.cacheWriteTokens ?? 0)
     const rules = pricing.overrides.map(asRecord)
     // Unknown conditions cannot be interpreted as a flat rate.
     if (rules.some(rule => typeof rule.min_prompt_tokens !== 'number' || !Number.isSafeInteger(rule.min_prompt_tokens)
       || rule.min_prompt_tokens < 0 || Object.keys(rule).some(key => !['min_prompt_tokens', 'prompt', 'completion', 'input_cache_read', 'input_cache_write', 'input_cache_write_1h', 'internal_reasoning'].includes(key)))) return result
     for (const rule of rules.sort((a, b) => Number(a.min_prompt_tokens) - Number(b.min_prompt_tokens))) {
-      if (prompt >= Number(rule.min_prompt_tokens)) pricing = { ...pricing, ...rule }
+      const minimum = Number(rule.min_prompt_tokens)
+      const firstEligible = minimum === 272_000 && exclusive272kModels.has(model.id) ? minimum + 1 : minimum
+      if (prompt < firstEligible) continue
+      // Aggregate input bounds each request's prompt. Once a positive
+      // threshold is reachable, the sample cannot identify which tier applied.
+      if (record.timeBasis === 'sample' && firstEligible > 0) return result
+      pricing = { ...pricing, ...rule }
     }
   }
   const add = (tokens: number, value: unknown, field: 'inputUsd' | 'outputUsd' | 'cacheReadUsd' | 'cacheWriteUsd', unpriced: 'inputUnpriced' | 'outputUnpriced' | 'cacheReadUnpriced' | 'cacheWriteUnpriced') => {

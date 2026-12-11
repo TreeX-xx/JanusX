@@ -36,14 +36,16 @@ export function UsageCostPanel({ records, start, end, engine }: { records: reado
   }
   const cost = useMemo(() => aggregateUsageCosts(records, catalog?.models ?? [], start, end, engine), [records, catalog, start, end, engine])
   const coverage = cost.totalTokens > 0 ? cost.pricedTokens / cost.totalTokens : 0
+  const coverageLabel = t('settings:usageStats.costCoverage', { percent: Math.floor(coverage * 1000) / 10 })
   const hint = loading ? t('settings:usageStats.costLoading')
     : failed ? t('settings:usageStats.costError')
       : !cost.pricedTokens ? t('settings:usageStats.costUnavailable')
-        : t('settings:usageStats.costCoverage', { percent: Math.floor(coverage * 1000) / 10 })
+        : coverageLabel
   const refreshLabel = t(refreshing ? 'settings:usageStats.costRefreshing' : 'settings:usageStats.costRefresh')
   return <div className={styles.costInline}>
     <span>{t('settings:usageStats.costTitle')}</span>
     <strong data-testid="usage-cost" title={hint}>{loading || !cost.pricedTokens ? '–' : money(cost.usd)}</strong>
+    {!loading && catalog && cost.totalTokens > 0 && <span>{coverageLabel}</span>}
     <button type="button" onClick={() => void refresh()} disabled={refreshing} aria-label={refreshLabel} title={refreshLabel}>
       <RefreshCw size={12} aria-hidden="true" />
     </button>

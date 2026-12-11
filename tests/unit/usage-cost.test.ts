@@ -29,6 +29,23 @@ describe('reference usage costs', () => {
     expect(cost.pricedTokens).toBe(4000)
     expect(cost).toMatchObject({ cacheWriteUnpriced: 400, outputUnpriced: 200 })
   })
+  it.each(['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol'])('prices %s at the short rate through exactly 272K inputs', id => {
+    const tiered = { ...model, id, pricing: { ...model.pricing, overrides: [{ min_prompt_tokens: 272000, completion: '0.000015' }] } }
+    const boundary = { ...record, inputTokens: 268600, totalTokens: 272200 }
+    const above = { ...boundary, cacheReadTokens: 3001, totalTokens: 272201 }
+    for (const timeBasis of ['event', 'sample'] as const) {
+      expect(estimateUsageCost({ ...boundary, timeBasis }, tiered)).toMatchObject({ pricedTokens: 272200, outputUsd: 0.002 })
+    }
+    expect(estimateUsageCost(above, tiered).outputUsd).toBeCloseTo(0.003)
+    expect(estimateUsageCost({ ...above, timeBasis: 'sample' }, tiered).pricedTokens).toBe(0)
+  })
+  it('keeps catalog minima inclusive for other models and prices samples strictly below them', () => {
+    const tiered = { ...model, pricing: { ...model.pricing, overrides: [{ min_prompt_tokens: 4400, completion: '0.000015' }] } }
+    const below = { ...record, timeBasis: 'sample' as const, cacheWriteTokens: 399, totalTokens: 4599 }
+    expect(estimateUsageCost(below, tiered)).toEqual(estimateUsageCost(below, model))
+    expect(estimateUsageCost(record, tiered).outputUsd).toBeCloseTo(0.003)
+    expect(estimateUsageCost({ ...record, timeBasis: 'sample' }, tiered).pricedTokens).toBe(0)
+  })
   it('aggregates matched models with date and engine filters, duplicate ids and partial coverage', () => {
     const rows = [record, record, { ...record, id: '2', model: 'unknown' }, { ...record, id: '3', engine: 'claude' as const }]
     const cost = aggregateUsageCosts(rows, [model], 0, 2000, 'opencode')
