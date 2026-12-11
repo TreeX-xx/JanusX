@@ -3,6 +3,7 @@ import {
   closeEditorFilesUnderPath, getEditorFileId, invalidateEditorFileCache,
   remapEditorPaths, useEditorStore,
 } from '../../src/renderer/src/stores/editor'
+import { useThemeStore } from '../../src/renderer/src/stores/theme'
 
 const workspace = 'C:/workspace'
 const editor = () => useEditorStore.getState()
@@ -24,7 +25,37 @@ describe('bounded editor disk snapshot cache', () => {
       save: vi.fn(async () => ({ success: true })),
     } } })
   })
-  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+  const setMemorySaver = (memorySaver: boolean) => useThemeStore.setState(s => ({ preferences: { ...s.preferences, memorySaver } }))
+  afterEach(() => { setMemorySaver(false); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it('drops only disk snapshots when enabled, including late reads, and resumes caching when disabled', async () => {
+    const cached = path('cached'), draft = path('draft'), pending = path('pending')
+    await editor().openFile(cached, workspace)
+    editor().closeFile(getEditorFileId(cached))
+    await editor().openFile(draft, workspace)
+    editor().updateContent(getEditorFileId(draft), 'unsaved')
+    const read = deferred<{ content: string }>()
+    vi.mocked(window.electron.file.read).mockReturnValueOnce(read.promise)
+    const opening = editor().openFile(pending, workspace)
+    setMemorySaver(true)
+    read.resolve({ content: 'in flight' })
+    await opening
+    expect(editor().openFiles).toEqual(expect.arrayContaining([
+      expect.objectContaining({ content: 'unsaved', isDirty: true }),
+      expect.objectContaining({ content: 'in flight', isLoading: false }),
+    ]))
+    editor().closeFile(getEditorFileId(pending))
+    vi.mocked(window.electron.file.read).mockResolvedValue({ content: 'updated on disk' })
+    await editor().openFile(cached, workspace)
+    expect(editor().openFiles.at(-1)?.content).toBe('updated on disk')
+    editor().closeFile(getEditorFileId(cached))
+    setMemorySaver(false)
+    await editor().openFile(pending, workspace)
+    expect(editor().openFiles.at(-1)?.content).toBe('updated on disk')
+    editor().closeFile(getEditorFileId(pending))
+    await editor().openFile(pending, workspace)
+    expect(window.electron.file.read).toHaveBeenCalledTimes(5)
+  })
 
   it('keeps a remote read version through close/reopen and sends it on save', async () => {
     const root = 'janusx-workspace://remote/project'

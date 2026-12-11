@@ -7,15 +7,15 @@
 /* Foreground loads, scoped to the content being replaced.
    Note: .agents/notes/workbench/file-tree-reveal-race.md */
 @media (prefers-reduced-motion: no-preference) {
-  [data-refresh-content] {
+  :where(:root:not([data-memory-saver])) [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
   }
-  [data-refresh-content='pending'], [data-refresh-content='inactive'] {
+  :where(:root:not([data-memory-saver])) :is([data-refresh-content='pending'], [data-refresh-content='inactive']) {
     filter: blur(2.5px);
     transition-duration: 90ms;
   }
   @starting-style {
-    [data-refresh-content='ready'] { filter: blur(2.5px); }
+    :where(:root:not([data-memory-saver])) [data-refresh-content='ready'] { filter: blur(2.5px); }
   }
 }
 

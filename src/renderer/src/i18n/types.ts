@@ -3746,6 +3746,8 @@ export type TypedI18nKey =
   | 'settings:general.language.followSystem'
   | 'settings:general.language.help'
   | 'settings:general.language.label'
+  | 'settings:general.memorySaver.help'
+  | 'settings:general.memorySaver.label'
   | 'settings:general.preferenceSaveError'
   | 'settings:general.remote.enable'
   | 'settings:general.remote.help'

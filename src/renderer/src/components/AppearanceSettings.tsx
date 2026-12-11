@@ -43,6 +43,14 @@ export function AppearanceSettings() {
       </SettingsRow>
       <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
         <div className={styles.generalLabelCol}>
+          <label className={styles.generalLabel} htmlFor="memory-saver">{t('general.memorySaver.label')}</label>
+          <div className={styles.generalHelp} id="memory-saver-help">{t('general.memorySaver.help')}</div>
+        </div>
+        <SettingsCheckbox id="memory-saver" role="switch" aria-describedby="memory-saver-help" disabled={disabled}
+          checked={preferences.memorySaver} onChange={() => void save({ memorySaver: !preferences.memorySaver })} />
+      </SettingsRow>
+      <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
+        <div className={styles.generalLabelCol}>
           <label className={styles.generalLabel} htmlFor="follow-system-theme">{t('general.theme.followSystem')}</label>
           <div className={styles.generalHelp} id="follow-system-theme-help">{t('general.theme.followHelp')}</div>
         </div>

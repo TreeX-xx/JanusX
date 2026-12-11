@@ -5,6 +5,7 @@ import type { OpenFile, FileViewType } from '@/types'
 import type { PluginDraft } from '@janusx/plugin-sdk'
 import { getFileViewType, getFileName } from '@/lib/file-utils'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
+import { useThemeStore } from './theme'
 
 type LoadedFileSnapshot = Pick<
   OpenFile,
@@ -21,6 +22,14 @@ let cachedBytes = 0
 const pendingFileLoads = new Map<string, Promise<LoadedFileSnapshot>>()
 // Open and reload can overlap for the same tab; only the latest read may apply.
 const fileReadRequests = new WeakMap<OpenFile, Promise<LoadedFileSnapshot>>()
+
+// Note: .agents/notes/workbench/long-session-performance.md
+useThemeStore.subscribe((state, previous) => {
+  if (state.preferences.memorySaver && !previous.preferences.memorySaver) {
+    loadedFileCache.clear()
+    cachedBytes = 0
+  }
+})
 
 function removeCachedFile(id: string): LoadedFileSnapshot | undefined {
   const cached = loadedFileCache.get(id)
@@ -39,6 +48,7 @@ function getCachedFile(id: string): LoadedFileSnapshot | undefined {
 }
 
 function cacheFileSnapshot(id: string, snapshot: LoadedFileSnapshot): void {
+  if (useThemeStore.getState().preferences.memorySaver) return
   removeCachedFile(id)
   const bytes = 2 * (snapshot.content.length + (snapshot.base64?.length ?? 0) + id.length) + 512
   if (bytes > MAX_CACHED_FILE_BYTES) return

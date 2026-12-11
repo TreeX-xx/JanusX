@@ -83,6 +83,7 @@ import {
   type ShellProfilesSettings,
 } from '../../../shared/shellProfiles'
 import { useShellProfilesStore } from '@/stores/shell-profiles'
+import { useThemeStore } from '@/stores/theme'
 import {
   launchTerminalPreset,
   retryTerminalCreate,
@@ -1482,6 +1483,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }
 }) {
   const { sessionActionsHost, onInstallStatusHostChange } = workbench ?? {}
+  const memorySaver = useThemeStore(s => s.preferences.memorySaver)
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
   const { t } = useI18n('terminal')
   // Geometry and collapse are owned by GlobalToolsLayout. Subscribing to them
@@ -1871,10 +1873,12 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   )
 
   useEffect(() => {
-    warmDefaultShellCache()
+    // Pane menus read these saved entries even when launch prewarming is disabled.
     warmShellProfilesCache()
+    if (memorySaver) return
+    warmDefaultShellCache()
     warmTerminalCreatePath()
-  }, [])
+  }, [memorySaver])
 
   const panes = useMemo(() => getLeafPanes(paneTree), [paneTree])
   const activeTerminal = activeTerminalId ? terminalsById.get(activeTerminalId) ?? null : null

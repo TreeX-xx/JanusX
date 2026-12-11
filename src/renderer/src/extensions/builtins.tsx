@@ -4,6 +4,7 @@ import { Files, GitBranch } from 'lucide-react'
 import { AutomationIcon } from '@/components/ui/AutomationIcon'
 import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import type { RightToolDefinition } from '@/right-tools/types'
+import { useThemeStore } from '@/stores/theme'
 import type { ExtensionDefinition, ExtensionViewProps } from './types'
 
 interface BuiltinRightExtension {
@@ -21,7 +22,9 @@ function builtinRightExtension(
     return <Suspense fallback={null}><Tool active={active} /></Suspense>
   }
   return {
-    tool: { ...tool, preload: () => { void load().catch(() => {}) } },
+    tool: { ...tool, preload: () => {
+      if (!useThemeStore.getState().preferences.memorySaver) void load().catch(() => {})
+    } },
     definition: {
       id: `janusx.${tool.id}`,
       views: [{

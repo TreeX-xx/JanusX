@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '@/i18n/useI18n'
+import { useThemeStore } from '@/stores/theme'
 import styles from './WorkspaceTransition.module.css'
 
 type Phase = 'idle' | 'covering' | 'waiting' | 'revealing'
@@ -17,6 +18,7 @@ interface WorkspaceTransitionProps {
 // presentation have separate lifetimes; background refreshes never replay motion.
 export function WorkspaceTransition({ scopeKey, pending, active, name, blurContent, children }: WorkspaceTransitionProps) {
   const { t } = useI18n('common')
+  const memorySaver = useThemeStore(s => s.preferences.memorySaver)
   const [transition, setTransition] = useState<{ key: string | null; phase: Phase }>({ key: scopeKey, phase: active && pending ? 'covering' : 'idle' })
   const previousContent = useRef(children)
   const previouslyActive = useRef(active)
@@ -47,7 +49,7 @@ export function WorkspaceTransition({ scopeKey, pending, active, name, blurConte
 
   useEffect(() => {
     if (!enabled) return
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = memorySaver || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (phase === 'covering') {
       const timer = window.setTimeout(() => setTransition({ key: scopeKey, phase: 'waiting' }), reduced ? 0 : 120)
       return () => window.clearTimeout(timer)
@@ -58,7 +60,7 @@ export function WorkspaceTransition({ scopeKey, pending, active, name, blurConte
       const timer = window.setTimeout(() => setTransition({ key: scopeKey, phase: 'idle' }), reduced ? 0 : 220)
       return () => window.clearTimeout(timer)
     }
-  }, [enabled, scopeKey, phase])
+  }, [enabled, scopeKey, phase, memorySaver])
 
   useEffect(() => {
     if (enabled && phase === 'waiting' && !pending) setTransition({ key: scopeKey, phase: 'revealing' })

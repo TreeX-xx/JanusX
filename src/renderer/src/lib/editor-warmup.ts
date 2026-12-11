@@ -1,10 +1,10 @@
+import { useThemeStore } from '@/stores/theme'
+
 let editorWarmupPromise: Promise<unknown> | null = null
 
-/**
- * P4: @monaco-editor/react 经动态 import 加载，Monaco 相关代码不进首屏 bundle；
- * 文件悬浮或打开意图触发预热；纯终端启动不主动加载编辑器。
- */
+// Selecting a file can warm Monaco. Opening the actual editor also loads its runtime independently.
 export function warmupEditorRuntime(): Promise<unknown> {
+  if (useThemeStore.getState().preferences.memorySaver) return Promise.resolve()
   if (editorWarmupPromise) return editorWarmupPromise
 
   editorWarmupPromise = import('@/lib/monaco-runtime')

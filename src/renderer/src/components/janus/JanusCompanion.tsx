@@ -4,6 +4,7 @@ import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import type { Workspace } from '@/types'
 import { CustomJanusImage } from './CustomJanusImage'
 import { useCustomOutfit, type OutfitAction } from '@/stores/janus-outfits'
+import { useThemeStore } from '@/stores/theme'
 import { isCustomJanusId, type JanusOutfit } from '../../../../shared/ipc/theme'
 import { backplateStyle, OutfitAccessories, OutfitBackplate, OutfitFace } from './JanusOutfitArtwork'
 import './JanusCompanionMark.css'
@@ -29,10 +30,11 @@ interface CompanionProps {
 // Note: .agents/notes/workbench/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
 export function JanusCompanion({ pose, behavior, direction, label, outfit = 'original', backplateColor, action, still }: CompanionProps) {
   const custom = useCustomOutfit(outfit)
+  const memorySaver = useThemeStore(s => s.preferences.memorySaver)
   if (isCustomJanusId(outfit)) {
     if (custom !== null) return <span className="janus-companion" data-outfit={outfit} data-pose={pose} data-direction={direction}
       role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {custom && <CustomJanusImage outfit={custom} action={action ?? behavior ?? (pose === 'attention' ? 'request' : 'base')} still={still} />}
+      {custom && <CustomJanusImage outfit={custom} action={action ?? behavior ?? (pose === 'attention' ? 'request' : 'base')} still={still || memorySaver} />}
     </span>
     outfit = 'original'
   }

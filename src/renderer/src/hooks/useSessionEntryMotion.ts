@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useThemeStore } from '@/stores/theme'
 
 // Note: .agents/notes/workbench/file-tree-reveal-race.md
 export function useSessionEntryMotion() {
@@ -14,8 +15,12 @@ export function useSessionEntryMotion() {
       playing.current = null
     }
     motion.addEventListener('change', cancel)
+    const unsubscribe = useThemeStore.subscribe((state, previous) => {
+      if (state.preferences.memorySaver && !previous.preferences.memorySaver) cancel()
+    })
     return () => {
       motion.removeEventListener('change', cancel)
+      unsubscribe()
       cancel()
     }
   }, [])
@@ -23,7 +28,8 @@ export function useSessionEntryMotion() {
   useLayoutEffect(() => {
     const previous = playing.current
     let content: HTMLElement | null = null
-    if (entry && entry.page !== 'compose' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (entry && entry.page !== 'compose' && !useThemeStore.getState().preferences.memorySaver &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const selector = entry.page === 'workspace' ? `[data-session-terminal="${CSS.escape(entry.terminalId)}"]`
         : '.workbench-history:not([hidden])'
       const host = root.current?.querySelector<HTMLElement>(selector)

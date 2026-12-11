@@ -31,6 +31,7 @@
     animation: none;
   }
 }
+:global(:root[data-memory-saver]) .root::before { content: none; }
 @keyframes session-field-drift {
   from { transform: scale(1.03) translate(-0.9%, 0.7%); opacity: calc(.48 * var(--workbench-field-opacity)); }
   to { transform: scale(1.03) translate(0.9%, -0.7%); opacity: calc(.62 * var(--workbench-field-opacity)); }

@@ -22,6 +22,7 @@ function applyPreferences(preferences: AppearanceSnapshot): void {
   const theme = resolveAppearanceTheme(preferences)
   const previous = useThemeStore.getState()
   const modeChanged = preferences.followSystemTheme !== previous.preferences.followSystemTheme
+  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-memory-saver', preferences.memorySaver)
   if (!previous.loaded || theme !== previous.theme || modeChanged) applyThemeToDocument(theme, modeChanged)
   useThemeStore.setState({ preferences, theme, loaded: true })
 }

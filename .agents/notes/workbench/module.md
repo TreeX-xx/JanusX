@@ -22,11 +22,26 @@
   ],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b2e7f160-2d77-4cc4-8828-b9cf3e5d931a",
   "codeRefs": [
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/right-tools/RightDock.tsx", "symbol": "RightDock", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/FileEditor.tsx", "symbol": "FileEditor", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/renderer/src/components/janus/JanusIsland.tsx", "symbol": "JanusIsland", "role": "implementation"}
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/right-tools/RightDock.tsx",
+      "symbol": "RightDock",
+      "role": "entry"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/FileEditor.tsx",
+      "symbol": "FileEditor",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/janus/JanusIsland.tsx",
+      "symbol": "JanusIsland",
+      "role": "implementation"
+    }
   ],
-  "updated": "2026-12-04T09:49:51Z",
+  "updated": "2026-12-11T07:24:16.776Z",
   "moduleState": "partial"
 }
 ---
@@ -53,7 +68,7 @@
 
 ## Design
 
-历史、运行配置和终端区在首次显示或恢复时加载。右侧工具跟随悬停、聚焦或打开请求加载，设置中的模型、用量和终端管理跟随所选页签加载。Note 索引只预热活动工作区或工作树。[Windows 启动实测](long-session-performance.md#工作台启动内存优化)记录驻留内存与首次访问耗时，[macOS 实测](long-session-performance.md#macos-优化与复测)记录活跃终端快照共享、工具首用与窗口失焦后的物理内存。
+历史、运行配置和终端区在首次显示或恢复时加载。右侧工具跟随悬停、聚焦或打开请求加载，设置中的模型、用量和终端管理跟随所选页签加载。Note 索引只预热活动工作区或工作树。「节省内存」让编辑器、内置右侧工具和工作区笔记索引按需加载，也会减少屏幕外的消息视图。[开关与实测](long-session-performance.md#节省内存开关) · [Windows 启动实测](long-session-performance.md#工作台启动内存优化)记录驻留内存与首次访问耗时，[macOS 实测](long-session-performance.md#macos-优化与复测)记录活跃终端快照共享、工具首用与窗口失焦后的物理内存。
 
 工作区和全局工具各有自己的布局与焦点。单窗格的纯终端会话优先从左栏切换。分屏时，项目窗格标题可切换或移动会话。工具窗格用横向标签切换已打开的工具，从标题栏「运行」旁的开关可收起和恢复整个工具区。[分屏与标签](pane-tab-reorder.md)维护拖动和恢复，[右侧工具区](right-dock.md)维护点击浮出、拖动位置、拉伸大小和固定栏宽度。新建会话、历史页与活动会话共用标题栏入口。浮出工具保留主区的位置和宽度，固定后才分配右栏空间。终端、文件树与对话中的文件在工具区的「文件预览」标签或所属工作树的已有浮窗中打开。文件标签与草稿归[统一文件窗口](unified-file-window.md)。PDF、Office、Markdown、HTML 和源文件按类型使用[共享查看器](file-editor-experience.md)；旧[产物工作区](product-workspace.md)已退役。
 

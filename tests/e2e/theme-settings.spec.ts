@@ -1,5 +1,32 @@
 import { expect, test } from '@playwright/test'
 
+test('memory saver follows its saved switch and preserves workbench loading indicators', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/theme-settings.html')
+  const toggle = page.getByRole('switch', { name: 'Memory saver' })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  await expect(toggle).toBeChecked()
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  const probe = await page.evaluateHandle(() => {
+    const el = document.createElement('div')
+    el.dataset.refreshContent = 'pending'
+    el.setAttribute('role', 'status')
+    el.textContent = 'Loading'
+    document.body.append(el)
+    return el
+  })
+  expect(await probe.evaluate(el => getComputedStyle(el).filter)).toBe('none')
+  await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible()
+  await toggle.uncheck()
+  await expect.poll(() => probe.evaluate(el => getComputedStyle(el).filter)).toBe('blur(2.5px)')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => probe.evaluate(el => getComputedStyle(el).filter)).toBe('none')
+})
+
 test('session startup preference persists and migrates the retired opt-in to terminal first', async ({ page }) => {
   await page.goto('/theme-settings.html?general')
   await page.evaluate(() => localStorage.setItem('janusx-conversation-launch', JSON.stringify({ state: { enabled: false }, version: 0 })))

@@ -12,6 +12,7 @@ import {
 import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
 import { surfaceTransparency, useAppStore } from '@/stores/app'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
@@ -72,10 +73,8 @@ export default function App() {
   useTerminalLifecycle()
   // ToB M2：启动即恢复团队会话（refresh 静默续期），失败即 guest 由挡板接管。
   useEffect(() => { void useTeamStore.getState().bootstrap() }, [])
-  // 主题：首屏加载持久化值，并显式挂载活动主题。
-  useEffect(() => {
-    void import('@/stores/theme').then(({ useThemeStore }) => useThemeStore.getState().load())
-  }, [])
+  const preloadOnIdle = useThemeStore(s => s.loaded && !s.preferences.memorySaver)
+  useEffect(() => { void useThemeStore.getState().load() }, [])
   // P5: 细粒度 selector——App 是整树根组件，任意 store 字段变化都不应带动整树
   const sidebar = useWorkspaceSidebar()
   const [sessionActionsHost, setSessionActionsHost] = useState<HTMLDivElement | null>(null)
@@ -179,8 +178,10 @@ export default function App() {
   }, [activeWorkspaceId, activeWorkspacePath, worktreePath])
 
   useEffect(() => {
+    if (!preloadOnIdle) return
     const idleWindow = window as IdleWindow
     const runWarmup = () => {
+      if (useThemeStore.getState().preferences.memorySaver) return
       warmDefaultShellCache()
       warmTerminalCreatePath()
       void loadSessionPanel().catch(() => {})
@@ -193,7 +194,7 @@ export default function App() {
 
     const id = window.setTimeout(runWarmup, 1200)
     return () => window.clearTimeout(id)
-  }, [])
+  }, [preloadOnIdle])
 
   const loading = <div role="status">{t('common:status.loading')}</div>
   const openInstalledCli = async (preset: ExternalCliToolId) => {

@@ -16,6 +16,7 @@ const themeId = z.string().min(1)
 const appearancePatch = z.object({
   theme: themeId, followSystemTheme: z.boolean(), lightTheme: themeId, darkTheme: themeId,
   uiZoom: z.custom<AppearancePreferences['uiZoom']>(value => UI_ZOOM_LEVELS.some(level => level === value)),
+  memorySaver: z.boolean(),
   janusDesktop: z.boolean(),
   janusDesktopSize: z.custom<AppearancePreferences['janusDesktopSize']>(value => DESKTOP_PET_SIZES.some(size => size === value)),
   janusOutfit: z.union([z.enum(JANUS_OUTFITS), z.custom<CustomJanusId>(isCustomJanusId)]), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),

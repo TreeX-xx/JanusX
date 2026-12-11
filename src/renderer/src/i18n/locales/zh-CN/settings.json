@@ -171,6 +171,10 @@
       "workspaceAppearance": "工作区外观",
       "application": "应用维护"
     },
+    "memorySaver": {
+      "label": "节省内存",
+      "help": "按需加载代码编辑器和工作区笔记索引，释放文件缓存，并减少视觉效果。打开文件时可能稍慢。"
+    },
     "autoSave": "偏好修改后自动保存",
     "language": {
       "label": "界面语言",

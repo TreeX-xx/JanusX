@@ -309,8 +309,9 @@ Object.assign(window, { codexFixture: {
     ] }]; publish()
   },
   historyReads: () => historyReads,
-  longHistory: () => {
-    state.items = Array.from({ length: 100 }, (_, index) => [
+  setMemorySaver: (memorySaver: boolean) => useThemeStore.getState().savePreferences({ memorySaver }),
+  longHistory: (length = 100) => {
+    state.items = Array.from({ length }, (_, index) => [
       { id: 'long-user-' + index, turnId: 'long-' + index, type: 'userMessage', text: 'Review change ' + index, status: 'completed' },
       { id: 'long-tool-' + index, turnId: 'long-' + index, type: 'commandExecution', text: 'Read source and run checks\n' + 'Tool output\n'.repeat(40), status: 'completed' },
       { id: 'long-file-' + index, turnId: 'long-' + index, type: 'fileChange', text: 'Updated source', status: 'completed', files: [{ path: 'src/file-' + index + '.ts', diff: '@@ -1,20 +1,20 @@\n' + '-before\n+after\n'.repeat(20) }] },

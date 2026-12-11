@@ -189,6 +189,19 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await page.emulateMedia({ reducedMotion: 'reduce' })
     expect(await clickAndSampleSessionEntry(terminal, sessionTarget)).toBeNull()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await trigger.click()
+    await settings.locator('[data-tab=appearance]').click()
+    const memorySaver = settings.getByRole('switch', { name: '节省内存' })
+    await memorySaver.check()
+    await expect(page.locator('html')).toHaveAttribute('data-memory-saver', '')
+    await expect(memorySaver).toBeEnabled()
+    await expect(memorySaver).toBeChecked()
+    await page.screenshot({ path: info.outputPath('memory-saver-settings.png'), animations: 'disabled' })
+    await trigger.click()
+    for (const [row, target] of entries) expect(await clickAndSampleSessionEntry(row, target)).toBeNull()
+    expect(await original.evaluate(el => el.isConnected)).toBe(true)
+    await page.evaluate(() => window.electron.theme.updatePreferences({ memorySaver: false }))
+    expect(await clickAndSampleSessionEntry(terminal, sessionTarget)).toContain('blur(7px)')
     const contentOffset = () => projectPane.evaluate(pane => {
       const content = Array.from(pane.children).find(el => el.querySelector('.xterm-screen'))!
       return content.getBoundingClientRect().top - pane.getBoundingClientRect().top

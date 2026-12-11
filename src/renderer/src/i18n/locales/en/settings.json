@@ -171,6 +171,10 @@
       "workspaceAppearance": "Workspace appearance",
       "application": "Application maintenance"
     },
+    "memorySaver": {
+      "label": "Memory saver",
+      "help": "Load the code editor and workspace note index on demand, release file caches, and reduce visual effects. Files may take longer to open."
+    },
     "autoSave": "Preferences are saved automatically",
     "language": {
       "label": "Interface language",

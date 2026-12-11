@@ -45,6 +45,7 @@ export interface AppearancePreferences {
   lightTheme: AppTheme
   darkTheme: AppTheme
   uiZoom: UiZoom
+  memorySaver: boolean
   janusDesktop: boolean
   janusDesktopSize: DesktopPetSize
   janusOutfit: JanusOutfit
@@ -56,7 +57,7 @@ export interface AppearanceSnapshot extends AppearancePreferences {
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   theme: DEFAULT_APP_THEME, followSystemTheme: false, lightTheme: 'white', darkTheme: 'dark', uiZoom: 100,
-  janusDesktop: false, janusDesktopSize: 96,
+  memorySaver: false, janusDesktop: false, janusDesktopSize: 96,
   janusOutfit: 'original', janusBackplateColor: null,
 }
 
@@ -67,6 +68,7 @@ export function readAppearance(value: Partial<AppearancePreferences> = {}): Appe
     lightTheme: typeof value.lightTheme === 'string' && value.lightTheme ? value.lightTheme : DEFAULT_APPEARANCE.lightTheme,
     darkTheme: normalizeAppTheme(value.darkTheme),
     uiZoom: UI_ZOOM_LEVELS.find(level => level === value.uiZoom) ?? DEFAULT_APPEARANCE.uiZoom,
+    memorySaver: value.memorySaver === true,
     janusDesktop: value.janusDesktop === true,
     janusDesktopSize: DESKTOP_PET_SIZES.find(size => size === value.janusDesktopSize) ?? 96,
     janusOutfit: isCustomJanusId(value.janusOutfit) ? value.janusOutfit : JANUS_OUTFITS.find(outfit => outfit === value.janusOutfit) ?? DEFAULT_APPEARANCE.janusOutfit,
