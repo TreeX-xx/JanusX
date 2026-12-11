@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
 import type { ExtensionViewProps } from './types'
 import { extensionRegistry } from './registry'
+import { BUILTIN_RIGHT_EXTENSIONS } from './builtins'
 import { manifestContribution } from './manifest'
 import { openExtensionView } from './workbench'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -54,6 +55,14 @@ export async function refreshPlugins(): Promise<void> {
     && (record.state !== 'error' || record.error === 'VIEW_LOAD_FAILED') && !mounted.has(record.manifest.id)) {
     const id = record.manifest.id
     const definition = manifestContribution(record.manifest, view => props => <PluginViewShell {...props} pluginId={id} localViewId={view.id} />)
+    if (record.source.kind === 'official' && record.manifest.capabilities.required.includes('views.hostTools.v1')
+      && (id === 'official.automations' || id === 'official.repository')) {
+      const automation = id === 'official.automations'
+      const tool = BUILTIN_RIGHT_EXTENSIONS.find(item => item.tool.id === (automation ? 'automations' : 'repository'))
+      const panel = definition.views.find(view => view.id === 'panel' && view.scope === 'application'
+        && view.location === (automation ? 'workspace' : 'right'))
+      if (panel && tool) panel.component = tool.definition.views[0].component
+    }
     mounted.set(id, { digest: record.digest, unregister: extensionRegistry.register(definition) })
   }
   usePluginSnapshot.setState(next, true)
