@@ -66,10 +66,9 @@
 .field { min-width: 0; }
 .field > button { max-width: 100%; }
 .popover {
-  position: absolute; z-index: 25; inset: 2px auto auto 8px; width: min(308px, calc(100% - 16px));
-  max-height: calc(100% - 6px); overflow: auto; overscroll-behavior: contain; padding: 15px;
-  background: var(--popover-background); color: var(--shell-text); border-radius: 12px; outline: none;
-  border: 1px solid color-mix(in srgb, var(--shell-text) 15%, transparent); box-shadow: var(--popover-shadow);
+  composes: surface from './ui/SidebarFlyout.module.css';
+  position: absolute; z-index: 25; inset: 2px auto auto var(--sidebar-flyout-gap); width: 308px;
+  overflow: auto; overscroll-behavior: contain; outline: none;
 }
 .popover .inner { width: 100%; min-width: 0; overflow: visible; }
 .popover .heading { margin-bottom: 14px; }

@@ -166,7 +166,7 @@ test('hover and keyboard reveal actions without moving the project name', async 
   const buttonBox = (await more.boundingBox())!
   const menuBox = (await page.getByRole('dialog', { name: '更多操作', exact: true }).boundingBox())!
   expect(menuBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width)
-  expect(menuBox.y).toBeCloseTo(buttonBox.y, 0)
+  expect(menuBox.y).toBeCloseTo((await row.boundingBox())!.y, 0)
 })
 
 test('workspace folders preview children and selecting the name opens that workspace', async ({ page }) => {
@@ -233,15 +233,17 @@ test('group, workspace, worktree and recent session menus share the same column 
   ]
   const surfaces = []
   const columns = []
+  const sidebar = (await page.locator('.workspace-sidebar').boundingBox())!
   for (const trigger of triggers) {
     await trigger.click()
     const panel = page.getByRole('dialog', { name: (await trigger.getAttribute('aria-label'))!, exact: true })
     await expect(panel.getByRole('button').first()).toBeFocused()
     const button = (await trigger.boundingBox())!
+    const rowTop = await trigger.evaluate(el => el.closest('[data-sidebar-action-row]')!.getBoundingClientRect().top)
     const menu = (await panel.boundingBox())!
     expect([button.width, button.height]).toEqual([24, 24])
-    expect(menu.x).toBeCloseTo(button.x + button.width + 4, 0)
-    expect(menu.y).toBeCloseTo(Math.min(button.y, page.viewportSize()!.height - menu.height - 8), 0)
+    expect(menu.x).toBeCloseTo(sidebar.x + sidebar.width + 8, 0)
+    expect(menu.y).toBeCloseTo(Math.min(rowTop, page.viewportSize()!.height - menu.height - 8), 0)
     columns.push(menu.x)
     surfaces.push(await panel.evaluate(el => {
       const panel = getComputedStyle(el)

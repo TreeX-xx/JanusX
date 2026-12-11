@@ -9,7 +9,7 @@ export function SidebarActionMenu({ label, children, summary, onOpen }: {
 }) {
   return <span className={styles.actionSlot}>
     {summary && <span className={styles.actionSummary}>{summary}</span>}
-    <ActionMenu label={label} placement="right-start" onOpen={onOpen} triggerClassName={styles.actionTrigger}
+    <ActionMenu label={label} placement="sidebar" onOpen={onOpen} triggerClassName={styles.actionTrigger}
       icon={<Ellipsis size={15} strokeWidth={1.8} aria-hidden="true" />}>
       {children}
     </ActionMenu>

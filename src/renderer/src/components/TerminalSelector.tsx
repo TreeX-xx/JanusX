@@ -134,9 +134,10 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
     finally { locked.current = false; setBusy(false) }
   }
 
-  return <section ref={root} tabIndex={-1} role={compact ? 'dialog' : undefined}
+  const refreshState = busy ? 'pending' : 'ready'
+  return <section ref={root} tabIndex={-1} role={compact ? 'dialog' : undefined} data-refresh-content={compact ? refreshState : undefined}
     className={compact ? styles.popover : styles.root} data-session-launcher={compact ? 'compact' : 'inline'} aria-labelledby={headingId}>
-    <div className={styles.inner} data-refresh-content={busy ? 'pending' : 'ready'}>
+    <div className={styles.inner} data-refresh-content={compact ? undefined : refreshState}>
       <div className={styles.heading}><h1 id={headingId}>{t(workspace ? 'common:navigation.newSession' : 'common:emptyWorkspace.title')}</h1>
         {compact && <button type="button" aria-label={t('common:action.close')} onClick={() => dismiss(true)}><X size={14} /></button>}
       </div>

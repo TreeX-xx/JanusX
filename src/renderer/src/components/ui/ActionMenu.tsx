@@ -2,21 +2,19 @@ import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
+import { observeAnchoredPanel, type PanelPlacement } from './anchored-panel'
 import { ThemedTooltip } from './ThemedTooltip'
 import styles from './ActionMenu.module.css'
 
-const GAP = 4
-const EDGE = 8
 const focusable = 'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 
-type Placement = 'bottom-end' | 'right-start'
 interface ActionMenuProps {
   label: string
   icon: ReactNode
   children: ReactNode
   triggerClassName?: string
   triggerVariant?: 'plain' | 'tab'
-  placement?: Placement
+  placement?: PanelPlacement
   active?: boolean
   onOpen?: () => void
 }
@@ -34,26 +32,13 @@ export function ActionMenu({ label, icon, children, triggerClassName, triggerVar
     const button = trigger.current
     const menu = panel.current
     if (!open || !button || !menu) return
-    const place = () => {
-      const anchor = button.getBoundingClientRect()
-      const rect = menu.getBoundingClientRect()
-      const left = placement === 'right-start' ? anchor.right + GAP : anchor.right - rect.width
-      const top = placement === 'right-start' ? anchor.top : anchor.bottom + GAP
-      const x = Math.max(EDGE, Math.min(left, window.innerWidth - rect.width - EDGE))
-      const y = Math.max(EDGE, Math.min(top, window.innerHeight - rect.height - EDGE))
-      setPosition(current => current.left === x && current.top === y ? current : { left: x, top: y })
-    }
-    place()
+    const stopPositioning = observeAnchoredPanel(button, menu, placement, setPosition)
     menu.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true })
-    // Hosted repository actions can arrive after the workspace menu has opened.
-    const observer = new ResizeObserver(place)
-    observer.observe(menu)
     const scroll = (event: Event) => {
-      if (event.target === document) place()
-      else if (event.target instanceof Element && event.target.contains(button)) setOpen(false)
+      if (event.target instanceof Element && event.target.contains(button)) setOpen(false)
     }
     document.addEventListener('scroll', scroll, true)
-    return () => { observer.disconnect(); document.removeEventListener('scroll', scroll, true) }
+    return () => { stopPositioning(); document.removeEventListener('scroll', scroll, true) }
   }, [open, placement])
 
   useEffect(() => {
@@ -94,8 +79,9 @@ export function ActionMenu({ label, icon, children, triggerClassName, triggerVar
           setOpen(!open)
         }}>{icon}</Button>
     </ThemedTooltip>
-    {open && createPortal(<ScrollArea ref={panel} id={id} role="dialog" aria-label={label} className={styles.panel}
-      style={{ ...position, maxWidth: `calc(100vw - ${EDGE * 2}px)`, maxHeight: `calc(100vh - ${EDGE * 2}px)` }}
+    {open && createPortal(<ScrollArea ref={panel} id={id} role="dialog" aria-label={label}
+      className={placement === 'sidebar' ? styles.sidebarPanel : styles.dropdownPanel} style={position}
+      data-refresh-content={placement === 'sidebar' ? 'ready' : undefined}
       onFocus={event => event.stopPropagation()}
       onPointerDown={event => event.stopPropagation()}
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}

@@ -22,4 +22,4 @@
 .preview strong { font-size: 12px; font-weight: 550; }
 .excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .preview .excerpt :is(strong, code) { color: inherit; }
-.metadata { color: var(--session-preview-muted); }
+.metadata { color: var(--shell-muted); }

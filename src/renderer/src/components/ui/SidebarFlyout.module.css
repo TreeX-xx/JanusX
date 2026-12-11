@@ -1,0 +1,16 @@
+/* Note: .agents/notes/sessions/workspace-row-actions-menu.md */
+.surface {
+  --sidebar-flyout-gap: 8px;
+  box-sizing: border-box;
+  max-width: min(var(--sidebar-flyout-max-width, 100%), calc(100% - 2 * var(--sidebar-flyout-gap)));
+  max-height: calc(100% - 2 * var(--sidebar-flyout-gap));
+  padding: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--popover-background);
+  box-shadow: var(--popover-shadow);
+  color: var(--shell-text);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: start;
+}

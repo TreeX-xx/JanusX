@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { observeAnchoredPanel } from './anchored-panel'
 import styles from './ThemedTooltip.module.css'
 
 interface ThemedTooltipProps {
@@ -16,6 +17,7 @@ interface ThemedTooltipProps {
   /**
    * text：居中纯文本（默认，pre-wrap 保留换行）。
    * panel：左对齐结构化内容（标签/数值列），供用量卡片等同构浮层。
+   * sessionPreview：在工作区侧栏旁展示最近会话摘要。
    */
   variant?: 'text' | 'panel' | 'sessionPreview'
   /** Allow compact usage indicators to pin their details with a click. */
@@ -84,6 +86,8 @@ export function ThemedTooltip({
   useLayoutEffect(() => {
     const tip = tipRef.current
     if (!anchorRect || !tip) return
+    const trigger = anchorRef.current?.firstElementChild
+    if (variant === 'sessionPreview' && trigger) return observeAnchoredPanel(trigger, tip, 'sidebar', setGeometry)
     const position = () => {
       const { width, height } = tip.getBoundingClientRect()
       const centeredLeft = anchorRect.left + (anchorRect.width - width) / 2
@@ -109,7 +113,7 @@ export function ThemedTooltip({
     const observer = new ResizeObserver(position)
     observer.observe(tip)
     return () => observer.disconnect()
-  }, [anchorRect, placement, label])
+  }, [anchorRect, placement, label, variant])
 
   useEffect(() => {
     if (!armed) return
@@ -165,6 +169,7 @@ export function ThemedTooltip({
             ref={tipRef}
             className={{ text: styles.tip, panel: styles.tipPanel, sessionPreview: styles.sessionPreview }[variant]}
             role="tooltip"
+            data-refresh-content={variant === 'sessionPreview' ? 'ready' : undefined}
             style={{
               left: geometry?.left ?? 0,
               top: geometry?.top ?? 0,

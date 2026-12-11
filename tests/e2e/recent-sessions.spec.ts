@@ -1,4 +1,70 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
+
+for (const theme of ['dark', 'planche', 'white']) {
+  test(`sidebar flyouts share the same surface, spacing and reveal in ${theme}`, async ({ page }) => {
+    const reduced = theme === 'white'
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    await page.goto('/onboarding.html?existing&recentSessions&theme=' + theme)
+    const recent = page.locator('[data-recent-session="session:recent-closed"]')
+    await expect(recent).toBeVisible()
+    await page.evaluate(() => (window as any).recentSessionFixture.addLive())
+    const sidebar = (await page.locator('.workspace-sidebar').boundingBox())!
+    const inspect = async (panel: Locator, row: Locator) => {
+      await expect(panel).toBeVisible()
+      const box = (await panel.boundingBox())!
+      const anchor = (await row.boundingBox())!
+      expect(box.x).toBeCloseTo(sidebar.x + sidebar.width + 8, 0)
+      expect(box.y).toBeCloseTo(Math.min(anchor.y, page.viewportSize()!.height - box.height - 8), 0)
+      await expect(panel).toHaveCSS('padding', '12px')
+      await expect(panel).toHaveCSS('transition-duration', reduced ? '0s' : '0.18s')
+      return panel.evaluate(el => {
+        const s = getComputedStyle(el)
+        const text = document.createRange()
+        text.selectNodeContents(el.querySelector('h1, strong, button')!)
+        const textInset = text.getBoundingClientRect().left - el.getBoundingClientRect().left
+        return [s.backgroundColor, s.color, s.border, s.borderRadius, s.boxShadow,
+          s.transitionProperty, s.transitionTimingFunction, s.animationName, textInset]
+      })
+    }
+
+    const trigger = page.locator('[data-new-session-entry]')
+    await trigger.click()
+    const launcher = await inspect(page.locator('[data-session-launcher="compact"]'), trigger)
+    await page.keyboard.press('Escape')
+    const entry = recent.getByRole('button', { name: '补齐工作台使用说明', exact: true })
+    await entry.hover()
+    const preview = await inspect(page.getByRole('tooltip').filter({ hasText: '已经补齐窄窗说明' }), recent)
+    const more = recent.locator('[data-action-menu-trigger]')
+    await more.click()
+    const menu = await inspect(page.getByRole('dialog', { name: '补齐工作台使用说明的更多操作' }), recent)
+    expect(preview).toEqual(launcher)
+    expect(menu).toEqual(launcher)
+  })
+}
+
+test('narrow sidebar previews and actions stay clear of their row and the window edges', async ({ page }) => {
+  const viewport = { width: 390, height: 400 }
+  await page.setViewportSize(viewport)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/onboarding.html?existing&recentSessions')
+  await page.locator('[aria-controls="workspace-sidebar-content"]').click()
+  const row = page.locator('[data-recent-session="session:recent-closed"]')
+  const check = async (panel: Locator) => {
+    await expect(panel).toBeVisible()
+    const anchor = (await row.boundingBox())!
+    const box = (await panel.boundingBox())!
+    expect(box.x).toBeCloseTo(anchor.x, 0)
+    const gap = box.y < anchor.y ? anchor.y - box.y - box.height : box.y - anchor.y - anchor.height
+    expect(gap).toBeCloseTo(8, 0)
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 8)
+    expect(box.y).toBeGreaterThanOrEqual(8)
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 8)
+  }
+  await row.getByRole('button', { name: '补齐工作台使用说明', exact: true }).hover()
+  await check(page.getByRole('tooltip').filter({ hasText: '已经补齐窄窗说明' }))
+  await row.locator('[data-action-menu-trigger]').click()
+  await check(page.getByRole('dialog', { name: '补齐工作台使用说明的更多操作' }))
+})
 
 test('recent sessions pair titles with muted terminal icons and reveal details on hover or focus', async ({ page }) => {
   await page.goto('/onboarding.html?existing&recentSessions')
@@ -56,10 +122,11 @@ test('recent sessions keep closed conversations readable and resume only on expl
   await actions.click()
   const menu = page.getByRole('dialog', { name: '补齐工作台使用说明的更多操作' })
   await expect(menu).toBeVisible()
-  const triggerBox = (await actions.boundingBox())!
+  const rowBox = (await closed.boundingBox())!
   const menuBox = (await menu.boundingBox())!
-  expect(menuBox.x).toBeCloseTo(triggerBox.x + triggerBox.width + 4, 0)
-  expect(menuBox.y).toBeCloseTo(triggerBox.y, 0)
+  const sidebarBox = (await page.locator('.workspace-sidebar').boundingBox())!
+  expect(menuBox.x).toBeCloseTo(sidebarBox.x + sidebarBox.width + 8, 0)
+  expect(menuBox.y).toBeCloseTo(rowBox.y, 0)
   await menu.getByRole('button', { name: '查看最近一轮', exact: true }).click()
   await expect(reader.getByRole('heading', { name: '查看最近一轮' })).toBeVisible()
   await expect(reader.getByRole('navigation')).toHaveCount(0)
