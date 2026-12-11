@@ -1,4 +1,4 @@
-import type { CodexPricingEvidence, UsageEngine, UsageEvent, UsageObservation, UsageTokens } from '../../shared/usage'
+import type { PricingEvidence, UsageEngine, UsageEvent, UsageObservation, UsageTokens } from '../../shared/usage'
 
 type RecordValue = Record<string, unknown>
 function record(value: unknown): RecordValue | undefined {
@@ -49,6 +49,12 @@ export function collectUsageEvents(engine: 'claude' | 'pi', namespace: string, s
       continue
     }
     const event: UsageEvent = { ...tokens, id, at, model: text(message.model) }
+    if (engine === 'claude') {
+      const writes = record(usage.cache_creation)
+      const short = count(writes?.ephemeral_5m_input_tokens)
+      const long = count(writes?.ephemeral_1h_input_tokens)
+      if (short !== undefined && long !== undefined && short + long === tokens.cacheWriteTokens) event.cacheWrite1hTokens = long
+    }
     if (partial) {
       const blocks = partials.get(id)
       if (blocks) blocks.push(event)
@@ -93,7 +99,7 @@ function codexCounts(raw: RecordValue | undefined) {
 
 /** Pair each native request with its cumulative delta. Repeated counters are not new requests. */
 export function codexPricingReplay() {
-  const events: CodexPricingEvidence[] = []
+  const events: PricingEvidence[] = []
   const fields = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'] as const
   let previous = usageTokens(0, 0, 0, 0)
   let validTimes = true

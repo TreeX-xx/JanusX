@@ -53,6 +53,9 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
   const definition = getThemeDefinition(theme)
   const [range, setRange] = useState<UsageRange>('today')
   const [activeType, setActiveType] = useState<TypeFilter>('all')
+  const [hasLegacyJanus, setHasLegacyJanus] = useState(false)
+  const usageEngines: readonly ExternalCliToolId[] = hasLegacyJanus || activeType === 'janus'
+    ? [...EXTERNAL_CLI_TOOL_ORDER, 'janus'] : EXTERNAL_CLI_TOOL_ORDER
   const [iconFailed, setIconFailed] = useState<Partial<Record<ExternalCliToolId, boolean>>>({})
   const [startInput, setStartInput] = useState(() => toDateInputValue(Date.now() - 6 * DAY_MS))
   const [endInput, setEndInput] = useState(() => toDateInputValue(Date.now()))
@@ -86,6 +89,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
     const engine = activeType === 'all' ? undefined : activeType
     void loadUsageLedger({ start, end, engine }).then(result => {
       if (cancelled) return
+      if (!engine) setHasLegacyJanus(result.records.some(record => record.engine === 'janus'))
       // Snapshot the aggregates this data answers, so a later filter change
       // can keep showing them until its own data lands.
       setSettled({ key, view: aggregateUsageStats(result.records, range, now, engine, customRange), ledger: result })
@@ -156,7 +160,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
         )}
         <div className={styles.tabRow} data-usage-engine role="group" aria-label={t('settings:usageStats.terminalType')}>
           <SettingsButton variant="tab" type="button" className={`${styles.tab} ${activeType === 'all' ? styles.tabActive : ''}`} aria-pressed={activeType === 'all'} onClick={() => setActiveType('all')}>{t('settings:usageStats.typeAll')}</SettingsButton>
-          {EXTERNAL_CLI_TOOL_ORDER.map((toolId) => {
+          {usageEngines.map((toolId) => {
             const meta = EXTERNAL_CLI_TOOL_META[toolId]
             return <SettingsButton variant="tab" key={toolId} type="button" className={`${styles.tab} ${toolId === activeType ? styles.tabActive : ''}`} aria-pressed={toolId === activeType} onClick={() => setActiveType(toolId)}>
               {iconFailed[toolId] ? <span className={llmStyles.terminalTabMonogram}>{meta.monogram}</span>
@@ -206,7 +210,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className={`${styles.trendSection}${refreshing ? ' ' + styles.dimmed : ''}`}>
         <UsageBars key={(settled?.key ?? '') + (view.series[0]?.interval?.end ?? '')} series={view.series} range={view.range} now={view.rangeEnd} />
-        {activeType === 'janus' ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
+        {activeType === 'janus' && isEmpty ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
           : missingAgy ? <p className={styles.hint}>{t('settings:usageStats.noAgyHistory')}</p>
           : missingDsh ? <p className={styles.hint}>{t('settings:usageStats.noDshHistory')}</p>
           : (activeType === 'all' || activeType === 'codex' || activeType === 'opencode') && <p className={styles.hint}>{t('settings:usageStats.ledgerBaseline')}</p>}

@@ -22,6 +22,13 @@ if (new URLSearchParams(location.search).has('dsh')) records.push(
   { id: 'dsh-call', engine: 'dsh', sessionId: 'dsh-session', at: now.getTime(), timeBasis: 'event', totalTokens: 6155, inputTokens: 448, outputTokens: 203, cacheReadTokens: 5504, model: 'deepseek-v4-flash' },
 )
 if (new URLSearchParams(location.search).has('autoReview')) records[0].model = 'codex-auto-review'
+if (new URLSearchParams(location.search).has('pricingEngines')) {
+  const engines = ['claude', 'codex', 'agy', 'opencode', 'pi', 'dsh', 'janus'] as const
+  records.splice(0, records.length, ...engines.map((engine, index) => ({
+    id: engine, engine, sessionId: engine, at: now.getTime(), timeBasis: 'event' as const,
+    inputTokens: 1000 * (index + 1), outputTokens: 0, totalTokens: 1000 * (index + 1), model: 'gpt-5.4',
+  })))
+}
 if (new URLSearchParams(location.search).get('mix') === 'all') records.push(
   { id: '3', engine: 'opencode', sessionId: 'opencode', at: now.getTime(), timeBasis: 'sample', totalTokens: 6000, inputTokens: 2000, outputTokens: 1000, cacheReadTokens: 3000, model: 'glm-5.2' },
   { id: '4', engine: 'pi', sessionId: 'pi', at: now.getTime(), timeBasis: 'event', totalTokens: 3000, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 1500, model: 'gemini-3.1-pro' },

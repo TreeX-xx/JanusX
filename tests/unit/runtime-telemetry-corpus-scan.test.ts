@@ -209,8 +209,22 @@ describe('corpus usage scan', () => {
     await scanNativeSessionCorpus({ ledger, now: at + 2000 })
     expect(readRecords()).toHaveLength(1)
     expect(readRecords()[0]).toMatchObject({ ...counters, timeBasis: 'sample', model: 'm' })
+    expect(readRecords()[0].pricingRequests).toBeUndefined()
+    // The next complete messages exactly account for the booked delta, across a model switch.
+    const source = new DatabaseSync(path)
+    source.prepare('UPDATE session SET tokens_input=40,tokens_output=20,tokens_cache_read=80,tokens_cache_write=8 WHERE id=?').run('old')
+    const insert = source.prepare('INSERT INTO message VALUES (?,?,?,?,?)')
+    for (const id of ['a', 'b']) insert.run(id, 'old', at + 2200, at + 2400, JSON.stringify({
+      role: 'assistant', modelID: id, time: { completed: at + 2400 },
+      tokens: { input: 10, output: 5, cache: { read: 20, write: 2 } },
+    }))
+    source.close()
     await scanNativeSessionCorpus({ ledger, now: at + 3000 })
-    expect(readRecords()).toHaveLength(1)
+    const verified = readRecords()
+    expect(verified).toHaveLength(2)
+    expect(verified[1].pricingRequests).toEqual([{ ...counters, model: 'a' }, { ...counters, model: 'b' }])
+    await scanNativeSessionCorpus({ ledger, now: at + 4000 })
+    expect(readRecords()).toEqual(verified)
   })
   it('preserves verified source hashes when a cumulative session moves between terminal and corpus reads', async () => {
     const id = 'cccccccc-1111-4111-8111-111111111111'
@@ -474,6 +488,30 @@ describe('corpus usage scan', () => {
     await appendFile(path, row(403, 'tool_use') + row(403, 'tool_use') + row(6))
     await scanNativeSessionCorpus({ ledger })
     expect(readRecords().map(r => r.totalTokens)).toEqual([413])
+    expect((await scanNativeSessionCorpus({ ledger })).skipped).toBe(1)
+  })
+
+  it('backfills Claude cache durations in place even when a legacy size cursor already matches', async () => {
+    const namespace = join(testContext.homeDir, '.claude')
+    const dir = join(namespace, 'projects', 'C--repo')
+    await mkdir(dir, { recursive: true })
+    const at = Date.parse('2026-10-10T09:00:00Z')
+    const path = join(dir, 's1.jsonl')
+    await writeFile(path, JSON.stringify({ sessionId: 's1', timestamp: new Date(at).toISOString(), message: {
+      role: 'assistant', model: 'm', id: 'reply', stop_reason: 'end_turn', usage: {
+        input_tokens: 10, output_tokens: 1, cache_creation_input_tokens: 9,
+        cache_creation: { ephemeral_5m_input_tokens: 6, ephemeral_1h_input_tokens: 3 },
+      },
+    } }))
+    const size = (await stat(path)).size
+    ledger.record({ engine: 'claude', namespace, sessionId: 's1', mode: 'events', collectedAt: at,
+      events: [{ id: 'reply', model: 'm', at, inputTokens: 10, outputTokens: 1, cacheWriteTokens: 9, totalTokens: 20 }] })
+    const db = new DatabaseSync(ledgerPath)
+    db.prepare("UPDATE sessions SET data=json_set(data,'$.claudeReplaySize',?,'$.sourceSize',?)").run(size, size)
+    db.close()
+    const before = readRecords()[0]
+    await scanNativeSessionCorpus({ ledger })
+    expect(readRecords()).toEqual([{ ...before, cacheWrite1hTokens: 3 }])
     expect((await scanNativeSessionCorpus({ ledger })).skipped).toBe(1)
   })
 

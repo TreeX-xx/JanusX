@@ -357,7 +357,7 @@ export async function parseCodexSession(
     snapshot.usageObservation.sourceHash = hash.digest('hex')
     snapshot.usageObservation.sourcePrefixHash = prefix?.digest('hex')
     snapshot.usageObservation.modelChangedAt = snapshot.modelChangedAt
-    if (pricing && read.completeBytes === read.size) snapshot.usageObservation.codexPricingEvidence = pricing.finish()
+    if (pricing && read.completeBytes === read.size) snapshot.usageObservation.pricingEvidence = pricing.finish()
   }
   return hasTelemetry(snapshot) ? snapshot : null
 }

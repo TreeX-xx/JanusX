@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { CodexPricingEvidence, UsageEvent, UsageLedgerPage, UsageLedgerQuery, UsageObservation, UsageRecord, UsageSessionStatus, UsageTokens, UsageSourceCheckpoint } from '../../shared/usage'
+import type { PricingEvidence, UsageEvent, UsageLedgerPage, UsageLedgerQuery, UsageObservation, UsageRecord, UsageSessionStatus, UsageTokens, UsageSourceCheckpoint } from '../../shared/usage'
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'totalTokens'] as const
 const MAX_PAGE = 2000
@@ -21,7 +21,7 @@ function sameTokens(left: UsageTokens, right: UsageTokens): boolean {
 }
 interface SessionState extends UsageSessionStatus {
   /** Byte cursor for the main transcript under completed-response accounting. */
-  claudeReplaySize?: number
+  claudePricingReplaySize?: number
   codexCacheWrites?: true
   codexEventModels?: true
   codexPricingSize?: number
@@ -53,10 +53,10 @@ function repairClaudeBooking(database: DatabaseSync, key: string, identity: stri
 }
 
 /** Scan disjoint cumulative intervals in booking order. Keep the original booking id and timestamp. */
-function reconcileCodexPricing(database: DatabaseSync, key: string, evidence: CodexPricingEvidence[]) {
+function reconcileSamplePricing(database: DatabaseSync, engine: string, key: string, evidence: PricingEvidence[]) {
   if (!evidence.length) return
-  const samples = database.prepare(`SELECT id,data FROM records WHERE engine='codex' AND json_extract(data,'$.sessionId')=?
-    AND json_extract(data,'$.intervalStart') IS NOT NULL AND json_extract(data,'$.pricingRequests') IS NULL ORDER BY at,id`).all(key) as Array<{ id: number; data: string }>
+  const samples = database.prepare(`SELECT id,data FROM records WHERE engine=? AND json_extract(data,'$.sessionId')=?
+    AND json_extract(data,'$.intervalStart') IS NOT NULL AND json_extract(data,'$.pricingRequests') IS NULL ORDER BY at,id`).all(engine, key) as Array<{ id: number; data: string }>
   const update = database.prepare('UPDATE records SET data=? WHERE id=?')
   let cursor = 0
   for (const row of samples) {
@@ -169,7 +169,7 @@ export class UsageLedger {
       if (lockedMode !== observation.mode) { database.exec('COMMIT'); return }
       let repairedClaude = false
       const rememberPausedReplay = () => {
-        database.prepare("UPDATE sessions SET data=json_set(data,'$.claudeReplaySize',?) WHERE key=?").run(observation.sourceSize!, key)
+        database.prepare("UPDATE sessions SET data=json_set(data,'$.claudePricingReplaySize',?) WHERE key=?").run(observation.sourceSize!, key)
         database.exec('COMMIT')
       }
       if (pausedClaude) {
@@ -193,6 +193,8 @@ export class UsageLedger {
           const identity = JSON.stringify([observation.engine, observation.namespace, event.id])
           const prior = findIdentity.get(identity) as { tokens: string } | undefined
           const tokens: UsageTokens = { inputTokens: event.inputTokens, outputTokens: event.outputTokens, cacheReadTokens: event.cacheReadTokens, cacheWriteTokens: event.cacheWriteTokens, totalTokens: event.totalTokens }
+          if (event.cacheWrite1hTokens !== undefined && Number.isSafeInteger(event.cacheWrite1hTokens)
+            && event.cacheWrite1hTokens >= 0 && event.cacheWrite1hTokens <= (tokens.cacheWriteTokens ?? 0)) tokens.cacheWrite1hTokens = event.cacheWrite1hTokens
           if (prior) {
             const oldTokens = JSON.parse(prior.tokens) as UsageTokens
             const legacyCodex = observation.engine === 'codex' && oldTokens.cacheWriteTokens === undefined
@@ -235,7 +237,7 @@ export class UsageLedger {
                 database.prepare('UPDATE identities SET tokens=? WHERE key=?').run(JSON.stringify(tokens), identity)
               }
             }
-            if (sameTokens(oldTokens, tokens) && event.model && event.at !== undefined && event.totalTokens > 0) {
+            if (sameTokens(oldTokens, tokens) && (event.model || tokens.cacheWrite1hTokens !== undefined) && event.at !== undefined && event.totalTokens > 0) {
               // Legacy records lack an event-to-record link. Only enrich one
               // unambiguous exact-time/count match, never a latest-model guess.
               const rows = database.prepare(`SELECT id,data FROM records WHERE engine=? AND at=?
@@ -246,8 +248,13 @@ export class UsageLedger {
                 AND json_extract(data,'$.totalTokens')=? LIMIT 2`)
                 .all(observation.engine, event.at, key, event.id, tokens.inputTokens, tokens.outputTokens,
                   tokens.cacheReadTokens ?? null, tokens.cacheWriteTokens ?? null, tokens.totalTokens) as Array<{ id: number; data: string }>
-              if (rows.length === 1 && !(JSON.parse(rows[0].data) as UsageRecord).model) database.prepare('UPDATE records SET data=? WHERE id=?')
-                .run(JSON.stringify({ ...JSON.parse(rows[0].data) as UsageRecord, model: event.model, eventId: event.id }), rows[0].id)
+              if (rows.length === 1) {
+                const booked = JSON.parse(rows[0].data) as UsageRecord
+                if ((!booked.model && event.model) || (booked.cacheWrite1hTokens === undefined && tokens.cacheWrite1hTokens !== undefined)) {
+                  database.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({ ...booked, model: booked.model ?? event.model,
+                    cacheWrite1hTokens: booked.cacheWrite1hTokens ?? tokens.cacheWrite1hTokens, eventId: event.id }), rows[0].id)
+                }
+              }
             }
             continue
           }
@@ -291,9 +298,9 @@ export class UsageLedger {
         state.sourceHash = observation.sourceHash
       }
       if (observation.engine === 'codex' && !state.issue) state.codexCacheWrites = true
-      if (observation.engine === 'codex' && lockedMode === 'cumulative' && !state.issue && observation.codexPricingEvidence) {
-        reconcileCodexPricing(database, key, observation.codexPricingEvidence)
-        state.codexPricingSize = observation.sourceSize
+      if (lockedMode === 'cumulative' && !state.issue && observation.pricingEvidence) {
+        reconcileSamplePricing(database, observation.engine, key, observation.pricingEvidence)
+        if (observation.engine === 'codex') state.codexPricingSize = observation.sourceSize
       }
       if (observation.engine === 'codex' && observation.mode === 'events' && !state.issue) state.codexEventModels = true
       if (pausedClaude && (!repairedClaude || state.issue)) {
@@ -301,7 +308,7 @@ export class UsageLedger {
         rememberPausedReplay()
         return
       }
-      if (fullClaude) state.claudeReplaySize = observation.sourceSize
+      if (fullClaude) state.claudePricingReplaySize = observation.sourceSize
       state.updatedAt = observation.collectedAt
       database.prepare('INSERT OR REPLACE INTO sessions(key, data) VALUES (?, ?)').run(key, JSON.stringify(state))
       database.exec('COMMIT')
@@ -372,10 +379,10 @@ export class UsageLedger {
     const database = this.open()
     const row = database.prepare('SELECT data FROM sessions WHERE key=?').get(JSON.stringify([engine, namespace, sessionId])) as { data: string } | undefined
     if (!row) return undefined
-    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, codexPricingSize, claudeReplaySize } = JSON.parse(row.data) as SessionState
+    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, codexPricingSize, claudePricingReplaySize } = JSON.parse(row.data) as SessionState
     const lockedMode = mode ?? (counters ? 'cumulative' : 'events')
     // Old Claude cursors predate completed-response accounting.
-    if (engine === 'claude' && lockedMode === 'events') return { mode: lockedMode, sourceSize: claudeReplaySize }
+    if (engine === 'claude' && lockedMode === 'events') return { mode: lockedMode, sourceSize: claudePricingReplaySize }
     if (engine === 'codex' && lockedMode === 'cumulative' && codexPricingSize !== sourceSize) return { mode: lockedMode }
     const needsReplay = engine === 'codex' && (!codexCacheWrites || (lockedMode === 'events' && !codexEventModels))
     return { mode: lockedMode, sourceSize: needsReplay ? undefined : sourceSize }

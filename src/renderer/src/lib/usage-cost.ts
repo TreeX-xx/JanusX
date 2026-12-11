@@ -69,8 +69,11 @@ export function estimateUsageCost(record: UsageTokens & Pick<UsageRecord, 'timeB
     add(record.outputTokens, pricing.completion, 'outputUsd', 'outputUnpriced')
   }
   add(record.cacheReadTokens ?? 0, pricing.input_cache_read, 'cacheReadUsd', 'cacheReadUnpriced')
-  // The native ledger has no cache TTL split. Do not guess the cheaper rate.
-  if (pricing.input_cache_write_1h === undefined || rate(pricing.input_cache_write_1h) === rate(pricing.input_cache_write)) {
+  const longWrites = record.cacheWrite1hTokens
+  if (longWrites !== undefined && Number.isSafeInteger(longWrites) && longWrites >= 0 && longWrites <= (record.cacheWriteTokens ?? 0)) {
+    add((record.cacheWriteTokens ?? 0) - longWrites, pricing.input_cache_write, 'cacheWriteUsd', 'cacheWriteUnpriced')
+    add(longWrites, pricing.input_cache_write_1h, 'cacheWriteUsd', 'cacheWriteUnpriced')
+  } else if (pricing.input_cache_write_1h === undefined || rate(pricing.input_cache_write_1h) === rate(pricing.input_cache_write)) {
     add(record.cacheWriteTokens ?? 0, pricing.input_cache_write, 'cacheWriteUsd', 'cacheWriteUnpriced')
   }
   result.usd = result.inputUsd + result.outputUsd + result.cacheReadUsd + result.cacheWriteUsd
@@ -106,7 +109,7 @@ export function aggregateUsageCosts(records: readonly UsageRecord[], models: AiM
     seen.add(record.id)
     if (record.pricingRequests?.length) {
       for (const request of record.pricingRequests) add(request, request.model, record.engine, 'event')
-    } else add(record, record.model ?? '', record.engine, record.timeBasis)
+    } else add(record, record.model ?? '', record.engine, record.eventId ? 'event' : record.timeBasis)
   }
   return { ...total, excludedTokens, rows: [...rows.values()].sort((a, b) => b.usd - a.usd || b.totalTokens - a.totalTokens) }
 }

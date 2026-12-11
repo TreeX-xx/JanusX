@@ -8,7 +8,7 @@
   "class": "feature",
   "tags": ["telemetry","usage-stats","terminal","session-files"],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/61b5d05c-e1ad-4f7a-a3e9-57982fb78c4e",
-  "updated": "2026-12-11T03:30:50.482Z",
+  "updated": "2026-12-11T03:36:31.024Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
@@ -89,7 +89,8 @@ Windows 宿主定向验证：10 个 Vitest 文件共 131 项通过，涵盖 hist
 | codex | token_count 的 last/total usage | total 使用持久基线差分，首次只建基线；缓存从含缓存 input 中扣除一次；源替换、截断或旧前缀改写时暂停 |
 | opencode | opencode.db 的 assistant 消息用量；v2 同时读取 compaction | 全历史按原生 message id 和完成时间导入，推理计入输出；流式未完成消息重试，原有累计会话保持模式锁，只记后续差分 |
 | pi | JSONL 消息及 id/parentId 分支结构 | 消耗导入所有分支，按 entry.id 加 timestamp 去重；上下文取活跃叶路径最新 assistant 请求的 input 加缓存，标估算 |
-| janus | 已接入历史只存消息与工具轨迹，无 usage | 找到并验证原生用量落盘点，否则未知 |
+| janus | 已接入历史只存消息与工具轨迹，无 usage | 已有账本用量时可筛选并计价，只有消息或工具轨迹的历史保留为未知 |
+| agy | Antigravity 原生 transcript 的已完成 PLANNER_RESPONSE | 按步骤读取模型和用量，已验证的分支继承前缀归原会话 |
 | dsh | 会话目录中的 JSONL 或 Zstandard 多帧日志 | 按原生请求时间和序号入账；fork 继承段归原会话 |
 
 Codex 来源目录与启动一致：优先使用主进程为该终端登记的恢复目录，其次取 `CODEX_HOME`，最后回退 `~/.codex`。声明配置、会话扫描、账本 namespace 及 checkpoint 均使用所选目录；Hook 刷新和 renderer 读取不会覆盖启动目录，终端释放前最后采集仍使用原目录。renderer 不提供目录选择。`last_token_usage.total_tokens = 0` 是有效上下文读数，不再当作缺失。对应回归位于 `runtime-telemetry-history.test.ts` 与 `runtime-telemetry-coordinator.test.ts`，连同 renderer 合并测试共三文件 42 项通过。本机近期日志的结构仍包含 `token_count.info.last_token_usage/total_token_usage`；未以目录兼容性修复代替用户当前实例的绑定实测结论。
@@ -112,9 +113,9 @@ Claude 的 `cache_creation_input_tokens` 原已接入，本轮补充正数/零/�
 
 全扫描先处理 OpenCode，再处理 JSONL 引擎；每个会话之间让出事件循环，沿用启动 20 秒后及每 5 分钟扫描。暂未为 SQLite 增加持久增量游标，每次按会话重读用量字段。终端自动归属使用同一数据库的 directory/time_updated，与 pty 活跃窗口匹配，唯一候选才绑定。统计、会话发现、恢复和知识转录回补共用数据库路径解析：OPENCODE_DB 的绝对路径优先，相对路径在 XDG_DATA_HOME/opencode（默认 ~/.local/share/opencode）下；:memory: 不作磁盘路径。已存在累计基线的会话继续原生 session 累计差分，避免历史双计；其旧覆盖起点和采样时间口径不改写。OpenCode v2 的转录详情渲染未在本次扩展。
 
-用量页按当前模型目录的美元报价估算账本中已计价的 token 费用。金额旁显示已计价 token 占所选范围应计 token 的比例，并保留更新价格入口。精确或高置信匹配模型后，分别计算非缓存输入、输出、缓存读和缓存写。请求以含缓存的输入总量判档，缺少已核实明细的累计采样以该输入总量作为各请求输入的上界。能确定都处于基础档的采样按基础档计价，可能跨档的采样保留为未计价。目录的 min_prompt_tokens 默认含下界。依据 OpenAI 模型文档，GPT-6.2 Astra 和 Sol 的标准及 Batch 报价在输入超过 272,000 时升档。不同缓存写入时长或独立推理费率缺少用量拆分时，相应部分保留为未计价。Codex 的 codex-auto-review 用量计入使用量统计，费用和覆盖率分母均排除此模型。只有自动审查用量时显示「不计价」。其余无可计价用量显示「–」，真实零价显示金额。费用限于 token 参考价，不含媒体及搜索附加费。
+用量页按当前模型目录的美元报价估算账本中已计价的 token 费用。金额旁显示已计价 token 占所选范围应计 token 的比例，并保留更新价格入口。精确或高置信匹配模型后，分别计算非缓存输入、输出、缓存读和缓存写。请求以含缓存的输入总量判档，缺少已核实明细的累计采样以该输入总量作为各请求输入的上界。能确定都处于基础档的采样按基础档计价，可能跨档的采样保留为未计价。目录的 min_prompt_tokens 默认含下界。依据 OpenAI 模型文档，GPT-6.2 Astra 和 Sol 的标准及 Batch 报价在输入超过 272,000 时升档。Claude Code 原生 5 分钟与 1 小时缓存写入分项之和等于总写入时，按各自的报价计算。不同费率缺少对应分项时，相应部分保留为未计价。Codex 的 codex-auto-review 用量计入使用量统计，费用和覆盖率分母均排除此模型。只有自动审查用量时显示「不计价」。其余无可计价用量显示「–」，真实零价显示金额。费用限于 token 参考价，不含媒体及搜索附加费。
 
-Codex 全量扫描会为已有累计记录补充请求明细。每个请求须有模型和时间，原生单次计数须等于相邻累计计数之差。按采样区间（起点不含、终点包含）核对非缓存输入、缓存读取、缓存写入、输出及总量，全部一致才将明细附在原记录上。费用逐请求判档；模型一致时可补齐缺失的模型名。原记录的时间、标识和 token 数保留，复扫沿用已核实明细。
+Codex 全量扫描会为已有累计记录补充请求明细。每个请求须有模型和时间，原生单次计数须等于相邻累计计数之差。按采样区间（起点不含、终点包含）核对非缓存输入、缓存读取、缓存写入、输出及总量，全部一致才将明细附在原记录上。费用逐请求判档；模型一致时可补齐缺失的模型名。OpenCode 的旧累计会话使用已完成的原生消息做相同区间核对；混用模型时按每条消息的模型分别报价。原记录的时间、标识和 token 数保留，复扫沿用已核实明细。各终端具有原生事件标识的单次请求按请求大小判档，即使入账时间取自采集时刻。
 
 验证：遥测、费用、账本与设置加载相关 12 文件 127 项通过；费用五项覆盖缓存拆分、零价/缺失、阶梯、TTL/推理限制、筛选与去重。Playwright `usage-cost.spec.ts` 与 `usage-stats.spec.ts` 共 6 项通过，包含双主题、390px 布局、引擎筛选、价格刷新及原有趋势交互。严格类型与语言键检查通过。真实 OpenCode 数据库只读核验以临时账本导入 545 会话、43,539 条有消耗请求，共 8,192,796,763 tokens；四分项分别与源 SQL 求和相等，复扫记录数及总数不变，源文件 size/mtime 未变，零 issue。证据在 `artifacts/opencode-usage-verification.json`；截图在 `artifacts/usage-cost/`。未运行真实 Electron 终端交互，v2 兼容由 fixture 验证。
 

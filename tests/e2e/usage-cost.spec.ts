@@ -12,6 +12,18 @@ test('keeps automatic review tokens visible and out of cost coverage', async ({ 
   await expect(page.getByTestId('usage-cost')).toHaveText('不计价')
 })
 
+test('filters prices and coverage for all terminal types including existing Janus records', async ({ page }) => {
+  await page.goto('/usage.html?pricingEngines')
+  await expect(page.getByTestId('usage-cost')).toHaveText('$0.056')
+  for (const [index, engine] of ['Claude Code', 'Codex', 'Antigravity CLI', 'OpenCode', 'Pi Agent', 'DeepSeek Harness', 'Janus'].entries()) {
+    await selectEngine(page, engine)
+    await expect(page.getByTestId('usage-cost')).toHaveText((0.002 * (index + 1)).toLocaleString('en-US', {
+      style: 'currency', currency: 'USD', maximumFractionDigits: 4,
+    }))
+    await expect(page.getByText('已计价 100% tokens', { exact: true })).toBeVisible()
+  }
+})
+
 for (const theme of ['dark', 'planche']) {
   test(`compact cost total and engine filters in ${theme}`, async ({ page }) => {
     await page.goto(`/usage.html?theme=${theme}`)
