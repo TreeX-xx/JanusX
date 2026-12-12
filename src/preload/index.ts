@@ -559,6 +559,9 @@ const janusChatAPI: JanusChatAPI = {
 }
 
 const superAgentAPI: SuperAgentAPI = {
+  inbox: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.inbox, workspaceId),
+  acknowledgeInbox: (workspaceId, ack) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.acknowledgeInbox, workspaceId, ack),
+  onInboxChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.inboxChanged, callback),
   routeWorkspace: request => ipcRenderer.invoke(SUPERAGENT_CHANNELS.routeWorkspace, request),
   available: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.available, workspaceId),
   workerModels: backend => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerModels, backend),

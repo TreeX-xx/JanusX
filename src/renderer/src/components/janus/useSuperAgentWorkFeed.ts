@@ -43,7 +43,9 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
   if (!current()) return
   const flows = plans?.workflows ?? []
   const workflowWorkIds = new Set(flows.flatMap(flow => flow.nodes.flatMap(node => node.workId ? [node.workId] : [])))
+  const focus = useSuperAgentUIStore.getState().workFocus
   const resident = snapshot.works.filter(work => {
+    if (work.closedAt === null && work.id === focus?.workId && workspaceId === focus.workspaceId) return true
     if (workflowWorkIds.has(work.id)) return true
     if (pendingReportQuestion(work, snapshot.reports)) return true
     const worker = live.find(row => row.workId === work.id && row.retiredAt === undefined)
@@ -53,7 +55,6 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
       : work.closedAt === null && arranged && ['queued', 'paused', 'cancelled', 'awaiting-approval', 'starting', 'interrupted', 'failed', 'blocked'].includes(arranged.status)
   })
   // Pagination must never hide an unanswered request or an explicitly located work.
-  const focus = useSuperAgentUIStore.getState().workFocus
   const selected = resident.sort((a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null) || b.createdAt - a.createdAt)
     .filter((work, index) => index < limit || (work.id === focus?.workId && workspaceId === focus.workspaceId) || !!pendingReportQuestion(work, snapshot.reports)
       || workflowWorkIds.has(work.id)

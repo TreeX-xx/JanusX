@@ -9,6 +9,7 @@ const desktopTestFiles = [
   'desktop-memory-saver.spec.ts',
   'desktop-marketplace.spec.ts', 'desktop-independent-design.spec.ts', 'desktop-design-formats.spec.ts', 'desktop-design.spec.ts', 'desktop-janus-companion.spec.ts',
   'desktop-superagent.spec.ts',
+  'desktop-worker-inbox.spec.ts',
   'desktop-superagent-live.spec.ts',
   'browser-control-desktop.spec.ts',
   'element-picker-desktop.spec.ts',

@@ -38,7 +38,7 @@ import '@/extensions/plugin-surfaces.css'
 import { useExtensionViews } from '@/extensions/react'
 import { openPluginManager } from '@/extensions/plugin-configuration-navigation'
 import { useIslandStore } from '@/stores/island'
-import { useSuperAgentUIStore } from '@/stores/superagent-ui'
+import { inboxPhase, useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useThemeStore } from '@/stores/theme'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
@@ -92,6 +92,7 @@ export function JanusIsland({
   const backplateColor = useThemeStore(state => state.preferences.janusBackplateColor)
   const automationNotices = useAutomationsStore(state => state.notices)
   const workerNotices = useSuperAgentUIStore(state => state.notices)
+  const inbox = useSuperAgentUIStore(state => state.inbox)
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const removedAutomations = useAutomationsStore(state => state.removedIds)
   useEffect(subscribeAutomations, [])
@@ -198,7 +199,10 @@ export function JanusIsland({
 
   const selectNotice = useCallback((key: string | null) => {
     setSelectedNoticeKey(key)
-    if (key) islandSpeakRef.current?.markRead(key)
+    if (key) {
+      islandSpeakRef.current?.markRead(key)
+      useSuperAgentUIStore.getState().readInbox([key])
+    }
   }, [])
   const prepareNoticeReader = useCallback((key?: string) => {
     notificationOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -349,7 +353,15 @@ export function JanusIsland({
   const islandSpeak = useIslandSpeak()
   islandSpeakRef.current = islandSpeak
   speakBusyRef.current = islandSpeak.snapshot.speaking !== null
-  const { enqueue, silence, setPaused, removeAutomation } = islandSpeak
+  const { enqueue, silence, setPaused, removeAutomation, syncWorkerInbox } = islandSpeak
+  useEffect(() => {
+    syncWorkerInbox(new Map(inbox.filter(row => isSuperAgentEnabled(row.workspaceId)).map(row => [row.id, row.readAt !== undefined])))
+  }, [inbox, syncWorkerInbox, pluginSnapshot])
+  const clearNotices = useCallback((readOnly = false) => {
+    const speak = islandSpeakRef.current
+    if (!readOnly && speak) useSuperAgentUIStore.getState().readInbox(speak.snapshot.history.map(row => row.id))
+    speak?.clear(readOnly)
+  }, [])
   useEffect(() => { removedAutomations.forEach(removeAutomation) }, [removedAutomations, removeAutomation])
   const speaking = stage === 'collapsed' && !detached && !titleRequest && !notifOpen && !quickOpen ? islandSpeak.snapshot.speaking : null
 
@@ -393,7 +405,10 @@ export function JanusIsland({
   const runNotificationAction = useCallback((notificationId: string, actionId: IslandNotificationActionId, commandId?: string) => {
     const record = islandSpeakRef.current?.snapshot.history.find(item => item.id === notificationId)
     const notification = record?.notification
-    if (record) islandSpeakRef.current?.markRead(record.key)
+    if (record) {
+      islandSpeakRef.current?.markRead(record.key)
+      useSuperAgentUIStore.getState().readInbox([record.id])
+    }
     closeNotifications(false)
     if (actionId === 'open-superagent' && notification?.work) {
       const target = notification.work
@@ -431,8 +446,10 @@ export function JanusIsland({
   // peek/expanded surfaces render from IslandNotification only; the former
   // per-kind title/subtitle/status chains live in islandNotifications.ts.
   const notifications = useMemo(() => assembleNotifications([
-    ...workerNotices.filter(notice => isSuperAgentEnabled(notice.workspaceId)).map(notice => ({ id: notice.id, kind: 'agent' as const,
-      severity: notice.kind === 'failure' ? 'failed' as const : notice.kind === 'question' ? 'attention' as const : 'success' as const,
+    ...[...workerNotices, ...inbox.filter(row => row.readAt === undefined).map(row => ({ ...row, silent: true,
+      summary: row.summary || t(`janus:superagent.phase.${inboxPhase(row)}`) }))]
+      .filter(notice => isSuperAgentEnabled(notice.workspaceId)).map(notice => ({ id: notice.id, kind: 'agent' as const,
+      severity: notice.kind === 'failure' ? 'failed' as const : notice.kind === 'ready' ? 'success' as const : 'attention' as const,
       copy: { titleKey: 'janus:superagent.heading', titleText: notice.title,
         subtitleText: `${workspaces.find(row => row.id === notice.workspaceId)?.name ?? notice.workspaceId} · ${notice.summary}` },
       work: { workspaceId: notice.workspaceId, workId: notice.workId, conversationId: notice.conversationId },
@@ -447,7 +464,7 @@ export function JanusIsland({
     }),
     personaEnabled ? memoryNotification({ pendingHabitCount: memoryPending }) : null,
     ...pluginIslandNotifications(pluginSnapshot),
-  ]), [workerNotices, workspaces, automationNotices, knowledgePeekActive, knowledgePeekEmpty, knowledgeTrace, memoryPending, productNotice, personaEnabled, t, pluginSnapshot])
+  ]), [workerNotices, inbox, workspaces, automationNotices, knowledgePeekActive, knowledgePeekEmpty, knowledgeTrace, memoryPending, productNotice, personaEnabled, t, pluginSnapshot])
   const visibleNotifications = useMemo(() => {
     const retained = new Set(islandSpeak.snapshot.history.map(entry => entry.id))
     return notifications.filter(notification => retained.has(notification.id))
@@ -710,7 +727,7 @@ export function JanusIsland({
         {notifOpen && <div className="janus-notif-sheet">
           <IslandNotificationCenter entries={islandSpeak.snapshot.history} unreadCount={islandSpeak.snapshot.unreadCount}
             selectedKey={selectedNoticeKey} onSelect={selectNotice} onClose={closeNotifCenter}
-            onClear={islandSpeak.clear} onAction={runNotificationAction} />
+            onClear={clearNotices} onAction={runNotificationAction} />
         </div>}
 
         <div className="janus-peek-shell">
@@ -788,7 +805,7 @@ export function JanusIsland({
           onOpenPlugins={handleOpenPlugins}
           notificationCenter={{ entries: islandSpeak.snapshot.history, unreadCount: islandSpeak.snapshot.unreadCount,
             selectedKey: selectedNoticeKey, onSelect: selectNotice, onClose: closeNotifCenter,
-            onClear: islandSpeak.clear, onAction: runNotificationAction }}
+            onClear: clearNotices, onAction: runNotificationAction }}
           trayOpen={trayOpen}
           onToggleTray={toggleTray}
           messages={messages}

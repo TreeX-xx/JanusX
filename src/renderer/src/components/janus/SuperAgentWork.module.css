@@ -227,3 +227,18 @@
 .handoff { display: grid; gap: 4px; margin: 6px 0; }
 .planLayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 3px; }
 .parallelLabel { grid-column: 1 / -1; padding: 4px 8px 0; color: var(--shell-muted); }
+
+.inbox { min-width: 0; border: 1px solid var(--shell-border); border-radius: 10px; overflow: hidden; }
+.inbox > summary, .inbox footer, .inbox > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.inbox > summary { padding: 10px; font-weight: 600; list-style: none; }
+.inbox > summary::-webkit-details-marker { display: none; }
+.inbox[open] > summary > svg:first-child { transform: rotate(90deg); }
+.inbox > summary strong { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text); }
+.inbox > article, .inbox > div { border-top: 1px solid var(--shell-border); padding: 10px 12px; }
+.inbox > article { display: grid; gap: 5px; min-width: 0; }
+.inbox > article p { margin: 0; line-height: 1.5; }
+.inbox footer { justify-content: flex-end; margin-top: 2px; }
+.inbox footer > button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; padding: 5px 7px; white-space: nowrap; }
+.inbox footer > button:first-child { margin-right: auto; }
+.inbox footer > button:last-child { background: transparent; border-color: transparent; color: var(--shell-muted); }
+.inbox footer > button:hover { background: var(--shell-hover); color: var(--shell-text); }

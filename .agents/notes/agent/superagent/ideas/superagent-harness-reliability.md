@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-11-08",
-  "updated": "2026-12-12T16:57:40.180Z",
+  "updated": "2026-12-12T18:40:43.200Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/9e09b6ee-a381-4368-94eb-1c5e5b58a9c7",
   "relations": [
@@ -402,10 +402,8 @@ Notes 检查为 340 篇、0 errors、17 条既有外链诊断。引擎侧还记�
 
 ## Worker 结果通知与中断恢复（待评估）
 
-Worker 的报告已经保存，但接收会话在展示提醒前退出。下次打开时，用户应能从待处理区回到原报告。先核对[报告保存](../superagent-workers.md)、[工作恢复](../superagent-lifecycle.md)和现有通知去重，重点验证两次写入之间的中断窗口。此处只讨论补回待办，自动唤醒协调模型仍是独立议题。
+2026-12-12 已实施桌面 P0。详见[待处理区与回执](../superagent-interface.md#多输入话题与调度)。桌面直接复用共享引擎的[已保存报告](../superagent-workers.md)、[调度记录](../superagent-scheduling.md)和[执行登记](../superagent-lifecycle.md)，从中恢复遗漏的通知。接收与已读按版本独立保存，补偿预算仅用于通知。不会根据输出间隔推断执行失联。
 
-建议由共享引擎区分结果已保存、通知已接收和用户已读。完成、失败、阻塞和需要人工处理的中断都可产生待办。用工作身份、结果修订和接收会话去重，保存接收凭据。恢复时根据当前结果与接收凭据补齐缺失项，旧版本、已停止或已关闭工作的迟到事件不能重新启动工作。桌面从同一记录展示摘要和原报告入口。
+自动重启 Worker、唤醒协调模型及跨客户端共用回执仍待评估。重启不重放旧授权，不自动重发回执不明的任务。
 
-可在恢复会话或调度异常时核对执行登记与队列，避免把没有输出的长任务判作失联。核对只读本地状态，不调用模型。若将来允许自动恢复，应由单一调度方持久记录重试预算，耗尽后交给用户。沿用[现有投递规则](../superagent-scheduling.md)，重启不重放旧授权，回执不明不自动重发。
-
-候选验证包括报告保存后立刻退出、已接收但未读时重复重启、多个 Worker 同时报到、停止与报告交错、长工具持续执行。应能找到各自的结果，同一版提醒最多一条，恢复提醒不增加执行次数。参考 [Open Vetta 的团队恢复设计](https://github.com/openvetta/open-vetta/blob/9a3a628400600086ce25e1090dbfc3f1fc9db6fe/docs/adr/0125-team-task-recovery-and-durable-notifications.md)。
+参考 [Open Vetta 的团队恢复设计](https://github.com/openvetta/open-vetta/blob/9a3a628400600086ce25e1090dbfc3f1fc9db6fe/docs/adr/0125-team-task-recovery-and-durable-notifications.md)。

@@ -1,6 +1,12 @@
 // Note: .agents/notes/agent/superagent/superagent-interface.md — presentation never owns execution.
 import { create } from 'zustand'
 import type { SuperAgentReport } from '../../../shared/superagent'
+import type { WorkerInboxItem } from '../../../shared/ipc/superagent'
+
+export function inboxPhase(item: WorkerInboxItem) {
+  if (item.kind !== 'failure') return item.kind
+  return item.resourceId ? 'report-failed' : 'failed'
+}
 
 const preferenceKey = 'janus:superagent-view'
 interface Preferences { started: boolean; restoreTab: boolean; workersWidth: number; readWorkerReports: Record<string, string> }
@@ -40,6 +46,10 @@ interface SuperAgentUI extends Preferences {
   terminalLauncher: boolean
   workFocus: { workspaceId: string; workId: string; target?: 'decisions'; handled?: boolean } | null
   notices: SuperAgentNotice[]
+  inbox: WorkerInboxItem[]
+  inboxErrors: string[]
+  readInbox(ids: string[]): void
+  retryInbox(workspaceId: string): void
   start(): void
   rememberTabClosed(): void
   markWorkerReportRead(workspaceId: string, workId: string, resourceId: string): void
@@ -48,6 +58,7 @@ interface SuperAgentUI extends Preferences {
 
 export const useSuperAgentUIStore = create<SuperAgentUI>((set, get) => ({
   ...readPreferences(), historyOpen: false, workersOpen: false, compactWorkersOpen: false, terminalLauncher: false, workFocus: null, notices: [],
+  inbox: [], inboxErrors: [], readInbox: () => {}, retryInbox: () => {},
   setWorkersWidth: width => {
     if (!Number.isFinite(width)) return
     set({ workersWidth: Math.max(280, Math.min(440, Math.round(width))) })
@@ -59,6 +70,8 @@ export const useSuperAgentUIStore = create<SuperAgentUI>((set, get) => ({
     const key = JSON.stringify([workspaceId, workId])
     set(state => ({ readWorkerReports: Object.fromEntries([...Object.entries(state.readWorkerReports).filter(([id]) => id !== key), [key, resourceId]].slice(-200)) }))
     savePreferences(get())
+    const row = get().inbox.find(item => item.workspaceId === workspaceId && item.workId === workId && item.resourceId === resourceId)
+    if (row && row.readAt === undefined) get().readInbox([row.id])
   },
   addNotice: notice => set(state => state.notices.some(row => row.id === notice.id) ? {} : {
     notices: [...state.notices, notice].slice(-100),

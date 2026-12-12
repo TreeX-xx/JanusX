@@ -6,7 +6,7 @@ import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../../src/shared/ipc/su
 import { SuperAgentService } from '../../src/main/janus/superagent/service'
 import { registerSuperAgentHandlers } from '../../src/main/ipc/superagent-handlers'
 import { WorkerSettingsStore, WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
-import { createWork, otherWorkspace, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
+import { createWork, otherWorkspace, recordExecution, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), expose: vi.fn() }))
 vi.mock('electron', () => ({
@@ -125,11 +125,32 @@ describe('SuperAgent host admission and IPC', () => {
       SUPERAGENT_CHANNELS.workerDefaults, SUPERAGENT_CHANNELS.workerPolicy, SUPERAGENT_CHANNELS.updateWorkerPolicy, SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.updateWorkerDefaults, SUPERAGENT_CHANNELS.workerSettings,
       SUPERAGENT_CHANNELS.configureWorker, SUPERAGENT_CHANNELS.refreshWorkerModels,
       SUPERAGENT_CHANNELS.submitInput, SUPERAGENT_CHANNELS.snapshot, SUPERAGENT_CHANNELS.workDetail, SUPERAGENT_CHANNELS.readResource,
+      SUPERAGENT_CHANNELS.inbox, SUPERAGENT_CHANNELS.acknowledgeInbox,
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
       SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
       SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow, SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
     ])
+  })
+
+  it('authorizes inbox reads and receipts without admitting work or accepting foreign identities', async () => {
+    const { handlers, event, send } = register()
+    const list = handlers.get(SUPERAGENT_CHANNELS.inbox), ack = handlers.get(SUPERAGENT_CHANNELS.acknowledgeInbox)
+    const work = await createWork(fixture.store), execution = await recordExecution(fixture.store, work.id)
+    await fixture.store.recordReport(scope, { reportId: randomUUID(), executionId: execution.id, kind: 'ready', summary: 'Finished', text: 'Full text' })
+    for (const handler of [list, ack]) {
+      await expect(handler({ ...event, senderFrame: {} }, scope)).rejects.toThrow('main frames')
+      await expect(handler(event, 'missing')).rejects.toThrow('unavailable')
+    }
+    const [item] = await list(event, scope)
+    const confirm = { received: [], read: [item.id] }
+    await expect(ack(event, scope, { ...confirm, readAt: 0 })).rejects.toThrow()
+    await ack(event, otherWorkspace.workspaceId, confirm)
+    expect((await list(event, scope))[0].readAt).toBeUndefined()
+    await ack(event, scope, confirm)
+    await ack(event, scope, confirm)
+    expect(send).toHaveBeenCalledExactlyOnceWith(SUPERAGENT_CHANNELS.inboxChanged, { workspaceId: scope })
+    expect((await list(event, scope))[0].readAt).toEqual(expect.any(Number))
   })
 
   it('enforces workspace scoping through IPC even when the foreign workspace is registered', async () => {
@@ -217,6 +238,8 @@ describe('SuperAgent preload contract', () => {
     const input = submission()
     await api.submitInput(input)
     await api.snapshot(workspace.workspaceId)
+    await api.inbox(workspace.workspaceId)
+    await api.acknowledgeInbox(workspace.workspaceId, { received: ['one'], read: [] })
     await api.workDetail(workspace.workspaceId, 'work')
     await api.readResource(workspace.workspaceId, 'resource')
     await api.environments(workspace.workspaceId)
@@ -224,6 +247,7 @@ describe('SuperAgent preload contract', () => {
     await api.decideEnvironmentOperation(decision)
     expect(mocks.invoke.mock.calls).toEqual([
       [SUPERAGENT_CHANNELS.submitInput, input], [SUPERAGENT_CHANNELS.snapshot, workspace.workspaceId],
+      [SUPERAGENT_CHANNELS.inbox, workspace.workspaceId], [SUPERAGENT_CHANNELS.acknowledgeInbox, workspace.workspaceId, { received: ['one'], read: [] }],
       [SUPERAGENT_CHANNELS.workDetail, workspace.workspaceId, 'work'], [SUPERAGENT_CHANNELS.readResource, workspace.workspaceId, 'resource'],
       [SUPERAGENT_CHANNELS.environments, workspace.workspaceId], [SUPERAGENT_CHANNELS.decideEnvironmentOperation, decision],
     ])

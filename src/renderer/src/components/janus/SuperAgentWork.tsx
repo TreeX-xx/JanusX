@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { useTranslation } from 'react-i18next'
 import { Box, Check, ChevronDown, ChevronRight, Circle, FileText, LoaderCircle, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import type { SuperAgentWorkerControl, SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
-import { useSuperAgentUIStore } from '../../stores/superagent-ui'
+import { inboxPhase, useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { ConversationStartupPanel } from '../ConversationStartupPanel'
 import { ConversationApprovalChoices } from '../ConversationApprovalChoices'
 import { ConversationQuestions } from '../ConversationQuestions'
@@ -12,11 +12,12 @@ import { CardSkeleton } from '../shared/CardFrame'
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { WorkerSummaryHeader } from './WorkerSummaryHeader'
 import { WorkerMonitorBody } from './WorkerMonitor'
-import { type WorkerRailFocus, WorkerDockRail } from './WorkerDockRail'
+import { type WorkerDockEntry, type WorkerRailFocus, WorkerDockRail } from './WorkerDockRail'
 import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
 import { WorkerQuestionCard } from './WorkerQuestionCard'
 import { ProjectWorkflowRules } from './ProjectWorkflowControls'
 import { projectWorkflowOrigin, type ProjectWorkflowSelection } from '../../../../shared/project-workflow'
+import { WorkerInbox } from './WorkerInbox'
 import { WorkerReportCard } from './WorkerReportCard'
 import { scopedWorkKey, SuperAgentPresentationProvider, useSuperAgentPresentation, useSuperAgentHighlight } from './SuperAgentPresentation'
 import { WorkerDisclosure } from './WorkerDisclosure'
@@ -42,13 +43,18 @@ export function SuperAgentWorkProvider({ children, enabled = true, onViewChanges
 export function SuperAgentMonitorRail({ toolbarHost, expanded, compact, onToggle }: { toolbarHost: HTMLDivElement | null; expanded: boolean; compact: boolean; onToggle(): void }) {
   const state = useContext(WorkContext), presentation = useSuperAgentPresentation(), { t } = useTranslation('janus')
   const seen = useSuperAgentUIStore(value => value.readWorkerReports)
+  const inbox = useSuperAgentUIStore(value => value.inbox)
   if (!state || !presentation) return null
-  const entries = state.views.map(view => {
+  const labels = new Map(state.workspaces.map(row => [row.id, row.label]))
+  const pending = new Map(inbox.filter(row => row.readAt === undefined && labels.has(row.workspaceId))
+    .map(row => [scopedWorkKey(row.workspaceId, row.workId), row]))
+  const entries: WorkerDockEntry[] = state.views.map(view => {
     const work = view.detail.work, worker = view.worker
     const latest = view.detail.reports.find(row => row.id === work.latestReportId)
     const group = workGroup(view, worker)
     const approval = worker && !worker.restored && !worker.stopConfirmed && (worker.conversation.approvals.length > 0 || worker.commitRequest?.status === 'pending')
     const decision = work.closedAt === null && !!needsDecision(view, worker)
+    const unreadNotice = pending.delete(scopedWorkKey(work.workspaceId, work.id))
     const attention = decision || (work.closedAt === null && group === 'attention')
     const phase = work.closedAt !== null ? 'closed' : view.schedule?.status === 'awaiting-approval' ? 'awaiting-approval'
       : worker && !worker.stopConfirmed ? worker.phase : view.schedule?.status ?? worker?.phase ?? (latest ? 'ready' : 'idle')
@@ -57,9 +63,16 @@ export function SuperAgentMonitorRail({ toolbarHost, expanded, compact, onToggle
     return { id: work.id, workspaceId: work.workspaceId, workspaceLabel: state.ambiguousTitles.has(title) ? view.workspaceLabel : undefined, title, worker, branch: view.environment?.checkout.branch,
       status: approval ? t('chat.tool.status.approval') : attention && !['awaiting-approval', 'blocked', 'failed', 'interrupted', 'waiting'].includes(phase)
         ? t('superagent.queue.group.attention') : t(`superagent.phase.${phase}`),
-      running, attention, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
+      running, attention: attention || unreadNotice, decision, unread: !!latest && seen[JSON.stringify([work.workspaceId, work.id])] !== latest.resourceId,
       report: latest ? { title: work.title, summary: view.report ?? latest.summary, workspaceId: work.workspaceId, resourceId: latest.resourceId } : undefined }
   })
+  // Retired Workers have no live card. Keep their result discoverable without reviving the Worker.
+  for (const item of pending.values()) {
+    entries.push({ id: item.workId, workspaceId: item.workspaceId, workspaceLabel: labels.get(item.workspaceId),
+      title: item.title, status: t(`superagent.phase.${inboxPhase(item)}`), running: false, attention: true, decision: false,
+      unread: !!item.resourceId, report: item.resourceId ? { title: item.title, summary: item.summary,
+        workspaceId: item.workspaceId, resourceId: item.resourceId } : undefined })
+  }
   const emptyMessage = state.error || t(!state.workspaces.length ? 'superagent.chooseWorkspace'
     : state.loading ? 'superagent.loadingContent' : !state.api ? 'superagent.workersUnavailable' : 'superagent.noWorkers')
   return <WorkerDockRail toolbarHost={toolbarHost} focus={state.railFocus} entries={entries} expanded={expanded} compact={compact} onToggle={onToggle}
@@ -86,6 +99,7 @@ export function SuperAgentWorkHeader({ children }: { children?: ReactNode }) {
 export function SuperAgentWork({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation('janus')
   const state = useContext(WorkContext)
+  const pending = useSuperAgentUIStore(value => value.inbox.some(row => row.readAt === undefined))
   if (!state) return <SuperAgentWorkProvider><SuperAgentWork conversationId={conversationId} /></SuperAgentWorkProvider>
   const { api, workspaces, loading, views, workflows,
     setLimit, total, error, refresh } = state
@@ -95,7 +109,8 @@ export function SuperAgentWork({ conversationId }: { conversationId: string }) {
   </section>
   if (!api || !workspaces.length) return <p className={styles.empty}>{t(workspaces.length ? 'superagent.workersUnavailable' : 'superagent.chooseWorkspace')}</p>
   return <section className={`${styles.work} ${styles.workReady}`} aria-label={t('superagent.heading')}>
-    {!views.length && !workflows.length && !error && <div className={styles.empty} data-worker-empty=""><Box size={24} aria-hidden="true" /><strong>{t('superagent.noWorkers')}</strong><p>{t('superagent.startHint')}</p></div>}
+    <WorkerInbox workspaces={workspaces} />
+    {!pending && !views.length && !workflows.length && !error && <div className={styles.empty} data-worker-empty=""><Box size={24} aria-hidden="true" /><strong>{t('superagent.noWorkers')}</strong><p>{t('superagent.startHint')}</p></div>}
     {error && <p role="alert">{error}</p>}
     <div className={styles.workList}>
     {workflows.map(flow => <WorkflowCard key={scopedWorkKey(flow.workspaceId, flow.id)} flow={flow} refresh={() => refresh(flow.workspaceId)}>

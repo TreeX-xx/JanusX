@@ -9,6 +9,13 @@ function make(): IslandSpeakQueue {
 }
 
 describe('IslandSpeakQueue 串行传话', () => {
+  it('syncs Worker reads, retires superseded versions and preserves unrelated notices', () => {
+    const q = make()
+    for (const id of ['superagent-inbox:old', 'superagent-inbox:current', 'other']) q.enqueue({ id, body: id, at: T0 }, T0, false)
+    q.syncWorkerInbox(new Map([['superagent-inbox:current', true]]))
+    expect(q.step(T0).history.map(row => [row.id, row.read])).toEqual([['superagent-inbox:current', true], ['other', false]])
+    expect(q.step(T0).speaking).toBeNull()
+  })
   it('removing a card clears its active, queued and retained notices while preserving other sources', () => {
     const q = make()
     const entry = (id: string) => ({ id, body: id, at: T0, notification: { automation: { id, definitionId: 'deleted-card' } } as IslandNotification })

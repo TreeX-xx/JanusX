@@ -352,6 +352,9 @@
       "merge": "Approve this branch merge",
       "remove": "Approve removing this worktree"
     },
+    "inbox": "Worker inbox",
+    "inboxError": "Could not sync notifications.",
+    "markInboxRead": "Mark as read",
     "decisionNeeded": "A Worker needs your decision in the conversation.",
     "locateWork": "Go to work",
     "workspaceUnavailable": "This work's project is no longer available.",

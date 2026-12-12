@@ -10,6 +10,7 @@ import { identity } from '../janus/superagent/schema'
 import { SuperAgentPersistence } from '../janus/superagent/persistence'
 import { SuperAgentService } from '../janus/superagent/service'
 import { SuperAgentHistory } from '../janus/superagent/history'
+import { WorkerInbox } from '../janus/superagent/worker-inbox'
 import { SuperAgentStore } from '../janus/superagent/store'
 import { SuperAgentEnvironmentStore } from '../janus/superagent/environment-store'
 import { SuperAgentEnvironments } from '../janus/superagent/environments'
@@ -187,6 +188,24 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   })
   ipcMain.handle(SUPERAGENT_CHANNELS.readResource, async (event, workspaceId: unknown, resourceId: unknown) => {
     authorize(event); return getHistory().readResource(workspaceId, resourceId)
+  })
+  let inbox: WorkerInbox | undefined
+  const inboxScope = async (event: IpcMainInvokeEvent, workspace: unknown) => {
+    authorize(event)
+    const id = identity.parse(workspace)
+    const root = await options.resolveWorkspaceRoot(id)
+    if (!root || !available(id)) throw new Error('SuperAgent inbox unavailable for this workspace')
+    inbox ??= new WorkerInbox(injected?.store.directory ?? join(app.getPath('userData'), 'janusx', 'superagent'),
+      scope => getHistory().snapshot(scope), () => service ?? injected)
+    return { inbox, id, root }
+  }
+  ipcMain.handle(SUPERAGENT_CHANNELS.inbox, async (event, workspace: unknown) => {
+    const { inbox, id, root } = await inboxScope(event, workspace)
+    return inbox.list(id, root)
+  })
+  ipcMain.handle(SUPERAGENT_CHANNELS.acknowledgeInbox, async (event, workspace: unknown, ack: unknown) => {
+    const { inbox, id } = await inboxScope(event, workspace)
+    if (await inbox.acknowledge(id, ack)) publish(SUPERAGENT_CHANNELS.inboxChanged, { workspaceId: id })
   })
   ipcMain.handle(SUPERAGENT_CHANNELS.environments, async (event, workspaceId: unknown) => {
     authorize(event); return getService(workspaceId).environmentSnapshot(workspaceId)

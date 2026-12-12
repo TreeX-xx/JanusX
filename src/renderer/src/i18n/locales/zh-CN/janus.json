@@ -357,6 +357,9 @@
       "merge": "批准此次分支合并",
       "remove": "批准删除此 worktree"
     },
+    "inbox": "待处理",
+    "inboxError": "提醒同步失败",
+    "markInboxRead": "标为已读",
     "decisionNeeded": "Worker 需要你在对话中作出决定。",
     "locateWork": "定位工作",
     "workspaceUnavailable": "此工作所属的项目已不可用。",

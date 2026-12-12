@@ -77,6 +77,7 @@ export function WorkerReportReader({ title, content, workspaceId, resourceId, wo
   const dialog = useRef<HTMLDialogElement>(null), reader = useRef<HTMLElement>(null), heading = useId()
   const structured = useMemo(() => parseWorkerReport(body), [body])
   useEffect(() => {
+    if (!visible) return
     let cancelled = false
     const markRead = () => { if (workspaceId && workId && resourceId) useSuperAgentUIStore.getState().markWorkerReportRead(workspaceId, workId, resourceId) }
     setBody(content ?? ''); setError(''); setLoading(false)
@@ -88,7 +89,7 @@ export function WorkerReportReader({ title, content, workspaceId, resourceId, wo
         .finally(() => { if (!cancelled) setLoading(false) })
     } else if (content !== undefined) markRead()
     return () => { cancelled = true }
-  }, [content, workspaceId, resourceId, workId, retry])
+  }, [content, workspaceId, resourceId, workId, retry, visible])
   useLayoutEffect(() => {
     if (!visible) { dialog.current?.close(); return }
     if (enlarged) dialog.current?.showModal()
