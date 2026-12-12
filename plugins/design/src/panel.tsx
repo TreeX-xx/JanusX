@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import '@janusx/plugin-sdk/theme.css'
 import DesignPanel from './DesignPanel'
 import { connectPanel, usePanel } from './client'
 

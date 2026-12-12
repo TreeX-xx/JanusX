@@ -113,7 +113,10 @@ test('design files and project routes stay live and attach the selected element 
     }
     const origin = await run()
     await panel.getByRole('button', { name: /Open project page/ }).click()
-    await panel.getByLabel('Project service').selectOption({ index: 1 })
+    const service = panel.getByRole('combobox', { name: 'Project service' })
+    await service.click()
+    await page.frameLocator('iframe[data-design-panel]:visible').getByRole('option', { name: origin }).click()
+    await expect(service).toHaveText(`${origin} · web`)
     await panel.getByLabel('Page route').fill('/react/settings?tab=tools#icon')
     await panel.getByRole('button', { name: 'Open project page', exact: true }).click()
     await expect(frame.getByRole('heading')).toHaveText('React settings')

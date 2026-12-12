@@ -17,7 +17,11 @@ const patch = z.object({ source: path, page: z.enum(['preview', 'home', 'create'
   selection: element, recent: z.array(path).max(8), mode: z.enum(['design', 'interaction']),
   thumbnail: z.string().max(1024 * 1024).startsWith('data:image/jpeg;base64,') }).partial().strict()
 const region = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().positive(), height: z.number().positive() }).strict()
-const themeTokens = ['--design-create-mark', '--design-import-mark', '--dot', '--dot-grid', '--font-mono', '--gutter', '--interaction-accent', '--shell-active', '--shell-border', '--shell-canvas', '--shell-diff-del', '--shell-hover', '--shell-muted', '--shell-pane', '--shell-text', '--theme-color-scheme']
+const themeTokens = [
+  '--control-border', '--design-create-mark', '--design-import-mark', '--dot', '--dot-grid', '--font-mono', '--gutter',
+  '--interaction-accent', '--popover-background', '--popover-shadow', '--shell-active', '--shell-border', '--shell-canvas',
+  '--shell-diff-del', '--shell-hover', '--shell-muted', '--shell-pane', '--shell-text', '--surface-tint', '--theme-color-scheme',
+]
 export default function PackagePanel(props: { owner: string; scope: DesignScope; terminal?: Terminal; worker?: SuperAgentDesignTarget; active: boolean; session: DesignSession; mountedSource: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [load, setLoad] = useState(0)

@@ -1,14 +1,18 @@
-import { designApi } from './client'
 import { useEffect, useState } from 'react'
-import { ArrowRight, RefreshCw } from 'lucide-react'
+import { ArrowRight, Link2, RefreshCw, Server } from 'lucide-react'
 import type { DesignScope } from '../../../src/shared/ipc/design'
 import { localPageUrl, managedPage, type DesignPageService } from '../../../src/shared/design/targets'
-import { useI18n } from './client'
+import { designApi, useI18n } from './client'
 import { DesignFormHeading } from './DesignActionMark'
+import { DesignSelect } from './DesignSelect'
 import styles from './DesignPanel.module.css'
 
 function serviceKey(item: DesignPageService) {
   return item.origin + managedPage(item, '/')
+}
+
+function serviceLabel({ origin, config, project }: DesignPageService) {
+  return project === '.' ? `${origin} · ${config}` : `${origin} · ${config} · ${project}`
 }
 
 export function DesignProjectPage({ scope, select, cancel }: { scope: DesignScope; select: (source: string) => void; cancel: () => void }) {
@@ -47,14 +51,15 @@ export function DesignProjectPage({ scope, select, cancel }: { scope: DesignScop
   return <div className={styles.formPage}>
     <DesignFormHeading kind="projectPage" />
     <form className={styles.startForm} onSubmit={event => { event.preventDefault(); open() }}>
-      <div className={styles.serviceRow}><label className={styles.field}>{t('common:design.service')}
-        <select value={serviceId} onChange={event => { setServiceId(event.target.value); setError('') }}>
-          <option value="">{t('common:design.manualAddress')}</option>
-          {services.map(item => <option key={serviceKey(item)} value={serviceKey(item)}>{item.config} · {item.project} · {item.origin}</option>)}
-        </select>
-      </label>
-      <button className={styles.icon} title={t('common:design.refreshServices')} aria-label={t('common:design.refreshServices')}
-        type="button" onClick={() => refresh(n => n + 1)}><RefreshCw /></button></div>
+      <div className={styles.serviceRow}>
+        <DesignSelect label={t('common:design.service')} value={serviceId} onChange={value => { setServiceId(value); setError('') }}
+          options={[
+            { value: '', label: t('common:design.manualAddress'), icon: <Link2 aria-hidden /> },
+            ...services.map(item => ({ value: serviceKey(item), label: serviceLabel(item), icon: <Server aria-hidden /> })),
+          ]} />
+        <button className={styles.icon} title={t('common:design.refreshServices')} aria-label={t('common:design.refreshServices')}
+          type="button" onClick={() => refresh(n => n + 1)}><RefreshCw /></button>
+      </div>
       <label className={styles.field}>{t(selected ? 'common:design.route' : 'common:design.localAddress')}
         {selected ? <input required value={route} placeholder="/settings" onChange={e => setRoute(e.target.value)} />
           : <input required autoFocus value={address} placeholder="http://localhost:5173/settings" onChange={e => setAddress(e.target.value)} />}

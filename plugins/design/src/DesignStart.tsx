@@ -1,9 +1,9 @@
-import { designApi } from './client'
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronDown, Folder, FolderOpen } from 'lucide-react'
-import { useI18n } from './client'
+import { ArrowRight, ChevronDown, Folder, FolderGit2, FolderOpen, PenTool } from 'lucide-react'
+import { designApi, useI18n } from './client'
 import { designDestination } from '../../../src/shared/design/standalone'
 import { DesignFormHeading } from './DesignActionMark'
+import { DesignSelect } from './DesignSelect'
 import styles from './DesignPanel.module.css'
 
 export function DesignStart({ page, worktree, busy, onSubmit, onCancel, onError }: {
@@ -38,10 +38,12 @@ export function DesignStart({ page, worktree, busy, onSubmit, onCancel, onError 
         <input autoFocus placeholder={t('common:design.namePlaceholder')} maxLength={100}
           required value={name} onChange={event => setName(event.target.value)} />
       </label>}
-      {creating && worktree && <label className={styles.field}>{t('common:design.place')}
-        <select value={independent ? 'independent' : 'project'} onChange={e => setIndependent(e.target.value === 'independent')}>
-          <option value="project">{t('common:design.worktree')}</option><option value="independent">{t('common:design.independentOption')}</option>
-        </select></label>}
+      {creating && worktree && <DesignSelect label={t('common:design.place')} disabled={busy}
+        value={independent ? 'independent' : 'project'} onChange={value => setIndependent(value === 'independent')}
+        options={[
+          { value: 'project', label: t('common:design.worktree'), icon: <FolderGit2 aria-hidden /> },
+          { value: 'independent', label: t('common:design.independentOption'), icon: <PenTool aria-hidden /> },
+        ]} />}
       {creating && independent ? <div className={styles.location}>
         <span>{t('common:design.destination')}</span>
         <output>{parent && (name.trim() ? designDestination(parent, name) : parent)}</output>

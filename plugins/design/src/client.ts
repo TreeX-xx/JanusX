@@ -28,6 +28,7 @@ export function connectPanel(channel: MessagePort) {
       const local = useDesignSessions.getState().sessions[context.owner]
       if (local && data.sessionRevision < sessionRevision) context.session = local
       for (const [token, value] of Object.entries(context.tokens)) document.documentElement.style.setProperty(token, value)
+      document.documentElement.dataset.theme = context.theme
       document.documentElement.lang = context.language
       useThemeStore.setState({ theme: context.theme })
       useDesignSessions.setState({ sessions: { [context.owner]: context.session } })
@@ -45,8 +46,8 @@ export function connectPanel(channel: MessagePort) {
     }
   }
 }
-export const designApi: Omit<DesignAPI, 'onRequested' | 'thumbnail' | 'independentFile'> = {
-  services: (_scope) => call('services'),
+export const designApi: Omit<DesignAPI, 'onRequested' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
+  services: () => call('services'),
   location: lease => call('location', lease),
   inspect: lease => call('inspect', lease),
   independentList: () => call('independentList'),
