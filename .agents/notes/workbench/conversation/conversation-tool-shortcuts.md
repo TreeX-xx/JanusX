@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-12-04",
-  "updated": "2026-12-12T17:19:27.013Z",
+  "updated": "2026-12-12T17:39:36.158Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/6ed59dc7-d4eb-4a6a-a46c-b08f2c086614",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bf633171-c560-4352-bb19-85298d662537"},
@@ -30,7 +30,7 @@
 | --- | --- |
 | `#预览`、`#设计` | 让本轮使用设计预览。「给我看登录页」在目标已知时由宿主直接打开。「把登录按钮往上移，改完给我看」由 Agent 或 Worker 完成修改并上报预览目标，宿主再打开对应页面。普通终端使用当前工作树，SuperAgent 使用实际执行工作的工作树。 |
 | `#figma` | 让本轮把用户指定或项目已关联的设计稿作为任务输入。执行方具备 Figma 读取能力时，优先读取相关画框。需要链接或连接时，提示用户补齐，再按现有授权流程继续。[Figma 集成](../../plugins/integrations/service-integrations.md#figma-direction) |
-| `#自动化`、`#Automations` | 单独发送打开自动化面板。附带需求时，SuperAgent 和 Island 可起草多项目审查或提醒。普通终端转到 Island 并预填要求，用户可编辑后发送，附件留在原终端。草稿须在[自动化面板](../../plugins/automations/automation-platform.md#对话创建和产品流程)确认后保存或启用。 |
+| `#自动化`、`#Automations` | 单独发送打开自动化面板。附带需求时，SuperAgent 和 Island 可起草 Git 分支与普通文件夹的混合审查、文件变动汇总或提醒。普通终端转到 Island 并预填要求，用户可编辑后发送，附件留在原终端。草稿须在[自动化面板](../../plugins/automations/automation-platform.md#对话创建和产品流程)确认后保存或启用。 |
 | `#codex`、`#claude` | 按 SuperAgent 草稿中的标签选择执行引擎。 |
 
 输入 `#` 或继续键入名称时只筛选候选。点击或按 Enter 确认后将触发片段换成标签，其余草稿保留。Esc 收起菜单并保留文字。Markdown 标题、Issue 编号、链接锚点和粘贴内容照常编辑，中文输入法组合期间的按键交给输入法。只想打开界面时，可以从输入框的 `+` 菜单或工作卡的「查看预览」直接打开。

@@ -27,7 +27,7 @@ export const displayCapabilityText = (text: string) => text.replace(tokens, (_, 
 
 export function capabilityPrompt(text: string, capabilities: ConversationCapability[], options: { design?: string; figma?: FigmaCapabilityContext } = {}): string {
   const instructions: string[] = []
-  if (capabilities.includes('automations')) instructions.push('Use automation_review for Git reviews or automation_reminder for reminders. Prepare a draft in Automations for the user to confirm. Do not start a Worker, edit files, or claim the draft has been saved or enabled.')
+  if (capabilities.includes('automations')) instructions.push('Use automation_review for Git reviews and read-only local folder reviews or summaries (source="folder", no branch), or automation_reminder for reminders. Prepare a draft in Automations for the user to confirm. Do not start a Worker, edit files, or claim the draft has been saved or enabled.')
   if (capabilities.includes('design') && options.design) instructions.push(options.design)
   if (capabilities.includes('figma')) {
     const figma = options.figma

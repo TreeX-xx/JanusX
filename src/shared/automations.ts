@@ -2,18 +2,20 @@ import { z } from 'zod'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
 const branch = z.string().min(1).max(200).regex(/^(?!-)[a-zA-Z0-9_./-]+$/)
-export const automationTargetSchema = z.object({ workspaceId: id, branch }).strict()
+const source = z.enum(['git', 'folder']).optional()
+const targetBranch = z.union([branch, z.literal('')]).default('')
+export const automationTargetSchema = z.object({ workspaceId: id, source, branch: targetBranch }).strict()
 export type AutomationTarget = z.infer<typeof automationTargetSchema>
 export type AutomationBaselines = string | string[]
-export const targetKey = (target: AutomationTarget) => target.workspaceId + ':' + target.branch.replace(/^refs\/heads\//, '')
+export const targetKey = (target: AutomationTarget) => target.workspaceId + (target.source === 'folder' ? ':folder' : ':git:' + target.branch.replace(/^refs\/heads\//, ''))
 export function automationTargets(input: AutomationInput): AutomationTarget[] {
-  return [{ workspaceId: input.workspaceId, branch: input.branch }, ...(input.additionalTargets ?? [])]
+  return [{ workspaceId: input.workspaceId, branch: input.branch, source: input.source }, ...(input.additionalTargets ?? [])]
 }
 export function targetFields([first, ...others]: AutomationTarget[]) {
-  return { workspaceId: first.workspaceId, branch: first.branch, additionalTargets: others.length ? others : undefined }
+  return { workspaceId: first.workspaceId, branch: first.branch, source: first.source, additionalTargets: others.length ? others : undefined }
 }
 export const automationTaskSchema = z.object({
-  id, kind: z.enum(['git', 'command', 'agent.internal', 'agent.cli', 'artifact', 'notification']),
+  id, kind: z.enum(['git', 'snapshot', 'command', 'agent.internal', 'agent.cli', 'artifact', 'notification']),
   message: z.string().trim().min(1).max(2000).optional(),
   input: z.string().max(128).optional(), prompt: z.string().max(8000).optional(),
   command: z.literal('diff-check').optional(),
@@ -22,7 +24,7 @@ export const automationInputSchema = z.object({
   cardId: id.optional(),
   name: z.string().trim().min(1).max(120), workspaceId: z.union([id, z.literal('')]),
   // The first target stays in the original fields so single-project files need no migration.
-  branch, additionalTargets: z.array(automationTargetSchema).optional(),
+  source, branch: targetBranch, additionalTargets: z.array(automationTargetSchema).optional(),
   enabled: z.boolean(), timezone: z.string().max(80).refine(value => {
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
   }),
@@ -35,20 +37,26 @@ export const automationInputSchema = z.object({
 }).strict().superRefine((value, context) => {
   if (value.schedule === 'interval' && !value.intervalMinutes) context.addIssue({ code: 'custom', message: 'Interval minutes are required' })
   if (value.tasks.some(task => task.kind === 'notification')) {
-    if (value.tasks.length !== 1 || !value.tasks[0].message || value.tasks[0].input || value.workspaceId || value.additionalTargets?.length)
+    if (value.tasks.length !== 1 || !value.tasks[0].message || value.tasks[0].input || value.workspaceId || value.source || value.additionalTargets?.length)
       context.addIssue({ code: 'custom', message: 'A reminder requires exactly one notification with a message, no input binding and no project' })
     return
   }
   if (!value.workspaceId) context.addIssue({ code: 'custom', message: 'A project is required for code review' })
   const targets = automationTargets(value)
-  if (new Set(targets.map(targetKey)).size !== targets.length) context.addIssue({ code: 'custom', message: 'Duplicate project and branch' })
+  for (const target of targets) {
+    if (target.source === 'folder' ? target.branch !== '' : !target.branch)
+      context.addIssue({ code: 'custom', message: 'Only Git targets require a local branch' })
+  }
+  if (targets.some(target => target.source === 'folder') && value.tasks.some(task => task.kind === 'command'))
+    context.addIssue({ code: 'custom', message: 'Remove git diff --check before including folders' })
+  if (new Set(targets.map(targetKey)).size !== targets.length) context.addIssue({ code: 'custom', message: 'Duplicate review target' })
   const seen = new Set<string>()
   value.tasks.forEach((task, index) => {
     if (seen.has(task.id) || (index > 0 && (!task.input || !seen.has(task.input))))
       context.addIssue({ code: 'custom', message: 'Tasks require unique IDs and an earlier output binding' })
     seen.add(task.id)
-    if ((task.kind === 'git') !== (index === 0) || (task.kind === 'artifact') !== (index === value.tasks.length - 1))
-      context.addIssue({ code: 'custom', message: 'Git must be first and artifact must be last' })
+    if ((task.kind === 'git' || task.kind === 'snapshot') !== (index === 0) || (task.kind === 'artifact') !== (index === value.tasks.length - 1))
+      context.addIssue({ code: 'custom', message: 'Start with a snapshot or Git range and finish with an artifact' })
     if (task.kind === 'command' && task.command !== 'diff-check') context.addIssue({ code: 'custom', message: 'Only the diff-check template is available' })
   })
   if (!value.tasks.some(task => task.kind.startsWith('agent.'))) context.addIssue({ code: 'custom', message: 'A review task is required' })
@@ -70,7 +78,13 @@ export const reviewSchema = z.object({
   }).strict()).max(200),
 }).strict()
 export type AutomationReview = z.infer<typeof reviewSchema>
+export interface FolderRange {
+  changes: Array<{ path: string; kind: 'added' | 'modified' | 'deleted'; hash?: string }>
+  remaining: number
+  excluded: number
+}
 export interface AutomationReport extends AutomationReview {
+  folder?: FolderRange
   base: string; head: string; ruleVersion: string; files: string[]; skipped: string[];
   checks: Array<{ taskId: string; command: string; output: string; passed: boolean }>;
   verdict: 'clean' | 'findings' | 'incomplete'
@@ -85,7 +99,7 @@ export interface AutomationRun {
   cursor: AutomationCursor; head?: string; report?: AutomationReport; cursorCommitted?: boolean; cursorApplied?: boolean; notified?: boolean;
   tasks: Array<{ id: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; output?: string }>;
 }
-export interface TargetPreview { root: string; head: string; base: string; files: string[]; noChanges: boolean }
+export interface TargetPreview { folder?: FolderRange; root: string; head: string; base: string; files: string[]; noChanges: boolean }
 export interface AutomationPreview extends TargetPreview { targets?: (TargetPreview & AutomationTarget)[] }
 export interface AutomationDraft { baselines?: string[]; fromAgent?: boolean; input: AutomationInput; id?: string; revision?: number }
 export interface AutomationsAPI {
@@ -113,6 +127,15 @@ export function dailyReviewTemplate(workspaceId = ''): AutomationInput {
     tasks: [{ id: 'range', kind: 'git' }, { id: 'review', kind: 'agent.internal', input: 'range',
       prompt: '检查重复逻辑、模块耦合、异常处理、资源生命周期和测试缺口。区分新增问题与存量债务。只报告有证据的问题。' },
     { id: 'report', kind: 'artifact', input: 'review' }] }
+}
+export function folderReviewTemplate(workspaceId = ''): AutomationInput {
+  const input = dailyReviewTemplate(workspaceId)
+  input.name = '每日文件夹审查'
+  input.source = 'folder'
+  input.tasks[0].kind = 'snapshot'
+  input.branch = ''
+  input.tasks[1].prompt = '汇总文件变动，检查内容中的错误、不一致和遗漏。注明文件与证据，提出改进建议。'
+  return input
 }
 export function reminderTemplate(message = ''): AutomationInput {
   return { name: message.slice(0, 120) || '提醒', workspaceId: '', branch: 'main', enabled: false,

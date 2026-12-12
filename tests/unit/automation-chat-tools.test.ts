@@ -105,3 +105,23 @@ it.each(['ordinary', 'superagent'] as const)('offers multi-target drafts to %s w
   expect(onDraft.mock.calls[0][0].input).toMatchObject({ enabled: false, workspaceId: 'first', additionalTargets: [{ workspaceId: 'second', branch: 'dev' }] })
   expect(host.run).not.toHaveBeenCalled()
 })
+
+it('stages a mixed folder and Git review without requiring a branch for the folder or accepting arbitrary paths', async () => {
+  const ports = {} as ChatTurnPorts, signal = new AbortController().signal, onDraft = vi.fn()
+  attachReviewChatTools(ports, { onDraft, signal, projects: async () => [], providerId: 'fixture', modelId: 'model' })
+  const invoke = (targets: object[]) => ports.localTools![0].execute({ id: 'c', name: 'automation_review', arguments: {
+    action: 'propose', targets, prompt: 'Summarize changes', schedule: 'daily', time: '18:30', enabled: true,
+  } }, signal)
+  const folder = { workspaceId: 'plain', source: 'folder' }
+  const branch = { workspaceId: 'git', branch: 'dev' }
+  for (const invalid of [{ ...folder, path: '/tmp' }, { ...folder, branch: 'main' }, { ...folder, baseline: 'f'.repeat(40) }]) {
+    expect((await invoke([invalid])).isError).toBe(true)
+  }
+  expect(onDraft).not.toHaveBeenCalled()
+  expect((await invoke([folder, branch])).isError).toBeFalsy()
+  expect(onDraft.mock.calls[0][0].input).toMatchObject({ ...folder, branch: '', enabled: false, time: '18:30', additionalTargets: [branch] })
+  const old = attach()
+  expect((await old.invoke('propose', { input: { targets: [branch, folder] } })).status).toBe('completed')
+  expect(old.onDraft.mock.calls[0][0].input.additionalTargets[0]).toMatchObject({ ...folder, branch: '' })
+  expect(host.run).not.toHaveBeenCalled()
+})

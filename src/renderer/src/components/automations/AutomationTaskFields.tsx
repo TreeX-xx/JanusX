@@ -1,4 +1,4 @@
-import type { AutomationInput } from '../../../../shared/automations'
+import { automationTargets, type AutomationInput } from '../../../../shared/automations'
 import { useI18n } from '@/i18n/useI18n'
 
 type Task = AutomationInput['tasks'][number]
@@ -13,7 +13,7 @@ export function AutomationTaskFields({ input, index, providers, taskName, update
   const { t } = useI18n('common'), task = input.tasks[index]
   return <div className="automation-task-body">
     {task.kind === 'notification' && <label>{t('automations.notificationMessage')}<textarea value={task.message ?? ''} onChange={event => changeTask(index, { message: event.target.value })} /></label>}
-    {task.kind === 'git' && <p className="automation-task-description">{t('automations.gitHint')}</p>}
+    {(task.kind === 'git' || task.kind === 'snapshot') && <p className="automation-task-description">{t(automationTargets(input).some(target => target.source === 'folder') ? 'automations.captureHint' : 'automations.gitHint')}</p>}
     {task.kind.startsWith('agent.') && <>
       <label>{t('automations.executor')}<select value={task.kind} onChange={event => changeTask(index, { kind: event.target.value as Task['kind'] })}><option value="agent.internal">{t('automations.internal')}</option><option value="agent.cli">Codex CLI</option></select></label>
       <label>{t('automations.instructions')}<textarea placeholder={t('automations.instructionsHint')} value={task.prompt ?? ''} onChange={event => changeTask(index, { prompt: event.target.value })} /></label>

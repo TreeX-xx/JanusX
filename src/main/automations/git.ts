@@ -55,14 +55,15 @@ export function validateReview(review: AutomationReview, context: ReviewContext)
   if (new Set(review.coveredFiles).size !== review.coveredFiles.length || review.coveredFiles.some(path => !known.has(path))) throw new Error('Invalid coverage paths')
   for (const finding of review.findings) {
     const content = context.contents[finding.path]
-    if (!known.has(finding.path) || content === undefined || finding.line > content.split('\n').length || !finding.evidence.trim())
+    if (!known.has(finding.path) || typeof content !== 'string' || finding.line > content.split('\n').length || !finding.evidence.trim())
       throw new Error('Invalid finding location or missing evidence')
   }
 }
 export function completeReport(reviews: AutomationReview[], context: ReviewContext, checks: AutomationReport['checks']): AutomationReport {
   const complete = !context.skipped.length && reviews.every(review => !review.incomplete && context.files.every(path => review.coveredFiles.includes(path)))
   const findings = reviews.flatMap(review => review.findings)
-  return { base: context.base, head: context.head, ruleVersion: 'incremental-review/1', files: context.files,
+  return { base: context.base, head: context.head, ruleVersion: context.folder ? 'folder-review/1' : 'incremental-review/1',
+    ...(context.folder && { folder: context.folder }), files: context.files,
     skipped: context.skipped, checks, summary: reviews.map(review => review.summary).join('\n\n'), findings,
     coveredFiles: context.files.filter(path => reviews.every(review => review.coveredFiles.includes(path))),
     incomplete: !complete, verdict: !complete ? 'incomplete' : findings.length || checks.some(check => !check.passed) ? 'findings' : 'clean' }

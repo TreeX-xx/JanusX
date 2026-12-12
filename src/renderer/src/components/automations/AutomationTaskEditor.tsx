@@ -1,7 +1,7 @@
 import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Bell, Check, Clock3, GitBranch, Plus, Trash2 } from 'lucide-react'
-import { automationInputSchema, dailyReviewTemplate, isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationDraft, type AutomationInput } from '../../../../shared/automations'
+import { ArrowDown, ArrowUp, Bell, Check, Clock3, FolderOpen, GitBranch, Plus, Trash2 } from 'lucide-react'
+import { automationInputSchema, automationTargets, dailyReviewTemplate, folderReviewTemplate, isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationDraft, type AutomationInput } from '../../../../shared/automations'
 import { useAutomationsStore } from '@/stores/automations'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useI18n } from '@/i18n/useI18n'
@@ -20,6 +20,7 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
   const [preview, setPreview] = useState('')
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const reminder = isReminder(draft.input), hasSteps = draft.input.tasks.length > 0
+  const hasFolder = automationTargets(draft.input).some(target => target.source === 'folder')
   const valid = automationInputSchema.safeParse(draft.input).success
   useEffect(() => {
     void window.electron.llm.getTerminalProviders?.('janus').then(items => setProviders(items.filter(item => item.enabled !== false).map(item => ({
@@ -28,13 +29,15 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
   }, [])
   const update = (patch: Partial<AutomationInput>) => { setDraft({ ...draft, input: { ...draft.input, ...patch } }); setPreview('') }
   const changeStep = (index: number, patch: Partial<AutomationInput['tasks'][number]>) => update({ tasks: draft.input.tasks.map((step, at) => at === index ? { ...step, ...patch } : step) })
-  const stepName = (step: AutomationInput['tasks'][number]) => t(step.kind.startsWith('agent.') ? 'automations.reviewTask' : step.kind === 'command' ? 'automations.checkTask' : `automations.${step.kind}`)
-  const templates = [{ id: 'interval', label: 'intervalTemplate', icon: Bell }, { id: 'daily', label: 'dailyReminderTemplate', icon: Clock3 }, { id: 'review', label: 'template', icon: GitBranch }] as const
+  const stepName = (step: AutomationInput['tasks'][number]) => t(step.kind === 'snapshot' || (step.kind === 'git' && hasFolder) ? 'automations.captureRange' : step.kind.startsWith('agent.') ? 'automations.reviewTask' : step.kind === 'command' ? 'automations.checkTask' : `automations.${step.kind}`)
+  const templates = [{ id: 'interval', label: 'intervalTemplate', icon: Bell }, { id: 'daily', label: 'dailyReminderTemplate', icon: Clock3 }, { id: 'review', label: 'template', icon: GitBranch }, { id: 'folder', label: 'folderTemplate', icon: FolderOpen }] as const
   const applyTemplate = async (kind: typeof templates[number]['id']) => {
-    const input = kind === 'review' ? dailyReviewTemplate(draft.input.workspaceId || workspaceId || workspaces[0]?.id || '') : reminderTemplate(reminder ? draft.input.tasks[0].message : '')
+    const project = draft.input.workspaceId || workspaceId || workspaces[0]?.id || ''
+    const input = kind === 'folder' ? folderReviewTemplate(project) : kind === 'review' ? dailyReviewTemplate(project) : reminderTemplate(reminder ? draft.input.tasks[0].message : '')
+    if (kind === 'folder') input.tasks[1].prompt = t('automations.folderPrompt')
     input.name = draft.input.name; input.enabled = draft.input.enabled; input.cardId = draft.input.cardId
     if (kind === 'daily') { input.schedule = 'daily'; delete input.intervalMinutes }
-    if (kind === 'review') {
+    if (kind === 'review' || kind === 'folder') {
       const model = await window.electron.llm.getTerminalDefault('janus')
       input.providerId = draft.input.providerId || model?.provider.id || ''; input.modelId = draft.input.modelId || model?.modelId || ''
     }
@@ -46,6 +49,23 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
     const run = trial ? await api.run(task.id, crypto.randomUUID()) : undefined
     // A new chat proposal must survive an older save completing.
     if (useAutomationsStore.getState().draft === draft) { setDraft(null); onSaved(task, run?.id) }
+  }
+  const previewTargets = async () => {
+    const result = await api.preview(draft.input, draft.id, draft.baselines)
+    if (useAutomationsStore.getState().draft !== draft) return
+    const targets = result.targets ?? [{ ...result, ...automationTargets(draft.input)[0] }]
+    setPreview(targets.map(item => {
+      const name = workspaces.find(project => project.id === item.workspaceId)?.name ?? item.workspaceId
+      if (item.folder) {
+        const { changes, remaining, excluded } = item.folder
+        return [name + ' / ' + t('automations.folderTarget'), item.noChanges ? t('automations.no_file_changes') : t('automations.folderCount', { count: changes.length }),
+          ...changes.map(file => t('automations.change_' + file.kind) + ' · ' + file.path),
+          t('automations.excludedCount', { count: excluded }), ...(remaining ? [t('automations.remainingCount', { count: remaining })] : []),
+        ].join('\n')
+      }
+      return [name + ' / ' + item.branch, item.base.slice(0, 10) + ' → ' + item.head.slice(0, 10),
+        item.noChanges ? t('automations.no_changes') : item.files.length + ' ' + t('automations.files'), ...item.files].join('\n')
+    }).join('\n\n'))
   }
   const reorder = (index: number, offset: number) => {
     const steps = [...draft.input.tasks], target = index + offset
@@ -64,7 +84,7 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
         {(!hasSteps || templatesOpen) && <><p className="automation-field-hint">{t(hasSteps ? 'automations.replaceTemplateHint' : 'automations.chooseTemplateHint')}</p><div className="automation-template-choices">{templates.map(({ id, label, icon: Icon }) => <button type="button" key={id} onClick={() => void action(() => applyTemplate(id))}><Icon size={13} />{t(`automations.${label}`)}</button>)}</div></>}
       </section>
       {hasSteps && <>
-        {!reminder && <AutomationTargets draft={draft} change={next => { setDraft(next); setPreview('') }} />}
+        {!reminder && <AutomationTargets draft={draft} action={action} change={next => { setDraft(next); setPreview('') }} />}
         <section className="automation-form-section">
           <label>{t('automations.schedule')}<select value={draft.input.schedule} onChange={event => update({ schedule: event.target.value as AutomationInput['schedule'], intervalMinutes: draft.input.intervalMinutes ?? 1 })}>{(['manual', 'interval', 'daily', 'weekdays', 'weekly'] as const).map(value => <option key={value} value={value}>{t(`automations.${value}`)}</option>)}</select></label>
           {draft.input.schedule === 'interval' && <label>{t('automations.intervalMinutes')}<input type="number" min={1} max={10080} step={1} required value={draft.input.intervalMinutes ?? 1} onChange={event => update({ intervalMinutes: Number(event.target.value) })} /></label>}
@@ -80,15 +100,11 @@ export function AutomationTaskEditor({ draft, cards, busy, action, onSaved }: {
             </div>}</div>
             <AutomationTaskFields input={draft.input} index={index} providers={providers} taskName={stepName} update={update} changeTask={changeStep} />
           </div>)}
-        </div><div className="automation-add-actions">{(['agent.internal', 'command'] as const).map(kind => <button className="automation-text-button" type="button" key={kind} disabled={draft.input.tasks.length >= 12} onClick={() => {
+        </div><div className="automation-add-actions">{(['agent.internal', 'command'] as const).map(kind => <button className="automation-text-button" type="button" key={kind} disabled={draft.input.tasks.length >= 12 || (kind === 'command' && hasFolder)} onClick={() => {
           const steps = [...draft.input.tasks], index = steps.length - 1, step = { id: `step_${crypto.randomUUID()}`, kind, input: steps[index - 1].id, ...(kind === 'command' ? { command: 'diff-check' as const } : { prompt: '' }) }
           steps.splice(index, 0, step); steps[steps.length - 1] = { ...steps[steps.length - 1], input: step.id }; update({ tasks: steps })
         }}><Plus size={13} />{t(kind === 'command' ? 'automations.addCheck' : 'automations.addReview')}</button>)}</div></details>}
-        {!reminder && <><p className="automation-field-hint">{t('automations.permission')}</p><div className="automation-preview-actions"><button type="button" disabled={!valid} onClick={() => void action(async () => { const result = await api.preview(draft.input, draft.id, draft.baselines); if (useAutomationsStore.getState().draft === draft) setPreview((result.targets ?? [{ ...result, workspaceId: draft.input.workspaceId, branch: draft.input.branch }]).map(item => [
-            (workspaces.find(project => project.id === item.workspaceId)?.name ?? item.workspaceId) + ' / ' + item.branch,
-            item.base.slice(0, 10) + ' → ' + item.head.slice(0, 10),
-            item.noChanges ? t('automations.no_changes') : item.files.length + ' ' + t('automations.files'), ...item.files,
-          ].join('\n')).join('\n\n')) })}>{t('automations.preview')}</button><button type="button" disabled={!valid} onClick={() => void action(() => save(draft.input.enabled, true))}>{t(draft.fromAgent && draft.input.enabled ? 'automations.enabledTrial' : 'automations.trial')}</button></div>{preview && <ScrollArea as="pre" className="automation-preview" role="status">{preview}</ScrollArea>}</>}
+        {!reminder && <><p className="automation-field-hint">{t(hasFolder ? 'automations.folderPermission' : 'automations.permission')}</p><div className="automation-preview-actions"><button type="button" disabled={!valid} onClick={() => void action(previewTargets)}>{t('automations.preview')}</button><button type="button" disabled={!valid} onClick={() => void action(() => save(draft.input.enabled, true))}>{t(draft.fromAgent && draft.input.enabled ? 'automations.enabledTrial' : 'automations.trial')}</button></div>{preview && <ScrollArea as="pre" className="automation-preview" role="status">{preview}</ScrollArea>}</>}
       </>}
       <footer className="automation-inline-footer"><button type="submit" className="automation-primary" disabled={!valid}><Check size={13} />{t(draft.fromAgent && draft.input.enabled ? 'automations.enable' : 'automations.saveTask')}</button>{!draft.input.enabled && <button type="button" disabled={!valid} onClick={() => void action(() => save(true))}>{t('automations.enable')}</button>}{draft.fromAgent && draft.input.enabled && <Button type="button" disabled={!valid} onClick={() => void action(() => save(false))}>{t('automations.saveDisabled')}</Button>}</footer>
     </fieldset>

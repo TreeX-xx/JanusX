@@ -507,3 +507,91 @@ test('built desktop saves a card, skips unchanged Git, reopens its panel and res
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('a folder without Git goes from an Island draft through preview and read-only incremental review', async ({ market }) => {
+  test.setTimeout(100_000)
+  const directory = await mkdtemp(join(tmpdir(), 'janusx-folder-review-'))
+  const root = join(directory, 'Documents')
+  await mkdir(root)
+  await writeFile(join(root, 'notes.md'), 'First folder sample')
+  await writeFile(join(root, '.env'), 'must-not-be-included')
+  let application: ElectronApplication | undefined
+  let project = '', proposalSent = false
+  const snapshots: string[] = []
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(Buffer.from(chunk))
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (!body.stream) {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ id: 'health', object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] }))
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const emit = (delta: object, finish_reason: string | null) => response.write(`data: ${JSON.stringify({ id: 'folder', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }] })}\n\n`)
+    const prompt = JSON.stringify(body.messages)
+    if (prompt.includes('folder sample')) {
+      snapshots.push(prompt)
+      emit({ role: 'assistant', content: JSON.stringify({ summary: 'Checked notes', coveredFiles: ['notes.md'], incomplete: false, findings: [] }) }, null)
+      emit({}, 'stop')
+    } else if (!proposalSent && body.tools?.some((item: { function: { name: string } }) => item.function.name === 'automation_review')) {
+      proposalSent = true
+      emit({ role: 'assistant', tool_calls: [{ index: 0, id: 'folder-proposal', type: 'function', function: {
+        name: 'automation_review', arguments: JSON.stringify({ action: 'propose', name: 'Review Documents', targets: [{ workspaceId: project, source: 'folder' }],
+          schedule: 'manual', providerId: 'openai-compatible', modelId: 'fixture-model', prompt: 'Summarize notes' }),
+      } }] }, null)
+      emit({}, 'tool_calls')
+    } else {
+      emit({ role: 'assistant', content: 'Draft prepared' }, null)
+      emit({}, 'stop')
+    }
+    response.end('data: [DONE]\n\n')
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    application = await market.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(directory, 'profile')}`], env: createDesktopTestEnv(directory) })
+    await seedIntroducedLearning(application.context())
+    const page = await application.firstWindow()
+    await installToolPlugins(page)
+    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 960))
+    await page.evaluate(() => window.electron.system.setLanguage('en'))
+    project = await page.evaluate(async path => (await (window as Host).electron.workspace.create({ name: 'Documents', path })).id, root)
+    const address = server.address() as { port: number }
+    await page.evaluate(async baseURL => {
+      const saved = await window.electron.llm.saveTerminalProvider('janus', { id: 'openai-compatible', name: 'Folder test', authType: 'api-key' as never,
+        enabled: true, apiKey: 'fixture-key', baseURL, modelId: 'fixture-model', models: ['fixture-model'],
+        extra: { protocol: 'chat-completions', chatModelLimits: { 'fixture-model': { contextWindow: 128000, maxOutputTokens: 4096 } } } })
+      if (!saved.success) throw new Error(saved.error)
+      await window.electron.llm.setTerminalDefault('janus', 'openai-compatible')
+    }, `http://127.0.0.1:${address.port}/v1`)
+    await page.reload()
+    await page.locator('.janus-island').dblclick()
+    await page.locator('.janus-chat-input').fill('#Automations Review the Documents folder')
+    await page.locator('.janus-chat-input').press('Enter')
+    const panel = page.locator('.automation-panel')
+    await expect(panel.locator('.automation-folder-path')).toContainText('Documents', { timeout: 20_000 })
+    expect(await page.evaluate(() => window.electron.automations.list())).toEqual([])
+    await panel.getByRole('button', { name: 'Preview range' }).click()
+    await expect(panel.locator('.automation-preview')).toContainText('Added · notes.md')
+    expect(snapshots).toEqual([])
+    await panel.getByRole('button', { name: 'Save and try' }).click()
+    await expect(panel.locator('.automation-report')).toContainText('Checked notes', { timeout: 20_000 })
+    expect(snapshots).toHaveLength(1)
+    expect(snapshots[0]).not.toContain('must-not-be-included')
+    await panel.getByRole('button', { name: 'Run now', exact: true }).click()
+    await expect(panel.locator('.automation-report')).toContainText('No changes to eligible text files')
+    expect(snapshots).toHaveLength(1)
+    await writeFile(join(root, 'notes.md'), 'Second folder sample')
+    await panel.getByRole('button', { name: 'Run now', exact: true }).click()
+    await expect(panel.locator('.automation-report')).toContainText('Checked notes')
+    await panel.locator('.automation-folder-files summary').click()
+    await expect(panel.locator('.automation-folder-files')).toContainText('Modified · notes.md')
+    expect(snapshots[1]).toContain('Second folder sample')
+    await page.screenshot({ path: 'artifacts/automations/folder-review-desktop.png' })
+  } finally {
+    await application?.close()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    if (!resolve(directory).startsWith(resolve(tmpdir()) + sep)) throw new Error('Unsafe cleanup')
+    await rm(directory, { recursive: true, force: true })
+  }
+})
