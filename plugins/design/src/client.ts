@@ -20,7 +20,7 @@ function call<T>(method: string, ...args: unknown[]): Promise<T> {
     port.postMessage({ id, method, args })
   })
 }
-function reportCanvas(reply: MessagePort, source: string, viewport?: DesignViewport | null) {
+function reportCanvas(reply: MessagePort, source: string, viewport?: DesignViewport | null, reload?: boolean) {
   const context = usePanel.getState().context
   const visible = () => {
     const current = usePanel.getState().context
@@ -38,6 +38,7 @@ function reportCanvas(reply: MessagePort, source: string, viewport?: DesignViewp
     } : null)
     reply.close()
   }
+  if (reload && visible()) window.dispatchEvent(new Event('janusx:reload-design'))
   if (context && visible() && viewport !== undefined && document.querySelector('iframe[data-design-lease]')) {
     setDesignSession(context.owner, { viewport: viewport ?? undefined })
     requestAnimationFrame(() => requestAnimationFrame(respond))
@@ -58,7 +59,7 @@ export function connectPanel(channel: MessagePort) {
       useDesignSessions.setState({ sessions: { [context.owner]: context.session } })
       usePanel.setState({ context })
     } else if (data.event === 'canvas' && ports[0]) {
-      reportCanvas(ports[0], data.source, data.viewport)
+      reportCanvas(ports[0], data.source, data.viewport, data.reload)
     } else if (data.event === 'home') {
       const owner = usePanel.getState().context?.owner
       if (owner) void showDesignHome(owner)
@@ -73,6 +74,16 @@ export function connectPanel(channel: MessagePort) {
   }
 }
 export const designApi: Omit<DesignAPI, 'onRequested' | 'onLibraryChanged' | 'onCanvasQuery' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
+  revisions: async (_scope,_source,lease,action) => {
+    if (action && 'save' in action) {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
+      if (frame?.dataset.designLease === lease) {
+        const thumbnail = await previewThumbnail(frame)
+        if (thumbnail && thumbnail.length <= 100000) action = { ...action, thumbnail }
+      }
+    }
+    return call('revisions',lease,action)
+  },
   services: () => call('services'),
   location: lease => call('location', lease),
   inspect: lease => call('inspect', lease),
@@ -102,12 +113,15 @@ export function recordDesignPreview(key: string, source: string) {
   if (session?.page === 'preview' && session.source === source && session.recent[0] !== source)
     setDesignSession(key, { recent: [source, ...session.recent.filter(path => path !== source)].slice(0, 8) })
 }
+function previewThumbnail(frame: HTMLIFrameElement) {
+  const { x, y, width, height } = frame.getBoundingClientRect()
+  return call<string | null>('thumbnail', frame.dataset.designLease, { x, y, width, height }).catch(() => null)
+}
 export async function showDesignHome(key: string) {
   const session = useDesignSessions.getState().sessions[key]
   const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
   if (frame && session?.page === 'preview') {
-    const { x, y, width, height } = frame.getBoundingClientRect()
-    const thumbnail = await call<string | null>('thumbnail', frame.dataset.designLease, { x, y, width, height }).catch(() => null)
+    const thumbnail = await previewThumbnail(frame)
     const current = useDesignSessions.getState().sessions[key]
     if (current?.source !== session.source || current.page !== 'preview') return
     if (thumbnail) { setDesignSession(key, { page: 'home', thumbnail }); return }

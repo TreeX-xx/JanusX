@@ -9,7 +9,11 @@ import { designWorktree, projectDesignSource } from '../design/project'
 import { listDesigns, saveDesign } from '../design/library'
 import { designPageServices } from '../design/pages'
 import { previewSources } from '../design/preview-sources'
-import { designAvailable } from '../design/plugin'
+import { designAvailable, designAsset, designVersion } from '../design/plugin'
+import { isStandalone } from '../../shared/design/standalone'
+import { resolveIndependent } from '../design/files'
+import { libraryAction } from '../design/library-actions'
+import { designCommand, isLibraryCommand } from '../design/commands'
 import { designClientPath } from '../design/client-path'
 import { runCanvasCommand } from '../design/canvas'
 import { terminalManager } from '../terminal/manager'
@@ -539,9 +543,26 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const scope = { workspaceId: state.workspaceId, worktree: state.cwd }
       const root = await designWorktree(workspaceRoot, scope)
       if (!active()) return false
+      if (command.action === 'capabilities') {
+        const updated = !!designAsset('runtime/agent.mjs', false)
+        return { desktop: app.getVersion(), plugin: designVersion(scope.workspaceId), protocol: 2,
+          commands: [...designCommand.optionsMap.keys()].filter(action => updated ||
+            ['open','save','list','sources','services','capabilities','history','archive','checkpoint','restore','diff','relink','assets','import','fork','bundle','create','independent'].includes(String(action))),
+          updatePlugin: !updated, scope: 'worktree' }
+      }
+      if (isLibraryCommand(command)) {
+        const result = await libraryAction(root,scope.workspaceId,command,active)
+        if (!active()) return false
+        if (['archive','create','fork','relink'].includes(command.action) || (command.action === 'independent' && command.operation === 'create')) {
+          const independent = command.action === 'independent' || ('source' in command && isStandalone(command.source))
+          sendToRenderer(getMainWindow(), DESIGN_CHANNELS.libraryChanged, independent ? undefined : scope)
+        }
+        return result
+      }
       switch (command.action) {
         case 'open': {
-          const source = command.source === null ? null : await projectDesignSource(root, command.source)
+          const source = command.source === null ? null : isStandalone(command.source)
+            ? (await resolveIndependent(root,command.source)).source : await projectDesignSource(root, command.source)
           const window = getMainWindow()
           if (!active() || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
           window.webContents.send(DESIGN_CHANNELS.requested, { ...scope, terminalId: id, source } satisfies DesignRequest)

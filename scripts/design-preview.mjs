@@ -12,13 +12,38 @@ const help = `Usage: node "$JANUSX_DESIGN_CLIENT" <command>
   open-name <name>         Preview one exact, unique library name.
   sources [query]          Find candidate project files by path (JSON).
   services                 List running project pages (JSON).
+  capabilities | doctor    Check desktop, plugin, commands and session access.
+  create <file.tsx> <name>  Create a new component and library entry.
+  archive <source>          Remove only the library record. Preserve project files.
+  relink <source> <file>    Reconnect an entry to an existing worktree file.
+  independent list | independent create <name>    Worktree-local independent designs.
+  history <source>          List up to 50 revisions (most recent first).
+  checkpoint <source> [name]    Save the current source and its local dependencies.
+  diff <source> <from> <to>     Compare revision IDs.
+  restore <source> <id> <current-id>    Restore an owned design after checkpointing.
+  fork <source> <new-folder> [id]      Branch and register a design.
+  bundle <source> <new-folder> [id]    Deliver source, assets and a dependency manifest.
+  assets <source> [file]    List referenced assets or copy a worktree asset into assets/.
+  snapshot                 Return current elements with short-lived refs (max 300).
+  click | hover <ref>       Interact with a visible, enabled element in interaction mode.
+  fill <ref> <value> | press <ref> <key> | scroll <dy> [ref]
+  wait <text> | reload | reset    Wait up to 10s, or reload the document (reset also fits).
+  locate | styles | ancestors | measure [ref] [other-ref]   Default to selected element.
+  tokens | variants        Inspect CSS variables and component exports.
+  apply <JSON>             Set viewport, theme, locale, props or variant.
+  boards <source>          List saved boards.
+  board add <source> <name> <JSON> | board remove <source> <name>
+  board switch <name>      Apply the current design's saved board.
+  audit [all|layout|spacing|contrast|interaction|resources|console|responsive]
+  batch <source> <new-folder> [sizes...] [--full]    Render saved boards (or sizes),
+                           PNGs, side-by-side HTML and JSON checks in the background.
   current                  Read this session's source, live target and mode.
   status [--wait]          Read readiness, render error and viewport. Wait up to 30s while loading.
   selection                Read the user-selected element, bounds and styles in Design mode.
   viewport <size>          phone, tablet, desktop, auto, or WIDTHxHEIGHT (240–3840, up to 8 MP).
   screenshot [file.png]    Capture the visible preview at its CSS dimensions.
   compare <base.png> [diff.png] Compare against the live preview. Optionally mark changed pixels.
-  export <file.png|file.pdf>    Export the visible canvas as PNG or a one-page raster PDF.
+  export <file.png|file.pdf|file.html>    Export PNG, one-page raster PDF or offline HTML image.
                            Files are worktree-relative. Use existing folders and new filenames.
   save <target> <name>     Save to the current worktree library and print the entry (JSON).
                            Use 1–160 characters. The same source updates the existing entry.
@@ -32,7 +57,7 @@ async function call(action, body = {}) {
   const response = await new Promise((accept, reject) => {
     const req = request({
       host: '127.0.0.1', port: Number(port), path: '/api/design/' + action, method: 'POST',
-      agent: false, signal: AbortSignal.timeout(action === 'sources' ? 15000 : 5000),
+      agent: false, signal: AbortSignal.timeout(action === 'batch' ? 65000 : ['sources', 'fork', 'bundle', 'checkpoint', 'restore'].includes(action) ? 15000 : 5000),
       headers: { authorization: 'Bearer ' + token, 'x-janusx-terminal': terminal, 'content-type': 'application/json' },
     }, accept)
     req.on('error', reject)
@@ -58,7 +83,70 @@ async function open(source) {
   console.log('Design request accepted for this session.')
 }
 
+function size(value) {
+  const preset = new Map([['phone', '390x844'], ['tablet', '768x1024'], ['desktop', '1440x900']])
+  const match = /^(\d{3,4})[xX×](\d{3,4})$/.exec(preset.get(value) ?? value)
+  if (!match) throw new Error('Use phone, tablet, desktop or WIDTHxHEIGHT.')
+  return { width: Number(match[1]), height: Number(match[2]) }
+}
+function settings(text) {
+  const value = JSON.parse(text)
+  if (typeof value.viewport === 'string') value.viewport = size(value.viewport)
+  return value
+}
 async function run([command, ...args]) {
+  const [a, b, c, d] = args
+  const n = args.length
+  const send = async (action, body) => console.log(JSON.stringify(await call(action, body)))
+  if (command === 'doctor' && !n) {
+    try { return await send('capabilities') } catch (error) {
+      process.exitCode = 1
+      return console.log(JSON.stringify({ connected: false, error: error.message }))
+    }
+  }
+  if (['capabilities', 'snapshot', 'tokens', 'variants', 'reload'].includes(command) && !n) return send(command)
+  if (command === 'reset' && !n) { await call('viewport', { viewport: null }); return send('reload') }
+  if (['click', 'hover'].includes(command) && n === 1) return send(command, { ref: a })
+  if (command === 'fill' && n === 2) return send(command, { ref: a, value: b })
+  if (command === 'press' && n === 2) return send(command, { ref: a, key: b === 'Space' ? ' ' : b })
+  if (command === 'scroll' && (n === 1 || n === 2)) return send(command, { dy: Number(a), ref: b })
+  if (command === 'wait' && n === 1) {
+    const deadline = Date.now() + 10000
+    const start = await call('current')
+    do {
+      const result = await call('wait', { text: a })
+      if (result.source !== start.source) throw new Error('The preview changed.')
+      if (result.found) return console.log(JSON.stringify(result))
+      await delay(250)
+    } while (Date.now() < deadline)
+    throw new Error('Visible text not found within 10s.')
+  }
+  if (['locate', 'ancestors', 'styles', 'measure'].includes(command) && n <= (command === 'measure' ? 2 : 1)) return send(command, { ref: a, other: b })
+  if (command === 'audit' && n <= 1) return send(command, { check: a ?? 'all' })
+  if (command === 'apply' && n === 1) return send(command, { settings: settings(a) })
+  if (command === 'board') {
+    if (a === 'add' && n === 4) return send('boards', { source: b, name: c, settings: settings(d) })
+    if (a === 'remove' && n === 3) return send('boards', { source: b, name: c, remove: true })
+    if (a === 'switch' && n === 2) {
+      const { source } = await call('current')
+      const board = (await call('boards', { source })).boards.find(item => item.name === b)
+      if (!board) throw new Error('Unknown board for this design.')
+      return send('apply', { settings: board.settings, source })
+    }
+  }
+  if (command === 'create' && n === 2) return send(command, { output: a, name: b })
+  if (command === 'relink' && n === 2) return send(command, { source: a, replacement: b })
+  if (command === 'independent' && ((a === 'list' && n === 1) || (a === 'create' && n === 2))) return send(command, { operation: a, name: b })
+  if (['archive', 'history', 'assets', 'boards'].includes(command) && n === 1) return send(command, { source: a })
+  if (command === 'assets' && n === 2) return send('import', { source: a, asset: b })
+  if (command === 'checkpoint' && (n === 1 || n === 2)) return send(command, { source: a, name: b })
+  if (command === 'diff' && n === 3) return send(command, { source: a, from: b, to: c })
+  if (command === 'restore' && n === 3) return send(command, { source: a, revision: b, expected: c })
+  if (['fork', 'bundle'].includes(command) && (n === 2 || n === 3)) return send(command, { source: a, output: b, revision: c })
+  if (command === 'batch' && n >= 2) {
+    const sizes = args.slice(2).filter(value => value !== '--full').map(size)
+    return send(command, { source: a, output: b, sizes: sizes.length ? sizes : undefined, full: args.slice(2).includes('--full') })
+  }
   if (command === '--help' && !args.length) return console.log(help)
   if (command === '--home' && !args.length) return open(null)
   if (command === 'status' && (!args.length || (args.length === 1 && args[0] === '--wait'))) {
@@ -73,10 +161,7 @@ async function run([command, ...args]) {
   }
   if (['current', 'services', 'selection'].includes(command) && !args.length) return console.log(JSON.stringify(await call(command)))
   if (command === 'viewport' && args.length === 1) {
-    const presets = new Map([['phone', '390x844'], ['tablet', '768x1024'], ['desktop', '1440x900']])
-    const match = /^(\d{3,4})[xX×](\d{3,4})$/.exec(presets.get(args[0]) ?? args[0])
-    const viewport = match ? { width: Number(match[1]), height: Number(match[2]) } : null
-    if (viewport || args[0] === 'auto') return console.log(JSON.stringify(await call(command, { viewport })))
+    return send(command, { viewport: a === 'auto' ? null : size(a) })
   }
   if (command === 'screenshot' && args.length <= 1) {
     const output = args[0] ?? 'design-' + Date.now() + '.png'

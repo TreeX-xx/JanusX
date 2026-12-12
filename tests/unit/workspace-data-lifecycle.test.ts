@@ -51,6 +51,18 @@ it('loads workspace data using the profile volume’s case rules', async () => {
   else expect(reopened.id).not.toBe(item.id)
 })
 
+it('counts design history blobs while refusing unknown private folders', async () => {
+  const { id } = await registered()
+  const folder = await store.withDesignDirectory(cwd,true,async directory => directory)
+  const before = await store.measure(id)
+  const history = join(folder,'history','a'.repeat(64))
+  await mkdir(history,{recursive:true})
+  await writeFile(join(history,'index.json'),'{}')
+  expect(await store.measure(id)).toBe(before + 2)
+  await mkdir(join(history,'unknown'))
+  await expect(store.measure(id)).rejects.toThrow('Unknown private directory')
+})
+
 it('rejects a linked profile ancestor when reading existing workspace data', async () => {
   const { id } = await registered()
   const alternateCase = join(base, 'Profile')

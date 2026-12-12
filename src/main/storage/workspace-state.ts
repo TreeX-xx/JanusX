@@ -375,7 +375,9 @@ export class WorkspaceStateStore {
       await plain(path)
       if (item.isDirectory()) {
         const rel = relative(root, path).split(sep).join('/')
-        if (!['logs', 'checkpoints', 'checkpoints/blobs'].includes(rel)) throw new Error(`Unknown private directory retained: ${rel}`)
+        // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+        const designData = /^designs(?:\/history(?:\/[a-f0-9]{64})?)?$/.test(rel)
+        if (!designData && !['logs', 'checkpoints', 'checkpoints/blobs'].includes(rel)) throw new Error(`Unknown private directory retained: ${rel}`)
         yield* this.privateFiles(root, path)
       }
       else if (item.isFile()) yield path

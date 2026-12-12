@@ -1,10 +1,12 @@
+import { Button } from '@janusx/ui'
 import { attachPreview, designApi } from './client'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, MousePointer2, Scan } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, History, MousePointer2, Scan } from 'lucide-react'
 import { useI18n } from './client'
 import type { DesignEntry, DesignScope } from '../../../src/shared/ipc/design'
 import { recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './client'
 import { isStandalone } from '../../../src/shared/design/standalone'
+import { DesignHistory } from './DesignHistory'
 import { DesignHome } from './DesignHome'
 import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../src/shared/design/targets'
 import { DesignProjectPage } from './DesignProjectPage'
@@ -14,8 +16,8 @@ import { useDesignService } from './useDesignService'
 import { DesignPreview } from './DesignPreview'
 import styles from './DesignPanel.module.css'
 
-export default function DesignPanel({ owner, scope, session, terminal, active, mountedSource }: {
-  owner: string; scope: DesignScope; session: DesignSession; terminal?: boolean; active: boolean; mountedSource: string
+export default function DesignPanel({ owner, scope, session, terminal, active, mountedSource, allowHistory }: {
+  allowHistory?: boolean; owner: string; scope: DesignScope; session: DesignSession; terminal?: boolean; active: boolean; mountedSource: string
 }) {
   const { t } = useI18n()
   const api = designApi
@@ -25,6 +27,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const [name, setName] = useState('')
   const [saveSource, setSaveSource] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [historyLease,setHistoryLease] = useState('')
   const [busy, setBusy] = useState(false)
   const { page, source } = session
   const showPreview = page === 'preview'
@@ -196,6 +199,9 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
               {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
             </button>)}
           </div>
+          {!routePreview && url && allowHistory && <Button variant="plain" className={styles.icon} aria-label={t('common:design.history')}
+            title={t('common:design.history')} aria-expanded={historyLease === preview.lease}
+            onClick={() => setHistoryLease(current => current === preview.lease ? '' : preview.lease)}><History /></Button>}
           {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
             onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
           {!independent && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
@@ -206,6 +212,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         </div>
       </>}
     </header>}
+    {showPreview && historyLease && historyLease === preview.lease && url && <DesignHistory key={historyLease} owner={owner}
+      scope={scope} source={source} lease={historyLease} close={() => setHistoryLease('')} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} independentItems={independentItems} source={source}
       recent={session.recent} title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select}

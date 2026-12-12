@@ -1,4 +1,5 @@
 // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+import { unwatchDesign } from './history'
 import { startDesignPreview } from './preview'
 
 interface Service {
@@ -31,7 +32,7 @@ export async function connectPreview(lease: string, workspaceId: string, root: s
     const ready = startDesignPreview(root, source, temp, controller.signal, () => {
       if (services.get(key)?.controller !== controller) return
       services.delete(key)
-      for (const id of active) { clients.delete(id); stopped(id) }
+      for (const id of active) { unwatchDesign(id); clients.delete(id); stopped(id) }
       active.clear()
     })
     service = { controller, clients: active, ready }
@@ -72,6 +73,7 @@ export function matchesPreviewDocument(lease: string, href: string) {
 }
 
 export function closePreview(lease: string) {
+  unwatchDesign(lease)
   const client = clients.get(lease)
   clients.delete(lease)
   if (!client) return

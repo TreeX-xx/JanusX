@@ -37,7 +37,7 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
   useEffect(() => {
     const styles = getComputedStyle(document.documentElement)
     const { owner, scope, active, mountedSource, terminal, worker, session } = props
-    context.current = { owner, scope, active, mountedSource, session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
+    context.current = { owner, scope, active, mountedSource, allowHistory: !worker, session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
       tokens: Object.fromEntries(themeTokens.map(name => [name, styles.getPropertyValue(name).trim()])) }
     channel.current?.postMessage({ context: context.current, sessionRevision: acceptedRevision.current })
   }, [props, theme, currentLanguage, libraryRevision])
@@ -65,6 +65,13 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
           if (leases.size >= 2 || leases.has(lease) || source !== latest.current.mountedSource) throw new Error('Invalid preview lease')
           leases.set(lease, source)
           try { return await api.open(scope, source, lease) } catch (error) { leases.delete(lease); throw error }
+        }
+        case 'revisions': {
+          const lease = z.string().uuid().parse(a)
+          if (!active || worker || leases.get(lease) !== session.source) throw new Error('Design preview changed')
+          const change = z.union([z.object({save:z.string().max(100), thumbnail:z.string().max(100000).startsWith('data:image/jpeg;base64,').optional()}).strict(),
+            z.object({restore:z.string().uuid(),expected:z.string().uuid()}).strict(), z.object({board:z.string().max(100)}).strict()]).optional().parse(b)
+          return api.revisions(scope,session.source,lease,change)
         }
         case 'close': case 'location': case 'inspect': case 'thumbnail': case 'attach': {
           const lease = z.string().uuid().parse(a), source = leases.get(lease)

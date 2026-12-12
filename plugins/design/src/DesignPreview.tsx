@@ -1,3 +1,4 @@
+import { Button } from '@janusx/ui'
 import { designApi } from './client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Scan } from 'lucide-react'
@@ -23,7 +24,16 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   const { t, currentLanguage } = useI18n()
   const theme = useThemeStore(s => s.theme)
   const externalDocument = isProjectPage(source) || isHtmlDesign(source) || isStandalone(source)
+  // Adding an export can cause Vite to reload immediately after a choice.
+  // Keep that choice in the panel for this lease only.
+  const chosenExport = useRef('')
+  const restoreExport = useRef(false)
   const [reload, setReload] = useState(0)
+  useEffect(() => {
+    const refresh = () => { chosenExport.current = ''; setDocumentId(0); setReadyDocument(0); setReload(n => n + 1) }
+    window.addEventListener('janusx:reload-design', refresh)
+    return () => window.removeEventListener('janusx:reload-design', refresh)
+  }, [])
   const [documentFailed, setDocumentFailed] = useState(false)
   const [initialUrl, setInitialUrl] = useState(() => externalDocument ? url : url + '?' + new URLSearchParams({ theme, lang: currentLanguage }))
   const [exports, setExports] = useState<{ names: string[]; chosen: string }>({ names: [], chosen: '' })
@@ -79,6 +89,13 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
       if (event.data?.type !== 'janusx:design-exports') return
       const { names, chosen } = event.data
       if (typeof chosen !== 'string' || !Array.isArray(names) || !names.every(n => typeof n === 'string')) return
+      if (restoreExport.current && chosenExport.current && names.includes(chosenExport.current) && chosen !== chosenExport.current) {
+        restoreExport.current = false
+        target?.postMessage({ type:'janusx:design-export', name:chosenExport.current },origin)
+        return
+      }
+      restoreExport.current = false
+      chosenExport.current = chosen
       setExports({ names, chosen })
     }
     let current = true
@@ -148,16 +165,18 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
 
   return <>
     {exports.names.length > 1 && <label className={styles.exportChoice}>{t('common:design.exportChoice')}
-      <select disabled={disconnected} value={exports.chosen} onChange={e => frame.current?.contentWindow?.postMessage(
-        { type: 'janusx:design-export', name: e.target.value }, new URL(url).origin)}>
+      <select disabled={disconnected} value={exports.chosen} onChange={e => {
+        chosenExport.current = e.target.value
+        frame.current?.contentWindow?.postMessage({ type:'janusx:design-export', name:e.target.value },new URL(url).origin)
+      }}>
         {exports.names.map(name => <option key={name}>{name}</option>)}
       </select></label>}
     <div className={styles.stage} data-designing={designing || !!viewport || undefined}>
       {(designing || viewport) && <div className={styles.artboardCaption}>
         {viewport ? <><small>{viewport.width} × {viewport.height}</small>
-          <button className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
+          <Button variant="plain" className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
             {t('common:design.fitPanel')}
-          </button></> : size.width > 0 && <small>{size.width} × {size.height}</small>}
+          </Button></> : size.width > 0 && <small>{size.width} × {size.height}</small>}
         {designing && <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
           title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
           <Scan aria-hidden="true" />{t('common:design.precisePick')}
@@ -171,7 +190,7 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
           data-inspecting={active && status === 'ready'}
           style={viewport ? { width: viewport.width, height: viewport.height, transform: 'translate(-50%, -50%) scale(' + scale + ')' } : undefined}
           src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
-          onLoad={() => { setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
+          onLoad={() => { restoreExport.current = true; setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
       </div>
     </div>
     {designing && <div className={styles.inspectBar}>

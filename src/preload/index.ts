@@ -871,6 +871,7 @@ contextBridge.exposeInMainWorld('electron', {
     onChanged: callback => subscribeIpcEvent(DESIGN_CHANNELS.changed, callback),
     thumbnail: captureDesignThumbnail,
     onCanvasQuery,
+    revisions: (...args) => ipcRenderer.invoke(DESIGN_CHANNELS.revisions, ...args),
     onStopped: callback => subscribeIpcEvent(DESIGN_CHANNELS.stopped, callback),
     relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
     remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),

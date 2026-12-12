@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-12-01",
-  "updated": "2026-12-12T17:02:42.376Z",
+  "updated": "2026-12-12T17:31:51.921Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/41300ef4-229c-4b49-9f52-1efab7c12209"
 }
 ---
@@ -20,7 +20,7 @@
 
 已有项目沿用自身的框架与开发服务。具备热更新的 React、Vue 项目均可作为预览来源。从零起稿时首版提供 React 模板；设计 JanusX 自身界面时复用现有组件。[JanusX UI](../../../../../packages/ui/README.md)
 
-组件预览支持点选元素，引用包含组件入口与 DOM 选择器。嵌套 React 组件的源码行定位留待后续。浏览器与 HTML 预览选取、Figma 画框参考分别由各自的工具维护。[浏览器与 HTML 预览选取](../../../workbench/browser/requirements/element-picker-ai-edit.md) · [Figma 服务集成](../../integrations/service-integrations.md#figma-direction)
+组件预览支持点选元素，引用包含组件入口与 DOM 选择器。Agent 可按组件开发信息和原文件中的唯一属性定位部分元素，缺少依据时只返回可确认的信息。浏览器与 HTML 预览选取、Figma 画框参考分别由各自的工具维护。[浏览器与 HTML 预览选取](../../../workbench/browser/requirements/element-picker-ai-edit.md) · [Figma 服务集成](../../integrations/service-integrations.md#figma-direction)
 
 ## 下一阶段开发重点
 
@@ -84,15 +84,43 @@ JanusX 的组件预览会核对 Tailwind、PostCSS 配置、编译器版本和�
 | `viewport <尺寸>` | 用 `phone`、`tablet`、`desktop` 切换到 390 × 844、768 × 1024、1440 × 900，或指定 `宽x高`。两边各 240 至 3840 像素，总计不超过 800 万像素。用 `auto` 或点击「适应面板」恢复。 |
 | `screenshot [文件.png]` | 截取当前可见画布。省略文件名时在工作树根目录生成带时间戳的 PNG。 |
 | `compare <基准.png> [差异.png]` | 将当前画布与同尺寸的基准图逐像素比较。返回差异像素数、占比和最小包围矩形。可选差异图用洋红色标出变化。 |
-| `export <文件.png或文件.pdf>` | 导出可见画布的 PNG 或单页位图 PDF。 |
+| `export <文件>` | 导出可见画布的 PNG、单页位图 PDF 或内嵌图片的离线 HTML。 |
+| `doctor`、`capabilities` | 检查桌面、插件和本地协议版本，返回当前工作树命令。旧宿主的 404 会提示更新。 |
+| `snapshot`、`click`、`fill`、`press`、`scroll`、`hover`、`wait` | 用最新的元素编号触发画布内的 DOM 事件，或等待可见文本。输入动作限交互模式，事件模拟无法替代真实系统手势。重新获取元素、导航或更换节点后旧编号失效。 |
+| `reload`、`reset` | 重新加载预览文档。重置还会恢复自动尺寸。 |
+| `locate`、`styles`、`ancestors`、`measure` | 从编号或用户选区读取组件和样式文件、计算样式、父级结构、位置与间距。源码行只在字面属性能唯一匹配时提供。 |
+| `variants`、`apply`、`boards`、`board add/switch/remove` | 保存和切换每个设计的画板。每个入口最多十二个命名配置，包含视口、主题、语言、组件导出名和简单属性。 |
+| `tokens`、`assets` | 读取文档根元素的 CSS 变量、可静态识别的素材引用，或复制工作树内的图片、字体、视频到设计的 assets 目录。 |
+| `audit`、`batch` | 就地检查当前画布，或从本地文件独立渲染多个状态，输出 PNG、并排查看的 HTML 和 JSON 报告。 |
+| `create`、`archive`、`relink`、`independent list/create` | 创建并登记组件、移除登记、重新关联入口，或管理工作树内的独立设计。保留源文件。 |
+| `checkpoint`、`history`、`diff`、`restore`、`fork` | 保存版本、列出历史、比较文件与文本差异、核对当前版本后恢复或复制到新目录并登记。 |
+| `bundle` | 在新目录交付源码、可识别的本地依赖和清单。外部组件、包和动态资源仍需在目标项目中解析。 |
 
-[画布查询](../../../../../src/main/design/canvas.ts)由桌面端和设计插件共同处理。当前会话、工作树、预览来源和正在使用的画布必须匹配。只有前台项目预览支持视口调整、选区读取和图像操作。选区来自用户点选，接口不接受自定义选择器、脚本或桌面坐标。渲染诊断包括预览启动失败、断连、Vite 错误浮层和 React 预览错误边界。页面文本和样式只用作参考数据。
+[画布查询](../../../../../src/main/design/canvas.ts)由桌面端和设计插件共同处理。当前会话、工作树、预览来源和正在使用的画布必须匹配。当前画布的视口、选区和截图操作限定在本终端的前台预览。选区来自用户点选，接口不接受自定义选择器、脚本或桌面坐标。渲染诊断包括预览启动失败、断连、Vite 错误浮层和 React 预览错误边界。页面文本和样式只用作参考数据。
 
 固定视口按指定宽高排版，再等比缩小至面板可用空间。切换来源会重置尺寸。截图前后校验[面板位置与遮挡](../../../../../src/preload/design-thumbnail.ts)和预览文档。输出按视口 CSS 尺寸缩放，较小的面板会限制图像细节。[导出和对比](../../../../../src/main/design/artifacts.ts)使用工作树内已有目录和新文件名，保留同名文件。基准图须为不超过 32 MiB 的普通 PNG。比较前应固定视口和界面状态，动画、时间和悬停也会造成像素差异。
 
-查询和保存返回 JSON。客户端通过[本地会话桥](../../../../../src/main/notifications/agent-hook-bridge.ts)发送请求。[终端处理器](../../../../../src/main/ipc/terminal-handlers.ts)校验专用凭据，从活跃终端取得工作区和工作树，与桌面共用[工作树和来源校验](../../../../../src/main/design/project.ts)。后台预览请求只更新[所属终端的设计](../../../../../src/renderer/src/design/launcher.tsx)。独立设计、删除和重新关联由用户在面板操作。SuperAgent Worker 的凭据只允许提交所属执行的预览。
+查询和保存返回 JSON。客户端通过[本地会话桥](../../../../../src/main/notifications/agent-hook-bridge.ts)发送请求。[终端处理器](../../../../../src/main/ipc/terminal-handlers.ts)校验专用凭据，从活跃终端取得工作区和工作树，与桌面共用[工作树和来源校验](../../../../../src/main/design/project.ts)。后台预览请求只更新[所属终端的设计](../../../../../src/renderer/src/design/launcher.tsx)。归档只移除登记，独立设计按目录限定在当前工作树。SuperAgent Worker 的凭据只允许提交所属执行的预览。
 
-[桌面验收](../../../../../tests/e2e/desktop-design.spec.ts)覆盖源码热更新、保存和重启恢复、主页往返、导入、创建，以及受管终端的跨会话刷新、按名称重开、视口切换、截图对比、导出和错误诊断。
+### 画板、验收与交付
+
+[画板与历史版本](../../../../../plugins/design/src/DesignHistory.tsx)在预览工具栏按需展开。用户可以保存命名版本、查看最近手动保存时可用的缩略图、确认恢复或切换已保存的画板。工作树内的独立设计可通过 `independent list` 查询，入口使用返回的设计标识。工作树以外的独立目录只通过用户面板访问。
+
+例如为手机工作台创建一个配对状态，切换到该状态后，在后台验收所有画板。
+
+```sh
+node "$JANUSX_DESIGN_CLIENT" board add design/iphone-workbench/Workbench.tsx 配对 '{"viewport":"phone","props":{"startAtPairing":true}}'
+node "$JANUSX_DESIGN_CLIENT" board switch 配对
+node "$JANUSX_DESIGN_CLIENT" batch design/iphone-workbench/Workbench.tsx review-boards
+```
+
+切换画板时组件会重新挂载，使初始参数生效。组件参数适用于工作树 React 和 Vue 入口，主题和语言需要页面响应相应设置。普通网页保留其自己的交互状态。[后台渲染](../../../../../src/main/design/render.ts)使用单个隔离窗口顺序处理本地入口，不操作当前预览。显式传入尺寸会替代已保存画板，未设置尺寸时使用 390 × 844。加 `--full` 按文档高度扩大视口，受 800 万像素和 8000 像素高度限制，嵌套滚动区仍由页面控制。
+
+[画布检查](../../../../../plugins/design/runtime/agent.mjs)按需运行，返回有位置和标签的问题线索。溢出、文字裁切、遮挡、间距、纯色对比度、资源加载及组件运行错误都需要结合实际画面判断。每次最多检查 3000 个节点并列出 80 项提示。控制台诊断仅覆盖组件预览捕获的近期错误。画布内容始终作为不受信任的数据处理。
+
+[版本记录](../../../../../src/main/design/history.ts)在打开独立稿或专用设计子目录下的稿件时开始，文件连续变更后等待一秒再保存，内容未变时跳过自动版本。最多保留最近 50 版，文件按内容去重。单版最多 256 个文件和 32 MiB。只追踪入口目录以下可静态解析的本地引用，不跟随符号链接。独立稿和专用目录下的设计可以恢复，项目共享入口可查看差异并另存分支。恢复要求最新版本 ID 和当前内容同时匹配，发现外部写入时先停止。恢复保留无关文件，不变更 Git 暂存区。自动记录依赖活跃预览和文件监听，在关键改动前可显式执行 `checkpoint`。
+
+[桌面验收](../../../../../tests/e2e/desktop-design.spec.ts)覆盖源码热更新、保存和重启恢复、主页往返、导入、创建，以及受管终端的跨会话刷新、按名称重开、视口切换、截图对比、交互、版本恢复、画板切换、后台渲染、导出和错误诊断。
 
 ## Open Vetta 的预览参考
 

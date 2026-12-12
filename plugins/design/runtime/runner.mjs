@@ -8,6 +8,9 @@ import { pathToFileURL, URL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { previewStyles } from './preview-styles.mjs'
 
+// The packaged Electron host runs in production. Vite and React's JSX runtime
+// must agree on development mode for source locations and hot refresh.
+process.env.NODE_ENV = 'development'
 const root = process.cwd()
 const source = process.argv[2]
 const requireProject = createRequire(join(root, 'package.json'))
@@ -22,7 +25,7 @@ let reactPlugin
 try { reactPlugin = requireProject.resolve('@vitejs/plugin-react') } catch { /* Vite also supports TSX directly. */ }
 const mount = '/__janus_design_entry.jsx'
 const mountId = normalizePath(join(root, mount))
-const html = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>#root{height:100%;overflow:auto}</style></head><body><div id="root"></div><script type="module" src="' + mount + '"></script></body></html>'
+const html = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script>window.__janusDesignErrors=[];const record=t=>{const a=window.__janusDesignErrors;if(a.length===20)a.shift();a.push(String(t).slice(0,512))};window.addEventListener("error",e=>record(e.message));window.addEventListener("unhandledrejection",e=>record(e.reason));const log=console.error.bind(console);console.error=(...args)=>{record(args[0]);log(...args)}</script><style>#root{height:100%;overflow:auto}</style></head><body><div id="root"></div><script type="module" src="' + mount + '"></script></body></html>'
 const componentFile = normalizePath(resolve(root, source))
 const adapter = janus ? `
 import { installElectronApiFallback } from '@/lib/electron-api-fallback'
@@ -92,17 +95,29 @@ function choices() {
   return Object.keys(exportsByName).filter(name => /^[A-Z]/.test(name) && isComponent(exportsByName[name]))
 }
 function reportReady(names) {
+  document.documentElement.dataset.janusRendered = 'true'
   if (parent === window) return
   parent.postMessage({ type: 'janusx:design-exports', names, chosen }, '*')
   parent.postMessage({ type: 'janusx:design-ready' }, '*')
+}
+let settings = {}, generation = 0
+let hostTheme = document.documentElement.dataset.theme, hostLanguage = language
+window.__janusApply = async next => {
+  if (next.variant && !choices().includes(next.variant)) throw new Error('Unknown component')
+  if (next.variant || next.replace) chosen = next.variant || ''
+  settings = window.__janusSettings = { ...(next.replace ? {} : settings), ...next }
+  if (next.theme || next.locale || next.replace) await appearance(settings.theme || hostTheme, settings.locale || hostLanguage)
+  if (next.props || next.variant || next.replace) { generation++; render(exportsByName) }
 }
 function render(mod) {
   exportsByName = mod
   const names = isComponent(mod.default) ? [] : choices()
   if (!names.includes(chosen)) chosen = names[0] || ''
+  window.__janusVariants = names
+  if (chosen) window.__janusSettings = { ...settings, variant: chosen }
   const component = chosen ? mod[chosen] : mod.default
   const content = isComponent(component)
-    ? <PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>
+    ? <PreviewBoundary revision={++revision}>{React.createElement(component, { ...settings.props, key: generation })}</PreviewBoundary>
     : <p data-design-render-error="">{language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。'}</p>
   // The host can restore the selected DOM node after the component has mounted.
   flushSync(() => root.render(content))
@@ -113,7 +128,9 @@ window.addEventListener('message', async event => {
   if (parent === window || event.source !== parent) return
   const data = event.data
   if (data?.type === 'janusx:design-appearance' && typeof data.theme === 'string') {
-    await appearance(data.theme, data.lang === 'en' ? 'en' : 'zh-CN')
+    hostTheme = data.theme
+    hostLanguage = data.lang === 'en' ? 'en' : 'zh-CN'
+    await appearance(settings.theme || hostTheme, settings.locale || hostLanguage)
     if (!rendered) return
     const names = isComponent(exportsByName.default) ? [] : choices()
     reportReady(names)
@@ -130,9 +147,22 @@ const vueEntry = `
 import { createApp, nextTick } from 'vue'
 import Component from 'virtual:janus-design-component'
 ${inspectionBridge}
-createApp(Component).mount('#root')
+let app = createApp(Component)
+app.mount('#root')
+window.__janusApply = async next => {
+  if (next.variant) throw new Error('Unknown component')
+  window.__janusSettings = { ...(next.replace ? {} : window.__janusSettings), ...next }
+  if (next.theme) document.documentElement.dataset.theme = next.theme
+  if (next.locale) document.documentElement.lang = next.locale
+  if (next.props || next.replace) {
+    app.unmount()
+    app = createApp(Component, next.props)
+    app.mount('#root')
+  }
+  await nextTick()
+}
 await nextTick()
-function ready() { parent.postMessage({ type: 'janusx:design-ready' }, '*') }
+function ready() { document.documentElement.dataset.janusRendered = 'true'; parent.postMessage({ type: 'janusx:design-ready' }, '*') }
 window.addEventListener('message', event => {
   if (event.source === parent && event.data?.type === 'janusx:design-appearance') ready()
 })

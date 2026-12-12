@@ -20,7 +20,7 @@ await build({ ...options, entryPoints: ['src/service.ts'], outfile: join(out, 's
 await build({ ...options, entryPoints: ['src/panel.tsx'], outfile: join(out, 'panel.js'), platform: 'browser', format: 'esm', jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"', __DESIGN_MESSAGES__: JSON.stringify(locales) } })
 await copyFile(join(directory, 'src/panel.html'), join(out, 'panel.html'))
-for (const file of ['runner.mjs', 'inspector.mjs', 'preview-styles.mjs']) await copyFile(join(directory, 'runtime', file), join(runtime, file))
+for (const file of ['runner.mjs', 'agent.mjs', 'inspector.mjs', 'preview-styles.mjs']) await copyFile(join(directory, 'runtime', file), join(runtime, file))
 const styles = await compilePreviewStyles(root)
 if (styles) await writeFile(join(runtime, 'preview-styles.json'), JSON.stringify(styles))
 // One split build gives all of the preview entry points the same React instance.

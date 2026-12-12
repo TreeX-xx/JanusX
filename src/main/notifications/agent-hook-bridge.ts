@@ -128,8 +128,9 @@ export class AgentHookBridge {
         else sendJson(response, 200, { ok: true, data: result })
       } catch (error) {
         // Only send known validation errors. Filesystem exceptions may include absolute paths.
-        const reason = error instanceof Error ? error.message : ''
+        const reason = (error as NodeJS.ErrnoException)?.code === 'EEXIST' ? 'EEXIST' : error instanceof Error ? error.message : ''
         const message = error instanceof DesignCommandError ? reason
+          : reason === 'EEXIST' ? 'Output exists. Choose a new name.'
           : reason === 'DESIGN_SOURCE_MISSING' ? 'Design file not found in this worktree.'
           : reason === 'DESIGN_LOCAL_URL' ? 'Use a localhost or 127.0.0.1 HTTP(S) page without credentials.'
           : 'Check the worktree, design target and command arguments.'

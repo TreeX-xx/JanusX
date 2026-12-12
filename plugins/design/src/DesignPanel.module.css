@@ -238,3 +238,12 @@
 .status button { margin: 4px; }
 .exportChoice { display: flex; align-items: center; gap: 8px; padding: 5px 12px; color: var(--shell-muted); font-size: 12px; }
 .exportChoice select { color: var(--shell-text); background: var(--shell-pane); border: 1px solid var(--shell-border); border-radius: 4px; max-width: 65%; }
+
+.history { flex: none; max-height: 38%; overflow: auto; border-bottom: 1px solid var(--shell-border); background: var(--shell-pane); font-size: 12px; }
+.history > div, .history > p { padding: 6px 12px; }
+.version { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.version img { object-fit: cover; border-radius: 4px; border: 1px solid var(--shell-border); }
+.version span { flex: 1; min-width: 0; }
+.version strong, .version small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.version small { color: var(--shell-muted); font-size: 11px; }
+.history input { min-width: 80px; padding: 5px; color: inherit; background: var(--shell-canvas); border: 1px solid var(--control-border); border-radius: 5px; }

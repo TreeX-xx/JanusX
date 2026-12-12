@@ -233,7 +233,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
 })
 
 test('a managed terminal opens only its own design through the internal interface', async ({ market }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(130_000)
   const root = await mkdtemp(join(await realpath(tmpdir()), 'janus-design-session-'))
   const checkout = join(root, 'JanusX')
   const fixture = join(root, 'cli')
@@ -692,6 +692,78 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(englishFrame.getByRole('textbox', { name: 'Browser draft' })).toBeVisible()
     await englishFrame.locator('body').evaluate(() => history.pushState(null, '', '/settings?mode=review#preview'))
     expect(await result('design-A', 'current')).toMatchObject({ source: browserUrl, target: browserUrl + 'settings?mode=review#preview' })
+
+    const cli = (...args: string[]) => result('design-A', ...args)
+    const features = await cli('doctor')
+    expect(features).toMatchObject({ protocol: 2, updatePlugin: false })
+    expect(features.commands).toContain('snapshot')
+    const target = 'design/Card/Main.tsx'
+    await mkdir(join(checkout,'design/Card'))
+    const component = [
+      "import { useState } from 'react'",
+      "import './main.css'",
+      "export default function Card({ initial = 'First' }) {",
+      "  const [text, set] = useState(initial)",
+      '  return <main><h1>{text}</h1><button aria-label="Next" onClick={() => set("Done")}>Next</button>',
+      '    <input aria-label="Name" value={text} onChange={e => set(e.target.value)}/></main>',
+      '}',
+    ].join('\n')
+    await writeFile(join(checkout,target),component)
+    await writeFile(join(checkout,'design/Card/main.css'),':root{--tone:red}body{background:var(--tone)}')
+    await send('design-A',target)
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    await cli('status','--wait')
+    const refs = (await cli('snapshot')).elements
+    const next = refs.find((el: {label:string}) => el.label === 'Next').ref
+    const field = refs.find((el: {label:string}) => el.label === 'Name').ref
+    expect(await cli('locate',next)).toMatchObject({ location:{file:target,line:5} })
+    expect(await cli('measure',next,field)).toMatchObject({rect:{width:expect.any(Number)}})
+    expect(await cli('hover',next)).toMatchObject({performed:'hover'})
+    await cli('fill',field,'Draft')
+    await expect(englishFrame.getByRole('heading')).toHaveText('Draft')
+    await cli('click',next)
+    expect(await cli('wait','Done')).toMatchObject({found:true})
+    await cli('reload')
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    await cli('snapshot')
+    await send('design-A','click',next)
+    await expect.poll(()=>replay('design-A')).toContain('run snapshot again')
+    expect(await cli('tokens')).toMatchObject({tokens:{'--tone':'red'}})
+    expect(await cli('audit','layout')).toMatchObject({issues:expect.any(Array)})
+    await cli('board','add',target,'Blue',JSON.stringify({props:{initial:'Second'},viewport:'phone',theme:'light'}))
+    await cli('board','add',target,'Original',JSON.stringify({viewport:'360x800'}))
+    await cli('board','switch','Blue')
+    await expect(englishFrame.getByRole('heading')).toHaveText('Second')
+    const tools = designPanel(page,'Design')
+    await tools.getByRole('button',{name:'Boards and history'}).click()
+    await tools.getByRole('textbox',{name:'Version name'}).fill('Before edit')
+    await tools.getByRole('button',{name:'Save version'}).click()
+    await expect(tools.getByText('Before edit',{exact:true})).toBeVisible()
+    await tools.getByRole('button',{name:'Original'}).click()
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    const saved = await cli('checkpoint',target,'Red')
+    await writeFile(join(checkout,'design/Card/main.css'),'body{background:blue}')
+    const latest = await cli('checkpoint',target,'Blue')
+    expect((await cli('diff',target,saved.id,latest.id)).changes[0].file).toBe('main.css')
+    await cli('restore',target,saved.id,latest.id)
+    await expect(englishFrame.locator('body')).toHaveCSS('background-color','rgb(255, 0, 0)')
+    await cli('fork',target,'design/Copy',latest.id)
+    expect(await readFile(join(checkout,'design/Copy/main.css'),'utf8')).toContain('blue')
+    await cli('archive','design/Copy/Main.tsx')
+    expect(await readFile(join(checkout,'design/Copy/Main.tsx'),'utf8')).toBe(component)
+    const batch = await cli('batch',target,'boards')
+    expect(batch.boards.map((row:{width:number})=>row.width)).toEqual([390,360])
+    expect((await readFile(join(checkout,'boards/2.png'))).readUInt32BE(20)).toBe(800)
+    expect(await readFile(join(checkout,'boards/index.html'),'utf8')).toContain('Original')
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    await cli('export','card.html')
+    expect(await readFile(join(checkout,'card.html'),'utf8')).toContain('data:image/png;base64,')
+    const created = await cli('independent','create','Local card')
+    expect((await cli('independent','list')).entries).toContainEqual(expect.objectContaining({source:created.source}))
+    await send('design-A',created.source)
+    await expect(englishFrame.getByRole('heading')).toHaveText('Local card')
+    expect(await cli('status','--wait')).toMatchObject({state:'ready'})
+
 
   } finally {
     await app?.close()

@@ -5,6 +5,8 @@ import type { CanvasQuery, CanvasSnapshot } from '../../shared/design/panel'
 import { DESIGN_CHANNELS } from '../../shared/ipc/design'
 import { designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, localPageUrl, managedPage, readManagedPage } from '../../shared/design/targets'
 import { isStandalone } from '../../shared/design/standalone'
+import { resolveIndependent } from './files'
+import { operate } from './operations'
 import { designFrame } from './document-frame'
 import { DesignCommandError, type CanvasCommand } from './commands'
 import { canvasArtifact } from './artifacts'
@@ -17,7 +19,7 @@ function queryPanel(contents: WebContents, query: CanvasQuery): Promise<CanvasSn
     port1.once('message', ({ data }) => {
       clearTimeout(timer)
       port1.close()
-      if (data && typeof data.source === 'string' && !isStandalone(data.source)) resolve(data)
+      if (data && typeof data.source === 'string') resolve(data)
       else reject(unavailable)
     })
     port1.start()
@@ -84,8 +86,17 @@ function clipFor(window: BrowserWindow, snapshot: CanvasSnapshot) {
 export async function runCanvasCommand(window: BrowserWindow, root: string, query: CanvasQuery, command: CanvasCommand, active: () => boolean) {
   const contents = window.webContents
   const capture = command.action === 'screenshot' || command.action === 'export' || command.action === 'compare'
-  const request = { ...query, capture, selection: command.action === 'selection', viewport: command.action === 'viewport' ? command.viewport : undefined }
-  const snapshot = await queryPanel(contents, request)
+  const request = { ...query, capture, selection: ['selection','measure','styles','ancestors','locate'].includes(command.action),
+    viewport: command.action === 'viewport' ? command.viewport : command.action === 'apply' ? command.settings.viewport ?? (command.source ? null : undefined) : undefined,
+    expectedSource: command.action === 'apply' ? command.source : undefined, reload: command.action === 'reload' }
+  let snapshot = await queryPanel(contents, request)
+  if (isStandalone(snapshot.source)) {
+    await resolveIndependent(root, snapshot.source)
+    request.standalone = snapshot.source
+    if (!active()) throw new DesignCommandError('Design session closed.')
+    snapshot = await queryPanel(contents, request)
+    if (snapshot.source !== request.standalone) throw new DesignCommandError('The preview changed.')
+  }
   const { source, page, mode, lease } = snapshot
   const frame = lease ? designFrame(contents, lease) : null
   const initialUrl = frame?.url
@@ -95,7 +106,8 @@ export async function runCanvasCommand(window: BrowserWindow, root: string, quer
   }
   check()
   const info = { source: source || null, target: frame ? liveTarget(source, frame) : source || null, page, mode, active: snapshot.active }
-  if (command.action === 'current') return info
+  if (command.action === 'reload' && (!snapshot.active || !lease)) throw new DesignCommandError('An active preview is required to reload.')
+  if (command.action === 'current' || command.action === 'reload') return info
   const doc = frame && await inspectFrame(frame)
   check()
   const error = snapshot.error || doc?.error || null
@@ -114,7 +126,15 @@ export async function runCanvasCommand(window: BrowserWindow, root: string, quer
     check()
     return { ...info, selection }
   }
-  if (!capture || doc.width * doc.height > 8_000_000) throw new DesignCommandError('Use a viewport of at most 8 megapixels.')
+  if (command.action !== 'compare' && command.action !== 'export' && command.action !== 'screenshot') {
+    const input = ['click','press','fill','scroll','hover'].includes(command.action)
+    if (input && mode !== 'interaction') throw new DesignCommandError('Switch to interaction mode first.')
+    const result = await operate(frame, command, root, snapshot.selection)
+    if (!input) check()
+    else if (!active()) throw changed
+    return { ...result, ...info }
+  }
+  if (doc.width * doc.height > 8_000_000) throw new DesignCommandError('Use a viewport of at most 8 megapixels.')
   const clip = clipFor(window, snapshot)
   const image = await contents.capturePage(clip)
   check()

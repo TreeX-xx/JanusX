@@ -21,6 +21,7 @@ export interface DesignPanelContext {
   session: DesignSession
   mountedSource: string
   libraryRevision: number
+  allowHistory?: boolean
   language: string
   theme: string
   tokens: Record<string, string>
@@ -31,6 +32,9 @@ export interface DesignRegion { x: number; y: number; width: number; height: num
 export interface CanvasQuery extends DesignScope {
   terminalId: string
   viewport?: DesignViewport | null
+  expectedSource?: string
+  standalone?: string
+  reload?: boolean
   capture?: boolean
   selection?: boolean
 }

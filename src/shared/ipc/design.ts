@@ -10,7 +10,7 @@ export const DESIGN_CHANNELS = {
   sources: 'design:sources', pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   libraryChanged: 'design:library-changed',
-  canvas: 'design:canvas',
+  canvas: 'design:canvas', revisions: 'design:revisions',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
   figmaContext: 'design:figma-context',
   workerPreview: 'design:worker-preview',
@@ -33,6 +33,13 @@ export interface DesignLibraryAPI {
   list(scope: DesignScope): Promise<DesignEntry[]>
   save(scope: DesignScope, source: string, name: string): Promise<DesignEntry>
 }
+export interface DesignRevisions {
+  viewport?: {width:number; height:number}
+  restorable: boolean
+  versions: Array<{ id: string; name: string; created: string; count: number; thumbnail?: string }>
+  boards: string[]
+}
+export type RevisionAction = { save: string; thumbnail?: string } | { restore: string; expected: string } | { board: string }
 export interface DesignAPI extends DesignLibraryAPI {
   figmaContext(workspaceId: string, worktree: string | undefined, text: string, read: boolean): Promise<FigmaCapabilityContext>
   independentList(): Promise<DesignEntry[]>
@@ -48,6 +55,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   thumbnail(owner: string, lease?: string, region?: import('../design/panel').DesignRegion): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void
   onLibraryChanged(callback: (scope: DesignScope) => void): () => void
+  revisions(scope: DesignScope, source: string, lease: string, action?: RevisionAction): Promise<DesignRevisions>
   onCanvasQuery(callback: (query: CanvasQuery) => Promise<CanvasSnapshot | null>): () => void
   onWorkerPreview(callback: (preview: WorkerPreviewEvent) => void): () => void
   sources(scope: DesignScope): Promise<string[]>

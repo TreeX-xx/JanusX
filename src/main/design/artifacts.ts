@@ -4,13 +4,13 @@ import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { DesignCommandError, type ArtifactCommand } from './commands'
 
-async function projectFile(root: string, name: string) {
+export async function projectFile(root: string, name: string) {
   const invalid = new DesignCommandError('Use a relative file path in an existing worktree directory.')
-  if (isAbsolute(name) || /[:\x00]/.test(name) || name.split(/[\\/]/).some(part => part === '..' || part === '.git')) throw invalid
+  if (!name || isAbsolute(name) || /[:\x00]/.test(name) || name.split(/[\\/]/).some(part => part === '..' || part.toLowerCase() === '.git') || ['.','..'].includes(basename(name))) throw invalid
   const directory = await realpath(join(root, dirname(name))).catch(() => { throw invalid })
   const path = join(directory, basename(name))
   const rel = relative(root, path)
-  if (isAbsolute(rel) || rel.startsWith('..' + sep) || rel.split(sep).includes('.git')) throw invalid
+  if (!rel || isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep) || rel.split(sep).some(part => part.toLowerCase() === '.git')) throw invalid
   return { path, file: rel.split(sep).join('/') }
 }
 
@@ -42,21 +42,32 @@ export function imagePdf(jpeg: Buffer, width: number, height: number) {
 export function comparePixels(before: Buffer, after: Buffer, width: number, height: number, render: boolean) {
   const pixels = width * height
   if (before.length !== pixels * 4 || after.length !== before.length) throw new DesignCommandError('Incompatible bitmap dimensions.')
-  const diff = render ? Buffer.alloc(after.length) : undefined
+  if (!render && before.equals(after)) return { diff: undefined, changedPixels: 0, pixels, changedRatio: 0, bounds: null }
+  const diff = render ? Buffer.allocUnsafe(after.length) : undefined
+  const words = (bytes: Buffer) => bytes.byteOffset % 4 ? new Uint32Array(Uint8Array.from(bytes).buffer)
+    : new Uint32Array(bytes.buffer, bytes.byteOffset, pixels)
+  const a = words(before), b = words(after)
   let changedPixels = 0, left = width, top = height, right = -1, bottom = -1
-  for (let i = 0; i < after.length; i += 4) {
-    const changed = before.readUInt32LE(i) !== after.readUInt32LE(i)
-    if (changed) {
-      changedPixels++
-      const x = (i / 4) % width, y = Math.floor(i / 4 / width)
-      left = Math.min(left, x); top = Math.min(top, y)
-      right = Math.max(right, x); bottom = Math.max(bottom, y)
+  for (let y = 0, pixel = 0; y < height; y++) {
+    const count = changedPixels
+    for (let x = 0; x < width; x++, pixel++) {
+      const changed = a[pixel] !== b[pixel]
+      if (changed) {
+        changedPixels++
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+      }
+      if (diff) {
+        const i = pixel * 4
+        const shade = 160 + Math.floor((after[i] + after[i + 1] + after[i + 2]) / 9)
+        diff[i] = diff[i + 2] = changed ? 216 : shade
+        diff[i + 1] = changed ? 20 : shade
+        diff[i + 3] = 255
+      }
     }
-    if (diff) {
-      const shade = 160 + Math.floor((after[i] + after[i + 1] + after[i + 2]) / 9)
-      diff[i] = diff[i + 2] = changed ? 216 : shade
-      diff[i + 1] = changed ? 20 : shade
-      diff[i + 3] = 255
+    if (changedPixels > count) {
+      top = Math.min(top, y)
+      bottom = y
     }
   }
   const bounds = changedPixels ? { x: left, y: top, width: right - left + 1, height: bottom - top + 1 } : null
@@ -88,7 +99,8 @@ export async function canvasArtifact(root: string, command: ArtifactCommand, ima
     if (!diff) return result
     bytes = nativeImage.createFromBitmap(diff, { width, height }).toPNG()
   } else {
-    bytes = /\.pdf$/i.test(command.output) ? imagePdf(image.toJPEG(95), width, height) : image.toPNG()
+    bytes = /\.pdf$/i.test(command.output) ? imagePdf(image.toJPEG(95), width, height)
+      : /\.html$/i.test(command.output) ? imageHtml(image) : image.toPNG()
   }
   const { path, file } = await projectFile(root, command.output!)
   if (!active()) throw new DesignCommandError('Design session closed.')
@@ -98,4 +110,10 @@ export async function canvasArtifact(root: string, command: ArtifactCommand, ima
       ? 'Output exists. Choose a new filename.' : 'Cannot write to the selected worktree folder.')
   }
   return { ...result, file, bytes: bytes.length }
+}
+
+export function imageHtml(image: NativeImage) {
+  return Buffer.from('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Design</title><style>body{margin:0}img{display:block;max-width:100%;margin:auto}</style>' +
+    '<img alt="Design preview" src="data:image/png;base64,' + image.toPNG().toString('base64') + '"></html>')
 }

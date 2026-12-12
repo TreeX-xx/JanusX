@@ -6,6 +6,7 @@ import type { PluginService } from '../plugins/service'
 
 let service: PluginService | undefined
 export const designAvailable = (projectId?: string) => Boolean(service?.designPackage(projectId))
+export const designVersion = (projectId: string) => service?.designPackage(projectId)?.manifest.version
 export function designAsset(name: string): Buffer
 export function designAsset(name: string, required: false): Buffer | undefined
 export function designAsset(name: string, required = true) {

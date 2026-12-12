@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-12-12",
-  "updated": "2026-12-12T16:57:40.180Z",
+  "updated": "2026-12-12T17:31:51.921Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/41300ef4-229c-4b49-9f52-1efab7c12209"
 }
 ---
@@ -15,6 +15,8 @@
 ## Intent
 
 用户可以回看几轮前的设计、比较差异并准确恢复，即使当时没有提交项目 Git。优先考虑有稳定身份和独立目录的设计稿，沿用[独立设计与工作树设计的范围](../requirements/design-plugin-live-preview.md)。
+
+首版的保存范围、自动记录、恢复与另存流程见[画板、验收与交付](../requirements/design-plugin-live-preview.md#画板验收与交付)。下文保留按编辑轮次回顾与只读旧版预览的进一步设想。
 
 ## 版本与恢复
 
