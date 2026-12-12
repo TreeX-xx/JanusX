@@ -25,7 +25,7 @@ import { useBrowserStore } from '@/stores/browser'
 import { BrowserSurface } from './browser/BrowserSurface'
 import { destroyBrowserSurface, popOutBrowserSurface } from '@/services/browser'
 import { TerminalContextIndicator, TerminalUsageCard } from './TerminalUsageDetails'
-import { CodexQuotaIndicator } from './CodexQuotaIndicator'
+import { CodexQuotaIndicator, useCodexQuotaEvents } from './CodexQuotaIndicator'
 import { FooterUsagePopoverGroup } from './FooterUsagePopover'
 import { MarkdownPane } from './MarkdownPane'
 import { ExtensionViewHost } from '@/extensions/ExtensionViewHost'
@@ -1484,6 +1484,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }
 }) {
   const { sessionActionsHost, onInstallStatusHostChange } = workbench ?? {}
+  useCodexQuotaEvents()
   const reducedMotion = useReducedMotion()
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
   const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)

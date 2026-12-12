@@ -23,3 +23,12 @@ export interface CodexQuotaEvent {
   quota: CodexQuota | null
   recheck?: boolean
 }
+
+// A push can update just one window. The other window still has its own deadline.
+export function isAccountQuotaFresh(quota: CodexQuota, reason: QuotaReadReason, now: number): boolean {
+  if (quota.source !== 'account' || quota.unavailable || reason === 'manual' || quota.updatedAt === null) return false
+  const maxAge = reason === 'details' ? QUOTA_DETAILS_MS : QUOTA_FRESH_MS
+  return now - quota.updatedAt < maxAge && [quota.primary, quota.secondary].every(window =>
+    !window || (now - window.updatedAt < maxAge &&
+      !(window.resetsAt !== null && window.updatedAt < window.resetsAt && window.resetsAt <= now)))
+}

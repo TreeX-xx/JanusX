@@ -30,17 +30,17 @@ if (params.has('quota')) {
   const listeners = new Set<(event: CodexQuotaEvent) => void>()
   const time = Date.now()
   let secondaryReset: number | null = time + 53.5 * 3_600_000
-  function publish() {
+  function publish(id = 'a', used = 28) {
     const quota: CodexQuotaEvent['quota'] = official ? { source: params.has('localproxy') ? 'session' : 'account', updatedAt: time, unavailable: false, blocked: false,
-      primary: params.has('localproxy') ? null : { minutes: 300, used: 28, updatedAt: time, resetsAt: time + 225 * 60_000 },
+      primary: params.has('localproxy') ? null : { minutes: 300, used, updatedAt: time, resetsAt: time + 225 * 60_000 },
       secondary: { minutes: 10080, used: 62, updatedAt: time, resetsAt: secondaryReset } } : null
-    listeners.forEach(listener => listener({ id: 'a', quota }))
+    listeners.forEach(listener => listener({ id, quota }))
   }
   Object.assign(window.electron.terminal, {
-    readCodexQuota: async (id: string, reason: QuotaReadReason) => { if (id === 'a') { reads.push(reason); publish() } },
+    readCodexQuota: async (id: string, reason: QuotaReadReason) => { reads.push(reason); if (id !== 'c') publish(id) },
     onCodexQuota: (listener: (event: CodexQuotaEvent) => void) => { listeners.add(listener); return () => listeners.delete(listener) },
   })
-  Object.assign(window, { quotaFixture: { reads, signIn: (eligible: boolean) => { official = eligible; publish() },
+  Object.assign(window, { quotaFixture: { reads, publish, signIn: (eligible: boolean) => { official = eligible; publish() },
     setSecondaryReset: (reset: number | null) => { secondaryReset = reset; publish() } } })
 }
 const bounds: Record<string, BrowserBounds> = {}

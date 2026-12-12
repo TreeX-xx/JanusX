@@ -101,8 +101,8 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     } else if (message.method === 'account/updated' || message.method === 'account/gatewayOAuth/changed') {
       this.reportSince = Date.now()
       this.allowance.invalidate(!!this.quotaThread)
-    } else if (message.method === 'account/rateLimits/updated') {
-      this.allowance.push(message.params?.rateLimits)
+    } else if (message.method === 'account/rateLimits/updated' && this.quotaThread) {
+      void this.allowance.push(message.params?.rateLimits, this.quotaCwd, this.quotaProvider, this.quotaLaunch)
     } else if (this.allowance.usesReportedQuota && this.quotaThread && message.params?.threadId === this.quotaThread &&
         (message.method === 'thread/tokenUsage/updated' || message.method === 'turn/completed')) {
       // Give the native writer time to flush. Only a visible footer acts on the hint.

@@ -27,14 +27,13 @@
       }
     }
   },
-  "updated": "2026-12-12T05:41:57.056Z",
+  "updated": "2026-12-12T17:17:20.103Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/1248d5f2-18ad-4bf8-a5f5-d2842eb41b2d"
 }
 ---
 # 运行监控卡片与抽屉高度
 
 The [Markdown pane migration](../../workbench/files/markdown-pane-entry.md) removed the Markdown editor and its view tab from this drawer; the Markdown editor is now a workspace pane and the bottom drawer carries only the runtime monitor. Runtime cards and their adjustable height remain a bottom monitoring surface. The height model below is a single drawer height, not the per-view model this note first recorded.
-
 
 ## Problem
 
@@ -66,13 +65,15 @@ The active local Codex terminal shows the remaining percentage and time until th
 
 The footer and panel count full days with remaining hours, then hours with remaining minutes below a day. Below an hour they show minutes, and below a minute they say so. The countdown advances locally while visible. An unknown reset is labeled as such, and an elapsed deadline shows that a new reading is pending. The composer shows a restriction only on explicit backend evidence, accounts for available credits and includes the next known exhausted-window reset.
 
-For direct official endpoints the main process uses the terminal’s own App Server to verify the thread provider, ChatGPT account and native sign-in mode. Only a verified user and workspace pair can share account quota across terminals. The renderer receives window values, timestamps and status flags. Changing the account or provider invalidates the binding and rejects late responses.
+For direct official endpoints, the main process verifies the thread provider, ChatGPT account and native sign-in mode through each terminal’s own App Server. Only a verified user and workspace pair share quota. Terminals with incomplete identity stay separate. A connection reuses a successful verification for up to 60 seconds. Thread, provider and account changes invalidate the binding immediately and discard late results.
+
+A native update from an unselected terminal can establish its binding without requesting quota. The main process orders updates as they arrive, so a slow verification or full read can fill missing windows while preserving newer values. Unchanged pushes keep the data fresh and broadcast at most once a minute. Changes to usage, period, reset time or restriction status reach the bound terminals immediately.
 
 For a local HTTP or HTTPS proxy such as Magpie, the footer uses the most recent Codex rate-limit report from the active thread’s own rollout. Details identify the session as the source and show the record’s timestamp. Native usage and turn-completion events prompt the visible footer to reread the file. The reader searches backwards through up to 8 MiB, skips unrelated limit IDs and drops expired or zero-duration windows. Each thread keeps its own readings. This path makes no account quota or credential requests and only shows a percentage once the session reports a window. Other remote gateways remain ineligible.
 
-The first visible eligible terminal reads immediately. Native updates merge the windows they contain. Returning to the foreground, selecting a terminal or opening details checks for a window at least 60 seconds old. Open, foreground details check every five minutes. A known reset triggers one visible read at its deadline. Collapsed and background views have no periodic polling. Requests in flight are shared, manual reads have a ten-second minimum interval, and errors retain the last snapshot and respect the server’s retry delay.
+The renderer keeps the latest sanitized snapshot per terminal while the workspace is mounted. Switching tabs shows the selected terminal’s own snapshot immediately. Sign-out, invalidation and terminal exit clear it. Only the visible footer initiates reads. It requests an initial account reading if needed, then checks each window on selection, foreground return and opening details. Fresh snapshots avoid IPC for 60 seconds unless a reset is due. Open foreground details check every five minutes. A known reset triggers one visible read at its deadline. Collapsed and background views have no periodic polling. Terminals on the same subscription share in-flight requests, a ten-second manual refresh minimum and server retry delays. Failed reads retain the last snapshot.
 
-The clock and routing cases live in `tests/unit/codex-quota.test.ts`. Browser coverage in `tests/e2e/terminal-usage.spec.ts` exercises the footer in wide and narrow layouts, sign-out, the details timer and resets.
+The binding, ordering and clock tests live in `tests/unit/codex-quota.test.ts`. Browser coverage in `tests/e2e/terminal-usage.spec.ts` exercises tab switches, background updates, sign-out, responsive layouts, the details timer and resets.
 
 ## Alternatives considered
 
