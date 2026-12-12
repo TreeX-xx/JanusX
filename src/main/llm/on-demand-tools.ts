@@ -1,0 +1,103 @@
+// Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
+import type { ChatTurnPorts } from '@janus-agent/janus-agent'
+import { z } from 'zod'
+
+type ToolView = Parameters<NonNullable<ChatTurnPorts['selectModelTools']>>[0]
+const search = 'tool_search'
+const querySchema = z.object({ query: z.string().trim().min(1).max(256) }).strict()
+const core = new Set([
+  'ask_user', 'todo_write', 'workspace_list', 'workspace_overview', 'workspace_read', 'workspace_search',
+  'workspace_edit', 'workspace_write', 'command_run', 'git_status', 'git_diff', 'git_log',
+  'project_detect', 'project_list_processes', 'project_process_output',
+  'work_route', 'work_list', 'work_read', 'work_read_resource', 'workspaces_read',
+])
+
+export const automationIntent = /自动化|提醒|通知|定时|日程|每天|每周|每个工作日|\b(?:automations?|remind(?:er|ers)?|schedule[ds]?|daily|weekly|every (?:day|week|hour|minute)|notify)\b/i
+
+function immediate(name: string, text: string) {
+  // MCP extensions arrive via mcp_search, already selected by the user/model.
+  if (core.has(name) || /^(?:mcp|memo|workflowx)_/.test(name) || text.includes(name)) return true
+  if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
+  if (name.startsWith('browser_')) return /浏览器|网页|网址|网站|https?:\/\/|\b(?:browser|webpage|website)\b/i.test(text)
+  if (name.startsWith('computer_')) return /桌面操作|电脑控制|操作电脑|\b(?:computer|desktop)\b/i.test(text)
+  if (name.startsWith('note_')) return /笔记|文档|\bnotes?\b/i.test(text)
+  if (name.startsWith('git_') || name === 'work_git') return /提交|推送|暂存|合并|分支|\b(?:git|commit|push|merge|pull|worktree)\b/i.test(text)
+  if (name.startsWith('project_')) return /项目配置|启动|停止|进程|\b(?:process|start|stop|configure)\b/i.test(text)
+  if (name.startsWith('workflow_') || name === 'work_plan') return /工作流|编排|计划|\bworkflow\b/i.test(text)
+  return false
+}
+
+const normalize = (text: string) => text.toLowerCase().replace(/[.-]/g, '_')
+const aliases = [
+  [/提醒|通知/, 'automation_reminder'], [/自动化|定时|日程/, 'automation'], [/浏览器|网页/, 'browser'],
+  [/电脑|桌面/, 'computer'], [/笔记/, 'note'], [/工作流/, 'workflow'], [/进程/, 'process'], [/记忆/, 'memory'],
+] as const
+
+function matches(tools: ToolView, query: string) {
+  const key = normalize(query)
+  const terms = [...new Set([...key.split(/\s+/), ...aliases.filter(([pattern]) => pattern.test(key)).map(([, term]) => term)])]
+  return Object.keys(tools).map(name => {
+    const id = normalize(name)
+    const description = tools[name].description.toLowerCase()
+    const score = id === key ? Infinity : terms.reduce((n, term) =>
+      n + (id.startsWith(term) ? 6 : id.includes(term) ? 3 : description.includes(term) ? 1 : 0), 0)
+    return { name, score }
+  }).filter(row => row.score > 0).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+}
+
+/** A fresh instance per turn. Only the engine's post-policy set may contribute names or schemas. */
+export function attachOnDemandTools(ports: ChatTurnPorts, text: string) {
+  const queued = new Set<string>()
+  let deferred: ToolView = {}
+  let visible: ToolView | undefined
+  let known = 0
+  const tool = {
+    name: search, executionMode: 'sequential' as const, coordinatorAccess: 'read' as const,
+    description: 'Load tool definitions for the next step. No actions are performed. Search by tool name or keyword.',
+    parameters: querySchema,
+    async execute(call: { arguments: unknown }, signal: AbortSignal) {
+      signal.throwIfAborted()
+      const { query } = querySchema.parse(call.arguments)
+      const found = matches(deferred, query)
+      const selected = found.slice(0, found[0]?.score === Infinity ? 1 : 6).map(({ name }) => name)
+      for (const name of selected) queued.add(name)
+      return { content: JSON.stringify({ loadedForNextStep: selected, totalMatches: found.length, executed: false }) }
+    },
+  }
+  ports.localTools = [...(ports.localTools ?? []), tool]
+  ports.selectModelTools = offered => {
+    if (!Object.hasOwn(offered, search)) return offered
+    const names = Object.keys(offered)
+    if (!visible) {
+      const hidden = names.filter(name => name !== search && !immediate(name, text))
+      deferred = Object.fromEntries(hidden.map(name => [name, offered[name]]))
+      const entries = names.filter(name => name !== search && !Object.hasOwn(deferred, name)).map(name => [name, offered[name]] as const)
+      if (hidden.length) entries.push([search, { ...offered[search], description: tool.description + ' Index: ' + hidden.join(', ') }])
+      visible = Object.fromEntries(entries)
+    } else if (queued.size || names.length !== known) {
+      // MCP discovery can append definitions between steps. Keep previously sent prefixes stable.
+      const additions = [...queued, ...names.filter(name => !Object.hasOwn(visible!, name) && !Object.hasOwn(deferred, name) && name !== search)]
+      visible = { ...visible, ...Object.fromEntries(additions.map(name => [name, offered[name]])) }
+      deferred = Object.fromEntries(Object.entries(deferred).filter(([name]) => !queued.has(name)))
+      queued.clear()
+    }
+    known = names.length
+    return visible
+  }
+
+  // A guessed name in the same batch as a search must never execute. The engine checks
+  // the step snapshot; streaming providers that reject unadvertised names get a lookup only.
+  const before = ports.beforeToolBatch
+  ports.beforeToolBatch = calls => {
+    before?.(calls)
+    for (const call of calls) if (Object.hasOwn(deferred, call.name)) queued.add(call.name)
+  }
+  const stream = ports.streamTextFn
+  ports.streamTextFn = options => stream({
+    ...options,
+    experimental_repairToolCall: async ({ toolCall }: { toolCall: { toolName: string } }) =>
+      Object.hasOwn(deferred, toolCall.toolName)
+        ? { ...toolCall, toolName: search, args: JSON.stringify({ query: toolCall.toolName }) }
+        : null,
+  })
+}

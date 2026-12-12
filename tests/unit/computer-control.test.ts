@@ -27,6 +27,21 @@ beforeEach(() => {
     return reply({ ok: true })
   })
 })
+it('waits until a permitted call to start the driver and invalidates stale offers', async () => {
+  const { attachComputerTools } = await import('../../src/main/computer/chat-tools')
+  const ports = {} as import('@janus-agent/janus-agent').ChatTurnPorts
+  const attach = (runId: string) => attachComputerTools(ports, { owner: 'a', runId, signal, getApprovalMode: async () => 'plan' })
+  await attach('before')
+  const run = (name: string, args: unknown) => ports.localTools!.findLast(tool => tool.name === name)!.execute({ id: 'c', name, arguments: args }, signal)
+  await run('computer_click', { element: 'x' })
+  expect(call).not.toHaveBeenCalled()
+  resetComputer()
+  expect(await run('computer_list_windows', { app: 'Fixture' })).toMatchObject({ isError: true })
+  expect(call).not.toHaveBeenCalled()
+  await attach('after')
+  await run('computer_list_windows', { app: 'Fixture' })
+  expect(call).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_windows' }), undefined, expect.anything())
+})
 it('requires a discovered and exclusively selected window and a fresh element token', async () => {
   for (const id of ['a', 'b']) await beginComputerTurn(id, id)
   await expect(invoke('a', 'select_window', { window: '333/1' })).rejects.toThrow('List available')

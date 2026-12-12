@@ -240,7 +240,9 @@ describe('chat turn guard (S6-a)', () => {
       messages: [{ role: 'user', content: '/xflow delegate this and edit README.md' }],
     })
     const options = streamText.mock.calls[0][0]
-    expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['workspace_read', 'memo_read', 'automation_reminder']))
+    expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['workspace_read', 'memo_read', 'tool_search']))
+    expect(options.tools.tool_search.description).toContain('automation_reminder')
+    expect(options.tools.tool_search.description).not.toMatch(/workspace_edit|memo_create|memo_edit|automation_run|workflow_execute/)
     for (const name of ['workspace_edit', 'memo_create', 'memo_edit', 'automation_run', 'workflow_execute']) expect(options.tools).not.toHaveProperty(name)
     expect(executeFunctionCall).toHaveBeenCalledTimes(1)
     expect(executeFunctionCall).toHaveBeenCalledWith(expect.objectContaining({ call: expect.objectContaining({ toolName: 'workspace.read' }) }), expect.any(String), expect.any(AbortSignal))

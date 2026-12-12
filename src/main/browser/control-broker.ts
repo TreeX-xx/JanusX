@@ -37,7 +37,13 @@ export class BrowserControlBroker {
     await this.endTurn(runId)
     for (const [id, value] of this.owners) if (value === owner) this.owners.delete(id)
   }
+  private catalogRequest?: Promise<Tool[]>
+  // All tabs share the same pinned in-process DevTools package. Cache metadata only.
   async catalog(): Promise<Tool[]> {
+    this.catalogRequest ??= this.readCatalog().catch(error => { this.catalogRequest = undefined; throw error })
+    return structuredClone(await this.catalogRequest)
+  }
+  private async readCatalog(): Promise<Tool[]> {
     const client = await this.deps.connect(undefined)
     try { return client.tools.filter(tool => BROWSER_TOOLS.has(tool.name)) } finally { await client.close() }
   }

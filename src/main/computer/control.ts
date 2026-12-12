@@ -125,6 +125,16 @@ export async function beginComputerTurn(runId: string, owner: string) {
   if (stamp !== generation || updating) throw new Error('Computer control configuration changed')
   turns.set(runId, { owner, signal: new AbortController(), session: randomUUID(), windows: new Map(), elements: new Set() })
 }
+// Bind the generation when tools are offered, even if the first call comes much later.
+export function deferComputerTurn(runId: string, owner: string) {
+  const stamp = generation
+  let ready: Promise<void> | undefined
+  return async () => {
+    if (stamp !== generation || updating) throw new Error('Computer control configuration changed')
+    ready ??= beginComputerTurn(runId, owner).catch(error => { ready = undefined; throw error })
+    await ready
+  }
+}
 export function computerTurnSignal(id: string) {
   const turn = turns.get(id)
   if (!turn) throw new Error('Computer control stopped. Start a new turn or reconnect.')

@@ -18,7 +18,7 @@
       "role": "implementation"
     }
   ],
-  "updated": "2026-12-12T05:27:54.851Z",
+  "updated": "2026-12-12T18:02:53.214Z",
   "moduleState": "partial"
 }
 ---
@@ -31,7 +31,7 @@
 
 ## Design
 
-[聊天编排器](../../../src/main/llm/chat-orchestrator.ts)处理请求、取消和流式事件，通过[宿主端口](../../../src/main/llm/janus-agent-ports.ts)向共享引擎提供工作区与工具。模型限制来自[模型目录与连接](models/module.md)。工作过程和工具结果交给[消息界面](../workbench/conversation/module.md)呈现。
+[聊天编排器](../../../src/main/llm/chat-orchestrator.ts)处理请求、取消和流式事件，通过[宿主端口](../../../src/main/llm/janus-agent-ports.ts)向共享引擎提供工作区与工具。[工具按需加载](ideas/on-demand-tool-loading.md)在授权后生成索引，按模型实际收到的工具定义计算上下文预算。模型限制来自[模型目录与连接](models/module.md)。工作过程和工具结果交给[消息界面](../workbench/conversation/module.md)呈现。
 
 [SuperAgent](superagent/module.md)在获准项目中协调 Worker。[圆桌](roundtable/module.md)组织多席位讨论和只读取证。两者均由可选插件提供入口，普通对话可以独立运行。
 

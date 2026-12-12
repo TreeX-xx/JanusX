@@ -32,6 +32,7 @@ import { MEMO_TARGET_PROMPT, mentionsMemoWorkspace } from '../../shared/memo-cha
 import { workspaceAgentRuntime } from '../agent/runtime/shell-runtime'
 import { streamChatModel as streamText } from './chat-model-stream'
 import { attachChatToolEvents, currentChatCallId } from './chat-tool-events'
+import { attachOnDemandTools, automationIntent } from './on-demand-tools'
 import {
   runChatTurn,
   resolveToolProfile,
@@ -181,6 +182,7 @@ const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g
 
 // Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — only read and draft tools are available in Island.
 const ISLAND_CHAT_TOOLS = [
+  'tool_search',
   'workspace.read', 'workspace.list', 'workspace.search', 'workspace.overview',
   'note.read', 'note.list', 'note.focus', 'note.scope', 'memo_read', 'ask_user',
   'automation_reminder', 'automation_review', 'automation.list', 'automation.get', 'automation.propose', 'automation.preview', 'automation.update',
@@ -558,6 +560,8 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     const profile = sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
       && !hostTask && !request.compact ? resolveToolProfile('auto', userText) : undefined
     const useHostTools = profile !== 'chat' && profile !== 'read'
+    const onDemand = useHostTools && sourceTag === 'janus-chat' && !toolAllowlist && !request.compact
+      && !request.noteRepairId && !request.maintenanceTaskId
     if (profile !== 'chat') await prepareTools?.(controller.signal, turnAllowlist)
     controller.signal.throwIfAborted()
     let admittedService: ReturnType<typeof superAgentService> | undefined
@@ -712,7 +716,9 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         },
         onDraft: draft => { if (!event.sender?.isDestroyed?.()) event.reply('automations:draft', draft) },
       })
-      projectContext = [projectContext, REMINDER_CHAT_PROMPT, REVIEW_CHAT_PROMPT].filter(Boolean).join('\n\n')
+      if (!onDemand || automationIntent.test(userText)) {
+        projectContext = [projectContext, REMINDER_CHAT_PROMPT, REVIEW_CHAT_PROMPT].filter(Boolean).join('\n\n')
+      }
     }
     if (useHostTools && sourceTag === 'janus-chat' && !request.compact && workspaceResources?.length) {
       const { attachAutomationTools } = await import('../automations/chat-tools')
@@ -787,6 +793,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       }
     }
 
+    if (onDemand && endpoint.supportsFunctionCalling !== false) attachOnDemandTools(ports, userText)
     attachChatToolEvents(ports, requestId, entry => {
       const note = [...chatSession.noteEvidence.values()].find(item => entry.argsDigest === item.path)
       const trace = note ? { ...entry, summary: `${note.path}; uri=${note.uri}; expectedHash=${note.expectedHash}` } : entry
