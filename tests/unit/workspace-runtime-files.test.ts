@@ -13,7 +13,8 @@ vi.mock('../../src/main/workspace/runtime', () => ({ runtimeRequest: mock.reques
 vi.mock('../../src/main/agent/runtime/shell-runtime', () => ({ authorizeRendererAction: vi.fn(async () => true) }))
 import { remoteOfficeFile, syncRemoteOfficeFile, retainRemoteOfficePreview, releaseRemoteOfficePreviews } from '../../src/main/office/remote-office-cache'
 import { workspaceFileIpc } from '../../src/main/workspace/runtime-ipc'
-import { FILE_CHANNELS, FILE_TREE_CHANNELS, MAX_REMOTE_STL_BYTES } from '../../src/shared/ipc/workspace'
+import { FILE_CHANNELS, FILE_TREE_CHANNELS, MAX_REMOTE_BINARY_BYTES, MAX_REMOTE_STL_BYTES } from '../../src/shared/ipc/workspace'
+import { HtmlPreviewServer } from '../../src/main/preview/html-preview-server'
 
 afterEach(async () => {
   releaseRemoteOfficePreviews(['test-lease'])
@@ -55,6 +56,24 @@ describe('remote resource paths and previews', () => {
     mock.request.mockResolvedValue({ success: true })
     await mock.handlers.get(FILE_CHANNELS.save)!(event, runtimeResource('one', '/project/file.txt'), 'draft', 'new')
     expect(send).toHaveBeenCalledWith(FILE_TREE_CHANNELS.changed, { workspacePath: runtimeResource('one', '/project') })
+  })
+
+  it('downloads a remote WebM once across seeks and rejects oversized videos before transfer', async () => {
+    const server = new HtmlPreviewServer()
+    const filePath = runtimeResource('one', '/project/demo.webm')
+    mock.resolve.mockResolvedValue({ runtime: { kind: 'wsl', distro: 'test' }, root: '/project', path: '/project/demo.webm', relative: 'demo.webm' })
+    try {
+      mock.request.mockResolvedValueOnce({ isFile: true, size: 6 })
+        .mockResolvedValueOnce({ base64: Buffer.from('abcdef').toString('base64') })
+      const { url } = await server.openVideo(1, filePath)
+      expect(await (await fetch(url, { headers: { range: 'bytes=2-' } })).text()).toBe('cdef')
+      expect(await (await fetch(url, { headers: { range: 'bytes=0-1' } })).text()).toBe('ab')
+      mock.request.mockResolvedValueOnce({ isFile: true, size: MAX_REMOTE_BINARY_BYTES + 1 })
+      await expect(server.openVideo(1, filePath)).rejects.toThrow()
+      expect(mock.request.mock.calls.map(call => call[1])).toEqual(['fs.stat', 'fs.binary', 'fs.stat'])
+    } finally {
+      await server.dispose()
+    }
   })
 
   it('reads a remote STL above 16 MiB and bounds it before requesting the payload', async () => {

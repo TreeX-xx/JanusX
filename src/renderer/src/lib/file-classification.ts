@@ -11,6 +11,7 @@ export type FileSemanticKind =
   | 'markdown'
   | 'data'
   | 'image'
+  | 'video'
   | 'database'
   | 'archive'
   | 'config'
@@ -51,6 +52,7 @@ const EXTENSION_RULES: Record<string, FileRule> = {
   '.gif': ['image', 'image', null],
   '.svg': ['image', 'image', null],
   '.webp': ['image', 'image', null],
+  '.webm': ['video', 'video', null],
   '.ico': ['image', 'image', null],
   '.bmp': ['image', 'image', null],
   '.db': ['database', 'binary', null],

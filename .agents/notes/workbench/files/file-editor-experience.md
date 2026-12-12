@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-10-19",
-  "updated": "2026-12-12T05:24:58.735Z",
+  "updated": "2026-12-12T13:57:48.257Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/7dc80fca-946c-43a9-af33-9678cb667737"
 }
 ---
@@ -115,3 +115,9 @@ Worker、CMap、标准字体及 WASM 随 renderer 构建分发，无 CDN 依赖�
 Playwright 的 `editor-preview.spec.ts`、`html-preview-diagnostics.spec.ts`、`markdown-preview-html.spec.ts`、`product-preview.spec.ts`（island，单 worker）：13/13 通过，包含默认编辑、差异与草稿保留、自定义关闭确认、Markdown 块对齐、HTML 视口与缩放、资源加载与释放、降级脚本隔离、Markdown picture 主题切换和本地 srcset。截图保存在 `artifacts/html-markdown-verified/`，已人工检查固定画布完整显示与 Markdown 图片布局。Star History 远程接口使用确定性 SVG 测试替身，未将外部服务可用性计入验收。
 
 `editor-window-tabs.spec.ts` 与 `editor-find-widget.spec.ts`（desktop，单 worker）：4/4 通过，覆盖原生关闭、真实写盘、失败留窗、不保存、标签复用、紧凑查找控件，以及真实 HTTP iframe 的 CSS、嵌套模块、根相对 fetch、图片、preload 隔离、草稿刷新和租约释放，证据保存在 `artifacts/html-editor-desktop/`。`npm run typecheck`、`npm run build:app`、触及源码的 ESLint 和 `npm run i18n:check` 通过；`npm run check:notes` 验证 322 篇 harness Notes，0 错误，保留 17 条既有外部链接诊断。未执行整个仓库的 verify。
+
+## WebM 视频预览
+
+内嵌面板与独立浮窗共用[视频查看器](../../../../src/renderer/src/components/viewers/VideoViewer.tsx)。打开 `.webm` 时只读取文件信息，播放器按需请求视频。播放由用户启动，切换标签或窗口后保留播放位置，返回时保持暂停。视频只读，无法解码时提示检查文件或编码。
+
+主进程的[预览服务](../../../../src/main/preview/html-preview-server.ts)为每次打开生成仅指向该文件的临时地址。关闭查看器或销毁窗口会释放地址和文件句柄。[WebM 读取逻辑](../../../../src/main/preview/webm.ts)按字节范围响应拖动进度条产生的请求。本机文件分段读取，远程工作区受 `fs.binary` 的 32 MiB 上限约束，每次打开只传输一次。HTML 页面引用的 WebM 也支持定位，仍遵守页面原有的目录与大小限制。

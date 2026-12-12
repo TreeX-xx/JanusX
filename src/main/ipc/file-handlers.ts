@@ -1,4 +1,4 @@
-import { app, ipcMain, shell } from 'electron'
+import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { isAbsolute, join, normalize } from 'node:path'
 import { constants } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
@@ -11,7 +11,7 @@ import { authorizeRendererAction, type RendererActionAuthorizer } from '../agent
 import { janusWorkspaceFs } from '@janus-agent/agent-core'
 import { htmlPreviewServer } from '../preview/html-preview-server'
 import { saveEditorText } from '../lib/editor-save'
-import type { ConversationAttachmentImport, HtmlPreviewRequest, StlReadResult } from '../../shared/ipc/workspace'
+import type { ConversationAttachmentImport, FilePreviewLease, HtmlPreviewRequest, StlReadResult } from '../../shared/ipc/workspace'
 import { editorTextByteLimit } from '../../shared/editor'
 import { externalLinkUrl } from '../../shared/external-link'
 
@@ -65,17 +65,22 @@ export function registerFileHandlers(authorize: RendererActionAuthorizer = autho
     await shell.openExternal(url.href)
   })
   const previewOwners = new Set<number>()
-  ipcMain.handle(FILE_CHANNELS.openHtmlPreview, async (event, request: HtmlPreviewRequest) => {
-    if (event.senderFrame !== event.sender.mainFrame) throw new Error('HTML previews require the application frame')
+  const openPreview = async (event: IpcMainInvokeEvent, create: (owner: number) => Promise<FilePreviewLease>) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error('File previews require the application frame')
     const owner = event.sender.id
     if (!previewOwners.has(owner)) {
       previewOwners.add(owner)
       event.sender.once('destroyed', () => { htmlPreviewServer.releaseOwner(owner); previewOwners.delete(owner) })
     }
-    const lease = await htmlPreviewServer.open(owner, request)
+    const lease = await create(owner)
     if (event.sender.isDestroyed()) { htmlPreviewServer.release(owner, lease.id); throw new Error('Preview window closed') }
     return lease
-  })
+  }
+  ipcMain.handle(FILE_CHANNELS.openHtmlPreview, (event, request: HtmlPreviewRequest) =>
+    openPreview(event, owner => htmlPreviewServer.open(owner, request)))
+  ipcMain.handle(FILE_CHANNELS.openVideoPreview, (event, path: string) =>
+    openPreview(event, owner => htmlPreviewServer.openVideo(owner, path)))
+  ipcMain.handle(FILE_CHANNELS.closeVideoPreview, (event, id: string) => htmlPreviewServer.release(event.sender.id, id))
   ipcMain.handle(FILE_CHANNELS.updateHtmlPreview, (event, id: string, content: string) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid preview frame')
     htmlPreviewServer.update(event.sender.id, id, content)

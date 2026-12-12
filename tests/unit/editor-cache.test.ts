@@ -20,6 +20,7 @@ describe('bounded editor disk snapshot cache', () => {
     invalidateEditorFileCache()
     useEditorStore.setState({ openFiles: [], activeFileId: null, isVisible: false })
     vi.stubGlobal('window', { electron: { file: {
+      stat: vi.fn(async () => ({ size: 96 * 1024 * 1024, mtime: 1 })),
       read: vi.fn(async (path: string) => ({ content: `disk:${path}`, mtime: 1 })),
       readBinary: vi.fn(async () => ({ base64: 'image', mimeType: 'image/png', mtime: 1 })),
       save: vi.fn(async () => ({ success: true })),
@@ -27,6 +28,17 @@ describe('bounded editor disk snapshot cache', () => {
   })
   const setMemorySaver = (memorySaver: boolean) => useThemeStore.setState(s => ({ preferences: { ...s.preferences, memorySaver } }))
   afterEach(() => { setMemorySaver(false); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it('opens WebM using metadata only and keeps the player read-only', async () => {
+    const clip = `${workspace}/clip.WEBM`
+    await editor().openFile(clip, workspace)
+    expect(file()).toMatchObject({ viewType: 'video', size: 96 * 1024 * 1024, content: '', isDirty: false })
+    expect(window.electron.file.stat).toHaveBeenCalledWith(clip)
+    expect(window.electron.file.read).not.toHaveBeenCalled()
+    expect(window.electron.file.readBinary).not.toHaveBeenCalled()
+    expect(await editor().saveFile(file().id)).toBe(false)
+    expect(window.electron.file.save).not.toHaveBeenCalled()
+  })
 
   it('drops only disk snapshots when enabled, including late reads, and resumes caching when disabled', async () => {
     const cached = path('cached'), draft = path('draft'), pending = path('pending')

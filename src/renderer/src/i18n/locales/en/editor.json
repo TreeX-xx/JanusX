@@ -15,6 +15,13 @@
     "unlock": "Open PDF",
     "loading": "Loading PDF…"
   },
+  "video": {
+    "loading": "Loading video…",
+    "readError": "Unable to read the video file.",
+    "invalid": "Unable to play this WebM video. The file may be damaged or use an unsupported codec.",
+    "tooLarge": "This remote WebM video exceeds the {{limit}} MiB preview limit.",
+    "retry": "Retry"
+  },
   "stl": {
     "loading": "Loading 3D model…",
     "model": "STL model",

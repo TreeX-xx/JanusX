@@ -2,6 +2,7 @@
 import { productKindForPath } from '../../../shared/product'
 import { isTextFileView } from '../../../shared/editor'
 import { OfficeFileViewer } from './office/OfficeFileViewer'
+import { VideoViewer } from './viewers/VideoViewer'
 import { useEditorStore } from '@/stores/editor'
 import { MonacoViewer, MarkdownViewer, HtmlViewer, ImageViewer, BinaryInfo } from '@/components/viewers'
 import { getMonacoLanguage } from '@/lib/file-utils'
@@ -73,6 +74,8 @@ function BuiltinFileViewerContent({ file, onContentChange, onEditorMount, diffOr
     language={getMonacoLanguage(file.path)} modelPath={file.absolutePath} onChange={onContentChange} onEditorMount={onEditorMount} />
 
   switch (file.viewType) {
+    case 'video':
+      return <VideoViewer key={`${file.id}:${file.mtime}:${file.size}`} file={file} />
     case 'pdf':
       return <Suspense fallback={<div role="status">Loading PDF…</div>}><PdfViewer key={file.id} file={file} /></Suspense>
     case 'stl':

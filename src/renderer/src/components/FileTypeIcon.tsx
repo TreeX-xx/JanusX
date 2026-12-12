@@ -17,6 +17,8 @@ export function FileTypeIcon({ presentation, active = false }: FileTypeIconProps
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
         {kind === 'folder' ? (
           <path d="M1.5 4.5h5l1.2 1.4h6.8v6.6h-13zM1.5 4.5V3h4.2l1.2 1.5" />
+        ) : kind === 'video' ? (
+          <><rect x="1.5" y="3" width="13" height="10" rx="2" /><path d="m6.5 5.6 4 2.4-4 2.4z" /></>
         ) : kind === 'image' ? (
           <><rect x="2" y="2" width="12" height="12" rx="1.5" /><circle cx="5.2" cy="5.3" r="1" /><path d="m3.5 12 3.2-3.2 2.1 2 1.6-1.5 2.1 2.7" /></>
         ) : kind === 'database' ? (

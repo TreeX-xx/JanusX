@@ -73,6 +73,8 @@ export function installElectronApiFallback(): void {
       openPreviewLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer') },
       updateHtmlPreview: unavailable,
       closeHtmlPreview: unavailable,
+      openVideoPreview: unavailable,
+      closeVideoPreview: unavailable,
       read: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       save: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       readBinary: () => Promise.resolve({ error: 'Electron file API is unavailable' }),

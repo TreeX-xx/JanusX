@@ -138,7 +138,7 @@ async function loadFileSnapshot(absolutePath: string, viewType: FileViewType): P
       }
     }
 
-    if (viewType === 'binary' || viewType === 'stl') {
+    if (viewType === 'binary' || viewType === 'stl' || viewType === 'video') {
       const result = await window.electron.file.stat(absolutePath)
       const error = readResultError(result)
       if (error) throw new Error(error)
