@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-12-12T05:29:14.586Z",
+  "updated": "2026-12-12T13:30:09.198Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "moduleState": "implemented",
   "codeRefs": [
@@ -34,7 +34,9 @@
 
 ## Note 阅读面板
 
-[阅读器](../../../../plugins/blueprint/src/ui/NoteReader.tsx)从同一版本展示目录、章节和关系，Markdown 排版复用[共享 UI](../../../../packages/ui/src/MarkdownPreview.tsx)。[导航](../navigation/module.md)负责选中与返回，[已读记录](../navigation/note-updates-and-suggestion-navigation.md)跟随实际展示的版本。
+[节点详情](../../../../plugins/blueprint/src/ui/NoteReader.tsx)固定显示标题、类型、生命周期和审核入口，正文、关联笔记和代码落点共用同一篇原文。关联笔记包含模块的关联文档与接口。正文目录仍能定位到与面板标题相同的首个一级标题。Markdown 排版复用[共享 UI](../../../../packages/ui/src/MarkdownPreview.tsx)。
+
+原文声明 codeRefs 时，[代码落点](../../../../plugins/blueprint/src/ui/CodeReferences.tsx)按原顺序展示文件名、目录、符号和用途。只有仓库匹配且快照中有对应路径的源哈希时才提供打开入口，交给宿主核对版本。单独切换到代码或关系页不会确认已读。[导航](../navigation/module.md)负责选中与返回，[已读记录](../navigation/note-updates-and-suggestion-navigation.md)跟随实际展示的版本。
 
 ## Verification
 

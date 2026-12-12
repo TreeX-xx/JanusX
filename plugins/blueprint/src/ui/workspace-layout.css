@@ -35,15 +35,18 @@
   grid-area: 2 / 2; margin: 0; min-width: 0; min-height: 0; border-left: 1px solid var(--bp-divider); animation: none; transition: none;
 }
 .bp-inspector-switch {
-  grid-area: 1 / 2; display: flex; align-items: center; padding: 10px 12px 8px; gap: 3px;
+  grid-area: 1 / 2; display: flex; align-items: center; gap: 3px; padding: 8px 12px;
   background: var(--bp-paper); border-left: 1px solid var(--bp-divider);
 }
 .bp-inspector-switch button {
-  display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; padding: 5px 9px;
-  color: var(--shell-muted); border-radius: 5px; font-size: 12px;
+  flex: 1; min-width: 0; display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  color: var(--shell-muted); padding: 6px 4px; font-size: 12px; line-height: 18px;
+  background: transparent; border: 0; border-radius: 6px;
 }
 .bp-inspector-switch button:is(:hover,[aria-pressed='true']) { color: var(--shell-text); background: var(--shell-hover); }
 .bp-inspector-switch button[aria-pressed='true'] { font-weight: 600; }
+.bp-inspector-switch button:disabled { opacity: 1; cursor: default; }
+.bp-project-workspace .bp-node-detail__header { background: var(--bp-paper); border-bottom-color: var(--bp-divider); }
 .bp-project-workspace :is(.blueprint-workbench-card, .blueprint-canvas-main, .bp-node-detail) {
   margin: 0; min-width: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; backdrop-filter: none;
 }
@@ -85,10 +88,20 @@
 .bp-map-heading .bp-canvas-title { margin: 0; }
 .bp-map-heading button { font-size: 11px; padding: 4px 8px; border: 0; color: var(--shell-muted); background: transparent; }
 .bp-map-heading button:hover { color: var(--shell-text); background: var(--shell-hover); }
-.bp-project-workspace .bp-note-wiki .bp-note-review { border-inline: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.bp-project-workspace .bp-note-wiki .bp-note-review { margin: 0; border: 0; border-bottom: 1px solid var(--bp-divider); border-radius: 0; box-shadow: none; background: transparent; }
 @media (max-width: 620px) {
   .bp-project-workspace .blueprint-workbench-topbar { flex-wrap: wrap; }
+  .bp-project-workspace .blueprint-workbench-topbar :is(.blueprint-workbench-switch, .blueprint-workbench-toolbar) { min-height: 34px; }
   .bp-project-workspace .blueprint-workbench-close { order: 0; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-workbench-toolbar { order: 1; flex: 1 1 100%; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-toolbar__search-wrap { flex: 1; }
+}
+
+/* Reveal both columns together once. Indexing and node selection reuse these elements. */
+@media (prefers-reduced-motion: no-preference) {
+  .bp-project-workspace .blueprint-workbench-body:not([aria-busy]) > .blueprint-workbench-detail-slot,
+  .bp-project-workspace .blueprint-canvas-main > :is(.bp-browser-bar, .bp-graph-viewport) {
+    transition: opacity 180ms ease-out;
+    @starting-style { opacity: .25; }
+  }
 }

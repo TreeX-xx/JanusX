@@ -687,29 +687,19 @@
 }
 
 .blueprint-canvas-loading {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), color-mix(in srgb, var(--surface-tint) 7.5%, transparent), color-mix(in srgb, var(--surface-tint) 2.5%, transparent)) 12% 18% / 40% 8px no-repeat,
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-tint) 2%, transparent), color-mix(in srgb, var(--surface-tint) 5.5%, transparent), color-mix(in srgb, var(--surface-tint) 2%, transparent)) 12% 30% / 58% 7px no-repeat,
-    color-mix(in srgb, var(--surface-tint) 1.2%, transparent);
-  animation: blueprint-canvas-loading-pulse 900ms ease-in-out infinite alternate;
+  flex: 1;
+  margin-top: 44px;
+  background: radial-gradient(var(--shell-border-soft) .8px, transparent 1px) 0 0 / 24px 24px;
 }
 
 .bp-flow-node--enter .bp-node-card {
   /* Release the composited text layer after entry so selection/zoom stays sharp.
      Note: .agents/notes/blueprint/navigation/requirements/module-browsing.md */
   animation: blueprint-node-enter 120ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--bp-entry-index, 0) * 8ms);
 }
 
-/* A branch edge is revealed with its child node, never ahead of it. */
 .bp-flow-edge--enter {
-  animation: blueprint-edge-enter 140ms ease-out both;
-  /* Note: --bp-edge-entry-index is capped at 8 in JS so large graphs stay readable. */
-  animation-delay: calc(var(--bp-edge-entry-index, 0) * 8ms + 40ms);
+  animation: blueprint-edge-enter 140ms ease-out backwards;
 }
 
 /* Hierarchy parent links render as vertical S-curves; relation links stay faint. */
@@ -750,11 +740,6 @@
 
 @keyframes blueprint-edge-enter {
   from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes blueprint-canvas-loading-pulse {
-  from { opacity: 0.55; }
   to { opacity: 1; }
 }
 
@@ -889,17 +874,46 @@
   height: 12px;
 }
 
-.bp-node-card__actions {
-  display: flex;
+/* Note: content updates stay distinct from review actions at both zoom levels.
+   See .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+.bp-node-card__updated {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--status-info) 12%, transparent);
+  color: color-mix(in srgb, var(--status-info) 82%, var(--shell-text));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.bp-update-mark {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--status-info);
+}
+
+.bp-node-card--minimal .bp-node-card__updated {
+  padding: 0 3px;
+  background: transparent;
+}
+
+.bp-node-card--minimal .bp-update-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
 }
 
 .bp-node-card__header {
   display: flex;
   align-items: center;
+  min-height: 18px;
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -1037,26 +1051,35 @@
   line-height: 1.35;
 }
 
-.bp-node-detail__summary {
+.bp-node-detail__summary,
+.bp-node-detail__tags {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 20px;
+  color: var(--shell-muted);
+  font-size: 11px;
 }
 
-.bp-node-detail__summary span {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 7px;
-  border-radius: 999px;
-  color: var(--shell-muted);
-  font-size: 10px;
-  line-height: 1.35;
-  background: color-mix(in srgb, var(--surface-tint) 4.5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 5.5%, transparent);
+.bp-node-detail__summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
 }
+
+.bp-node-detail__summary > span + span::before {
+  content: '';
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .65;
+  margin-right: 3px;
+}
+
+.bp-node-detail__tags { flex-wrap: wrap; gap: 2px 10px; }
 
 /* —— 面板共用关闭按钮 —— */
 .bp-panel-close {
@@ -1088,9 +1111,9 @@
 }
 
 .bp-node-detail__heading {
+  width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
-  padding-right: 34px;
 }
 
 /* Note: only content scrolls; the close control stays on the panel edge — see .agents/notes/blueprint/documents/module.md */
@@ -1698,16 +1721,6 @@
   pointer-events: none;
 }
 
-/* Hold the cards invisible for one frame so lazy-loaded workbenches always
-   start their entrance animation from the defined keyframe, rather than
-   painting the final state on the first open. */
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-topbar,
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-card,
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-detail-slot[data-open='true'] {
-  opacity: 0;
-  animation: none;
-}
-
 .blueprint-workbench-topbar {
   min-height: 44px;
   flex-wrap: wrap;
@@ -2009,11 +2022,6 @@
 .blueprint-btn--primary-ghost:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-}
-
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-toolbar {
-  opacity: 0;
-  animation: none;
 }
 
 @container (max-width: 560px) {
@@ -3707,11 +3715,6 @@
   box-shadow: none;
 }
 
-[data-theme='planche'] .blueprint-canvas-loading {
-  background: var(--paper-deep, var(--shell-hover));
-  animation: none;
-}
-
 [data-theme='planche'] .blueprint-view__loading-state {
   background: var(--paper, var(--shell-canvas));
   background-color: var(--paper, var(--shell-canvas));
@@ -3773,12 +3776,6 @@
 
 [data-theme='planche'] .bp-node-detail__title {
   color: var(--ink, var(--shell-text));
-}
-
-[data-theme='planche'] .bp-node-detail__summary span {
-  background: var(--paper-deep, var(--shell-hover));
-  border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-  color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
 }
 
 [data-theme='planche'] .bp-panel-close {

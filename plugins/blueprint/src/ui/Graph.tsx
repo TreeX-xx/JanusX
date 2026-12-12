@@ -8,7 +8,7 @@ import './blueprint.css'
 import './blueprint-refinement.css'
 import './module-browsing.css'
 import './module-groups.css'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -107,13 +107,10 @@ export function Graph({
         Boolean(query || matches && matches.length !== blueprint.nodeIds.length),
         collapsed,
       )
-      // Same entry classes stay on existing DOM during refresh/selection. A new
-      // module mounts its nodes together; CSS reveals them in the original order.
+      // Reveal a measured graph together. Refreshing review state keeps the existing elements.
       return {
-        nodes: result.nodes.map((node, index) => ({ ...node, className: `bp-flow-node--enter bp-flow-node--enter-${Math.min(index, 8)}`,
-          style: { ...node.style, '--bp-entry-index': Math.min(index, 8) } as CSSProperties })),
-        edges: result.edges.map(edge => ({ ...edge, className: `${edge.className ?? ''} bp-flow-edge--enter`,
-          style: { ...edge.style, '--bp-edge-entry-index': Math.min(Math.max(0, result.nodes.findIndex(node => node.id === edge.target)), 8) } as CSSProperties })),
+        nodes: result.nodes.map(node => ({ ...node, className: 'bp-flow-node--enter' })),
+        edges: result.edges.map(edge => ({ ...edge, className: (edge.className ?? '') + ' bp-flow-edge--enter' })),
       }
     },
     [source, collapsed, query, matches, blueprint.nodeIds.length],
@@ -194,7 +191,7 @@ export function Graph({
           showOverview={!browse.homeModuleId} canGoBack={canGoBack} onBack={() => back?.()} onScope={id => enter(id, id ?? blueprint.rootNodeId)}
           searching={Boolean(query) || Boolean(matches && matches.length !== blueprint.nodeIds.length)} matches={matches ?? []}
           unassigned={browse.unassigned} onReveal={select} hasModules={modules.size > 0} />
-        <div ref={container} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        <div ref={container} className="bp-graph-viewport" style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {modules.size > 0 && browse.scopeId && source.nodeIds.length === 1 && <p className="bp-browser-empty">{bt(indexing ? 'workspace.indexing' : 'browse.emptyModule')}</p>}
         <ReactFlow<Node<BlueprintNodeData>>
           nodes={nodes.map((node) => ({ ...node, selected: node.id === navigation.nodeId }))}
@@ -235,6 +232,8 @@ export function Graph({
           proOptions={{ hideAttribution: true }}
           style={{ background: 'transparent' }}
           defaultViewport={navigation.viewport}
+          fitView={!navigation.viewport}
+          fitViewOptions={{ padding: 0.2, maxZoom: modules.size ? 1 : 4 }}
           colorMode={theme === 'light' ? 'light' : 'dark'}
           minZoom={0.05}
           maxZoom={4}
@@ -249,7 +248,8 @@ export function Graph({
             style={{ background: 'var(--shell-card)' }} />}
         </ReactFlow>
         <div className="bp-canvas-legend" aria-hidden="true">
-          <span><i className="ld" style={{ background: 'var(--shell-accent)' }} />{bt('review.pendingLegend')}</span>
+          {source.nodeIds.some(id => reviews?.[id]?.unread) && <span><i className="bp-update-mark" />{bt('attention.updated')}</span>}
+          <span><i className="ld" style={{ background: 'var(--status-warning)' }} />{bt('review.pendingLegend')}</span>
           {(!modules.size && Object.values(blueprint.nodes).some(node => !node.note && !node.sourceUri) ? ['planning', 'in-progress', 'done', 'archived'] as const : []).map(status => <span key={status}><i className="ld" style={{ background: getBlueprintStatusVisual(status).color }} />{bt(getBlueprintStatusVisual(status).labelKey)}</span>)}
           <span><i style={{ color: 'var(--shell-muted)' }}>━</i>{bt('legend.parent')}</span>
           {!modules.size && [{ type: 'dependsOn', dash: '5 4' }, { type: 'implements', dash: '2 3' }, { type: 'relatedTo', dash: '5 5' }].map(relation => <span key={relation.type}><svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" strokeWidth="1.5" strokeDasharray={relation.dash} style={{ stroke: 'var(--shell-muted)' }} /></svg>{bt('maintenance.relationType.' + relation.type)}</span>)}

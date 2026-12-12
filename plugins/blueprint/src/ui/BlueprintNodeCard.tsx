@@ -1,7 +1,4 @@
-/**
- * @file ??????????React Flow node type = 'blueprint'?
- * @description ???? / ???? / ??? / ???????? design ?5.2?
- */
+// Note: .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md — unread versions and review suggestions are independent.
 
 import { createContext, memo, useContext } from 'react'
 import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react'
@@ -17,7 +14,7 @@ export interface CardReview {
 }
 export const BlueprintCardReviewContext = createContext<Record<string, CardReview>>({})
 
-/** 低于该缩放阈值时卡片进入极简渲染（只保留状态点 + 标题 + 折叠入口） */
+/** 缩小画布后用独立标记区分内容更新和审核状态。 */
 const SEMANTIC_ZOOM_THRESHOLD = 0.5
 
 /** 画布注入的卡片交互；脱离画布上下文（如测试）时为 null，卡片隐藏折叠入口 */
@@ -105,14 +102,14 @@ function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNode
         {minimal && reviewButton}
         {!d.noteId && <span className="bp-node-card__dot" style={{ background: architectureRole ? 'var(--shell-muted)' : visual.color }} />}
         <span className="bp-node-card__kindtag">{architectureRole ? t('blueprint:architecture.' + architectureRole) : NOTE_KIND_LABEL_KEY[noteKind] ? t(NOTE_KIND_LABEL_KEY[noteKind]) : noteKind}</span>
-        <div className="bp-node-card__actions">
-          {architectureRole && <button type="button" className="bp-node-card__enter nodrag" aria-label={t('blueprint:browse.enterModule', { name: d.title })} title={t('blueprint:browse.enterModule', { name: d.title })}
-            onClick={event => { event.stopPropagation(); actions?.openModule?.(id) }} onDoubleClick={event => event.stopPropagation()}><ChevronRight size={17} /></button>}
-          {unread && <span className="bp-node-card__updated" role="img" aria-label={t('attention.updatedDescription')} title={t('attention.updatedDescription')}>
-            <span className="bp-node-card__updated-mark" aria-hidden="true" />
-            {!minimal && <span>{t('attention.updated')}</span>}
-          </span>}
-        </div>
+        {unread && (
+          <span className="bp-node-card__updated" role="img" aria-label={t('attention.updatedDescription')} title={t('attention.updatedDescription')}>
+            <span className="bp-update-mark" aria-hidden="true" />
+            {!minimal && t('attention.updated')}
+          </span>
+        )}
+        {architectureRole && <button type="button" className="bp-node-card__enter nodrag" aria-label={t('blueprint:browse.enterModule', { name: d.title })} title={t('blueprint:browse.enterModule', { name: d.title })}
+          onClick={event => { event.stopPropagation(); actions?.openModule?.(id) }} onDoubleClick={event => event.stopPropagation()}><ChevronRight size={17} /></button>}
       </div>
 
       <div className="bp-node-card__title">{d.title || <span className="bp-node-card__title--empty">{t('blueprint:nodeCard.untitled')}</span>}</div>

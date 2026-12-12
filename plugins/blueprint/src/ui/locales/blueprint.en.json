@@ -33,6 +33,7 @@
     "locateFailed": "The Note could not be fully opened. You can retry.",
     "retry": "Retry",
     "loadingBody": "Loading Note content",
+    "markRead": "Mark read",
     "readBody": "View current content · mark as read",
     "resultChanged": "This result has changed. Current details are shown.",
     "recoverReview": "Review this Note manually to recover; opening these details does not restart the review.",
@@ -849,7 +850,7 @@
       "title": "harness-note structure review",
       "checking": "Checking structure…",
       "incomplete": "Structure check incomplete",
-      "passed": "Structure format passed",
+      "passed": "Structure valid",
       "invalid": "Invalid structure format",
       "run": "Check structure",
       "only": "Structure checked; content semantics not reviewed."
@@ -950,7 +951,7 @@
     "structureIssue": "Document structure needs attention",
     "reviewIncomplete": "Review incomplete",
     "body": "Body",
-    "related": "Related Notes",
+    "related": "Related",
     "contents": "Contents",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
@@ -1023,6 +1024,12 @@
     "openSource": "Open original file",
     "provenance": "Source and fields",
     "codeRefs": "Code references",
+    "codeTab": "Code",
+    "codeRole": {
+      "entry": "Entry",
+      "implementation": "Implementation",
+      "test": "Test"
+    },
     "fullSource": "Full source",
     "preview": "Body preview",
     "sourceUnavailable": "The current source version is unavailable. Refresh and try again."

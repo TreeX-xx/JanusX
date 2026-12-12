@@ -33,6 +33,7 @@
     "locateFailed": "未能完整打开这篇 Note，可以重新尝试。",
     "retry": "重试",
     "loadingBody": "正在加载 Note 正文",
+    "markRead": "标为已读",
     "readBody": "查看当前正文 · 标为已读",
     "resultChanged": "该结果已变化，当前显示最新详情。",
     "recoverReview": "可通过“审核当前 Note”手动恢复；查看原因不会自动重试。",
@@ -1023,6 +1024,12 @@
     "openSource": "打开原文件",
     "provenance": "来源与字段",
     "codeRefs": "代码落点",
+    "codeTab": "代码落点",
+    "codeRole": {
+      "entry": "入口",
+      "implementation": "实现",
+      "test": "测试"
+    },
     "fullSource": "完整原文",
     "preview": "正文预览",
     "sourceUnavailable": "当前来源版本不可用，请刷新后重试。"

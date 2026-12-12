@@ -8,6 +8,7 @@ import type { BlueprintReviewSettings } from '../shared/blueprint-review-setting
 import type { NoteRepairInput, NoteRepairPlan, NoteRepairUpdate, NoteRepairDiff } from '../shared/note-repair'
 import type { HarnessWorkspaceStatus, HarnessInitPreview } from '../shared/workspace'
 import { Graph } from './Graph'
+import type { CardReview } from './BlueprintNodeCard'
 import { Markdown } from './Markdown'
 import { BlueprintSettingsPage, type Models } from './Settings'
 import { Maintenance } from './Maintenance'
@@ -52,12 +53,7 @@ const phase: Record<string, string> = {
 
 export function App({ context, transitioning = false }: { context: PluginContext; transitioning?: boolean }) {
   const scopeKey = context.project?.rootId ?? 'application'
-  const [revealReady, setRevealReady] = useState(false)
   const [frameContext, setFrameContext] = useState<Awaited<ReturnType<PluginApi['views']['getFrame']>>>()
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setRevealReady(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
   useEffect(() => {
     let disposed = false
     if (context.workbenchFrame && !transitioning) void plugin().views.getFrame().then(frame => { if (!disposed) setFrameContext(frame) }).catch(error => { if (!disposed) setError(String(error)) })
@@ -310,19 +306,34 @@ export function App({ context, transitioning = false }: { context: PluginContext
       setRepair({ plan, ...result })
       refresh()
     })
-  const suggestionCounts = useMemo(() => {
-    const counts = new Map(review?.items.map(item => [item.noteId, item.report?.findings.length ?? 0]))
-    return Object.fromEntries((blueprint?.nodeIds ?? []).map(id => [id, counts.get(blueprint!.nodes[id].note?.id ?? blueprint!.nodes[id].sourceUri?.split('/').at(-1) ?? '') ?? 0]))
-  }, [blueprint, review?.items])
-  const nodes = (blueprint?.nodeIds ?? [])
-    .map((id) => blueprint!.nodes[id])
-    .filter(
-      (node) =>
-        node &&
-        (!kind || node.kind === kind) &&
-        (!statusFilter || blueprintStatusFilter(node) === statusFilter) &&
-        (!query || `${node.title} ${node.sourceUri ?? ''}`.toLowerCase().includes(query.toLowerCase())),
-    )
+  // Stable filter and review inputs keep the first viewport fit and late review results from rebuilding the layout.
+  const { reviews, suggestionCounts } = useMemo(() => {
+    const items = new Map(review?.items.map(item => [item.noteId, item]))
+    const targets = new Map(review?.automatic?.targets?.map(target => [target.noteId, target.state]))
+    const active = new Set(review?.activities.map(activity => activity.noteId))
+    const unread = new Set(review?.updates?.entries.filter(entry => entry.unread).map(entry => entry.noteId))
+    const reviews: Record<string, CardReview> = {}
+    const suggestionCounts: Record<string, number> = {}
+    if (!blueprint) return { reviews, suggestionCounts }
+    for (const id of blueprint.nodeIds) {
+      const node = blueprint.nodes[id]
+      const noteId = node.note?.id ?? node.sourceUri?.split('/').at(-1) ?? ''
+      const item = items.get(noteId)
+      const suggestions = item?.report?.findings.length ?? 0
+      suggestionCounts[id] = suggestions
+      reviews[id] = {
+        state: active.has(noteId) ? 'reviewing' : item?.awaitingReview && item.error ? 'failed' : targets.get(noteId),
+        suggestions, awaitingReview: Boolean(item?.awaitingReview), unread: unread.has(noteId),
+      }
+    }
+    return { reviews, suggestionCounts }
+  }, [blueprint, review])
+  const matches = useMemo(() => blueprint?.nodeIds.filter(id => {
+    const node = blueprint.nodes[id]
+    return node && (!kind || node.kind === kind)
+      && (!statusFilter || blueprintStatusFilter(node) === statusFilter)
+      && (!query || (node.title + ' ' + (node.sourceUri ?? '')).toLowerCase().includes(query.toLowerCase()))
+  }), [blueprint, query, kind, statusFilter])
   const saveLayout = (patch: { canvasLayout?: Blueprint['canvasLayout']; collapsedNodeIds?: string[] | null }) => {
     if (!blueprint || home) return
     const version = scopeGeneration.current
@@ -375,9 +386,10 @@ export function App({ context, transitioning = false }: { context: PluginContext
   </div>
   const readIssues = status && <NoteReadIssues diagnostics={status.diagnostics} />
   const readFailed = status?.state === 'invalid' || status?.state === 'error'
+  const opening = !blueprint && (!status || status.state === 'ok' || transitioning) && !error
   if (!context.project) return <BlueprintSettingsPage />
   return (
-    <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-blueprint-review={review ? 'ready' : 'loading'} data-blueprint-graph={home ? 'home' : blueprint ? 'complete' : 'loading'} data-reveal-ready={revealReady ? 'true' : undefined}
+    <main className="blueprint-plugin blueprint-workbench-shell bp-project-workspace" data-blueprint-review={review ? 'ready' : 'loading'} data-blueprint-graph={home ? 'home' : blueprint ? 'complete' : 'loading'}
       data-closing={isClosing ? 'true' : undefined} data-card-count={cardCount}
       style={{ '--card-count': cardCount, '--card-enter-stagger': '180ms', '--card-enter-duration': '260ms', '--card-exit-stagger': '60ms' } as CSSProperties}>
       <header className="blueprint-workbench-topbar" style={cardIndexStyle(0)}>
@@ -395,6 +407,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
             onChange={worktreeId => { void plugin().views.requestFrame({ action: 'selectWorktree', worktreeId }).catch(error => setError(String(error))) }} /> : null}
         </div>
         {headerActions}
+        {opening && <div className="blueprint-workbench-toolbar blueprint-workbench-toolbar--loading" aria-hidden="true"><span /><span /><span /></div>}
         {blueprint && (
           <div className="blueprint-workbench-toolbar">
             <label className="blueprint-toolbar__search-wrap">
@@ -451,7 +464,6 @@ export function App({ context, transitioning = false }: { context: PluginContext
       )}
       {context.project && (
         <div className="workspace-page" key={scopeKey} data-worktree-scope={scopeKey}>
-          {!blueprint && (!status || status.state === 'ok' || transitioning) && !error && <WorkbenchLoading detailOpen={detailOpen} />}
           {!transitioning && status && status.state !== 'ok' && (
             <ScrollArea as="section" className="empty blueprint-workbench-card blueprint-workspace-empty" style={cardIndexStyle(1)}>
               <h1>{t(readFailed ? '暂时无法读取蓝图 Note' : '未检测到蓝图 Note')}</h1>
@@ -509,14 +521,14 @@ export function App({ context, transitioning = false }: { context: PluginContext
               <button onClick={() => setInit(undefined)}>{t('收起')}</button>
             </ScrollArea>
           )}
-          {blueprint && (
-            <>
-
-              <div className="blueprint-workbench-body" data-detail-open={detailOpen ? 'true' : 'false'} data-janus-open={discussion ? 'true' : 'false'}>
-                {inspector && <div className="bp-inspector-switch">
-                  <button type="button" aria-pressed={detailOpen} onClick={() => setInspector('detail')}><FileText size={14} />{bt('action.nodeDetail')}</button>
-                  <button type="button" aria-pressed={discussion} onClick={() => setInspector('chat')}><MessageSquare size={14} />{bt('workbench.copilotName')}</button>
-                </div>}
+          {/* Keep the inspector and canvas in the same tracks throughout opening. See .agents/notes/blueprint/navigation/module.md */}
+          {(opening || blueprint) && (
+            <div className="blueprint-workbench-body" data-detail-open={detailOpen ? 'true' : 'false'} data-janus-open={discussion ? 'true' : 'false'} aria-busy={opening || undefined}>
+              {inspector && <div className="bp-inspector-switch">
+                <button type="button" disabled={opening} aria-pressed={detailOpen} onClick={() => setInspector('detail')}><FileText size={14} />{bt('action.nodeDetail')}</button>
+                <button type="button" disabled={opening} aria-pressed={discussion} onClick={() => setInspector('chat')}><MessageSquare size={14} />{bt('workbench.copilotName')}</button>
+              </div>}
+              {!blueprint ? <WorkbenchLoading inspector={inspector} /> : <>
                 <div hidden={!detailOpen} className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>{node && <NoteReader key={node.id} blueprint={blueprint} projection={architecture!} node={node} visible={detailOpen} source={home ? home.sources[node.id] : source} review={review} indexing={Boolean(home)} busy={Boolean(busy)} visit={readerVisit?.nodeId === node.id ? readerVisit.visit : undefined}
                   select={(id, anchor) => {
                     navigate(id)
@@ -608,19 +620,11 @@ export function App({ context, transitioning = false }: { context: PluginContext
                     suggestions={suggestionCounts}
                     openSuggestions={id => { navigate(id); setInspector('detail'); setReaderVisit(previous => ({ nodeId: id, visit: { intent: 'suggestions', sequence: (previous?.visit.sequence ?? 0) + 1 } })) }}
                     query={query}
-                    matches={nodes.map(node => node.id)}
+                    matches={matches}
                     canGoBack={selection.index > 0}
                     back={() => setSelection(value => ({ ...value, index: Math.max(0, value.index - 1) }))}
                     fitRef={fitRef}
-                    reviews={Object.fromEntries(blueprint.nodeIds.map(id => {
-                      const noteId = blueprint.nodes[id].note?.id
-                      const item = review?.items.find(item => item.noteId === noteId)
-                      const target = review?.automatic?.targets?.find(target => target.noteId === noteId)
-                      const state = review?.activities.some(activity => activity.noteId === noteId) ? 'reviewing'
-                        : item?.awaitingReview && item.error ? 'failed' : target?.state
-                      return [id, { state, suggestions: suggestionCounts[id] ?? 0, awaitingReview: Boolean(item?.awaitingReview),
-                        unread: review?.updates?.entries.some(entry => entry.noteId === noteId && entry.unread) }]
-                    }))}
+                    reviews={reviews}
                   />
                 </section>
                 {discussionOpened.current && (
@@ -636,8 +640,8 @@ export function App({ context, transitioning = false }: { context: PluginContext
                     close={() => setInspector('detail')}
                   /></aside></div>
                 )}
-              </div>
-            </>
+              </>}
+            </div>
           )}
         </div>
       )}

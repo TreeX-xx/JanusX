@@ -29,13 +29,11 @@
 }
 .bp-note-wiki .markdown-preview table :is(button, input, summary):focus-visible { outline-color: var(--interaction-accent); }
 .bp-note-source { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--shell-pane); padding: 10px; border: 1px solid var(--shell-border); border-radius: 5px; font-size: 11px; max-height: 520px; }
-.bp-note-wiki__group { border-top: 1px solid var(--shell-border); padding-top: 10px; margin-top: 12px; }
-.bp-note-wiki__group h4 { margin: 6px 0 10px; font-size: 12px; color: var(--shell-text); }
 .bp-note-relation { display: flex; flex-direction: column; padding: 7px 0; gap: 3px; border-bottom: 1px solid var(--shell-border); }
 .bp-note-warning { border-left: 2px solid var(--shell-accent); padding: 8px; margin: 8px 0; background: var(--shell-pane); overflow-wrap: anywhere; }
 .bp-note-warning button { margin-left: 5px; }
-.bp-note-wiki details details, .bp-note-wiki__group details { margin: 8px 0; }
-.bp-note-wiki--compact { padding: 12px 14px; }
+.bp-note-wiki details details { margin: 8px 0; }
+.bp-note-wiki--compact { padding: 0 16px 16px; }
 .bp-note-wiki--compact .bp-note-wiki__scope { padding-bottom: 8px; color: var(--shell-muted); font-size: 10px; }
 .bp-note-wiki__provenance { margin: 0 0 10px; font-size: 11px; color: var(--shell-muted); }
 .bp-note-wiki__provenance > summary { padding: 5px 0; }
@@ -72,8 +70,6 @@
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
   color: var(--ink, var(--shell-text));
 }
-[data-theme='planche'] .bp-note-wiki__group { border-top: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent)); }
-[data-theme='planche'] .bp-note-wiki__group h4 { color: var(--ink, var(--shell-text)); }
 [data-theme='planche'] .bp-note-relation { border-bottom: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent)); }
 [data-theme='planche'] .bp-note-warning {
   border-left: 2px solid var(--status-warning);
@@ -101,16 +97,24 @@
   .bp-note-wiki .bp-note-wiki__tabs button, .bp-note-wiki .bp-note-wiki__actions button, .bp-note-wiki .bp-note-review__actions button { transition: none; }
 }
 
-.bp-note-wiki__toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 0; margin-bottom: 12px; background: var(--shell-pane); border-bottom: 1px solid var(--shell-border); }
-.bp-note-wiki .bp-note-wiki__toolbar .bp-note-wiki__tabs { margin: 0; padding: 0; border: 0; }
-.bp-note-wiki .bp-note-wiki__toolbar .bp-note-wiki__tabs button { margin-bottom: 0; padding-inline: 8px; }
-.bp-note-review-shortcut-host { margin-left: auto; }
-.bp-note-wiki .bp-note-review-shortcut { border: 1px solid var(--shell-border); background: transparent; color: var(--shell-muted); font-size: 11px; padding: 4px 7px; }
+.bp-note-wiki__toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 0; margin-bottom: 12px; background: var(--bp-paper, var(--shell-pane)); border-bottom: 1px solid var(--shell-border); }
+.bp-note-wiki .bp-note-wiki__toolbar .bp-note-wiki__tabs { flex: 1; gap: 10px; margin: 0; padding: 0; border: 0; }
+.bp-note-wiki .bp-note-wiki__toolbar .bp-note-wiki__tabs button {
+  display: inline-flex; align-items: center; gap: 4px; height: 37px; margin-bottom: -1px; padding-inline: 2px; color: var(--shell-muted); font-weight: 500;
+}
+.bp-note-wiki .bp-note-wiki__toolbar .bp-note-wiki__tabs button[aria-selected='true'] { color: var(--shell-text); font-weight: 600; }
+.bp-note-review-shortcut-host { margin-left: auto; min-width: 0; display: flex; }
+.bp-node-detail .bp-note-review-shortcut {
+  border: 0; border-radius: 4px; color: var(--shell-muted); font-size: 11px; line-height: 16px;
+  padding: 2px 6px; background: var(--shell-hover); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bp-node-detail .bp-note-review-shortcut:is(:hover, :focus-visible) { color: var(--shell-accent); background: var(--shell-accent-soft); }
 .bp-note-wiki button:is(:hover, :focus-visible):not(:disabled) { background-color: var(--shell-accent-soft); color: var(--shell-text); }
-.bp-note-wiki__body[hidden] { display: none; }
+.bp-note-wiki [role="tabpanel"][hidden] { display: none; }
 .bp-note-wiki__body > .bp-note-source { max-height: none; overflow: visible; }
-.bp-note-reader { min-width: 0; color: var(--shell-text); }
-.bp-note-reader__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; }
+.bp-note-title-anchor { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.bp-note-reader { position: relative; min-width: 0; color: var(--shell-text); }
+.bp-note-reader__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
 .bp-note-wiki .bp-note-reader__tools .bp-note-toc-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; font-size: 11px; color: var(--shell-muted); }
 .bp-note-reader__fold-actions { display: flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid var(--shell-border); }
 .bp-note-toc { display: none; position: fixed; inset: auto; margin: 0; padding: 0; box-sizing: border-box; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-pane); color: var(--shell-text); box-shadow: 0 8px 30px color-mix(in srgb, var(--shadow-color) 20%, transparent); overflow: hidden; }
@@ -143,13 +147,46 @@
 .bp-note-relations__empty { color: var(--shell-muted); padding: 16px 0; }
 
 /* Keep the review summary visible while details and source actions open on demand. */
-.bp-note-wiki .bp-note-review__heading { padding: 8px 10px; }
-.bp-note-wiki .bp-note-wiki__toolbar { gap: 4px; margin-bottom: 6px; padding: 4px 0; border-bottom-color: var(--shell-border-soft); }
-.bp-note-wiki .bp-note-review-shortcut { border-color: transparent; font-weight: 400; }
+.bp-note-wiki .bp-note-review__heading { padding: 6px 0; }
+.bp-note-wiki .bp-note-wiki__toolbar { gap: 4px; min-height: 38px; margin: 0; padding: 0; border-bottom-color: var(--bp-divider); }
 .bp-note-wiki .bp-note-wiki__actions { position: relative; margin: 0 0 0 auto; font-size: 11px; color: var(--shell-muted); }
 .bp-note-wiki .bp-note-wiki__actions > summary { padding: 4px 6px; }
+.bp-note-wiki .bp-note-wiki__actions > summary::before { display: none; }
 .bp-note-wiki__actions > div { position: absolute; right: 0; top: 100%; z-index: 3; display: flex; flex-direction: column; min-width: 132px; padding: 5px; border: 1px solid var(--shell-border); border-radius: 6px; background: var(--popover-background); box-shadow: var(--popover-shadow); }
 .bp-note-wiki .bp-note-wiki__actions button { min-height: 30px; border-color: transparent; text-align: left; }
 .bp-note-wiki .bp-note-wiki__actions button:is(:hover, :focus-visible, [aria-pressed='true']) { border-color: transparent; background: var(--shell-hover); }
 .bp-note-wiki .bp-note-wiki__provenance { margin: 16px 0 0; padding-top: 8px; border-top: 1px solid var(--shell-border-soft); }
 .bp-note-wiki button:is(:hover, :focus-visible):not(:disabled) { background-color: var(--shell-hover); }
+
+.bp-code-count {
+  font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 5px; border-radius: 5px;
+  font-variant-numeric: tabular-nums; background: var(--shell-hover);
+}
+[aria-selected='true'] .bp-code-count { color: var(--shell-accent); background: var(--shell-accent-soft); }
+.bp-code-refs { margin: 0; padding: 0; list-style: none; user-select: text; }
+.bp-code-refs > li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px;
+  padding: 14px 0; border-bottom: 1px solid var(--bp-divider);
+}
+.bp-code-refs > li > svg { color: var(--shell-muted); margin-top: 2px; }
+.bp-code-ref { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.bp-code-ref__heading { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.bp-code-ref strong, .bp-note-wiki .bp-code-ref button {
+  font-size: 13px; line-height: 20px; font-weight: 600; text-align: left; overflow-wrap: anywhere;
+}
+.bp-note-wiki .bp-code-ref button {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+  color: var(--shell-accent); background: transparent; padding: 0; border: 0;
+}
+.bp-code-ref button svg { flex: none; }
+.bp-code-ref code { font: 11px/1.55 ui-monospace, monospace; color: var(--shell-muted); white-space: pre-wrap; }
+.bp-code-ref .bp-code-ref__symbol { color: var(--shell-accent); }
+.bp-code-ref__role {
+  flex: none; font-size: 10px; font-weight: 500; padding: 1px 6px; line-height: 17px;
+  background: var(--shell-hover); color: var(--shell-muted); border-radius: 5px;
+}
+.bp-code-ref__role[data-role='entry'] { color: var(--shell-accent); background: var(--shell-accent-soft); }
+.bp-code-ref__role[data-role='test'] {
+  color: color-mix(in srgb, var(--status-success) 60%, var(--shell-text));
+  background: color-mix(in srgb, var(--status-success) 10%, transparent);
+}

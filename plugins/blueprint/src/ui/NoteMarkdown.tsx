@@ -40,7 +40,7 @@ export function revealNoteElement(target: HTMLElement) {
   target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 
-export function NoteMarkdown({ source, link }: { source: NoteBodySource; link?: Components['a'] }) {
+export function NoteMarkdown({ source, title, link }: { source: NoteBodySource; title?: string; link?: Components['a'] }) {
   const ref = useRef<HTMLDivElement>(null)
   const contents = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -85,10 +85,17 @@ export function NoteMarkdown({ source, link }: { source: NoteBodySource; link?: 
   const components = useMemo(() => {
     const headings: Components = {}
     for (const Tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const) {
-      headings[Tag] = ({ node, children }) => <MarkdownHeading as={Tag} data-note-anchor={source.view.headings.find(heading => heading.line === node?.position?.start.line)?.anchor}>{children}</MarkdownHeading>
+      headings[Tag] = ({ node, children }) => {
+        const heading = source.view.headings.find(row => row.line === node?.position?.start.line)
+        // Keep the original anchor and outline when the inspector already shows this exact title.
+        if (Tag === 'h1' && title && children === title && heading === source.view.headings[0]) {
+          return <h1 data-note-anchor={heading?.anchor} className="bp-note-title-anchor">{children}</h1>
+        }
+        return <MarkdownHeading as={Tag} data-note-anchor={heading?.anchor}>{children}</MarkdownHeading>
+      }
     }
     return { ...MARKDOWN_COMPONENTS, ...headings, ...(link ? { a: link } : {}) }
-  }, [source.view.headings, link])
+  }, [source.view.headings, title, link])
   const fold = (open: boolean) => { ref.current?.querySelectorAll<HTMLDetailsElement>('.bp-note-chapter').forEach(section => { section.open = open }) }
   return <div ref={ref} className="bp-note-reader">
     {hasContents && <div className="bp-note-reader__tools">
