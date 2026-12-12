@@ -105,7 +105,7 @@
 .scroll { flex: 1; min-height: 0; min-width: 0; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable both-edges; outline: none; }
 .scroll:focus-visible { outline: 1px solid color-mix(in srgb, var(--shell-muted) 35%, var(--bg-deep)); outline-offset: -1px; }
 .content { width: min(100%, 800px); margin: 0 auto; padding: 28px 28px 24px; overflow-wrap: anywhere; font-size: 14px; line-height: 1.75; }
-/* Reading width and keyboard focus: .agents/notes/workbench/terminal-dialog-dual-mode.md. */
+/* Reading width and keyboard focus: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */
 .conversation[data-empty=false] .content { width: min(100%, 936px); }
 .conversation[data-empty=false] .composer { max-width: 800px; }
 .conversation:where([data-empty=true]:not([data-interaction=true])) { justify-content: center; padding-bottom: min(12vh, 96px); }
@@ -229,7 +229,7 @@
   z-index: 3; display: flex; flex-direction: column; flex: 0 0 clamp(300px, 36%, 540px);
   min-width: 0; border-left: 1px solid var(--shell-border); background: var(--shell-canvas);
 }
-/* Turn attachments: .agents/notes/workbench/terminal-dialog-dual-mode.md */
+/* Turn attachments: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md */
 @media (prefers-reduced-motion: no-preference) {
   .turnFilesPanel { animation: turnFilesEnter 180ms cubic-bezier(.2, .8, .2, 1); }
 }
@@ -341,7 +341,7 @@
 @keyframes modeSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { transition: none !important; animation: none !important; } }
 
-/* Conversation context and review feedback; see .agents/notes/workbench/terminal-dialog-dual-mode.md. */
+/* Conversation context and review feedback; see .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */
 .contextArea { position: static; min-width: 0; }
 .contextArea:has(.contextDropHint) { position:relative; }
 .contextArea[data-context-drag=true] :global(.janus-chat-input-wrapper) { box-shadow:inset 0 0 0 2px var(--shell-muted); }

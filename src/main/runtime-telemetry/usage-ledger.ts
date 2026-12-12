@@ -1,4 +1,4 @@
-// Note: native-session accounting — see .agents/notes/terminal/requirements/usage-telemetry-single-source.md
+// Note: native-session accounting — see .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'

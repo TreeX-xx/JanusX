@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/ideas/conversation-tool-shortcuts.md
+// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
 import type { FigmaCapabilityContext } from './codex-figma'
 export const conversationCapabilities = ['design', 'figma'] as const
 export type ConversationCapability = typeof conversationCapabilities[number]

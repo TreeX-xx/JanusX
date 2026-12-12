@@ -101,7 +101,7 @@ export const MARKDOWN_COMPONENTS: Components = {
   pre: ({ children }) => <MarkdownCodeBlock action={<CopyButton text={getCodeText(children)} />}>{children}</MarkdownCodeBlock>,
 }
 
-// Note: .agents/notes/workbench/markdown-preview-local-assets.md
+// Note: .agents/notes/workbench/files/markdown-preview-local-assets.md
 function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
   const scope = useContext(MarkdownAssetContext)
   const { t } = useI18n('editor')

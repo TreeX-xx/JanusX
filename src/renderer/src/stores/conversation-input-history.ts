@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { capabilityPromptParts, capabilityToken } from '../../../shared/conversation-capabilities'

@@ -3,7 +3,7 @@ import { build, type BuildOptions } from 'esbuild'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 
-// Note: downloadable Blueprint code must leave the host bundle — see .agents/notes/planning/blueprint-official-plugin.md
+// Note: downloadable Blueprint code must leave the host bundle — see .agents/notes/blueprint/blueprint-official-plugin.md
 
 const ROOT = resolve(import.meta.dirname, '../..')
 

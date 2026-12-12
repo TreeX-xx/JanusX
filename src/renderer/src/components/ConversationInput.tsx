@@ -10,7 +10,7 @@ import imageStyles from './ConversationImages.module.css'
 import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
 import { revealInputCaret } from '../lib/conversation-input'
 
-// Inline reference editing contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Inline reference editing contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 
 export interface ConversationInputHandle {
   element: HTMLDivElement | null

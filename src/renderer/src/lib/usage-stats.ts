@@ -1,4 +1,4 @@
-// Note: persistent usage records and date filters — see .agents/notes/terminal/requirements/usage-telemetry-single-source.md
+// Note: persistent usage records and date filters — see .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
 import type { TerminalPreset } from '@/types'
 import type { UsageRecord } from '../../../shared/usage'
 

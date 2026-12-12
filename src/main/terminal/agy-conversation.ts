@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 import { createTwoFilesPatch } from 'diff'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'

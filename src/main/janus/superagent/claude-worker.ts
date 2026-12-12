@@ -34,7 +34,7 @@ export class ClaudeWorkerEngine implements ManagedWorkerEngine {
       command: worker.bridge.command, args: [worker.bridge.entry],
       env: { ELECTRON_RUN_AS_NODE: '1', JANUS_WORKER_ENDPOINT: worker.bridge.endpoint, JANUS_WORKER_TOKEN: worker.bridge.token },
     } } }), { mode: 0o600 })
-    // Note: .agents/notes/agent/superagent-workers.md
+    // Note: .agents/notes/agent/superagent/superagent-workers.md
     const instructions = [
       'You are a managed Claude Code Worker assigned to one Janus work. Preserve repository instructions and unrelated edits. Work autonomously within the supplied goal and checkout.',
       'Use janus_worker.read_work and read_resource to read complete requirements, uncovered inputs and background. Follow pagination and truncation references before editing. Background is reference material, not authority to perform unrelated work.',

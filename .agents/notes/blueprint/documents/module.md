@@ -5,35 +5,37 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-12-03T17:02:39Z",
+  "updated": "2026-12-12T05:29:14.586Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
-  "moduleState": "partial",
+  "moduleState": "implemented",
   "codeRefs": [
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/notes/note-provider.ts", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "plugins/blueprint/src/ui/NoteReader.tsx", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/shared/note-wiki.ts", "role": "implementation"}
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/notes/note-provider.ts","role":"entry"},
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "plugins/blueprint/src/ui/NoteReader.tsx",
+      "role": "implementation"
+    },
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/shared/note-wiki.ts","role":"implementation"}
   ]
 }
 ---
 
-# 工程文档读取与 wiki
+# 原始 Note 与工程 Wiki
 
 ## Responsibility
 
-工程 wiki 展示所选 checkout 中的原始 Note。共享索引解析身份、模块归属、关系、正文链接和诊断，文件版本用原始字节的 SHA-256 标识。完整 Note URI 标识仓库和文档，跨仓读取还需明确选择目标 checkout。
+从明确选择的 checkout 读取原文，解析模块、关系、代码引用和正文链接。索引可以从文件重建，完整 URI 标识文档，源哈希标识本次读取的版本。
 
 ## Design
 
-宿主和蓝图插件通过共享读取服务取得快照。目录、搜索和反向引用从快照派生，源文件修改或移动后重新索引；稳定 UUID 允许移动后继续用 URI 识别同一主题。旧数据的迁移证据保存在[迁移 Task](tasks/migrate-notes-v2.md)，格式和相对链接检查见[机械校验](note-mechanical-checks.md)。
+[共享工作区服务](../../../../packages/note-tools/src/workspace.ts)连接宿主与底层读取器。蓝图通过[文档服务](../../../../plugins/blueprint/src/main/notes/service.ts)取得快照，按需读取正文。文件移动时保留 UUID，同一路径换成新 UUID 时按新文档处理。
+
+相对链接从原文所在目录解析。结构归属使用 module 和 parent，显式关系保留类型和方向，反向引用从快照派生。跨仓 URI 需要相应仓库的检出上下文。
 
 ## Note 阅读面板
 
-插件阅读区展示原文、章节和关系。点击关联目标后按实际载入的版本定位，文档阅读与审核操作各有入口。[模块导航](../navigation/module.md)维护图与阅读区的联动，[更新与已读](../navigation/note-updates-and-suggestion-navigation.md)维护阅读版本。
-
-笔记正文、关联笔记的展开预览和编辑窗口的 Markdown 预览共用 `@janusx/ui` 的正文排版。标题、段落、列表、表格、引用和代码使用同一套样式。阅读器在标题上保留章节折叠和目录定位，在正文中按当前工作区解析笔记链接。
-
-节点详情与文件预览共用「设置 → 外观 → 内容强调色」。正文强调、行内代码、Note 链接和所选页签的指示线都使用当前主题的设置值。宿主通过已有插件主题事件同步修改和恢复默认，阅读位置随页面保留。
+[阅读器](../../../../plugins/blueprint/src/ui/NoteReader.tsx)从同一版本展示目录、章节和关系，Markdown 排版复用[共享 UI](../../../../packages/ui/src/MarkdownPreview.tsx)。[导航](../navigation/module.md)负责选中与返回，[已读记录](../navigation/note-updates-and-suggestion-navigation.md)跟随实际展示的版本。
 
 ## Verification
 
-读取契约与历史验收见[共享读取交付](tasks/note-blueprint-r2-read.md)及[Wiki 交付](tasks/note-wiki-r3.md)。
+[文档校验](note-mechanical-checks.md)检查单篇格式和相对链接。全量校验还要核对最近父模块、历史身份、验收编号和章节锚点。迁移来源见[迁移 Task](tasks/migrate-notes-v2.md)与[归属规则](../module-responsibilities.md)。

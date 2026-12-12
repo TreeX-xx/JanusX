@@ -182,7 +182,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
     return () => window.clearTimeout(timer)
   }, [dispatchIsland, islandStage, knowledgePeek.presentation, knowledgePeek.version])
 
-  // Note: product discovery and jumps retired — .agents/notes/workbench/unified-file-window.md
+  // Note: product discovery and jumps retired — .agents/notes/workbench/files/unified-file-window.md
   const handleIslandSingleActivate = useCallback(() => dispatchIsland({ type: 'single-activate' }), [dispatchIsland])
   const handleIslandDoubleActivate = useCallback(() => dispatchIsland({ type: 'double-activate' }), [dispatchIsland])
   const handleIslandDismiss = useCallback((reason?: 'outside') => {
@@ -256,7 +256,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
-           学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
+           学习入口归属设置与空工作区，见 .agents/notes/workbench/appearance/first-run-learning.md --*/}
       <div className="workbench-titlebar-end">
         <div className="janus-island-dock" ref={setIslandDock}>
           <div className="titlebar-no-drag janus-island-cluster">

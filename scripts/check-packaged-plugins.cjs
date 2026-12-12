@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md
+// Note: .agents/notes/plugins/plugin-contract-v1.md
 const { readdir } = require('node:fs/promises')
 const { join, relative } = require('node:path')
 const { listPackage } = require('@electron/asar')

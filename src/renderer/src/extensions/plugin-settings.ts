@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md - enabled plugins own their settings pages.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md - enabled plugins own their settings pages.
 import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
 import type { ExtensionViewId } from './types'
 

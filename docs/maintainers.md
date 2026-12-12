@@ -114,4 +114,4 @@ macOS 先行发布时，可将该 Release 保持为公开稳定版，同时保�
 
 `verify.yml` 和 `release-win.yml` 固定使用上游 `TreeX-xx/janus-agentX`，验证还固定使用 `TreeX-xx/WorkFlowX`，避免 Fork 在自己的账号下查找缺失的依赖仓库。升级 sibling 时检查提交在远端可读取，并同步两个工作流的 agentX pin、构建顺序和开发说明。修改 `package.json` 的 `verify` 检查链时，同步 `verify.yml` 的拆分步骤。
 
-`verify` 仅保留手动触发入口和完整检查，PR 与分支 push 均不自动运行。日常合并依据本地验证记录；远端验证用于维护者主动选择的补验。GitHub 实际保护设置见本页的审核与分支保护约定。统一构建输入、正式构建收据和更多平台属于[后续设计](../.agents/notes/desktop/release-delivery-design.md)，当前 tag 对齐检查不等于已经证明开发机二进制的完整构建来源。
+`verify` 仅保留手动触发入口和完整检查，PR 与分支 push 均不自动运行。日常合并依据本地验证记录；远端验证用于维护者主动选择的补验。GitHub 实际保护设置见本页的审核与分支保护约定。统一构建输入、正式构建收据和更多平台属于[后续设计](../.agents/notes/desktop/release/release-delivery-design.md)，当前 tag 对齐检查不等于已经证明开发机二进制的完整构建来源。

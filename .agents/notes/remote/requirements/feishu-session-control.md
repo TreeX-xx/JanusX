@@ -5,9 +5,9 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-12-03",
-  "updated": "2026-12-03T12:27:00Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
-  "tags": ["feishu", "remote", "notifications"]
+  "tags": ["feishu","remote","notifications"]
 }
 ---
 
@@ -27,7 +27,7 @@
 
 隔离的 Electron 桌面已验证本地签名包导入、设置视图、使用旧 Webhook 向本机发送、停用、重启及删除数据。扫码授权、两个会话之间切换输入，以及过期审批卡不能批准后续请求，均有自动化覆盖。真实飞书租户的授权、私信和回调仍待联调。[桌面回归](../../../../scripts/plugins/check-feishu-desktop.mjs) · [连接回归](../../../../tests/unit/feishu-plugin-connection.test.ts) · [会话控制回归](../../../../tests/unit/companion-gateway.test.ts)
 
-设置页遮盖已保存的 Webhook 和应用密钥。修改通知偏好时可保留地址，点击「移除地址」并保存后可清除。扫码连接取消时，进行中的测试发送也接收取消信号。文档发布使用[独立的飞书文档应用凭据](../../workbench/feishu-docs.md)。
+设置页遮盖已保存的 Webhook 和应用密钥。修改通知偏好时可保留地址，点击「移除地址」并保存后可清除。扫码连接取消时，进行中的测试发送也接收取消信号。文档发布使用[独立的飞书文档应用凭据](../../plugins/integrations/feishu-docs.md)。
 
 ## Acceptance criteria
 

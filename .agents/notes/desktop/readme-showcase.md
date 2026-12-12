@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-10-03",
   "class": "simplification",
-  "updated": "2026-12-06T12:35:59Z",
+  "updated": "2026-12-12T05:24:58.732Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
@@ -167,7 +167,7 @@ L 成品 `features/feature-run-config.gif` 为 320 帧、1784×908、33.99 秒�
 
 L 使用 `.cache/readme-run-config-build/` 隔离构建，llm-core 与应用构建成功；构建目录 SHA-256 为 `4e12595f4bb6a56a9a8778b52d585912fe4269d7d4501462c50875640c4d72ef`，录制 HEAD 为 `fcc5dbf846aa428368f646c424c7982462890cbe`。含工作区修改且源码未固定，不将该 HEAD 当作可还原构建的提交。原始帧、manifest、逐帧报告和浏览器抽样位于 `.cache/showcase/launch-9xuyWa/`。README 已替换运行配置占位，1280/390px、明暗四种组合、17 张本地图片、链接、锚点及无横向溢出检查通过。以上为 Main 自检，未独立评审、提交或发布。
 
-实录发现并修复批准写入后审批栏残留的问题，见[运行配置助手](../agent/run-config-assistant-edit-tools.md)。同一隔离构建上的桌面 e2e 一项通过，覆盖真实编辑、审批消失、写盘和最终回复；`npm run typecheck`、`npm run test:showcase` 七项及录制/验证脚本语法检查通过。ProjectSettings ESLint 为 0 错误、5 条既有 hooks 警告，e2e 路径被 ESLint 忽略；未验证全部审批失败情形。
+实录发现并修复批准写入后审批栏残留的问题，见[运行配置助手](../workspace/projects/run-config-assistant-edit-tools.md)。同一隔离构建上的桌面 e2e 一项通过，覆盖真实编辑、审批消失、写盘和最终回复；`npm run typecheck`、`npm run test:showcase` 七项及录制/验证脚本语法检查通过。ProjectSettings ESLint 为 0 错误、5 条既有 hooks 警告，e2e 路径被 ESLint 忽略；未验证全部审批失败情形。
 
 L 收尾检查：`npm run check:notes` 验证 321 篇 harness Notes，0 错误、17 条既有显式跨仓链接诊断；相关 diff 空白检查与录制/验证脚本语法检查通过。S1/S2/I 成品 SHA-256 与前次交付相同。
 

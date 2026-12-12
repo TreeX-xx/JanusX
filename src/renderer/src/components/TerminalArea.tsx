@@ -240,7 +240,7 @@ type ContentCloseProps = Pick<PaneTreeViewProps, 'onKillTerminalFromTab' | 'onCl
   tabIndex?: number
 }
 
-// Workspace contents share hold-to-close. See .agents/notes/workbench/service-integrations.md.
+// Workspace contents share hold-to-close. See .agents/notes/plugins/integrations/service-integrations.md.
 function PaneContentClose({ tab, paneId, dismissMenu, disabled, tabIndex, onKillTerminalFromTab, onCloseBrowserTab, onCloseMarkdownTab }: ContentCloseProps) {
   const { t } = useI18n('terminal')
   const label = tab.type === 'terminal' ? t(dismissMenu ? 'terminal:tab.killCurrentTerminal' : 'terminal:tab.closeTerminal')

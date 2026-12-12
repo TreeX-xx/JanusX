@@ -27,11 +27,11 @@
       }
     }
   },
-  "updated": "2026-12-04T08:44:15Z",
+  "updated": "2026-12-12T05:41:54.250Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
-# Shared channels and per-Agent model selections
+# 共享模型通道与各引擎的连接投影
 
 ## Problem
 
@@ -51,7 +51,7 @@ Applying an external selection writes its connection and model, verifies the man
 
 A per-Agent journal in `janusx/llm-connections` records original and applied fields. A bounded recovery snapshot retains pre-operation file bytes. Normal write/verification/binding failures restore the preceding bytes; native restoration removes only managed overrides and restores the original values. If managed fields changed outside JanusX, native restoration refuses to overwrite them; explicitly reapplying a channel establishes the managed values again. Channel edits and detected file drift mark external selections as needing reapplication. They do not silently rewrite running Agents.
 
-Native configuration uses the Agent's existing settings/sign-in; it does not create an OAuth session or copy subscription tokens. Start a new session after applying. The settings surface additionally probes whether the Agent holds local credentials and, when it does not, blocks apply until the user completes the Agent's own sign-in, triggered from settings in a background PTY so the browser pops directly — ownership and token handling are unchanged; see [native login-first](./native-login-first.md). Environment variables and project settings may override global configuration. Current native home overrides are respected; remote environments, routing, protocol conversion and failover belong to phase two. CPA remains responsible for accounts and quotas.
+Native configuration uses the Agent's existing settings/sign-in; it does not create an OAuth session or copy subscription tokens. Start a new session after applying. The settings surface additionally probes whether the Agent holds local credentials and, when it does not, blocks apply until the user completes the Agent's own sign-in, triggered from settings in a background PTY so the browser pops directly — ownership and token handling are unchanged; see [native login-first](../agent/models/native-login-first.md). Environment variables and project settings may override global configuration. Current native home overrides are respected; remote environments, routing, protocol conversion and failover belong to phase two. CPA remains responsible for accounts and quotas.
 
 The embedded LLM panel leaves overflow visible so channel controls can draw their 2px focus outline with a 2px offset into the settings body's padding. The settings body owns scrolling and the outer settings shell owns clipping; the standalone LLM dialog retains its own clipping.
 
@@ -81,4 +81,4 @@ The installed official Codex CLI accepted an isolated configuration containing `
 
 ## Historical context
 
-The earlier v2 design intentionally copied the old shared pool into five terminal collections. Its recorded validation was 90 focused unit tests, 74 llm-core tests and 1,642 repository unit tests with one skipped; these are historical results, not verification of v3. The [settings entry](./settings-terminal-llm.md) owns general settings behavior and the [projector topic](./terminal-tabs-per-format-projectors.md) owns the retained legacy model-only APIs.
+The earlier v2 design intentionally copied the old shared pool into five terminal collections. Its recorded validation was 90 focused unit tests, 74 llm-core tests and 1,642 repository unit tests with one skipped; these are historical results, not verification of v3. The [settings entry](../agent/models/settings-terminal-llm.md) owns general settings behavior and the [projector topic](cli/terminal-tabs-per-format-projectors.md) owns the retained legacy model-only APIs.

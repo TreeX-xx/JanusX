@@ -77,7 +77,7 @@ interface SidebarRecentSessionsProps {
   onCloseSidebar?: () => void
 }
 
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 export function SidebarRecentSessions({
   visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {

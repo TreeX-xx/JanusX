@@ -6,12 +6,12 @@
   "lifecycle": "implemented",
   "created": "2026-10-04",
   "class": "feature",
-  "updated": "2026-12-02T13:22:58Z",
+  "updated": "2026-12-12T05:41:54.250Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
 
-# Workspace tabs follow the pointer and preview their destination
+# 工作区标签拖动与分屏预览
 
 ## Problem
 
@@ -21,7 +21,7 @@ The middle workspace combines terminal and browser tabs in a tree of leaf panes.
 
 全局工具与项目采用[独立分屏树](./global-tool-layout.md)。指针拖拽根限定为源区域，原生拖拽和 store 拒绝跨区域落点；工具区内的浏览器、Markdown 与应用级扩展共享排序、边缘分屏和合并行为。项目终端保持项目区操作。
 
-SuperAgent 在工具区内移动时由 `TerminalArea` 保留同一个组件实例，分屏和合并只改变其 DOM 挂载位置。已有草稿、会话和入场状态随标签移动。启动与关闭的生命周期归[SuperAgent 界面](../agent/superagent-interface.md)。
+SuperAgent 在工具区内移动时由 `TerminalArea` 保留同一个组件实例，分屏和合并只改变其 DOM 挂载位置。已有草稿、会话和入场状态随标签移动。启动与关闭的生命周期归[SuperAgent 界面](../agent/superagent/superagent-interface.md)。
 
 `TerminalArea.tsx` delegates pointer gestures to `lib/pane-tab-drag.ts`. The controller captures the pointer on a primary press so it keeps the gesture if the first movement leaves the strip. A six-pixel movement hides the source label and moves an inert DOM clone using animation frames. Shorter movements retain ordinary tab selection. Close controls keep their own interaction. The source content stays mounted during the gesture. Siblings translate into their preview positions with a 160 ms transition, disabled when reduced motion is requested. Project tabs use a 144 px width. Global tool tabs fit their labels and scroll horizontally when the strip fills. Holding the pointer near a strip edge scrolls it without requiring further pointer events.
 

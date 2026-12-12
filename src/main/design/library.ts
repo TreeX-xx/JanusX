@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -110,7 +110,7 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targ
     onAuthorize(installed)
   }, [busy, reviewAfterInstall, selected?.id, installed, onAuthorize])
 
-  // Catalog categories: .agents/notes/workbench/plugin-contract-v1.md
+  // Catalog categories: .agents/notes/plugins/plugin-contract-v1.md
   const groupOf = (id: string) => {
     if ([
       'official.blueprint', 'official.superagent', 'official.personal-profile',

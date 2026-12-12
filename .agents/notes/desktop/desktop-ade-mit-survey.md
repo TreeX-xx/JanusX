@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:43.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
-# MIT-only desktop ADE survey and H2 upgrade points
+# 桌面开发工具调研与 MIT 许可范围
 
 
 ## Problem

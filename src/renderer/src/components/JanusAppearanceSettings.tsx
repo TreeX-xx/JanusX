@@ -19,7 +19,7 @@ interface Props {
   onChange: (patch: Partial<AppearancePreferences>) => void | Promise<boolean | void>
 }
 
-// Note: .agents/notes/workbench/ideas/janus-functional-character.md
+// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
 export function JanusAppearanceSettings({ preferences, disabled, error, onChange }: Props) {
   const { t } = useI18n('janus')
   const group = useId()

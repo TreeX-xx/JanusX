@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/ideas/janus-functional-character.md
+// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
 import { BrowserWindow, ipcMain, Menu, screen, type Point } from 'electron'
 import { join } from 'node:path'
 import { PET, type PetAction, type PetCommand, type PetLayout, type PetPanel, type PetState } from '../../shared/ipc/janus-pet'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — bounded palette registration and removal.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded palette registration and removal.
 import type { PluginManifest } from '@janusx/plugin-sdk'
 import { pluginThemeSchema } from '@janusx/plugin-sdk'
 import { defineTheme, getThemeDefinition, removeTheme } from './registry'

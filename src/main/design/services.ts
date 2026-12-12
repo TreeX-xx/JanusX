@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import { startDesignPreview } from './preview'
 
 interface Service {

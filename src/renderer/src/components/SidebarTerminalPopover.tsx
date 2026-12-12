@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

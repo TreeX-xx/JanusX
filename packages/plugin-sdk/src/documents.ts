@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — read-only viewer selectors and document identity.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — read-only viewer selectors and document identity.
 import { z } from 'zod'
 import { isSensitivePluginPath, validatePluginPath } from './paths.js'
 

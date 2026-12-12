@@ -3,7 +3,7 @@
 // win-unpacked/JanusX.exe next to the repo used to find any package missing from
 // the archive in the repo's own node_modules — the check passed on a build whose
 // portable and setup artifacts died during bootstrap with no window and no log.
-// Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -121,7 +121,7 @@ const CLOSURE_EXCEPTIONS = new Map([
 
 // PDF preview is renderer-only. Removing its optional native backend must not
 // remove the actual viewer, worker or offline resources shipped to Chromium.
-// Note: .agents/notes/workbench/file-editor-experience.md
+// Note: .agents/notes/workbench/files/file-editor-experience.md
 for (const pattern of [/^out\/renderer\/assets\/PdfViewer-.*\.js$/, /^out\/renderer\/assets\/pdf\.worker.*\.mjs$/,
   /^out\/renderer\/pdfjs\/cmaps\/.+\.bcmap$/, /^out\/renderer\/pdfjs\/standard_fonts\/.+/, /^out\/renderer\/pdfjs\/wasm\/.+\.wasm$/]) {
   if (![...asarEntries].some(entry => pattern.test(entry))) throw new Error(`Packaged PDF renderer resource missing: ${pattern}`)

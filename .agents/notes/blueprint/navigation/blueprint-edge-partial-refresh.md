@@ -8,12 +8,12 @@
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/77fa3727-6536-47d7-8bfd-613db717e4ac",
   "class": "architecture",
   "tags": ["blueprint","canvas","edge-routing","partial-refresh"],
-  "updated": "2026-10-27T08:33:20Z",
+  "updated": "2026-12-12T05:41:43.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab"
 }
 ---
 
-# Blueprint edge routing split and canvas partial refresh
+# 连线路由与画布局部刷新
 
 ## Problem
 

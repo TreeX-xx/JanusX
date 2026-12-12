@@ -97,7 +97,7 @@ export interface ChatStreamRequest {
    * Host-owned tool surface for this turn (dual gate, supply side): names not
    * listed are never offered to the model. `toolGate` is the call-time
    * backstop; it is a host function and never crosses IPC — see
-   * .agents/notes/agent/run-config-assistant-edit-tools.md
+   * .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
    */
   toolAllowlist?: string[]
   toolGate?: (call: { name: string; arguments: unknown }) => Promise<{ block: true; reason: string; terminate?: boolean } | undefined>
@@ -179,7 +179,7 @@ type ChatToolGate = NonNullable<ChatStreamRequest['toolGate']>
 
 const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g, '')
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — only read and draft tools are available in Island.
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — only read and draft tools are available in Island.
 const ISLAND_CHAT_TOOLS = [
   'workspace.read', 'workspace.list', 'workspace.search', 'workspace.overview',
   'note.read', 'note.list', 'note.focus', 'note.scope', 'memo_read', 'ask_user',
@@ -190,7 +190,7 @@ const ISLAND_CHAT_TOOLS = [
  * 双闸兜底：`toolAllowlist` 过滤工具供给之后，`toolGate` 在调用点拦截
  * allowlist 之外的一切调用（含未来新注册工具），reason 回灌模型。
  * 运行配置助手沿用同一工具限制，见
- * .agents/notes/agent/run-config-assistant-edit-tools.md
+ * .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
  */
 export function gateFromToolAllowlist(allowlist: string[] | undefined, policy?: ChatToolGate): ChatToolGate | undefined {
   if (!allowlist) return policy
@@ -463,7 +463,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
   // 供给入口搭车（照 note.focus 搭 janus-chat 的车）：'launch-assistant' 尚未进包侧
   // resolvesTrustedResources 闭名单，轮次以 'maintenance' 身份进 runChatTurn 解析
   // 工作区资源；画像三闸看的是请求上的 sourceTag，不受此重映射影响 — see
-  // .agents/notes/agent/run-config-assistant-edit-tools.md
+  // .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
   const turnSourceTag = sourceTag === 'launch-assistant' ? 'maintenance' : sourceTag
 
   // S6: same conversationId shares one active turn across assistant/blueprint entries.
@@ -523,7 +523,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
 
   try {
     // An explanatory side chat owns only a text stream. The terminal agent can keep working.
-    // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+    // Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
     if (request.sideChat) {
       if (!modelId) throw new Error('No side chat model selected')
       const model = await llmService.getLanguageModel('janus', providerId, modelId)
@@ -618,7 +618,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       admittedService?.reviews?.register(workspaceId, conversationId,
         createReportReviewer({ model: { resolve: async () => endpoint, getMaxTurns: () => 12 }, streamTextFn: ports.streamTextFn }))
     }
-    // Summary budgets and recovery belong to chat-core; see .agents/notes/agent/superagent-context.md.
+    // Summary budgets and recovery belong to chat-core; see .agents/notes/agent/superagent/superagent-context.md.
     const summarize: CompactionSummarizer = async (input, signal) => {
       const result = await modelStream({ model: endpoint.model, abortSignal: signal, maxTokens: input.maxOutputTokens ?? Math.min(endpoint.maxOutputTokens ?? 4096, 4096),
         messages: [{ role: 'system', content: input.system ?? '' }, { role: 'user', content: input.prompt }] } as never)
@@ -673,7 +673,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
 
     // 运行配置专属工具族（照 attachNoteChatTools 端口拦截样板，只挂助手轮次）：
     // get/edit/apply 自处理，config_change 照 note_change 事件桥回表单 — see
-    // .agents/notes/agent/run-config-assistant-edit-tools.md
+    // .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
     if (useHostTools && sourceTag === 'janus-chat' && !request.compact) {
       if (!islandChat && endpoint.supportsFunctionCalling !== false) {
         const getApprovalMode = async () => {
@@ -723,7 +723,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
 
     if (useHostTools && ordinaryMemoTurn && !islandChat) projectContext = (projectContext ?? '') + '\n' + MEMO_TARGET_PROMPT
     if (useHostTools && ordinaryMemoTurn && (request.memoBinding || (!islandChat && request.memoMessageId))) {
-      // Note: memos are default tools; model support still applies — see .agents/notes/workbench/experimental-preview-features.md
+      // Note: memos are default tools; model support still applies — see .agents/notes/workbench/appearance/experimental-preview-features.md
       const { memoStore } = await import('../memo/service')
       let memoContext = 'Memo tools unavailable: this model does not support tool calling.'
       if (endpoint.supportsFunctionCalling !== false) {

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/settings-layout.md
+// Note: .agents/notes/workbench/appearance/settings-layout.md
 import { BlueprintSettingsPage } from './Settings'
 import { mountBlueprint } from './bootstrap'
 

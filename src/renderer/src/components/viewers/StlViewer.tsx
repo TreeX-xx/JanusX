@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/file-editor-experience.md — read-only STL preview.
+// Note: .agents/notes/workbench/files/file-editor-experience.md — read-only STL preview.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Button } from '@janusx/ui'
 import { RotateCcw } from 'lucide-react'

@@ -10,7 +10,7 @@ import { SuperAgentMonitorRail, SuperAgentWork, SuperAgentWorkHeader, SuperAgent
 import styles from './SuperAgentWork.module.css'
 import layout from './SuperAgentWorkspace.module.css'
 
-// Note: .agents/notes/agent/superagent-interface.md — the chat and its Worker panel share a project feed.
+// Note: .agents/notes/agent/superagent/superagent-interface.md — the chat and its Worker panel share a project feed.
 export function SuperAgentWorkbenchProvider({ children }: { children: ReactNode }) {
   const enabled = useHasOpenSuperAgent()
   return <SuperAgentWorkProvider enabled={enabled} onViewChanges={openSuperAgentChanges}

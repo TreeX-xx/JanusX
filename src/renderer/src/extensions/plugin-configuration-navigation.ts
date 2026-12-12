@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — host-owned configuration navigation.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — host-owned configuration navigation.
 import type { PluginSettingValue } from '@janusx/plugin-sdk'
 export interface PluginConfigurationTarget {
   pluginId: string; scope: 'application' | 'project'

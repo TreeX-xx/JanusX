@@ -10,12 +10,12 @@
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/6813a52b-249b-556e-a0eb-55acc6930922"}
   ],
-  "updated": "2026-11-12T07:58:32.622Z",
+  "updated": "2026-12-12T05:41:40.325Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 
-# Janus chat streams agentX-grade feedback
+# Janus 对话的流式反馈与工具进度
 
 ## Problem
 
@@ -49,7 +49,7 @@ Host styles own placement, sizing and structural skins. They must not duplicate 
 
 Related contract alignment lives in [the chat contract alignment](./janus-agent-chat-alignment.md): that note owns event parity and the question gate, this note owns the streaming feedback surface.
 
-[Chat 工作时间线](./requirements/chat-work-timeline.md)已接入当时因范围限制排除的完整交错过程，并覆盖各入口扩展工具展示、调用级身份与展示快照恢复。新过程的容量、生命周期及验证由该需求维护；本文的 Verification 保留原反馈方案的历史证据。
+[Chat 工作时间线](../workbench/conversation/requirements/chat-work-timeline.md)已接入当时因范围限制排除的完整交错过程，并覆盖各入口扩展工具展示、调用级身份与展示快照恢复。新过程的容量、生命周期及验证由该需求维护；本文的 Verification 保留原反馈方案的历史证据。
 
 ## Shared error cards (2026-11-12)
 

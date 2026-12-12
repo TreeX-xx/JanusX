@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/settings-layout.md
+// Note: .agents/notes/workbench/appearance/settings-layout.md
 import { Button as SettingsButton, Input as SettingsInput, InputGroup } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Boxes, Check, ChevronRight, Coins, Copy, Cpu, RefreshCw, Search, X } from 'lucide-react'

@@ -745,7 +745,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     handles.timeline = emptyChatTimeline()
     handles.usingAgentEvents = false
 
-    // Note: plugin-specific turns run in the plugin — see .agents/notes/planning/blueprint-official-plugin.md
+    // Note: plugin-specific turns run in the plugin — see .agents/notes/blueprint/blueprint-official-plugin.md
     const nextMessages = compact ? history : [...history, userMessage]
     if (!recovery) updateConversation(id, (current) => ({
       ...current,
@@ -1306,7 +1306,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   /* One session maintains exactly one memo. Picking a memo in a session that
    * has none just records it; switching to another memo or leaving the memo
    * ends this session and opens a fresh one, keeping the ended session in the
-   * list for later viewing. See .agents/notes/knowledge/user-todo-janus.md */
+   * list for later viewing. See .agents/notes/knowledge/memo/user-todo-janus.md */
   const bindMemo = useCallback((id: string, memoId: string | null) => {
     const current = conversationsRef.current.find((item) => item.id === id)
     if (!current) return

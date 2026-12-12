@@ -58,7 +58,7 @@ function ReadingPosition({ scroll, scrollKey, jump, onJump }: {
   return null
 }
 
-// Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
+// Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md
 export function JanusRoundtablePane({ visible, topicHost, historyHost, topicFormId, onTopicDraft, topicScope, topicSeed, resourceController,
   onMeetingChange, onReminder, requestedQuestion }: Props) {
   const { t } = useI18n('janus')

@@ -391,9 +391,9 @@ const SessionCard = memo(function SessionCard({
   const iconPreset = sessionEnginePreset(session.engine)
 
   // Note: expand motion retains visited bodies and animates grid rows; the
-  // closed body is inert — see .agents/notes/workbench/session-card-surface.md
+  // closed body is inert — see .agents/notes/sessions/records/session-card-surface.md
   // Note: compact list identity and optional prompt preview — see
-  // .agents/notes/workbench/session-card-surface.md
+  // .agents/notes/sessions/records/session-card-surface.md
 
   return (
     <div

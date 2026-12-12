@@ -40,7 +40,7 @@ export function useSuperAgentWorkspaceIds(workspaces: readonly { id: string }[])
 
 const hasSuperAgentTab = (tree: WorkspacePaneNode | null) => getPaneContentById(tree, 'superagent')?.type === 'superagent'
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the SuperAgent tab is independent of Island Chat.
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — the SuperAgent tab is independent of Island Chat.
 export function hasOpenSuperAgent() {
   return isSuperAgentEnabled() && hasSuperAgentTab(useGlobalToolsStore.getState().paneTree)
 }

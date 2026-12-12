@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-interface.md — presentation never owns execution.
+// Note: .agents/notes/agent/superagent/superagent-interface.md — presentation never owns execution.
 import { create } from 'zustand'
 import type { SuperAgentReport } from '../../../shared/superagent'
 

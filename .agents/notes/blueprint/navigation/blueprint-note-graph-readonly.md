@@ -3,7 +3,7 @@
   "schema": "harness-note/2",
   "id": "1432f7b8-6dff-5351-9e27-b1c3553bac0d",
   "kind": "decision",
-  "lifecycle": "proposed",
+  "lifecycle": "archived",
   "created": "2026-09-22",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e7c03317-8bb8-4d1d-a1b2-832be6c5a3c5",
   "class": "architecture",
@@ -23,32 +23,24 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
-  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab"
+  "updated": "2026-12-12T05:34:14.308Z",
+  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab",
+  "disposition": {"reason":"旧桌面执行、蓝图原型和第一版接入方案已由工作树内的官方插件与 harness-note/2 接替。保留历史设计理由和既有验收条款。"}
 }
 ---
-# Blueprint becomes a read-only NoteGraph view maintained by agents
-
+# 早期只读 NoteGraph 方案
 
 ## Problem
 
-Blueprint currently has two lanes sharing one `Blueprint` type: legacy JSON (`src/main/janus/blueprint-store.ts`, files under userData) and the live harness projection (`harness:project:*` via `src/main/harness/service.ts` + `src/main/harness/graph-projection.ts`). The renderer (`src/renderer/src/stores/blueprint.ts`, `src/renderer/src/components/blueprint/BlueprintView.tsx`, `BlueprintCanvas.tsx`) treats both as editable, so the store carries roughly fifteen `isProjectGraphId` branches returning `HARNESS_READONLY` / `HARNESS_MANAGED` / `HARNESS_CONFLICT`. Mapping is split and lossy: `graph-projection.ts` (`kindToNodeType`, `lifecycleToStatus`, section picks, `featuresFromAcs`, relation downgrade) plus `artifact-producer.ts` (`nodeTypeToKind`, `KIND_SECTIONS`, `applyNodePatch`, `mapStatusToLifecycle`). Any note concept change (new kind, lifecycle, section, relation type) ripples through parser, both mappers, store guards, `maintenance-bridge.ts`, canvas UI, and a dozen `blueprint-*.test.ts` files. Users can still create/delete blueprints and nodes (`BlueprintView.tsx` toolbar, canvas context menu), which fights the harness single-writer rule.
+旧蓝图 JSON 与工程文档各自保存节点和关系，同一项目可能产生两份相互矛盾的结构。
 
 ## Decision
 
-Rebuild blueprint around the workspace note graph with an explicit middle layer; blueprint is a pure view, agents are the only writers. Right column is pure chat; left column is preview plus implement shortcuts:
-- New `src/main/notes/` boundary. `note-types.ts` owns `NoteDoc`/`NoteGraph`/`NoteRelation` plus `schemaVersion`. `note-provider.ts` is the only module allowed to import harness-core/harness-node. `note-to-blueprint.ts` (`NoteAdapter v1`) owns every mapping table (kind->type, lifecycle->status, kind->sections, relation map, unknown-value downgrade to `issue`/`planning`/`related-to` with prose preserved). `graph-projection.ts` and `artifact-producer.ts` become deprecated shims over the adapter.
-- Renderer keeps one `useBlueprintViewStore`: `load/view/layout/focus/filter`. The only edit entry focuses the JanusChat turn; the standalone maintenance queue panel is deleted. Delete `createBlueprint/deleteBlueprint/createNode` UI and their toolbar buttons; main-side IPC keeps the calls but project lane answers read-only. Left column shows the selected note read-only plus two shortcuts: copy implement prompt and open terminal with the prompt prefilled (`launchTerminalPreset` with initial prompt built from Goal/AC).
-- Confirmation reuses the janus-agentX native rails, no custom queue: backport the `plan` approval mode (`policy-gate.ts`; locally only per-action/auto-run exist) so the agent explores read-only, then each mutation passes per-action approval carrying a bounded `ApprovalPreview` (summary/paths/detail) rendered by the existing `JanusChat.tsx` `.janus-runtime-approval` card and settled by `resolveApproval`; `workspace-chat-tools.ts` already gates mutations by permission mode. Deletions stay individually confirmed via `confirmedDeleteOperationIds` and never join bulk approval. `blueprint-tools.ts` zod schema validates `ViewPatch`, not raw file edits.
-- Concurrency is self-healed by the agent inside the turn: the transaction layer pre-checks `expectedHash` (`maintenance-bridge.ts` fusion) and surfaces `HARNESS_CONFLICT`; the agent re-reads the fresh sha (`cmdShow`/`workspace_read`), re-fuses ops, and retries while narrating in chat. Stale anchors abort with fresh anchors per the `workspace_edit` contract. The canvas drops the user-facing conflict bar and auto-refreshes on `watchNotes` rev bumps.
-- The chat agent reads workspace notes wiki-style through read-only tools scoped to the workspace root: notes-cli `cmdList` (kind/lifecycle/tag/q index) plus `cmdShow` (full text with sha256) plus `workspace_search`/`workspace_read` content search. Reads need no approval (same precedent as user-memory search tools). Wiki index shape is id/title/kind/lifecycle/tags/relPath; only the selected node plus one-hop neighbours enter the turn context by default.
-- Versioning: `projectView` returns `{ view, adapterVersion, rev }`; unknown kinds/sections degrade into the `invalid[]` lane instead of throwing. Legacy JSON lane turns archive-read-only with a one-shot `json -> notes/imported/` migrator reusing `share-import.ts` path rules. Terminal drafts rename to DraftCard per the companion note so `note` means workspace notes only.
+方案提出从原始 Note 生成图，视图只保存布局与选择。此后[模块投影](module.md)采用正式的 parent 和 module 声明，编辑进入受控的文件事务。
 
 ## Alternatives considered
 
-- Keep dual-lane editable blueprint and patch guards per feature — strongest case is no migration. The driver that rules it out is combinatorial guard growth; every note upgrade re-breaks canvas, maintenance, and tests.
-- Let users edit notes directly on canvas (bidirectional sync) — strongest case is maximal freedom. The driver that rules it out is conflict with the harness single-writer transaction and acceptance-evidence rules (task completion, coverage receipts).
-- Freeze blueprint as-is and build a separate note graph view — strongest case is zero regression. The driver that rules it out is two competing graphs with divergent relation semantics.
+继续双向同步 JSON 与 Markdown 需要解决两个写入来源的冲突。单向投影保留原始文档的版本历史。
 
 ## Acceptance criteria
 
@@ -61,8 +53,4 @@ Rebuild blueprint around the workspace note graph with an explicit middle layer;
 
 ## Consequences
 
-- Removing create/delete breaks existing muscle memory; mitigate with the chat request flow plus a legacy archive viewer.
-- The harness file dependency (`file:../janus-agentX`) is fragile; mitigate by vendoring or pinning plus single-importer discipline.
-- The `plan` approval mode must be backported before chat-first editing ships; until then per-action stays the default and exploration tools stay read-only by policy.
-- Chat context budget: blueprint context stays scoped (selected node plus one-hop neighbours) via `janus.blueprint.read`; full-graph reads happen only on explicit user request.
-- Staggered canvas entry and skeleton loading are load-bearing UX; the redesign prototype in `design/blueprint-note-graph.html` locks them before code changes.
+旧版只读画布约束不能用于判断当前插件是否支持修改。原始验收条款仅解释当时的方案。

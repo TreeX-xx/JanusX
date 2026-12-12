@@ -9,63 +9,42 @@
   "tags": ["memory","knowledge"],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b2e7f160-2d77-4cc4-8828-b9cf3e5d931a",
   "codeRefs": [
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/memo/store.ts",
-      "symbol": "MemoStore",
-      "role": "entry"
-    },
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"plugins/personal-profile/src/service.ts","role":"entry"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/personal-profile/port.ts","role":"implementation"},
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
       "path": "src/main/knowledge/memory-domain-controls.ts",
-      "symbol": "installMemoryDomainControls",
-      "role": "entry"
+      "role": "implementation"
     },
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
       "path": "src/main/knowledge/processing-queue.ts",
-      "symbol": "KnowledgeProcessingQueue",
-      "role": "entry"
-    },
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "plugins/personal-profile/src/service.ts",
-      "symbol": "createProfileService",
       "role": "implementation"
     }
   ],
-  "relations": [
-    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/8688b5ab-1f7f-5ff9-ba1b-ef75b7fd5917"},
-    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/844bc2f1-3be4-4b47-83ca-0ef792bc5c1d"}
-  ],
-  "updated": "2026-12-01T18:02:49Z",
+  "relations": [],
+  "updated": "2026-12-12T05:29:14.586Z",
   "moduleState": "partial"
 }
 ---
 
-# 个人记忆与共享来源
+# 个人记忆与备忘录
 
 ## Responsibility
 
-个人画像官方插件负责个人记忆、画像与对话召回，按需下载安装并启用。宿主维护供用户和 Chat 共用的备忘录。工程文档和工程审核由[蓝图](../blueprint/module.md)维护。
+个人画像插件维护经授权采集的来源、候选事实、习惯和会话召回。备忘录由宿主独立保存。工程文档与代码审核归蓝图。
 
 ## Design
 
-[采集与处理队列](knowledge-pipeline.md)保存来源并调度个人候选处理。工程会话中可归因到用户的陈述，只有在画像及工程习惯采集同时开启时才进入习惯证据。个人工作台支持查看来源、人工确认、纠正和遗忘，Chat 使用个人 BM25 召回。设置与采集的约束见[分域控制](memory-domain-controls.md)。
+[画像服务](../../../plugins/personal-profile/src/service.ts)初始化插件私有存储，复用[处理队列](../../../src/main/knowledge/processing-queue.ts)和个人记忆服务。宿主通过[画像端口](../../../src/main/personal-profile/port.ts)请求采集和召回。工程对话中的用户陈述只有在相应采集开关允许时才进入个人习惯证据。
 
-[备忘录](user-todo-janus.md)以独立文件保存星节点和记录。手动编辑和模型工具共用局部操作与修订检查，发送时捕获对应的选星。备忘录和个人记忆有各自的数据与操作入口。
+用户可查看来源、确认候选、纠正或遗忘。旧库按[迁移约定](personal-profile-plugin-migration.md)导入允许的个人数据。原工程 Wiki 生成、知识图谱、独立知识库 MCP 和 Laya 运行时已退出，当前工程知识以[原始 Note](../blueprint/documents/module.md)为准。
 
-旧工程 Wiki、图谱、工程召回和独立知识 MCP 已退出。桌面启动保留旧库，插件首次启用后只读导入符合条件的个人数据。Laya 运行时与设置已退出。迁移和验证边界见[实施基线](../blueprint/implementation-baseline.md)。
+[备忘录](memo/module.md)由用户选择文稿与星节点。手动编辑与对话工具共用修订检查，内容不会因切换画像插件而改变归属。
 
 ## Related documents
 
-个人画像已拆出独立服务和三个插件视图。发行兼容范围、数据迁移与启动采样见交付记录。[个人画像重构决策](personal-profile-plugin.md) · [插件化交付记录](personal-profile-plugin-migration.md)
-
-首版重构的产品方向已确定。用户可跨项目或终端复用选定的工作偏好，可靠的重复习惯可自动生效并支持事后纠正。判据、范围选择与目标交付仍在设计中。[记忆模型与功能用途](personal-memory-model.md) · [采集方案与工作台](personal-memory-workspace.md) · [重构实施计划](personal-memory-refactor-plan.md)
-
-个人记忆私有库需要定期回收空间，同时保留已确认记忆、用户纠正及遗忘记录。分文件保留规则、容量预算和清理中断后的恢复见[文件管理与定期清理设计](personal-memory-storage.md)。
-
-[记忆与知识演进专题](requirements/memory-knowledge.md)保留 M1–M4 和旧方案索引；[知识审核交付 Task](tasks/knowledge-review-status-audit-plan.md)保存当时的固定验收与执行证据。
+[采集控制](memory-domain-controls.md)与[插件边界](personal-profile-plugin.md)说明现行行为。[个人记忆模型](personal-memory-model.md)、[工作台设计](personal-memory-workspace.md)和[保留策略](personal-memory-storage.md)是后续方案。旧验收依据见[记忆演进专题](requirements/memory-knowledge.md)。
 
 ## Acceptance criteria
 

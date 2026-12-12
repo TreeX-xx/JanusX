@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/ideas/conversation-tool-shortcuts.md
+// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
 import { chat } from '@/services/llm'
 import { reportPreviewArtifacts } from './worker-previews'
 import type { SuperAgentDesignTarget } from './session-state'

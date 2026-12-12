@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — catalog and download ownership stays in the host.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — catalog and download ownership stays in the host.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PLUGIN_API_VERSION } from '@janusx/plugin-sdk'

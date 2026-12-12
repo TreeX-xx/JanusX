@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Note: .agents/notes/workbench/plugin-contract-v1.md — metadata-only P1 tools.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — metadata-only P1 tools.
 import { cp, mkdir, readFile, writeFile, lstat, readdir, realpath } from 'node:fs/promises'
 import { dirname, resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'

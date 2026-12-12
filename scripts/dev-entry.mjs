@@ -1,4 +1,4 @@
-// Note: isolate dev chunks without changing application identity or checkout discovery — see .agents/notes/desktop/reproducible-verification.md
+// Note: isolate dev chunks without changing application identity or checkout discovery — see .agents/notes/desktop/release/reproducible-verification.md
 import { app } from 'electron'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

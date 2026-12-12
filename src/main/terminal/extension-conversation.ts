@@ -43,7 +43,7 @@ class ExtensionConversation extends NativeConversation {
   private async launch(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[] }> {
     this.session.configureImages(join(options.assetsDir, 'images'), options.cwd)
     // CLI versions are not launch gates; the live extension handshake owns readiness.
-    // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md — CLI version policy.
+    // Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md — CLI version policy.
     const dsh = this.state.engine === 'dsh'
     const dshLlm = dsh ? requiredCliPackageFile(cliPackageFile(options.command, '@deepseek-ai/dsh', 'package.json'), '@deepseek-ai/dsh-llm', 'lib/index.js') : undefined
     if (this.disposed) throw new Error('Native launch cancelled')

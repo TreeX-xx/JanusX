@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { NativeSideChatOwner } from '../../../shared/conversation-side-chat'
 
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 export interface SideChatOwner {
   terminalId: string
   workspaceId: string

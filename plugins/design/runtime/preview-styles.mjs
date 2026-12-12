@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import { createHash } from 'node:crypto'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

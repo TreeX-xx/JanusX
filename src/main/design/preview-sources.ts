@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/ideas/conversation-tool-shortcuts.md
+// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { designFileExtensions } from '../../shared/design/targets'

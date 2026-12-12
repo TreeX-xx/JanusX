@@ -22,39 +22,28 @@
       }
     }
   },
-  "updated": "2026-12-09T10:56:03Z",
+  "updated": "2026-12-12T05:32:43.864Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bd612cd8-0676-4c46-98ba-81d1dc008505"
 }
 ---
-# Note mechanical gates run in verify
-
+# Note 格式、链接与全量校验
 
 ## Problem
 
-noteX section 5 runs by hand: path depth, lifecycle and class closed sets, header shape, required and forbidden sections, link resolution, and provenance pins have no machine gate. The first strict draft flagged 150 findings on history, most of them checker bugs (CRLF line endings, Windows paths, host-specific adapter wording), plus 4 genuine off-by-one relative links nobody had noticed. Without a gate, every new note repeats the same drift.
+文档格式正确仍可能存在错误的模块归属、失效的章节锚点或历史身份丢失。普通 Markdown 检查无法验证 Task 的验收引用。
 
 ## Decision
 
-`scripts/check-agent-notes.mjs` validates formal Notes through the shared harness parser, detects duplicate identities and checks Markdown source, image and reference destinations. The legacy shape validator remains available for older files. `scripts/verify-note-corpus.mjs` additionally validates module structure, migration identity/creation dates and protected source hashes. Historical move evidence resolves later path changes without rewriting the original migration report; the exact protected-link exception and current corpus results are documented in [responsibility reorganization](../module-responsibilities.md).
-
-Later moves also resolve through [knowledge reorientation evidence](../../../../docs/migrations/note-knowledge-reorientation.json). The subsequent [Blueprint planning reorganization](../../../../docs/migrations/note-blueprint-planning.json) moves the continuing product direction into Blueprint and separates the current roadmap, personal workspace proposal and historical reading entry. All three reports preserve their original source paths; the checker follows the combined chain and rejects cycles, duplicate sources and target case collisions across reports. Corpus counts describe the actual current schema and remaining protected paths, rather than subtracting the historical deferred count. This supports archiving the three formerly protected knowledge drafts while retaining their IDs, creation dates and working-tree content. It does not relax the exact-hash exception for any source that remains protected.
-
-`合并吸收（2026-10-21 起）另立删除映射 [note-consolidation.json](../../../../docs/migrations/note-consolidation.json)：被吸收 Note 的 UUID、created 与源哈希留在清单里，事实与取舍原文并入幸存 Note 正文，`verify-note-corpus` 对映射内目标改为校验吸收记录一致、幸存目标身份正确、被吸收路径不再存在；引用方在合并当批已修复到幸存身份。原始迁移报告保持原字节，吸收身份不再要求活体存在。
-
-`scripts/check-skills-sync.mjs` compares shared Claude and Codex skill files after normalizing host paths. JanusX reads WorkflowX rules through the plugin MCP. When both local skill directories are absent, the check succeeds with zero comparisons. `check:notes` runs in `verify`; `check:skills-sync` is included by `verify:local`. The mechanical gate and relocation tests cover the real repository and invalid fixtures; corpus navigation tests independently check reachability.
+运行 `npm run check:notes`，由[单篇检查器](../../../../scripts/check-agent-notes.mjs)校验固定格式、重复身份和相对路径。涉及结构调整时再运行 `node scripts/verify-note-corpus.mjs`，通过[共享索引和迁移链](../../../../scripts/verify-note-corpus.mjs)检查目录、最近父级、任务验收引用、原始创建日期和章节定位。
 
 ## Alternatives considered
 
-- Keep hand checks and fix notes on review: zero code, but the 4 broken links prove reviewers miss depth arithmetic; drift grows with every parallel landing.
-- One mega-script covering harness schema too: strongest case is a single gate, but the schema, hashing, and receipt lattice already have harness-core suites; duplicating them here forks the source of truth.
-- Fail the build on every historical finding with no allowlist: purest gate, but two version pins predate the rule and describe real release context; they stay allowlisted with a cutover cleanup note instead of rewriting history.
-- Do nothing / reuse — keep the checklist prose only: preserves the current workflow, but a rule no machine enforces stops being a rule under parallel agents.
+只检验文件存在会遗漏同路径换身份和错误锚点。只检查历史映射则无法发现新增文档的错误。
 
 ## Consequences
 
-- **Original verification**: `check:notes` passed 106 old-shape notes with 0 errors; `check:skills-sync` passed 47 shared files; 3 notes received link-depth repairs. The five-test gate run and these counts describe the original delivery, not the current corpus.
-- **Costs and limits**: cross-checkout links resolving outside the repo root are skipped, not verified; two grandfathered version pins stay allowlisted until the cutover rewrites live constraints. Revisit when the new-shape gate (`verify-harness-standard`, managed-block sync) lands in WorkFlowX.
+仓库外的 Markdown 路径和未绑定仓库的引用单独报告。缺少外仓上下文时，不能以本仓通过推断对方内容有效。
 
 ## Verification
 
-2026-10-09: After the Blueprint planning reorganization, Main ran `npx vitest run tests/unit/note-relocations.test.ts tests/unit/agent-notes-check.test.ts tests/unit/note-corpus-navigation.test.ts --maxWorkers=2 --reporter=dot`; 3 files and 20 tests passed. These cover successive archive/product moves, final target identity, cross-report conflicts and real-corpus navigation. `node scripts/verify-note-corpus.mjs` rebuilt the shared index and verified 276 current documents using the pinned format, with no remaining protected files and 0 errors. Its 24 unbound-repository read diagnostics remain explicit; they do not prove foreign checkout contents. `npm run check:notes` reported 0 errors and 17 existing external-link diagnostics. The three archived reconstruction bodies were compared with pre-edit working-tree snapshots and match apart from the repaired current-entry link; their UUIDs and creation dates remain unchanged. `git diff --check` passed. Runtime functionality and model quality were not exercised by this documentation maintenance.
+[相对链接回归](../../../../tests/unit/agent-notes-check.test.ts)和[迁移链回归](../../../../tests/unit/note-relocations.test.ts)分别维护边界样例。新一批迁移的来源见[归属记录](../module-responsibilities.md)。

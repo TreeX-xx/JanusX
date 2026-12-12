@@ -1,6 +1,6 @@
 // Note: transcript-driven display prose — user input and agent text replies
 // resolve from the provider store through the shared kernel — see
-// .agents/notes/sessions/requirements/session-content-truth.md
+// .agents/notes/sessions/records/requirements/session-content-truth.md
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

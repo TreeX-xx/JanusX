@@ -6,11 +6,11 @@
   "lifecycle": "implemented",
   "created": "2026-10-01",
   "class": "feature",
-  "updated": "2026-12-06T12:27:52Z",
+  "updated": "2026-12-12T05:41:43.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
-# README pixel header and introduction
+# README 像素标题与产品介绍
 
 ## Problem
 

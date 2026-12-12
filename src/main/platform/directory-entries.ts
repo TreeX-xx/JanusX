@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/reproducible-verification.md
+// Note: .agents/notes/desktop/release/reproducible-verification.md
 import * as fs from 'node:fs/promises'
 
 /** Windows Electron 45 can terminate in the native async opendir callback. */

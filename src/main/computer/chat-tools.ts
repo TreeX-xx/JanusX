@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import type { AgentApprovalMode } from '../../shared/ipc/agent-runtime'
 import { configService } from '../config/service'

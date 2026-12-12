@@ -24,7 +24,7 @@ export function AutomationPanel() {
   const superAgentOpen = useHasOpenSuperAgent()
   const islandLinked = useIslandStore(state => state.automationLocked)
   const eyeLabel = t(superAgentOpen ? 'janus:superagent.open' : 'automations.openIsland')
-  // Note: .agents/notes/workbench/ideas/automation-platform.md — the eye explicitly opens chat.
+  // Note: .agents/notes/plugins/automations/automation-platform.md — the eye explicitly opens chat.
   const openAutomationChat = () => {
     if (superAgentOpen && openBesideSuperAgent(AUTOMATIONS_VIEW, null) && revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     else useIslandStore.getState().openChat('', 'automations')

@@ -5,7 +5,7 @@
   user-select: none;
 }
 
-/* Shared workspace hold actions are documented in .agents/notes/workbench/service-integrations.md. */
+/* Shared workspace hold actions are documented in .agents/notes/plugins/integrations/service-integrations.md. */
 .holding::before {
   position: absolute;
   inset-inline: min(8px, 15%);

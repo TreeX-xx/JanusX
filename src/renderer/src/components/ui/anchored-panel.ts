@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-row-actions-menu.md
+// Note: .agents/notes/workbench/workspace-row-actions-menu.md
 import { getContextPopoverPosition } from '../context-popover-position'
 
 export type PanelPlacement = 'sidebar' | 'bottom-end'

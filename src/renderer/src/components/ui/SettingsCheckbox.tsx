@@ -1,2 +1,2 @@
-// Note: .agents/notes/workbench/settings-layout.md
+// Note: .agents/notes/workbench/appearance/settings-layout.md
 export { SettingsCheckbox } from '@janusx/ui'

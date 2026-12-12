@@ -1,4 +1,4 @@
-// Note: development runtime setup — see .agents/notes/desktop/reproducible-verification.md
+// Note: development runtime setup — see .agents/notes/desktop/release/reproducible-verification.md
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

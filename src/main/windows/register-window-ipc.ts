@@ -88,7 +88,7 @@ export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWin
   })
   ipcMain.on(SYSTEM_CHANNELS.editorReady, (event) => editorWindows.ready(event.sender))
   ipcMain.handle(SYSTEM_CHANNELS.confirmEditorClose, event => editorWindows.confirmClose(event.sender))
-  // Note: learning verifies a loaded file, not merely creation of an editor window — see .agents/notes/workbench/first-run-learning.md
+  // Note: learning verifies a loaded file, not merely creation of an editor window — see .agents/notes/workbench/appearance/first-run-learning.md
   ipcMain.on(SYSTEM_CHANNELS.editorViewed, (event, payload: { filePath?: unknown; workspacePath?: unknown }) => {
     if (getMainWindow()?.webContents !== event.sender && !editorWindows.list().some(window => window.webContents === event.sender)) return
     if (typeof payload?.filePath !== 'string' || typeof payload?.workspacePath !== 'string') return

@@ -54,7 +54,7 @@ function update(id: string, entries: OutgoingMessage[]) {
   })
 }
 
-// Delivery and reconnect behavior: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Delivery and reconnect behavior: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 /** Runtime-only outbox survives pane remounts; never persist or retry uncertain deliveries. */
 export function enqueueConversationMessage(snapshot: ConversationSnapshot, text: string, delivery?: 'queue' | 'steer', imagePaths?: string[], references?: ConversationReference[], draftText?: string): boolean {
   if (!text.trim() || text.length > 32000 || parseConversationSlashCommand(text, snapshot.commands) || conversationOutbox(snapshot.id).length >= 100) return false

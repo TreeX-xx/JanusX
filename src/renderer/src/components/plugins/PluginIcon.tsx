@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md
 import { useState } from 'react'
 import { pluginIcons } from '@/extensions/plugin-icons'
 import styles from './PluginSettingsPanel.module.css'

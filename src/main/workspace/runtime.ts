@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 import { spawn, execFile } from 'node:child_process'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'

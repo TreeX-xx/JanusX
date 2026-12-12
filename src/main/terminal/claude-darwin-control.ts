@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 

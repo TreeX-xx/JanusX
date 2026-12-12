@@ -4,7 +4,7 @@
  // Session speed state and icon contract: .agents/notes/agent/superagent/module.md
  const MAX_ITEMS = 500;
  const MAX_TEXT = 32_000;
-+// Retry recovery in JanusX: .agents/notes/workbench/terminal-dialog-dual-mode.md
++// Retry recovery in JanusX: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 +const modelWorkTypes = new Set([
 +    'reasoning', 'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall',
 +    'collabAgentToolCall', 'webSearch', 'imageView', 'imageGeneration', 'sleep',

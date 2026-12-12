@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 import type { BrowserWindow, IpcMain } from 'electron'
 import { randomInt } from 'node:crypto'
 import type { RegisterDocumentHandler } from '../harness/document-handlers'

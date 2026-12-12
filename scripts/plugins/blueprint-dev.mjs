@@ -1,4 +1,4 @@
-// Note: manual local Blueprint use — .agents/notes/planning/blueprint-official-plugin.md
+// Note: manual local Blueprint use — .agents/notes/blueprint/blueprint-official-plugin.md
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

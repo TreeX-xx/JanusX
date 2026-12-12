@@ -1,4 +1,4 @@
-// Note: hook-free terminal attribution — see .agents/notes/terminal/usage-telemetry-hook-decoupling.md
+// Note: hook-free terminal attribution — see .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import os from 'node:os'

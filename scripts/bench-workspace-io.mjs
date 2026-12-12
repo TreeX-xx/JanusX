@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workspace-data-contract-baseline.md
+// Note: .agents/notes/workspace/workspace-data-contract-baseline.md
 // Isolated, reproducible before/after probe; never touches a user's workspace data.
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'

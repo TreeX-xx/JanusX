@@ -139,7 +139,7 @@ async function runLlmRuntimeSmoke(): Promise<void> {
 // packaged runtime check exercises every import startup performs. A dependency
 // that packaging nested away from app.asar's node_modules root surfaces here as
 // ERR_MODULE_NOT_FOUND, not as a missing feature at runtime.
-// Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 function importBootstrapModules() {
   return Promise.all([
     import('./ipc/handlers'),
@@ -213,7 +213,7 @@ async function bootstrapApp(): Promise<void> {
   ] = await importBootstrapModules()
 
   // Resolve persisted theme before any startup/second-instance window can be created.
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   const { configService } = await import('./config/service')
   const config = await configService.get()
 
@@ -338,7 +338,7 @@ async function bootstrapApp(): Promise<void> {
   }
   const { resolveBundledOfficecliBinary } = await import('./office/office-bundled-path')
   officecliManager.configureBundledBinaryPath(
-    // Note: development assets live in the checkout — .agents/notes/desktop/officecli-bundled.md
+    // Note: development assets live in the checkout — .agents/notes/workbench/files/officecli-bundled.md
     resolveBundledOfficecliBinary({ resourcesPath: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources') }),
   )
   await initializeOfficecliProvider()

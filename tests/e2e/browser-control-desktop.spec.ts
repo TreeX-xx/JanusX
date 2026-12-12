@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md — real upstream MCP through the production chat adapter.
+// Note: .agents/notes/workbench/browser/browser-computer-use.md — real upstream MCP through the production chat adapter.
 import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'

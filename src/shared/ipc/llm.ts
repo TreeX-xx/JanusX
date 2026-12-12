@@ -56,7 +56,7 @@ export interface ChatRequest {
    * to the model, and the host blocks their execution at call time (backstop
    * against future registered tools). Absent = the standard staged offering.
    * The call-time gate itself is a host function and never crosses IPC — see
-   * .agents/notes/agent/run-config-assistant-edit-tools.md
+   * .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
    */
   toolAllowlist?: string[]
   /**
@@ -71,7 +71,7 @@ export interface ChatRequest {
   maintenanceTaskId?: string
   /**
    * 运行配置轮内文档：当前表单的真实 LaunchConfig + 落盘相对路径（脱敏只发生在进模型上下文的边界）。
-   * `attachLaunchConfigTools` 以它为草稿底本 — see .agents/notes/agent/run-config-assistant-edit-tools.md
+   * `attachLaunchConfigTools` 以它为草稿底本 — see .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
    */
   launchDraft?: { config: import('./project').LaunchConfig; projectPath: string }
 }

@@ -2,7 +2,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { ScrollArea, InputGroup } from '@janusx/ui'
 import { Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
 import { SettingsCheckbox } from '../ui/SettingsCheckbox'
-// Note: .agents/notes/workbench/plugin-contract-v1.md - all-workspace access and entry preferences.
+// Note: .agents/notes/plugins/plugin-contract-v1.md - all-workspace access and entry preferences.
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Box, Code2, Copy, FileText, FolderSymlink, Package, Search, Upload } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'

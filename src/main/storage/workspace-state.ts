@@ -1,6 +1,6 @@
 import { directoryEntries } from '../platform/directory-entries'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 import { randomUUID, createHash } from 'node:crypto'
 import { lstat, realpath, mkdir, open, readFile, rename, unlink, rmdir } from 'node:fs/promises'
 import { dirname, join, relative, resolve, isAbsolute, sep, basename } from 'node:path'
@@ -148,7 +148,7 @@ export class WorkspaceStateStore {
     } catch (error) { if (missing(error)) return undefined; throw error }
   }
 
-  // Note: .agents/notes/desktop/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
+  // Note: .agents/notes/workspace/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
   async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>): Promise<T> {
     return workspaceIo.run(cwd, async () => {
       assertWorkspaceStorageAvailable(cwd)

@@ -1,4 +1,4 @@
-// Note: empirical provider comparison — .agents/notes/desktop/browser-computer-use.md
+// Note: empirical provider comparison — .agents/notes/workbench/browser/browser-computer-use.md
 // Prerequisites and exact package versions are recorded in that Note. No product wiring is changed.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'

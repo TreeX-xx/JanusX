@@ -1,4 +1,4 @@
-// Note: theme maintenance — .agents/notes/workbench/theme-system.md
+// Note: theme maintenance — .agents/notes/workbench/appearance/theme-system.md
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve, relative, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -53,5 +53,5 @@ Development resolves the same layout under the checkout's `resources` directory.
 `JANUSX_OFFICECLI_BINARY` accepts an absolute development override; the version,
 capability and broker checksum checks still apply. The app never downloads,
 installs, or prompts for OfficeCLI at runtime. See the
-[bundling decision](../../.agents/notes/desktop/officecli-bundled.md) for ownership
+[bundling decision](../../.agents/notes/workbench/files/officecli-bundled.md) for ownership
 and validation boundaries.

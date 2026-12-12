@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/settings-layout.md
+// Note: .agents/notes/workbench/appearance/settings-layout.md
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connectPluginWithInfo, type PluginApi } from '@janusx/plugin-sdk'

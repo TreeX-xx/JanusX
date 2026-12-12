@@ -6,38 +6,17 @@
   "lifecycle": "implemented",
   "created": "2026-10-04",
   "class": "architecture",
-  "tags": [
-    "harness",
-    "agentX",
-    "janus",
-    "blueprint"
-  ],
+  "tags": ["harness","agentX","janus","blueprint"],
   "codeRefs": [
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/harness/service.ts",
-      "role": "entry"
-    },
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/llm/chat-orchestrator.ts",
-      "role": "implementation"
-    }
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/harness/service.ts","role":"entry"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/llm/chat-orchestrator.ts","role":"implementation"}
   ],
   "relations": [
-    {
-      "type": "related-to",
-      "target": "note://62b44166-82f0-41ff-838d-e2b02388ed06/ac75da81-9c0e-4ad2-964b-4919d924fe0e"
-    }
+    {"type":"related-to","target":"note://62b44166-82f0-41ff-838d-e2b02388ed06/ac75da81-9c0e-4ad2-964b-4919d924fe0e"}
   ],
-  "updated": "2026-12-08T16:53:03Z",
+  "updated": "2026-12-12T05:24:58.730Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
-  "repositories": {
-    "primary": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-    "related": [
-      "62b44166-82f0-41ff-838d-e2b02388ed06"
-    ]
-  }
+  "repositories": {"primary":"972afef3-2fc7-49de-a3ee-7e041225d28c","related":["62b44166-82f0-41ff-838d-e2b02388ed06"]}
 }
 ---
 
@@ -51,7 +30,7 @@
 
 agentX 拥有通用工程开发能力，Janus 通过共享包复用。Note 创建与结构化编辑由 harness-core 提供，读取缓存、事务、监听、共享导入和撤销由 harness-node 提供。Janus 的 HarnessNoteService 直接继承 NoteService，保留并发读取合并和空闲预热，不再导入蓝图插件。Note provider、索引增量更新和撤销模块直接导出共享实现；artifact-producer 仍兼容蓝图字段翻译，notes-cli 消费同一 Note 创建逻辑。
 
-蓝图投影、组合、画布布局与折叠状态由 plugins/blueprint/src/main/notes/projection.ts 持有。插件的 BlueprintNoteService 将自身共享引擎接入这一投影；桌面旧入口通过 src/main/blueprint/note-service.ts 将同一 harnessNoteService 的索引、版本和证据覆盖接入投影。旧维护流程通过窄接口委托回这一实例，不建立第二份桌面 Note 缓存、监听或事务服务。该适配仍将蓝图代码编入旧宿主消费者；只有共享服务入口已脱离插件，主包拆分继续由[官方插件计划](../planning/blueprint-official-plugin.md)跟踪。
+蓝图投影、组合、画布布局与折叠状态由 plugins/blueprint/src/main/notes/projection.ts 持有。插件的 BlueprintNoteService 将自身共享引擎接入这一投影；桌面旧入口通过 src/main/blueprint/note-service.ts 将同一 harnessNoteService 的索引、版本和证据覆盖接入投影。旧维护流程通过窄接口委托回这一实例，不建立第二份桌面 Note 缓存、监听或事务服务。该适配仍将蓝图代码编入旧宿主消费者；只有共享服务入口已脱离插件，主包拆分继续由[官方插件计划](blueprint-official-plugin.md)跟踪。
 
 HarnessNoteService 的兼容函数导出通过共享模块命名空间上的本地常量绑定提供。`assertNoLocalLeak`、`claimsHarnessSchema` 和 `stripRemoteCreds` 与 agentX 导出的函数保持对象身份一致。当前主进程打包链路在动态导入命名空间时，会为直接转导出的外部函数生成缺少导入的引用，造成模块求值阶段的 ReferenceError；本地常量绑定使生成的命名空间具有真实运行时值。类型检查与构建成功不能替代产物加载验证。
 

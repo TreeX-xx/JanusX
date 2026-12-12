@@ -1,4 +1,4 @@
-// Note: one lifecycle for desktop and MCP — see .agents/notes/blueprint/maintenance/suggestions/module.md
+// Note: one lifecycle for desktop and MCP — see .agents/notes/blueprint/review/suggestions/module.md
 import { randomUUID } from 'node:crypto'
 import {
   REVIEW_NOTE_KINDS, reviewEvidenceSchema, reviewResultSchema, reviewSourceSchema,

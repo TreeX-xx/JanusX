@@ -5,7 +5,7 @@ function identityPath(path: string): string {
     : normalized
 }
 
-// Note: island and file tree share the owning scope's native editor window — see .agents/notes/terminal/terminal-right-island-turn-history.md
+// Note: island and file tree share the owning scope's native editor window — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
 export function resolveTerminalEditorScope(cwd: string, scopePaths: (string | undefined)[]): string {
   const directory = identityPath(cwd)
   let bestPath = cwd

@@ -1,4 +1,4 @@
-// Notes: .agents/notes/workbench/settings-layout.md and .agents/notes/agent/superagent-interface.md
+// Notes: .agents/notes/workbench/appearance/settings-layout.md and .agents/notes/agent/superagent/superagent-interface.md
 import { useEffect, useState } from 'react'
 import { Button, Input, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'

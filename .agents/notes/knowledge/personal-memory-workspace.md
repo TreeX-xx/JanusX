@@ -5,11 +5,11 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-10-09",
-  "updated": "2026-12-01T11:45:35Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf",
-  "tags": ["personal-memory", "persona", "workbench"],
+  "tags": ["personal-memory","persona","workbench"],
   "relations": [
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/51526e9f-b473-4f21-aa81-c70dd8654531"}
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/51526e9f-b473-4f21-aa81-c70dd8654531"}
   ]
 }
 ---
@@ -38,13 +38,13 @@ Vetta 的提取器同时读取用户与助手文本，去重和预算检查后�
 
 ## Hook 采集与自动接入
 
-建议宿主向画像插件交付可以确认作者和完整性的用户消息。只有状态的 Hook 交付会话与消息定位符，供稍后补读。宿主检查该来源的采集授权，复用现有会话级 Hook 和结构化事件。读取器在来源端只取本人提交的文本，滤除系统注入并脱敏，然后交给插件的私有收件箱。插件负责重试、证据、候选和画像，采集本身无需模型。[宿主接口](../../../src/main/personal-profile/port.ts) · [队列](knowledge-pipeline.md) · [会话级 Hook 接入](../terminal/terminal-hook-launch-isolation.md)
+建议宿主向画像插件交付可以确认作者和完整性的用户消息。只有状态的 Hook 交付会话与消息定位符，供稍后补读。宿主检查该来源的采集授权，复用现有会话级 Hook 和结构化事件。读取器在来源端只取本人提交的文本，滤除系统注入并脱敏，然后交给插件的私有收件箱。插件负责重试、证据、候选和画像，采集本身无需模型。[宿主接口](../../../src/main/personal-profile/port.ts) · [队列](knowledge-pipeline.md) · [会话级 Hook 接入](../terminal/cli/terminal-hook-launch-isolation.md)
 
 | 来源 | 已有的输入依据 | 建议的接入方式 |
 | --- | --- | --- |
 | Janus 内置对话 | 普通发送、流式追问各有消息 ID，重试复用原 ID | 在宿主接纳提交时采集本人原文。追问撤销、同 ID 编辑和重试分别处理，个人与项目对话保留各自授权。 |
 | Claude Code、Codex | 原生 `UserPromptSubmit` 事件，各自的转录读取器 | 从原生提交字段取完整文本、绑定会话。通用通知的 `message` 可能来自多个字段，缺少可归因正文时按消息位置补读。[Hook 载荷](../../../src/main/notifications/agent-hook-client.ts) |
-| Janus CLI | 原生提交 Hook 带会话 ID，发送器会截短长消息 | 以提交标记定位原会话记录。长提示末尾可能有否定或例外，取得完整输入后再提取。[Janus 原生接入](../terminal/janus-pi-hook-management.md) |
+| Janus CLI | 原生提交 Hook 带会话 ID，发送器会截短长消息 | 以提交标记定位原会话记录。长提示末尾可能有否定或例外，取得完整输入后再提取。[Janus 原生接入](../terminal/cli/janus-pi-hook-management.md) |
 | Pi | 普通启动 Hook 只报状态，双模式扩展有消息事件 | 双模式优先取已绑定的提交。普通终端有明确会话文件时从新增记录取用户文本。[Pi Hook](../../../src/main/notifications/agent-hook-config.ts) · [Pi 消息扩展](../../../src/main/terminal/pi-extension.js) |
 | OpenCode | 会话状态事件，按会话读取的 SQLite 消息 | 用事件定位会话和工作区，自上次已处理的位置读取新增用户消息。归属含糊时记录缺口。[OpenCode 读取器](../../../src/main/sessions/knowledge-transcript.ts) |
 | DSH、AGY | DSH 双模式扩展的 `user/message` 有用户来源和消息 ID。AGY 托管对话有提交文本。现有个人转录读取器尚未覆盖这两个引擎 | 优先接结构化事件。分别验证原生终端与托管对话，按模式显示覆盖情况。[DSH 事件](../../../src/main/terminal/dsh-extension.js) · [AGY 提交](../../../src/main/terminal/agy-conversation.ts) |

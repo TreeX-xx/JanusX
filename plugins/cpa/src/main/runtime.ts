@@ -1,4 +1,4 @@
-// Note: CPA process, encrypted management key and component updates — see .agents/notes/workbench/service-integrations.md
+// Note: CPA process, encrypted management key and component updates — see .agents/notes/plugins/integrations/service-integrations.md
 import { desktop } from './desktop'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'

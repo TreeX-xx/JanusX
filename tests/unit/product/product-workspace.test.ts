@@ -47,7 +47,7 @@ describe('current file preview boundary', () => {
   })
   it('keeps the retired product stage out of App and the fixed Panel', () => {
     // 统一文件窗口收敛产物列后，App 壳层不再挂独立产物工作区
-    // — .agents/notes/workbench/unified-file-window.md
+    // — .agents/notes/workbench/files/unified-file-window.md
     const panel = readFileSync(new URL('../../../src/renderer/src/components/Panel.tsx', import.meta.url), 'utf8')
     const app = readFileSync(new URL('../../../src/renderer/src/App.tsx', import.meta.url), 'utf8')
     expect(panel).not.toContain("setActiveView('office')")

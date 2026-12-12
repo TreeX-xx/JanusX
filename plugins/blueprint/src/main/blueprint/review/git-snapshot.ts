@@ -1,4 +1,4 @@
-// Note: fixed Git objects for both Notes and code — see .agents/notes/blueprint/maintenance/note-content-review.md
+// Note: fixed Git objects for both Notes and code — see .agents/notes/blueprint/review/note-content-review.md
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'

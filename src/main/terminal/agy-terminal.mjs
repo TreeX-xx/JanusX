@@ -1,5 +1,5 @@
 // Runs inside the desktop PTY, and as the short-lived native status-line callback.
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 import { connect } from 'node:net'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'

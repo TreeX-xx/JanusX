@@ -8,36 +8,29 @@
   "class": "architecture",
   "tags": ["desktop","distribution"],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b2e7f160-2d77-4cc4-8828-b9cf3e5d931a",
-  "relations": [
-    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/cf5310f1-3f10-484b-9823-a510d178ec02"},
-    {"type":"governed-by","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/39f58575-dba9-584f-a285-a33a2c73cdc4"}
-  ],
+  "relations": [],
   "codeRefs": [
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/index.ts","role":"entry"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/register.ts","role":"implementation"}
   ],
-  "updated": "2026-12-06T12:32:11Z",
+  "updated": "2026-12-12T05:27:54.851Z",
   "moduleState": "partial"
 }
 ---
 
-# 桌面与分发
+# 桌面宿主与发布
 
 ## Responsibility
 
-桌面宿主装配 Electron 启动、窗口、IPC、应用数据目录和退出清理。平台适配与分发在这里维护；终端、会话与插件各自定义领域行为。
+负责应用启动、用户数据目录、窗口、跨进程通信、平台差异与退出清理。领域服务通过主进程注册，渲染端通过受限桥接调用。
 
 ## Design
 
-主窗口、独立编辑器、独立浏览器外壳与桌面通知窗口使用沙箱渲染进程。它们共用一个打包为 CommonJS 的 preload，通过 Electron IPC 调用宿主。Windows 驻留内存和四类窗口的桥接验证见[工作台启动实测](../workbench/long-session-performance.md#工作台启动内存优化)。
+[主进程入口](../../../src/main/index.ts)准备应用配置和启动诊断，[服务装配](../../../src/main/bootstrap/services.ts)创建运行时依赖。[IPC 注册](../../../src/main/ipc/register.ts)区分进程级处理器和窗口级监听，主窗口重建时更新窗口引用。[预加载脚本](../../../src/preload/index.ts)向沙箱页面暴露桌面接口。
 
-共用窗口加载器阻止 renderer 发起的顶层跨文档导航，避免文件或链接替换工作台。系统浏览器和邮件客户端处理允许的 HTTP(S) 和 `mailto:` 弹窗请求，应用本身的同源弹窗和表单提交弹窗被拒绝。页面内的片段跳转、预览 iframe 和独立浏览器的网页内容由各自的宿主处理。[Markdown 预览链接](../workbench/markdown-preview-local-assets.md)记录预览如何解析文档路径并打开文件标签。
+[数据目录](application-profile.md)区分开发和安装环境。窗口加载器限制替换工作台的顶层导航，网页内容由[浏览器](../workbench/browser/module.md)独立承载。关闭窗口和[退出应用](application-shutdown.md)分别释放视图与进程资源。平台适配见[运行时边界](platform-runtime-boundaries.md)。
 
-启动及退出时按[应用配置目录](application-profile.md)和[退出顺序](application-shutdown.md)组织宿主服务。工作区私有状态按稳定身份保存在应用数据目录；迁移条件、旧目录清理和恢复限制见[工作区存储](workspace-state-storage.md)。[窗口控件](window-controls.md)与[平台边界](platform-runtime-boundaries.md)维护 Windows 和 macOS 的差异。
-
-发布流水线使用固定依赖和平台对应的打包输入。[交付设计](release-delivery-design.md)维护本地构建与发布的分工，[依赖闭包](packaged-hoisted-deps.md)维护安装包所需运行时，[验证入口](reproducible-verification.md)记录可复验的环境。插件的签名分发与宿主安装包分别验证；版本及具体资产可从[0.9.10 说明](../../../docs/releases/v0.9.10.md)追溯。
-
-[README 展示](readme-showcase.md)、[账号迁移](account-migration.md)与[更新机制](app-auto-update-win.md)分别维护演示、公开来源和升级行为。
+[构建与发布](release/module.md)管理验证、运行依赖和应用更新。[插件市场](../plugins/module.md)单独验证插件包。产品展示素材的更新方法见 [README 演示](readme-showcase.md)。
 
 ## Acceptance criteria
 

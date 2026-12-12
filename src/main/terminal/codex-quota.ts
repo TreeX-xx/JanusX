@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/runtime-drawer-cards-resize.md
+// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
 import { QUOTA_DETAILS_MS, QUOTA_FRESH_MS, QUOTA_MANUAL_MS, type CodexQuota,
   type CodexQuotaWindow, type QuotaReadReason } from '../../shared/codex-quota'
 import type { CodexRpc } from './codex-managed-transport'

@@ -3,7 +3,7 @@ import { useEditorStore } from '@/stores/editor'
 import { useI18n } from '@/i18n/useI18n'
 
 const FileWindow = lazy(() => import('./StandaloneFileEditor').then(module => ({ default: module.StandaloneFileEditor })))
-// Note: .agents/notes/workbench/unified-file-window.md
+// Note: .agents/notes/workbench/files/unified-file-window.md
 export function FileEditor({ active, focused, closeRef }: { active: boolean; focused: boolean; closeRef: Ref<() => void> }) {
   const { t } = useI18n('editor')
   const scope = useEditorStore(state => state.workspacePath)

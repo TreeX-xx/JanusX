@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-control.md and .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-control.md and .agents/notes/workbench/browser/browser-computer-use.md
 import { app, dialog } from 'electron'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'

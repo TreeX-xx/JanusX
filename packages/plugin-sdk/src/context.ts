@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — bounded declarative document context.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded declarative document context.
 import { z } from 'zod'
 import { backgroundId } from './background.js'
 import { isSensitivePluginPath, validatePluginPath } from './paths.js'

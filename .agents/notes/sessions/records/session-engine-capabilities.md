@@ -36,60 +36,38 @@
       }
     }
   },
-  "updated": "2026-10-14T15:29:12.880Z",
+  "updated": "2026-12-12T05:42:42.058Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Per-engine hook capabilities plus transcript resolvers
+# 各引擎的事件、转录与恢复能力
 
 ## Problem
 
-Turn classification in `agent-hook-coordinator.ts` and `agent-turn-recorder.ts` repeats per-engine branches (`source === 'opencode'` in every predicate, duplicated event sets and status helpers), so each engine addition touches N sites and drift already exists between the two copies. Answer excerpts resolve only for claude while codex, janus, opencode, and pi turns stay status-only, even though codex rollouts and janus histories sit on disk in parseable shapes.
+启动一个 CLI、收到回合事件、发现原生历史和恢复线程依赖不同接口。支持其中一项不能推出其他几项可用。
 
 ## Decision
 
-`src/main/notifications/agent-engine-capabilities.ts` holds one table keyed by hook source: start, complete, fail, approval/attention rules, turn-end excerpt source, sentinel flag, and external session-store kind. The coordinator, recorder, terminal approval check, and sentinel gate consume it. Table membership alone does not prove that a CLI emits these events: DSH has a row but its hook installer is a no-op and has no live hook contract.
+[引擎能力表](../../../../src/main/notifications/agent-engine-capabilities.ts)声明事件与存储适配器。[会话接口](../../../../src/shared/ipc/session.ts)决定能否提供原生恢复，[主进程检查](../../../../src/main/sessions/session-recovery.ts)核对实际目录、历史文件和身份。
 
-Turn-end excerpts dispatch through `src/main/sessions/transcript-excerpt.ts`: Claude reads the hook transcript tail; Codex prefers the recorded exact path, then finds rollouts in configured CODEX_HOME by thread/provider ID, retaining cwd fallback only without identity. Janus reads its history document by provider ID. Excerpts cap at 500 characters; Claude tails cap at 64KB and Janus documents at 2MB. Codex reads complete records through the bounded-prose streaming snapshot described in [external session sync](external-session-backfill.md), so trailing tools do not displace its answer. Opencode, Pi, and DSH have no turn-end excerpt resolver. Opencode has a sqlite list/detail driver and discovery respects XDG_DATA_HOME; Pi JSONL supports external discovery and detail reads. Current prose windows and recovery validation belong to [Transcript detail reads plus provider resume runs](session-resume-detail.md).
+| 引擎 | 历史来源 | 续接边界 |
+| --- | --- | --- |
+| Claude Code | 项目 JSONL | 按原生会话 ID 恢复 |
+| Codex | rollout 与本机归档 | 按原线程恢复，保留分页历史来源 |
+| OpenCode | 对应数据目录的 SQLite | 核对会话是否存在后恢复 |
+| Antigravity CLI（Agy） | 原生历史与步骤 | 核对原生身份后恢复 |
+| Pi | 按文件发现的原生历史 | 未归档的导入历史可显式恢复，普通续接使用交接 |
+| Janus CLI | 已登记的应用会话历史 | 应用内读取与 CLI 启动参数分开处理 |
+| DSH | 提交记录与原生用量来源 | 用量扫描不提供原生恢复，续接使用交接 |
+| Shell | 终端布局 | 冷启动重新创建 Shell，不恢复 Agent 线程 |
 
-### Current terminal capability matrix
-
-The supported presets in `src/shared/terminalLaunch.ts` are Shell, Claude, Codex, Opencode, Janus, Pi, and DSH. The following is source-backed coverage, not a claim that each installed provider passed real-session restoration. Agent registration assumes the matching preset; launching an agent manually inside a Shell terminal keeps the engine classified as Shell.
-
-| Preset | Internal session ledger and normal turn signals | Conversation reads and external discovery | Native history recovery currently exposed | Explicit Continue in New Session |
-| --- | --- | --- | --- | --- |
-| Shell | No agent ledger or agent turn contract | No agent transcript reader or discovery | None; cold layout restore only recreates Shell terminals | No agent session row |
-| Claude | Ledger plus installed hooks in the selected config home | JSONL detail and external scan | Internal/external/archived Resume through `claude --resume <id>` with preflight | Same-engine native resume with ID; focused handoff without ID |
-| Codex | Ledger plus installed hooks in the selected CODEX_HOME | Rollout detail and external scan; exact restored-path excerpt | Internal/external/archived Resume through `codex resume <id>` with preflight | Same-engine native resume with ID; focused handoff without ID |
-| Opencode | Ledger plus plugin events; turn-end excerpt absent | Sqlite list/detail and external scan in active data store | Internal/external/archived Resume through `opencode --session <id>`; requires present sqlite identity | Same-engine native resume with ID; focused handoff without ID |
-| Janus CLI | Ledger plus native hook events on a compatible CLI | Local history document by provider id; no external scan | No Janus argv mapping in the session API, although the CLI supports `--conversation <id>` | Fresh CLI plus handoff; installed CLI's fresh-start behavior can remove old history |
-| Pi | Ledger plus injected extension events; extension supplies no provider id or transcript path | JSONL detail and external scan; live-row history binding is incomplete | External Resume through a recorded session file | Fresh session plus handoff; internal native resume absent |
-| DSH / DeepSeek | Launch ledger and submitted prompts; no reliable normal turn-end hook | No session-panel transcript reader or external scan | No mapped resume command | Fresh CLI plus handoff; delivery and complete turn capture are unverified |
-
-`SessionPanel.tsx` offers separate Resume in cards and detail windows for internal, external, and archived Claude/Codex/Opencode records. Missing ID disables it; cwd/history availability is checked on invocation. Archive removes JanusX checkpoints rather than provider history, so native Resume remains possible where the original cwd and history still exist. Archived cards do not offer handoff Continue. Other engines retain their earlier UI: external non-archived Pi can Resume a recorded file, internal Pi cannot. Every remaining handoff retains the limitation that a PTY write does not prove provider acceptance.
-
-Pi's generated extension in `agent-hook-config.ts` hardcodes `sessionId: undefined` and supplies no transcript path. The external scanner can discover the same provider file, but the registry cannot prove it belongs to the live row without a shared id or path; it deliberately does not merge by directory or time proximity. Default store discovery also ignores Pi's custom session-directory environment variables and launch options. Janus uses the CLI's local history reader but has no external discovery pass. DSH telemetry's explicit-id history lookup is separate from the session panel's scanner/reader and does not supply automatic ledger binding; its boundary belongs to [DSH terminal integration](../../terminal/dsh-terminal-integration.md).
-
-### Janus CLI history preservation gap
-
-Both `../janus-agentX/packages/cli/src/tui/run.tsx` and the installed `@janus-agent/cli/janus.js` call `startFreshConversation()` when no explicit conversation id is supplied. `ConversationRegistry.freshStart()` removes every previously loaded conversation from memory and the store; `fileConversationStore.remove()` unlinks its history file. JanusX currently launches its handoff continuation as `janus tui` without `--conversation`, so native history preservation is not guaranteed and old history can be deleted. This is verified by reading source and installed bundle, not by starting a real user session. No historical files were modified during analysis.
-
-The CLI already accepts `janus tui --conversation <id>` and its registry selects the persisted conversation when present. If the requested id is absent, that registry creates a new conversation with the requested id; adding argv alone would therefore still need a presence check before claiming history recovery. Fixing this CLI preservation behavior is a separate cross-repository follow-up; no CLI source was changed here.
-
-Cold application restore is independent of these provider paths. `src/renderer/src/lib/shell-restore.ts` records terminal layout but recreates every saved entry with `preset: 'shell'`, consumes the manifest, and never automatically resumes an agent. A restored terminal window is not evidence of restored dialogue.
+同引擎原生恢复和新会话交接使用不同的检查与输入。发生身份冲突时不提供含糊的恢复目标。各引擎的安装、登录和事件适配见[外部 CLI](../../terminal/cli/module.md)。
 
 ## Alternatives considered
 
-- Per-engine resolver modules with separate call sites — strongest case is isolated evolution per format. The driver that rules it out is dispatch duplication: one table row per engine already selects the parser, and the turn-end path stays a single call.
-- Exact thread matching only for codex, no cwd fallback — strongest case is zero misattribution risk. The driver that rules it out is coverage: hook raws carry thread keys best-effort, and the freshest cwd-matching rollout is the same fallback orca uses where identity is absent.
-- Initially deferring Opencode sqlite reads avoided a native driver dependency and unpinned schema. The current implementation uses the read-only `node:sqlite` driver described in [Opencode session driver](opencode-session-driver.md); turn-end excerpts still remain separate from list/detail reads.
-- Shell sessions in the ledger — strongest case is literally every terminal covered. The driver that rules it out is meaning: shells have no turn boundaries, so there is nothing to record.
-- Do nothing / keep claude-only excerpts with branched predicates — no churn. The cost is permanent status-only timelines for four engines plus the next engine copy-pasting the branches again.
+从 PTY 屏幕反推完整对话会混入重绘和控制序列。只用最后修改时间寻找历史则会误选同目录中的其他会话。
 
 ## Consequences
 
-- **Gains**: event classification is shared; Codex and Janus have turn-end answer prose; Opencode and Pi have separate persisted-history readers. The matrix prevents launch support or a capability-table row from being presented as complete recovery support.
-- **Current gaps**: Pi lacks live provider identity, Janus has no session-API resume mapping and a CLI history-removal path, and DSH lacks event/history contracts. These and cold automatic agent recovery remain deferred. Claude/Codex/Opencode Continue and Resume are now aligned; actual defects, preflight, environment handling and verification are recorded in [the recovery Note](session-resume-detail.md).
-- **Analysis evidence (2026-10-11)**: source reads covered presets, terminal registration, hooks, scanner, reader, API and UI. The initial six suites passed 77/77 before recovery changes; final repair evidence belongs to the recovery Note. Installed Pi, Claude, Codex and Opencode help confirms their session selectors; Janus source confirms `--conversation`. DSH's exact profile recovery contract remains unverified. No real-provider recovery or model turn was run.
-- **Costs and limits**: Codex cwd fallback can misattribute when neither hook nor registry has identity; resumed rows use exact paths instead. Janus histories above 2MB skip; provider schema changes require re-verification. Native recovery validates availability and provenance but depends on the CLI, credentials and service. Earlier clean typecheck/hook results describe the original capability implementation; current whole-repository typecheck is blocked by an unrelated note-mcp-server expectedHash mismatch, as recorded in the recovery Note.
+表中列出宿主支持的路径。外部 CLI 的实际版本、登录、原生历史是否存在和目标环境权限仍需逐次核对。写入 PTY 成功不等于提供方已接收交接。

@@ -1,5 +1,5 @@
 import { developerPackageButton } from './desktop-development.mjs'
-// Note: .agents/notes/planning/blueprint-official-plugin.md — real production package and resource evidence.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — real production package and resource evidence.
 // Run after packaging: node scripts/plugins/check-blueprint-packaged.mjs RELEASE_DIR PACKAGE [BASELINE_DIR] [--compatibility | --faults]
 import { _electron, expect } from '@playwright/test'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'

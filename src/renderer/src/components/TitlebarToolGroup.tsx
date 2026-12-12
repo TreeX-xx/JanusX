@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-// Note: .agents/notes/workbench/service-integrations.md — declared CPA launcher in the global tools menu.
+// Note: .agents/notes/plugins/integrations/service-integrations.md — declared CPA launcher in the global tools menu.
 import { createPortal } from 'react-dom'
 import { ScrollArea } from '@janusx/ui'
 import { ChevronDown, LayoutGrid, PanelRightClose, PanelRightOpen, Pin } from 'lucide-react'

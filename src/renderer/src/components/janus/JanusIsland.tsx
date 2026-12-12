@@ -330,7 +330,7 @@ export function JanusIsland({
   }
 
   // The expanded panel keeps the same eyes in a quiet reading pose with normal blinks.
-  // Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+  // Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md
   const expanded = stage === 'expanded'
   const eyeMode = expanded && mode === 'sleep' ? 'order' : mode
   const speakBusyRef = useRef(false)

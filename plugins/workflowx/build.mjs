@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workflowx-plugin.md
+// Note: .agents/notes/plugins/workflowx-plugin.md
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

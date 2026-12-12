@@ -5,7 +5,7 @@ import styles from '../AgentSessionPane.module.css'
 
 type BrowserCompletion = { state: 'streaming' } | { state: 'completed'; title: string }
 
-// Browser completion in the Codex output stream: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Browser completion in the Codex output stream: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 export function codexBrowserCompletion(item: ConversationItem | undefined, engine: ConversationEngine): BrowserCompletion | undefined {
   if (engine !== 'codex' || item?.type !== 'agentMessage' || item.phase !== 'commentary' || item.truncated) return
   const text = item.text.trimEnd()

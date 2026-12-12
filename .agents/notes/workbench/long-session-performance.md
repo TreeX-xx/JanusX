@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-11T08:10:23.645Z",
+  "updated": "2026-12-12T05:38:02.612Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0"}
@@ -13,7 +13,7 @@
 }
 ---
 
-# 长时间使用后的交互卡顿与便携版进程负载
+# 长会话性能、轻量模式与资源回收
 
 ## macOS 安装版的物理内存与优化优先级
 
@@ -89,7 +89,7 @@
 
 ## macOS 优化与复测
 
-同一工作目录的活跃终端共享经 SHA-256 核对的文件正文。每个会话仍独立采集、比较和推进自己的基线，每份基线最多保留 16 MiB 文本。前台采集按文件大小分配一次读取缓冲区，每次最多读取 64 KiB。关闭终端会移除它持有的基线。[文件变更边界](../terminal/terminal-right-island-turn-history.md) · [快照采集](../../../src/main/terminal/turn-file-snapshot.ts)
+同一工作目录的活跃终端共享经 SHA-256 核对的文件正文。每个会话仍独立采集、比较和推进自己的基线，每份基线最多保留 16 MiB 文本。前台采集按文件大小分配一次读取缓冲区，每次最多读取 64 KiB。关闭终端会移除它持有的基线。[文件变更边界](conversation/terminal-right-island-turn-history.md) · [快照采集](../../../src/main/terminal/turn-file-snapshot.ts)
 
 在同一台 Mac 上用 128 个各 128 KiB 的文本文件建立三份快照，中间修改、删除和新增文件。旧版和新版各用三个新 Node 进程交错采集，待测试用 GC 完成后读取系统物理内存。三份快照的完整摘要、跨边界变更和增删行数逐项一致。只复用正文的首轮对照为 132.8 → 82.6 MiB。减少读取缓冲分配后重新交错测量，物理内存中位数为 **134.7 → 72.5 MiB**，JS 已用堆为 **55.0 → 23.3 MiB**。前述数字属于组件进程。
 
@@ -168,9 +168,9 @@ Note 索引在空闲时只预热当前工作区所选的工作树，没有选择
 
 设置 → 外观 → 显示与主题只有一个「轻量模式」开关控制动效和资源占用。已有应用选择沿用配置中的 `memorySaver`。尚未选择时，开关跟随系统「减少动态效果」。手动选择会保存并同步到已打开的工作台和编辑窗口。手动关闭轻量模式后，系统辅助功能仍可单独减少动效。[设置](../../../src/renderer/src/components/AppearanceSettings.tsx) · [偏好同步](../../../src/renderer/src/stores/theme.ts)
 
-开启时，文件编辑器、内置右侧工具、会话历史、终端创建及工作区笔记索引按需加载。可从磁盘重读的文件快照会被释放，重开文件可能需要再次读取。长聊天更早回收屏幕外的消息视图。工作区弹层、侧窗和会话切换采用系统减少动效时的呈现方式。桌宠停止待机绘制，SuperAgent 启动页省去动态画布。加载状态仍按实际数据进度显示。[文件缓存](../../../src/renderer/src/stores/editor.ts) · [聊天视口](../../../src/renderer/src/components/chat/VirtualHistory.tsx) · [工作区过渡](file-tree-reveal-race.md)
+开启时，文件编辑器、内置右侧工具、会话历史、终端创建及工作区笔记索引按需加载。可从磁盘重读的文件快照会被释放，重开文件可能需要再次读取。长聊天更早回收屏幕外的消息视图。工作区弹层、侧窗和会话切换采用系统减少动效时的呈现方式。桌宠停止待机绘制，SuperAgent 启动页省去动态画布。加载状态仍按实际数据进度显示。[文件缓存](../../../src/renderer/src/stores/editor.ts) · [聊天视口](../../../src/renderer/src/components/chat/VirtualHistory.tsx) · [工作区过渡](files/file-tree-reveal-race.md)
 
-JavaScript 和 TypeScript 编辑器保留语法高亮、查找、保存和差异对比，暂停智能补全和实时检查。编辑期间开启会切换当前文本模型的语言并释放编译器线程。关闭后恢复语言服务，未保存的文字和撤销记录可以继续使用。[文件编辑](file-editor-experience.md) · [编辑器运行时](../../../src/renderer/src/lib/monaco-runtime.ts)
+JavaScript 和 TypeScript 编辑器保留语法高亮、查找、保存和差异对比，暂停智能补全和实时检查。编辑期间开启会切换当前文本模型的语言并释放编译器线程。关闭后恢复语言服务，未保存的文字和撤销记录可以继续使用。[文件编辑](files/file-editor-experience.md) · [编辑器运行时](../../../src/renderer/src/lib/monaco-runtime.ts)
 
 2026-12-11 在 macOS 27.0、Apple M6、Electron 45.3.3 生产构建中对照两种模式。每种模式独立启动三轮，各用全新配置。每个场景稳定 5 秒后，用系统 `footprint` 对 Electron 报告的四个进程求 `phys_footprint` 之和。每轮取三个间隔 0.5 秒读数的中位数，再取三轮中位数。单位为 MiB，测试负载限于桌面应用自身。
 
@@ -208,7 +208,7 @@ JavaScript 和 TypeScript 编辑器保留语法高亮、查找、保存和差异
 
 发布包三次的整组私有工作集为 379.8–388.3 MiB，渲染进程 JS 已用堆约 12.6 MiB。另一次空白启动在 30、60、120 秒分别占用 379.4、297.6、285.2 MiB 私有工作集，主进程从 191.3 降至 107.7 MiB。首次加载的高位与停留首页两分钟后的占用应分别记录。
 
-这份 Windows 发布包在注册主窗口 IPC 时通过圆桌服务静态载入旧运行时。一次单独的空白启动在 20 秒时已解析应用归档内的 1,639 个主进程脚本，其中 410 个来自 LangGraph、LangChain Core 和 LangSmith。隔离对照在同版 Electron 测试宿主中加载同一份发布 JS，只在实验组把 LangGraph 导入和图状态定义推迟到首次构建圆桌执行图。两组各三次，30 秒整组私有工作集中位数从 384.3 降至 326.7 MiB，私有提交量从 529.1 降至 471.5 MiB。两组都通过真实 IPC 启动无模型提供方的圆桌、读取等待输入状态并结束会话，三个调用的合计中位耗时从 25 增至 243 ms。现行插件首次使用时加载 TypeScript 执行器，其 Windows 冷启动内存和首次真实模型调用耗时仍需单独测量。[现行圆桌实现](../agent/roundtable-plugin.md)
+这份 Windows 发布包在注册主窗口 IPC 时通过圆桌服务静态载入旧运行时。一次单独的空白启动在 20 秒时已解析应用归档内的 1,639 个主进程脚本，其中 410 个来自 LangGraph、LangChain Core 和 LangSmith。隔离对照在同版 Electron 测试宿主中加载同一份发布 JS，只在实验组把 LangGraph 导入和图状态定义推迟到首次构建圆桌执行图。两组各三次，30 秒整组私有工作集中位数从 384.3 降至 326.7 MiB，私有提交量从 529.1 降至 471.5 MiB。两组都通过真实 IPC 启动无模型提供方的圆桌、读取等待输入状态并结束会话，三个调用的合计中位耗时从 25 增至 243 ms。现行插件首次使用时加载 TypeScript 执行器，其 Windows 冷启动内存和首次真实模型调用耗时仍需单独测量。[现行圆桌实现](../agent/roundtable/roundtable-plugin.md)
 
 本机原始数据位于 `artifacts/windows-startup-memory-31af9f16-buz0xl0t/`。`samples.json` 记录发布包与空窗口，`idle.json` 记录两分钟空闲曲线，`module-loads.json` 记录已解析脚本，`roundtable-ab.json` 记录圆桌对照和首次使用检查。
 
@@ -249,7 +249,7 @@ Windows 安装版已运行约 33 分钟，有两组 Codex 会话和一组 Claude
 
 两版每一轮的两个后台终端都正确回复了光标位置查询，激活后均显示最后一帧。本场景中渲染进程的私有工作集下降了 39.6 MiB（28.5%）。现场安装版包含用户长会话和其他界面，整窗长期内存收益仍需升级后的同负载采样。
 
-另用两版的生产构建在独立 Electron 实例显示、关闭并再次显示桌面通知。短间隔内两版均复用同一窗口。最后一次关闭 32 秒后，原版通知进程的私有工作集仍为 35.1 MiB，优化版已回收窗口，原进程退出。随后发送的新通知完成了主题绘制并显示。空闲回收阈值为 30 秒。原始测量按轮保存在本机 `artifacts/resident-memory-3d95a0b8/`。[通知窗口生命周期](../desktop/desktop-toast.md)
+另用两版的生产构建在独立 Electron 实例显示、关闭并再次显示桌面通知。短间隔内两版均复用同一窗口。最后一次关闭 32 秒后，原版通知进程的私有工作集仍为 35.1 MiB，优化版已回收窗口，原进程退出。随后发送的新通知完成了主题绘制并显示。空闲回收阈值为 30 秒。原始测量按轮保存在本机 `artifacts/resident-memory-3d95a0b8/`。[通知窗口生命周期](island/desktop-toast.md)
 
 功能回归通过 48 项单元测试、44 项浏览器用例和 1 项完整桌面用例。20 个有历史输出的终端热切换 12 次，记录到 0 次历史重放和 0 次 PTY 尺寸变更。桌面测试实际创建终端并切换、分屏、合并和关闭会话，另一个独立生产实例的 Windows `cmd` PTY 完成 20 次输入回显。[终端绘制与滚动回归](../../../tests/e2e/terminal-tab-performance.spec.ts) · [桌面会话回归](../../../tests/e2e/desktop-smoke.spec.ts)
 
@@ -365,7 +365,7 @@ renderer 的 `App.tsx` 在 idle callback（timeout 2500 ms）中无条件预热 
 
 ### 后续优化顺序与约束
 
-用户进一步明确：蓝图、知识库、历史统计均为必需功能，优化不得依靠关闭功能或丢弃历史。通知维持桌面默认开启、远程默认关闭且可配置。第一项已落地调整是远程控制 SDK 按启用条件加载，具体行为与验证见[通知决策](../agent/agent-notifications.md)；它不等于隔离全部远程模块，也不能解释或消除整个应用约 1 GiB 的内存占用。
+用户进一步明确：蓝图、知识库、历史统计均为必需功能，优化不得依靠关闭功能或丢弃历史。通知维持桌面默认开启、远程默认关闭且可配置。第一项已落地调整是远程控制 SDK 按启用条件加载，具体行为与验证见[通知决策](island/agent-notifications.md)；它不等于隔离全部远程模块，也不能解释或消除整个应用约 1 GiB 的内存占用。
 
 后续应分别解决常驻量、瞬时分配峰值和交互阻塞。下表保留完整方向；仅上述 Codex event 分块读取、工具区订阅和编辑器加载已落地，其余尚未实施：
 
@@ -571,4 +571,4 @@ profile 事件主要来自用量数据库 WAL/SHM、本体、审查状态及其�
 
 仍缺新便携版长时对照、IPC/刷新次数、主线程/renderer 调用栈和输入/悬浮延迟分位数。应比较空闲/持续输出、单/多终端、可见/隐藏及流式/动画开关。当前不能证明内存长期不增长，也不承诺已有补丁消除全部卡顿。
 
-既有刷新合并与 Git 并发边界由[文件树刷新说明](./file-tree-reveal-race.md)维护；遥测正确性与生命周期由[会话源单源化](../terminal/requirements/usage-telemetry-single-source.md)维护。本文不创建 Task；已实施项与待测 renderer/包内长时问题分开陈述。
+既有刷新合并与 Git 并发边界由[文件树刷新说明](./files/file-tree-reveal-race.md)维护；遥测正确性与生命周期由[会话源单源化](../terminal/usage/requirements/usage-telemetry-single-source.md)维护。本文不创建 Task；已实施项与待测 renderer/包内长时问题分开陈述。

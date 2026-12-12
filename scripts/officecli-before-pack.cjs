@@ -1,6 +1,6 @@
 'use strict'
 
-// Note: .agents/notes/desktop/officecli-bundled.md
+// Note: .agents/notes/workbench/files/officecli-bundled.md
 const verifiedBuilders = new WeakSet()
 module.exports = async function beforePack(context) {
   // Older local builder configs still call this shared hook, including those that supply their own extraResources.

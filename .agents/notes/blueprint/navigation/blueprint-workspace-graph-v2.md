@@ -3,7 +3,7 @@
   "schema": "harness-note/2",
   "id": "8ebc6a9a-0c61-5134-aba9-8562dd734ddb",
   "kind": "decision",
-  "lifecycle": "proposed",
+  "lifecycle": "archived",
   "created": "2026-09-23",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/e7c03317-8bb8-4d1d-a1b2-832be6c5a3c5",
   "class": "architecture",
@@ -28,12 +28,12 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
-  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab"
+  "updated": "2026-12-12T05:34:14.308Z",
+  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab",
+  "disposition": {"reason":"旧桌面执行、蓝图原型和第一版接入方案已由工作树内的官方插件与 harness-note/2 接替。保留历史设计理由和既有验收条款。"}
 }
 ---
-# Blueprint workspace visualization (V2)
-
+# 早期三栏蓝图原型
 
 Extends [the read-only NoteGraph proposal](./blueprint-note-graph-readonly.md) with the locked
 view-layer design. Interactive prototype: `design/blueprint-note-graph.html` (v9). V3 (composition blueprint
@@ -41,76 +41,19 @@ spanning workspaces) is recorded separately and builds on this note without chan
 
 ## Problem
 
-The read-only proposal defines view semantics (pure view, Agent-only writes, NoteAdapter v1) but not the
-concrete high-fidelity interactions: what the topbar holds, how dropdowns behave in dark theme, how terminals
-are picked, how nodes encode state. Without a locked reference, reimplementation drifts per surface.
+原始 Note 的只读投影还需要定义模块浏览、正文与讨论如何共享空间。
 
 ## Decision
 
-V2 = one workspace's note graph, projected via NoteAdapter v1, rendered in three columns. No cross-workspace
-composition, no planning skeleton, no `module` kind. Switching workspaces = switching evidence views
-(topbar switcher), each view independent (own rev, own selection, own layout).
-
-### Layout: topbar + toolbar + three columns
-
-- Topbar (44px, `blueprint-workbench-topbar` language): red close dot on the **left** (single dot,
-  `#ff5f56` with inset highlight + dark ring, hover brighten, active scale — mirrors
-  `.blueprint-workbench-close`), blueprint switcher in the middle (text-like trigger + chevron, default =
-  current workspace, `当前` badge marks workspace ownership not selection), Janus capsule on the right
-  (identity + name + status, click toggles working/idle in prototype).
-- Toolbar: scope badge (`<ws> · rev N · NoteAdapter v1 · M notes · layout 本机`), `Agent 维护 · 用户只读`
-  lock, search (dim non-hits), status/kind custom dropdowns, `适应画布` / `重放加载` / `在对话中变更`
-  (focuses chat — the only edit entry), layout save state (local only).
-- Stacking: topbar `z 50`, toolbar `z 40` (both `position: relative`). Rationale: bars and cards all carry
-  `backdrop-filter` (each a stacking context, all `z auto`); cards come later in DOM and would cover
-  in-bar dropdowns. This is the prototype simplification of the production `select-portal-layer` (z 12001);
-  production must keep the portal approach.
-
-### Toolbar dropdowns (Select.tsx 同构)
-
-Native `<select>` is banned in dark theme (OS-white popup). Both filters are custom dropdowns mirroring
-`Select.tsx` + `Select.module.css`: dark trigger (26px) + chevron (rotates 180° on open) + dark floating
-menu (`rgba(20,20,20,.98)`, blur, 8px radius) + options. Selected option = **straight 2px orange left bar
-(`border-radius: 0`, no rounding)** + semibold, no checkmark. Outside-click / `Esc` closes, `aria-expanded`
-+ `listbox` kept.
-
-### Left column: read-only preview + terminal execution
-
-- Preview: eyebrow (`kind · lifecycle`), title, chips, Goal + description, AC checklist with %, relations,
-  file/sha meta. Nothing editable.
-- Terminal execution footer (pinned, content scrolls above it): `TerminalSelector` language with
-  **official brand icons 1:1 from `src/renderer/src/assets/icons/`** (shell/janus/claude/codex/opencode/pi);
-  dropdown reuses the straight-bar selected language; `hover` pre-warms (`warmDefaultShellCache` /
-  `warmTerminalCreatePath`); launching guard (`启动中…`, busy dot); bound-terminal reuse by node;
-  `在终端中实施` via `launchTerminalPreset` (Goal/AC prefilled prompt) + `复制` prompt shortcut.
-
-### Middle column: canvas
-
-- One status dot per node (planning dark-gray / in-progress orange = the only semantic color /
-  done light-gray / archived hollow). The second kind dot was removed: 5 gray shades at 8px are
-  indistinguishable, and kind is already duplicated by `kindtag` + `EPIC/FEATURE/TASK` text.
-- Edges: parent solid gray, relations gray dashed by type (`depends-on` 5 4 / `implements` 2 3 /
-  `related-to` 5 5). Subtree collapse, drag = local layout only, minimap, legend (4 statuses + 2 edges).
-- Loading: skeleton 900ms pulse + staggered entry (320ms base + 70ms stagger, edges lag) + toolbar
-  `正在投影 note…`; `重放加载` replays it and bumps rev.
-
-### Right column: JanusChat reuse
-
-Author/time meta, collapsible thinking, tool cards, single `.janus-runtime-approval` card in a dedicated
-slot (no second confirm strip), single-line collapsible wiki trace, todo-strip, composer (`›` prefix +
-borderless textarea + orange send + no meta bar — `default`/`per-action` chips removed).
+原型将单工作区的画布、阅读与对话并排组织。现行插件按宽度复用详情区域，见[模块浏览](requirements/module-browsing.md)。
 
 ## Non-goals (explicitly V3)
 
-Cross-workspace composition, planning skeleton nodes, `module` kind, per-root wiki routing, stale-evidence
-states, workspace join/leave lifecycle.
+跨工作区自动组合曾是后续设想，当前画布只显示所选根目录。
 
 ## Alternatives considered
 
-- Keep native `<select>` filters: zero custom-dropdown work and free keyboard/ARIA parity, but the OS-white popup breaks the dark theme and reintroduces the exact inconsistency the toolbar language removes; rejected in favor of the `Select.tsx`同构 custom dropdowns with straight-bar selection.
-- Keep the second kind dot on canvas nodes: kind stays visible without reading text, but 5 gray shades at 8px are indistinguishable and kind is already duplicated by `kindtag` + type text; rejected in favor of one status dot + text tags.
-- Keep the full JanusChat chrome in the right column (thread bar, resource strip, status strip, message buttons, model notice): no hiding rules to maintain, but the V2 prototype body is only approval slot + message stream + wiki line + todo + composer; rejected in favor of the single-native-card reuse with the listed chrome hidden (see B/C/D landing records for what stayed).
-- Do nothing / leave interactions unlocked per surface: no reference to hold, but reimplementation drifts per surface (topbar/dropdown/terminal/node encoding diverge); rejected in favor of this locked high-fidelity reference with prototype v9 as arbiter.
+固定三栏便于同时查看，但在窄窗口中会挤压正文和画布。
 
 ## Acceptance criteria
 
@@ -123,7 +66,4 @@ states, workspace join/leave lifecycle.
 
 ## Consequences
 
-- Note fixture upgrades (new kind/lifecycle) must only touch `note-to-blueprint.ts` + golden snapshots;
-  the canvas must degrade unknowns into the invalid lane, never throw.
-- Custom dropdowns must keep keyboard/ARIA parity lost by dropping native selects.
-- Prototype layout coordinates are demo data; production layout comes from the persisted local layout store.
+保留原交互的验收条件供追溯，当前导航和布局由[导航模块](module.md)负责。

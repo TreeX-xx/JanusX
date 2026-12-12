@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — post-commit proof reads must not replay writes.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — post-commit proof reads must not replay writes.
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

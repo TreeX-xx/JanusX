@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import { z } from 'zod'
 import { toolSchemaToZod } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile, rename, rm } from 'node:fs/promises'

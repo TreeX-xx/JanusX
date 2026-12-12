@@ -6,7 +6,7 @@ import { applyHarnessInit, previewHarnessInit } from '@janus-agent/harness-node'
 import { HarnessNoteService } from '../../src/main/harness/service'
 import { BlueprintNoteProjection } from '../../plugins/blueprint/src/main/notes/projection'
 
-// Note: .agents/notes/planning/blueprint-official-plugin.md - desktop projections share the owning Note index and transaction.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md - desktop projections share the owning Note index and transaction.
 let root: string
 let notes: HarnessNoteService
 beforeEach(async () => {

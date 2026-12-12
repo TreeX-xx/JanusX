@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useAppStore } from '@/stores/app'
 
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 // The native window stops at 1000px. Give its last 100px to the workspace.
 export const COMPACT_SIDEBAR_WIDTH = 48
 const narrowQuery = '(width < 1100px)'

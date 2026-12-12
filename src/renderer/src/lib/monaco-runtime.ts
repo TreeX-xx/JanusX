@@ -65,7 +65,7 @@ export function configureMonacoRuntime(): void {
     },
   }
   // Note: previews keep file-local editing and find, without symbol navigation.
-  // .agents/notes/workbench/file-editor-experience.md
+  // .agents/notes/workbench/files/file-editor-experience.md
   const { typescript, css, html, json } = monaco
   for (const defaults of [
     typescript.typescriptDefaults, typescript.javascriptDefaults,

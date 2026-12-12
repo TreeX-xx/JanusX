@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 

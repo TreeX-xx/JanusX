@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { HarnessRunState, HarnessThreadDetail, HarnessThreadSummary } from '../../shared/ipc/harness'
 import { loadTaskThread, type TaskThread } from './task-thread'
 
-// Note: desktop and terminal read the same portable proof - see .agents/notes/agent/harness-execution-adapter-s8.md
+// Note: desktop and terminal read the same portable proof - see .agents/notes/agent/harness/harness-execution-adapter-s8.md
 function resultState(result: TaskResult, run?: HarnessRun): HarnessRunState {
   const execution = result.execution!
   return { runId: run?.runId ?? result.taskUri, taskUri: result.taskUri, mode: execution.mode, state: execution.state,

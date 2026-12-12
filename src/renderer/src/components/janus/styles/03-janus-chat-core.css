@@ -1055,7 +1055,7 @@
 .janus-context-indicator { margin: 4px 12px; font-size: 11px; color: var(--shell-text); opacity: .85; }
 .janus-context-indicator summary { cursor: pointer; }
 .janus-context-help { margin: 6px 0; line-height: 1.5; }
-/* Note: compact ordered process is shared by all three entries — see .agents/notes/agent/requirements/chat-work-timeline.md */
+/* Note: compact ordered process is shared by all three entries — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md */
 .janus-chat-timeline { min-width: 0; color: var(--shell-text); }
 .janus-chat-timeline-block + .janus-chat-timeline-block { margin-top: 8px; }
 .janus-chat-timeline-block[data-phase="process"],

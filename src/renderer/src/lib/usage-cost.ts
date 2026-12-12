@@ -33,7 +33,7 @@ const exclusive272kModels = new Set([
   'openai/gpt-6.2-sol', 'openai/gpt-6.2-sol:batch',
 ])
 
-/** Current catalog reference quote. See .agents/notes/terminal/requirements/usage-telemetry-single-source.md */
+/** Current catalog reference quote. See .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md */
 export function estimateUsageCost(record: UsageTokens & Pick<UsageRecord, 'timeBasis'>, model?: AiModelRegistryEntry): UsageCost {
   const result = { ...emptyCost(), totalTokens: record.totalTokens, inputUnpriced: record.inputTokens, outputUnpriced: record.outputTokens, cacheReadUnpriced: record.cacheReadTokens ?? 0, cacheWriteUnpriced: record.cacheWriteTokens ?? 0 }
   if (!model) return result

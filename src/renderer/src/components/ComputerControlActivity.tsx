@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import { useEffect, useState } from 'react'
 import { Button } from '@janusx/ui'
 import { useI18n } from '@/i18n/useI18n'

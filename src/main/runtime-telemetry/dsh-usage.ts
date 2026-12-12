@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/requirements/dsh-telemetry-completion.md
+// Note: .agents/notes/terminal/cli/requirements/dsh-telemetry-completion.md
 import { open } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'

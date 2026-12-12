@@ -1,6 +1,6 @@
 import { InputGroup } from '@janusx/ui'
 import { SettingsSurface, SettingsGroup, SettingsFooter, SettingsRow, Input as SettingsInput, Button as SettingsButton, SettingsCheckbox } from '@janusx/ui'
-// Note: .agents/notes/workbench/service-integrations.md — settings layout and managed CPA lifecycle.
+// Note: .agents/notes/plugins/integrations/service-integrations.md — settings layout and managed CPA lifecycle.
 import { useEffect, useId, useState } from 'react'
 import { Copy, Eye, EyeOff, FileText, Play, RotateCw, Shuffle, Square } from 'lucide-react'
 import { Select, ThemedTooltip } from './controls'

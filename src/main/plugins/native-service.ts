@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — supervised trusted services, not an OS sandbox.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — supervised trusted services, not an OS sandbox.
 import { randomUUID } from 'node:crypto'
 import { NativePeer, NativeServiceError, type JsonValue, type NativeHandler, type NativeTransport } from '@janusx/plugin-sdk'
 

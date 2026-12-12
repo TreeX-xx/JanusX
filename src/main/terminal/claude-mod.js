@@ -23,7 +23,7 @@ let internalEffortArgs = null
 
 // Native Mods has no runtime getSettings API. Read only the local command's
 // paired transcript output, never assistant text or terminal escape sequences.
-// Pinned native protocol and limits: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Pinned native protocol and limits: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 async function effortCommand($, args) {
   const before = (await $.session.messages()).length
   internalEffortArgs = args
@@ -134,7 +134,7 @@ function record(type, data) {
 }
 
 // Completion belongs to the native lifecycle, not transcript visibility.
-// See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+// See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
 function finishTask(taskId, status, toolUseId) {
   if (typeof taskId !== 'string' || !['completed', 'failed', 'killed', 'missing'].includes(status)) return
   if (!finishedTasks.has(taskId) || (finishedTasks.get(taskId) === 'missing' && status !== 'missing')) {

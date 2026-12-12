@@ -14,7 +14,7 @@ export function backplateStyle(outfit: JanusOutfit, color?: string | null, accen
   return fill ? { '--janus-backplate-color': fill } as CSSProperties : undefined
 }
 
-// Note: .agents/notes/workbench/ideas/janus-functional-character.md
+// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
 // The same piece of artwork stays on the dock when the face moves into chat.
 export function OutfitBackplate({ outfit }: { outfit: SpecialOutfit }) {
   if (outfit === 'kid') return <g>

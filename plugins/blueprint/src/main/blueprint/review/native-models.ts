@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — evidence and review policy belong to the downloaded package.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — evidence and review policy belong to the downloaded package.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { NativeServiceError, nativeAgentProgressSchema, type JsonValue, type NativeAgentRequest, type NativeAgentProgress } from '@janusx/plugin-sdk'

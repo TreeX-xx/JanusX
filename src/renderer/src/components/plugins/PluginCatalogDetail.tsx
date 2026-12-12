@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md
+// Note: .agents/notes/plugins/plugin-contract-v1.md
 import { Button } from '@janusx/ui'
 import { ArrowLeft, ArrowUpRight, Download, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'

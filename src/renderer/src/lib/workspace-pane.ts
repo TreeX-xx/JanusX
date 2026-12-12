@@ -1,5 +1,5 @@
-// Note: pane tree focus with island as sole subagent surface — see .agents/notes/terminal/pane-tree-subagent.md
-// Note: extension views use the same pane lifecycle — see .agents/notes/workbench/requirements/plugin-architecture-forms.md
+// Note: pane tree focus with island as sole subagent surface — see .agents/notes/workbench/island/pane-tree-subagent.md
+// Note: extension views use the same pane lifecycle — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId, ExtensionViewScope } from '@/extensions/types'
 

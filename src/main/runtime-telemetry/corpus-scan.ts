@@ -1,4 +1,4 @@
-// Note: usage accounting is hook-free and covers never-opened history — see .agents/notes/terminal/usage-telemetry-hook-decoupling.md
+// Note: usage accounting is hook-free and covers never-opened history — see .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
 import { stat } from 'node:fs/promises'
 import os from 'node:os'
 import { basename, dirname } from 'node:path'

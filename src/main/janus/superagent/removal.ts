@@ -1,5 +1,5 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md
-// Note: .agents/notes/agent/superagent-scheduling.md
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md
+// Note: .agents/notes/agent/superagent/superagent-scheduling.md
 import type { SuperAgentService } from './service'
 import type { NativePluginService } from '../../plugins/native-service'
 

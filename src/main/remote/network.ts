@@ -1,6 +1,6 @@
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 
-// Note: .agents/notes/remote/android-pairing-handshake.md
+// Note: .agents/notes/remote/mobile/android-pairing-handshake.md
 export function lanAddresses(interfaces: Record<string, NetworkInterfaceInfo[] | undefined> = networkInterfaces()) {
   return Object.entries(interfaces).flatMap(([name, addresses]) => (addresses ?? [])
     .filter(a => a.family === 'IPv4' && !a.internal && !/^(169\.254\.|127\.|0\.)/.test(a.address))

@@ -95,14 +95,14 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
   const [isPinned, setIsPinned] = useState(false)
   const viewedPath = activeFile && !activeFile.isLoading && !activeFile.error && activeFile.viewType !== 'binary'
     ? activeFile.absolutePath : null
-  // Note: report only successfully loaded, viewable files to the main workbench — see .agents/notes/workbench/first-run-learning.md
+  // Note: report only successfully loaded, viewable files to the main workbench — see .agents/notes/workbench/appearance/first-run-learning.md
   useEffect(() => {
     if (!active || !editorParams || !viewedPath) return
     window.electron.window.reportEditorViewed({ filePath: viewedPath, workspacePath: editorParams.workspacePath })
   }, [active, viewedPath, editorParams])
   const unwatchFindControlsRef = useRef<(() => void) | null>(null)
   // 正式入口在 React 挂载前加载主题；保留幂等调用，供直接挂载组件的宿主初始化。
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   useEffect(() => {
     void useThemeStore.getState().load()
   }, [])
@@ -114,7 +114,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
 
   useEffect(() => () => unwatchFindControlsRef.current?.(), [])
 
-  // Note: 标签条横向滚动条隐藏，竖向滚轮换轴横向滚、选中 tab 自动入视口 — .agents/notes/workbench/preview-editor-display-style.md
+  // Note: 标签条横向滚动条隐藏，竖向滚轮换轴横向滚、选中 tab 自动入视口 — .agents/notes/workbench/files/preview-editor-display-style.md
   useEffect(() => {
     const strip = tabStripRef.current
     return strip ? attachWheelScrollX(strip) : undefined
@@ -139,7 +139,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     return unsubscribe
   }, [editorParams, openFile, embedded])
 
-  // Note: standalone editors auto-refresh clean tabs on external disk changes — see .agents/notes/workbench/standalone-editor-auto-refresh.md
+  // Note: standalone editors auto-refresh clean tabs on external disk changes — see .agents/notes/workbench/files/standalone-editor-auto-refresh.md
   useEffect(() => {
     if (embedded || !editorParams) return
     const workspacePath = editorParams.workspacePath
@@ -150,7 +150,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     })
   }, [editorParams, embedded])
 
-  // Note: +N/−N 徽标取 git 变更统计，零隐藏，与会话侧同源 — .agents/notes/workbench/preview-editor-display-style.md
+  // Note: +N/−N 徽标取 git 变更统计，零隐藏，与会话侧同源 — .agents/notes/workbench/files/preview-editor-display-style.md
   const [changeStats, setChangeStats] = useState<ReadonlyMap<string, { additions: number; deletions: number }>>(new Map())
   const refreshChangeStats = useCallback(() => {
     const workspacePath = editorParams?.workspacePath
@@ -268,7 +268,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
           aria-hidden="true"
         />}
         {!embedded && <WindowControls onClose={handleWindowClose} />}
-        {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/preview-editor-display-style.md */}
+        {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/files/preview-editor-display-style.md */}
         <ScrollArea
           axis="x"
           scrollbar="hidden"

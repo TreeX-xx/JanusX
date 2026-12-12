@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md — one native activation owns its admitted turns.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — one native activation owns its admitted turns.
 import { NativeServiceError, type JsonValue } from '@janusx/plugin-sdk'
 import { z } from 'zod'
 

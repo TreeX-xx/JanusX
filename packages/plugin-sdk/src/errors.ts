@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — stable public errors.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — stable public errors.
 export const PLUGIN_ERROR_CODES = [
   'MANIFEST_INVALID', 'INCOMPATIBLE_API', 'UNSUPPORTED_PERMISSION', 'INVALID_PACKAGE_PATH',
   'PACKAGE_LIMIT_EXCEEDED', 'ENTRY_NOT_FOUND', 'DUPLICATE_PLUGIN', 'DEVELOPMENT_MODE_REQUIRED',

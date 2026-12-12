@@ -1,4 +1,4 @@
-// Note: first-run learning and replay semantics — see .agents/notes/workbench/first-run-learning.md
+// Note: first-run learning and replay semantics — see .agents/notes/workbench/appearance/first-run-learning.md
 import { create } from 'zustand'
 import { advanceIntro, emptyLearningRecord, parseLearningRecord, type IntroStep, type LearningRecord, type StepOutcome } from '@/features/onboarding/model'
 

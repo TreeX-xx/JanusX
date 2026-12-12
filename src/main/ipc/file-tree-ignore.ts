@@ -1,6 +1,6 @@
 import { runProcess } from '../platform/process-host'
 
-// Note: .agents/notes/workbench/file-tree-reveal-race.md — bound background refresh work.
+// Note: .agents/notes/workbench/files/file-tree-reveal-race.md — bound background refresh work.
 const MAX_CONCURRENT_CHECKS = 2
 const CHECK_TIMEOUT_MS = 3000
 type Batch = { paths: Set<string>; resolve: Array<(ignored: Set<string>) => void> }

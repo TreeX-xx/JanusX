@@ -5,15 +5,19 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-12-08T16:49:24Z",
+  "updated": "2026-12-12T05:24:58.732Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "codeRefs": [
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "packages/note-tools/src/authoring.ts", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "plugins/blueprint/src/ui/graph/module-browsing.ts", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/ipc/harness-handlers.ts", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/unit/workflowx-v2.test.ts", "role": "test"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/e2e/blueprint-local.spec.ts", "role": "test"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/e2e/desktop-harness-runtime.spec.ts", "role": "test"}
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"packages/note-tools/src/authoring.ts","role":"entry"},
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "plugins/blueprint/src/ui/graph/module-browsing.ts",
+      "role": "implementation"
+    },
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/harness-handlers.ts","role":"implementation"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/unit/workflowx-v2.test.ts","role":"test"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/e2e/blueprint-local.spec.ts","role":"test"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/e2e/desktop-harness-runtime.spec.ts","role":"test"}
   ]
 }
 ---
@@ -56,7 +60,7 @@ JanusX 通过共享服务读取和写入 Note。蓝图继续识别目标仓库�
 | 2 | 关注工具适配 | 已实现并通过独立验收，预览、进入、定位复用导航，见[关注需求](navigation/requirements/module-focus-navigation.md)。 |
 | 3 | 真实职责层级与文档归属 | 两批迁移已完成并通过独立核对，身份、相对链接、代码反向引用和语料验证见[整理记录](module-responsibilities.md)。 |
 | 4 | README 示例和演示资产 | 完整录制与独立验收通过：三层目录、关注定位、xdo 原位维护与 Main-owned Task 交接；271 帧真实宿主演示使用本地脚本模型。构建来源、修复和验证见[演示记录](../desktop/readme-showcase.md)，跨仓完成情况见[演示需求](note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/ca370eb7-05a0-4bde-9539-4f9fddf77b2c)。 |
-| 5 | 补齐共享评估执行能力 | 已实现并通过本轮独立评审。WorkflowX 双端规则已同步；agentX 和桌面两个入口复用测试计划与宿主执行，拒绝没有执行的独立通过结论。实现边界和证据见[共享运行时](note://62b44166-82f0-41ff-838d-e2b02388ed06/0b2e7c13-8ae0-42d9-b185-1dd575c43a19)及[桌面评估](../agent/independent-review-repair.md)。 |
+| 5 | 补齐共享评估执行能力 | 已实现并通过本轮独立评审。WorkflowX 双端规则已同步；agentX 和桌面两个入口复用测试计划与宿主执行，拒绝没有执行的独立通过结论。实现边界和证据见[共享运行时](note://62b44166-82f0-41ff-838d-e2b02388ed06/0b2e7c13-8ae0-42d9-b185-1dd575c43a19)及[桌面评估](../agent/harness/independent-review-repair.md)。 |
 | 6 | 架构师 Note 机制与蓝图识别解析 | 已实现并通过本轮独立评审。跨模块需求、决策、依赖、验收和正文引用保留唯一归属及关系来源；纯 Note 工作区可直接浏览。首次双击的相邻节点与空白落点均已修复。实际 v2 语料与双界面证据见[架构师工作区](workspaces/architect-workspace-model.md)。 |
 | 7 | 最终独立评审与修复 | 本地集成验收 PASS。双击修复及完整桌面测试均通过独立复验；两处旧测试协议/窗口就绪问题已修复。结果和历史证据限制见[接入验证](../../../docs/migrations/workflowx-v2-verification.md)。 |
 

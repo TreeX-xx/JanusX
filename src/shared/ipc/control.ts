@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 export interface ControlSettings {
   browser: { enabled: boolean; timeoutMs: number }
   computer: { enabled: boolean; executable: string }

@@ -1,4 +1,4 @@
-// .agents/notes/workbench/service-integrations.md
+// .agents/notes/plugins/integrations/service-integrations.md
 export type CodexFigmaStatus = 'ready' | 'missing' | 'login' | 'conflict' | 'unavailable'
 export type CodexFigmaAction = 'check' | 'retry' | 'connect'
 

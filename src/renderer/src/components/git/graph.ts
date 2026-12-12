@@ -3,7 +3,7 @@ import type { GitHistoryCommit } from '../../../../shared/ipc/git'
 export interface GraphSegment { from: number; to: number; start: 'top' | 'node'; end: 'node' | 'bottom'; color: number }
 export interface GraphRow { lane: number; color: number; segments: GraphSegment[] }
 
-// Note: .agents/notes/workbench/git-workbench.md — each segment terminates at
+// Note: .agents/notes/workspace/git-workbench.md — each segment terminates at
 // an actual parent, including parents beyond the currently loaded page.
 export function layoutCommitGraph(commits: GitHistoryCommit[]): { rows: GraphRow[]; lanes: number } {
   const lanes: Array<{ hash: string; color: number } | null> = []

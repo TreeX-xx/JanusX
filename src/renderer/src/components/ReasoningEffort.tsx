@@ -1,4 +1,4 @@
-// Note: effort activation on the composer — see .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: effort activation on the composer — see .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 import { useEffect, useState, type CSSProperties } from 'react'
 import styles from './ReasoningEffort.module.css'
 

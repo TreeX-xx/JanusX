@@ -1,4 +1,4 @@
-// Note: native browsing and control targets — see .agents/notes/desktop/browser-surface.md
+// Note: native browsing and control targets — see .agents/notes/workbench/browser/browser-surface.md
 import { BrowserWindow, WebContentsView, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute } from 'node:path'

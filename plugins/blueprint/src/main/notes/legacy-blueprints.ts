@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — explicit conversion of preserved legacy data.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — explicit conversion of preserved legacy data.
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rename } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

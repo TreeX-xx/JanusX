@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/roundtable-plugin.md
+// Note: .agents/notes/agent/roundtable/roundtable-plugin.md
 import type { AgentResultCard, RoundtableDirectedChallenge, RoundtableSeatOutcome } from '../../shared/roundtable/events'
 import type { DirectedReplyPolicy, ParticipantInstance } from '../../shared/roundtable/workflow-template'
 

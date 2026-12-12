@@ -3,7 +3,7 @@
   "schema": "harness-note/2",
   "id": "c23ebb35-2d89-4c56-8dee-03bb7e277a22",
   "kind": "requirement",
-  "lifecycle": "draft",
+  "lifecycle": "archived",
   "created": "2026-09-21",
   "class": "feature",
   "extensions": {
@@ -22,43 +22,25 @@
       }
     }
   },
-  "updated": "2026-10-11T14:38:02Z",
-  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662"
+  "updated": "2026-12-12T05:36:05.481Z",
+  "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662",
+  "disposition": {"reason":"已取消的检查点与早期综合清单不再作为现行需求。仍有效的行为由各职责模块维护，原 AC 保留供追溯。"}
 }
 ---
 
-# Workspace-scoped sessions with rebuilt checkpoints and continue-in-new-session
+# 历史需求 · 会话身份、续接与旧快照
 
 ## Expected behavior
 
-JanusX terminals share one on-disk working directory per workspace, and checkpoints are keyed by resolved `cwd` with a workspace-global `conversationIndex` and a volatile `terminalId` as the only session binding. Two terminals submitting prompts interleave the same index sequence, and restoring one terminal's checkpoint prunes later checkpoints from every other terminal in the workspace. The renderer has no session ledger, so a workspace cannot list the conversations that happened in it, and there is no continue flow for the most frequent cases: usage-limit cutoff, context rot in long sessions, planning-to-implementation handoff, and switching agents mid-task. Worktree isolation plus merge and close semantics stay undecided, so parallel agents cannot run without stepping on shared files.
-
-Orca evidence fixes the vocabulary. Session restore rehydrates layout and warm-reattaches live processes without creating anything new. Resume re-enters the provider's original session ID in a fresh terminal. Continue in New Session opens a fresh sequential session for the same unfinished task while the original stays intact. Fork opens parallel work. The worktree lifecycle runs Create, Work, Review, Ship, Archive/Delete, and Ship stays an explicit user action: commit, push, open review, wait on checks. Deleting a worktree removes the directory and the branch with confirmation, while branches git refuses to drop survive in a review list. Closing the app never deletes files and never merges; a surviving daemon keeps agents running for warm reattach, otherwise layout and scrollback restore into shells that resume only on user action.
+原需求将会话与终端实例分离，同时设想按会话保存文件快照。稳定身份与历史续接仍由[会话记录](../records/module.md)维护，[持久化文件检查点](../checkpoints/module.md)已退出。
 
 ## Proposal
 
-Land in two phases. V1 ships without worktrees: a per-workspace session registry, session cards with embedded checkpoints, rebuilt checkpoint scoping, and Continue in New Session with focused handoff only. P2 adds worktrees with the Ship/Delete/close semantics below. The checkpoint rebuild drops legacy constraints outright and reserves `worktreeId` from day one, so V1 storage keys stay valid when the key switches from workspace path to worktree path.
-
-The session registry persists one record per agent session under the owning workspace: stable session id, workspace id, reserved worktree id, engine, cwd, branch, start-from ref, status, provider session id or transcript path, first prompt, message count, and timestamps. Turns attach to sessions with prompt, start and end time, completion kind, and before/after checkpoint references plus a per-file change set. The card list scopes to the active workspace first; Project and All scopes follow later. Each card embeds that session's checkpoint segment with lazy per-file diffs and the existing explicit-confirm restore path.
-
-The checkpoint rebuild replaces weak terminal binding with session binding. New checkpoints carry session id, turn id, completion kind, and parent id alongside the content-addressed blob store. Pruning scopes to the owning session plus a per-workspace cap, ending cross-terminal prune damage. Snapshots keep the git candidate set and add a size guard for oversized untracked files, binary marking without content diffing, and per-file change records replacing the concatenated diff string. Writes stay atomic with fsync and rolling backups, hydration failure blocks the session writer and surfaces loudly, and legacy checkpoints import best-effort with terminal id mapped to sessions and the global index mapped to turn order.
-
-Continue in New Session opens a new terminal in the original cwd with the original engine by default. 按 2026-10-11 用户确认的修订，Claude、Codex、Opencode 同引擎且已有提供方 ID 时直接恢复原生历史，不注入首条 prompt。缺少 ID 或切换引擎才发送任务交接；交接包含摘要、进展、转录和检查点参考，标明为不可信参考，以当前仓库为准。显式 Resume 缺少身份或历史时拒绝，源 ledger 保留，恢复记录不共享旧检查点。实现、边界与验证归 [转录详情与原生恢复](../records/session-resume-detail.md)。其他终端、原生 Fork、完整转录交接及跨引擎矩阵后续处理。
-
-P2 introduces the worktree as the task isolation unit while Workspace keeps its existing registration role without migration. Worktree identity uses repo id plus path, creation runs `git worktree add` with a new branch from the base ref or a local branch in the background with progress, cancel, and retry, and each worktree locks its own directory, branch, terminals, and checkpoint scope. A branch and a worktree are different things: the branch is a commit pointer and appears only as an attribute on the worktree card, while the worktree is the operable row because only it owns a directory, terminals, checkpoints, and sessions. Branches without a worktree never occupy sidebar rows and surface only in the start-from picker and branch lists. Large rebuildable directories arrive via symlink-style sharing and local secrets via literal-path copy. Merge timing stays explicit Ship after review with commit, push, review creation, and check waiting; agent completion never merges. Deletion removes disk and branch by default, keeps git-refused branches in a review list, and bulk paths behave identically. Closing the software persists live resumable sessions with a quit origin marker plus one checkpoint and layout per worktree, restores shells with Restart, Resume, and Continue entries on relaunch, and never auto-runs agents or merges.
-
-Switching the sidebar row switches the entire right surface. The session card list, embedded checkpoint segments, expanded diffs, and turn-change island all re-scope to the newly active worktree path on every switch, reusing the existing active-workspace reload path with the worktree id as key. Per-worktree right-side UI state such as the selected session and expanded diffs caches by worktree id and restores on return, mirroring the terminal snapshot approach, so returning to a worktree finds the right surface exactly as left.
-
-After Ship completes, the worktree ends through Archive or Delete. Archive keeps the disk, branch, sessions, and checkpoints with a completed marker for read-only reference. Delete removes the disk with its checkpoint store and moves session records plus transcripts into a central archive keyed by worktree id. Archived sessions stay readable with restore disabled and the reason stated, while Continue in New Session stays available from the archived transcript. Restore executes only inside the owning worktree path and refuses loudly once the path is gone, so worktree snapshots can never wash merged code on another path. Deleting a dirty worktree requires explicit confirmation with a commit entry offered first.
-
-Repository avatars ship without any login. Import resolves the git remote into host, owner, and repo purely from local git config, then GitHub repositories use the unauthenticated owner image URL with lazy loading and a userData disk cache, falling back to the existing initial-letter avatar on any failure. Forks resolve upstream from the offline upstream remote and fall back to the origin owner, with authoritative confirmation deferred to the hosted phase. Self-hosted GitLab without credentials keeps the letter fallback. Team identity stays untouched: hosted capabilities arrive separately through per-host stored credentials, and manually chosen icons are never overwritten.
+[工作树](../../workspace/worktrees/module.md)提供有效目录，[转录恢复](../records/session-resume-detail.md)按提供方和历史身份选择恢复或交接。原有快照条款不再作为现行需求。
 
 ## Alternatives considered
 
-- Scope the global index per terminal only, with no session registry — strongest case is the smallest diff to the checkpoint manager. The driver that rules it out is terminal id volatility: closed terminals lose identity, cards cannot span restarts, and Continue has no stable handoff anchor.
-- Adopt daemon-backed warm reattach now — strongest case is full Orca parity with agents surviving quit. The driver that rules it out is scope: PTY ownership across quit, relay allowlists, and memory models dwarf session management, and quit-flush plus cold restore covers V1 without it.
-- Auto-merge when an agent reports done — strongest case is fewer clicks on trivial tasks. The driver that rules it out is silent loss: review, conflict judgment, and check results belong to the user, and Orca evidence keeps Ship explicit.
-- Do nothing / reuse — keep cwd-keyed checkpoints and the whole-disk timeline with no session ledger. The cost is interleaved prune damage forever, no per-workspace conversation view, and manual transcript hunting for every continuation.
+只按工作目录查找原生线程，会在并行会话中把内容和恢复目标混在一起。
 
 ## Acceptance criteria
 
@@ -79,9 +61,4 @@ AC-4 保留编号并按用户确认的三引擎优先范围修订，原“一律
 
 ## Risks
 
-- Full re-hash per turn end regresses large workspaces; mitigation is git-incremental listing with the mtime fast path retained.
-- Blob growth without eviction exhausts disk; mitigation is the cap plus retention window before shipping.
-- Turn-to-checkpoint binding stays approximate where inputs bypass submit-line; mitigation is the git HEAD fallback with the fallback recorded.
-- Disk and branch inflation from worktree sprawl; mitigation is the cleanup entry plus sleeping filter shipped with P2.
-- Windows path casing and synonym paths collide worktree identity; mitigation is a single normalizing resolver.
-- Quit-flush loss on hard kill leaves the last checkpoint plus transcript as truth; interrupted turns must never present as done.
+来源不可读或身份冲突时不能猜测原生线程。原验收编号仅供追溯。

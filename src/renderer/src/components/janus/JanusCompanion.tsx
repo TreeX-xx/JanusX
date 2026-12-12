@@ -10,7 +10,7 @@ import { backplateStyle, OutfitAccessories, OutfitBackplate, OutfitFace } from '
 import './JanusCompanionMark.css'
 import './JanusPetMotion.css'
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — the backplate stays in the titlebar when the front pane enters chat.
 export type CompanionPose = 'idle' | 'listen' | 'read' | 'receive' | 'attention' | 'done'
 
 // A clipped corner distinguishes the two stacked panes at title-bar scale.
@@ -27,7 +27,7 @@ interface CompanionProps {
   backplateColor?: string | null
 }
 
-// Note: .agents/notes/workbench/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
+// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md — settings and the live titlebar share this drawing.
 export function JanusCompanion({ pose, behavior, direction, label, outfit = 'original', backplateColor, action, still }: CompanionProps) {
   const custom = useCustomOutfit(outfit)
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)

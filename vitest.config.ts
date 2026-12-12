@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { browserTestFiles, integrationTestFiles } from './tests/helpers/test-suites'
 
-// Note: canonical temp paths and test groups — see .agents/notes/desktop/reproducible-verification.md
+// Note: canonical temp paths and test groups — see .agents/notes/desktop/release/reproducible-verification.md
 // https://github.com/libuv/libuv/issues/5010: watcher events expand 8.3 names,
 // but affected libuv versions compare them against the unexpanded directory.
 // Set these before workers start so real filesystem tests use long paths too.

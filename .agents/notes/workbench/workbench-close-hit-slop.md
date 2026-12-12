@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-10-20T10:35:14.505Z",
+  "updated": "2026-12-12T05:41:57.056Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
-# Workbench close controls keep a stable 30px hit area
+# 工作台关闭按钮的点击区域
 
 ## Problem
 

@@ -1,5 +1,5 @@
 // Note: 灵动岛通知胶囊（一级展开 peek 与二级展开 expanded 通知面的统一内容模型）—
-// see .agents/notes/workbench/island-hifi-optimized-alignment.md
+// see .agents/notes/workbench/island/island-hifi-optimized-alignment.md
 import type { KnowledgeRecallTrace } from '../../../../shared/knowledge'
 import type { ProductFileEntry } from '../../../../shared/product'
 import type { BlueprintMaintenanceTask } from '../../../../../plugins/blueprint/src/shared/janus/maintenance-types'

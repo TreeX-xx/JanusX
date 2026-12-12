@@ -11,7 +11,7 @@ import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, sw
 
 // Note: terminals are level-3 items grouped under their worktree (hi-fi:
 // design/session-mgmt-hifi.html `.terms` block follows each `.ws` row) — see
-// .agents/notes/terminal/terminal-sidebar-states.md
+// .agents/notes/workbench/terminal-sidebar-states.md
 /** Terminal cwd belongs to a worktree path across git/native spellings and case. */
 function isCwdWithinWorktree(cwd: string, base: string): boolean {
   const norm = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '')

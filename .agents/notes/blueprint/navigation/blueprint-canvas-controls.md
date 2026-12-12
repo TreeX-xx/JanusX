@@ -7,18 +7,13 @@
   "created": "2026-09-26",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/77fa3727-6536-47d7-8bfd-613db717e4ac",
   "class": "bug-fix",
-  "tags": [
-    "blueprint",
-    "canvas",
-    "chrome",
-    "zoom"
-  ],
-  "updated": "2026-10-21T15:37:53.642Z",
+  "tags": ["blueprint","canvas","chrome","zoom"],
+  "updated": "2026-12-12T05:41:43.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab"
 }
 ---
 
-# Blueprint canvas zoom and controls
+# 画布缩放与视口控制
 
 ## Problem
 The React Flow zoom control (+/-) sits at the lower left of the blueprint canvas and duplicates existing zoom paths: mouse wheel, minimap, fit-canvas buttons in both toolbars, and match locate. The floating control adds chrome without adding reach.

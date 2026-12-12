@@ -13,7 +13,7 @@ import type { Workspace } from '@/types'
    后台运行仅通过 hasRunning/runningCount 暴露，不再覆盖本体。
    ════════════════════════════════════════════════════════════ */
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md
 const WORKSPACE_GLANCE_HOLD_MS = 820
 type WorkspaceGlance = 'up' | 'down'
 

@@ -5,10 +5,10 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-10-09",
-  "updated": "2026-10-10T06:13:02.987Z",
+  "updated": "2026-12-12T05:24:58.731Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab",
   "relations": [
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/03af9456-cef5-4730-80ff-e7e1d239d2a7"}
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/03af9456-cef5-4730-80ff-e7e1d239d2a7"}
   ]
 }
 ---
@@ -29,7 +29,7 @@
 | task | execution.state；done 只有共享 noteEvidence 的有效结果才能显示已完成，否则显示待验证；缺记录显示无执行记录。 |
 | note / idea | 原生命周期，未知值如实显示未知；不回落为规划或执行中。 |
 
-建议有未处理项才点灯，部分处理保持、全部清理隐藏；目标删除、版本变化和迟到结果防复活由[建议模块](../maintenance/suggestions/module.md)负责。自动审核阶段与错误在工具栏活动区静默显示，不复用节点灯，不通知或发声。读取建议、生成或关闭意见均不改变 Note 状态。
+建议有未处理项才点灯，部分处理保持、全部清理隐藏；目标删除、版本变化和迟到结果防复活由[建议模块](../review/suggestions/module.md)负责。自动审核阶段与错误在工具栏活动区静默显示，不复用节点灯，不通知或发声。读取建议、生成或关闭意见均不改变 Note 状态。
 
 ## 验证
 

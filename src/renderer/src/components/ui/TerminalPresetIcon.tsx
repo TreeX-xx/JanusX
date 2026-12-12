@@ -15,7 +15,7 @@ export interface TerminalPresetIconProps {
 
 // Shared by terminal surfaces, settings, usage and notifications. Neutral strokes
 // follow the theme here, so consumers never need their own inversion/background.
-// Note: .agents/notes/workbench/theme-system.md
+// Note: .agents/notes/workbench/appearance/theme-system.md
 export function TerminalPresetIcon({ preset, className, style, alt, onError }: TerminalPresetIconProps) {
   const vectorProps = {
     className, style, 'data-preset': preset,

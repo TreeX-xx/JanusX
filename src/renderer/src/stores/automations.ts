@@ -51,7 +51,7 @@ export function openAutomationRun(run: Pick<AutomationRun, 'definitionId' | 'id'
 export function activateAutomationCompanion(): void {
   if (!canOpenAutomations()) return
   const island = useIslandStore.getState()
-  // Note: .agents/notes/workbench/ideas/automation-platform.md
+  // Note: .agents/notes/plugins/automations/automation-platform.md
   if (island.stage !== 'expanded' && hasOpenSuperAgent() && openBesideSuperAgent(AUTOMATIONS_VIEW, null)) {
     if (island.companionToolId !== 'automations') useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     return

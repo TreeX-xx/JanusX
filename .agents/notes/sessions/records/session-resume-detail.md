@@ -48,12 +48,12 @@
       }
     }
   },
-  "updated": "2026-12-04T02:24:48Z",
+  "updated": "2026-12-12T05:41:48.534Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Transcript detail reads plus provider resume runs
+# 转录详情读取、原生恢复与任务交接
 
 ## Problem
 
@@ -98,7 +98,7 @@ Codex 的分页历史使用 `rollout-…-<线程 ID>_<分页 ID>.jsonl`。处于
 
 新终端使用原 cwd、对应 preset 和原 shell；外部记录缺少 shell 时用默认 shell，缺少 workspace 时用当前工作区。新 ledger 保留提供方 ID、转录路径和 continuedFrom，复制有限显示历史并为回合生成新 ID，不共享旧检查点。后续回合仍由 Hook 和 submit-line 跟踪。Hook 设置失败或创建失败释放绑定并归档失败记录；缺少历史的前置失败不会创建记录。
 
-`transcript-reader.ts` 保持有界正文读取：最多 100 对，每侧最多 200,000 字符，源文件另有窗口。详情按 registry session ID 读取记录路径，不接受前端任意路径；Opencode 按 sqlite 提供方 ID 读取。Codex 摘要优先精确路径，随后按 threadId/providerSessionId 匹配配置存储；仅没有身份时保留旧 cwd 回退。正文窗口规则归 [会话内容真值](../requirements/session-content-truth.md)。
+`transcript-reader.ts` 保持有界正文读取：最多 100 对，每侧最多 200,000 字符，源文件另有窗口。详情按 registry session ID 读取记录路径，不接受前端任意路径；Opencode 按 sqlite 提供方 ID 读取。Codex 摘要优先精确路径，随后按 threadId/providerSessionId 匹配配置存储；仅没有身份时保留旧 cwd 回退。正文窗口规则归 [会话内容真值](requirements/session-content-truth.md)。
 
 ## Alternatives considered
 

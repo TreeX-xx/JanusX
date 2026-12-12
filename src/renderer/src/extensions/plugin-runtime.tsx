@@ -1,5 +1,5 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
-// Note: .agents/notes/workbench/plugin-contract-v1.md — trusted shells only; plugin code stays in isolated native pages.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — trusted shells only; plugin code stays in isolated native pages.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SettingsLoading } from '@janusx/ui'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
@@ -113,7 +113,7 @@ function publicTheme() {
   for (const [key, value] of Object.entries(definition.xterm)) tokens[`--terminal-${key}`] = value
   return { id: document.documentElement.dataset.pluginTheme || document.documentElement.dataset.theme || '', tokens }
 }
-// Note: .agents/notes/workbench/settings-layout.md — reuse settled or in-flight app context for application settings.
+// Note: .agents/notes/workbench/appearance/settings-layout.md — reuse settled or in-flight app context for application settings.
 export function syncPluginContext(revalidateProject = false): Promise<void> {
   const state = useWorkspaceStore.getState()
   const id = state.activeWorkspaceId

@@ -27,7 +27,7 @@ import { routeWorkspace } from '../janus/superagent/workspace-directory'
 import { listSidebarWorkspaces } from '../workspace/runtime'
 import { DESIGN_CHANNELS, type WorkerPreviewEvent } from '../../shared/ipc/design'
 
-// Note: .agents/notes/agent/superagent-plugin-migration.md — construct orchestration on first use.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — construct orchestration on first use.
 
 interface SuperAgentHandlerOptions {
   workflowxEnabled?(): boolean

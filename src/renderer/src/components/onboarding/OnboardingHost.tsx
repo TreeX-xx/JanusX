@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/first-run-learning.md owns first-run, progress and replay behavior.
+// Note: .agents/notes/workbench/appearance/first-run-learning.md owns first-run, progress and replay behavior.
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

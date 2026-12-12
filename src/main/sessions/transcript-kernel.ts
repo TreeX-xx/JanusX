@@ -1,6 +1,6 @@
 // Note: transcript-driven session content truth — one per-engine record
 // classification shared by scanner, detail reader and excerpt path — see
-// .agents/notes/sessions/requirements/session-content-truth.md
+// .agents/notes/sessions/records/requirements/session-content-truth.md
 // Codex instruction header variants and cached-title repair:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
 import { browserCompletionTitle } from '../../shared/codex-browser-completion'

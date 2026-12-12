@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import { app } from 'electron'
 import { localPlatform } from '../platform/local-platform'
 import { runProcess } from '../platform/process-host'

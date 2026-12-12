@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md — history has no execution or recovery hooks.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — history has no execution or recovery hooks.
 import { SuperAgentPersistence } from './persistence'
 import { SuperAgentStore } from './store'
 import { identity } from './schema'

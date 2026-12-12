@@ -11,7 +11,7 @@ import type { SuperAgentEnvironments, SuperAgentEnvironmentLease } from './envir
 import type { SuperAgentStore } from './store'
 import type { ManagedWorkerEngine } from './workers'
 
-// Note: .agents/notes/workbench/ideas/conversation-tool-shortcuts.md
+// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
 /** A capability scoped to one native execution and its leased checkout. */
 export class WorkerPreviewBridge {
   private readonly grants = new Map<string, { token: string; lease: SuperAgentEnvironmentLease }>()

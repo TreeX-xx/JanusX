@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — isolated, offline native carriers.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — isolated, offline native carriers.
 import { session, shell, WebContentsView, MessageChannelMain, BrowserWindow, screen, type Session, type MessagePortMain } from 'electron'
 import { z } from 'zod'
 import { BrowserOAuthBridge, type BrowserOAuth, type OAuthFallback } from './browser-oauth'
@@ -29,7 +29,7 @@ export class PluginRuntime {
   private opening = new Map<string, { projectId: string | null; scopePath: string | null; promise: Promise<void> }>()
   private covered = true
   constructor(private service: PluginService, private getWindow: () => BrowserWindow | null, private layout?: PluginWindowLayout) {}
-  // Note: .agents/notes/workbench/plugin-contract-v1.md — window ownership never transfers plugin privileges.
+  // Note: .agents/notes/plugins/plugin-contract-v1.md — window ownership never transfers plugin privileges.
   openWindow(plugin: string, view: string, projectId: string | null, scopePath: string | null): Promise<void> {
     const definition = this.service.windowView(plugin, view)
     const key = `${plugin}/${view}`

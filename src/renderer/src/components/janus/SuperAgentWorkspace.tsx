@@ -31,7 +31,7 @@ import { SuperAgentReportFallback } from './WorkerReportCard'
 import { useSuperAgentPresentation } from './SuperAgentPresentation'
 import styles from './SuperAgentWorkspace.module.css'
 
-// Note: .agents/notes/agent/superagent-interface.md
+// Note: .agents/notes/agent/superagent/superagent-interface.md
 export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible: boolean; focused: boolean; toolbarHost: HTMLDivElement | null }) {
   const { t } = useTranslation('janus')
   const chat = useJanusChatController()

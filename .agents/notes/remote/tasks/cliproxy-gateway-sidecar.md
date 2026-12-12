@@ -51,9 +51,9 @@
     ],
     "review": "independent"
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:40:16.813Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
-  "disposition": {"reason": "早期 Windows 宿主内置方案已由可选官方 CPA 插件取代。保留原 Task 契约与验收状态。"}
+  "disposition": {"reason":"早期 Windows 宿主内置方案已由可选官方 CPA 插件取代。保留原 Task 契约与验收状态。"}
 }
 ---
 # CLIProxyAPI gateway sidecar (deferred, Windows-first)

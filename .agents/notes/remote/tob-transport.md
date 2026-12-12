@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:41:45.804Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5"
 }
 ---
-# Team sync transport foundation
+# 团队数据同步与传输边界
 
 
 ## Problem

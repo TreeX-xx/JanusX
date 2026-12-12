@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:41:43.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bc9c2ca8-e036-48ec-a35e-667d694460ca"
 }
 ---
-# Share import applies snapshots per checkout
+# 按 checkout 应用共享快照
 
 
 ## Problem

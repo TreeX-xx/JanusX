@@ -22,12 +22,12 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:40.326Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 
-# Agent HTML artifacts auto-preview
+# 对话中 HTML 产物的自动预览
 
 ## Expected behavior
 

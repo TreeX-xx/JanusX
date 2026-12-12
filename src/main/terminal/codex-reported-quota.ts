@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/runtime-drawer-cards-resize.md
+// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
 import { lstat, open } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { parseJsonLine } from '../sessions/transcript-kernel'

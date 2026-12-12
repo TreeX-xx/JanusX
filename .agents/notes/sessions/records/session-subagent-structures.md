@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-23",
-  "updated": "2026-10-23T03:04:03Z",
+  "updated": "2026-12-12T05:24:58.734Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/e29da5b4-dc65-40a9-883d-9026e3b280b1"},
@@ -18,7 +18,7 @@
 
 ## Purpose
 
-子智能体监控投影（见[监控投影方案](../../workbench/cli-subagent-monitoring.md)）需要各 CLI 子智能体记录的落盘形状。2026-10-23 在本机（Windows，真实用户目录）对三家 session 存储做了只读探针，记录实测事实。探针只读文件与 sqlite（`node:sqlite` readOnly），未启动任何 CLI、未改动任何历史文件。
+子智能体监控投影（见[监控投影方案](../../workbench/conversation/cli-subagent-monitoring.md)）需要各 CLI 子智能体记录的落盘形状。2026-10-23 在本机（Windows，真实用户目录）对三家 session 存储做了只读探针，记录实测事实。探针只读文件与 sqlite（`node:sqlite` readOnly），未启动任何 CLI、未改动任何历史文件。
 
 ## 实测结论
 

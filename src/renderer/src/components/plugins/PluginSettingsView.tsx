@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button as SettingsButton } from '@janusx/ui'
-// Note: .agents/notes/planning/blueprint-official-plugin.md - the package supplies the settings UI through the isolated carrier.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md - the package supplies the settings UI through the isolated carrier.
 import { PluginViewShell } from '@/extensions/plugin-runtime'
 import type { PluginSettingsPage } from '@/extensions/plugin-settings'
 import { useI18n } from '@/i18n/useI18n'
@@ -17,7 +17,7 @@ export function PluginSettingsView({ page, active, onManage, onDiscard }: { page
 
 const pageKey = (page: PluginSettingsPage) => `${page.id}:${page.digest}`
 
-// Note: .agents/notes/workbench/settings-layout.md — keep at most two visited, opted-in settings pages.
+// Note: .agents/notes/workbench/appearance/settings-layout.md — keep at most two visited, opted-in settings pages.
 export function RetainedPluginSettings({ pages, current }: { pages: PluginSettingsPage[]; current?: PluginSettingsPage }) {
   const [recent, setRecent] = useState<string[]>([])
   const retained = recent.flatMap(key => {

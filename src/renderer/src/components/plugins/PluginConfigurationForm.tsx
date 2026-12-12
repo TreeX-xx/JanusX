@@ -2,7 +2,7 @@ import { Button as SettingsButton, SettingsLabel, Input as SettingsInput } from 
 import { SettingsCheckbox } from '../ui/SettingsCheckbox'
 import { Select } from '../ui/Select'
 import { hasPluginProjectAccess } from '../../../../shared/plugin-project-access'
-// Note: .agents/notes/workbench/plugin-contract-v1.md — host-generated plugin settings.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — host-generated plugin settings.
 import { useEffect, useRef, useState } from 'react'
 import { isPluginSettingValue, type PluginSettingValue } from '@janusx/plugin-sdk'
 import type { InstalledPlugin, PluginConfigurationState } from '../../../../shared/ipc/plugins'

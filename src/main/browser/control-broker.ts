@@ -1,4 +1,4 @@
-// Note: host ownership/lifecycle around upstream tools — .agents/notes/desktop/browser-computer-use.md
+// Note: host ownership/lifecycle around upstream tools — .agents/notes/workbench/browser/browser-computer-use.md
 import { randomUUID } from 'node:crypto'
 import { join, isAbsolute, relative } from 'node:path'
 import { resolveWorkspaceTarget } from '@janus-agent/agent-core'

@@ -1,5 +1,5 @@
 // Run in the selected checkout's dependency environment, in its own process.
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import process from 'node:process'
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'

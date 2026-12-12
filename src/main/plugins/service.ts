@@ -2,7 +2,7 @@ import type { PluginUpdateTarget } from '../../shared/ipc/plugins'
 import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
 import { readFile, mkdir, writeFile, rm, realpath } from 'node:fs/promises'
 import { watch, type FSWatcher } from 'node:fs'
@@ -1270,7 +1270,7 @@ export class PluginService {
     }
     valid(); return valid
   }
-  // Note: .agents/notes/workbench/plugin-contract-v1.md — UI and Agent share fixed-file context reads.
+  // Note: .agents/notes/plugins/plugin-contract-v1.md — UI and Agent share fixed-file context reads.
   private documentContext(record: RecordData, id: string, projectId: string): PluginDocumentContext {
     this.allowed(record)
     const manifest = record.manifest
@@ -1343,7 +1343,7 @@ export class PluginService {
     }
     valid(); return services
   }
-  // Note: .agents/notes/workbench/plugin-contract-v1.md — skills are inert, versioned plugin data.
+  // Note: .agents/notes/plugins/plugin-contract-v1.md — skills are inert, versioned plugin data.
   private agentSkill(record: RecordData, id: string, projectId: string): PluginAgentSkillResource {
     this.allowed(record)
     if (!record.manifest.permissions.some(item => item.name === 'agent.skills') || !record.manifest.capabilities.required.includes('agent.skills')) error('PERMISSION_DENIED', 'Plugin skill permission is missing.')

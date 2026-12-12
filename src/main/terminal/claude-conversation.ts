@@ -40,7 +40,7 @@ type LaunchOptions = {
   foreground?: boolean; resumeSessionId?: string; resumeTranscriptPath?: string
 }
 
-// Note: .agents/notes/terminal/macos-cli-sessions.md
+// Note: .agents/notes/terminal/cli/macos-cli-sessions.md
 export function claudeSessionUpdateEnv(platform = localPlatform()): NodeJS.ProcessEnv {
   return platform === 'darwin' ? { DISABLE_AUTOUPDATER: '1' } : {}
 }
@@ -76,7 +76,7 @@ export class ClaudeConversation {
   private pending = new Map<string, { command: Json; resolve(value: Json): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
   private questionWaiters = new Map<string, () => void>()
   private tools = new Map<string, ClaudeTool>()
-  // Only unfinished native requests can block the composer. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+  // Only unfinished native requests can block the composer. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
   private nativeToolRequests = new Set<string>()
   private nativeRequestTurn?: string
   private nativeSettingsPending = false
@@ -156,7 +156,7 @@ export class ClaudeConversation {
     const platform = localPlatform()
     if (platform !== 'win32' && platform !== 'darwin') throw new Error('Claude conversation mode is unavailable on this platform.')
     // Keep native startup, catalog discovery and trust confirmation on the same
-    // on-disk path. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+    // on-disk path. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
     this.cwd = claudeTrustDirectory(options.cwd)
     this.session.configureImages(join(options.assetsDir, 'images'), this.cwd)
     this.binary = resolveClaudeBinary(options.command)
@@ -263,7 +263,7 @@ export class ClaudeConversation {
     if (this.disposed) throw new Error('Claude launch cancelled')
     if (localPlatform() === 'darwin') {
       this.ownedTree = await darwinGroupLeader(job.pid)
-      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
       this.workerSessionId = job.sessionId
     }
     if (this.managed) {

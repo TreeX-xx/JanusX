@@ -26,7 +26,7 @@ import { openExtensionView } from '@/extensions/workbench'
 import { useExtensionViews } from '@/extensions/react'
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
 
-// Interaction contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Interaction contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 type Panel = 'commands' | 'model' | 'effort' | 'speed'
 type SpeedFeedback = { tier: SpeedLevel; phase: 'pending' | 'accepted' | 'confirmed' }
 const effortOrder = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']

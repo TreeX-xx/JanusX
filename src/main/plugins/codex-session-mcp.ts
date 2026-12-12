@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workflowx-plugin.md
+// Note: .agents/notes/plugins/workflowx-plugin.md
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'

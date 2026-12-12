@@ -1,4 +1,4 @@
-// Note: registrations share the native files and writer used by Skills/MCP — .agents/notes/desktop/browser-control.md
+// Note: registrations share the native files and writer used by Skills/MCP — .agents/notes/workbench/browser/browser-control.md
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { copyFile, mkdir } from 'node:fs/promises'

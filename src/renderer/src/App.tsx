@@ -156,7 +156,7 @@ export default function App() {
   })
   useLayoutEffect(connectEditorToolPane, [])
 
-  // Note: .agents/notes/workbench/unified-file-window.md
+  // Note: .agents/notes/workbench/files/unified-file-window.md
   useEffect(() => {
     const unsubscribe = window.electron.window.onEditorEmbedded(async payload => {
     try {

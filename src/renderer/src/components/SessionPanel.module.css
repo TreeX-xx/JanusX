@@ -27,7 +27,7 @@
 
 /* Session list rests on canvas; expanded rows use the shared tool card.
    Inner sheets use a subtle lift; hairlines preserve separation.
-   See .agents/notes/workbench/session-card-surface.md */
+   See .agents/notes/sessions/records/session-card-surface.md */
 .panelGround {
   background: var(--shell-canvas);
 }

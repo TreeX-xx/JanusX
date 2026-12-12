@@ -27,7 +27,7 @@ const desktopTestFiles = [
   'memo-desktop.spec.ts', 'memo-layout-desktop.spec.ts', 'memo-chat-desktop.spec.ts',
 ]
 
-// Note: disjoint browser/desktop suites — see .agents/notes/desktop/reproducible-verification.md
+// Note: disjoint browser/desktop suites — see .agents/notes/desktop/release/reproducible-verification.md
 if (process.platform === 'win32') {
   const temp = realpathSync.native(tmpdir())
   process.env.TEMP = temp

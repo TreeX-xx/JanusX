@@ -16,7 +16,7 @@ import { REMOTE_LAN_ONLY } from '../../shared/remote-scope'
 import { appShutdown } from '../shutdown/AppShutdown'
 import { assertApplicationRunning } from '../shutdown/quit-state'
 
-// Note: .agents/notes/remote/android-pairing-handshake.md
+// Note: .agents/notes/remote/mobile/android-pairing-handshake.md
 const BRIDGE = 'remote:transport'
 const PAIRING_TTL = 5 * 60 * 1000
 type HostEntry = { window: BrowserWindow; session: MobileSession; state: string; qr: string }

@@ -47,29 +47,29 @@
       "name": "@janusx/llm-core",
       "version": "0.1.0",
       "file": "janusx-llm-core-0.1.0.tgz",
-      "sha256": "c7f69da0a923154945f261695dabd84e12810c0318220c221ee143fe201f3d94",
-      "integrity": "sha512-khUk4kSnRmFZWDm0olICD1jpFXVMwGJXoXTouCn7Btgak2ZCovm2OW5nGS8sTwerm50IOdNiLia8bhkJpk2Bvw=="
+      "sha256": "09d446645216de21e9a46f6acbdf052efef95ba3bbdf38d40a2f35153ba0975c",
+      "integrity": "sha512-XXvnAtgfWl+M6H+Ze/ZwqG880H+4R7DnaTfZis25JTMRRW3/W4Q8EbJ0uiFDAk89aG8u4kuujkzh+jIxm09/9w=="
     },
     {
       "name": "@janusx/note-tools",
       "version": "0.1.0",
       "file": "janusx-note-tools-0.1.0.tgz",
-      "sha256": "6100df1bafa8ee9c3b129a93ef084354057fa38499cb1297438c58f6daf339c6",
-      "integrity": "sha512-PFm2oIg7w2t9LnsxFt4ijYOWgFS2pzk20ojK/Xkd9PgoSZDnXs8XHmmI1h0dKhBC6I8aRwekaZNCdSdRKfGmBw=="
+      "sha256": "e4bb8d2c25906ad3c5d996b93a724f469bcf434cc4ae912bc9fd8b22b31bb087",
+      "integrity": "sha512-6OLuxt6IHSMY0PjjNK8YXRzrSqye6cgqz84hdy3jYYuDr3ytH7qBj7UrhMdg9GJqf5DopJgFOBPzFeCGlUHMdw=="
     },
     {
       "name": "@janusx/plugin-sdk",
       "version": "0.1.0",
       "file": "janusx-plugin-sdk-0.1.0.tgz",
-      "sha256": "a3fb9797e58a3e374ad779be2eea9d54ee59165cd774295c0962d757027ff123",
-      "integrity": "sha512-f5ixbkoTGujs+jZHti2igqXxc/gdEkjQYTv+CX/erWohH0JmZsWq9xyt4AmPjFNQPHMmbIQNNIhY+v+fUcaI7A=="
+      "sha256": "be150e7ac1241f47ff00bb496d53ae1e0ba90ea5f03149dd0cd08bc0feef4c21",
+      "integrity": "sha512-BvBHZstSjj2u3As5GwEto5gG2hiqmgHDtyhCrksKMOs0pemxPHzFMwOXobsUVyzVVMPw1+LIWftrHkDwPzHfYg=="
     },
     {
       "name": "@janusx/ui",
       "version": "0.1.0",
       "file": "janusx-ui-0.1.0.tgz",
-      "sha256": "225f892d74ecdaaaf6351ae27e62950b2d01c03a3ee07d85cfb68307ddf0856d",
-      "integrity": "sha512-caR2Iz6MFecR4lL53UgdiljGh/6C1UzFPMRpr85nfGDc6mXpFofoBy+WfdB4MX3K5g2eR8SbXWymefwZSWM3PA=="
+      "sha256": "a392840f6f58e0a867dae5f5eb7c81b1d00566ce4172fb7eb0f7c7e66888ecbd",
+      "integrity": "sha512-/dVQQH5J6lXGClUFCC+aH5BqdzmhrIb21hnLMgFNcQ81v99isRmjORpEKE4N29NYKi/BEE0OONxazZu5qExUcw=="
     }
   ]
 }

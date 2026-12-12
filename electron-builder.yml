@@ -12,9 +12,9 @@ directories:
 # cannot repair this safely: electron-builder writes it with its own asar writer,
 # whose smartUnpack flags no reimplementation reproduces faithfully.
 # Keep npmRebuild at its default so electron-builder calls the beforeBuild hook.
-# Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+# Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 beforeBuild: ./scripts/electron-before-pack.cjs
-# Note: .agents/notes/desktop/officecli-bundled.md
+# Note: .agents/notes/workbench/files/officecli-bundled.md
 beforePack: ./scripts/officecli-before-pack.cjs
 afterPack: ./scripts/check-packaged-plugins.cjs
 afterSign: ./scripts/verify-macos-signature.cjs
@@ -51,7 +51,7 @@ files:
   - "!artifacts{,/**/*}"
   - "!apps{,/**/*}"
   # Marketplace previews imported from docs are emitted into out/renderer by Vite.
-  # Note: .agents/notes/desktop/packaged-hoisted-deps.md
+  # Note: .agents/notes/desktop/release/packaged-hoisted-deps.md
   - "!docs{,/**/*}"
   - "!scripts/android-lab{,/**/*}"
   - "!scripts/remote-lab{,/**/*}"
@@ -85,7 +85,7 @@ files:
   - "!node_modules/monaco-editor{,/**/*}"
   # Vite emits the PDF viewer, worker, fonts, CMaps and WASM. Keep the npm
   # package's root metadata and license, and omit its duplicate distribution.
-  # Note: .agents/notes/workbench/file-editor-experience.md
+  # Note: .agents/notes/workbench/files/file-editor-experience.md
   - "!node_modules/pdfjs-dist/*/**/*"
   - "!**/node_modules/@napi-rs/canvas{,/**/*}"
   - "!**/node_modules/@napi-rs/canvas-*{,/**/*}"
@@ -95,7 +95,7 @@ files:
   # app.asar and again in app.asar.unpacked. electron's dist is the built-in
   # module at runtime. The MCP SDK declares typescript without using it at
   # runtime. Both packages are excluded explicitly.
-  # Note: entry — see .agents/notes/2026-09-20-packaged-runtime-size--210d9ec3.md
+  # Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
   - "!node_modules/electron{,/**/*}"
   - "!node_modules/typescript{,/**/*}"
   # Source maps of shipped packages carry no runtime behaviour.
@@ -544,7 +544,7 @@ win:
   # Chromium starts sandboxed subprocesses from this same executable. Requiring
   # elevation here can prevent GPU process creation on Windows 10 (error 18).
   # Terminals inherit the ordinary desktop process token.
-  # Note: .agents/notes/desktop/reproducible-verification.md
+  # Note: .agents/notes/desktop/release/reproducible-verification.md
   requestedExecutionLevel: asInvoker
 
 nsis:

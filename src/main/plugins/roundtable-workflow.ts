@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/roundtable-plugin.md
+// Note: .agents/notes/agent/roundtable/roundtable-plugin.md
 import { PluginError } from '@janusx/plugin-sdk'
 import type { InstalledPlugin } from '../../shared/ipc/plugins'
 import { hasPluginProjectAccess } from '../../shared/plugin-project-access'

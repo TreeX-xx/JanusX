@@ -13,7 +13,7 @@ import { returnToSuperAgent } from './open-preview'
 import { useTranslation } from 'react-i18next'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 export function useDesignRequests() {
   useEffect(() => window.electron?.design?.onRequested?.(request => {
     if (!extensionRegistry.getView(designViewId)) return

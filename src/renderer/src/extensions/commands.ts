@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — P1 commands and entry compatibility.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — P1 commands and entry compatibility.
 import type { PluginMenu } from '@janusx/plugin-sdk'
 import { isReservedPluginKeybinding, normalizePluginKeybinding } from '@janusx/plugin-sdk'
 import { ExtensionRegistry, extensionRegistry } from './registry'

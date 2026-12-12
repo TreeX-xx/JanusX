@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-// Note: .agents/notes/workbench/plugin-contract-v1.md — P3 host-rendered Island data.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — P3 host-rendered Island data.
 const text = (max: number) => z.string().min(1).max(max).refine(value => value.trim().length > 0 && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value))
 export const pluginIslandStatusSchema = z.object({
   title: text(80),

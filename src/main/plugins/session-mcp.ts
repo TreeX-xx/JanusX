@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workflowx-plugin.md
+// Note: .agents/notes/plugins/workflowx-plugin.md
 export type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
 export const workflowReadTools = ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read', 'workflowx_note_context']
 export const workflowTools = [...workflowReadTools, 'workflowx_note_init', 'workflowx_note_write']

@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-control.md
+// Note: .agents/notes/workbench/browser/browser-control.md
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 
 export function browserToolCatalog(tools: Tool[]): Tool[] {

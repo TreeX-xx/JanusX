@@ -8,7 +8,7 @@
  *  saved as formal notes. Retry reuses the same bundle (same ids); a changed
  *  source snapshot demands a new bundle revision. No filesystem, no Electron.
  */
-// Note: roundtable natively produces harness bundles — see .agents/notes/agent/roundtable-artifact-bundle-s5.md
+// Note: roundtable natively produces harness bundles — see .agents/notes/agent/roundtable/roundtable-artifact-bundle-s5.md
 import { createHash, randomUUID } from 'node:crypto'
 import {
   HEX64_RE,

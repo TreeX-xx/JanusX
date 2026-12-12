@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — optional read-only plugin viewers in the embedded editor.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — optional read-only plugin viewers in the embedded editor.
 import { productKindForPath } from '../../../shared/product'
 import { isTextFileView } from '../../../shared/editor'
 import { OfficeFileViewer } from './office/OfficeFileViewer'

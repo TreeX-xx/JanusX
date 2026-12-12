@@ -31,12 +31,12 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:45.803Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf"
 }
 ---
 
-# Independent knowledge and assistant MVP
+# 早期知识库与独立助手的需求范围
 
 ## Expected behavior
 
@@ -58,7 +58,7 @@ MVP ships in four slices. M1 stores `profile/` plus `episodes/` with TTL harvest
 
 Reference libraries shape only product patterns, never code or topology. `CopilotKit/openbot` (`https://github.com/CopilotKit/OpenBot`) contributes the agents-as-configuration model, the decide-before-act plus record-after gateway, fail-closed CEL-style boundaries, and skills-as-instructions. `mem0ai/mem0` (`https://github.com/mem0ai/mem0`) contributes the User/Session/Agent three-tier split, ADD-only accumulation with entity linking, and single-pass budgeted retrieval. `topoteretes/cognee` (`https://github.com/topoteretes/cognee`) contributes the `remember/recall/improve/forget` operation shape and session-distillation wording. `khoj-ai/khoj` (`https://github.com/khoj-ai/khoj`) contributes the no-workspace personal assistant UX. `janhq/jan` (`https://github.com/janhq/jan`) contributes the Electron desktop shape with Custom Assistants plus MCP. `Zleap-AI/SAG` (`https://github.com/Zleap-AI/SAG`) contributes source-tracing with citations over local-first storage. `zhayujie/CowAgent` (`https://github.com/zhayujie/CowAgent`) contributes the skill-hub plus Markdown-wiki curation loop. Enterprise RAG systems (RAGFlow, FastGPT, MaxKB) serve as recall-quality对照 only and never as desktop dependencies.
 
-Governing decisions live in [the queue-owned pipeline](../knowledge-pipeline.md) (queue ownership plus deterministic-first settling), [the agent loop refactor](../../agent/agent-loop-refactor.md) (shell-only orchestrator duties), [the chat contract alignment](../../agent/janus-agent-chat-alignment.md) (upstream event parity plus renderer question gate), [the personal memory persona](./personal-memory-persona.md) (L2/L3 scope semantics adopted here), [the slot registry](../../workbench/requirements/island-rightdock-slots.md) (L1 in-code contributions for the cards), and [the plugin forms](../../workbench/requirements/plugin-architecture-forms.md) (red lines on process isolation).
+Governing decisions live in [the queue-owned pipeline](../knowledge-pipeline.md) (queue ownership plus deterministic-first settling), [the agent loop refactor](../../agent/agent-loop-refactor.md) (shell-only orchestrator duties), [the chat contract alignment](../../agent/janus-agent-chat-alignment.md) (upstream event parity plus renderer question gate), [the personal memory persona](./personal-memory-persona.md) (L2/L3 scope semantics adopted here), [the slot registry](../../workbench/requirements/island-rightdock-slots.md) (L1 in-code contributions for the cards), and [the plugin forms](../../plugins/requirements/plugin-architecture-forms.md) (red lines on process isolation).
 
 ## Alternatives considered
 

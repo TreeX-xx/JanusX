@@ -1,4 +1,4 @@
-// Note: direct usage content and terminal lifetime — see .agents/notes/terminal/requirements/usage-panel-direct-content.md
+// Note: direct usage content and terminal lifetime — see .agents/notes/terminal/usage/requirements/usage-panel-direct-content.md
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
@@ -174,7 +174,7 @@ function useContextProgress(target: number) {
   return progress
 }
 
-/** Footer context ring — see .agents/notes/workbench/runtime-drawer-cards-resize.md */
+/** Footer context ring — see .agents/notes/workspace/projects/runtime-drawer-cards-resize.md */
 export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
   const popover = useFooterUsagePopover()

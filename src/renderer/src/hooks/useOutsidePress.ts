@@ -4,7 +4,7 @@ import '@/styles/outside-press.css'
 let openSurfaces = 0
 
 // A titlebar drag region and a preview iframe otherwise own their input.
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md
 export function useOutsidePress(active: boolean, isInside: (target: Node) => boolean, dismiss: () => void): void {
   const handlers = useRef({ isInside, dismiss })
   useLayoutEffect(() => { handlers.current = { isInside, dismiss } }, [isInside, dismiss])

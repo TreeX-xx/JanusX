@@ -93,7 +93,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const switchRequest = useRef(0)
   const switchLocked = useRef(false)
   // Draft changes belong to AgentComposer; do not subscribe the history tree to them.
-  // Contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+  // Contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
   const terminal = useWorkspaceStore(useShallow(s => {
     const row = findTerminalInState(s, terminalId)
     return row && { name: row.name, pid: row.pid, cwd: row.cwd, workspaceId: row.workspaceId, preset: row.preset,
@@ -546,7 +546,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.retry && snapshot.retry.turnId === snapshot.turnId && <ConversationNotice kind="retry" message={snapshot.retry.message} />}
             {working && snapshot?.connection !== 'disconnected' && !snapshot?.retry && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.needsTerminal &&
               <ConversationRunningStatus activity={runningActivity} startedAt={visible && snapshot?.turnId ? snapshot.turnStartedAt : undefined} />}
-            {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/terminal-dialog-dual-mode.md. */}
+            {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */}
             {snapshot?.approvals.map(approval => <div className={styles.approval} tabIndex={-1} data-pet-request={petRequestKey(terminalId, snapshot.threadId, 'approval', approval.id)} key={approval.id} role="group" aria-label={t('conversation.approval')}>
               <strong><ShieldCheck size={17} aria-hidden="true" />{approval.toolName
                 ? t('conversation.approveTool', { tool: approval.toolName })

@@ -1,0 +1,1413 @@
+{
+  "schemaVersion": 1,
+  "baseline": "fed506c40eb46dbf8d7180ceb7c336448481341e",
+  "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+  "purpose": "按工作区、插件与实际服务边界重排 Note。旧文和合并前的证据使用 baseline 与 source 读取。",
+  "sources": [
+    {
+      "source": ".agents/notes/agent/agent-notifications.md",
+      "id": "ff0fe2db-3fbe-5071-b9dd-a8a947b756dc",
+      "created": "2026-06-28",
+      "sourceSha256": "a67cfac194ecebf9ecd45bbc0866b4fa927370141bc0d259b2491ab26d925e9f",
+      "target": ".agents/notes/workbench/island/agent-notifications.md"
+    },
+    {
+      "source": ".agents/notes/agent/desktop-delegated-modes.md",
+      "id": "fbac0251-beff-50d7-9363-18fa7e812781",
+      "created": "2026-09-19",
+      "sourceSha256": "99d85d413806c87ccf8655f446ad7969d02ff3a0af8e6591bca9553a16ad84ca",
+      "target": ".agents/notes/agent/harness/desktop-delegated-modes.md"
+    },
+    {
+      "source": ".agents/notes/agent/desktop-task-implementation.md",
+      "id": "958007ff-748f-57c1-ae16-b9b99a94c198",
+      "created": "2026-09-19",
+      "sourceSha256": "2a09ed8dccaa295c6feac6f3e1ed28e01de020439ef31943a2fe6085c72af965",
+      "target": ".agents/notes/agent/harness/desktop-task-implementation.md"
+    },
+    {
+      "source": ".agents/notes/agent/external-runner-backflow.md",
+      "id": "5352fb79-fb38-570a-aed8-7f39cac2a91b",
+      "created": "2026-09-18",
+      "sourceSha256": "a21fd66a7694b3a83aa9dd2a16db9163c32d4337906220d6ab48bf0eea87b082",
+      "target": ".agents/notes/agent/harness/external-runner-backflow.md"
+    },
+    {
+      "source": ".agents/notes/agent/harness-execution-adapter-s8.md",
+      "id": "553f17a8-e800-5e4a-ac55-ae454a51825b",
+      "created": "2026-09-18",
+      "sourceSha256": "cade857dcc4654317e782b99405881bb182a223bca7ac4bb547ea4e40ba8a318",
+      "target": ".agents/notes/agent/harness/harness-execution-adapter-s8.md"
+    },
+    {
+      "source": ".agents/notes/agent/harness-s9-readiness.md",
+      "id": "28ce4fe4-bca4-5cbb-b7d7-e068e14ab387",
+      "created": "2026-09-18",
+      "sourceSha256": "dc67643d66403b5ac8334b4bda469eb4380cb9c9b48dbf64f293070ee32bc1f0",
+      "target": ".agents/notes/agent/harness/harness-s9-readiness.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/janus-superagent-mvp-plan.md",
+      "id": "1a7fc604-93b2-4f99-91eb-c0d9f57616ba",
+      "created": "2026-11-05",
+      "sourceSha256": "b78340551699b408554cab3f71aac4e946ea5b31653387a0177584046e513d01",
+      "target": ".agents/notes/agent/superagent/ideas/janus-superagent-mvp-plan.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/janus-superagent.md",
+      "id": "918c6e34-e84c-4b7b-8731-17855621c27c",
+      "created": "2026-11-05",
+      "sourceSha256": "9f27a836579abf23561b4d4c62aacda29d26be36e3f916e9bda0bb79345153de",
+      "target": ".agents/notes/agent/superagent/ideas/janus-superagent.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/roundtable-runtime.md",
+      "id": "1b673afd-57a7-4226-b5e5-f77bee037e35",
+      "created": "2026-11-30",
+      "sourceSha256": "d7278af43b745f0787cbd2c6fdbaf577c49c4ac1ce5f3efdafe2e81a1ba87e1d",
+      "target": ".agents/notes/agent/roundtable/ideas/roundtable-runtime.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/superagent-context-simplification.md",
+      "id": "4c1eac60-2311-4936-b1c8-2a516c956a8a",
+      "created": "2026-11-12",
+      "sourceSha256": "e27076c24ac73e6ef335207cb786ca12bb1632639db7a249bb9cf1874c075473",
+      "target": ".agents/notes/agent/superagent/ideas/superagent-context-simplification.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/superagent-conversation-cards.md",
+      "id": "6dc14f51-07c7-4863-9da3-8162f8abb954",
+      "created": "2026-11-09",
+      "sourceSha256": "a1c236449eae864efecca40e444de4b446752a89bb57d8bc7a85b21584307171",
+      "target": ".agents/notes/agent/superagent/ideas/superagent-conversation-cards.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/superagent-harness-reliability.md",
+      "id": "a775d2a2-1aa1-4986-9e20-117882c2b9fb",
+      "created": "2026-11-08",
+      "sourceSha256": "0bf8cf71e8dfdbfa52ef38135da8505fca37ef325fd0655c9120cdf2e5186aea",
+      "target": ".agents/notes/agent/superagent/ideas/superagent-harness-reliability.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/superagent-reusable-workflows.md",
+      "id": "1f614aa0-aac3-4306-b834-689d1e03dd0c",
+      "created": "2026-11-26",
+      "sourceSha256": "6ec42d44411f8ceacb494dc28d30968f628cc3adb44231c27c1fe2d288bda0ab",
+      "target": ".agents/notes/agent/superagent/superagent-reusable-workflows.md"
+    },
+    {
+      "source": ".agents/notes/agent/ideas/superagent-workflow-orchestration.md",
+      "id": "c1bcc919-261f-433b-b5c1-0cdd06e05014",
+      "created": "2026-11-12",
+      "sourceSha256": "c4c706fd3b575df6e0b59c303648e871f17ed71d24e4eaaa3aabaf592793bf55",
+      "target": ".agents/notes/agent/superagent/superagent-workflow-orchestration.md"
+    },
+    {
+      "source": ".agents/notes/agent/independent-review-repair.md",
+      "id": "b055c1fe-f0ec-59f7-98b5-75f8ddf39d31",
+      "created": "2026-09-18",
+      "sourceSha256": "a9b42a38ca361c0caf7a9b727e3933f691e9a8ff7175e18a9cd899d2ad7fe58c",
+      "target": ".agents/notes/agent/harness/independent-review-repair.md"
+    },
+    {
+      "source": ".agents/notes/agent/legacy-loop-removal.md",
+      "id": "b766003d-d1a9-5e67-9b92-d32167421cc4",
+      "created": "2026-09-18",
+      "sourceSha256": "74578b25063f27964406f482f30424003b461aa990ec218c31a1a2c0290ece27",
+      "target": ".agents/notes/blueprint/maintenance/legacy-loop-removal.md"
+    },
+    {
+      "source": ".agents/notes/agent/maintenance-discussion-unified-s6.md",
+      "id": "cb026d42-c260-5e79-a66f-e455228d6eaf",
+      "created": "2026-09-17",
+      "sourceSha256": "f191512e482a992df0a7d9dd0c15898e6e522e22c4c3fabba809bf78f12b3251",
+      "target": ".agents/notes/blueprint/maintenance/maintenance-discussion-unified-s6.md"
+    },
+    {
+      "source": ".agents/notes/agent/maintenance-harness-apply-s6.md",
+      "id": "66bf1be8-fad7-5c9c-8048-4bbe0b665950",
+      "created": "2026-09-17",
+      "sourceSha256": "5173da903e536edbcbe6f0624f689ffd0895264b8e8ff53344da276cc5e45e27",
+      "target": ".agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md"
+    },
+    {
+      "source": ".agents/notes/agent/model-registry.md",
+      "id": "31cda2d8-3b47-5cce-affd-3978b2189c19",
+      "created": "2026-07-09",
+      "sourceSha256": "ca3465a4c7a093c3c486aea19a316939b66a5a0f00e87822b3bf941b8db747c2",
+      "target": ".agents/notes/agent/models/model-registry.md"
+    },
+    {
+      "source": ".agents/notes/agent/requirements/chat-work-timeline.md",
+      "id": "be9da2fc-754c-490b-ae77-eddfb4dcd3d2",
+      "created": "2026-10-16",
+      "sourceSha256": "cab79cb41a5b8eac825f63b44d3385afbcd446b784896a6cbc7402731fe78d36",
+      "target": ".agents/notes/workbench/conversation/requirements/chat-work-timeline.md"
+    },
+    {
+      "source": ".agents/notes/agent/requirements/janus-superagent.md",
+      "id": "bf3a9f67-1cbe-42fe-92cb-aff46e2dc0e3",
+      "created": "2026-11-05",
+      "sourceSha256": "2d3960b660e8b58ddb2f5a75c07a9ac6af1d9c586bc6f97fd72acad738636fa6",
+      "target": ".agents/notes/agent/superagent/requirements/janus-superagent.md"
+    },
+    {
+      "source": ".agents/notes/agent/roundtable-artifact-bundle-s5.md",
+      "id": "46d65946-125b-56d0-b23e-05552f5b281e",
+      "created": "2026-09-16",
+      "sourceSha256": "a1c80d16277756386a2cea86d166b746e0e6533e3c16c7503dd2f8b257f2dd22",
+      "target": ".agents/notes/agent/roundtable/roundtable-artifact-bundle-s5.md"
+    },
+    {
+      "source": ".agents/notes/agent/roundtable-chat-harness-loop.md",
+      "id": "f8f6586b-c491-5e2b-878f-598547829618",
+      "created": "2026-09-16",
+      "sourceSha256": "29c21c3396bf950df12c4ed6537fa1eeefeef80ee08c506f47690da40e50b519",
+      "target": ".agents/notes/agent/roundtable/roundtable-chat-harness-loop.md"
+    },
+    {
+      "source": ".agents/notes/agent/roundtable-plugin.md",
+      "id": "414855d4-fbd4-45b8-bf80-27814f324a35",
+      "created": "2026-11-30",
+      "sourceSha256": "22720917a9a53c3ac3ca8db9c876443bd1fff52adf61546fe8119a220cb4b3cb",
+      "target": ".agents/notes/agent/roundtable/roundtable-plugin.md"
+    },
+    {
+      "source": ".agents/notes/agent/run-config-assistant-edit-tools.md",
+      "id": "f481b0db-5010-45f8-9723-50b0c8fca03a",
+      "created": "2026-10-07",
+      "sourceSha256": "91078fdb948d518e984bb6f26cc94f9962969283b243332ca0086948e557639d",
+      "target": ".agents/notes/workspace/projects/run-config-assistant-edit-tools.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-context.md",
+      "id": "61ec1bb4-e349-4aa2-a10b-346afef29920",
+      "created": "2026-11-06",
+      "sourceSha256": "e3372cfea1038588c64d9107c0f8f69745dc08a048e985ec8463597cb0306302",
+      "target": ".agents/notes/agent/superagent/superagent-context.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-environments.md",
+      "id": "91dac1f7-1814-400f-802e-5229ff6b0228",
+      "created": "2026-11-05",
+      "sourceSha256": "4ac005c012b87a5dedeb24f0ced8bc40d232a36c0e24675d145cd9a36bb569b9",
+      "target": ".agents/notes/agent/superagent/superagent-environments.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-interface.md",
+      "id": "f818911a-9077-46c0-9117-8e1fc1298eb3",
+      "created": "2026-11-06",
+      "sourceSha256": "a6972461e614f725f5fb4e9bd0dccba9230e4c821bbe4298ba3172e0769c3226",
+      "target": ".agents/notes/agent/superagent/superagent-interface.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-lifecycle.md",
+      "id": "a591e250-1719-48a5-8750-663fdb00681e",
+      "created": "2026-11-06",
+      "sourceSha256": "cc7d49b15ea75511000c7f5ce2386a4d66ebb27fdb23b6b32e44c25eed32d65c",
+      "target": ".agents/notes/agent/superagent/superagent-lifecycle.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-plugin-migration.md",
+      "id": "b57d906f-e3ad-4e69-aa33-6bcbe78404a2",
+      "created": "2026-11-17",
+      "sourceSha256": "3635faeef7c1b7bf3249f544aba7b99ec3a6c921b65bffaf0e5a0cf176d9f6e9",
+      "target": ".agents/notes/agent/superagent/superagent-plugin-migration.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-plugin.md",
+      "id": "01f4c269-442b-4a80-8ac1-f4928da6b8d9",
+      "created": "2026-11-17",
+      "sourceSha256": "6a82743361d4bdd450d8a647c4b8581abd0fb9eb9595477c6b750cdba947440c",
+      "target": ".agents/notes/agent/superagent/superagent-plugin.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-scheduling.md",
+      "id": "e1bdfc5f-a4ff-4dea-b7e3-965ab2ffe161",
+      "created": "2026-11-06",
+      "sourceSha256": "3358321fc19dbf1ed83f55778ca558622705b0936261b08ded66329406483ac2",
+      "target": ".agents/notes/agent/superagent/superagent-scheduling.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-verification.md",
+      "id": "bb19f25e-9321-44e6-9184-e3bd643f92a6",
+      "created": "2026-11-06",
+      "sourceSha256": "e2478a271b0c7978390738e785fc0dbf05af1471fbb8252c561ed51a52d8a517",
+      "target": ".agents/notes/agent/superagent/superagent-verification.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-worker-settings-task.md",
+      "id": "afc0dc04-3d3b-4556-9ac5-9d0217e72d70",
+      "created": "2026-11-10",
+      "sourceSha256": "dc3f2e3c8f8a647164b1d10dd59accaf96b9b3820789a0d5b776b3032d4157c9",
+      "target": ".agents/notes/agent/superagent/tasks/superagent-worker-settings-task.md"
+    },
+    {
+      "source": ".agents/notes/agent/superagent-workers.md",
+      "id": "e546b79c-cdf2-49e5-8efd-8dcf5c11b017",
+      "created": "2026-11-06",
+      "sourceSha256": "a802247edae421c8fc814c81d4572f49d7565271d66087ea810a429975cbf12a",
+      "target": ".agents/notes/agent/superagent/superagent-workers.md"
+    },
+    {
+      "source": ".agents/notes/agent/task-contract-adoption.md",
+      "id": "6b7c688e-278f-5878-b88f-2bbb9d766fae",
+      "created": "2026-09-18",
+      "sourceSha256": "707682d8d517a6da67c66cd892197f24689db3abfedbbf3c326a2886663c2dad",
+      "target": ".agents/notes/agent/harness/task-contract-adoption.md"
+    },
+    {
+      "source": ".agents/notes/blueprint/maintenance/note-content-review.md",
+      "id": "03af9456-cef5-4730-80ff-e7e1d239d2a7",
+      "created": "2026-10-09",
+      "sourceSha256": "674cfb2f66e99156f00f474dc10d6e8e1c4cf74d6d826ad5c0c335bc8718c33e",
+      "target": ".agents/notes/blueprint/review/note-content-review.md"
+    },
+    {
+      "source": ".agents/notes/blueprint/maintenance/review-first-release.md",
+      "id": "61f1c065-9678-4885-924b-c11b90bd93f7",
+      "created": "2026-10-09",
+      "sourceSha256": "622e75f6185cad25c53900c4f3b0db2e469b7220ff7e366631c9a5701c4ac64b",
+      "target": ".agents/notes/blueprint/review/review-first-release.md"
+    },
+    {
+      "source": ".agents/notes/blueprint/maintenance/suggestions/module.md",
+      "id": "9a1a80ef-5f36-474a-905b-c12a902f9b2f",
+      "created": "2026-10-10",
+      "sourceSha256": "1cb4ecda1293ae969f8cd57eee796b59da45d553c52768ffe46d250ddd5593c5",
+      "target": ".agents/notes/blueprint/review/suggestions/module.md"
+    },
+    {
+      "source": ".agents/notes/desktop/account-migration.md",
+      "id": "67d156c7-7751-4fde-83af-4f0c64d34219",
+      "created": "2026-10-27",
+      "sourceSha256": "fcd5d62546629bc9eb022f110cd4bd20098e893353847e2e659225667b9444a8",
+      "target": ".agents/notes/desktop/release/account-migration.md"
+    },
+    {
+      "source": ".agents/notes/desktop/app-auto-update-win.md",
+      "id": "5fdf2273-99b3-5416-9e4a-ef42c63bbfb2",
+      "created": "2026-07-14",
+      "sourceSha256": "24bd2e7985e1f2cc8be937d152365c2d9a593e5adf25dd333abbe3b221136458",
+      "target": ".agents/notes/desktop/release/app-auto-update-win.md"
+    },
+    {
+      "source": ".agents/notes/desktop/browser-computer-use.md",
+      "id": "ff1fd0c5-c997-4c70-8824-ba13a76d0087",
+      "created": "2026-10-27",
+      "sourceSha256": "6d4e35b4e157e0f4d713e8d811d4c343bb81349ae0c49b47532fd2c8948c209b",
+      "target": ".agents/notes/workbench/browser/browser-computer-use.md"
+    },
+    {
+      "source": ".agents/notes/desktop/browser-control.md",
+      "id": "d7b38ec9-0d23-4691-9cca-abd965854143",
+      "created": "2026-11-05",
+      "sourceSha256": "9c12cf1a9124f458f8b247876d81aff5af718cf07348d7411bcb0817018fddde",
+      "target": ".agents/notes/workbench/browser/browser-control.md"
+    },
+    {
+      "source": ".agents/notes/desktop/browser-surface.md",
+      "id": "48db2e15-9318-5068-b300-b1913abf5463",
+      "created": "2026-07-11",
+      "sourceSha256": "59a55d23aeaa18ea276fb563146049503eb78c6f1e9aa73449cfd7741fd98aee",
+      "target": ".agents/notes/workbench/browser/browser-surface.md"
+    },
+    {
+      "source": ".agents/notes/desktop/ci-sibling-build-order.md",
+      "id": "bfb406a2-8cd3-5384-ba90-18accf90ca0d",
+      "created": "2026-09-19",
+      "sourceSha256": "99cab22760d01269375689dfe57279d4ebe74f3af72043897c62984faff6b2f9",
+      "target": ".agents/notes/desktop/release/ci-sibling-build-order.md"
+    },
+    {
+      "source": ".agents/notes/desktop/cli-manager-scope.md",
+      "id": "e7bb35aa-e265-5307-834c-fc5ba36ec317",
+      "created": "2026-07-14",
+      "sourceSha256": "547928383f4067d0586cb9c102cc5b4b8adb2ed219e07a8c5e1a115521e9a4ae",
+      "target": ".agents/notes/terminal/cli/cli-manager-scope.md"
+    },
+    {
+      "source": ".agents/notes/desktop/desktop-toast.md",
+      "id": "671574ba-c6e4-54ab-8fee-8d762e72f622",
+      "created": "2026-07-05",
+      "sourceSha256": "044507e0cee76a36f4ecf9266d59e8e7253e46c2f68ed1f0017816fc8546da49",
+      "target": ".agents/notes/workbench/island/desktop-toast.md"
+    },
+    {
+      "source": ".agents/notes/desktop/development-branch.md",
+      "id": "a91d7003-a6f4-4dd8-9975-e587c1b0f26f",
+      "created": "2026-09-20",
+      "sourceSha256": "cb3dbe946409ba91f728c25c39ad2e39390101f5d4f1cfe75a313546c20371c8",
+      "target": ".agents/notes/desktop/release/development-branch.md"
+    },
+    {
+      "source": ".agents/notes/desktop/github-maintenance.md",
+      "id": "a568cc88-94af-5ffe-af61-7b60f787cd43",
+      "created": "2026-09-17",
+      "sourceSha256": "a21b1b906eb23c8ef0f081ea828421c17cb2af755a4ff349edf14dc96bf0adbd",
+      "target": ".agents/notes/desktop/release/github-maintenance.md"
+    },
+    {
+      "source": ".agents/notes/desktop/i18n-pipeline.md",
+      "id": "95812dc5-32c2-5a03-a8bb-5d3a2c6772e3",
+      "created": "2026-08-06",
+      "sourceSha256": "3af6c6085f82f6080416e4ececcf1e4d3ff5dd5b1bff77af150365952e025070",
+      "target": ".agents/notes/workbench/appearance/i18n-pipeline.md"
+    },
+    {
+      "source": ".agents/notes/desktop/janus-cli-npm-publish.md",
+      "id": "ad7e45c2-3f6b-5c81-89c0-37bb979b9e73",
+      "created": "2026-09-20",
+      "sourceSha256": "09c00529468e95e7ea07ee081a548e0a963273ace34945038d4d36b4d184d548",
+      "target": ".agents/notes/terminal/cli/janus-cli-npm-publish.md"
+    },
+    {
+      "source": ".agents/notes/desktop/landing-page.md",
+      "id": "85cfee57-254e-5739-b177-0d6e6ac82c86",
+      "created": "2026-09-17",
+      "sourceSha256": "9ee189fbb8d10f4fab8a5a0a2dd0a89b28b71e7cb998780f2008d45a11d8f237",
+      "target": ".agents/notes/desktop/release/landing-page.md"
+    },
+    {
+      "source": ".agents/notes/desktop/officecli-bundled.md",
+      "id": "02b7c101-50c6-5501-a4be-262dd867ba7c",
+      "created": "2026-09-18",
+      "sourceSha256": "c522e93ed969b528fbccaa146c12a2c2623be516d049b8b7594f67b4818306f9",
+      "target": ".agents/notes/workbench/files/officecli-bundled.md"
+    },
+    {
+      "source": ".agents/notes/desktop/packaged-hoisted-deps.md",
+      "id": "39f58575-dba9-584f-a285-a33a2c73cdc4",
+      "created": "2026-09-20",
+      "sourceSha256": "d4e4816d79b7c4dcc68be7e07a504a16f8d126ba3babda3f30d9f8538fc5f231",
+      "target": ".agents/notes/desktop/release/packaged-hoisted-deps.md"
+    },
+    {
+      "source": ".agents/notes/desktop/release-delivery-design.md",
+      "id": "8bda71ec-1f76-4d89-aabc-f193b2579438",
+      "created": "2026-10-27",
+      "sourceSha256": "66b6e1b7c9367314bf33040e8033c4f0ebf1841c5047c5b30df4e224244ac0eb",
+      "target": ".agents/notes/desktop/release/release-delivery-design.md"
+    },
+    {
+      "source": ".agents/notes/desktop/release-gate-redundancy-audit.md",
+      "id": "15218225-ec9b-485f-a1d5-38cad7a8eaae",
+      "created": "2026-10-28",
+      "sourceSha256": "ef1b73cebb901da6fc363f15f9390037903315e50fb92701f54d9e8ea1bdcf05",
+      "target": ".agents/notes/desktop/release/release-gate-redundancy-audit.md"
+    },
+    {
+      "source": ".agents/notes/desktop/reproducible-verification.md",
+      "id": "914a7e92-7fbd-4424-8fe2-a648bc24d2fd",
+      "created": "2026-09-20",
+      "sourceSha256": "e3dbf4ccb6e210bfd359a981f7d4dba8ad2b6a464b7fc9889c6539679405ea14",
+      "target": ".agents/notes/desktop/release/reproducible-verification.md"
+    },
+    {
+      "source": ".agents/notes/desktop/requirements/element-picker-ai-edit.md",
+      "id": "b1f1f77c-5233-470b-a3fb-b60f044c47e3",
+      "created": "2026-10-23",
+      "sourceSha256": "a4fc83cfa5777457b09c3ee1c71cc82c4553c3b8e4b8b06979763ff4e0fca91b",
+      "target": ".agents/notes/workbench/browser/requirements/element-picker-ai-edit.md"
+    },
+    {
+      "source": ".agents/notes/desktop/verify-pipeline-harden.md",
+      "id": "40cc28a8-0ca8-5ac3-b2c6-fafd93175e2c",
+      "created": "2026-09-17",
+      "sourceSha256": "2d3c104e00b66a72df25ac522614f7d15ab86c71a5cd75831fed6aabad5f52fb",
+      "target": ".agents/notes/desktop/release/verify-pipeline-harden.md"
+    },
+    {
+      "source": ".agents/notes/desktop/workspace-state-storage.md",
+      "id": "7f9f78fb-9343-40e8-a0f6-7289c349a262",
+      "created": "2026-10-29",
+      "sourceSha256": "a3d58287f5ba1a353133a9835ccc6d076c365b38659137790562b14582d8ba95",
+      "target": ".agents/notes/workspace/workspace-state-storage.md"
+    },
+    {
+      "source": ".agents/notes/knowledge/milestone-design-review.md",
+      "id": "681f0d1a-15c7-4785-a9b5-2f9447c69cc0",
+      "created": "2026-10-13",
+      "sourceSha256": "f783e0380edb65429839817034444f3e93d150750139ec14fe0968b3b44df5f5",
+      "target": ".agents/notes/knowledge/memo/milestone-design-review.md"
+    },
+    {
+      "source": ".agents/notes/knowledge/user-todo-janus.md",
+      "id": "37470903-f9ec-427c-8dad-78c4ef01e3d8",
+      "created": "2026-10-09",
+      "sourceSha256": "757da514205c6ecea851547004e38ba24ae179a04063414601a7daeb4f57c3ce",
+      "target": ".agents/notes/knowledge/memo/user-todo-janus.md"
+    },
+    {
+      "source": ".agents/notes/planning/blueprint-official-plugin.md",
+      "id": "85162391-c49a-4d64-b5fa-75d915489d51",
+      "created": "2026-10-24",
+      "sourceSha256": "7d40d9146ccb17c4c5b59f7af8dc7f08a0a248ed6cef5ee7ce38f50501ae97af",
+      "target": ".agents/notes/blueprint/blueprint-official-plugin.md"
+    },
+    {
+      "source": ".agents/notes/planning/plugin-platform-roadmap.md",
+      "id": "607e1d4b-8bf4-43c7-af1f-97da9ae9e30b",
+      "created": "2026-10-16",
+      "sourceSha256": "3435ff21712fc299e4b9cefe0f2251b612985404686e7395be4454d57ca74a1f",
+      "target": ".agents/notes/plugins/plugin-platform-roadmap.md"
+    },
+    {
+      "source": ".agents/notes/planning/workflowx-plugin.md",
+      "id": "01c0836d-bd0f-46a3-8f8b-ae609b82dc34",
+      "created": "2026-12-09",
+      "sourceSha256": "77dcdccad288b132ca51b38f268af279e033e1661a0c1d163bc75383e3033ea8",
+      "target": ".agents/notes/plugins/workflowx-plugin.md"
+    },
+    {
+      "source": ".agents/notes/planning/workspace-data-contract-baseline.md",
+      "id": "6b511625-c1d4-4b5b-ba17-c983ee9aacfa",
+      "created": "2026-10-29",
+      "sourceSha256": "8b997aef9d345732c96e9a5dc5dbcc6729ba550048e1439c459abf21b17b052c",
+      "target": ".agents/notes/workspace/workspace-data-contract-baseline.md"
+    },
+    {
+      "source": ".agents/notes/planning/workspace-data-lifecycle-plan.md",
+      "id": "95f2ff28-8b04-4e6c-8dbe-03a4773db542",
+      "created": "2026-10-29",
+      "sourceSha256": "88b35c9a9dbe825e4544a0455a9898ac67b5561de025d6d5d18d657dd77044f9",
+      "target": ".agents/notes/workspace/workspace-data-lifecycle-plan.md"
+    },
+    {
+      "source": ".agents/notes/remote/android-p2p-lab.md",
+      "id": "a26b2bc4-ff89-489b-a538-4086b0f3c4f3",
+      "created": "2026-10-20",
+      "sourceSha256": "55b698a0e0d264e999b8503cddcd0dad8b2d2d7a80b9afd664b5c746bdb77499",
+      "target": ".agents/notes/remote/mobile/android-p2p-lab.md"
+    },
+    {
+      "source": ".agents/notes/remote/android-pairing-handshake.md",
+      "id": "c1f8b8a9-04b5-437c-b73a-6053b4edf498",
+      "created": "2026-10-20",
+      "sourceSha256": "aee83a9491152de6e812729184fc4a11800897bd2fb17e97480a9bd01f1a5d61",
+      "target": ".agents/notes/remote/mobile/android-pairing-handshake.md"
+    },
+    {
+      "source": ".agents/notes/remote/connection-lab.md",
+      "id": "c4e713ef-78b9-4d93-aaf5-37d48df42a3c",
+      "created": "2026-10-12",
+      "sourceSha256": "9c92957fc0edbc82889ea462b3153270f8c0f868296bb6625f1494d549150736",
+      "target": ".agents/notes/remote/mobile/connection-lab.md"
+    },
+    {
+      "source": ".agents/notes/remote/github-projects-first-discussions-deferred.md",
+      "id": "df528098-263f-456f-8cf3-6d6906163263",
+      "created": "2026-10-05",
+      "sourceSha256": "8d88ed41d7e36eca8a833e9afd9359e945ec3d00d1208643a34e4d5c04c9ac18",
+      "target": ".agents/notes/desktop/release/github-projects-first-discussions-deferred.md"
+    },
+    {
+      "source": ".agents/notes/remote/gitlab-provider-reviews.md",
+      "id": "640a69dd-bbea-4606-b51a-f9b545de37a5",
+      "created": "2026-09-21",
+      "sourceSha256": "a614ddd880fa460c57dec20f134f8564e2ef72806c719d2e6dc899255ff4d77f",
+      "target": ".agents/notes/plugins/repository/gitlab-provider-reviews.md"
+    },
+    {
+      "source": ".agents/notes/remote/hosted-github-reviews.md",
+      "id": "97a21dee-2b5e-4cf8-8298-28263eeb02bb",
+      "created": "2026-09-21",
+      "sourceSha256": "de13e03fe4a972d5966dd7c032c31c1742febf55d1d8d736289d531828311afc",
+      "target": ".agents/notes/plugins/repository/hosted-github-reviews.md"
+    },
+    {
+      "source": ".agents/notes/remote/ideas/mobile-remote-panel.md",
+      "id": "31dcd126-094d-4662-9964-08dd3fb53b4c",
+      "created": "2026-11-29",
+      "sourceSha256": "63f4b5f101168c5f05f9a68c7f7e519c3f5fa0d00f09c58805ad23d292828e4f",
+      "target": ".agents/notes/remote/mobile/mobile-remote-panel.md"
+    },
+    {
+      "source": ".agents/notes/remote/mobile-conversation-updates.md",
+      "id": "91141da3-7987-416d-889b-5bff3a58f796",
+      "created": "2026-12-02",
+      "sourceSha256": "d6a667dce2df4d5c1eb3f58859ee7da0896c1f365a8b5f921967743d2003d688",
+      "target": ".agents/notes/remote/mobile/mobile-conversation-updates.md"
+    },
+    {
+      "source": ".agents/notes/remote/open-vetta-relay.md",
+      "id": "1de4e921-8384-47f7-821a-6cd54bb1f9f4",
+      "created": "2026-11-29",
+      "sourceSha256": "f4a48a40ffa7feb1a017c8b0ad24633c10601e7a2d5361d084f09362d5a2bb68",
+      "target": ".agents/notes/remote/mobile/open-vetta-relay.md"
+    },
+    {
+      "source": ".agents/notes/remote/public-relay-design.md",
+      "id": "cd5b3e52-1610-4842-b04f-3ca9b2fa1759",
+      "created": "2026-10-11",
+      "sourceSha256": "eb58e86949e22094bcfa0b873bab614f5827d9a6e8b1b416e0ff2a8904f25dcd",
+      "target": ".agents/notes/remote/mobile/public-relay-design.md"
+    },
+    {
+      "source": ".agents/notes/remote/requirements/android-remote-terminal.md",
+      "id": "86b5c53a-1895-442c-9e83-4a5bc52f4d2a",
+      "created": "2026-10-20",
+      "sourceSha256": "9c277e549715ea9062ba93e4697dc8b6547fc104a8caad13598a36497324d48b",
+      "target": ".agents/notes/remote/mobile/requirements/android-remote-terminal.md"
+    },
+    {
+      "source": ".agents/notes/remote/requirements/orca-hosted-dual-github-gitlab.md",
+      "id": "672b902d-39ba-479b-9cc5-91c0d7cc55db",
+      "created": "2026-09-19",
+      "sourceSha256": "937e5bd97cc86bafe0db76b64407296d062ad93f5fd3b214f064ebc46339ae34",
+      "target": ".agents/notes/plugins/repository/requirements/orca-hosted-dual-github-gitlab.md"
+    },
+    {
+      "source": ".agents/notes/remote/requirements/public-web-terminal-foundation.md",
+      "id": "73984092-d377-4871-81bb-38d62c160f75",
+      "created": "2026-10-11",
+      "sourceSha256": "bcf46fda4a202abaf400f8220d46c95de02b1b3dd931ac1f2566724dca82cece",
+      "target": ".agents/notes/remote/mobile/requirements/public-web-terminal-foundation.md"
+    },
+    {
+      "source": ".agents/notes/sessions/requirements/session-content-truth.md",
+      "id": "7cc69d43-fa82-4b5e-9ac1-fe32fa4f0d5f",
+      "created": "2026-10-10",
+      "sourceSha256": "380d2e6b40536fe9666f4243a65d988b451c32fd2c587963a02a8eaa401977bf",
+      "target": ".agents/notes/sessions/records/requirements/session-content-truth.md"
+    },
+    {
+      "source": ".agents/notes/sessions/workspace-row-actions-menu.md",
+      "id": "9108f4a9-39d6-5d2a-9a6b-5b79bbef493a",
+      "created": "2026-09-19",
+      "sourceSha256": "9d10c68b839a9728ebf1d18dc3799bc1ccb5fa6b212cd9b8fa0006c5496c4264",
+      "target": ".agents/notes/workbench/workspace-row-actions-menu.md"
+    },
+    {
+      "source": ".agents/notes/sessions/workspace-row-hover-reveal.md",
+      "id": "ce93b420-be7c-5f68-95f7-12f7d4703d06",
+      "created": "2026-09-21",
+      "sourceSha256": "1853824f75a7762aba0aa94f3dc3c457a1da2b14cd076f5fc1071e21be9321ed",
+      "target": ".agents/notes/workbench/workspace-row-hover-reveal.md"
+    },
+    {
+      "source": ".agents/notes/sessions/workspace-runtime-import.md",
+      "id": "c247d96c-7810-4fdf-9f73-d1893d423701",
+      "created": "2026-10-24",
+      "sourceSha256": "8578f268b770256d39e0da90f17c998b7ef24a93adee36407744f5d98ea86b5a",
+      "target": ".agents/notes/workspace/workspace-runtime-import.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/module.md",
+      "id": "35d88be6-50e5-466b-9514-9ecd7ac8ba7e",
+      "created": "2026-10-08",
+      "sourceSha256": "3d5bb996e8fcb91bc1bd71b4feeb9ef65d8c653a90ad412105dd9d1ff4cd855f",
+      "target": ".agents/notes/workspace/worktrees/module.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/requirements/worktree-isolation-parallel-agents.md",
+      "id": "a361448b-58fe-4bb7-826f-540d250d224a",
+      "created": "2026-09-19",
+      "sourceSha256": "3744e587f223e335afe49cbf7851a173a2edfba30785ea32e5650e551ed3ed84",
+      "target": ".agents/notes/workspace/worktrees/requirements/worktree-isolation-parallel-agents.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/worktree-create-delete.md",
+      "id": "636764b9-0105-4944-91f7-72fcbd3c4869",
+      "created": "2026-09-21",
+      "sourceSha256": "f882301dfca33abe5c1aa05bd597d2ee2e5737df1e710ecaf57d0e485a240493",
+      "target": ".agents/notes/workspace/worktrees/worktree-create-delete.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/worktree-path-avatar.md",
+      "id": "62676495-9b5f-4ec1-9460-f4d8f726f676",
+      "created": "2026-09-21",
+      "sourceSha256": "d94634655821871ca074a024b1105eed1bdf2d6cdb71195e67641304926183dd",
+      "target": ".agents/notes/workspace/worktrees/worktree-path-avatar.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/worktree-selector-stability.md",
+      "id": "37a24b3c-ddab-42c8-a266-a08ad89df0de",
+      "created": "2026-09-21",
+      "sourceSha256": "9a1833eb16e3a7cfa17dc6c32305661aa3989e805e96c54b9104334b14c42e71",
+      "target": ".agents/notes/workspace/worktrees/worktree-selector-stability.md"
+    },
+    {
+      "source": ".agents/notes/sessions/worktrees/worktree-sidebar-scoping.md",
+      "id": "bda5aa81-dc65-4408-9544-60fdfdf8c836",
+      "created": "2026-09-21",
+      "sourceSha256": "d66fbdfebddb2ceb7ea9927b61a075f723cc7e69fb6a69f1f20be8a4c7dd768a",
+      "target": ".agents/notes/workspace/worktrees/worktree-sidebar-scoping.md"
+    },
+    {
+      "source": ".agents/notes/terminal/cc-switch-multi-terminal.md",
+      "id": "434babf4-fac2-5482-aeb8-3a091332ee09",
+      "created": "2026-09-17",
+      "sourceSha256": "a4decc8c0fcde7d1e60eacdbc569244f9c748a47c00b0789c4c058de49d09013",
+      "target": ".agents/notes/terminal/cli/cc-switch-multi-terminal.md"
+    },
+    {
+      "source": ".agents/notes/terminal/claude-opencode-context-telemetry.md",
+      "id": "042a600f-8720-5799-827f-53eaa6343faf",
+      "created": "2026-09-14",
+      "sourceSha256": "d5136b4cd315bad6006988752e0b2133fd4c69d9304522165150a3fe5c01190b",
+      "target": ".agents/notes/terminal/usage/claude-opencode-context-telemetry.md"
+    },
+    {
+      "source": ".agents/notes/terminal/dsh-terminal-integration.md",
+      "id": "b28d07a3-bc27-4be1-9868-87849e9efb16",
+      "created": "2026-09-30",
+      "sourceSha256": "e18becfc494e28afe2da96c8626a6f7731d75d343b44bb4d22a3bef3141afca9",
+      "target": ".agents/notes/terminal/cli/dsh-terminal-integration.md"
+    },
+    {
+      "source": ".agents/notes/terminal/history/cc-switch-llm-sync.md",
+      "id": "5773a79c-1cfd-54bb-a4e7-ac047d7d8935",
+      "created": "2026-09-17",
+      "sourceSha256": "831be403da3e819358bd75990fe3350b4bb1909f8512801278e09ec2104af541",
+      "target": ".agents/notes/terminal/cli/history/cc-switch-llm-sync.md"
+    },
+    {
+      "source": ".agents/notes/terminal/history/cc-switch-profile-switch.md",
+      "id": "0c4db530-9157-57ac-a038-c7603e1a1d5d",
+      "created": "2026-09-17",
+      "sourceSha256": "eda79fe6e07d4bb1780dcab05f7fc0c790a552c3b9e8c8a87e5a990ad7d398db",
+      "target": ".agents/notes/terminal/cli/history/cc-switch-profile-switch.md"
+    },
+    {
+      "source": ".agents/notes/terminal/ideas/agy-cli-integration.md",
+      "id": "ddfe6105-0f40-4661-b2ed-abf2d0002dbd",
+      "created": "2026-11-26",
+      "sourceSha256": "fe5e66b863c1995dd2b73e2d3c3ce9c45dc16db678399230ea6b46820f3e9c11",
+      "target": ".agents/notes/terminal/cli/agy-cli-integration.md"
+    },
+    {
+      "source": ".agents/notes/terminal/janus-pi-context-recognition.md",
+      "id": "e34329c5-dbea-5a5e-869c-e7263aa95663",
+      "created": "2026-09-11",
+      "sourceSha256": "0d4e21331d99f82d5c22f282fb019db17283b5f4f89877eedf29e29a0487e03f",
+      "target": ".agents/notes/terminal/usage/janus-pi-context-recognition.md"
+    },
+    {
+      "source": ".agents/notes/terminal/janus-pi-hook-management.md",
+      "id": "a8a80c8f-638e-5fe3-b288-9e99dbeb52d1",
+      "created": "2026-09-13",
+      "sourceSha256": "edb11033c2cc9277bcc3b62dd0182346635cc7b3358007cc189ebd1e479fba70",
+      "target": ".agents/notes/terminal/cli/janus-pi-hook-management.md"
+    },
+    {
+      "source": ".agents/notes/terminal/llm-configuration-product-research.md",
+      "id": "e2a9b560-4e29-4f8c-a62b-c014461fd70e",
+      "created": "2026-11-16",
+      "sourceSha256": "905d00e422912234fd672154eeb1bf2e3da1e7e0b370efb070d5a23b32d34ce2",
+      "target": ".agents/notes/agent/models/llm-configuration-product-research.md"
+    },
+    {
+      "source": ".agents/notes/terminal/macos-cli-sessions.md",
+      "id": "740aaee0-02b5-40e3-85ec-11088db634a1",
+      "created": "2026-11-14",
+      "sourceSha256": "d677e1ea0e88eb95e38b4bccac2ad4844d843ee35cbd008836fedfea0023c5ca",
+      "target": ".agents/notes/terminal/cli/macos-cli-sessions.md"
+    },
+    {
+      "source": ".agents/notes/terminal/monaco-diff-single-line-number.md",
+      "id": "5c873080-4f76-597f-9fbd-0bdcc59a02a3",
+      "created": "2026-09-19",
+      "sourceSha256": "7025eaa456afd821b25f6270dc9d0e1dd9f23351fc182c562c504591581c660a",
+      "target": ".agents/notes/workbench/files/monaco-diff-single-line-number.md"
+    },
+    {
+      "source": ".agents/notes/terminal/native-login-first.md",
+      "id": "a85f23e2-19d4-4b11-b07d-813797240311",
+      "created": "2026-10-17",
+      "sourceSha256": "a07434bfb759035220aff8ffd83671f80e3781dcb51dc38f4a66894c4358fce5",
+      "target": ".agents/notes/agent/models/native-login-first.md"
+    },
+    {
+      "source": ".agents/notes/terminal/pane-tree-subagent.md",
+      "id": "93151b7b-6a33-5e5d-bf83-f2109fc85389",
+      "created": "2026-06-27",
+      "sourceSha256": "470ab35307098457487f303d6a7f409a967b83c95f253b98e7f71c358d5a1650",
+      "target": ".agents/notes/workbench/island/pane-tree-subagent.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/cc-switch-port.md",
+      "id": "33cccd84-ffbf-4a67-aa3a-3380c842af04",
+      "created": "2026-09-17",
+      "sourceSha256": "dee5bae998ab8155e99d81329e8ecac469727594a2bdf68761d8d8653779f826",
+      "target": ".agents/notes/terminal/cli/requirements/cc-switch-port.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/dsh-telemetry-completion.md",
+      "id": "8795ab54-4051-4d53-9805-e85a9073ca5d",
+      "created": "2026-10-03",
+      "sourceSha256": "eb534aa7d40f6ee31674d9973877a9170337eee4f654826ccc7e9fe8de9a72d8",
+      "target": ".agents/notes/terminal/cli/requirements/dsh-telemetry-completion.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/terminal-background-image.md",
+      "id": "8b9c345b-84fb-4fd0-9991-10bd659098fc",
+      "created": "2026-09-18",
+      "sourceSha256": "b9776a1d6ca7a8bb1a46241b76cf5b16f652360ad4744991d6df2980caddf4f9",
+      "target": ".agents/notes/workbench/appearance/requirements/terminal-background-image.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/usage-panel-direct-content.md",
+      "id": "670abb8a-4665-41cf-a3de-9429cd67027d",
+      "created": "2026-10-14",
+      "sourceSha256": "719142f95b3b7187b412821474ccb44b0a0af9fd1e0e2ece1e4b299211a69c11",
+      "target": ".agents/notes/terminal/usage/requirements/usage-panel-direct-content.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/usage-stats-custom-range-detail.md",
+      "id": "241cfe30-fca9-40db-955f-8747b797c885",
+      "created": "2026-10-05",
+      "sourceSha256": "76f18b1357c4ad0932fafeddbfe0000004750c3e3a94528c583ea5bdba960479",
+      "target": ".agents/notes/terminal/usage/requirements/usage-stats-custom-range-detail.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/usage-stats-loading-transition.md",
+      "id": "21e6602b-2dbe-4f68-aea3-f2c49f19383f",
+      "created": "2026-10-14",
+      "sourceSha256": "75c90a211bdecb7dde8497c7a078f18907e6469d3bc87ffeade7541039a86190",
+      "target": ".agents/notes/terminal/usage/requirements/usage-stats-loading-transition.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/usage-telemetry-fix-and-stats.md",
+      "id": "61b5d05c-e1ad-4f7a-a3e9-57982fb78c4e",
+      "created": "2026-10-02",
+      "sourceSha256": "9c8d3951e0351184466d148801ecbc784639cdd10d486a1a78b7a4f9b4c71bfb",
+      "target": ".agents/notes/terminal/usage/requirements/usage-telemetry-fix-and-stats.md"
+    },
+    {
+      "source": ".agents/notes/terminal/requirements/usage-telemetry-single-source.md",
+      "id": "8a20f7fe-2bf4-4473-ae37-1f1d0711f0bf",
+      "created": "2026-10-12",
+      "sourceSha256": "cff3dc54a88f52c55d055ac4f9144892c7d7d1b5c790ee47b3ddf4aa5ed8f61e",
+      "target": ".agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md"
+    },
+    {
+      "source": ".agents/notes/terminal/session-model-connections.md",
+      "id": "71cf612a-5480-427e-8d37-c8f42d94b190",
+      "created": "2026-11-16",
+      "sourceSha256": "d063825da7e85e18ba31243a25fb597b112fb6f2adf15882656036eae7dd3e73",
+      "target": ".agents/notes/agent/models/session-model-connections.md"
+    },
+    {
+      "source": ".agents/notes/terminal/settings-terminal-llm.md",
+      "id": "2d731f6a-f10c-51dd-bf53-f54917fc91e0",
+      "created": "2026-09-18",
+      "sourceSha256": "cdf4715ac1f884b0dc67a6b7d84e93821d03cdd557296b603211dc646d4fe7f4",
+      "target": ".agents/notes/agent/models/settings-terminal-llm.md"
+    },
+    {
+      "source": ".agents/notes/terminal/settings-workbench-transition.md",
+      "id": "5a07c410-1f0c-5a72-bec0-1e48fc4acdfc",
+      "created": "2026-09-18",
+      "sourceSha256": "c6775d82142b6952f82417ff830c8f3af6a2f0cb60d54284a32d16b63c41ca58",
+      "target": ".agents/notes/workbench/appearance/settings-workbench-transition.md"
+    },
+    {
+      "source": ".agents/notes/terminal/shell-profiles.md",
+      "id": "55fdeb68-aab4-437a-8802-36d53c13bf52",
+      "created": "2026-10-11",
+      "sourceSha256": "48495b1ad9799daa07c33c90435269293506ad69409b214323f5d5c4e0278fd1",
+      "target": ".agents/notes/terminal/cli/shell-profiles.md"
+    },
+    {
+      "source": ".agents/notes/terminal/tasks/gitbash-shell-terminal-management.md",
+      "id": "770d7e33-737c-4939-bb7e-362d5a88b894",
+      "created": "2026-10-13",
+      "sourceSha256": "3fd3c11004ec90e9ac4cd67efd8926425f856aedcda6f2bf57f53e2128f9b368",
+      "target": ".agents/notes/terminal/cli/tasks/gitbash-shell-terminal-management.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-hook-adapters.md",
+      "id": "493e1f10-06a4-44a0-aab4-4d6f6f2a9795",
+      "created": "2026-10-02",
+      "sourceSha256": "b9a46e493ac95671098316b1ae3d0e72845e5ec8aca598462890d5f14f30c246",
+      "target": ".agents/notes/terminal/cli/terminal-hook-adapters.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-hook-launch-isolation.md",
+      "id": "e7fb1e04-d742-4255-a3d2-86d5376ad439",
+      "created": "2026-10-29",
+      "sourceSha256": "0a8158531d2a9c76939767cadc5f36043f9863359be34351e66320a2828e3617",
+      "target": ".agents/notes/terminal/cli/terminal-hook-launch-isolation.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-model-lifecycle.md",
+      "id": "2f4d605c-e761-59dd-8a18-8963b56cf8a1",
+      "created": "2026-06-28",
+      "sourceSha256": "41799dbfcf0119ef8438029afc81cbd4924952ea1ee9c54fa851c5ed8a6c8f70",
+      "target": ".agents/notes/terminal/usage/terminal-model-lifecycle.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-right-island-turn-history.md",
+      "id": "70beb72a-424d-5e96-a0d0-8e1a29635220",
+      "created": "2026-09-23",
+      "sourceSha256": "694cc8e995cc23bc80d989a15b3b0f332dd014455d35c9afff1fac0054c525fe",
+      "target": ".agents/notes/workbench/conversation/terminal-right-island-turn-history.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-sidebar-states.md",
+      "id": "22f762b8-1b14-522d-a971-b11e2dfc9af6",
+      "created": "2026-09-11",
+      "sourceSha256": "d81ce37a8cf308e16ae457fa6b18c970d45ea3815437c9ad7e2513674638c10a",
+      "target": ".agents/notes/workbench/terminal-sidebar-states.md"
+    },
+    {
+      "source": ".agents/notes/terminal/terminal-tabs-per-format-projectors.md",
+      "id": "2dbc27e2-f13e-5fea-8c9e-72141f4cb574",
+      "created": "2026-09-18",
+      "sourceSha256": "bcd52d76e81adfb7c26f021870a6e243a0ac0f7f7e99261a7216cadb119fbb7b",
+      "target": ".agents/notes/terminal/cli/terminal-tabs-per-format-projectors.md"
+    },
+    {
+      "source": ".agents/notes/terminal/usage-telemetry-hook-decoupling.md",
+      "id": "50551227-aa00-4022-8b2e-53e222045bcb",
+      "created": "2026-10-14",
+      "sourceSha256": "e947698aadfe7325e8cc28be7d49466ed9f0a3b3e00c0aea4bd6e5092a8073ec",
+      "target": ".agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md"
+    },
+    {
+      "source": ".agents/notes/terminal/wsl-support-direction.md",
+      "id": "621a4a1f-dba1-49b5-82f9-68e87ff5f66f",
+      "created": "2026-10-23",
+      "sourceSha256": "6522adad7b5f4032e85bbd2035de30fca8f0d3379d66feea09aff233c294d689",
+      "target": ".agents/notes/workspace/wsl-support-direction.md"
+    },
+    {
+      "source": ".agents/notes/workbench/build-apple-apps.md",
+      "id": "c82dd68b-28d5-406a-b023-a681ccb29236",
+      "created": "2026-12-03",
+      "sourceSha256": "e7e1d9ea880be10b813caf94ab606da05c0e156a78c3406628649626f3de5375",
+      "target": ".agents/notes/plugins/integrations/build-apple-apps.md"
+    },
+    {
+      "source": ".agents/notes/workbench/cli-subagent-monitoring.md",
+      "id": "dbd39c38-4ec5-4626-8a56-d497f805fa4f",
+      "created": "2026-10-23",
+      "sourceSha256": "86f690cfbcddc44b30982c93675eaa90fc403f122c1d36e9a55012955e0ac888",
+      "target": ".agents/notes/workbench/conversation/cli-subagent-monitoring.md"
+    },
+    {
+      "source": ".agents/notes/workbench/docker-management-entry.md",
+      "id": "76db499e-08e3-494e-8916-25e0b80ec482",
+      "created": "2026-10-11",
+      "sourceSha256": "89efb3109627e3220463fcfd045ecf916769a34a184d355a4adf82bf2362db09",
+      "target": ".agents/notes/plugins/integrations/docker-management-entry.md"
+    },
+    {
+      "source": ".agents/notes/workbench/experimental-preview-features.md",
+      "id": "5f61e8cf-c615-4f45-b520-022cc99f609f",
+      "created": "2026-10-10",
+      "sourceSha256": "d200a45bfc173e91aa51d6cbcbcd879ae129e1d82e406d0a182c1dc64dbe420d",
+      "target": ".agents/notes/workbench/appearance/experimental-preview-features.md"
+    },
+    {
+      "source": ".agents/notes/workbench/f12-navigation.md",
+      "id": "8e32dd4e-bb0f-588e-a581-653b94a609be",
+      "created": "2026-08-14",
+      "sourceSha256": "6c60fd12030b303787058f9c8718879225d47d6c2ccf690bfd14607e25aea69b",
+      "target": ".agents/notes/workbench/files/f12-navigation.md"
+    },
+    {
+      "source": ".agents/notes/workbench/feishu-docs.md",
+      "id": "a3f6cb08-32ee-48b2-972c-8e180c8fbd28",
+      "created": "2026-12-03",
+      "sourceSha256": "057d609c64e199200b2d19414f48c60471810b4d9f7cbc44d9c59c82700d589e",
+      "target": ".agents/notes/plugins/integrations/feishu-docs.md"
+    },
+    {
+      "source": ".agents/notes/workbench/file-editor-experience.md",
+      "id": "8898f65e-ec54-46d7-9f12-5937db991221",
+      "created": "2026-10-19",
+      "sourceSha256": "c07589cf50575a4e6cc91a50c7a8dc686aa1c0c235e23bd2d7cdefc22b78190b",
+      "target": ".agents/notes/workbench/files/file-editor-experience.md"
+    },
+    {
+      "source": ".agents/notes/workbench/file-tree-reveal-race.md",
+      "id": "80f207b2-591b-5a1d-824e-e169dc5b80c0",
+      "created": "2026-09-21",
+      "sourceSha256": "0cd0341ef30f2c0861915455226a40c3c316ce951d6967360394b35e854a0e0a",
+      "target": ".agents/notes/workbench/files/file-tree-reveal-race.md"
+    },
+    {
+      "source": ".agents/notes/workbench/first-run-learning.md",
+      "id": "e640915e-10a0-4cf4-9bf6-9ee698302172",
+      "created": "2026-10-18",
+      "sourceSha256": "b1341d0fef59384ae0442c47f40fa2122b56df863f18922938fe6702806f2937",
+      "target": ".agents/notes/workbench/appearance/first-run-learning.md"
+    },
+    {
+      "source": ".agents/notes/workbench/git-workbench.md",
+      "id": "750a3ff1-3195-4b48-9241-138a48f54f18",
+      "created": "2026-11-03",
+      "sourceSha256": "0750ce841b3c4cd643c986dfd852bb25d7a0bb4092c39f96abe9671be6d7e049",
+      "target": ".agents/notes/workspace/git-workbench.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/automation-platform.md",
+      "id": "c6f3b117-43f5-4467-9305-874c3981492c",
+      "created": "2026-10-30",
+      "sourceSha256": "79e8886b91bafe7fa566a28db5243d9fa83ae85ea5271a6210f454744e5b981c",
+      "target": ".agents/notes/plugins/automations/automation-platform.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/conversation-interface-prototype.md",
+      "id": "ce5ea026-7bb4-486a-88f6-d1b654a22fb9",
+      "created": "2026-11-12",
+      "sourceSha256": "a7ff52a23e8a05d93c7c679b8b1d81e2a91f0a50eb55ff034afaead028961dec",
+      "target": ".agents/notes/workbench/conversation/ideas/conversation-interface-prototype.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/conversation-tool-shortcuts.md",
+      "id": "593eea88-a44d-4d72-ae2d-fb1ca5a890f4",
+      "created": "2026-12-04",
+      "sourceSha256": "905b02b74d477f1d9d3b9b8b99ca38030ea35ec8226b9ceca72a6ae2dd99dfb3",
+      "target": ".agents/notes/workbench/conversation/conversation-tool-shortcuts.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/design-style-catalog.md",
+      "id": "9092c84e-1958-455c-bd11-13ea28757f74",
+      "created": "2026-12-01",
+      "sourceSha256": "8ad284871b014f276a9620a7e9eb42a091712cfdb863ada170be4d3c593708d1",
+      "target": ".agents/notes/plugins/design/ideas/design-style-catalog.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/janus-functional-character.md",
+      "id": "2a85ca64-bc0b-48b1-91b5-a89c44e13321",
+      "created": "2026-10-21",
+      "sourceSha256": "c534ac3727cb761bf9900f3af280c96a428a8d5c0eb81bc6c8dcf7cd575056a8",
+      "target": ".agents/notes/workbench/island/ideas/janus-functional-character.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/plugin-platform-and-feature-modularization.md",
+      "id": "18fdb678-35e2-4862-b4b2-64c51fab9e85",
+      "created": "2026-10-21",
+      "sourceSha256": "047b665d7d052c779ec02c35fab93405cac6a3f25155baa47db1771e1e9cfd67",
+      "target": ".agents/notes/plugins/ideas/plugin-platform-and-feature-modularization.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/repository-sidebar.md",
+      "id": "70970ea2-2ac0-41c7-a8c5-53a1d671671d",
+      "created": "2026-11-03",
+      "sourceSha256": "fc8de199b199d2a0ce3162f2f50638e94e8ff00eabe5eeadc2ca7125ddada414",
+      "target": ".agents/notes/plugins/repository/repository-sidebar.md"
+    },
+    {
+      "source": ".agents/notes/workbench/ideas/roundtable-discussion-mode.md",
+      "id": "747a6f06-0be9-4117-917e-a0e95c519146",
+      "created": "2026-11-30",
+      "sourceSha256": "19ba6b2c569c40986d99f601b02681f485f4af8d12e1fe77d5684c9f543fb3b9",
+      "target": ".agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md"
+    },
+    {
+      "source": ".agents/notes/workbench/island-blackboard.md",
+      "id": "2665dc5e-c4fe-4a7f-a29a-7aac82af770b",
+      "created": "2026-10-17",
+      "sourceSha256": "bafbfb7ce5ced7879ec8454630fa594e5b426fe25c279e65248b1530500e63a1",
+      "target": ".agents/notes/workbench/island/island-blackboard.md"
+    },
+    {
+      "source": ".agents/notes/workbench/island-hifi-optimized-alignment.md",
+      "id": "e22d4cdb-c2aa-5a6c-ae54-945ea26e91ce",
+      "created": "2026-09-13",
+      "sourceSha256": "0cc3a0874b187dab7fa99dec679038b619065cbccfe5b6c16f82a0ca4e07ec45",
+      "target": ".agents/notes/workbench/island/island-hifi-optimized-alignment.md"
+    },
+    {
+      "source": ".agents/notes/workbench/markdown-emphasis-orange-text.md",
+      "id": "0d703ca1-d703-451f-9ac6-15792c08f45d",
+      "created": "2026-09-27",
+      "sourceSha256": "71fb9ad5dfd40619c2414f955e14067196dd39aa53ef1a4c3c3bf4d20eba7095",
+      "target": ".agents/notes/workbench/files/markdown-emphasis-orange-text.md"
+    },
+    {
+      "source": ".agents/notes/workbench/markdown-pane-entry.md",
+      "id": "658f6a13-21ad-40b6-ade0-29c3eed3f923",
+      "created": "2026-10-13",
+      "sourceSha256": "c6914d99e488b44f1f1d8497f7d82317d962edba90b50167b5c3bce468a0b15e",
+      "target": ".agents/notes/workbench/files/markdown-pane-entry.md"
+    },
+    {
+      "source": ".agents/notes/workbench/markdown-preview-local-assets.md",
+      "id": "64286344-5e03-5193-8250-854abd64acff",
+      "created": "2026-09-18",
+      "sourceSha256": "facdc3158e2a11cfcef7da9a92f8ce3659c716fd4fc052b06b0716d3d2892046",
+      "target": ".agents/notes/workbench/files/markdown-preview-local-assets.md"
+    },
+    {
+      "source": ".agents/notes/workbench/note-drawer-markdown-toolbar.md",
+      "id": "b327657e-4cf1-561a-98fd-d365d7edc259",
+      "created": "2026-09-19",
+      "sourceSha256": "84573870eb45003075d7545b58916eb059dcf75fef8b19e2c268b46412a16a09",
+      "target": ".agents/notes/workbench/files/note-drawer-markdown-toolbar.md"
+    },
+    {
+      "source": ".agents/notes/workbench/plugin-contract-v1.md",
+      "id": "144067d8-ab32-445a-bef0-d5e0c2075cc3",
+      "created": "2026-10-22",
+      "sourceSha256": "21f5aa9c43c3e8084d5a95dca164075afa81995a54995b8ee2b29fdfc74e07c8",
+      "target": ".agents/notes/plugins/plugin-contract-v1.md"
+    },
+    {
+      "source": ".agents/notes/workbench/plugin-platform-design.md",
+      "id": "43efa5a7-e16c-4cc7-846b-f271f8366260",
+      "created": "2026-10-22",
+      "sourceSha256": "49a574e614bba8f082cad59e0fecac6c40043410835623c47092559f059c08b4",
+      "target": ".agents/notes/plugins/plugin-platform-design.md"
+    },
+    {
+      "source": ".agents/notes/workbench/preview-editor-display-style.md",
+      "id": "dfdaad8f-cf1b-40f5-8509-9a5d97bfb876",
+      "created": "2026-10-20",
+      "sourceSha256": "a5f704a0aabdda2e6c47f074697123bebb086d1c2c1e8927ea159089fb4f4619",
+      "target": ".agents/notes/workbench/files/preview-editor-display-style.md"
+    },
+    {
+      "source": ".agents/notes/workbench/product-tour.md",
+      "id": "609e58ef-9930-59ef-80b7-80cc5890cb26",
+      "created": "2026-09-18",
+      "sourceSha256": "70ec93f5f3f5bc59be27b0d139ee83b9a90c17e6e38b043ab994e06ffbad3b0e",
+      "target": ".agents/notes/workbench/appearance/product-tour.md"
+    },
+    {
+      "source": ".agents/notes/workbench/product-workspace.md",
+      "id": "034fb695-ff94-5476-b085-9818bcbef5c1",
+      "created": "2026-09-13",
+      "sourceSha256": "d90700df60d2812af9713939dae80f5e3ccbd1de694827d6ec4c0a9a73959627",
+      "target": ".agents/notes/workbench/files/product-workspace.md"
+    },
+    {
+      "source": ".agents/notes/workbench/requirements/design-plugin-live-preview.md",
+      "id": "bf633171-c560-4352-bb19-85298d662537",
+      "created": "2026-12-01",
+      "sourceSha256": "8af4787c66eb2e8d231956a306614eb2f4d6b234da73bd8b9b9a9a1e1acb951a",
+      "target": ".agents/notes/plugins/design/requirements/design-plugin-live-preview.md"
+    },
+    {
+      "source": ".agents/notes/workbench/requirements/entrance-choreography.md",
+      "id": "6bf16027-53e7-4511-8166-65c8b37b9e67",
+      "created": "2026-10-23",
+      "sourceSha256": "6b9305b5466e4ba7c5d9d1163a7f86dfeb68e36b81dfa5a08999322b456cfb8c",
+      "target": ".agents/notes/workbench/appearance/requirements/entrance-choreography.md"
+    },
+    {
+      "source": ".agents/notes/workbench/requirements/planche-theme.md",
+      "id": "b6df1d4e-3a6c-47f3-a062-48e6867f9d0f",
+      "created": "2026-09-23",
+      "sourceSha256": "dc29e0a4109249952738701bfc0b592af2bc31579782527eafeaa44b7bee56e6",
+      "target": ".agents/notes/workbench/appearance/requirements/planche-theme.md"
+    },
+    {
+      "source": ".agents/notes/workbench/requirements/plugin-architecture-forms.md",
+      "id": "96a2f5cd-166e-4982-a444-7640858f0a5f",
+      "created": "2026-09-09",
+      "sourceSha256": "e16a9fd73db71ef12c1593778d3bd3c68cc4b6737403cfbdf5d11b686166a691",
+      "target": ".agents/notes/plugins/requirements/plugin-architecture-forms.md"
+    },
+    {
+      "source": ".agents/notes/workbench/requirements/plugin-import-debug.md",
+      "id": "80e8b427-d263-42f4-b7cd-8313548c9e2a",
+      "created": "2026-09-09",
+      "sourceSha256": "df28b939f2f6099286c9cebfe31969899239c9c1ba15a6dbcc095f8a22c2a53c",
+      "target": ".agents/notes/plugins/requirements/plugin-import-debug.md"
+    },
+    {
+      "source": ".agents/notes/workbench/right-chat-column-card-language.md",
+      "id": "5f33b918-b5f8-4098-980c-f6e6e174b86b",
+      "created": "2026-10-07",
+      "sourceSha256": "dd9a349f7d40f7a2b296d757b87a7a48ce7b21885c4b1dc3181bd3b54bf46b8f",
+      "target": ".agents/notes/workbench/conversation/right-chat-column-card-language.md"
+    },
+    {
+      "source": ".agents/notes/workbench/run-config-island-cards.md",
+      "id": "8de1e0b8-22da-4a82-87c6-5622d8de4d8e",
+      "created": "2026-10-07",
+      "sourceSha256": "ca101732eca6c174101c0b9d8a694f59c9d6d4d933b8fe168b0c31d842e6aadd",
+      "target": ".agents/notes/workspace/projects/run-config-island-cards.md"
+    },
+    {
+      "source": ".agents/notes/workbench/run-orb-budding.md",
+      "id": "80e64e6f-91eb-50a2-94b4-fbc40b112e10",
+      "created": "2026-09-09",
+      "sourceSha256": "fbf683620c1a8a0379ee471e1e13b820decf2710f134465696df6f95d7d669fe",
+      "target": ".agents/notes/workspace/projects/run-orb-budding.md"
+    },
+    {
+      "source": ".agents/notes/workbench/runtime-drawer-cards-resize.md",
+      "id": "faacdaf7-3feb-5b33-90e0-eeb59d6b0c62",
+      "created": "2026-09-19",
+      "sourceSha256": "7c2695f496278d67158020f51bd24a470b6085c1454166a7fc1f1a57e4ee13b7",
+      "target": ".agents/notes/workspace/projects/runtime-drawer-cards-resize.md"
+    },
+    {
+      "source": ".agents/notes/workbench/service-integrations.md",
+      "id": "bd06538e-063f-4de8-a3da-11b0dccd41d5",
+      "created": "2026-10-14",
+      "sourceSha256": "207c1d82ad4c906eb605fcab4c6a0664e646e9bf759aec4ad21300545d45334a",
+      "target": ".agents/notes/plugins/integrations/service-integrations.md"
+    },
+    {
+      "source": ".agents/notes/workbench/session-card-surface.md",
+      "id": "764d5d26-8d0d-4307-9b77-af3e22e2ac11",
+      "created": "2026-09-29",
+      "sourceSha256": "5d002e61ad9c4d1c54aebbb11fbea4a0223099aaf9b8ee90124de39d9106fd4a",
+      "target": ".agents/notes/sessions/records/session-card-surface.md"
+    },
+    {
+      "source": ".agents/notes/workbench/settings-layout.md",
+      "id": "35775a71-6b34-4a93-aaf5-55f6a65500b9",
+      "created": "2026-10-15",
+      "sourceSha256": "40ee0e5fd26738bb2450eab2003940e602c59dfc26b758a8b7d5ad87200cd7f1",
+      "target": ".agents/notes/workbench/appearance/settings-layout.md"
+    },
+    {
+      "source": ".agents/notes/workbench/slate-logo-redesign.md",
+      "id": "cf5310f1-3f10-484b-9823-a510d178ec02",
+      "created": "2026-09-29",
+      "sourceSha256": "8397334f1c1162fc7cea4ca652a7c5f55224acc8ba9d3f444bcb29db85e6ed06",
+      "target": ".agents/notes/workbench/appearance/slate-logo-redesign.md"
+    },
+    {
+      "source": ".agents/notes/workbench/standalone-editor-auto-refresh.md",
+      "id": "fe22dc2d-905a-4918-b15d-8e096d75aa49",
+      "created": "2026-09-27",
+      "sourceSha256": "85363300188bb81632d31415556f581cd8d8d74473b39a818ebc74f8060b636e",
+      "target": ".agents/notes/workbench/files/standalone-editor-auto-refresh.md"
+    },
+    {
+      "source": ".agents/notes/workbench/standalone-editor-initial-theme.md",
+      "id": "426a6a02-88c3-4b47-9a95-4bb45e1693b4",
+      "created": "2026-10-18",
+      "sourceSha256": "0e032c67f0d0154ec1831c2ca9a70aab2483093fa778655ee836e94f601c8202",
+      "target": ".agents/notes/workbench/appearance/standalone-editor-initial-theme.md"
+    },
+    {
+      "source": ".agents/notes/workbench/tasks/docker-management-entry.md",
+      "id": "f4a76b28-1796-44dc-9f03-6f3bded72f27",
+      "created": "2026-10-13",
+      "sourceSha256": "468cd6811bd1a179a0aaa3d1c94719f5a61d760caaae564c6035d2f7f9716116",
+      "target": ".agents/notes/plugins/integrations/tasks/docker-management-entry.md"
+    },
+    {
+      "source": ".agents/notes/workbench/tasks/island-behavior-system.md",
+      "id": "018a168e-df09-4bfd-b7f9-935d78b7b032",
+      "created": "2026-10-23",
+      "sourceSha256": "13b15f86ca35d85e5af6438995c2adf8d81c26319c62e99532840e68ada45093",
+      "target": ".agents/notes/workbench/island/tasks/island-behavior-system.md"
+    },
+    {
+      "source": ".agents/notes/workbench/terminal-dialog-dual-mode.md",
+      "id": "0cb67585-99d2-49a1-975e-e88fe85e7ed6",
+      "created": "2026-10-30",
+      "sourceSha256": "290b01271f76876c35da0053bdb00346c655165f485948d9ca688f4e01be3846",
+      "target": ".agents/notes/workbench/conversation/terminal-dialog-dual-mode.md"
+    },
+    {
+      "source": ".agents/notes/workbench/theme-system.md",
+      "id": "41a64d3c-2811-4dc8-a1ab-2c5c541ec123",
+      "created": "2026-11-03",
+      "sourceSha256": "aca56e4137760e21cb4396c1288c06bce008bf3ac915b119184e9afc8145e881",
+      "target": ".agents/notes/workbench/appearance/theme-system.md"
+    },
+    {
+      "source": ".agents/notes/workbench/turn-change-card-external-cli.md",
+      "id": "82bea9ca-7e3d-55f9-a887-3646790aaca6",
+      "created": "2026-09-21",
+      "sourceSha256": "9ace409e4fd42f9caee4b48f607da03b956a7aa162a525da0f3b11f62ee7136f",
+      "target": ".agents/notes/workbench/conversation/turn-change-card-external-cli.md"
+    },
+    {
+      "source": ".agents/notes/workbench/turn-change-island.md",
+      "id": "2f49a04f-4afd-49c5-9433-5581f7d9680f",
+      "created": "2026-09-21",
+      "sourceSha256": "eb936248a4bf1eba8d46f01c393bf1b7c3640450560fa356a9466121ac0cc5d7",
+      "target": ".agents/notes/workbench/conversation/turn-change-island.md"
+    },
+    {
+      "source": ".agents/notes/workbench/unified-file-window.md",
+      "id": "a7f6ec51-374b-4d1e-919b-169f19a7e39d",
+      "created": "2026-10-20",
+      "sourceSha256": "1a92ee038919fc684d03591a2f7ed13f13429914ae2199cc2f3fc36c3f59bfaa",
+      "target": ".agents/notes/workbench/files/unified-file-window.md"
+    },
+    {
+      "source": ".agents/notes/workbench/worktree-run-test-target.md",
+      "id": "cc4811c7-b7f1-490f-8770-81eaae8805e6",
+      "created": "2026-10-12",
+      "sourceSha256": "88bdc960a8d9a1afaf95d2e9e1c313710705c2734998fa6331905dc14738af20",
+      "target": ".agents/notes/workspace/projects/worktree-run-test-target.md"
+    }
+  ],
+  "absorptions": [
+    {
+      "source": ".agents/notes/agent/handoff-brief.md",
+      "id": "a972542e-5b39-5d6a-bf51-5179c72086bc",
+      "created": "2026-09-18",
+      "sourceSha256": "ffe089659c78723cd4350b88b700a85e7075f7c04eb7048b8716a4d6de526cbd",
+      "reason": "旧桌面执行器已退役，压缩交接格式仅适用于当时的评审宿主。",
+      "absorbedInto": ".agents/notes/agent/harness/harness-execution-adapter-s8.md",
+      "survivingId": "553f17a8-e800-5e4a-ac55-ae454a51825b"
+    },
+    {
+      "source": ".agents/notes/blueprint/documents/history/blueprint-migration.md",
+      "id": "1915e29e-2d68-5b6d-9fbd-b2f1219dec9c",
+      "created": "2026-09-18",
+      "sourceSha256": "2e8b876beb1c7e207e12a2b2386d1e2448d3ce406ddaa0b56a676d417aa4d882",
+      "reason": "旧 JSON 的导入与迁移已有共享读取入口和固定迁移证据。",
+      "absorbedInto": ".agents/notes/blueprint/documents/module.md",
+      "survivingId": "bd612cd8-0676-4c46-98ba-81d1dc008505"
+    },
+    {
+      "source": ".agents/notes/blueprint/documents/history/harness-project-graph-s4.md",
+      "id": "bcadcdc9-1fc3-566c-90a9-e9d9f59b5b9d",
+      "created": "2026-09-16",
+      "sourceSha256": "7f29fd22cf541528c73895a98f698490b723f04bcae8db8460b0fdffdf74243e",
+      "reason": "旧的双轨工程图由原始 Note 索引替代。",
+      "absorbedInto": ".agents/notes/blueprint/documents/module.md",
+      "survivingId": "bd612cd8-0676-4c46-98ba-81d1dc008505"
+    },
+    {
+      "source": ".agents/notes/blueprint/documents/history/proposed-notes-harness-migration.md",
+      "id": "2c0f6364-2d0f-53af-9b70-966f8a57ec97",
+      "created": "2026-09-19",
+      "sourceSha256": "dcbcdcf86beafe1774c77b4478afcb10e9aaa3613d952061579bfc7b3e98511e",
+      "reason": "单次提案导入批次已结束，来源与身份由 v2 迁移清单保留。",
+      "absorbedInto": ".agents/notes/blueprint/documents/module.md",
+      "survivingId": "bd612cd8-0676-4c46-98ba-81d1dc008505"
+    },
+    {
+      "source": ".agents/notes/blueprint/maintenance/harness-undo.md",
+      "id": "ee0e8ff1-8aba-560e-8585-498c71f1718c",
+      "created": "2026-09-18",
+      "sourceSha256": "b46abdf4a054ba599bdd778a41e232793f61dbc77210b37d25d99300568f1f89",
+      "reason": "普通维护已取消通用撤销，建议修复保留独立撤回。",
+      "absorbedInto": ".agents/notes/blueprint/maintenance/module.md",
+      "survivingId": "a09981f4-1a94-42ce-9255-2e1127cfa37b"
+    },
+    {
+      "source": ".agents/notes/blueprint/navigation/history/blueprint-card-ui.md",
+      "id": "032db994-4a8b-483a-93df-3f9c0cc025cf",
+      "created": "2026-09-01",
+      "sourceSha256": "923be346e7c8b195a477114e52b3e51721f7d50a6145d47d5e267c34edd0bd29",
+      "reason": "独立卡片原型已由插件画布与详情导航替代。",
+      "absorbedInto": ".agents/notes/blueprint/navigation/module.md",
+      "survivingId": "17bbe20e-f05c-470c-aee1-3f92a86369ab"
+    },
+    {
+      "source": ".agents/notes/desktop/preview-portable-redelivery.md",
+      "id": "7fb01326-4bc0-47b2-9814-eba3df99032d",
+      "created": "2026-10-07",
+      "sourceSha256": "8ecd25d1b06d5b41b12a68671d6e1b99a5c1a4e4f506731784354a431f26f1cc",
+      "reason": "旧版便携预览交付命名和本地批次不再指导发布。",
+      "absorbedInto": ".agents/notes/desktop/release/release-delivery-design.md",
+      "survivingId": "8bda71ec-1f76-4d89-aabc-f193b2579438"
+    },
+    {
+      "source": ".agents/notes/desktop/readme-presentation-plan.md",
+      "id": "e5e557ca-a155-4dd5-834e-7b51c4adcf72",
+      "created": "2026-10-18",
+      "sourceSha256": "ff79c113e30ee829caef5cb089c655a6284f55d780d4c8036f45b9b49e02bb00",
+      "reason": "重录清单已完成，维护方法归 README 演示专题。",
+      "absorbedInto": ".agents/notes/desktop/readme-showcase.md",
+      "survivingId": "7b4800da-0ea0-4f63-9f15-7ce60e721bd7"
+    },
+    {
+      "source": ".agents/notes/desktop/release-verify-repair.md",
+      "id": "dda0c41e-4581-4de5-af98-8fbdc2e768f5",
+      "created": "2026-09-27",
+      "sourceSha256": "caed8f34eb7799781123d9e19cf8acc67a4d05d6a099829290919b06c09985f5",
+      "reason": "旧标签的一次性修复已归入验证环境和固定依赖说明。",
+      "absorbedInto": ".agents/notes/desktop/release/reproducible-verification.md",
+      "survivingId": "914a7e92-7fbd-4424-8fe2-a648bc24d2fd"
+    },
+    {
+      "source": ".agents/notes/sessions/checkpoints/checkpoint-retention.md",
+      "id": "bfc7dcb4-f257-4931-ae82-11ec0fcc55e1",
+      "created": "2026-09-21",
+      "sourceSha256": "631a1d7449c5025581d5fb2527c8997235b147eebbf42368e7bcbe6296c47b4c",
+      "reason": "按数量和年龄保留旧快照的策略已退出。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/sessions/checkpoints/checkpoint-safety.md",
+      "id": "94f306fb-8a21-5ef6-ae2f-34eea7a35f1a",
+      "created": "2026-06-27",
+      "sourceSha256": "806bbf4e20acc0883fce7d0832872f8497a0807c49981a5d834fb134bc5371c1",
+      "reason": "文件快照捕获和显式恢复入口已退出。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/sessions/checkpoints/session-checkpoint-count-truth.md",
+      "id": "b363ad92-ed9e-4a63-808b-032e16283edd",
+      "created": "2026-09-22",
+      "sourceSha256": "9e2e43ca1ad42c2727dd326241bf557a129e33d78cfdad7c54a03311ca150862",
+      "reason": "检查点计数与列表已经停用。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/sessions/checkpoints/session-checkpoint-expand.md",
+      "id": "d216f355-f951-4f60-b209-7bb98b08dcbf",
+      "created": "2026-09-22",
+      "sourceSha256": "9cca123f60b780c7e57ae3bd0f4997255f934666186c660a3f3fe1b9a37b9b5b",
+      "reason": "会话展开面板不再提供还原点。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/sessions/checkpoints/session-checkpoint-migration.md",
+      "id": "bb3ef36c-f74e-4589-98c7-601f8823d367",
+      "created": "2026-09-21",
+      "sourceSha256": "727d0bbaad0205848f7b774f29df82c8584ea9f8b6f6ec946fce4e18695f86ff",
+      "reason": "旧快照已停止迁入，现仅清理已识别的数据。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/sessions/records/external-session-transcript-backfill.md",
+      "id": "d0720a3c-13f0-5cc0-9a16-d509e755ef47",
+      "created": "2026-09-22",
+      "sourceSha256": "e0130dc3397479c0c2d31bd11b413e593b9664709a211fa5c62fb4b3501a0a26",
+      "reason": "外部转录回填已实现，合入现行扫描和解析决策。",
+      "absorbedInto": ".agents/notes/sessions/records/external-session-backfill.md",
+      "survivingId": "18fffeff-4922-423d-9f15-0e27f69048d2"
+    },
+    {
+      "source": ".agents/notes/sessions/requirements/restore-point-reliability.md",
+      "id": "99a80260-0bb2-48a2-99ae-71275e2cb100",
+      "created": "2026-10-10",
+      "sourceSha256": "276141bd9f0114936a80cd112b6f186dec9f5b489866ad406b31226963e5787f",
+      "reason": "文件还原点需求已取消。仍有效的会话身份约束归会话记录。",
+      "absorbedInto": ".agents/notes/sessions/checkpoints/module.md",
+      "survivingId": "984f67da-38f0-455e-8903-2b0083c5b533"
+    },
+    {
+      "source": ".agents/notes/terminal/mcp-terminal-coverage.md",
+      "id": "b74b3c92-914f-43df-8030-682786a1bba7",
+      "created": "2026-10-04",
+      "sourceSha256": "e121860a20ff5792baf56fb474f7aaf2e228e6ab182fa9f30a618ab5e0262711",
+      "reason": "独立知识库 MCP 已移除，工程 Note 的外部接入改由 WorkflowX 提供。",
+      "absorbedInto": ".agents/notes/blueprint/note-mcp.md",
+      "survivingId": "974eb491-a926-4553-8a1d-500da5a25325"
+    },
+    {
+      "source": ".agents/notes/workbench/entry-switch-navigation.md",
+      "id": "2a6cd90c-60fa-5fdf-acc4-2989cdf5bdc2",
+      "created": "2026-09-19",
+      "sourceSha256": "5a9517ef78bcb4e4ccda7965a690223545e133dde461b6a5369cd3ec972235b2",
+      "reason": "旧版入口切换已结束，当前读取与写入遵循仓库固定的 v2 规范。",
+      "absorbedInto": ".agents/notes/blueprint/workflowx-v2-adoption.md",
+      "survivingId": "7359ef5b-8cbb-4e30-a727-9a4907ac5fa0"
+    },
+    {
+      "source": ".agents/notes/workbench/notecard-rename-draft-card.md",
+      "id": "387ee6c3-8aa7-5bee-958c-b0f420249b10",
+      "created": "2026-09-22",
+      "sourceSha256": "e160288d9d4e841f55f2a2d8f04d049a33c6d40f222c1732e4c91b9620454b4d",
+      "reason": "DraftCard 命名已落地，草稿与工程 Note 的分工归 Markdown 编辑器。",
+      "absorbedInto": ".agents/notes/workbench/files/note-drawer-markdown-toolbar.md",
+      "survivingId": "b327657e-4cf1-561a-98fd-d365d7edc259"
+    }
+  ]
+}

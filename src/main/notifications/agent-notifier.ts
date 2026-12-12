@@ -1,4 +1,4 @@
-// Note: platform delivery and click routing — see .agents/notes/agent/agent-notifications.md
+// Note: platform delivery and click routing — see .agents/notes/workbench/island/agent-notifications.md
 import { localPlatform } from '../platform/local-platform'
 import type { BrowserWindow, Notification } from 'electron'
 import * as electron from 'electron'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md - the host validates each workspace context.
+// Note: .agents/notes/plugins/plugin-contract-v1.md - the host validates each workspace context.
 import { randomUUID } from 'node:crypto'
 import { readMarkdownView } from '@janus-agent/harness-core'
 import { join, resolve } from 'node:path'
@@ -100,7 +100,7 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
     return job
   }
   // Note: each actual worktree owns its maintenance state and immutable root binding;
-  // see .agents/notes/planning/blueprint-official-plugin.md#worktree-显示切换.
+  // see .agents/notes/blueprint/blueprint-official-plugin.md#worktree-显示切换.
   const maintenance = new Map<string, ReturnType<typeof nativeMaintenance>>()
   const maintenanceFor = (project: z.infer<typeof nativeProjectSchema>) => {
     const checkout = project.id + '\0' + key(project.root)

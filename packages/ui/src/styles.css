@@ -4,7 +4,7 @@
 pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; white-space: pre; }
 .markdown-preview .task-list-item { list-style-type: none; }
 
-/* Note: .agents/notes/workbench/theme-system.md */
+/* Note: .agents/notes/workbench/appearance/theme-system.md */
 :is(.markdown-preview, .janus-chat-message-content) {
   & tbody > tr:nth-child(even) > td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
   & tbody > tr:is(:hover, :focus-within) > td { background: var(--shell-hover); }
@@ -19,7 +19,7 @@ pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; whit
   color: var(--shell-text);
 }
 
-/* Note: .agents/notes/workbench/settings-layout.md. Public, theme-token based controls; no brand accent. */
+/* Note: .agents/notes/workbench/appearance/settings-layout.md. Public, theme-token based controls; no brand accent. */
 :root, [data-jx-surface='settings'] {
   --jx-settings-form-width: 736px;
   --jx-settings-surface: transparent;
@@ -279,7 +279,7 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 .jx-settings-client-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid var(--shell-border-soft); border-radius: 8px; background: var(--shell-card); }
 .jx-settings-client-icon img, .jx-settings-client-icon svg { width: 22px; height: 22px; object-fit: contain; }
 
-/* Grouped preferences and wide content share their rhythm. See .agents/notes/workbench/settings-layout.md. */
+/* Grouped preferences and wide content share their rhythm. See .agents/notes/workbench/appearance/settings-layout.md. */
 [data-jx-surface][data-jx-settings-layout] {
   display: flex;
   flex-direction: column;

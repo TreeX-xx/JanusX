@@ -7,7 +7,7 @@
 :root[data-memory-saver] { --janusx-lightweight: on; }
 
 /* Foreground loads, scoped to the content being replaced.
-   Note: .agents/notes/workbench/file-tree-reveal-race.md */
+   Note: .agents/notes/workbench/files/file-tree-reveal-race.md */
 @media (prefers-reduced-motion: no-preference) {
   [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
@@ -41,7 +41,7 @@ body {
   height: 100vh;
 }
 
-/* Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+/* Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
    Windows keeps the theme canvas until a surface needs alpha. AppKit also uses it for clear corners. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-sidebar-material]:has(.workbench-shell:is([data-platform='darwin'], [data-sidebar-glass], [data-conversation-glass])) {
@@ -534,7 +534,7 @@ textarea::placeholder {
   border: 1px solid var(--shell-border);
   border-radius: 8px;
   /* 实色卡片：去掉毛玻璃，半透底 + blur 在主窗口上就是灰色玻璃壳，与桌面 Toast 同口径
-     Note: solid card without backdrop-filter — see .agents/notes/desktop/desktop-toast.md
+     Note: solid card without backdrop-filter — see .agents/notes/workbench/island/desktop-toast.md
      颜色走主题统一令牌（默认 planche 纸面、dark 经典黑），禁止硬编码色。 */
   background: var(--shell-card);
   box-shadow: 0 16px 42px color-mix(in srgb, var(--shadow-color) 35%, transparent), inset 0 1px 0 var(--shell-border-soft);
@@ -736,7 +736,7 @@ textarea::placeholder {
   initial-value: 0;
 }
 
-/* Note: .agents/notes/terminal/terminal-sidebar-states.md
+/* Note: .agents/notes/workbench/terminal-sidebar-states.md
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
   --workbench-expanded-width: round(nearest, clamp(216px, calc((100vw - 2 * var(--window-frame-inset)) * .1875), 280px), 1px);
@@ -796,7 +796,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   /* Paint the session tint once, behind the active pane and its titlebar.
-     See .agents/notes/workbench/standalone-editor-initial-theme.md. */
+     See .agents/notes/workbench/appearance/standalone-editor-initial-theme.md. */
   html[data-sidebar-material] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
