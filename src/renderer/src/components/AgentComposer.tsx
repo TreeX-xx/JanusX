@@ -19,7 +19,8 @@ import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
 import { useWorkerShortcuts } from './janus/useWorkerShortcuts'
-import { designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
+import { openAutomationShortcut } from '@/stores/automations'
+import { automationShortcut, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
 import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
 import { openTerminalDesign } from '@/design/open-preview'
 import { openExtensionView } from '@/extensions/workbench'
@@ -67,8 +68,9 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }, [terminalId, historyScope, snapshot?.mode, snapshot?.threadId])
   const [importing, setImporting] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
+  const [automationError, setAutomationError] = useState(false)
   const [designError, setDesignError] = useState(false)
-  useEffect(() => { setDesignError(false) }, [draft, terminalId])
+  useEffect(() => { setDesignError(false); setAutomationError(false) }, [draft, terminalId])
   const [panel, setPanel] = useState<Panel | null>(null)
   const [search, setSearch] = useState('')
   const [modelProvider, setModelProvider] = useState('')
@@ -317,6 +319,12 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       if (activeChoice && !activeChoice.disabled) activeChoice.run()
     } else if (!importing) {
       setAcceptedCommand(null)
+      const automation = automationShortcut(draft)
+      if (automation !== undefined) {
+        if (activeReferences.length) { setAutomationError(true); return }
+        if (canSend && openAutomationShortcut(automation)) setDraft('')
+        return
+      }
       const capabilities = selectedConversationCapabilities(draft)
       if (capabilities.includes('design') && !toolViews.some(view => view.id === DESIGN_VIEW)) {
         setDesignError(true)
@@ -369,6 +377,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   return <form className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
     {shortcuts.control}
     {figma.notice}
+    {automationError && <p role="alert" className={styles.pickerMessage}>{t('common:automations.attachmentConflict')}</p>}
     {designError && <p role="alert" className={styles.pickerMessage}>{t('conversation.capabilities.designUnavailable')}</p>}
     {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}
     {showSpeed && <span className="sr-only" role="status">{speedPhase && t(speedPending ? 'conversation.speedChanging' : 'conversation.speedChanged', { speed: t(`conversation.speed.${speedIcon}`) })}</span>}

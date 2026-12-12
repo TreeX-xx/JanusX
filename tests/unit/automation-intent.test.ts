@@ -9,3 +9,15 @@ describe('Island automation intent', () => {
     it(`keeps ordinary chat in place: ${text}`, () => expect(isAutomationRequest(text)).toBe(false))
   }
 })
+
+it('keeps raw and tagged automation shortcuts separate from normal hashes', async () => {
+  const { automationShortcut, capabilityPrompt, capabilityPromptParts } = await import('../../src/shared/conversation-capabilities')
+  expect(automationShortcut('#自动化')).toBe('')
+  expect(automationShortcut('#Automations review on Mondays')).toBe('review on Mondays')
+  expect(automationShortcut('每周审查 [[capability:automations]]')).toBe('每周审查')
+  expect(automationShortcut('https://example.invalid/#automation')).toBeUndefined()
+  expect(automationShortcut('#automation-test')).toBeUndefined()
+  const prompt = capabilityPrompt('Review', ['automations'])
+  expect(prompt).toContain('automation_review')
+  expect(capabilityPromptParts(prompt)).toEqual({ text: 'Review', capabilities: ['automations'] })
+})

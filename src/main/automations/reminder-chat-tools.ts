@@ -7,7 +7,7 @@ export const REMINDER_CHAT_PROMPT = `When the user asks for a recurring reminder
 
 const parameters = z.object({
   action: z.enum(['list', 'propose']), id: z.string().optional(), revision: z.number().int().optional(),
-  name: z.string().trim().min(1).max(120).optional(), message: z.string().trim().min(1).max(2000).optional(),
+  cardId: z.string().min(1).optional(), name: z.string().trim().min(1).max(120).optional(), message: z.string().trim().min(1).max(2000).optional(),
   schedule: z.enum(['interval', 'daily', 'weekdays', 'weekly', 'manual']).optional(),
   intervalMinutes: z.number().int().min(1).max(10080).optional(), time: z.string().optional(),
   timezone: z.string().optional(), weekday: z.number().int().min(0).max(6).optional(), enabled: z.boolean().optional(),
@@ -28,6 +28,7 @@ export function attachReminderChatTools(ports: ChatTurnPorts, signal: AbortSigna
         const previous = args.id ? service.list().find(card => card.id === args.id && isReminder(card)) : undefined
         if (args.id && (!previous || previous.revision !== args.revision)) throw new Error('revision_conflict: list reminders and use the current revision')
         const { action: _action, id: _id, revision: _revision, message, ...patch } = args
+        if (patch.cardId && (previous ? previous.cardId !== patch.cardId : !service.listCards().some(card => card.id === patch.cardId))) throw new Error('Unknown or changed card')
         const schedule = patch.schedule ?? (patch.intervalMinutes ? 'interval' : previous?.schedule)
         if (!schedule) throw new Error('Ask the user for the reminder schedule')
         const changingSchedule = !previous || previous.schedule !== schedule
@@ -38,7 +39,7 @@ export function attachReminderChatTools(ports: ChatTurnPorts, signal: AbortSigna
         const input = automationInputSchema.parse({ ...base, ...patch, schedule, enabled: previous ? patch.enabled ?? previous.enabled : false,
           tasks: [{ id: 'notify', kind: 'notification', message: message ?? base.tasks[0].message }] })
         signal.throwIfAborted(); toolSignal.throwIfAborted()
-        pending = { input, id: previous?.id, revision: previous?.revision }; onDraft(pending)
+        pending = { input, fromAgent: true, id: previous?.id, revision: previous?.revision }; onDraft(pending)
         return { content: JSON.stringify({ draft: pending, saved: false, message: 'Draft ready. Review and Save/Enable in the automation panel. Runs only while JanusX is running.' }) }
       } catch (error) { return { content: error instanceof Error ? error.message : String(error), isError: true } }
     },

@@ -13,8 +13,12 @@ export async function resolveRepository(root: string): Promise<string> {
 export async function resolveHead(root: string, branch: string): Promise<string> {
   if (branch.startsWith('refs/') && !branch.startsWith('refs/heads/')) throw new Error('Only local branches are supported by this template')
   const ref = branch.startsWith('refs/heads/') ? branch : `refs/heads/${branch}`
-  await git(root, ['check-ref-format', ref])
-  return (await git(root, ['rev-parse', '--verify', `${ref}^{commit}`])).trim()
+  try {
+    await git(root, ['check-ref-format', ref])
+    return (await git(root, ['rev-parse', '--verify', `${ref}^{commit}`])).trim()
+  } catch {
+    throw new Error(`branch_unavailable: Cannot resolve local branch ${branch}`)
+  }
 }
 export async function range(root: string, head: string, base: string): Promise<AutomationPreview> {
   if (!/^[a-f0-9]{40,64}$/.test(base)) throw new Error('baseline_conflict: select a full commit SHA')

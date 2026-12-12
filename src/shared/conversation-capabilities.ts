@@ -1,11 +1,18 @@
 // Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
 import type { FigmaCapabilityContext } from './codex-figma'
-export const conversationCapabilities = ['design', 'figma'] as const
+export const conversationCapabilities = ['design', 'figma', 'automations'] as const
 export type ConversationCapability = typeof conversationCapabilities[number]
 
 export const capabilityToken = (id: ConversationCapability) => `[[capability:${id}]]`
-export const capabilityLabel = (id: ConversationCapability) => id === 'design' ? '#Design' : '#Figma'
-const tokens = /\[\[capability:(design|figma)\]\]/g
+export const capabilityLabel = (id: ConversationCapability) => id === 'design' ? '#Design' : id === 'figma' ? '#Figma' : '#Automations'
+const tokens = /\[\[capability:(design|figma|automations)\]\]/g
+
+export function automationShortcut(text: string): string | undefined {
+  const prefix = /^#(?:自动化|automations?)(?=$|\s)/i
+  const value = text.trim()
+  if (prefix.test(value)) return value.replace(prefix, '').trim()
+  if (value.includes(capabilityToken('automations'))) return value.replaceAll(capabilityToken('automations'), '').trim()
+}
 
 export function normalizeConversationCapabilities(value: unknown): ConversationCapability[] {
   return Array.isArray(value) ? conversationCapabilities.filter(id => value.includes(id)) : []
@@ -20,6 +27,7 @@ export const displayCapabilityText = (text: string) => text.replace(tokens, (_, 
 
 export function capabilityPrompt(text: string, capabilities: ConversationCapability[], options: { design?: string; figma?: FigmaCapabilityContext } = {}): string {
   const instructions: string[] = []
+  if (capabilities.includes('automations')) instructions.push('Use automation_review for Git reviews or automation_reminder for reminders. Prepare a draft in Automations for the user to confirm. Do not start a Worker, edit files, or claim the draft has been saved or enabled.')
   if (capabilities.includes('design') && options.design) instructions.push(options.design)
   if (capabilities.includes('figma')) {
     const figma = options.figma
@@ -33,7 +41,7 @@ export function capabilityPrompt(text: string, capabilities: ConversationCapabil
 }
 
 export function capabilityPromptParts(prompt: string): { text: string; capabilities: ConversationCapability[] } {
-  const marker = /\n\n\[Capabilities selected for this request: ((?:design|figma)(?:,(?:design|figma))?)\]\n\n/.exec(prompt)
+  const marker = /\n\n\[Capabilities selected for this request: ((?:design|figma|automations)(?:,(?:design|figma|automations))*)\]\n\n/.exec(prompt)
   return marker ? { text: prompt.slice(0, marker.index), capabilities: normalizeConversationCapabilities(marker[1].split(',')) }
     : { text: prompt, capabilities: [] }
 }

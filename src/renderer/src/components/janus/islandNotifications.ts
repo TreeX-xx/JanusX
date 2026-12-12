@@ -134,7 +134,9 @@ export function automationNotification(run: AutomationRun): IslandNotification {
     groupKey: isReminder(run.snapshot) ? `reminder:${run.definitionId}` : undefined,
     automation: { id: run.id, definitionId: run.definitionId },
     severity: run.state === 'failed' ? 'failed' : run.state === 'needs_attention' || run.report?.incomplete ? 'attention' : run.state === 'succeeded' ? 'success' : 'info',
-    copy: { titleKey: 'common:automations.title', titleText: run.snapshot.name, subtitleText: run.message ?? run.report?.summary ?? run.reason ?? run.state },
+    copy: { titleKey: 'common:automations.title', titleText: run.snapshot.name, ...(run.batchSummary
+      ? { subtitleKey: 'common:automations.batchSummary', subtitleValues: run.batchSummary }
+      : { subtitleText: run.message ?? run.report?.summary ?? run.reason ?? run.state }) },
     actions: [{ id: 'open-automation', primary: true }], createdAt: Date.parse(run.finishedAt ?? run.startedAt) }
 }
 

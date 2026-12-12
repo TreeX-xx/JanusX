@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "implemented",
   "created": "2026-12-04",
-  "updated": "2026-12-12T05:24:58.735Z",
+  "updated": "2026-12-12T17:19:27.013Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/6ed59dc7-d4eb-4a6a-a46c-b08f2c086614",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bf633171-c560-4352-bb19-85298d662537"},
@@ -30,6 +30,7 @@
 | --- | --- |
 | `#预览`、`#设计` | 让本轮使用设计预览。「给我看登录页」在目标已知时由宿主直接打开。「把登录按钮往上移，改完给我看」由 Agent 或 Worker 完成修改并上报预览目标，宿主再打开对应页面。普通终端使用当前工作树，SuperAgent 使用实际执行工作的工作树。 |
 | `#figma` | 让本轮把用户指定或项目已关联的设计稿作为任务输入。执行方具备 Figma 读取能力时，优先读取相关画框。需要链接或连接时，提示用户补齐，再按现有授权流程继续。[Figma 集成](../../plugins/integrations/service-integrations.md#figma-direction) |
+| `#自动化`、`#Automations` | 单独发送打开自动化面板。附带需求时，SuperAgent 和 Island 可起草多项目审查或提醒。普通终端转到 Island 并预填要求，用户可编辑后发送，附件留在原终端。草稿须在[自动化面板](../../plugins/automations/automation-platform.md#对话创建和产品流程)确认后保存或启用。 |
 | `#codex`、`#claude` | 按 SuperAgent 草稿中的标签选择执行引擎。 |
 
 输入 `#` 或继续键入名称时只筛选候选。点击或按 Enter 确认后将触发片段换成标签，其余草稿保留。Esc 收起菜单并保留文字。Markdown 标题、Issue 编号、链接锚点和粘贴内容照常编辑，中文输入法组合期间的按键交给输入法。只想打开界面时，可以从输入框的 `+` 菜单或工作卡的「查看预览」直接打开。
@@ -71,3 +72,5 @@ Worker 可在开发中用桌面预览客户端提交组件入口或本机页面�
 定向单元测试覆盖结构化能力、原有发送和引擎交互，以及实时 Worker 预览的凭据、工作树边界和执行退出。浏览器夹具覆盖普通终端的能力标签、Figma 项目上下文和授权续发，以及 SuperAgent 的标签提交和按来源接收预览。Electron 主进程、preload 和 renderer 构建通过。真实私有 Figma 账号及封装发行版中的双引擎运行留待实机验收。
 
 自动分栏的浏览器回归在实际工作台布局中核对窄窗打开、宽窗恢复、临界宽度的余量、会话焦点及两种预览的输入状态。单元测试覆盖已有手动窗格的复用和关闭最后一个预览后恢复原工具布局。
+
+[Island 快捷指令](../../../../tests/e2e/automation-chat-routing.spec.ts)验证单独发送时直接打开面板且不请求模型。[终端快捷指令](../../../../tests/e2e/codex-conversation.spec.ts)验证携带需求时预填 Island，终端不会收到该提示词。

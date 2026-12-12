@@ -6,6 +6,7 @@ import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automa
 import type { AutomationsAPI } from '../shared/automations'
 
 const automationsAPI: AutomationsAPI = {
+  branches: id => ipcRenderer.invoke(automationChannels.branches, id),
   listCards: () => ipcRenderer.invoke(automationChannels.listCards),
   saveCard: (...args) => ipcRenderer.invoke(automationChannels.saveCard, ...args),
   removeCard: (...args) => ipcRenderer.invoke(automationChannels.removeCard, ...args),
@@ -13,6 +14,7 @@ const automationsAPI: AutomationsAPI = {
   save: (...args) => ipcRenderer.invoke(automationChannels.save, ...args),
   preview: (...args) => ipcRenderer.invoke(automationChannels.preview, ...args),
   run: (...args) => ipcRenderer.invoke(automationChannels.run, ...args),
+  retry: (...args) => ipcRenderer.invoke(automationChannels.retry, ...args),
   cancel: id => ipcRenderer.invoke(automationChannels.cancel, id),
   remove: (...args) => ipcRenderer.invoke(automationChannels.remove, ...args),
   history: id => ipcRenderer.invoke(automationChannels.history, id),

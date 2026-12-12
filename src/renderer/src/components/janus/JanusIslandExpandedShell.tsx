@@ -452,6 +452,7 @@ export function JanusIslandExpandedShell({
                 </Suspense>}
                 <div className={chatVisible ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat key={conversationController?.conversationId}
                   visible={stage === 'expanded' && chatVisible} focused={!inRoom}
+                  automationShortcuts={!inRoom && !preparingTopic}
                   composerAction={roundtableAction}
                   showConversationNavigation={!inRoom}
                   messagesHidden={preparingTopic} showContextIndicator={!preparingTopic}

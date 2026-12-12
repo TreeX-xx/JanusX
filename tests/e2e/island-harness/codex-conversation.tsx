@@ -486,6 +486,14 @@ Object.assign(window, { codexFixture: {
     ]; state.turnId = null; state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
 } })
+if (new URLSearchParams(location.search).has('automationCapability')) {
+  const { extensionRegistry } = await import('../../../src/renderer/src/extensions/registry')
+  const { useIslandStore } = await import('../../../src/renderer/src/stores/island')
+  extensionRegistry.register({ id: 'official.automations', views: [
+    { id: 'panel', title: 'Automations', location: 'workspace', scope: 'application', component: () => null },
+  ] })
+  Object.assign(window, { automationPrefill: () => useIslandStore.getState().chatRequest?.prefill })
+}
 const handoffFixture = new URLSearchParams(location.search).has('figmaHandoff')
 if (new URLSearchParams(location.search).has('designCapability')) {
   useWorkspaceStore.setState({ workspaces: [

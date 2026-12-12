@@ -27,7 +27,8 @@ import { WorkerReportMessage } from './WorkerReportCard'
 import { SuperAgentMessage } from './SuperAgentPresentation'
 import { TranscriptNavigation } from './TranscriptNavigation'
 import { useWorkerShortcuts } from './useWorkerShortcuts'
-import { plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
+import { activateAutomationCompanion } from '@/stores/automations'
+import { automationShortcut, plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
 import { SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
 import { revealTextareaCaret } from '../../lib/conversation-input'
@@ -95,6 +96,7 @@ export interface ComposerFormDraft {
 }
 
 interface JanusChatProps {
+  automationShortcuts?: boolean
   workerShortcuts?: ReadonlyArray<{ id: string; label: string }>
   superAgentTranscript?: boolean
   latestReplyId?: string
@@ -450,7 +452,7 @@ export function JanusChat({
   discussionFooter,
   transcriptOnly = false,
   transcriptContent,
-  workerShortcuts,
+  workerShortcuts, automationShortcuts,
   emptyState,
   renderTurnFooter,
   renderToolDetails = block => <NoteTimelineDetails block={block} />,
@@ -511,7 +513,7 @@ export function JanusChat({
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
     if (!nativeComposer || discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
-    if (chatRequest.prefill) setInput(chatRequest.prefill)
+    if (chatRequest.prefill) setInput(current => current ? current + '\n' + chatRequest.prefill : chatRequest.prefill)
     useIslandStore.getState().consumeChat(chatRequest.sequence)
   }, [chatRequest, visible, nativeComposer, discussionOnly, transcriptOnly, workerShortcuts])
   const [historyPageSize, setHistoryPageSize] = useState(100)
@@ -551,7 +553,7 @@ export function JanusChat({
   const revealCaretAfterResize = useRef(false)
   const richInputRef = useRef<ConversationInputHandle>(null)
   const [sendingShortcut, setSendingShortcut] = useState(false)
-  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef, Boolean(workerShortcuts && visible && !transcriptOnly && !selectionMenu && !sendingShortcut))
+  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, automationShortcuts ? inputRef : richInputRef, Boolean((workerShortcuts || automationShortcuts) && visible && !transcriptOnly && !selectionMenu && !sendingShortcut), automationShortcuts)
   const shortcutSendRef = useRef(false)
   const contextConversations = useOptionalJanusChatController()
   const conversations = controllerOverride ?? contextConversations
@@ -916,6 +918,12 @@ export function JanusChat({
       // R6-lite：流式中发送由 hook 路由进排队（自然结束边界自动发出），此处不再拦截。
       if (!text || contextImporting || shortcutSendRef.current) return
 
+      const automation = automationShortcuts || workerShortcuts ? automationShortcut(text) : undefined
+      if (automation === '') {
+        activateAutomationCompanion()
+        setInput('')
+        return
+      }
       if (workerShortcuts) {
         if (availabilityCheck.current) return
         const check = Symbol()
@@ -943,7 +951,8 @@ export function JanusChat({
       const restore = () => setInput(current => current ? `${text}\n\n${current}` : text)
       const activeRefs = referenceComposer ? activeConversationReferences(text, references) : []
       const capabilities = workerShortcuts ? selectedConversationCapabilities(text) : []
-      const plain = capabilities.length ? plainCapabilityText(text) : text
+      if (workerShortcuts && automation !== undefined && !capabilities.includes('automations')) capabilities.push('automations')
+      const plain = workerShortcuts && automation !== undefined ? automation : capabilities.length ? plainCapabilityText(text) : text
       const prompt = referenceComposer ? boundedConversationPrompt(plain, activeRefs) : plain
       const context = activeRefs.length || capabilities.length || shortcuts.selected ? {
         text: activeRefs.reduce((value, ref) => value.replaceAll(referenceToken(ref), ''), plain).trim(),
@@ -955,7 +964,7 @@ export function JanusChat({
         .finally(() => { if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } })
       } catch { restore(); if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } }
     },
-    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts]
+    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts, automationShortcuts]
   )
 
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
@@ -1090,7 +1099,7 @@ export function JanusChat({
     if (event.key === 'Tab' && (event.target as Element).closest('.janus-island .janus-chat-sidebar')) return
     if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
     if ((event.target as Element).closest('[data-composer-options]') || event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (event.target === richInputRef.current?.element && shortcuts.keyDown(event)) return
+    if ((event.target === richInputRef.current?.element || event.target === inputRef.current) && shortcuts.keyDown(event)) return
     if (contextComposer && event.key === 'Tab') { setSelectionMenu(null); return }
     const shortcutMenu = resolveChatSelectionShortcut({
       key: event.key,
@@ -1934,6 +1943,7 @@ export function JanusChat({
             placeholder={inputPlaceholderOverride ?? t('janus:chat.inputPlaceholder')} label={t('janus:chat.inputPlaceholder')} title=""
             onChange={value => { setInput(value); setHistoryIndex(null) }} onKeyDown={handleKeyDown} /> : <textarea
             ref={inputRef}
+            {...shortcuts.inputAria}
             className="janus-chat-input"
             rows={1}
             wrap="soft"

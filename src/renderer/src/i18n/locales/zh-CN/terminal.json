@@ -476,6 +476,8 @@
   },
   "conversation": {
     "capabilities": {
+      "automations": "自动化",
+      "automationsHint": "打开面板，或描述批量审查和提醒需求",
       "menu": "会话工具",
       "design": "设计预览",
       "designHint": "发送时使用当前工作的设计预览",

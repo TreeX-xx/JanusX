@@ -48,6 +48,13 @@ export function openAutomationRun(run: Pick<AutomationRun, 'definitionId' | 'id'
   showAutomations()
   useAutomationsStore.setState({ focusedRun: { definitionId: run.definitionId, id: run.id } })
 }
+export function openAutomationShortcut(request: string): boolean {
+  if (!canOpenAutomations()) return false
+  showAutomations()
+  if (request) useIslandStore.getState().openChat('#Automations ' + request, 'automations')
+  return true
+}
+
 export function activateAutomationCompanion(): void {
   if (!canOpenAutomations()) return
   const island = useIslandStore.getState()

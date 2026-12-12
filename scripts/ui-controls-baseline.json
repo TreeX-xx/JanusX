@@ -103,7 +103,7 @@
   "src/renderer/src/components/WorktreeDialogs.tsx": {"input":11,"button":24},
   "src/renderer/src/components/automations/AutomationPanel.tsx": {"button":11},
   "src/renderer/src/components/automations/AutomationTaskEditor.tsx": {"button":11,"select":3,"input":3},
-  "src/renderer/src/components/automations/AutomationTaskFields.tsx": {"textarea":2,"select":4,"input":3},
+  "src/renderer/src/components/automations/AutomationTaskFields.tsx": {"textarea":2,"select":3,"input":1},
   "src/renderer/src/components/automations/AutomationTaskHistory.tsx": {"button":2},
   "src/renderer/src/components/browser/BrowserSurface.tsx": {"button":5,"input":1},
   "src/renderer/src/components/browser/StandaloneBrowser.tsx": {"button":1},

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Figma, PanelsTopLeft, X } from 'lucide-react'
+import { Clock3, Figma, PanelsTopLeft, X } from 'lucide-react'
 import { ComposerSuggestions } from '../ComposerSuggestions'
 import suggestionStyles from '../ComposerSuggestions.module.css'
 import type { ConversationInputHandle } from '../ConversationInput'
@@ -10,7 +10,7 @@ import { WorkerShortcutIcon } from './WorkerShortcutIcon'
 import { conversationCapabilities, selectedConversationCapabilities, type ConversationCapability } from '../../../../shared/conversation-capabilities'
 
 interface Choice { target: WorkerShortcut | { kind: 'capability'; id: ConversationCapability }; label: string; detail: string; disabled: boolean; aliases?: string }
-export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle>, active: boolean) {
+export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle | HTMLTextAreaElement>, active: boolean, automationOnly = false) {
   const { t } = useTranslation('janus')
   const listId = useId()
   const [selected, select] = useState<WorkerShortcut>()
@@ -31,11 +31,15 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
     : match?.[1] === '@' && config && !selected && prefix === draft && /^@/.test(draft) ? '@' : undefined
   const query = match ? match[2].toLowerCase() : ''
   const tagged = selectedConversationCapabilities(draft)
-  const tools: Choice[] = trigger === '#' ? conversationCapabilities.filter(id => !tagged.includes(id)).map(id => ({
+  const tools: Choice[] = trigger === '#' ? conversationCapabilities.filter(id => {
+    if (automationOnly) return id === 'automations' && /^#[^\s#]*$/.test(draft) && end === draft.length
+    if (id === 'automations') return !selected && !tagged.length
+    return !tagged.includes('automations') && !tagged.includes(id)
+  }).map(id => ({
     target: { kind: 'capability', id }, label: t(`terminal:conversation.capabilities.${id}`),
-    detail: t(`terminal:conversation.capabilities.${id}Hint`), disabled: false, aliases: id === 'design' ? 'design preview 设计 预览' : 'figma',
+    detail: t(`terminal:conversation.capabilities.${id}Hint`), disabled: false, aliases: id === 'design' ? 'design preview 设计 预览' : id === 'automations' ? 'automation automations 自动化 任务 定时 提醒' : 'figma',
   })) : []
-  const visible = [...(config && !selected ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
+  const visible = [...(config && !selected && !tagged.includes('automations') ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
     .filter(choice => (choice.label + ' ' + (choice.aliases ?? '')).toLowerCase().includes(query))
   const open = Boolean(trigger && draft !== dismissed && (visible.length || config && (loading || trigger === '@')))
   const activeIndex = Math.max(0, Math.min(index, visible.length - 1))
@@ -77,8 +81,12 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   const choose = (choice: Choice) => {
     if (choice.disabled || !match) return
     const range: [number, number] = [end - match[2].length - 1, end]
-    if (choice.target.kind === 'capability') input.current?.insertCapability(choice.target.id, range)
-    else if (choice.target.kind === 'backend') input.current?.insertEngine(choice.target.backend, range)
+    const editor = input.current
+    if (!editor) return
+    if (editor instanceof HTMLTextAreaElement) {
+      setDraft('#' + choice.label + ' ')
+    } else if (choice.target.kind === 'capability') editor.insertCapability(choice.target.id, range)
+    else if (choice.target.kind === 'backend') editor.insertEngine(choice.target.backend, range)
     else { select(choice.target); setDraft('') }
     dismiss(undefined)
     requestAnimationFrame(() => input.current?.focus())
@@ -113,7 +121,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
           detail: choice.detail,
           disabled: choice.disabled,
           icon: choice.target.kind === 'capability'
-            ? choice.target.id === 'figma' ? <Figma size={15} /> : <PanelsTopLeft size={15} />
+            ? choice.target.id === 'automations' ? <Clock3 size={15} /> : choice.target.id === 'figma' ? <Figma size={15} /> : <PanelsTopLeft size={15} />
             : <WorkerShortcutIcon target={choice.target} size={15} />,
           run: () => choose(choice),
         }))}

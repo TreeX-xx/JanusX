@@ -183,7 +183,7 @@ const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g
 const ISLAND_CHAT_TOOLS = [
   'workspace.read', 'workspace.list', 'workspace.search', 'workspace.overview',
   'note.read', 'note.list', 'note.focus', 'note.scope', 'memo_read', 'ask_user',
-  'automation_reminder', 'automation.list', 'automation.get', 'automation.propose', 'automation.preview', 'automation.update',
+  'automation_reminder', 'automation_review', 'automation.list', 'automation.get', 'automation.propose', 'automation.preview', 'automation.update',
 ]
 
 /**
@@ -554,7 +554,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     const userText = [...messages].reverse().find(message => message.role === 'user')?.content ?? ''
     // Note: .agents/notes/blueprint/workflowx-v2-adoption.md
     const hostTask = request.memoBinding || request.noteRefs?.length || request.noteRepairId || request.maintenanceTaskId
-      || /(?:\b(?:memo|notes?|browser|computer|reminder|calendar|schedule|office|notion|slack|jira|mcp)\b|备忘录|笔记|浏览器|桌面操作|提醒|日程|定时|连接器)/i.test(userText)
+      || /(?:\b(?:memo|notes?|browser|computer|automations?|reminder|calendar|schedule|office|notion|slack|jira|mcp)\b|备忘录|笔记|浏览器|桌面操作|自动化|提醒|日程|定时|连接器)/i.test(userText)
     const profile = sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
       && !hostTask && !request.compact ? resolveToolProfile('auto', userText) : undefined
     const useHostTools = profile !== 'chat' && profile !== 'read'
@@ -701,7 +701,18 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       }
       const { attachReminderChatTools, REMINDER_CHAT_PROMPT } = await import('../automations/reminder-chat-tools')
       attachReminderChatTools(ports, controller.signal, draft => { if (!event.sender?.isDestroyed?.()) event.reply('automations:draft', draft) })
-      projectContext = [projectContext, REMINDER_CHAT_PROMPT].filter(Boolean).join('\n\n')
+      const { attachReviewChatTools, REVIEW_CHAT_PROMPT } = await import('../automations/review-chat-tools')
+      attachReviewChatTools(ports, {
+        workspaceId: workspaceId ?? (workspaceResources?.length === 1 ? workspaceResources[0].workspaceId : undefined),
+        providerId, modelId: modelId ?? '', signal: controller.signal,
+        projects: async () => {
+          const { workspaceStorageRecords } = await import('../ipc/workspace-storage-handlers')
+          const { isExternalWorkspaceRuntime } = await import('../../shared/workspace-runtime')
+          return (await workspaceStorageRecords()).filter(item => !isExternalWorkspaceRuntime(item.runtime)).map(({ id, name }) => ({ id, name }))
+        },
+        onDraft: draft => { if (!event.sender?.isDestroyed?.()) event.reply('automations:draft', draft) },
+      })
+      projectContext = [projectContext, REMINDER_CHAT_PROMPT, REVIEW_CHAT_PROMPT].filter(Boolean).join('\n\n')
     }
     if (useHostTools && sourceTag === 'janus-chat' && !request.compact && workspaceResources?.length) {
       const { attachAutomationTools } = await import('../automations/chat-tools')

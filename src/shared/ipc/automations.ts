@@ -1,4 +1,5 @@
 export const AUTOMATIONS_CHANNELS = {
+  branches: 'automations:branches',
   listCards: 'automations:cards:list',
   saveCard: 'automations:cards:save',
   removeCard: 'automations:cards:remove',
@@ -6,6 +7,7 @@ export const AUTOMATIONS_CHANNELS = {
   save: 'automations:save',
   preview: 'automations:preview',
   run: 'automations:run',
+  retry: 'automations:retry',
   cancel: 'automations:cancel',
   remove: 'automations:remove',
   history: 'automations:history',

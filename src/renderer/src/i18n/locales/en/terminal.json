@@ -476,6 +476,8 @@
   },
   "conversation": {
     "capabilities": {
+      "automations": "Automations",
+      "automationsHint": "Open Automations or describe a review or reminder",
       "menu": "Conversation tools",
       "design": "Design preview",
       "designHint": "Use the current work's design preview on send",

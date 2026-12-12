@@ -187,3 +187,16 @@ test('Island sends read-only ordinary turns even with a legacy SuperAgent prefer
   expect((await request()).workerBackend).toBeUndefined()
   expect(await state(page)).toMatchObject({ topicCount: 0, superAgentTab: 'superagent' })
 })
+
+test('the Island # shortcut selects Automations and opens the panel without a model request', async ({ page }) => {
+  await open(page)
+  const input = page.locator('.janus-chat-input')
+  await input.fill('#')
+  await expect(page.locator('[data-worker-shortcuts]')).toContainText(/Automations|自动化/)
+  await input.press('Enter')
+  await expect(input).toHaveValue(/^#(Automations|自动化) $/)
+  await input.press('Enter')
+  await expect(page.locator('.automation-panel')).toBeVisible()
+  await expect(input).toHaveValue('')
+  expect(await page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests)).toEqual([])
+})

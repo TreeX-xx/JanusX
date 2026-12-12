@@ -1,6 +1,17 @@
 import { z } from 'zod'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
+const branch = z.string().min(1).max(200).regex(/^(?!-)[a-zA-Z0-9_./-]+$/)
+export const automationTargetSchema = z.object({ workspaceId: id, branch }).strict()
+export type AutomationTarget = z.infer<typeof automationTargetSchema>
+export type AutomationBaselines = string | string[]
+export const targetKey = (target: AutomationTarget) => target.workspaceId + ':' + target.branch.replace(/^refs\/heads\//, '')
+export function automationTargets(input: AutomationInput): AutomationTarget[] {
+  return [{ workspaceId: input.workspaceId, branch: input.branch }, ...(input.additionalTargets ?? [])]
+}
+export function targetFields([first, ...others]: AutomationTarget[]) {
+  return { workspaceId: first.workspaceId, branch: first.branch, additionalTargets: others.length ? others : undefined }
+}
 export const automationTaskSchema = z.object({
   id, kind: z.enum(['git', 'command', 'agent.internal', 'agent.cli', 'artifact', 'notification']),
   message: z.string().trim().min(1).max(2000).optional(),
@@ -10,7 +21,8 @@ export const automationTaskSchema = z.object({
 export const automationInputSchema = z.object({
   cardId: id.optional(),
   name: z.string().trim().min(1).max(120), workspaceId: z.union([id, z.literal('')]),
-  branch: z.string().min(1).max(200).regex(/^(?!-)[a-zA-Z0-9_./-]+$/),
+  // The first target stays in the original fields so single-project files need no migration.
+  branch, additionalTargets: z.array(automationTargetSchema).optional(),
   enabled: z.boolean(), timezone: z.string().max(80).refine(value => {
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
   }),
@@ -23,11 +35,13 @@ export const automationInputSchema = z.object({
 }).strict().superRefine((value, context) => {
   if (value.schedule === 'interval' && !value.intervalMinutes) context.addIssue({ code: 'custom', message: 'Interval minutes are required' })
   if (value.tasks.some(task => task.kind === 'notification')) {
-    if (value.tasks.length !== 1 || !value.tasks[0].message || value.tasks[0].input || value.workspaceId)
+    if (value.tasks.length !== 1 || !value.tasks[0].message || value.tasks[0].input || value.workspaceId || value.additionalTargets?.length)
       context.addIssue({ code: 'custom', message: 'A reminder requires exactly one notification with a message, no input binding and no project' })
     return
   }
   if (!value.workspaceId) context.addIssue({ code: 'custom', message: 'A project is required for code review' })
+  const targets = automationTargets(value)
+  if (new Set(targets.map(targetKey)).size !== targets.length) context.addIssue({ code: 'custom', message: 'Duplicate project and branch' })
   const seen = new Set<string>()
   value.tasks.forEach((task, index) => {
     if (seen.has(task.id) || (index > 0 && (!task.input || !seen.has(task.input))))
@@ -62,6 +76,8 @@ export interface AutomationReport extends AutomationReview {
   verdict: 'clean' | 'findings' | 'incomplete'
 }
 export interface AutomationRun {
+  batchId?: string; retryOf?: string
+  batchSummary?: { total: number; succeeded: number; skipped: number; unresolved: number }
   message?: string;
   id: string; definitionId: string; occurrenceKey: string; trigger: 'manual' | 'scheduled';
   state: 'queued' | 'running' | 'needs_attention' | 'succeeded' | 'failed' | 'cancelled' | 'skipped' | 'interrupted';
@@ -69,15 +85,18 @@ export interface AutomationRun {
   cursor: AutomationCursor; head?: string; report?: AutomationReport; cursorCommitted?: boolean; cursorApplied?: boolean; notified?: boolean;
   tasks: Array<{ id: string; state: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; output?: string }>;
 }
-export interface AutomationPreview { root: string; head: string; base: string; files: string[]; noChanges: boolean }
-export interface AutomationDraft { input: AutomationInput; id?: string; revision?: number }
+export interface TargetPreview { root: string; head: string; base: string; files: string[]; noChanges: boolean }
+export interface AutomationPreview extends TargetPreview { targets?: (TargetPreview & AutomationTarget)[] }
+export interface AutomationDraft { baselines?: string[]; fromAgent?: boolean; input: AutomationInput; id?: string; revision?: number }
 export interface AutomationsAPI {
+  branches(workspaceId: string): Promise<string[]>;
   listCards(): Promise<AutomationCard[]>;
   saveCard(name: string, id?: string, revision?: number): Promise<AutomationCard>;
   removeCard(id: string, revision: number): Promise<void>;
   list(): Promise<AutomationDefinition[]>;
-  save(input: AutomationInput, id?: string, revision?: number, baseline?: string): Promise<AutomationDefinition>;
-  preview(input: AutomationInput, id?: string, baseline?: string): Promise<AutomationPreview>;
+  save(input: AutomationInput, id?: string, revision?: number, baseline?: AutomationBaselines): Promise<AutomationDefinition>;
+  preview(input: AutomationInput, id?: string, baseline?: AutomationBaselines): Promise<AutomationPreview>;
+  retry(id: string, batchId: string, requestKey: string): Promise<AutomationRun>;
   run(id: string, requestKey: string): Promise<AutomationRun>;
   cancel(id: string): Promise<void>;
   remove(id: string, revision: number): Promise<void>;
@@ -104,3 +123,23 @@ export function isReminder(input: Pick<AutomationInput, 'tasks'>): boolean {
   return input.tasks.length === 1 && input.tasks[0].kind === 'notification'
 }
 export { AUTOMATIONS_CHANNELS } from './ipc/automations'
+
+export function automationBatches(history: AutomationRun[]): AutomationRun[][] {
+  const batches = new Map<string, AutomationRun[]>()
+  for (const run of history) {
+    const id = run.batchId ?? run.id
+    if (!batches.has(id)) batches.set(id, [])
+    batches.get(id)!.push(run)
+  }
+  return [...batches.values()]
+}
+
+export function retryableRuns(batch: AutomationRun[], history: AutomationRun[], revision: number) {
+  if (batch.some(run => !run.finishedAt || run.snapshot.revision !== revision)) return []
+  return batch.filter(run => {
+    if (!['failed', 'interrupted', 'needs_attention'].includes(run.state) && !(run.state === 'succeeded' && run.report?.incomplete)) return false
+    if (run.cursor.attention || (run.report?.incomplete && run.state === 'needs_attention')) return false
+    return !history.some(other => other.retryOf === run.id || (other.startedAt > run.startedAt &&
+      targetKey(other.snapshot) === targetKey(run.snapshot) && other.state !== 'skipped'))
+  })
+}

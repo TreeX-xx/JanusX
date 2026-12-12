@@ -492,3 +492,14 @@ test('a dormant conversation restores its draft, latest transcript and pending a
   await expect(page.getByText('Approve background operation', { exact: true }).first()).toBeVisible()
   await expect(input).toHaveText('Keep this draft')
 })
+
+test('an Automations tag transfers a request to Island without sending a terminal prompt', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&automationCapability')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('Review every Monday #自动')
+  await page.getByRole('option', { name: /^Automations/ }).click()
+  await expect(input.locator('[data-capability="automations"]')).toBeVisible()
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { automationPrefill(): string }).automationPrefill())).toBe('#Automations Review every Monday')
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})

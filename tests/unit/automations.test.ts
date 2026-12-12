@@ -203,3 +203,111 @@ describe('automation input and scheduling contracts', () => {
     expect(nextOccurrence({ ...input, timezone: 'America/New_York', time: '01:30' }, Date.parse('2026-11-01T05:30:00Z'))).toBe('2026-11-02T06:30:00.000Z')
   })
 })
+
+describe('multi-project deployments', () => {
+  it('preflights all targets and rejects aliases without writing a partial deployment', async () => {
+    const f = await fixture()
+    f.ports.resolveWorkspace = async () => f.root
+    for (const branch of ['refs/heads/main', 'missing']) {
+      await expect(f.service.save({ ...f.input, additionalTargets: [{ workspaceId: 'alias', branch }] }, f.card.id, 1)).rejects.toThrow(/alias/)
+    }
+    expect(f.service.list()).toEqual([f.card])
+    expect(f.service.listCards()[0].revision).toBe(1)
+    expect(automationInputSchema.safeParse({ ...f.input, additionalTargets: [{ workspaceId: 'project', branch: 'refs/heads/main' }] }).success).toBe(false)
+    expect(automationInputSchema.safeParse({ ...reminderTemplate('test'), additionalTargets: [{ workspaceId: 'project', branch: 'main' }] }).success).toBe(false)
+  })
+
+  it('schedules two repositories, retries only the failed target and keeps progress when reordered after restart', async () => {
+    let fail = true
+    const f = await fixture(async (_task, def, context) => {
+      if (def.workspaceId === 'other' && fail) throw new Error('offline')
+      return { summary: def.workspaceId, coveredFiles: context.files, incomplete: false, findings: [] }
+    })
+    const other = await fixture()
+    f.ports.resolveWorkspace = async id => id === 'other' ? other.root : f.root
+    const input = { ...f.input, enabled: true, schedule: 'interval' as const, intervalMinutes: 2, additionalTargets: [{ workspaceId: 'other', branch: 'main' }] }
+    const saved = await f.service.save(input, f.card.id, 1)
+    const first = await f.commit('export const count = 2\n'), second = await other.commit('export const count = 3\n')
+    f.now.value += 120000
+    await Promise.all([f.service.tick(), f.service.tick()])
+    const batch = f.service.history(saved.id)
+    expect(batch).toHaveLength(2)
+    expect(batch[0].batchId).toBeTruthy()
+    expect(batch[0].batchId).toBe(batch[1].batchId)
+    await Promise.all(batch.map(run => finished(f.service, run)))
+    expect(f.service.history(saved.id).map(run => run.state).sort()).toEqual(['failed', 'succeeded'])
+    await vi.waitFor(() => expect(f.ports.completed).toHaveBeenCalledOnce())
+    expect(f.ports.completed).toHaveBeenCalledWith(expect.objectContaining({ state: 'failed', batchSummary: { total: 2, succeeded: 1, skipped: 0, unresolved: 1 } }))
+    expect((await f.service.preview(input, saved.id)).targets?.map(target => target.base)).toEqual([first, other.base])
+    fail = false
+    f.now.value++
+    const retry = await f.service.retry(saved.id, batch[0].batchId!, 'retry')
+    expect(retry.snapshot.workspaceId).toBe('other')
+    expect((await f.service.retry(saved.id, batch[0].batchId!, 'retry')).id).toBe(retry.id)
+    expect((await finished(f.service, retry)).state).toBe('succeeded')
+    await expect(f.service.retry(saved.id, batch[0].batchId!, 'again')).rejects.toThrow(/retryable/)
+    expect(f.reviewFn).toHaveBeenCalledTimes(3)
+    await f.service.stop()
+    const fresh = new AutomationService(f.ledger, f.ports); await fresh.initialize(false); cleanups.push(() => fresh.stop())
+    const reordered = { ...input, workspaceId: 'other', additionalTargets: [{ workspaceId: 'project', branch: 'main' }] }
+    await fresh.save(reordered, saved.id, saved.revision)
+    expect((await fresh.preview(reordered, saved.id)).targets?.map(target => target.base)).toEqual([second, first])
+    expect(fresh.history(saved.id)).toHaveLength(3)
+    expect(f.ports.completed).toHaveBeenCalledTimes(2)
+    f.ports.resolveWorkspace = async () => undefined
+    await fresh.save({ ...reordered, enabled: false }, saved.id, saved.revision + 1)
+    expect(fresh.list()[0].nextRunAt).toBeNull()
+  }, 20000)
+
+  it('shares the review template across two local branches while keeping their baseline choices independent', async () => {
+    const f = await fixture()
+    const head = await f.commit('export const count = 2\n')
+    await git(f.root, ['branch', 'feature/a'])
+    expect(await f.service.branches('project')).toEqual(['feature/a', 'main'])
+    await expect(f.service.branches('../project')).rejects.toThrow()
+    const input = { ...f.input, additionalTargets: [{ workspaceId: 'project', branch: 'feature/a' }] }
+    const saved = await f.service.save(input, f.card.id, 1, ['', f.base])
+    await f.service.save({ ...input, enabled: true }, saved.id, saved.revision)
+    expect((await f.service.preview(input, saved.id)).targets?.map(item => item.base)).toEqual([head, f.base])
+    await f.service.run(saved.id, 'both')
+    await Promise.all(f.service.history(saved.id).map(run => finished(f.service, run)))
+    expect(f.reviewFn).toHaveBeenCalledTimes(1)
+    expect(f.reviewFn.mock.calls[0][1].branch).toBe('feature/a')
+    expect((await f.service.preview(input, saved.id)).targets?.map(item => item.base)).toEqual([head, head])
+  })
+})
+
+it('recovers every child after a partial batch write and does not replay the occurrence', async () => {
+  const f = await fixture()
+  await git(f.root, ['branch', 'other'])
+  const input = { ...f.input, additionalTargets: [{ workspaceId: 'project', branch: 'other' }] }
+  await f.service.save(input, f.card.id, 1)
+  const write = storage.atomicJson
+  let children = 0
+  vi.spyOn(storage, 'atomicJson').mockImplementation(async (path, value) => {
+    if (path.includes(join(f.card.id, 'runs')) && ++children === 2) throw new Error('Injected IO failure')
+    await write(path, value)
+  })
+  await expect(f.service.run(f.card.id, 'journal')).rejects.toThrow('Injected IO failure')
+  vi.restoreAllMocks()
+  await f.service.stop()
+  const restored = new AutomationService(f.ledger, f.ports)
+  cleanups.push(() => restored.stop())
+  await restored.initialize(false)
+  await restored.run(f.card.id, 'journal')
+  expect(restored.history(f.card.id).map(run => run.state)).toEqual(['interrupted', 'interrupted'])
+  expect(f.ports.completed).toHaveBeenCalledOnce()
+  expect(f.reviewFn).not.toHaveBeenCalled()
+})
+
+it('anchors a newly added branch independently even when another target already has history', async () => {
+  const f = await fixture()
+  await finished(f.service, await f.service.run(f.card.id, 'first'))
+  await git(f.root, ['branch', 'new'])
+  const input = { ...f.input, additionalTargets: [{ workspaceId: 'project', branch: 'new' }] }
+  const task = await f.service.save(input, f.card.id, 1)
+  const head = await f.commit('export const count = 2\n')
+  await git(f.root, ['branch', '-f', 'new', head])
+  await f.service.save({ ...input, enabled: true }, task.id, task.revision)
+  expect((await f.service.preview(input, task.id)).targets?.map(item => item.base)).toEqual([f.base, head])
+})

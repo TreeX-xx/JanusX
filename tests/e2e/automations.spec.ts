@@ -144,3 +144,31 @@ for (const theme of ['dark', 'planche']) for (const width of [300, 420]) test(`t
   expect(await overflow()).toBe(false)
   await page.screenshot({ path: test.info().outputPath(`editor-${theme}-${width}.png`) })
 })
+
+for (const width of [300, 420]) test(`review targets and Agent drafts fit ${width}px and require confirmation`, async ({ page }) => {
+  await page.goto(`/automations.html?lang=en&width=${width}`)
+  const input = { ...dailyReviewTemplate('project'), name: 'Review branches', providerId: 'a', modelId: 'b', additionalTargets: [{ workspaceId: 'project', branch: 'dev' }] }
+  await page.evaluate(input => {
+    const host = window as unknown as { automationFixture: { receiveDraft(draft: AutomationDraft): void } }
+    host.automationFixture.receiveDraft({ input, fromAgent: true })
+  }, input)
+  await expect(page.locator('.automation-agent-draft')).toContainText('Unsaved')
+  await expect(page.locator('.automation-target')).toHaveCount(2)
+  expect(await page.evaluate(() => window.electron.automations.list())).toEqual([])
+  const save = page.getByRole('button', { name: 'Save task', exact: true })
+  await page.getByRole('button', { name: 'Add target' }).click()
+  await expect(save).toBeDisabled()
+  const branch = page.locator('.automation-target').last().locator('input').first()
+  await branch.fill('main')
+  await expect(page.getByRole('alert')).toContainText('duplicate')
+  await expect(save).toBeDisabled()
+  await branch.fill('feature/more')
+  await expect(save).toBeEnabled()
+  await page.getByRole('button', { name: 'Remove target 2' }).click()
+  const panel = page.locator('.automation-panel')
+  expect(await panel.evaluate(node => [...node.querySelectorAll('.automation-scroll,.automation-target,.automation-editor')].every(element => element.scrollWidth <= element.clientWidth + 1))).toBe(true)
+  await panel.screenshot({ path: test.info().outputPath('review-targets.png') })
+  await save.click()
+  await expect(page.locator('.automation-task-excerpt')).toContainText('Targets · 2')
+  expect(await page.evaluate(() => window.electron.automations.list())).toMatchObject([{ enabled: false, additionalTargets: [{ workspaceId: 'project', branch: 'feature/more' }] }])
+})

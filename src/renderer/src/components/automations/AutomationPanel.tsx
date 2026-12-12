@@ -128,14 +128,17 @@ export function AutomationPanel() {
             {!children.length && !containsDraft && <p className="automation-card-empty">{t('automations.emptyCard')}</p>}
             {children.map(task => <article className={`automation-task-card${selected === task.id ? ' selected' : ''}`} key={task.id} data-task-id={task.id}>
               {draft?.id === task.id ? editor : <><div className="automation-task-card-heading"><button className="automation-task-title" aria-expanded={selected === task.id} onClick={() => { setSelected(selected === task.id ? null : task.id); setRunId(null) }}><span>{task.name}</span><ChevronRight size={13} /></button><span className="automation-status" data-state={task.enabled ? 'enabled' : 'disabled'}>{t(task.enabled ? 'automations.enabled' : 'automations.disabled')}</span></div>
-                <p className="automation-task-description automation-task-excerpt">{isReminder(task) ? task.tasks[0].message : t('automations.stepCount', { count: task.tasks.length })}</p>
+                <p className="automation-task-description automation-task-excerpt">{isReminder(task) ? task.tasks[0].message : [t('automations.targetCount', { count: 1 + (task.additionalTargets?.length ?? 0) }), t('automations.stepCount', { count: task.tasks.length })].join(' · ')}</p>
                 <span className="automation-schedule" title={task.timezone}><Clock3 size={12} />{scheduleLabel(task)}</span>
                 <div className="automation-task-card-actions"><button className="automation-text-button" disabled={busy} onClick={() => editTask(task)}><Pencil size={12} />{t('automations.editTask')}</button>
                   <button className="automation-icon-button" role="switch" aria-checked={task.enabled} aria-label={t('automations.taskEnabled', { name: task.name })} title={t(task.enabled ? 'automations.disable' : 'automations.enableTask')} disabled={busy} onClick={() => void action(async () => { const { id, revision, root: _root, createdAt: _created, nextRunAt: _next, ...input } = task; await api!.save({ ...input, enabled: !task.enabled }, id, revision); await refresh() })}><Power size={13} /></button>
                   <button className="automation-icon-button automation-delete" disabled={busy} aria-label={t('automations.deleteTask')} title={t('automations.deleteTask')} onClick={() => void action(() => prepareDelete('task', task))}><Trash2 size={13} /></button>
                   <button className="automation-text-button" disabled={busy} onClick={() => void action(async () => { const run = await api!.run(task.id, crypto.randomUUID()); setSelected(task.id); setRunId(run.id); await refresh() })}><Play size={12} />{t('automations.run')}</button></div>
                 {task.nextRunAt && <small className="automation-next">{t('automations.next')} · {new Date(task.nextRunAt).toLocaleString()}</small>}
-                {selected === task.id && <AutomationTaskHistory runs={runs.filter(run => run.definitionId === task.id)} runId={runId} setRunId={setRunId} busy={busy} cancel={id => void action(() => api!.cancel(id))} />}
+                {selected === task.id && <AutomationTaskHistory revision={task.revision} retry={batchId => void action(async () => {
+                  const run = await api!.retry(task.id, batchId, crypto.randomUUID())
+                  setRunId(run.id); await refresh()
+                })} runs={runs.filter(run => run.definitionId === task.id)} runId={runId} setRunId={setRunId} busy={busy} cancel={id => void action(() => api!.cancel(id))} />}
               </>}
             </article>)}
             {containsDraft && !draft?.id && editor}
