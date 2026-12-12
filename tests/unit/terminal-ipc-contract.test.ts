@@ -64,7 +64,7 @@ vi.mock('../../src/main/office/office-agent-policy', () => ({ buildOfficeAgentSe
 beforeAll(async () => {
   await import('../../src/preload/index')
   const { registerTerminalHandlers } = await import('../../src/main/ipc/terminal-handlers')
-  registerTerminalHandlers(() => null)
+  registerTerminalHandlers(() => null, async () => undefined)
 })
 
 describe('overlapping launch preparation', () => {

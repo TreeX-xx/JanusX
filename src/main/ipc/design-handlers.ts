@@ -4,15 +4,14 @@ import { copyFile, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { DESIGN_CHANNELS as channels, type DesignScope } from '../../shared/ipc/design'
 import { findFigmaDesignLink, type FigmaCapabilityContext } from '../../shared/codex-figma'
-import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
-import { listWorktrees } from '../git/worktrees'
+import { designWorktree } from '../design/project'
 import { designSource, requirePreviewDependencies } from '../design/preview'
 import { previewSources } from '../design/preview-sources'
 import { listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
 import { reservePreview, connectDocument, connectPreview, closePreview, previewUrl } from '../design/services'
 export { stopDesignPreviews } from '../design/services'
-import { designFileExtensions, isHtmlDesign, isProjectPage, localPageUrl, readManagedPage } from '../../shared/design/targets'
+import { designFileExtensions, isHtmlDesign, isProjectPage } from '../../shared/design/targets'
 import { designPageServices, resolveDesignPage } from '../design/pages'
 import { designFrame, inspectDocument } from '../design/document-frame'
 import { openDesignHtml } from '../design/html'
@@ -89,17 +88,7 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     return chosen.canceled || !chosen.filePaths[0] ? null : designCall('library.register', { folder: chosen.filePaths[0], original: original ?? null })
   })
   ipcMain.handle(channels.independentFile, (event, source: string) => { authorize(event); return designCall('library.file', { source }) })
-  async function worktree(scope: DesignScope) {
-    if (!designAvailable(scope.workspaceId)) throw new Error('PLUGIN_DISABLED')
-    const base = await workspaceRoot(scope.workspaceId)
-    if (!base || parseRuntimeResource(base)) throw new Error('Choose a local workspace.')
-    const root = await realpath(scope.worktree)
-    if (root === await realpath(base)) return root
-    const trees = await listWorktrees(scope.workspaceId, base)
-    const paths = await Promise.all(trees.filter(tree => !tree.prunable).map(tree => realpath(tree.path).catch(() => '')))
-    if (!paths.includes(root)) throw new Error('Worktree is no longer registered.')
-    return root
-  }
+  const worktree = (scope: DesignScope) => designWorktree(workspaceRoot, scope)
   ipcMain.handle(channels.pick, async (event, scope: DesignScope) => {
     const window = authorize(event)
     const root = await worktree(scope)
@@ -143,14 +132,7 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.save, async (event, scope: DesignScope, source: string, title: string) => {
     authorize(event)
-    const root = await worktree(scope)
-    const name = typeof title === 'string' && title.trim().slice(0, 160)
-    if (!name) throw new Error('Enter a design name.')
-    if (isProjectPage(source)) {
-      if (!readManagedPage(source)) source = localPageUrl(source).href
-      return saveDesign(root, source, name)
-    }
-    return saveDesign(root, await designSource(root, source), name)
+    return saveDesign(await worktree(scope), source, title)
   })
   ipcMain.handle(channels.relink, async (event, scope: DesignScope, source: string) => {
     const window = authorize(event)

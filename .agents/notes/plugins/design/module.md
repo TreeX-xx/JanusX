@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-12-12",
-  "updated": "2026-12-12T05:29:26.364Z",
+  "updated": "2026-12-12T16:40:23.069Z",
   "moduleState": "implemented",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "codeRefs": [
@@ -27,3 +27,5 @@
 [设计插件](../../../../plugins/design/manifest.json)声明工作区视图、模块转换和设计库方法。[宿主预览](../../../../src/main/design/preview.ts)按实际工作树解析内容。相同组件可共用预览服务，最近预览、选择和会话交互各自保存。切换到设计模式后用户可以选取元素，再主动加入会话草稿。
 
 [设计库](../../../../src/main/design/library.ts)登记跨会话条目，移除登记保留源文件。独立画布可以脱离已有工程创建。[实时预览需求](requirements/design-plugin-live-preview.md)区分现有能力和[风格库构想](ideas/design-style-catalog.md)。
+
+本机受管 Agent 可通过[设计客户端](../../../../scripts/design-preview.mjs)查找当前工作树的设计、候选文件和运行服务，打开预览，或按用户要求将指定来源保存到设计库。[命令与权限范围](requirements/design-plugin-live-preview.md#agent-从会话中打开设计)

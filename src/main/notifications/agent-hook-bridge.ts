@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import { z } from 'zod'
+import type { DesignPageService } from '../../shared/design/targets'
+import type { DesignEntry } from '../../shared/ipc/design'
 import type { AgentHookPayload } from './agent-hook-types'
 
 const MAX_BODY_BYTES = 1024 * 1024
@@ -11,9 +14,19 @@ export interface AgentHookBridgeEnv {
   JANUSX_DESIGN_CLIENT?: string
 }
 
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+const source = z.string().min(1).max(8192)
+const designCommand = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('open'), source: source.nullable() }).strict(),
+  z.object({ action: z.literal('save'), source, name: z.string().trim().min(1).max(160) }).strict(),
+  z.object({ action: z.enum(['list', 'sources', 'services']) }).strict(),
+])
+type DesignCommand = z.infer<typeof designCommand>
+type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] | string[]
+
 interface AgentHookBridgeOptions {
   onPayload: (payload: AgentHookPayload) => void
-  openDesign?: (id: string, token: string, source: string | null) => Promise<boolean>
+  onDesign?: (id: string, token: string, command: DesignCommand) => Promise<DesignReply>
 }
 
 function readRequestBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<string> {
@@ -104,20 +117,29 @@ export class AgentHookBridge {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (request.method === 'POST' && request.url === '/api/design/open' && this.options.openDesign) {
+    const design = request.method === 'POST' && request.url?.match(/^\/api\/design\/(open|save|list|sources|services)$/)
+    if (design && this.options.onDesign) {
       const id = request.headers['x-janusx-terminal']
       const auth = request.headers.authorization
-      if (typeof id !== 'string' || !auth?.startsWith('Bearer ') || request.headers.origin) {
+      if (typeof id !== 'string' || !id || !auth?.startsWith('Bearer ') || request.headers.origin !== undefined) {
         sendJson(response, 403, { ok: false })
         return
       }
       try {
         const body = JSON.parse(await readRequestBody(request, 8192))
-        if (!body || (body.source !== null && typeof body.source !== 'string')) throw new Error('Expected a design file path, local page address or null for the design home.')
-        const accepted = await this.options.openDesign(id, auth.slice(7), body.source)
-        sendJson(response, accepted ? 202 : 403, { ok: accepted })
-      } catch {
-        if (!response.headersSent) sendJson(response, 400, { ok: false, error: 'Choose a React, Vue or HTML file in this worktree, or a local project page address.' })
+        if (!body || typeof body !== 'object' || Array.isArray(body) || 'action' in body) throw new Error('Invalid design request.')
+        const command = designCommand.parse({ ...body, action: design[1] })
+        const result = await this.options.onDesign(id, auth.slice(7), command)
+        if (result === false) sendJson(response, 403, { ok: false })
+        else if (result === true) sendJson(response, 202, { ok: true })
+        else sendJson(response, 200, { ok: true, data: result })
+      } catch (error) {
+        // Only send known validation errors. Filesystem exceptions may include absolute paths.
+        const reason = error instanceof Error ? error.message : ''
+        const message = reason === 'DESIGN_SOURCE_MISSING' ? 'Design file not found in this worktree.'
+          : reason === 'DESIGN_LOCAL_URL' ? 'Use a localhost or 127.0.0.1 HTTP(S) page without credentials.'
+          : 'Check the worktree, design target and command arguments.'
+        if (!response.headersSent) sendJson(response, 400, { ok: false, error: message })
       }
       return
     }

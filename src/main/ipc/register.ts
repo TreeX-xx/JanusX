@@ -122,7 +122,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
     },
   })
   registerWorkspaceRuntimeHandlers(options.getAllowedWindows)
-  registerTerminalHandlers(getCurrentMainWindow)
+  registerTerminalHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot)
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))

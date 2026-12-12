@@ -10,11 +10,13 @@ import { DESIGN_VIEW as designViewId } from '../../../shared/design/plugin'
 import PackagePanel from './PackagePanel'
 import { useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 import { returnToSuperAgent } from './open-preview'
+import { invalidateDesignLibrary } from './library-cache'
 import { useTranslation } from 'react-i18next'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 
 // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 export function useDesignRequests() {
+  useEffect(() => window.electron?.design?.onLibraryChanged?.(invalidateDesignLibrary), [])
   useEffect(() => window.electron?.design?.onRequested?.(request => {
     if (!extensionRegistry.getView(designViewId)) return
     const workspace = useWorkspaceStore.getState()

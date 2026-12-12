@@ -273,7 +273,8 @@ test('a managed terminal opens only its own design through the internal interfac
       "  if (!line.startsWith('OPEN ') && !line.startsWith('OTHER ')) { console.log('SUBMITTED_DRAFT', line); return }",
       "  const other = line.startsWith('OTHER ')",
       "  const env = other ? { ...process.env, JANUSX_HOOK_TERMINAL_ID: line.slice(6) } : process.env",
-      '  const result = spawnSync(process.execPath, [' + JSON.stringify(resolve('scripts/design-preview.mjs')) + ", other ? '--home' : line.slice(5)], { encoding: 'utf8', env })",
+      "  const args = other ? ['--home'] : JSON.parse(line.slice(5))",
+      "  const result = spawnSync(process.execPath, [env.JANUSX_DESIGN_CLIENT, ...args], { encoding: 'utf8', env })",
       "  console.log('DESIGN_REPLY', result.status, result.stdout.trim() || result.stderr.trim())",
       '})',
     ].join('\n'))
@@ -300,8 +301,16 @@ test('a managed terminal opens only its own design through the internal interfac
     const create = (id: string) => page.evaluate(async ({ id, workspaceId, cwd }) => window.electron.terminal.create({
       id, workspaceId, cwd, preset: 'pi', shell: window.electron.platform === 'win32' ? 'powershell.exe' : '/bin/sh',
     }), { id, workspaceId: ws.id, cwd: checkout })
-    const send = (id: string, target: string) => page.evaluate(({ id, target }) =>
-      window.electron.terminal.input(id, 'OPEN ' + target + '\r'), { id, target })
+    const send = (id: string, ...args: string[]) => page.evaluate(({ id, args }) =>
+      window.electron.terminal.input(id, 'OPEN ' + JSON.stringify(args) + '\r'), { id, args })
+    const replay = (id: string) => page.evaluate(async id => (await window.electron.terminal.replay(id)).data, id)
+    const result = async (id: string, ...args: string[]) => {
+      const before = (await replay(id)).length
+      await send(id, ...args)
+      const reply = async () => stripVTControlCharacters((await replay(id)).slice(before)).match(/DESIGN_REPLY 0 (.+)\r?\n/)
+      await expect.poll(reply).toBeTruthy()
+      return JSON.parse((await reply())![1])
+    }
     expect((await create('design-A')).error).toBeUndefined()
     await page.locator('[data-sidebar-terminal="design-A"]').click()
     expect((await create('design-B')).error).toBeUndefined()
@@ -327,6 +336,14 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(panel).toHaveCount(0)
     await page.evaluate(() => window.electron.terminal.input('design-A', 'OTHER design-B\r'))
     await expect.poll(() => page.evaluate(async () => (await window.electron.terminal.replay('design-A')).data)).toContain('Request rejected (403)')
+    await writeFile(join(root, 'Outside.html'), '<h1>Outside</h1>')
+    await send('design-B', 'save', '../Outside.html', 'Outside')
+    await expect.poll(() => replay('design-B')).toContain('Request rejected (400)')
+    await send('design-B', 'save', 'https://example.com', 'External site')
+    await expect.poll(() => replay('design-B')).toContain('Use a localhost or 127.0.0.1')
+    expect(await result('design-B', 'list')).toEqual([])
+    expect(await result('design-B', 'sources', 'design/Janus形象')).toEqual([source])
+    expect(await result('design-B', 'services')).toEqual([])
     await expect(panel).toHaveCount(0)
     await send('design-A', source)
     await expect.poll(() => page.evaluate(async () => (await window.electron.terminal.replay('design-A')).data)).toContain('Design request accepted for this session.')
@@ -421,6 +438,12 @@ test('a managed terminal opens only its own design through the internal interfac
     await interactMode.click()
     await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
     await expect(tree).toBeChecked()
+    // Saving from the background must refresh A's cached library without navigating or reloading A.
+    const entry = await result('design-B', 'save', source, '手机端 Janus')
+    expect(entry).toMatchObject({ source, name: '手机端 Janus' })
+    await expect(panel.locator('header strong')).toHaveText('手机端 Janus')
+    await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
+    expect(await result('design-B', 'list', '手机端')).toEqual([entry])
     await panel.getByRole('button', { name: '保存到设计库' }).click()
     await panel.getByRole('textbox', { name: '设计名称' }).fill('Janus 形象')
     await panel.getByRole('textbox', { name: '设计名称' }).press('Enter')
@@ -436,7 +459,7 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect.poll(() => thumbnail.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(320)
     await checkHomeColors()
     await panel.screenshot({ path: test.info().outputPath('home.png') })
-    await panel.getByRole('button', { name: /返回预览/ }).click()
+    await send('design-A', 'open-name', 'Janus 形象')
     await expect(tree).toBeChecked()
     await panel.getByRole('button', { name: '设计主页' }).click()
     await expect(thumbnail).toBeVisible()
@@ -511,13 +534,16 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(panel.getByRole('textbox', { name: '设计名称' })).toHaveCount(0)
     const savedEntries = await page.evaluate(scope => window.electron.design!.list(scope), { workspaceId: ws.id, worktree: checkout })
     expect(savedEntries).toMatchObject([{ source, name: 'Janus 形象' }])
+    const localPage = 'http://localhost:3000/review?theme=light#details'
+    expect(await result('design-B', 'save', localPage, 'Local review')).toMatchObject({ source: localPage, name: 'Local review' })
+    expect(await result('design-B', 'save', localPage, 'Updated review')).toMatchObject({ source: localPage, name: 'Updated review' })
+    expect(await result('design-B', 'list', 'localhost')).toMatchObject([{ source: localPage, name: 'Updated review' }])
 
     await designMode.click()
     await expect(panel.getByRole('button', { name: '精确选取' })).toBeEnabled()
     await frame.getByRole('heading', { name: 'Second page' }).click()
     await expect(panel.getByRole('status')).toContainText('Second page')
     await attachElement.click()
-    const replay = (id: string) => page.evaluate(async id => (await window.electron.terminal.replay(id)).data, id)
     await expect.poll(() => replay('design-A')).toContain('h1')
     expect(await replay('design-B')).not.toContain('Second page')
 

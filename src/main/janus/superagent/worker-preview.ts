@@ -15,7 +15,10 @@ import type { ManagedWorkerEngine } from './workers'
 /** A capability scoped to one native execution and its leased checkout. */
 export class WorkerPreviewBridge {
   private readonly grants = new Map<string, { token: string; lease: SuperAgentEnvironmentLease }>()
-  private readonly bridge = new AgentHookBridge({ onPayload: () => {}, openDesign: (id, token, source) => this.publish(id, token, source) })
+  private readonly bridge = new AgentHookBridge({
+    onPayload: () => {},
+    onDesign: async (id, token, command) => command.action === 'open' && this.publish(id, token, command.source),
+  })
   private opening?: Promise<void>
   constructor(private readonly store: SuperAgentStore, private readonly environments: SuperAgentEnvironments,
     private readonly send: (event: WorkerPreviewEvent) => void) {}

@@ -3,10 +3,12 @@ import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
 import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
-import { isProjectPage, localPageUrl } from '../../shared/design/targets'
-import { designSource } from '../design/preview'
+import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
+import { designWorktree, projectDesignSource } from '../design/project'
+import { listDesigns, saveDesign } from '../design/library'
+import { designPageServices } from '../design/pages'
+import { previewSources } from '../design/preview-sources'
 import { designAvailable } from '../design/plugin'
 import { designClientPath } from '../design/client-path'
 import { terminalManager } from '../terminal/manager'
@@ -366,7 +368,7 @@ function resolveOfficecliLaunchAssets(): {
   }
 }
 
-export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null): void {
+export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot): void {
   // The controller still owns history, pending requests and native PTY replies.
   // Note: .agents/notes/workbench/long-session-performance.md
   const conversationInterest = new WeakMap<Electron.WebContents, Set<string | null>>()
@@ -527,16 +529,33 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
-    openDesign: async (id, token, source) => {
+    // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+    onDesign: async (id, token, command) => {
       const state = terminalStates.get(id)
-      if (!state || state.designToken !== token || state.userKillRequested || !designAvailable(state.workspaceId)) return false
-      const selected = source === null ? null : isProjectPage(source) ? localPageUrl(source).href : await designSource(await realpath(state.cwd), source)
-      const window = getMainWindow()
-      if (terminalStates.get(id) !== state || state.userKillRequested || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
-      window.webContents.send(DESIGN_CHANNELS.requested, {
-        terminalId: id, workspaceId: state.workspaceId, worktree: state.cwd, source: selected,
-      } satisfies DesignRequest)
-      return true
+      if (!state || state.designToken !== token) return false
+      const active = () => terminalStates.get(id) === state && !state.userKillRequested && designAvailable(state.workspaceId)
+      if (!active()) return false
+      const scope = { workspaceId: state.workspaceId, worktree: state.cwd }
+      const root = await designWorktree(workspaceRoot, scope)
+      if (!active()) return false
+      switch (command.action) {
+        case 'open': {
+          const source = command.source === null ? null : await projectDesignSource(root, command.source)
+          const window = getMainWindow()
+          if (!active() || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+          window.webContents.send(DESIGN_CHANNELS.requested, { ...scope, terminalId: id, source } satisfies DesignRequest)
+          return true
+        }
+        case 'save': {
+          const entry = await saveDesign(root, command.source, command.name, active)
+          sendToRenderer(getMainWindow(), DESIGN_CHANNELS.libraryChanged, scope)
+          return entry
+        }
+      }
+      const data = command.action === 'list' ? await listDesigns(root)
+        : command.action === 'sources' ? await previewSources(root)
+        : await designPageServices(scope.workspaceId, root)
+      return active() ? data : false
     },
     onPayload: (payload) => {
       ingestHookPayload(payload)

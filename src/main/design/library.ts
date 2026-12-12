@@ -4,6 +4,7 @@ import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DesignEntry } from '../../shared/ipc/design'
 import { workspaceStateStore } from '../storage/service'
+import { projectDesignSource } from './project'
 
 // The record filename is its identity. Older records used the original source path's SHA-256.
 async function records(dir: string) {
@@ -39,9 +40,13 @@ export function listDesigns(root: string) {
     [...(await records(dir)).values()].map(row => row.entry).sort((a, b) => b.updated.localeCompare(a.updated)))
 }
 
-export function saveDesign(root: string, source: string, name: string) {
+export async function saveDesign(root: string, target: string, title: string, canSave?: () => boolean) {
+  const name = typeof title === 'string' && title.trim().slice(0, 160)
+  if (!name) throw new Error('Enter a design name.')
+  const source = await projectDesignSource(root, target)
   return workspaceStateStore().withDesignDirectory(root, true, async dir => {
     const existing = (await records(dir)).get(source)
+    if (canSave && !canSave()) throw new Error('Design session closed.')
     const file = existing?.file ?? join(dir, randomBytes(32).toString('hex') + '.json')
     return writeEntry(file, { source, name, updated: new Date().toISOString() })
   })
