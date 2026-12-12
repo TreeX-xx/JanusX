@@ -24,7 +24,7 @@ function reportCanvas(reply: MessagePort, source: string, viewport?: DesignViewp
   const context = usePanel.getState().context
   const visible = () => {
     const current = usePanel.getState().context
-    return current?.active && current.session.page === 'preview' && current.session.source === source
+    return !document.querySelector('[data-revision-view]') && current?.active && current.session.page === 'preview' && current.session.source === source
   }
   const respond = () => {
     const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
@@ -93,6 +93,7 @@ export const designApi: Omit<DesignAPI, 'onRequested' | 'onLibraryChanged' | 'on
   independentFolder: original => call('independentFolder', original),
   pick: () => call('pick'), create: (_scope, name) => call('create', name),
   list: () => call('list'), save: (_scope, source, name) => call('save', source, name),
+  pages: (_scope, source, change) => call('pages', source, change),
   relink: (_scope, source) => call('relink', source), remove: (_scope, source) => call('remove', source),
   open: (_scope, source, lease) => call('open', source, lease), close: lease => call('close', lease),
   reveal: (_scope, source) => call('reveal', source),
@@ -129,6 +130,9 @@ export async function showDesignHome(key: string) {
   setDesignSession(key, { page: 'home' })
 }
 export const invalidateLibrary = (project: boolean) => port.postMessage({ method: 'invalidateLibrary', project })
+export const elementEditMode = (lease: string) => call<'draft' | 'send'>('editMode', lease)
+export const editElement = (lease: string, target: DesignElement, request: string, mode: 'draft' | 'send') =>
+  call<void>('editElement', lease, { target, request, mode })
 export const attachPreview = (lease: string, title: string, element?: DesignElement) => call('attach', lease, title, element)
 export function useI18n() {
   const currentLanguage = usePanel(s => s.context?.language ?? 'en')

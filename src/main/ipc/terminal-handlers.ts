@@ -12,6 +12,7 @@ import { previewSources } from '../design/preview-sources'
 import { designAvailable, designAsset, designVersion } from '../design/plugin'
 import { isStandalone } from '../../shared/design/standalone'
 import { resolveIndependent } from '../design/files'
+import { beginDesignTurn, endDesignTurn } from '../design/history'
 import { libraryAction } from '../design/library-actions'
 import { designCommand, isLibraryCommand } from '../design/commands'
 import { designClientPath } from '../design/client-path'
@@ -454,6 +455,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       })
     },
     onTurnEnded: (terminalId) => {
+      endDesignTurn(terminalId)
       turnSentinel.endTurn(terminalId)
       terminalStates.get(terminalId)?.codexSignals?.endTurn()
     },
@@ -461,6 +463,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const state = terminalStates.get(terminal.terminalId)
       const event = payload.event.toLowerCase()
       const startsTurn = semantic.type === 'turn-start'
+      if (startsTurn && !semantic.resume) beginDesignTurn(terminal.terminalId, getRawString(payload.raw, ['prompt', 'user_prompt']))
       const completesTurn = semantic.type === 'session-close' && semantic.interruptedTurn === true || semantic.type === 'turn-end' && semantic.kind !== 'failed'
       const failsTurn = semantic.type === 'turn-end' && semantic.kind === 'failed'
       const needsApproval = semantic.type === 'waiting-user' && semantic.kind === 'approval'
@@ -553,7 +556,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       if (isLibraryCommand(command)) {
         const result = await libraryAction(root,scope.workspaceId,command,active)
         if (!active()) return false
-        if (['archive','create','fork','relink'].includes(command.action) || (command.action === 'independent' && command.operation === 'create')) {
+        if (['archive','create','fork','relink'].includes(command.action) || (command.action === 'pages' && command.change) || (command.action === 'independent' && command.operation === 'create')) {
           const independent = command.action === 'independent' || ('source' in command && isStandalone(command.source))
           sendToRenderer(getMainWindow(), DESIGN_CHANNELS.libraryChanged, independent ? undefined : scope)
         }

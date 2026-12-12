@@ -26,7 +26,7 @@ export async function designSource(root: string, source: string): Promise<string
   return rel.split(sep).join('/')
 }
 
-export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void): Promise<string> {
+export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void, snapshot?: string): Promise<string> {
   requirePreviewDependencies(root, source)
   signal.throwIfAborted()
   const cache = await mkdtemp(join(tempRoot, 'janusx-design-'))
@@ -46,7 +46,7 @@ export async function startDesignPreview(root: string, source: string, tempRoot:
     signal.throwIfAborted()
     child = fork(script, [source], {
       cwd: root, silent: true, execArgv: [],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', JANUSX_DESIGN_CACHE: join(cache, 'vite') },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', JANUSX_DESIGN_CACHE: join(cache, 'vite'), JANUSX_DESIGN_SNAPSHOT: snapshot ?? '' },
     })
   } catch (error) {
     await rm(cache, { recursive: true, force: true })

@@ -10,7 +10,7 @@
     "optional": []
   },
   "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],
-  "native": { "entry": "dist/service.cjs", "dataVersion": 1, "methods": ["module.transform", "library.list", "library.create", "library.register", "library.file", "library.remove", "library.resolve"] },
+  "native": { "entry": "dist/service.cjs", "dataVersion": 1, "methods": ["module.transform", "library.list", "library.pages", "library.create", "library.register", "library.file", "library.remove", "library.resolve"] },
   "contributes": {
     "views": [{ "id": "preview", "title": "Design", "entry": "dist/panel.html", "location": "workspace", "scope": "application", "instancePolicy": "single", "icon": "file" }],
     "commands": [{ "id": "open", "title": "Design", "action": { "type": "openView", "view": "preview" } }],

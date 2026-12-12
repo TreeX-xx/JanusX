@@ -5,14 +5,14 @@ import { copyFile, lstat, mkdir, readdir, realpath, writeFile } from 'node:fs/pr
 import { basename, dirname, join, relative, sep } from 'node:path'
 import type { DesignEntry } from '../../shared/ipc/design'
 import { isStandalone } from '../../shared/design/standalone'
-import { relinkDesign, removeDesign, saveDesign } from './library'
+import { editDesignPages, listDesigns, relinkDesign, removeDesign, saveDesign } from './library'
 import { designCall } from './plugin'
 import { designSource } from './preview'
 import { DesignCommandError, type LibraryCommand } from './commands'
 import { assetPattern, blankComponent, collectFiles, designFiles, ensureFolder, inside, resolveIndependent } from './files'
 import { projectFile } from './artifacts'
 import { history } from './history'
-import { renderBoards } from './render'
+import { renderBoards, renderRevisions } from './render'
 
 export async function libraryAction(root: string, workspaceId: string, command: LibraryCommand, active: () => boolean): Promise<Record<string, unknown>> {
   const check = () => { if (!active()) throw new DesignCommandError('Design session closed.') }
@@ -36,6 +36,22 @@ export async function libraryAction(root: string, workspaceId: string, command: 
     return { ...entry, folder: relative(root, entry.folder).split(sep).join('/') }
   }
   const { source } = command
+  if (command.action === 'pages') {
+    const { change } = command
+    let entry: DesignEntry | undefined
+    let allowed: Set<string> | undefined
+    if (isStandalone(source)) {
+      const entries = await designCall<Array<DesignEntry & { folder: string }>>('library.list', {})
+      allowed = new Set(entries.filter(item => inside(root, item.folder)).map(item => item.source))
+      if (!allowed.has(source) || (change && !allowed.has(change.target))) throw new DesignCommandError('Page outside this worktree.')
+      check()
+      entry = change ? await designCall<DesignEntry>('library.pages', { source, ...change }) : entries.find(item => item.source === source)
+    } else {
+      entry = change ? await editDesignPages(root, source, change, active) : (await listDesigns(root)).find(item => item.source === source)
+    }
+    if (!entry) throw new DesignCommandError('Save this design before adding pages.')
+    return { pages: [{ source, name: entry.name }, ...(entry.pages ?? []).filter(item => !allowed || allowed.has(item.source))] }
+  }
   if (command.action === 'relink') {
     const replacement = await designSource(root, command.replacement)
     check()
@@ -70,6 +86,20 @@ export async function libraryAction(root: string, workspaceId: string, command: 
       }
     }
     return { assets: [...available].map(file => ({ file, referenced: used.has(file) })) }
+  }
+  if (command.action === 'visual') {
+    const { path, file } = await projectFile(root, command.output)
+    if (!inside(root, path)) throw new DesignCommandError('Choose a new report folder.')
+    const { images, changedRatio } = await renderRevisions(root, workspaceId, design, command.revisions, { viewport: command.viewport }, active)
+    check()
+    await mkdir(path)
+    const files = []
+    for (const [index, bytes] of images.entries()) {
+      const name = (index + 1) + '.png'
+      await writeFile(join(path, name), bytes, { flag: 'wx' })
+      files.push(file + '/' + name)
+    }
+    return { files, changedRatio }
   }
   if (command.action === 'batch') {
     const data = await history(root, design, { action: 'boards', source }, active)

@@ -247,3 +247,17 @@
 .version strong, .version small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .version small { color: var(--shell-muted); font-size: 11px; }
 .history input { min-width: 80px; padding: 5px; color: inherit; background: var(--shell-canvas); border: 1px solid var(--control-border); border-radius: 5px; }
+.revisionView { position: absolute; inset: 0; z-index: 5; overscroll-behavior: contain; display: flex; flex-direction: column; overflow: auto; background: var(--shell-pane); font-size: 12px; }
+.revisionView .field { flex: 1; min-width: 120px; }
+.revisionView p { margin: 10px 12px; color: var(--shell-muted); }
+.revisionImages { display: flex; gap: 12px; padding: 0 12px 12px; align-items: flex-start; }
+.revisionImages figure { flex: 1; min-width: 0; margin: 0; }
+.revisionImages figcaption { margin-bottom: 8px; overflow-wrap: anywhere; }
+.revisionImages img { display: block; width: 100%; max-height: calc(100vh - 170px); object-fit: contain; object-position: top; border: 1px solid var(--shell-border); }
+.panel .pageToggle, .panel .pageLink { display: flex; min-width: 0; max-width: 100%; height: auto; justify-content: flex-start; padding: 2px 4px; gap: 5px; font-size: 12px; }
+.panel .pageToggle { margin-left: -4px; }
+.panel .pageToggle svg { width: 12px; height: 12px; }
+.panel .pageLink { flex: 1; padding: 5px; }
+.pageLink span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: start; }
+.pageLink[aria-current] { background: var(--shell-active); }
+.pageActions { display: flex; flex-wrap: wrap; gap: 6px; color: var(--shell-muted); }

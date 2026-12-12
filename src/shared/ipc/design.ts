@@ -9,7 +9,7 @@ export const DESIGN_CHANNELS = {
   independentFolder: 'design:independent-folder', independentFile: 'design:independent-file',
   sources: 'design:sources', pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
-  libraryChanged: 'design:library-changed',
+  pages: 'design:pages', libraryChanged: 'design:library-changed',
   canvas: 'design:canvas', revisions: 'design:revisions',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
   figmaContext: 'design:figma-context',
@@ -25,7 +25,9 @@ export interface WorkerPreviewEvent extends DesignScope {
   branch: string
   source: string
 }
-export interface DesignEntry { source: string; name: string; updated: string; folder?: string }
+export type DesignPageLink = { source: string; name: string }
+export interface DesignEntry extends DesignPageLink { updated: string; folder?: string; pages?: DesignPageLink[] }
+export type PageChange = { operation: 'add' | 'rename'; target: string; name: string } | { operation: 'remove'; target: string }
 /** The user's saved components, scoped to a single worktree. */
 export interface DesignLibraryAPI {
   relink(scope: DesignScope, source: string): Promise<DesignEntry | null>
@@ -35,12 +37,15 @@ export interface DesignLibraryAPI {
 }
 export interface DesignRevisions {
   viewport?: {width:number; height:number}
+  visual?: { images: string[]; changedRatio?: number }
   restorable: boolean
-  versions: Array<{ id: string; name: string; created: string; count: number; thumbnail?: string }>
+  versions: Array<{ id: string; turn?: string; name: string; created: string; count: number; thumbnail?: string }>
   boards: string[]
 }
 export type RevisionAction = { save: string; thumbnail?: string } | { restore: string; expected: string } | { board: string }
+  | { preview: string[]; viewport?: { width: number; height: number }; theme?: 'dark' | 'light'; locale?: 'zh-CN' | 'en' }
 export interface DesignAPI extends DesignLibraryAPI {
+  pages(scope: DesignScope, source: string, change: PageChange): Promise<DesignEntry>
   figmaContext(workspaceId: string, worktree: string | undefined, text: string, read: boolean): Promise<FigmaCapabilityContext>
   independentList(): Promise<DesignEntry[]>
   independentParent(choose: boolean): Promise<string | null>
@@ -61,7 +66,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   sources(scope: DesignScope): Promise<string[]>
   pick(scope: DesignScope): Promise<string | null>
   create(scope: DesignScope, name: string): Promise<string | null>
-  open(scope: DesignScope, source: string, lease: string): Promise<string>
+  open(scope: DesignScope, source: string, lease: string, terminalId?: string): Promise<string>
   close(lease: string): Promise<void>
   reveal(scope: DesignScope, source: string): Promise<void>
 }

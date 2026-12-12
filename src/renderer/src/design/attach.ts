@@ -1,4 +1,6 @@
 import { useWorkspaceStore } from '@/stores/workspace'
+import { enqueueConversationMessage } from '@/stores/conversation-outbox'
+import { conversationPrompt } from '../../../shared/conversation-context'
 import { setConversationReferences } from '@/stores/conversation-context'
 import { launchTerminalPreset } from '@/lib/terminal-launch'
 import type { Terminal } from '@/types'
@@ -17,7 +19,8 @@ function pasteDesignContext(id: string, json: string, shell: boolean) {
   window.electron.terminal.input(id, '\x1b[200~' + text + ' \x1b[201~')
 }
 
-export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: SuperAgentDesignTarget) {
+export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: SuperAgentDesignTarget,
+  edit?: { request: string; mode: 'send' | 'draft'; valid: () => boolean }) {
   const { workspaceId, worktree } = scope
   const api = window.electron.design!
   const independent = isStandalone(source), routePreview = isProjectPage(source)
@@ -51,6 +54,22 @@ export async function attachDesign(scope: DesignScope, terminal: Terminal | unde
     return
   }
   const conversation = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
+  if (edit) {
+    const direct = conversation && conversation.mode === 'conversation'
+    if (!element || !edit.valid() || !!direct !== (edit.mode === 'send') || terminal.preset === 'shell' || terminal.preset === 'dsh') throw new Error('Selection changed')
+    const instruction = '[Design edit] ' + edit.request.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
+    const reference = { id: crypto.randomUUID(), kind: 'element' as const, name, path, quote }
+    // Preserve the conversation composer and any manual attachments. PTYs only
+    // receive bracketed paste, never Return or a raw control character.
+    if (conversation && direct) {
+      if (conversation.connection !== 'ready' || !conversation.capabilities.submit || conversation.needsTerminal ||
+        !enqueueConversationMessage(conversation, conversationPrompt(instruction, [reference]), 'queue', undefined, [reference], instruction))
+        throw new Error('Conversation unavailable')
+    } else {
+      pasteDesignContext(terminal.id, instruction + ' ' + context.replace(/[\u007f-\u009f\u2028\u2029]/g, ' '), false)
+    }
+    return
+  }
   if (conversation && conversation.mode === 'conversation') {
     setConversationReferences(terminal.id, refs =>
       refs.some(ref => !ref.inline && ref.path === path && ref.kind === kind && ref.quote === quote)

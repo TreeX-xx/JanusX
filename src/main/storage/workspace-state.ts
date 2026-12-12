@@ -149,7 +149,7 @@ export class WorkspaceStateStore {
   }
 
   // Note: .agents/notes/workspace/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
-  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>): Promise<T> {
+  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>, independentKey?: string): Promise<T> {
     return workspaceIo.run(cwd, async () => {
       assertWorkspaceStorageAvailable(cwd)
       const entry = await this.entry(cwd)
@@ -160,6 +160,22 @@ export class WorkspaceStateStore {
         await this.saveRegistry()
         await this.safeDestination()
         await ensureDirectory(this.root, directory)
+        // A re-registered independent design keeps its folder identity and marker.
+        // Transfer only that marker's history, never the former workspace's other data.
+        if (independentKey && /^[a-f0-9]{64}$/.test(independentKey)) {
+          const target = join(directory, 'history', independentKey)
+          if (!await exists(target)) {
+            for (const prior of (await this.load()).entries) {
+              if (prior.id === entry.id || prior.identity !== entry.identity || prior.purging || prior.relocatingTo) continue
+              const previous = join(this.root, prior.id, 'designs', 'history', independentKey)
+              if (!await exists(previous) || await exists(prior.path)) continue
+              await plain(previous)
+              await ensureDirectory(this.root, dirname(target))
+              await rename(previous, target)
+              break
+            }
+          }
+        }
         if (!manifest || manifest.detachedAt) await this.saveManifest(entry, {
           ...(manifest ?? { schema: 1, storageId: entry.id }), path: entry.path, detachedAt: undefined,
         })

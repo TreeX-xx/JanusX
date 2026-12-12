@@ -11,6 +11,11 @@ startNativePlugin(async context => {
       const { input } = value as { input: Record<string, string> }
       try { switch (method) {
         case 'library.list': return (await library.list()).map(item => ({ ...item }))
+        case 'library.pages': {
+          if (input.operation === 'remove') return { ...await library.pages(input.source, { operation: 'remove', target: input.target }) }
+          if (input.operation !== 'add' && input.operation !== 'rename') throw new Error('DESIGN_INVALID_PAGE')
+          return { ...await library.pages(input.source, { operation: input.operation, target: input.target, name: input.name }) }
+        }
         case 'library.create': return { ...await library.create(input.parent, input.name) }
         case 'library.register': return { ...await library.register(input.folder, input.original ?? undefined) }
         case 'library.resolve': return { ...await library.resolve(input.source) }

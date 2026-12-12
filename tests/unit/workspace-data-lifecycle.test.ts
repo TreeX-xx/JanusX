@@ -287,3 +287,17 @@ it.each(['logs', 'checkpoints'] as const)('yields large %s cleanup batches to fo
   const foreground = workspaceIo.run(join(base, 'another'), async () => { events.push('foreground') })
   await Promise.all([cleanup, foreground]); expect(events).toEqual(['foreground', 'cleanup'])
 })
+
+it('moves only a re-registered independent design history with the same directory identity', async () => {
+  const key = 'a'.repeat(64)
+  const old = await store.withDesignDirectory(cwd, true, async path => path)
+  await mkdir(join(old,'history',key), { recursive:true })
+  await writeFile(join(old,'history',key,'index.json'), 'saved')
+  await writeFile(join(old,'unrelated.json'), 'untouched')
+  const moved = join(base,'relocated')
+  await rename(cwd,moved)
+  const folder = await store.withDesignDirectory(moved, true, async path => path, key)
+  expect(await readFile(join(folder,'history',key,'index.json'),'utf8')).toBe('saved')
+  expect(await readFile(join(old,'unrelated.json'),'utf8')).toBe('untouched')
+  await gone(join(folder,'unrelated.json'))
+})

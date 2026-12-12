@@ -1,5 +1,5 @@
-import { Button } from '@janusx/ui'
-import { designApi } from './client'
+import { Button, Input } from '@janusx/ui'
+import { designApi, editElement, elementEditMode, usePanel } from './client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Scan } from 'lucide-react'
 import { useThemeStore } from './client'
@@ -22,6 +22,7 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
 }) {
   const { t, currentLanguage } = useI18n()
+  const editable = usePanel(state => state.context?.canEditElement)
   const theme = useThemeStore(s => s.theme)
   const externalDocument = isProjectPage(source) || isHtmlDesign(source) || isStandalone(source)
   // Adding an export can cause Vite to reload immediately after a choice.
@@ -159,10 +160,6 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
     if (status === 'ready') inspector.current?.postMessage(precise ? 'precise' : 'control')
   }, [precise, status])
 
-  useEffect(() => {
-    if (status === 'ready') inspector.current?.postMessage(precise ? 'precise' : 'control')
-  }, [precise, status])
-
   return <>
     {exports.names.length > 1 && <label className={styles.exportChoice}>{t('common:design.exportChoice')}
       <select disabled={disconnected} value={exports.chosen} onChange={e => {
@@ -205,5 +202,37 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
         : attachLabel && <button className={styles.secondary} disabled={!selection || status !== 'ready'}
           onClick={() => { if (selection) attach(selection) }}>{attachLabel}<ArrowUpRight /></button>}
     </div>}
+    {editable && designing && status === 'ready' && selection && <ElementEdit key={selection.selector}
+      lease={lease} target={selection} />}
   </>
+}
+
+function ElementEdit({ lease, target }: { lease: string; target: DesignElement }) {
+  const { t } = useI18n()
+  const [mode, setMode] = useState<'draft' | 'send'>()
+  const [request, setRequest] = useState('')
+  const [status, setStatus] = useState<'idle' | 'busy' | 'success' | 'error'>('idle')
+  useEffect(() => {
+    let live = true
+    elementEditMode(lease).then(value => { if (live) setMode(value) }).catch(() => { if (live) setStatus('error') })
+    return () => { live = false }
+  }, [lease, status === 'error'])
+  async function submit() {
+    if (!mode || !request.trim() || status === 'busy') return
+    setStatus('busy')
+    try {
+      await editElement(lease, target, request, mode)
+      setRequest('')
+      setStatus('success')
+    } catch { setStatus('error') }
+  }
+  return <form className={styles.saveForm} onSubmit={event => { event.preventDefault(); void submit() }}>
+    <Input aria-label={t('common:design.editElement')} placeholder={t('common:design.editElement')} value={request}
+      maxLength={2000} disabled={status === 'busy'} onChange={event => { setRequest(event.target.value); setStatus('idle') }} />
+    <Button type="submit" variant="primary" size="small" disabled={!mode || !request.trim() || status === 'busy'}>
+      {t(mode === 'draft' ? 'common:design.pasteEdit' : 'common:design.sendEdit')}
+    </Button>
+    {status === 'success' && <small role="status">{t(mode === 'draft' ? 'common:design.editPasted' : 'common:design.editQueued')}</small>}
+    {status === 'error' && <small role="alert">{t('common:design.editFailed')}</small>}
+  </form>
 }

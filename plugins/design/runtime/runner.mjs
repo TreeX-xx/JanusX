@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { pathToFileURL, URL } from 'node:url'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { previewStyles } from './preview-styles.mjs'
 
 // The packaged Electron host runs in production. Vite and React's JSX runtime
@@ -26,7 +26,19 @@ try { reactPlugin = requireProject.resolve('@vitejs/plugin-react') } catch { /* 
 const mount = '/__janus_design_entry.jsx'
 const mountId = normalizePath(join(root, mount))
 const html = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script>window.__janusDesignErrors=[];const record=t=>{const a=window.__janusDesignErrors;if(a.length===20)a.shift();a.push(String(t).slice(0,512))};window.addEventListener("error",e=>record(e.message));window.addEventListener("unhandledrejection",e=>record(e.reason));const log=console.error.bind(console);console.error=(...args)=>{record(args[0]);log(...args)}</script><style>#root{height:100%;overflow:auto}</style></head><body><div id="root"></div><script type="module" src="' + mount + '"></script></body></html>'
-const componentFile = normalizePath(resolve(root, source))
+const snapshot = process.env.JANUSX_DESIGN_SNAPSHOT
+const componentFile = normalizePath(snapshot ? join(snapshot, basename(source)) : resolve(root, source))
+// Snapshot-local modules and assets live outside the checkout. Resolve shared imports
+// as if their importer were still in the original component directory.
+const snapshotImports = snapshot && {
+  name: 'janus-design-snapshot', enforce: 'pre',
+  resolveId(id, importer) {
+    if (!importer?.startsWith(normalizePath(snapshot) + '/') || id.startsWith('/') || id.startsWith('\0')) return
+    if (id.startsWith('.') && normalizePath(resolve(dirname(importer), id)).startsWith(normalizePath(snapshot) + '/')) return
+    const original = join(dirname(resolve(root, source)), relative(snapshot, importer))
+    return this.resolve(id, original, { skipSelf: true })
+  },
+}
 const adapter = janus ? `
 import { installElectronApiFallback } from '@/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '@/i18n'
@@ -177,9 +189,9 @@ const server = await createServer({
   css: project?.css, define: project?.define, esbuild: { jsx: 'automatic' },
   cacheDir: process.env.JANUSX_DESIGN_CACHE,
   resolve: { ...project?.resolve, alias: janus ? { '@': renderer } : project?.resolve?.alias, dedupe: [...new Set([...(project?.resolve?.dedupe ?? []), ...(vue ? ['vue'] : ['react', 'react-dom'])])] },
-  optimizeDeps: { entries: [resolve(root, source)], include: vue ? ['vue'] : ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
-  server: { host: '127.0.0.1', port: 0, open: false, cors: false, fs: { strict: true } },
-  plugins: [...frameworkPlugins, janus && previewStyles(root, new URL('./bundled-styles.json', import.meta.url), new URL('./worktree-styles.json', import.meta.url),
+  optimizeDeps: { entries: [componentFile], include: vue ? ['vue'] : ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', ...(janus ? ['react-i18next', 'i18next', 'zustand'] : [])] },
+  server: { host: '127.0.0.1', port: 0, open: false, cors: false, fs: { strict: true, ...(snapshot ? { allow: [root, snapshot] } : {}) } },
+  plugins: [snapshotImports, ...frameworkPlugins, janus && previewStyles(root, new URL('./bundled-styles.json', import.meta.url), new URL('./worktree-styles.json', import.meta.url),
     styles => { if (process.connected) process.send({ styles: JSON.stringify(styles) }) }), {
     name: 'janus-design-entry',
     resolveId(id) {

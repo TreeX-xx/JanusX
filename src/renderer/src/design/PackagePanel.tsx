@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import type { DesignScope } from '../../../shared/ipc/design'
-import { viewportSize, type DesignPanelContext } from '../../../shared/design/panel'
+import { pageChange, viewportSize, type DesignPanelContext } from '../../../shared/design/panel'
 import { DESIGN_ORIGIN } from '../../../shared/design/plugin'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
@@ -37,7 +37,9 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
   useEffect(() => {
     const styles = getComputedStyle(document.documentElement)
     const { owner, scope, active, mountedSource, terminal, worker, session } = props
-    context.current = { owner, scope, active, mountedSource, allowHistory: !worker, session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
+    context.current = { owner, scope, active, mountedSource, allowHistory: !worker,
+      canEditElement: !!terminal && !worker && terminal.preset !== 'shell' && terminal.preset !== 'dsh',
+      session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
       tokens: Object.fromEntries(themeTokens.map(name => [name, styles.getPropertyValue(name).trim()])) }
     channel.current?.postMessage({ context: context.current, sessionRevision: acceptedRevision.current })
   }, [props, theme, currentLanguage, libraryRevision])
@@ -64,16 +66,18 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
           const source = path.parse(a), lease = z.string().uuid().parse(b)
           if (leases.size >= 2 || leases.has(lease) || source !== latest.current.mountedSource) throw new Error('Invalid preview lease')
           leases.set(lease, source)
-          try { return await api.open(scope, source, lease) } catch (error) { leases.delete(lease); throw error }
+          try { return await api.open(scope, source, lease, terminal?.id) } catch (error) { leases.delete(lease); throw error }
         }
         case 'revisions': {
           const lease = z.string().uuid().parse(a)
           if (!active || worker || leases.get(lease) !== session.source) throw new Error('Design preview changed')
           const change = z.union([z.object({save:z.string().max(100), thumbnail:z.string().max(100000).startsWith('data:image/jpeg;base64,').optional()}).strict(),
+            z.object({preview:z.array(z.string().uuid()).min(1).max(2), viewport:viewportSize.optional(),
+              theme:z.enum(['dark','light']).optional(), locale:z.enum(['zh-CN','en']).optional()}).strict(),
             z.object({restore:z.string().uuid(),expected:z.string().uuid()}).strict(), z.object({board:z.string().max(100)}).strict()]).optional().parse(b)
           return api.revisions(scope,session.source,lease,change)
         }
-        case 'close': case 'location': case 'inspect': case 'thumbnail': case 'attach': {
+        case 'close': case 'location': case 'inspect': case 'thumbnail': case 'attach': case 'editMode': case 'editElement': {
           const lease = z.string().uuid().parse(a), source = leases.get(lease)
           if (!source) throw new Error('Preview closed')
           if (method === 'close') { leases.delete(lease); return api.close(lease) }
@@ -82,6 +86,25 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
           if (method === 'inspect') return api.inspect(lease)
           if (method === 'thumbnail') return api.thumbnail(owner, lease, region.parse(b))
           if (terminal && useWorkspaceStore.getState().activeTerminalId !== terminal.id) throw new Error('Session changed')
+          if (method === 'editMode' || method === 'editElement') {
+            if (!terminal || worker || ['shell', 'dsh'].includes(terminal.preset)) throw new Error('Agent required')
+            const selected = useDesignSessions.getState().sessions[owner]?.selection
+            const valid = () => {
+              const current = useDesignSessions.getState().sessions[owner]
+              return live && latest.current.active && latest.current.terminal?.id === terminal.id &&
+                useWorkspaceStore.getState().activeTerminalId === terminal.id && leases.get(lease) === source &&
+                current?.page === 'preview' && current.mode === 'design' && current.source === source &&
+                selected && current.selection?.selector === selected.selector && current.selection.label === selected.label
+            }
+            if (!valid()) throw new Error('Selection changed')
+            if (method === 'editMode') {
+              const current = terminal.conversationEnabled && await window.electron.terminal.conversation(terminal.id)
+              return current && current.mode === 'conversation' ? 'send' : 'draft'
+            }
+            const input = z.object({ request: z.string().trim().min(1).max(2000), mode: z.enum(['send', 'draft']), target: element }).strict().parse(b)
+            if (selected?.selector !== input.target.selector || selected?.tag !== input.target.tag || selected?.label !== input.target.label) throw new Error('Selection changed')
+            return attachDesign(scope, terminal, source, '', lease, selected, undefined, { ...input, valid: () => !!valid() })
+          }
           return attachDesign(scope, terminal, source, z.string().max(512).parse(b), lease, element.optional().parse(c), worker)
         }
       }
@@ -92,6 +115,15 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
         case 'independentCreate': return api.independentCreate(path.parse(a), path.parse(b))
         case 'pick': return api.pick(scope)
         case 'create': return api.create(scope, path.parse(a))
+        case 'pages': {
+          if (worker || session.page !== 'preview') throw new Error('Design preview changed')
+          const source = path.parse(a)
+          const lists = await readDesignLibraries(scope)
+          const group = lists.flat().find(item => item.source === source)
+          if (!group || !latest.current.active || latest.current.session.source !== session.source ||
+            (source !== session.source && !group.pages?.some(page => page.source === session.source))) throw new Error('Design preview changed')
+          return api.pages(scope, source, pageChange.parse(b))
+        }
         case 'relink': return api.relink(scope, path.parse(a))
         case 'reveal': return api.reveal(scope, path.parse(a))
         case 'remove': return api.remove(scope, path.parse(a))

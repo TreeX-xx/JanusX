@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-12-12",
-  "updated": "2026-12-12T17:31:51.921Z",
+  "updated": "2026-12-12T18:38:22.052Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/41300ef4-229c-4b49-9f52-1efab7c12209"
 }
 ---
@@ -14,15 +14,11 @@
 
 ## Intent
 
-用户可以回看几轮前的设计、比较差异并准确恢复，即使当时没有提交项目 Git。优先考虑有稳定身份和独立目录的设计稿，沿用[独立设计与工作树设计的范围](../requirements/design-plugin-live-preview.md)。
-
-首版的保存范围、自动记录、恢复与另存流程见[画板、验收与交付](../requirements/design-plugin-live-preview.md#画板验收与交付)。下文保留按编辑轮次回顾与只读旧版预览的进一步设想。
+设计稿可独立于 Git 保存、查看和恢复版本。已实现的轮次记录、只读对比和重新关联规则见[实时预览需求](../requirements/design-plugin-live-preview.md#画板验收与交付)。
 
 ## 版本与恢复
 
-建议按设计身份保存版本，展示缩略图、时间和对应请求。一次编辑完成且内容变化时记录版本。中断后遗留的修改在继续编辑或恢复前先封存。查看旧版只用于预览，退出后回到原现场。
-
-恢复时先保存未记录的当前内容，再写回选定版本，发生变化就追加新版本。恢复前的内容仍能找回。只处理明确属于这份设计的源码、资源与依赖清单，排除安装目录、缓存和构建产物。工作树内引用共享组件的设计先提供只读对比，避免覆盖其他项目文件或修改用户的暂存区。参考 [Open Vetta 的设计历史](https://github.com/openvetta/open-vetta/blob/9a3a628400600086ce25e1090dbfc3f1fc9db6fe/docs/adr/0069-vetd-design-history-as-in-bundle-git-repository.md)。
+独立设计和专用设计目录支持恢复。共享项目入口可查看差异或另存。用户打开历史版本时，后台从快照渲染一张静态图，当前预览仍保持挂载。外部文件发生变化时先停止恢复，用户可以保存新版本后重试。参考 [Open Vetta 的设计历史](https://github.com/openvetta/open-vetta/blob/9a3a628400600086ce25e1090dbfc3f1fc9db6fe/docs/adr/0069-vetd-design-history-as-in-bundle-git-repository.md)。
 
 ## 候选验证
 
@@ -30,4 +26,4 @@
 
 ## Open questions
 
-历史随设计目录移动还是存入独立存储？分享时是否连同历史导出？如何限制空间占用、确定共享依赖的保存范围和处理外部并发编辑？
+分享设计时是否允许用户选择连同历史导出？跨卷复制会改变文件夹身份，如何让用户明确选择要保留的历史？

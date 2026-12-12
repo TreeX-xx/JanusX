@@ -1,11 +1,12 @@
 import { Button } from '@janusx/ui'
 import { attachPreview, designApi } from './client'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, History, MousePointer2, Scan } from 'lucide-react'
+import { ChevronDown, ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, History, MousePointer2, Scan } from 'lucide-react'
 import { useI18n } from './client'
 import type { DesignEntry, DesignScope } from '../../../src/shared/ipc/design'
 import { recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './client'
 import { isStandalone } from '../../../src/shared/design/standalone'
+import { DesignPages } from './DesignPages'
 import { DesignHistory } from './DesignHistory'
 import { DesignHome } from './DesignHome'
 import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../src/shared/design/targets'
@@ -27,6 +28,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const [name, setName] = useState('')
   const [saveSource, setSaveSource] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [pagesOpen, setPagesOpen] = useState(false)
   const [historyLease,setHistoryLease] = useState('')
   const [busy, setBusy] = useState(false)
   const { page, source } = session
@@ -36,7 +38,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
     if (active && showPreview && preview.url && preview.source === source) recordDesignPreview(owner, source)
   }, [active, showPreview, preview.url, preview.source, source, owner])
   const libraryRevision = useLibraryRevision()
-  useEffect(() => { setSaveSource(null); setError('') }, [source, page])
+  useEffect(() => { setPagesOpen(false); setSaveSource(null); setError('') }, [source, page])
   const { workspaceId, worktree } = scope
   const routePreview = isProjectPage(source)
   const independent = isStandalone(source)
@@ -44,7 +46,11 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const label = registered?.folder ?? designLabel(source)
   const baseName = routePreview ? label : source.split('/').pop()?.replace(/\.(jsx|tsx|vue|html?)$/i, '') ?? ''
   const saved = registered ?? items.find(item => item.source === source)
-  const title = saved?.name ?? baseName
+  const entries = independent ? independentItems : items
+  const parent = entries.find(item => item.pages?.some(page => page.source === source))
+  const group = parent ?? saved
+  const pageLink = parent?.pages?.find(page => page.source === source)
+  const title = pageLink ? parent!.name + ' / ' + pageLink.name : saved?.name ?? baseName
 
   useEffect(() => {
     if (!active) return
@@ -100,7 +106,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
     else setDesignSession(owner, { page: next })
   }
   function select(path: string) {
-    setError(''); setSaveSource(null)
+    setError(''); setSaveSource(null); setPagesOpen(false)
     setDesignSession(owner, { source: path, page: 'preview' })
   }
   async function remember(path: string, label: string) {
@@ -188,7 +194,11 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         disabled={busy} onClick={() => navigate('home')}><ArrowLeft />{!showPreview && t('common:design.home')}</button>
       {showPreview && <>
         <div className={styles.identity}>
-          <strong title={title}>{title}</strong>
+          {group && allowHistory ? <Button variant="plain" className={styles.pageToggle} aria-expanded={pagesOpen}
+            title={t('common:design.pages')} aria-label={t('common:design.pages')}
+            onClick={() => { setPagesOpen(value => !value); setHistoryLease(''); setSaveSource(null) }}>
+            <strong title={title}>{title}</strong><ChevronDown />
+          </Button> : <strong title={title}>{title}</strong>}
           <span className={styles.source}><FileCode2 /><span title={label}>{label}</span></span>
         </div>
         <div className={styles.previewTools}>
@@ -201,17 +211,22 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
           </div>
           {!routePreview && url && allowHistory && <Button variant="plain" className={styles.icon} aria-label={t('common:design.history')}
             title={t('common:design.history')} aria-expanded={historyLease === preview.lease}
-            onClick={() => setHistoryLease(current => current === preview.lease ? '' : preview.lease)}><History /></Button>}
+            onClick={() => { setPagesOpen(false); setSaveSource(null); setHistoryLease(current => current === preview.lease ? '' : preview.lease) }}><History /></Button>}
           {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
             onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
-          {!independent && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
-            setName(title); setSaveSource(current => current === source ? null : source)
+          {!independent && !pageLink && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
+            setPagesOpen(false); setHistoryLease(''); setName(title); setSaveSource(current => current === source ? null : source)
           }}>{saved ? <Check /> : <BookmarkPlus />}</button>}
           {mode === 'interaction' && (!independent || terminal) && <button className={styles.attach} title={attachLabel} aria-label={attachLabel}
             onClick={() => void continueDesign().catch(e => setError(String(e)))}><span>{attachLabel}</span><ArrowUpRight /></button>}
         </div>
       </>}
     </header>}
+    {showPreview && pagesOpen && group && allowHistory && <DesignPages key={source} group={group} scope={scope}
+      owner={owner} entries={entries} source={source} select={select} update={entry => {
+        const setter = independent ? setIndependentItems : setItems
+        setter(old => old.map(item => item.source === entry.source ? entry : item))
+      }} />}
     {showPreview && historyLease && historyLease === preview.lease && url && <DesignHistory key={historyLease} owner={owner}
       scope={scope} source={source} lease={historyLease} close={() => setHistoryLease('')} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -234,8 +249,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : attachLabel}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p data-preview-error="">{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
-          {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : updateLibraryEntry(source, 'relink'))}>{t('common:design.relink')}</button>
-            <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : updateLibraryEntry(source, 'remove'))}>{t('common:design.remove')}</button></>}
+          {missing && (saved || pageLink) && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : updateLibraryEntry(source, 'relink'))}>{t('common:design.relink')}</button>
+            {saved && <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : updateLibraryEntry(source, 'remove'))}>{t('common:design.remove')}</button>}</>}
           <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>
         : <p role="status" className={styles.status}>{t('common:design.loading')}</p>}
     </div>}

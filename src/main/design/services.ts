@@ -22,9 +22,9 @@ export function reservePreview(lease: string) {
   clients.set(lease, null)
 }
 
-export async function connectPreview(lease: string, workspaceId: string, root: string, source: string, temp: string, stopped: (id: string) => void) {
+export async function connectPreview(lease: string, workspaceId: string, root: string, source: string, temp: string, stopped: (id: string) => void, snapshot?: string) {
   if (!clients.has(lease)) throw new Error('Preview closed.')
-  const key = JSON.stringify([workspaceId, root, source])
+  const key = JSON.stringify([workspaceId, root, source, snapshot])
   let service = services.get(key)
   if (!service) {
     const controller = new AbortController()
@@ -34,7 +34,7 @@ export async function connectPreview(lease: string, workspaceId: string, root: s
       services.delete(key)
       for (const id of active) { unwatchDesign(id); clients.delete(id); stopped(id) }
       active.clear()
-    })
+    }, snapshot)
     service = { controller, clients: active, ready }
     services.set(key, service)
   }

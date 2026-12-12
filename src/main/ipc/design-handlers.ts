@@ -8,7 +8,8 @@ import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { designWorktree } from '../design/project'
 import { designSource, requirePreviewDependencies } from '../design/preview'
 import { previewSources } from '../design/preview-sources'
-import { listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
+import { pageChange } from '../../shared/design/panel'
+import { editDesignPages, listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
 import { reservePreview, connectDocument, connectPreview, closePreview, previewUrl } from '../design/services'
 export { stopDesignPreviews } from '../design/services'
 import { designFileExtensions, isHtmlDesign, isProjectPage } from '../../shared/design/targets'
@@ -22,6 +23,9 @@ import { standaloneModule } from '../design/standalone-modules'
 import { isStandalone } from '../../shared/design/standalone'
 import { blankComponent, designFiles } from '../design/files'
 import { history, watchDesign } from '../design/history'
+import { z } from 'zod'
+import { boardSettings } from '../design/commands'
+import { renderRevisions } from '../design/render'
 import { operate } from '../design/operations'
 import { toViewBounds } from '../windows/view-bounds'
 
@@ -133,6 +137,12 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     authorize(event)
     return saveDesign(await worktree(scope), source, title)
   })
+  ipcMain.handle(channels.pages, async (event, scope: DesignScope, source: string, input: unknown) => {
+    authorize(event)
+    const change = pageChange.parse(input)
+    if (isStandalone(source)) return designCall('library.pages', { source, ...change })
+    return editDesignPages(await worktree(scope), source, change, () => designAvailable() && !event.sender.isDestroyed())
+  })
   ipcMain.handle(channels.relink, async (event, scope: DesignScope, source: string) => {
     const window = authorize(event)
     const root = await worktree(scope)
@@ -178,6 +188,14 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     if (change && 'restore' in change) {
       await history(root,design,{action:'restore',source,revision:change.restore,expected:change.expected},active)
     }
+    let visual
+    if (change && 'preview' in change) {
+      const { preview, ...options } = change
+      const ids = z.array(z.string().uuid()).min(1).max(2).parse(preview)
+      const settings = boardSettings.parse(options)
+      const result = await renderRevisions(root, scope.workspaceId, design, ids, settings, active)
+      visual = { images: result.images.map(bytes => 'data:image/png;base64,' + bytes.toString('base64')), changedRatio: result.changedRatio }
+    }
     const saved = await history(root,design,{action:'history',source},active,{includeThumbnails:true})
     if (!('boards' in saved) || !saved.boards) throw new Error('Boards unavailable.')
     let viewport
@@ -187,9 +205,9 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
       await operate(frame,{action:'apply',settings:board.settings,source},root)
       viewport = board.settings.viewport
     }
-    return { ...saved, boards:saved.boards.map(item => item.name), viewport }
+    return { ...saved, visual, boards:saved.boards.map(item => item.name), viewport }
   })
-  ipcMain.handle(channels.open, async (event, scope: DesignScope, source: string, lease: string) => {
+  ipcMain.handle(channels.open, async (event, scope: DesignScope, source: string, lease: string, terminalId?: string) => {
     authorize(event)
     reservePreview(lease)
     try {
@@ -201,13 +219,13 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
         const base = scope.worktree ? await worktree(scope).catch(() => '') : ''
         const root = base && inWorktree(base,entry.folder) ? base : entry.folder
         if (previewUrl(lease)) localFiles.set(lease,{root,source})
-        void watchDesign(root,source,lease,() => !!previewUrl(lease)).catch(() => {})
+        void watchDesign(root,source,lease,() => !!previewUrl(lease), terminalId).catch(() => {})
         return url
       }
       const root = await worktree(scope)
       const observe = (url: string) => {
         localFiles.set(lease,{root,source})
-        void watchDesign(root,source,lease,() => !!previewUrl(lease)).catch(() => {})
+        void watchDesign(root,source,lease,() => !!previewUrl(lease), terminalId).catch(() => {})
         return url
       }
       if (isProjectPage(source)) {

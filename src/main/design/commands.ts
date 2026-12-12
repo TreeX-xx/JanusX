@@ -1,6 +1,6 @@
 // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import { z } from 'zod'
-import { viewportSize } from '../../shared/design/panel'
+import { pageChange, viewportSize } from '../../shared/design/panel'
 
 const source = z.string().min(1).max(8192)
 const png = z.string().max(1024).regex(/\.png$/i)
@@ -17,6 +17,7 @@ export const boardSettings = z.object({
 }).strict()
 export type BoardSettings = z.infer<typeof boardSettings>
 const archive = [
+  z.object({ action: z.literal('pages'), source, change: pageChange.optional() }).strict(),
   z.object({ action: z.literal('create'), output: file.regex(/\.tsx$/i), name }).strict(),
   z.object({ action: z.literal('relink'), source, replacement: source }).strict(),
   z.object({ action: z.literal('archive'), source }).strict(),
@@ -25,6 +26,7 @@ const archive = [
   z.object({ action: z.literal('import'), source, asset: file }).strict(),
   z.object({ action: z.literal('checkpoint'), source, name: name.optional() }).strict(),
   z.object({ action: z.literal('restore'), source, revision, expected: revision }).strict(),
+  z.object({ action: z.literal('visual'), source, revisions: z.array(revision).min(1).max(2), output: file, viewport: viewportSize.optional() }).strict(),
   z.object({ action: z.literal('diff'), source, from: revision, to: revision }).strict(),
   z.object({ action: z.enum(['fork', 'bundle']), source, output: file, revision: revision.optional() }).strict(),
   z.object({ action: z.literal('boards'), source, name: name.optional(), settings: boardSettings.optional(), remove: z.literal(true).optional() }).strict(),

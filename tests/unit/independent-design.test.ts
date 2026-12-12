@@ -43,3 +43,15 @@ it('keeps an identity across relocation, refuses another folder and forgets only
   await expect(library.resolve(entry.source)).rejects.toThrow('DESIGN_SOURCE_MISSING')
   await expect(library.remove('janusx-design:../escape')).rejects.toThrow()
 })
+
+it('links independent pages by stable ID, and detaches them without deleting either folder', async () => {
+  const first = await library.create(root, 'Main')
+  const second = await library.create(root, 'Other')
+  await library.pages(first.source, { operation: 'add', target: second.source, name: 'Details' })
+  const moved = join(root,'Moved')
+  await rename(first.folder, moved)
+  expect((await library.register(moved)).pages).toEqual([{source:second.source,name:'Details'}])
+  await library.remove(second.source)
+  expect((await library.resolve(first.source)).pages).toBeUndefined()
+  expect(await readFile(join(second.folder, 'App.tsx'),'utf8')).toContain('Other')
+})

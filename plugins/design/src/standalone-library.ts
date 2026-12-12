@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import { standalonePrefix, standaloneEntry, designFolderName } from '../../../src/shared/design/standalone'
-import type { DesignEntry } from '../../../src/shared/ipc/design'
+import { changePages } from '../../../src/shared/design/page-links'
+import type { DesignEntry, PageChange } from '../../../src/shared/ipc/design'
 
 const marker = 'janusx.design.json'
 const validId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
@@ -113,8 +114,17 @@ export class StandaloneLibrary {
     if (original && source !== original) throw new Error('DESIGN_WRONG_FOLDER')
     const previous = await this.get(source).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; return null })
     if (previous && previous.folder !== root && await this.resolve(source).then(() => true, () => false)) throw new Error('DESIGN_DUPLICATE_FOLDER')
-    return this.put({ source, folder: root, name: previous?.name ?? basename(root), updated: new Date().toISOString() })
+    return this.put({ ...previous, source, folder: root, name: previous?.name ?? basename(root), updated: new Date().toISOString() })
   }
-  async remove(source: string) { await rm(this.record(source), { force: true }) }
+  async pages(source: string, change: PageChange) {
+    if (change.operation === 'add') await this.resolve(change.target)
+    return this.put(changePages(await this.list(), source, change))
+  }
+  async remove(source: string) {
+    const items = await this.list()
+    const parent = items.find(item => item.pages?.some(page => page.source === source))
+    if (parent) await this.put(changePages(items, parent.source, { operation: 'remove', target: source }))
+    await rm(this.record(source), { force: true })
+  }
   async file(source: string) { return join((await this.resolve(source)).folder, standaloneEntry) }
 }

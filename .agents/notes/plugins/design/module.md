@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-12-12",
-  "updated": "2026-12-12T17:31:51.921Z",
+  "updated": "2026-12-12T18:38:22.052Z",
   "moduleState": "implemented",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "codeRefs": [
@@ -28,4 +28,4 @@
 
 [设计库](../../../../src/main/design/library.ts)登记跨会话条目，移除登记保留源文件。独立画布可以脱离已有工程创建。[实时预览需求](requirements/design-plugin-live-preview.md)区分现有能力和[风格库构想](ideas/design-style-catalog.md)。
 
-本机受管 Agent 可通过[设计客户端](../../../../scripts/design-preview.mjs)查找当前工作树的设计、候选文件和运行服务，打开预览，或按用户要求将指定来源保存到设计库。[画布接口](../../../../src/main/design/canvas.ts)支持查看当前目标和渲染状态、读取用户选区、切换视口、截取和对比画面、导出 PNG、静态 HTML 或单页 PDF。用户可从预览工具栏切换画板和管理版本。Agent 可通过元素编号操作页面、查询源码与设计变量，后台渲染本地设计、生成检查报告或交付源码包。[命令与权限范围](requirements/design-plugin-live-preview.md#agent-从会话中打开设计)
+本机受管 Agent 可通过[设计客户端](../../../../scripts/design-preview.mjs)查找当前工作树的设计、候选文件和运行服务，打开预览，或按用户要求将指定来源保存到设计库。[画布接口](../../../../src/main/design/canvas.ts)支持查看当前目标和渲染状态、读取用户选区、切换视口、截取和对比画面、导出 PNG、静态 HTML 或单页 PDF。用户可从设计标题切换关联页面，在预览工具栏查看和对比版本，或选中元素直接提出改稿要求。对话模式将要求和选区排入当前会话，终端模式只粘贴草稿。Agent 可通过元素编号操作页面、查询源码与设计变量，后台渲染本地设计、生成检查报告或交付源码包。[命令与权限范围](requirements/design-plugin-live-preview.md#agent-从会话中打开设计)

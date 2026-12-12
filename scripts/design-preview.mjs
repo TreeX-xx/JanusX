@@ -17,8 +17,13 @@ const help = `Usage: node "$JANUSX_DESIGN_CLIENT" <command>
   archive <source>          Remove only the library record. Preserve project files.
   relink <source> <file>    Reconnect an entry to an existing worktree file.
   independent list | independent create <name>    Worktree-local independent designs.
+  pages <source>            Show the main entry and linked pages.
+  page add|rename <source> <target> <name>    Link a worktree file, local page or registered independent design.
+  page remove <source> <target>    Unlink the page, keeping its files.
+  page open <source> <name>        Preview a named page.
   history <source>          List up to 50 revisions (most recent first).
   checkpoint <source> [name]    Save the current source and its local dependencies.
+  visual <source> <new-folder> <id> [second-id] [size]    Render revisions without restoring. Compare two as PNGs.
   diff <source> <from> <to>     Compare revision IDs.
   restore <source> <id> <current-id>    Restore an owned design after checkpointing.
   fork <source> <new-folder> [id]      Branch and register a design.
@@ -57,7 +62,7 @@ async function call(action, body = {}) {
   const response = await new Promise((accept, reject) => {
     const req = request({
       host: '127.0.0.1', port: Number(port), path: '/api/design/' + action, method: 'POST',
-      agent: false, signal: AbortSignal.timeout(action === 'batch' ? 65000 : ['sources', 'fork', 'bundle', 'checkpoint', 'restore'].includes(action) ? 15000 : 5000),
+      agent: false, signal: AbortSignal.timeout(action === 'visual' ? 130000 : action === 'batch' ? 65000 : ['sources', 'fork', 'bundle', 'checkpoint', 'restore'].includes(action) ? 15000 : 5000),
       headers: { authorization: 'Bearer ' + token, 'x-janusx-terminal': terminal, 'content-type': 'application/json' },
     }, accept)
     req.on('error', reject)
@@ -134,12 +139,27 @@ async function run([command, ...args]) {
       return send('apply', { settings: board.settings, source })
     }
   }
+  if (command === 'pages' && n === 1) return send('pages', { source: a })
+  if (command === 'page') {
+    if ((a === 'add' || a === 'rename') && n === 4) return send('pages', { source: b, change: { operation: a, target: c, name: d } })
+    if (a === 'remove' && n === 3) return send('pages', { source: b, change: { operation: a, target: c } })
+    if (a === 'open' && n === 3) {
+      const page = (await call('pages', { source: b })).pages.find(item => item.name === c)
+      if (!page) throw new Error('Unknown page. Use pages <source> to list names.')
+      return open(page.source)
+    }
+  }
   if (command === 'create' && n === 2) return send(command, { output: a, name: b })
   if (command === 'relink' && n === 2) return send(command, { source: a, replacement: b })
   if (command === 'independent' && ((a === 'list' && n === 1) || (a === 'create' && n === 2))) return send(command, { operation: a, name: b })
   if (['archive', 'history', 'assets', 'boards'].includes(command) && n === 1) return send(command, { source: a })
   if (command === 'assets' && n === 2) return send('import', { source: a, asset: b })
   if (command === 'checkpoint' && (n === 1 || n === 2)) return send(command, { source: a, name: b })
+  if (command === 'visual' && n >= 3 && n <= 5) {
+    const last = args.at(-1)
+    const viewport = n > 3 && !last.includes('-') ? size(last) : undefined
+    return send('visual', { source: a, output: b, revisions: args.slice(2, viewport ? -1 : undefined), viewport })
+  }
   if (command === 'diff' && n === 3) return send(command, { source: a, from: b, to: c })
   if (command === 'restore' && n === 3) return send(command, { source: a, revision: b, expected: c })
   if (['fork', 'bundle'].includes(command) && (n === 2 || n === 3)) return send(command, { source: a, output: b, revision: c })

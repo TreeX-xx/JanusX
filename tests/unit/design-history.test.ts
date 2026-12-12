@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rename, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { collectFiles, designFiles } from '../../src/main/design/files'
-import { history } from '../../src/main/design/history'
+import { editDesignPages, listDesigns, saveDesign, relinkDesign } from '../../src/main/design/library'
+import { history, beginDesignTurn, endDesignTurn, watchDesign, unwatchDesign } from '../../src/main/design/history'
 import { libraryAction } from '../../src/main/design/library-actions'
 
 vi.mock('../../src/main/storage/service', () => ({  workspaceStateStore: () => ({
@@ -16,6 +17,7 @@ const source = 'design/Phone/Main.tsx'
 const active = () => true
 beforeEach(async () => {
   root = await mkdtemp(join(await realpath(tmpdir()), 'design-version-'))
+  await mkdir(join(root, '.private'))
   dir = join(root, 'design', 'Phone')
   await mkdir(dir, { recursive: true })
   await writeFile(join(root, 'Shared.tsx'), 'export default 1')
@@ -72,4 +74,70 @@ it('stores board settings by design, replaces a named board, and rejects stale s
   expect(await history(root, design, { action: 'boards', source }, active)).toEqual({ boards: [{ name: 'Preview', settings: { theme: 'light' } }] })
   await expect(history(root, design, { action: 'boards', source, name: 'Preview', remove: true }, () => false)).rejects.toThrow()
   expect(await history(root, design, { action: 'boards', source, name: 'Preview', remove: true }, active)).toEqual({ boards: [] })
+})
+
+it('keeps versions and boards with a renamed page without overwriting an existing history', async () => {
+  const design = await designFiles(root, source)
+  await saveDesign(root, source, 'Phone')
+  await history(root, design, { action: 'boards', source, name: 'Mobile', settings: { theme: 'dark' } }, active)
+  const old = await history(root, design, { action: 'checkpoint', source, name: 'First' }, active)
+  if (!('id' in old) || !old.id) throw new Error('Checkpoint failed')
+  const target = 'design/Phone/Dashboard.tsx'
+  await rename(join(root, source), join(root, target))
+  await relinkDesign(root, source, target)
+  const moved = await designFiles(root, target)
+  expect(await history(root, moved, { action: 'history', source: target }, active)).toMatchObject({
+    versions: [{ id: old.id }], boards: [{ name: 'Mobile' }],
+  })
+  await writeFile(join(root, target), 'export default 2')
+  const next = await history(root, moved, { action: 'checkpoint', source: target }, active)
+  if (!('id' in next) || !next.id) throw new Error('Checkpoint failed')
+  await history(root, moved, { action: 'restore', source: target, revision: old.id, expected: next.id }, active)
+  expect(await readFile(join(root, target), 'utf8')).toContain("import './style.css'")
+  await expect(readFile(join(root, source))).rejects.toMatchObject({code:'ENOENT'})
+  await writeFile(join(root, source), 'export default 3')
+  await history(root, design, { action: 'checkpoint', source }, active)
+  await expect(relinkDesign(root, target, source)).rejects.toThrow('changed')
+  expect(await listDesigns(root)).toMatchObject([{source:target}])
+})
+
+it('groups pages without nesting or source deletion and preserves them across a design rename', async () => {
+  const target = 'design/Phone/More.tsx'
+  await writeFile(join(root, target), 'export default 1')
+  await saveDesign(root, source, 'Phone')
+  const link = { operation: 'add', target, name: 'More' } as const
+  await editDesignPages(root, source, link, active)
+  await expect(editDesignPages(root, source, link, active)).rejects.toThrow()
+  await expect(editDesignPages(root, source, { ...link, target: '../Shared.tsx' }, active)).rejects.toThrow()
+  await saveDesign(root, target, 'More')
+  await expect(editDesignPages(root, target, { ...link, target: source }, active)).rejects.toThrow()
+  await editDesignPages(root, source, { operation: 'rename', target, name: 'Details' }, active)
+  const renamed = await saveDesign(root, source, 'New phone')
+  expect(renamed.pages).toEqual([{ source: target, name: 'Details' }])
+  await editDesignPages(root, source, { operation: 'remove', target }, active)
+  expect((await listDesigns(root)).find(entry => entry.source === source)?.pages).toBeUndefined()
+  expect(await readFile(join(root, target), 'utf8')).toBe('export default 1')
+})
+
+it('groups managed edits at turn end, ignoring unrelated messages and unchanged turns', async () => {
+  const design = await designFiles(root, source)
+  const versions = async () => {
+    const data = await history(root, design, { action: 'history', source }, active)
+    return 'versions' in data ? data.versions : []
+  }
+  await watchDesign(root, source, 'preview', active, 'A')
+  try {
+    await vi.waitFor(async () => expect(await versions()).toHaveLength(1))
+    beginDesignTurn('A', '[Design edit] More space\nfile reference')
+    beginDesignTurn('B', 'Unrelated')
+    await new Promise(done => setTimeout(done, 50))
+    await writeFile(join(dir, 'style.css'), 'body { margin: 12px }')
+    endDesignTurn('B')
+    endDesignTurn('A')
+    await vi.waitFor(async () => expect(await versions()).toMatchObject([{name:'More space',turn:expect.any(String)},{name:'Auto'}]))
+    beginDesignTurn('A', 'Unrelated')
+    endDesignTurn('A')
+    await new Promise(done => setTimeout(done, 50))
+    expect(await versions()).toHaveLength(2)
+  } finally { unwatchDesign('preview') }
 })
