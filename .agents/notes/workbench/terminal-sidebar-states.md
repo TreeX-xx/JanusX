@@ -26,7 +26,7 @@
       }
     }
   },
-  "updated": "2026-12-12T05:41:54.250Z",
+  "updated": "2026-12-12T16:42:49.265Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/bda5aa81-dc65-4408-9544-60fdfdf8c836"}
@@ -36,13 +36,14 @@
 # 工作区与终端侧栏导航
 
 ## Problem
+
 The left workspace sidebar expresses terminal quantity and a three-state badge. `TerminalStatus` in `src/shared/ipc/terminal.ts` holds `wait`, `running`, and `error`, and every hook-derived attention signal collapses into `wait` inside `src/main/ipc/terminal-handlers.ts`. A terminal waiting for a permission grant, a terminal waiting for an option answer, a terminal degraded by a rate limit, and a genuinely idle terminal all render the same yellow pill. Users must open each terminal to find the one that needs action, and stalled approvals sit unnoticed behind the sidebar.
 
 ### Terminals as level-3 items grouped under their worktree
 The expanded workspace listed worktree rows and every terminal in one flat column, so a terminal gave no signal about which checkout it runs in and the eye had to match full cwd strings across rows. The design reference (`design/session-mgmt-hifi.html`) structures the section in three levels: workspace group, one row per worktree with its terminal count, and a right-offset terms block per worktree carrying a branch line plus that worktree's terminals. Terminal rows also showed only the preset name as a subtitle, dropping the workdir hint the reference renders as `preset · …/<basename>`.
 
-
 ## Decision
+
 `TerminalStatus` carries six values: `wait` means idle at prompt, `running` means a turn is open, `needs-input` means the CLI waits for an option or question answer, `needs-approval` means the CLI waits for a permission grant, `degraded` means the turn failed while the pty stays alive, and `error` means the pty exited non-zero. The main process maps hook payloads to these values in `onResolvedPayload`: `UserPromptSubmit` and opencode busy status set `running`; Claude `PermissionRequest`, opencode `permission.asked`, and Claude notifications with a `permission_prompt` matcher set `needs-approval`; Claude notifications with any other matcher set `needs-input`; `session.error`, `StopFailure`, and synthetic API errors set `degraded`; `orphaned` and non-zero exits set `error`; completions and interrupts settle back to `wait`. The matcher split lives in `getHookRawMatcher`, `isHookApprovalRequest`, and `isHookInputRequest`, so the coordinator approval-versus-attention distinction reaches the sidebar instead of stopping at notifications.
 
 The renderer projects each value with its own color and label in `src/renderer/src/lib/terminal-sidebar-visual.ts`; the terminal row indicator in `Sidebar.tsx` `TerminalStatusIndicator` is a ring whose shape and motion per state are owned by [terminal status ring](../terminal/terminal-status-display.md), with the running orbit sweep and the attention pulse kept. The workspace badge aggregates with priority `error`, then attention, then running, then idle, and renders one dot per live group plus a `total · running · attention · errors` tooltip. Terminals inside an expanded workspace sort by `TERMINAL_ATTENTION_ORDER` with approval first. The `wait` label changes from waiting to idle in both locales so idle never reads as pending work.
@@ -66,6 +67,8 @@ At window widths of 1100px and above, the expanded sidebar takes 18.75% of the w
 
 Folding contracts the sidebar to a 48px navigation rail over 260ms. The workspace canvas slides under the rail from its right edge. At rest, the compact rail and titlebar share the workspace color from top to bottom. Expanding reveals the glass at the saved sidebar transparency. New session, history, toolbox and the footer settings button keep their icon centers at 24px. Text and the project tree fade out as the rail contracts. The titlebar toggle stays within reach of the macOS window controls. Reduced motion applies the final layout immediately.
 
+A stalled transition can leave the sidebar partway open even after the toggle and the saved preference have changed. The [sidebar toggle](../../../src/renderer/src/hooks/useWorkspaceSidebar.ts) allows 360ms for the sidebar, title and background edges to move. It then cancels any unfinished layout transitions so the current preference determines the width. Reversing direction restarts the deadline. Entering narrow mode clears it. This keeps the normal 260ms motion and avoids measuring the layout on every frame. [Interruption test](../../../tests/e2e/sidebar-collapse.spec.ts)
+
 The titlebar and sidebar derive the expanded width from the same CSS viewport measurement during native zoom and restore. The workbench subscribes to changes in the resulting inspector layout. On a plain opaque canvas, the workspace background stays fixed while the sidebar material edge retracts. Native backdrop width updates are needed only for visible frost. Terminal fitting waits for two settled frames before publishing the final PTY dimensions. [Sidebar motion](../../../src/renderer/src/styles/globals.css) · [Dock layout](../../../src/renderer/src/hooks/useWorkspaceDockLayout.ts) · [Terminal fitting](../../../src/renderer/src/lib/terminal-viewport-resize.ts)
 
 Below 1100px the same tree floats below the titlebar with an 8px inset and a maximum width of 198px. Clicking the toggle or activating it from the keyboard opens or closes the overlay. Hover shows the next action in a tooltip. Pressing Escape returns focus to the trigger. Outside clicks and terminal or page selection dismiss the overlay. Opening it reserves zero workspace width. Resizing back to a wider window restores the saved dock preference. Reduced motion disables both transitions. The titlebar button stays in place as the sidebar changes width. Inside the rounded window icon, the left pane fills from the left edge when the sidebar opens and retracts to an outline when it closes. Its background stays transparent. Hover increases the icon contrast and keyboard focus adds an outline. The History navigation item opens the page with its session search field.
@@ -78,9 +81,8 @@ While the sidebar and window are visible, recent rows check their live local ter
 
 Starting with saved compact navigation defers mounting the project tree until first use. Each project reads its worktrees on first disclosure. An outstanding initial read shows a small animated placeholder. Folding again retains loaded rows, in-flight reads and scroll position. In compact mode the project tree is inert and navigation stays interactive. A closed narrow overlay makes the whole sidebar inert. The titlebar toggle stays mounted and retains keyboard focus. Group and project toggles expose their expanded state. The app store persists sidebar collapse, sidebar and conversation transparency, expanded project IDs and collapsed group IDs under `janusx-workspace-sidebar` in renderer localStorage. Runtime workbench and terminal state are excluded. Malformed data falls back to defaults, and unavailable storage leaves navigation usable for the current session. Pruning runs after the authoritative workspace bootstrap/list update or deletion, never against the initial empty render. These are local interface preferences, not shared project configuration.
 
-
-
 ## Alternatives considered
+
 - Keep the three-state contract and surface attention through notifications only — strongest case is zero IPC churn and an already shipped toast path. The driver that rules it out is glanceability: toasts fade and the sidebar, the only persistent per-workspace surface, keeps lying about pending work.
 - Infer waiting-for-input from pty text patterns — strongest case is engine independence without hook coverage for `janus` and `pi`. The driver that rules it out is fragility: prompt echoes, ANSI repaints, and locale variants produce false positives, while hook matchers already give an authoritative signal for the engines that need it.
 - Add a separate attention flag beside the base status — strongest case is backward compatibility for every `TerminalStatus` consumer. The driver that rules it out is dual-source truth: badge, sort and tooltip must then agree on a precedence matrix across two fields, and every future state doubles the matrix.
@@ -94,8 +96,8 @@ Starting with saved compact navigation defers mounting the project tree until fi
 
 The native window has a 1000px minimum width. Reserving its last 100px of resize range for the floating sidebar makes that presentation reachable on desktop. The wide rail uses a CSS transition that can reverse mid-flight. Changes to window width update the expanded size directly. Terminal viewport fitting coalesces intermediate resize notifications.
 
-
 ## Consequences
+
 - **Gains**: Pending work has a stable address in the sidebar’s activity badge and terminal ordering, all derived from `summarizeTerminalActivity` and `TERMINAL_ATTENTION_ORDER`. `degraded` terminals stay usable because the `TerminalArea.tsx` modal mask still gates on `error` with `errorMessage` or `exitCode` only.
 - **Costs and limits**: The `TerminalStatus` union is a breaking IPC change; stale `terminalSnapshots` entries with unknown values fall back to `wait` in `getTerminalStatusVisual`. `shell`, `janus`, and `pi` presets emit no hook events and always render idle; input detection covers Claude notifications only. `degraded` never carries the underlying failure text, which stays in notifications and transcripts — revisit when a bounded failure-reason channel lands.
 

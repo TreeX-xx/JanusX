@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 
 describe('side panel collapse UI', () => {
   it('keeps loaded project rows while the compact controls remain available', async () => {
-    const [app, sidebar, globals, rightDock, rightDockStyles] = await Promise.all([
+    const [app, dockLayout, sidebar, globals, rightDock, rightDockStyles] = await Promise.all([
       readFile('src/renderer/src/App.tsx', 'utf8'),
+      readFile('src/renderer/src/hooks/useWorkspaceDockLayout.ts', 'utf8'),
       readFile('src/renderer/src/components/Sidebar.tsx', 'utf8'),
       readFile('src/renderer/src/styles/globals.css', 'utf8'),
       readFile('src/renderer/src/components/right-tools/RightDock.tsx', 'utf8'),
@@ -14,7 +15,7 @@ describe('side panel collapse UI', () => {
     expect(app).toContain('${dockStyles.workbenchGrid}')
     expect(rightDockStyles).toContain('transition: grid-template-columns 240ms')
     expect(app).toContain('auto minmax(0, 1fr)')
-    expect(app).toContain('sidebar.compact ? COMPACT_SIDEBAR_WIDTH : 0')
+    expect(dockLayout).toContain('docked ? expanded : compact ? COMPACT_SIDEBAR_WIDTH : 0')
     expect(sidebar).toContain('id="workspace-sidebar-content"')
     expect(sidebar).toContain('data-compact={compact || undefined}')
     expect(globals).toContain('transition: --sidebar-fold var(--sidebar-fold-motion)')

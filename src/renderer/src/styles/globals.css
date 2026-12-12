@@ -847,6 +847,12 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   clip-path: inset(0 var(--compact-rail-cover, 0px) 0 0);
   transition: clip-path var(--sidebar-fold-motion);
 }
+/* Explicitly cancel any unfinished transition so it cannot hold an intermediate width. */
+.workbench-shell:not([data-sidebar-moving])::before,
+.workbench-shell:not([data-sidebar-moving])::after,
+.workbench-shell:not([data-sidebar-moving]) :is(.workbench-sidebar-slot, .workbench-location) {
+  transition: none;
+}
 .workbench-shell[data-sidebar-folded] { --compact-rail-cover: var(--workbench-compact-width, 48px); }
 .workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-location) {
   --sidebar-live-width: 0px;

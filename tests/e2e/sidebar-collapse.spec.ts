@@ -109,6 +109,31 @@ test('wide folding moves the material edge and retains working controls and the 
   await expect(panel).toHaveAttribute('data-compact', 'true')
 })
 
+test('a stalled first fold and reopen settle without another click', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped')
+  const slot = page.locator('.workbench-sidebar-slot')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const full = await slot.evaluate(node => node.getBoundingClientRect().width)
+  for (const collapsed of [true, false]) {
+    const stalled = await slot.evaluate(async node => {
+      document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!.click()
+      await new Promise(requestAnimationFrame)
+      const fold = node.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === '--sidebar-fold')!
+      fold.pause()
+      fold.currentTime = Number(fold.effect!.getTiming().duration) * .35
+      return node.getBoundingClientRect().width
+    })
+    expect(stalled).toBeGreaterThan(48)
+    expect(stalled).toBeLessThan(full)
+    await expect(trigger).toHaveAttribute('aria-expanded', String(!collapsed))
+    expect((await saved(page)).sidebarCollapsed).toBe(collapsed)
+    const target = collapsed ? 48 : full
+    await expect(slot).toHaveCSS('width', `${target}px`, { timeout: 1200 })
+    const main = await page.locator('[data-terminal-drop-target]').boundingBox()
+    expect(main!.x - (await slot.boundingBox())!.x).toBe(target)
+  }
+})
+
 test('reversing a moving fold continues from the current width and reduced motion settles immediately', async ({ page }) => {
   await page.goto('/sidebar.html')
   const slot = page.locator('.workbench-sidebar-slot')
