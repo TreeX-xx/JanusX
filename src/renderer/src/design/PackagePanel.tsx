@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import type { DesignScope } from '../../../shared/ipc/design'
-import type { DesignPanelContext } from '../../../shared/design/panel'
+import { viewportSize, type DesignPanelContext } from '../../../shared/design/panel'
 import { DESIGN_ORIGIN } from '../../../shared/design/plugin'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
@@ -9,12 +9,13 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import type { Terminal } from '@/types'
 import { readDesignLibraries, invalidateDesignLibrary, useLibraryRevision } from './library-cache'
 import { attachDesign } from './attach'
+import { registerCanvas } from './canvas'
 import { setDesignSession, useDesignSessions, type DesignSession, type SuperAgentDesignTarget } from './session-state'
 
 const element = z.object({ tag: z.string().max(64), label: z.string().max(80), selector: z.string().max(4096) }).strict()
 const path = z.string().max(8192)
 const patch = z.object({ source: path, page: z.enum(['preview', 'home', 'create', 'projectPage', 'import']),
-  selection: element, recent: z.array(path).max(8), mode: z.enum(['design', 'interaction']),
+  selection: element, recent: z.array(path).max(8), mode: z.enum(['design', 'interaction']), viewport: viewportSize,
   thumbnail: z.string().max(1024 * 1024).startsWith('data:image/jpeg;base64,') }).partial().strict()
 const region = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().positive(), height: z.number().positive() }).strict()
 const themeTokens = [
@@ -48,6 +49,7 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
     acceptedRevision.current = 0
     const api = window.electron.design!
     const leases = new Map<string, string>()
+    const unregisterCanvas = registerCanvas(latest.current.owner, port1, leases, () => latest.current.active)
     let live = true
     const stopped = api.onStopped(lease => { if (leases.has(lease)) port1.postMessage({ event: 'stopped', lease }) })
     const changed = api.onChanged(lease => { if (leases.has(lease)) port1.postMessage({ event: 'changed', lease }) })
@@ -116,7 +118,7 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
     port1.postMessage({ context: context.current, sessionRevision: acceptedRevision.current })
     return () => {
       window.removeEventListener('janusx:design-home', home)
-      live = false; stopped(); changed(); port1.close(); channel.current = undefined
+      live = false; unregisterCanvas(); stopped(); changed(); port1.close(); channel.current = undefined
       for (const lease of leases.keys()) void api.close(lease).catch(() => {})
     }
   }, [load])

@@ -59,6 +59,11 @@ describe('AgentHookBridge', () => {
       expect(await send('save', { name: '   ', source: 'Phone.tsx' })).toBe(400)
       expect(await send('save', { name: 'X'.repeat(161), source: 'Phone.tsx' })).toBe(400)
       expect(await send('save', { name: 'Phone', source: null })).toBe(400)
+      expect(await send('selection', { selector: 'input' })).toBe(400)
+      expect(await send('screenshot', { output: 'panel.png', region: { x: 0, y: 0, width: 640, height: 480 } })).toBe(400)
+      expect(await send('viewport', { viewport: { width: 3840, height: 3840 } })).toBe(400)
+      expect(await send('export', { output: 'page.html' })).toBe(400)
+      expect(await send('compare', { baseline: 'other.jpg' })).toBe(400)
       expect(await send('remove', { source: 'Phone.tsx' })).toBe(404)
       expect(calls).toEqual([])
     } finally { await bridge.stop() }

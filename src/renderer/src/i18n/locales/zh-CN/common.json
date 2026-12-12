@@ -61,6 +61,7 @@
     "mode": "预览模式",
     "designMode": "设计",
     "interactionMode": "交互",
+    "fitPanel": "适应面板",
     "inspectHint": "点选画布中的元素",
     "precisePick": "精确选取",
     "preciseHint": "点击图标，再点同一处可选笔画或下层元素",

@@ -61,6 +61,7 @@
     "mode": "Preview mode",
     "designMode": "Design",
     "interactionMode": "Interact",
+    "fitPanel": "Fit panel",
     "inspectHint": "Select an element on the canvas",
     "precisePick": "Precise selection",
     "preciseHint": "Click an icon. Click the same spot again to select a stroke or a layer underneath.",

@@ -34,7 +34,7 @@ it('accepts a live Worker preview only for the current execution and its own wor
       return response.status
     }
     expect(await send('Login.html', 'invalid')).toBe(403)
-    for (const action of ['list', 'save']) {
+    for (const action of ['list', 'save', 'current', 'selection', 'status']) {
       const response = await fetch(`http://127.0.0.1:${env.JANUSX_HOOK_PORT}/api/design/${action}`, {
         method: 'POST', headers: { Authorization: `Bearer ${env.JANUSX_HOOK_DESIGN_TOKEN}`, 'x-janusx-terminal': id },
         body: JSON.stringify(action === 'save' ? { source: 'Login.html', name: 'Login' } : {}),

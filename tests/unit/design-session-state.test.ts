@@ -107,16 +107,19 @@ it('drops terminated sessions and removed workspaces without affecting other pre
   expect(Object.keys(useDesignSessions.getState().sessions)).toEqual([c])
 })
 
-it('scopes the element selection to the terminal and clears it when the source changes', () => {
+it('scopes the element selection and viewport to the terminal and clears them when the source changes', () => {
   const scope = { workspaceId: 'one', worktree: '/one' }
   const a = designSessionKey(scope, 'A')
   const b = designSessionKey(scope, 'B')
   const element = { tag: 'svg', label: 'Menu', selector: '#menu' }
   for (const key of [a, b]) setDesignSession(key, { source: 'Phone.tsx', page: 'preview' })
-  setDesignSession(a, { mode: 'design', selection: element })
+  setDesignSession(a, { mode: 'design', selection: element, viewport: { width: 390, height: 844 } })
   setDesignSession(a, { page: 'home' })
   expect(useDesignSessions.getState().sessions[a].selection).toEqual(element)
+  expect(useDesignSessions.getState().sessions[a].viewport).toEqual({ width: 390, height: 844 })
+  expect(useDesignSessions.getState().sessions[b].viewport).toBeUndefined()
   expect(useDesignSessions.getState().sessions[b].selection).toBeUndefined()
   setDesignSession(a, { source: 'Settings.tsx' })
   expect(useDesignSessions.getState().sessions[a].selection).toBeUndefined()
+  expect(useDesignSessions.getState().sessions[a].viewport).toBeUndefined()
 })

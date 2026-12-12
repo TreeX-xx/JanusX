@@ -11,6 +11,7 @@ import { designPageServices } from '../design/pages'
 import { previewSources } from '../design/preview-sources'
 import { designAvailable } from '../design/plugin'
 import { designClientPath } from '../design/client-path'
+import { runCanvasCommand } from '../design/canvas'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
@@ -552,9 +553,15 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           return entry
         }
       }
-      const data = command.action === 'list' ? await listDesigns(root)
-        : command.action === 'sources' ? await previewSources(root)
-        : await designPageServices(scope.workspaceId, root)
+      if (command.action === 'list' || command.action === 'sources' || command.action === 'services') {
+        const data = command.action === 'list' ? await listDesigns(root)
+          : command.action === 'sources' ? await previewSources(root)
+          : await designPageServices(scope.workspaceId, root)
+        return active() ? data : false
+      }
+      const window = getMainWindow()
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+      const data = await runCanvasCommand(window, root, { ...scope, terminalId: id }, command, active)
       return active() ? data : false
     },
     onPayload: (payload) => {

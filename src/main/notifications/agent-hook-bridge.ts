@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
-import { z } from 'zod'
+import { designCommand, DesignCommandError, type DesignCommand } from '../design/commands'
 import type { DesignPageService } from '../../shared/design/targets'
 import type { DesignEntry } from '../../shared/ipc/design'
 import type { AgentHookPayload } from './agent-hook-types'
@@ -15,14 +15,7 @@ export interface AgentHookBridgeEnv {
 }
 
 // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
-const source = z.string().min(1).max(8192)
-const designCommand = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('open'), source: source.nullable() }).strict(),
-  z.object({ action: z.literal('save'), source, name: z.string().trim().min(1).max(160) }).strict(),
-  z.object({ action: z.enum(['list', 'sources', 'services']) }).strict(),
-])
-type DesignCommand = z.infer<typeof designCommand>
-type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] | string[]
+type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] | string[] | Record<string, unknown>
 
 interface AgentHookBridgeOptions {
   onPayload: (payload: AgentHookPayload) => void
@@ -117,8 +110,8 @@ export class AgentHookBridge {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const design = request.method === 'POST' && request.url?.match(/^\/api\/design\/(open|save|list|sources|services)$/)
-    if (design && this.options.onDesign) {
+    const design = request.method === 'POST' && request.url?.match(/^\/api\/design\/([a-z]+)$/)
+    if (design && designCommand.optionsMap.has(design[1]) && this.options.onDesign) {
       const id = request.headers['x-janusx-terminal']
       const auth = request.headers.authorization
       if (typeof id !== 'string' || !id || !auth?.startsWith('Bearer ') || request.headers.origin !== undefined) {
@@ -136,7 +129,8 @@ export class AgentHookBridge {
       } catch (error) {
         // Only send known validation errors. Filesystem exceptions may include absolute paths.
         const reason = error instanceof Error ? error.message : ''
-        const message = reason === 'DESIGN_SOURCE_MISSING' ? 'Design file not found in this worktree.'
+        const message = error instanceof DesignCommandError ? reason
+          : reason === 'DESIGN_SOURCE_MISSING' ? 'Design file not found in this worktree.'
           : reason === 'DESIGN_LOCAL_URL' ? 'Use a localhost or 127.0.0.1 HTTP(S) page without credentials.'
           : 'Check the worktree, design target and command arguments.'
         if (!response.headersSent) sendJson(response, 400, { ok: false, error: message })

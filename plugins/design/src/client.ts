@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { DesignAPI } from '../../../src/shared/ipc/design'
-import type { DesignPanelContext } from '../../../src/shared/design/panel'
+import type { DesignPanelContext, DesignViewport } from '../../../src/shared/design/panel'
 import type { DesignElement, DesignSession } from '../../../src/shared/design/panel'
 export type { DesignElement, DesignSession, DesignPage } from '../../../src/shared/design/panel'
 
@@ -20,9 +20,33 @@ function call<T>(method: string, ...args: unknown[]): Promise<T> {
     port.postMessage({ id, method, args })
   })
 }
+function reportCanvas(reply: MessagePort, source: string, viewport?: DesignViewport | null) {
+  const context = usePanel.getState().context
+  const visible = () => {
+    const current = usePanel.getState().context
+    return current?.active && current.session.page === 'preview' && current.session.source === source
+  }
+  const respond = () => {
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
+    const error = document.querySelector('[data-preview-error]')?.textContent?.trim().slice(0, 2048)
+    const rect = frame?.getBoundingClientRect()
+    const region = rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    reply.postMessage(visible() ? {
+      lease: frame?.dataset.designLease, ready: frame?.dataset.ready === 'true',
+      inspecting: frame?.dataset.inspecting === 'true', region, error,
+      viewport: usePanel.getState().context?.session.viewport,
+    } : null)
+    reply.close()
+  }
+  if (context && visible() && viewport !== undefined && document.querySelector('iframe[data-design-lease]')) {
+    setDesignSession(context.owner, { viewport: viewport ?? undefined })
+    requestAnimationFrame(() => requestAnimationFrame(respond))
+  } else respond()
+}
+
 export function connectPanel(channel: MessagePort) {
   port = channel
-  port.onmessage = ({ data }) => {
+  port.onmessage = ({ data, ports }) => {
     if (data.context) {
       const context: DesignPanelContext = data.context
       const local = useDesignSessions.getState().sessions[context.owner]
@@ -33,6 +57,8 @@ export function connectPanel(channel: MessagePort) {
       useThemeStore.setState({ theme: context.theme })
       useDesignSessions.setState({ sessions: { [context.owner]: context.session } })
       usePanel.setState({ context })
+    } else if (data.event === 'canvas' && ports[0]) {
+      reportCanvas(ports[0], data.source, data.viewport)
     } else if (data.event === 'home') {
       const owner = usePanel.getState().context?.owner
       if (owner) void showDesignHome(owner)
@@ -46,7 +72,7 @@ export function connectPanel(channel: MessagePort) {
     }
   }
 }
-export const designApi: Omit<DesignAPI, 'onRequested' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
+export const designApi: Omit<DesignAPI, 'onRequested' | 'onLibraryChanged' | 'onCanvasQuery' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
   services: () => call('services'),
   location: lease => call('location', lease),
   inspect: lease => call('inspect', lease),
@@ -66,7 +92,7 @@ export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   const session = useDesignSessions.getState().sessions[key]
   if (!session) return
   const next = { ...session, ...patch }
-  if (next.source !== session.source) { delete next.thumbnail; delete next.selection; next.mode = 'interaction' }
+  if (next.source !== session.source) { delete next.thumbnail; delete next.selection; delete next.viewport; next.mode = 'interaction' }
   useDesignSessions.setState({ sessions: { [key]: next } })
   usePanel.setState(state => state.context ? { context: { ...state.context, session: next } } : state)
   port.postMessage({ method: 'session', patch, revision: ++sessionRevision })

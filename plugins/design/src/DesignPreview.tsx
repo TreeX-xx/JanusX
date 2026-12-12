@@ -28,6 +28,9 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   const [initialUrl, setInitialUrl] = useState(() => externalDocument ? url : url + '?' + new URLSearchParams({ theme, lang: currentLanguage }))
   const [exports, setExports] = useState<{ names: string[]; chosen: string }>({ names: [], chosen: '' })
   const frame = useRef<HTMLIFrameElement>(null)
+  const surface = useRef<HTMLDivElement>(null)
+  const viewport = useDesignSessions(state => state.sessions[owner]?.viewport)
+  const [scale, setScale] = useState(1)
   const inspector = useRef<MessagePort | null>(null)
   const [documentId, setDocumentId] = useState(0)
   const [readyDocument, setReadyDocument] = useState(0)
@@ -37,6 +40,15 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   const [precise, setPrecise] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const active = visible && designing && !disconnected
+  useLayoutEffect(() => {
+    const container = surface.current
+    if (!container || !viewport) return
+    const fit = () => setScale(Math.min(1, container.clientWidth / viewport.width, container.clientHeight / viewport.height))
+    const observer = new ResizeObserver(fit)
+    observer.observe(container)
+    fit()
+    return () => observer.disconnect()
+  }, [viewport?.width, viewport?.height])
   useEffect(() => {
     if (!isHtmlDesign(source) && !isStandalone(source)) return
     let live = true
@@ -140,19 +152,27 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
         { type: 'janusx:design-export', name: e.target.value }, new URL(url).origin)}>
         {exports.names.map(name => <option key={name}>{name}</option>)}
       </select></label>}
-    <div className={styles.stage} data-designing={designing || undefined}>
-      {designing && <div className={styles.artboardCaption}>
-        {size.width > 0 && <small>{size.width} × {size.height}</small>}
-        <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
+    <div className={styles.stage} data-designing={designing || !!viewport || undefined}>
+      {(designing || viewport) && <div className={styles.artboardCaption}>
+        {viewport ? <><small>{viewport.width} × {viewport.height}</small>
+          <button className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
+            {t('common:design.fitPanel')}
+          </button></> : size.width > 0 && <small>{size.width} × {size.height}</small>}
+        {designing && <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
           title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
           <Scan aria-hidden="true" />{t('common:design.precisePick')}
-        </button>
+        </button>}
       </div>}
-      {documentFailed && <div role="alert" className={styles.status}>{t('common:design.pageUnavailable')}
+      {documentFailed && <div data-preview-error="" role="alert" className={styles.status}>{t('common:design.pageUnavailable')}
         <button onClick={retry}>{t('common:design.retry')}</button></div>}
-      <iframe key={reload} name={'janusx-design-' + lease} ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
-        src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
-        onLoad={() => { setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
+      <div className={styles.surface} ref={surface}>
+        <iframe key={reload} name={'janusx-design-' + lease} ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
+          data-ready={!!documentId && readyDocument === documentId && !disconnected && !documentFailed}
+          data-inspecting={active && status === 'ready'}
+          style={viewport ? { width: viewport.width, height: viewport.height, transform: 'translate(-50%, -50%) scale(' + scale + ')' } : undefined}
+          src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
+          onLoad={() => { setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
+      </div>
     </div>
     {designing && <div className={styles.inspectBar}>
       <Scan aria-hidden="true" />

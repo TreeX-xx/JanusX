@@ -220,12 +220,12 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         <button type="button" className={styles.secondary} onClick={() => setSaveSource(null)}>{t('common:design.cancel')}</button>
         <button className={styles.primary} disabled={busy || !name.trim()}>{t('common:design.save')}</button>
       </form>}
-      {url && preview.disconnected && <div className={styles.status} role="alert">{t('common:design.disconnected')}
+      {url && preview.disconnected && <div data-preview-error="" className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
       {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease}
         disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : attachLabel}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
-        : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p>{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
+        : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p data-preview-error="">{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>
           {missing && saved && <><button className={styles.secondary} disabled={busy} onClick={() => void (independent ? openFolder(source) : updateLibraryEntry(source, 'relink'))}>{t('common:design.relink')}</button>
             <button className={styles.secondary} disabled={busy} onClick={() => void (independent ? forgetFolder(source) : updateLibraryEntry(source, 'remove'))}>{t('common:design.remove')}</button></>}
           <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>

@@ -1,5 +1,6 @@
 // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 import type { DesignPageService } from '../design/targets'
+import type { CanvasQuery, CanvasSnapshot } from '../design/panel'
 import type { FigmaCapabilityContext } from '../codex-figma'
 
 export const DESIGN_CHANNELS = {
@@ -9,6 +10,7 @@ export const DESIGN_CHANNELS = {
   sources: 'design:sources', pick: 'design:pick', create: 'design:create', list: 'design:list', save: 'design:save',
   open: 'design:open', close: 'design:close', reveal: 'design:reveal', requested: 'design:requested',
   libraryChanged: 'design:library-changed',
+  canvas: 'design:canvas',
   thumbnail: 'design:thumbnail', stopped: 'design:stopped', relink: 'design:relink', remove: 'design:remove',
   figmaContext: 'design:figma-context',
   workerPreview: 'design:worker-preview',
@@ -46,6 +48,7 @@ export interface DesignAPI extends DesignLibraryAPI {
   thumbnail(owner: string, lease?: string, region?: import('../design/panel').DesignRegion): Promise<string | null>
   onRequested(callback: (request: DesignRequest) => void): () => void
   onLibraryChanged(callback: (scope: DesignScope) => void): () => void
+  onCanvasQuery(callback: (query: CanvasQuery) => Promise<CanvasSnapshot | null>): () => void
   onWorkerPreview(callback: (preview: WorkerPreviewEvent) => void): () => void
   sources(scope: DesignScope): Promise<string[]>
   pick(scope: DesignScope): Promise<string | null>

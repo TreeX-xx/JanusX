@@ -78,7 +78,7 @@ class PreviewBoundary extends React.Component {
   }
   render() {
     if (!this.state.error) return this.props.children
-    return <pre role="alert" style={{ whiteSpace: 'pre-wrap', padding: 16 }}>{String(this.state.error)}</pre>
+    return <pre role="alert" data-design-render-error="" style={{ whiteSpace: 'pre-wrap', padding: 16 }}>{String(this.state.error)}</pre>
   }
 }
 let rendered = false
@@ -103,7 +103,7 @@ function render(mod) {
   const component = chosen ? mod[chosen] : mod.default
   const content = isComponent(component)
     ? <PreviewBoundary revision={++revision}>{React.createElement(component)}</PreviewBoundary>
-    : language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。'
+    : <p data-design-render-error="">{language === 'en' ? 'Export a React component to preview it.' : '请导出可预览的 React 组件。'}</p>
   // The host can restore the selected DOM node after the component has mounted.
   flushSync(() => root.render(content))
   rendered = true

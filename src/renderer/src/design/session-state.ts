@@ -14,7 +14,7 @@ export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   useDesignSessions.setState(({ sessions }) => {
     const previous = sessions[key] ?? initialDesignSession
     const next = { ...previous, ...patch }
-    if (next.source !== previous.source) { delete next.thumbnail; delete next.selection; next.mode = 'interaction' }
+    if (next.source !== previous.source) { delete next.thumbnail; delete next.selection; delete next.viewport; next.mode = 'interaction' }
     const result = { ...sessions }
     delete result[key]
     result[key] = next
