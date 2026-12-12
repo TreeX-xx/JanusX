@@ -876,32 +876,31 @@
 
 /* Note: content updates stay distinct from review actions at both zoom levels.
    See .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+.bp-node-card__updated,
+.bp-update-mark {
+  --bp-update-tone: color-mix(in oklab, var(--status-success) 54%, var(--status-info));
+}
+
 .bp-node-card__updated {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--status-info) 12%, transparent);
-  color: color-mix(in srgb, var(--status-info) 82%, var(--shell-text));
+  gap: 6px;
+  padding-inline: 4px;
+  color: color-mix(in oklab, var(--bp-update-tone) 62%, var(--shell-text));
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 18px;
   white-space: nowrap;
 }
 
 .bp-update-mark {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   flex: none;
-  border-radius: 1px;
+  border-radius: 1.5px;
   transform: rotate(45deg);
-  background: var(--status-info);
-}
-
-.bp-node-card--minimal .bp-node-card__updated {
-  padding: 0 3px;
-  background: transparent;
+  background: linear-gradient(135deg, var(--status-success), var(--status-info));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bp-update-tone) 14%, transparent);
 }
 
 .bp-node-card--minimal .bp-update-mark {
