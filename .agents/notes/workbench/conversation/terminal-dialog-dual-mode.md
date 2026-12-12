@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-30",
-  "updated": "2026-12-12T05:53:44.216Z",
+  "updated": "2026-12-12T17:17:03.792Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/6ed59dc7-d4eb-4a6a-a46c-b08f2c086614",
   "tags": ["terminal","conversation","agent","dual-mode"],
   "relations": [
@@ -282,6 +282,10 @@ macOS 上，Claude 重置对话 ID 后，daemon 仍以启动时的会话 ID 登�
 本轮验收：9 个相关单元文件 95 项通过；命令、设置和输入历史浏览器用例共 25 项分轮通过；上述 5 个真实 CLI 文件中 6 个代表性集成用例通过。Claude 完整流程 86.8 秒通过，额外覆盖终端模型指令、审批、原生 Esc、Bash 停止和 worker 隔离；其既有连续输入测试改为等待目标回复完成，避免把上一轮结束误当作后续投影已就绪。类型检查、相关 ESLint、双语键检查、diff 空白检查通过；Notes 校验 324 篇、0 errors、17 条既有外部链接诊断。主 Agent 自检，没有独立子 Agent 审阅。未逐条执行登录／登出、删除或发布类命令，不宣称所有参数、账户服务、CLI 版本均已验收。
 
 ## 对话内审批、选项和文字回答
+
+普通终端与 SuperAgent 共用 `ConversationApprovalChoices`。SuperAgent 当前仅托管 Claude Code 与 Codex，审批和启动确认使用实际执行引擎名称。Claude 的 PermissionRequest 可省略选项，缺省时只展示“拒绝”和“允许一次”。显式返回的选项列表优先，包括空列表。Codex 的本轮权限与单次命令批准分别标注。Antigravity 的 optionId 是原生标识，保留原文标签。OpenCode、Pi、DSH 的请求通过原生问答回传，不补通用批准按钮。环境操作、提交与发布仍各自核对请求身份。
+
+Claude 的 AskUserQuestion 只允许当前会话与回合中唯一匹配的原始问题和人工答案通过权限回调。工具失败时，已提交的回答保留为未确认，拒绝重复提交。收到原生结束、撤销或回合结束后清理请求，已撤销回答不能用于后到的回调。
 
 选项题的“其他”自定义回答与SuperAgent共用QuestionAnswerInput，字号和行高与主输入框共用conversation-input-font-size／line-height变量，当前13px／1.85。Enter提交当前问题答案，Shift+Enter／Ctrl+J换行，Ctrl／Cmd+Enter继续兼容提交；组词、keyCode229及重复按键不误提交，不添加多余换行。文本输入事件由问题控件自己处理，保留主输入草稿；一批问题仍需完整有效才提交。单选题输入自定义内容继续清除预设选项，多选题仍可组合选项与文字，密码继续遮罩，原生单行字段保留类型。聚焦反馈沿用上文共享的淡色变量。
 

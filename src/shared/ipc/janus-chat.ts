@@ -78,7 +78,6 @@ export interface JanusChatAPI {
   save(snapshot: JanusChatStorageSnapshot): Promise<void>
 }
 
-const MAX_CONVERSATIONS = 100
 const MAX_TOOL_TRACES = 48
 const MAX_ID_LENGTH = 128
 const MAX_TITLE_LENGTH = 80
@@ -273,9 +272,10 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     && typeof checkpoint.prefixHash === 'string' && /^[a-f0-9]{64}$/.test(checkpoint.prefixHash)
     && typeof checkpoint.scopeKey === 'string' && checkpoint.scopeKey.length < 16000
     && (checkpoint.references === undefined || (Array.isArray(checkpoint.references) && checkpoint.references.every(ref => typeof ref === 'string' && ref.length <= 16000))) ? checkpoint : undefined
+  const topic = normalizeConversationTopic(source.topic)
   return {
     ...(contextCheckpoint ? { contextCheckpoint } : {}),
-    ...(normalizeConversationTopic(source.topic) ? { topic: normalizeConversationTopic(source.topic) } : {}),
+    ...(topic ? { topic } : {}),
     contextEpoch: Number.isSafeInteger(source.contextEpoch) ? source.contextEpoch as number : 0,
     id,
     title,
@@ -301,7 +301,9 @@ export function normalizeJanusChatSnapshot(value: unknown): JanusChatStorageSnap
   if (source.version !== 1 || !Array.isArray(source.conversations)) return null
 
   const seen = new Set<string>()
-  const conversations = source.conversations.slice(0, MAX_CONVERSATIONS).flatMap((item) => {
+  // Each direct Worker message also owns a row. A prefix limit silently discards
+  // the newest messages, including pending deliveries, on the next reload.
+  const conversations = source.conversations.flatMap((item) => {
     const conversation = normalizeConversation(item)
     if (!conversation || seen.has(conversation.id)) return []
     seen.add(conversation.id)

@@ -99,6 +99,51 @@ describe('JanusChatStore', () => {
     expect(await reloaded.load()).toMatchObject({ activeConversationId: 'valid' })
   })
 
+  it.each(['', '\n{"partial":'])('separates the next save from an unterminated tail %s and suppresses duplicate writes', async tail => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    await fs.writeFile(journalPath, revision('root', null) + tail)
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    await Promise.all([store.save(snapshot('root')), store.save(snapshot('next')), store.save(snapshot('next'))])
+    const journal = await fs.readFile(journalPath, 'utf8')
+    expect(journal.match(/"type":"snapshot"/g)).toHaveLength(2)
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(snapshot('next'))
+  })
+
+  it('compacts redundant revisions atomically, preserving a complete history and a fallback', async () => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const previous = snapshot('previous')
+    for (let i = 0; i < 140; i++) previous.conversations.push(snapshot('history-' + i).conversations[0])
+    await fs.writeFile(journalPath, [revision('old', null), revision('prev', 'old', previous),
+      ' '.repeat(8 * 1024 * 1024), '{"torn":'].join('\n'))
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    const next = (await store.load())!
+    next.conversations.push(snapshot('latest').conversations[0])
+    next.activeConversationId = 'latest'
+    await store.save(next)
+    const rows = (await fs.readFile(journalPath, 'utf8')).trim().split('\n')
+    expect(rows).toHaveLength(2)
+    expect(JSON.parse(rows[0])).toMatchObject({ id: 'prev', parentId: null })
+    expect(JSON.parse(rows[1]).parentId).toBe('prev')
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(next)
+    await fs.writeFile(journalPath, rows[0] + '\n' + rows[1].slice(0, -10))
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(previous)
+  })
+
+  it('does not advance the journal head if the atomic replacement fails', async () => {
+    const atomic = await import('../../src/main/lib/atomic-file')
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const before = revision('root', null) + '\n' + ' '.repeat(8 * 1024 * 1024) + '\n'
+    await fs.writeFile(journalPath, before)
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    const write = vi.spyOn(atomic, 'writeFileAtomic').mockRejectedValueOnce(new Error('disk full'))
+    try {
+      await expect(store.save(snapshot('retry'))).rejects.toThrow('disk full')
+      expect(await fs.readFile(journalPath, 'utf8')).toBe(before)
+    } finally { write.mockRestore() }
+    await store.save(snapshot('retry'))
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(snapshot('retry'))
+  })
+
   it('keeps duplicate, branch and orphan validation while only returning the last accepted revision', async () => {
     await fs.writeFile(journalPath, [
       revision('root', null),

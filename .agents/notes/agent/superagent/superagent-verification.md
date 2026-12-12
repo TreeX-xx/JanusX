@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-11-06",
-  "updated": "2026-12-12T05:53:44.216Z",
+  "updated": "2026-12-12T17:19:10.005Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/9e09b6ee-a381-4368-94eb-1c5e5b58a9c7",
   "relations": [
@@ -57,6 +57,13 @@
 ## 验证限制
 
 首批验证覆盖 Windows 受管 Codex 和指定供应商的小型场景。跨项目归属、多意图、旧分支修复和其他引擎仍需各自的真实场景。原生 CLI 或模型缺失时跳过的测试不计为通过。界面和安装包的验证范围也不能替代实际交付验收。
+
+### 长期使用与原生审批（2026-12-12）
+
+- `conversation-topics` 连续直投 120 条，保留失败与成功消息身份，随后在另一个项目发起新输入。两个项目交替 110 次后恢复，第一个项目续聊只带回该项目与公共历史。`janus-chat-store` 覆盖 142 条记录、无换行和残缺尾行、重复保存、整理失败重试及最新修订损坏时的回退。
+- `conversation-topics-ui` 在 Chromium 中恢复 104 条已结束话题和 1 条未完成输入，首屏挂载 41 条，展开两次可查看全部。恢复不自动发起模型调用。`superagent-work-ui` 覆盖中英文 Claude 二选一、断连禁用、执行和审批身份及 Codex 本轮权限。启动动画保留。
+- 在 Apple Silicon macOS 上使用独立临时目录、本地模拟模型服务与实际 CLI。`claude-macos-dialog-cli` 和 `claude-worker-native` 覆盖审批拒绝、转交终端、迟到点击、批准后才写入、拒绝后文件未创建、进程退出与续接。`darwin-managed-codex` 覆盖只读和可写两种执行与续接，审批范围另由协议与界面测试验证。`agy-conversation-cli` 覆盖原生提问与重启，审批身份由 `agy-control` 验证。
+- OpenCode、Pi 和 DSH 仅验证适配或共享问答协议。此次未在 Windows、真实云模型或用户安装版进行验证，未测长期内存曲线。真实模型对多意图、同名工作和跨分支修复落点的判断仍需验收。
 
 ## 真实使用故障补充
 

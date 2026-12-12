@@ -187,6 +187,7 @@ export interface UseJanusChatReturn {
 
 export interface UseJanusChatRegistryReturn {
   topicConversations: PersistedJanusConversation[]
+  streamingIds: ReadonlySet<string>
   topics: TopicScheduler
   islandConversationId: string
   persistenceReady: boolean
@@ -316,8 +317,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     typeof localStorage === 'undefined' ? null : localStorage.getItem(JANUS_RESOURCE_STORAGE_KEY),
   ))
 
-  conversationsRef.current = conversations
-  runtimesRef.current = runtimeStates
+  // Writes advance these refs synchronously. Rendering an earlier queued state
+  // must not rewind a just-submitted input or restore an old streaming guard.
   workspacesRef.current = availableWorkspaces
   modelOptionsRef.current = modelOptions
 
@@ -1351,11 +1352,14 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     for (const child of children) { topicSchedulerRef.current?.stop(child.id); invalidateRuntime(child.id, true) }
     invalidateRuntime(id, true)
     handlesRef.current.delete(id)
-    setRuntimeStates((current) => {
-      const { [id]: _removed, ...next } = current
-      runtimesRef.current = next
-      return next
-    })
+    const remainingRuntimes = { ...runtimesRef.current }
+    for (const child of children) {
+      delete remainingRuntimes[child.id]
+      handlesRef.current.delete(child.id)
+    }
+    delete remainingRuntimes[id]
+    runtimesRef.current = remainingRuntimes
+    setRuntimeStates(remainingRuntimes)
     const remaining = conversationsRef.current.filter((conversation) => conversation.id !== id && conversation.topic?.rootId !== id)
     // The panel slot must never become the island fallback.
     const visible = remaining.filter((conversation) => !conversation.topic && !ephemeralIdsRef.current.has(conversation.id))
@@ -1558,7 +1562,14 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         ? {providerId:request.providerId,modelId:request.modelId} : await getSuperAgentModel(selected)) })
     },
     run: (conversation, message) => new Promise<void>((resolve, reject) => {
-      if (getHandles(conversation.id).active) { reject(new Error('Conversation is busy')); return }
+      if (getHandles(conversation.id).active || runtimesRef.current[conversation.id]?.isStreaming) {
+        reject(new Error('Conversation is busy'))
+        return
+      }
+      if (!conversationsRef.current.some(c => c.id === conversation.id)) {
+        reject(new Error('Conversation is no longer available'))
+        return
+      }
       topicSettlements.current.set(conversation.id, { resolve, reject })
       if (!runtimesRef.current[conversation.id]) setRuntime(conversation.id, current => ({ ...current,
         approvalMode: conversation.topic?.approvalMode ?? topicPorts.current.defaultApprovalMode }))
@@ -1588,6 +1599,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     },
     stop: id => topicPorts.current.stop(id),
   })
-  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady,
+  const streamingIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id => runtimeStates[id].isStreaming)), [runtimeStates])
+  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds,
     topicConversations: conversations.filter(c => c.topic), topics: topicSchedulerRef.current }
 }

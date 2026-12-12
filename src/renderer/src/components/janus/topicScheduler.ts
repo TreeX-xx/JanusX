@@ -4,6 +4,21 @@ import type { AgentApprovalMode } from '../../../../shared/ipc/agent-runtime'
 import type { ChatSteerResult } from '../../../../shared/ipc/llm'
 
 type Conversation = PersistedJanusConversation
+
+// Ordinary turns rebuild their prefix in history(). Storing each old copy
+// makes alternating projects quadratic. Forks own a frozen prefix, and a
+// checkpoint, an unfinished input or a failed turn can still refer to it.
+function releaseSettledPrefix(c: Conversation): Conversation {
+  const topic = c.topic
+  if (!topic?.base.length || topic.fork || topic.state !== 'ready' || topic.inputs.length
+    || topic.diagnostic || c.contextCheckpoint || c.pendingActions?.length || c.activeRunRefs?.length) return c
+  return { ...c, topic: { ...topic, base: [] } }
+}
+
+function appendTopic(all: Conversation[], next: Conversation) {
+  return [...all.map(c => c.topic?.rootId === next.topic!.rootId ? releaseSettledPrefix(c) : c), next]
+}
+
 export interface TopicPorts {
   read(): Conversation[]
   update(change: (current: Conversation[]) => Conversation[]): void
@@ -124,11 +139,10 @@ export class TopicScheduler {
     }
     if (context?.worker?.kind === 'worker') {
       if (!workspaceId || context.worker.workspaceId !== workspaceId) throw new Error('Worker workspace changed')
-      if (this.ports.read().length >= 95) throw new Error('Conversation storage limit reached')
       const direct: Conversation = { id, title: context.worker.title, createdAt: now, updatedAt: now,
         messages: [{ ...message, context: { ...context, delivery: 'pending' } }], attachedWorkspaceIds: [workspaceId], toolTraces: [],
         topic: { rootId, workspaceId, base: [], inputs: [], state: 'ready', direct: true } }
-      this.ports.update(all => [...all, direct])
+      this.ports.update(all => appendTopic(all, direct))
       try { await this.ports.save() } catch (error) { this.ports.update(all => all.filter(c => c.id !== id)); throw error }
       await this.retryDirect(id)
       return
@@ -144,7 +158,6 @@ export class TopicScheduler {
       try { await this.ports.save(); this.pump() } catch (error) { this.fail(last.id, error) }
       return
     }
-    if (this.ports.read().length >= 95) throw new Error('Conversation storage limit reached')
     const needsRouting = scope.some(c => this.busy(c) || c.topic!.state === 'routing')
     const provisional: Conversation = { id, title: (context?.text || content).replace(/\s+/g, ' ').slice(0, 80), createdAt: now, updatedAt: now,
       messages: [], attachedWorkspaceIds: workspaceId ? [workspaceId] : [], toolTraces: [],
@@ -152,7 +165,7 @@ export class TopicScheduler {
       topic: { rootId, workspaceId, base: [],
         approvalMode: 'approvalMode' in settings ? settings.approvalMode : undefined,
         state: needsRouting ? 'routing' : 'ready', inputs: [{ message, state: 'queued' }] } }
-    this.ports.update(all => [...all, provisional])
+    this.ports.update(all => appendTopic(all, provisional))
     if (!needsRouting) {
       try { await this.ports.save(); this.pump() } catch (error) { this.fail(id, error) }
       return
@@ -358,7 +371,15 @@ export class TopicScheduler {
 
 /** Reload never replays uncertain model/tool execution. Only an explicit resume can restart it. */
 export function recoverTopics(conversations: Conversation[]): Conversation[] {
-  return conversations.map(c => !c.topic ? c : { ...c, topic: { ...c.topic,
-    state: c.topic.state === 'routing' ? 'choice' : c.topic.state,
-    inputs: c.topic.inputs.map(i => ({ ...i, state: 'paused' })) } })
+  const latest = new Map<string, string>()
+  for (const c of conversations) if (c.topic) latest.set(c.topic.rootId, c.id)
+  return conversations.map(c => {
+    if (!c.topic) return c
+    if (!c.topic.inputs.length && c.topic.state === 'ready') {
+      return latest.get(c.topic.rootId) === c.id ? c : releaseSettledPrefix(c)
+    }
+    return { ...c, topic: { ...c.topic,
+      state: c.topic.state === 'routing' ? 'choice' : c.topic.state,
+      inputs: c.topic.inputs.map(i => ({ ...i, state: 'paused' })) } }
+  })
 }

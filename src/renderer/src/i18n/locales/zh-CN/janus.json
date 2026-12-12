@@ -191,6 +191,7 @@
     "error": "Worker 配置失败"
   },
   "topics": {
+    "showEarlier": "查看更早的消息",
     "history": "此前对话",
     "analysisNeedsAttention": "部分分析需要处理",
     "backToConversation": "返回对话",
@@ -379,7 +380,7 @@
     "decline": "拒绝",
     "createAndStart": "创建并启动",
     "createCommittedOnly": "新工作树只包含所选提交，不包含原目录中尚未提交的修改和新增文件。若要提交或发布这些改动，请让 Janus 复用原目录并承接已有改动。",
-    "nativeApproval": "Codex 请求批准",
+    "nativeApproval": "{{engine}} 请求批准",
     "commit": "批准提交以下变更",
     "allowCommit": "批准提交",
     "diffTruncated": "变更预览已截断，请在工作目录检查完整文件。",

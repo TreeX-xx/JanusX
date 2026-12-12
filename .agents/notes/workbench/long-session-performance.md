@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-12T05:38:02.612Z",
+  "updated": "2026-12-12T17:17:52.495Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0"}
@@ -397,7 +397,7 @@ renderer 的 `App.tsx` 在 idle callback（timeout 2500 ms）中无条件预热 
 
 | 对象与源码依据 | 当前机制及影响 | 下一阶段方向 |
 | --- | --- | --- |
-| Chat 日志，`src/main/janus/chat-store.ts` | 优化前整读日志并保留所有有效快照，最后只使用一个；2A 已改为流式恢复最新有效快照及身份集合。保存仍追加全部会话快照 | 后续再做耐久检查点/轮换或会话级增量，降低重复序列化与磁盘增长 |
+| Chat 日志，`src/main/janus/chat-store.ts` | 流式恢复最新有效快照及身份集合。相同内容连续保存只写一次。日志达到 8 MiB 后的首次变更原子保留前后两份有效快照，整理范围仅限冗余修订，详见[长期会话](../agent/superagent/superagent-interface.md#多输入话题与调度) | 完整历史仍整体序列化，超长历史可进一步按会话增量写入并分批读取 |
 | Chat 展示，`useJanusChat.ts`、`janusChatConversations.ts` | 启动取回全部会话正文；保存随会话变化传递完整集合。`MAX_CHAT_MESSAGES` 常量不构成实际裁剪，`capChatMessages` 返回原消息 | 列表先取摘要，当前会话按需取正文，长历史分页。保留完整持久历史，不用消息截断换取内存下降 |
 | 编辑器，`src/renderer/src/stores/editor.ts` | `loadedFileCache` 保存磁盘文本和图片 base64；2A 已加每 renderer 的估算 16 MiB/128 项 LRU，总量包括打开文件的磁盘快照，单项超过 2 MiB 不缓存 | 打开/未保存内容继续由 openFiles 持有，淘汰不关闭 tab；真实大项目下再调整预算，不将缓存上限当作整个编辑器内存上限 |
 | Note 索引，`../janus-agentX/packages/harness-node/src/note-service.ts`、`useWorkspaceBootstrap.ts` | 12 月 1 日起仅预热活动工作区或工作树。此前审查发现共享服务按 root 保留 indexes/overlayCache，`unwatchAll` 关闭 watcher 后仍保留这两类缓存 | 在共享依赖内评估多项目长期使用时的释放和总预算。[启动实测](#工作台启动内存优化) |

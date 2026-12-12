@@ -1,4 +1,4 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,15 @@ import { MessageContextChips } from './MessageContextChips'
 import { ConversationPrompt } from '../ConversationPrompt'
 import { SuperAgentParallel, type ParallelView } from './SuperAgentParallel'
 import type { PersistedJanusConversation } from '../../../../shared/ipc/janus-chat'
+
+const HISTORY_PAGE = 40
+
+function needsAttention(c: PersistedJanusConversation) {
+  const topic = c.topic!
+  return topic.state !== 'ready' || topic.inputs.length > 0 || !!topic.diagnostic
+    || !!c.pendingActions?.length || !!c.activeRunRefs?.length
+    || (topic.direct && c.messages[0]?.context?.delivery !== 'sent')
+}
 
 export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanusChatReturn; retry?: () => void; latestReplyId?: string }) {
   return <div className={styles.transcript}><JanusChat transcriptOnly conversationStyle visible focused={false}
@@ -56,9 +65,27 @@ export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: str
     }
     previousView.current=view
   },[view])
+  // Page only settled history. Keep whole fork groups together and preserve the
+  // reader's expanded range as new deliveries arrive.
+  const [oldestId, setOldestId] = useState<string>()
+  const oldestIndex = oldestId ? topics.findIndex(c => c.id === oldestId) : -1
+  const start = Math.max(0, Math.min(topics.length - HISTORY_PAGE, oldestIndex < 0 ? Infinity : oldestIndex))
+  const pinned = (c: PersistedJanusConversation) => registry.streamingIds.has(c.id) || needsAttention(c)
+  const visibleGroups = new Set<string>()
+  topics.forEach((c, index) => {
+    const id = c.topic!.fork?.id
+    if (id && (index >= start || pinned(c) || (id === latestGroup && view !== 'conversation'))) visibleGroups.add(id)
+  })
+  const visible = topics.filter((c, index) => index >= start || pinned(c)
+    || (c.topic!.fork && visibleGroups.has(c.topic!.fork.id)))
+  const visibleIds = new Set(visible.map(c => c.id))
   const root = registry.getController(rootId)
-  const streaming = root.isStreaming || topics.some(topic => registry.getController(topic.id).isStreaming)
-  const latestReplyId = streaming ? '' : [root, ...topics].flatMap(chat => chat.messages).filter(message => message.role === 'assistant' && !message.id.startsWith('worker-report:'))
+  const streaming = root.isStreaming || visible.some(topic => registry.streamingIds.has(topic.id))
+  const showEarlier = () => {
+    const hidden = topics.slice(0, start).filter(c => !visibleIds.has(c.id))
+    setOldestId(hidden[Math.max(0, hidden.length - HISTORY_PAGE)]?.id)
+  }
+  const latestReplyId = streaming ? '' : [root, ...visible].flatMap(chat => chat.messages).filter(message => message.role === 'assistant' && !message.id.startsWith('worker-report:'))
     .sort((a, b) => b.timestamp - a.timestamp)[0]?.id
   const renderTopic = (c: typeof topics[number]) => {
     const topic = c.topic!, controller = registry.getController(c.id)
@@ -104,10 +131,13 @@ export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: str
   return <section ref={element} className={styles.topics} data-superagent-topics="" data-topics-view={view} data-single="true" aria-label={t('topics.heading')}>
     <div ref={setToolbarHost} className={styles.parallelToolbar}/>
     {(root.messages.length > 0 || root.isStreaming) && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
+    {visible.length < topics.length && view !== 'panes' && <Button variant="plain" className={styles.earlier}
+      onClick={showEarlier}>{t('topics.showEarlier')}</Button>}
     {topics.map((c,index) => {
+      if (!visibleIds.has(c.id)) return null
       const fork = c.topic!.fork
       if (!fork) {
-        const pending=c.topic!.state!=='ready'||c.topic!.inputs.length>0||!!c.topic!.diagnostic
+        const pending = needsAttention(c)
         return <ScrollArea axis="layout" key={c.id} className={view==='panes'&&pending?styles.pending:undefined}
           hidden={!!latestGroup&&!!hiddenEntry(index)&&!(view==='panes'&&pending)}>{renderTopic(c)}</ScrollArea>
       }

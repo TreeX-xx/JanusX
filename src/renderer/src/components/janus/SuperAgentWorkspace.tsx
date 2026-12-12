@@ -61,7 +61,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const target = topics.find(c => c.id === targetId)
   useEffect(() => { setTargetId(null); setWorkflowSelection(undefined); setSendError('') }, [chat.conversationId])
   useEffect(() => { setFigmaNotice(false); setPreviewChoices([]); setDirectPreview(undefined) }, [chat.conversationId, workspaceId])
-  const activeTopics = topics.filter(c => registry.getController(c.id).isStreaming || c.topic!.inputs.some(input => ['running', 'queued', 'steering', 'accepted'].includes(input.state)))
+  const activeTopics = topics.filter(c => registry.streamingIds.has(c.id) || c.topic!.inputs.some(input => ['running', 'queued', 'steering', 'accepted'].includes(input.state)))
   const canStop = chat.isStreaming || activeTopics.length > 0
   const stopConversation = () => {
     for (const topic of activeTopics) registry.topics.stop(topic.id)

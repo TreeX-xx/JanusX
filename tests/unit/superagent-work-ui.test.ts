@@ -874,6 +874,40 @@ it('uses neutral native approval cards and loaded Codex icons in all three theme
   } finally { await page.close() }
 })
 
+it('shows Claude binary permissions in both languages, targeting only the selected live request', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('[data-work-id="work-0"]').first().waitFor()
+    await page.evaluate(() => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation.engine = 'claude'
+      worker.conversation.approvals = [
+        { id: 'write-1', kind: 'file', description: 'Edit login.ts' },
+        { id: 'test-2', kind: 'command', description: 'npm test' },
+      ]
+      w.listeners.worker(worker)
+    })
+    const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
+    await panel.getByText('Claude Code approval request', { exact: true }).first().waitFor()
+    await panel.getByRole('button', { name: 'Decline', exact: true }).first().click()
+    await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
+    await panel.getByText('Claude Code 请求批准', { exact: true }).first().waitFor()
+    await panel.getByRole('button', { name: '允许一次', exact: true }).last().click()
+    expect(await page.evaluate(() => (window as any).calls.filter(([kind]: string[]) => kind === 'control').map(([, value]: any[]) => value))).toEqual([
+      { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'write-1', decision: 'decline' },
+      { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'test-2', decision: 'accept' },
+    ])
+    await page.evaluate(() => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation.connection = 'disconnected'
+      w.listeners.worker(worker)
+    })
+    await expect.poll(() => panel.getByRole('button', { name: '允许一次', exact: true }).first().isDisabled()).toBe(true)
+  } finally { await page.close() }
+})
+
 it('localizes command and turn permission choices without changing the native response', async () => {
   const page = await browser.newPage()
   try {
@@ -892,6 +926,7 @@ it('localizes command and turn permission choices without changing the native re
       w.listeners.worker(worker)
     })
     const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
+    await panel.getByText('Codex 请求批准', { exact: true }).first().waitFor()
     for (const label of ['允许一次', '本会话允许', '拒绝并停止本轮', '允许本轮权限']) {
       await panel.getByRole('button', { name: label, exact: true }).waitFor()
     }

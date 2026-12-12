@@ -27,6 +27,54 @@ function fixture(capacity = 4) {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('topic routing and scheduling', () => {
+  it('continues beyond 100 direct messages, keeps their identity and restores without replay', async () => {
+    const f = fixture()
+    f.ports.direct = vi.fn(async (_c, message) => {
+      if (message.content === 'Send 115') throw new Error('Worker offline')
+    })
+    for (let i = 0; i < 120; i++) {
+      await f.scheduler.submit('root', 'a', 'Send ' + i, false, {
+        text: 'Send ' + i, references: [], worker: { kind: 'worker', workspaceId: 'a', workId: 'work', title: 'Worker' },
+      })
+    }
+    await f.scheduler.submit('root', 'b', 'Different project')
+    await tick()
+    expect(f.runs).toHaveLength(1)
+    expect(f.topics().at(-1)?.topic?.base.map(m => m.id)).toEqual(['base'])
+    const saved = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    const restored = recoverTopics(saved.conversations)
+    expect(restored.map(c => c.id)).toEqual(f.ports.read().map(c => c.id))
+    expect(restored.slice(1, 121).map(c => c.messages[0].id)).toEqual(f.topics().slice(0, 120).map(c => c.messages[0].id))
+    expect(restored[116].messages[0].context?.delivery).toBe('failed')
+    expect(restored[120].messages[0].context?.delivery).toBe('sent')
+    expect(restored.at(-1)?.topic?.inputs[0].state).toBe('paused')
+    expect(f.ports.direct).toHaveBeenCalledTimes(120)
+    f.runs[0].gate.resolve()
+  })
+
+  it('rebuilds old prefixes from the right project after a long mixed history and restart', async () => {
+    const f = fixture()
+    f.ports.run = vi.fn(async (c, m) => {
+      f.ports.update(all => all.map(row => row.id === c.id ? { ...row, messages: [...row.messages, m] } : row))
+    })
+    for (let i = 0; i < 110; i++) {
+      const project = i % 2 ? 'b' : 'a'
+      await f.scheduler.submit('root', project, project + '-' + i)
+      await tick()
+    }
+    const saved = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    expect(saved.conversations).toHaveLength(111)
+    expect(saved.conversations.slice(1, -1).every(c => !c.topic!.base.length)).toBe(true)
+    f.ports.update(() => recoverTopics(saved.conversations))
+    const next = new TopicScheduler(f.ports)
+    await next.submit('root', 'a', 'Resume project a')
+    await tick()
+    expect(f.topics().at(-1)?.topic?.base.map(message => message.content)).toEqual([
+      'Shared prior context', ...Array.from({ length: 55 }, (_, i) => 'a-' + (i * 2)),
+    ])
+    expect(f.topics().at(-1)?.messages[0].content).toBe('Resume project a')
+  })
+
   it('keeps previously scoped root messages and their replies out of another project’s execution', async () => {
     const f = fixture()
     f.ports.update(all => all.map(root => ({ ...root, messages: [...root.messages,

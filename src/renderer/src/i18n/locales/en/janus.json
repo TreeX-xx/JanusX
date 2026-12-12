@@ -191,6 +191,7 @@
     "error": "Worker configuration failed"
   },
   "topics": {
+    "showEarlier": "Show earlier messages",
     "history": "Previous conversation",
     "analysisNeedsAttention": "Some branches need your attention",
     "backToConversation": "Back to conversation",
@@ -379,7 +380,7 @@
     "decline": "Decline",
     "createAndStart": "Create and start",
     "createCommittedOnly": "The new worktree contains the selected commit only. Uncommitted changes and new files in the original directory are excluded. To commit or release those changes, ask Janus to reuse that directory and adopt its existing changes.",
-    "nativeApproval": "Codex approval request",
+    "nativeApproval": "{{engine}} approval request",
     "commit": "Approve these changes for commit",
     "allowCommit": "Approve commit",
     "diffTruncated": "The preview is truncated. Inspect the complete file in the checkout.",

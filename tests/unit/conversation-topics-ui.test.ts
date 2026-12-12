@@ -133,7 +133,7 @@ beforeAll(async () => {
         <div ref={setToolbarHost} style={{height:30,flexShrink:0,display:'flex',justifyContent:'flex-end'}}><RightDockToggle/></div><div style={{flex:1,minHeight:0}}><SuperAgentWorkspace visible={visible} focused={visible} toolbarHost={toolbarHost}/></div>
       </div><FixtureDock/></div></SuperAgentWorkbenchProvider>}
     i18n.use(initReactI18next).init({lng:'en',fallbackLng:'en',resources:{en:{janus,common,settings,terminal},'zh-CN':{janus:zhJanus,common:zhCommon,settings:zhSettings,terminal:zhTerminal}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<JanusChatProvider><App/></JanusChatProvider>))
-  ` }, bundle: true, write: false, outfile: 'topics-ui.js', loader: { '.svg': 'dataurl', '.png': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'fixture-i18n', setup(builder) {
+  ` }, bundle: true, write: false, outfile: 'topics-ui.js', loader: { '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'fixture-i18n', setup(builder) {
     builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
     builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' }))
   } }] })
@@ -2155,6 +2155,40 @@ it('matches question typography, sends Enter answers and keeps multiline, IME an
     await page.screenshot({ path: `${artifactRoot}/superagent-topics/question.png`, fullPage: true })
   } finally { await page.close() }
 }, 15000)
+
+it('pages long histories without hiding an interrupted input or replaying it', async () => {
+  const page = await open()
+  try {
+    await send(page, 'Still needs attention')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    const saved = await page.evaluate(() => {
+      const snapshot = (window as any).saved
+      const original = snapshot.conversations.find((c: any) => c.topic)
+      for (let i = 0; i < 104; i++) {
+        snapshot.conversations.push({
+          ...original, id: 'settled-' + i, topic: { ...original.topic, inputs: [], state: 'ready' },
+          messages: [{ id: 'history-' + i, role: 'user', content: 'History item ' + i, timestamp: i + 1 }],
+        })
+      }
+      return snapshot
+    })
+    await page.reload()
+    await page.evaluate(snapshot => { (window as any).preloaded = snapshot }, saved)
+    await page.addStyleTag({ content: css })
+    await page.addScriptTag({ content: script })
+    await page.locator('[data-topic-state="paused"]').waitFor()
+    expect(await page.locator('[data-topic-id]').count()).toBe(41)
+    expect(await page.locator('[data-topic-id="settled-103"]').count()).toBe(1)
+    const earlier = page.getByRole('button', { name: 'Show earlier messages' })
+    await earlier.click()
+    await page.locator('[data-topic-id="settled-24"]').waitFor()
+    await earlier.click()
+    await page.locator('[data-topic-id="settled-0"]').waitFor()
+    expect(await earlier.count()).toBe(0)
+    expect(await page.locator('[data-topic-id]').count()).toBe(105)
+    expect(await page.evaluate(() => (window as any).requests)).toHaveLength(0)
+  } finally { await page.close() }
+}, 20000)
 
 it('restores unfinished topics without starting a stream and supports reduced motion', async () => {
   const page = await open()

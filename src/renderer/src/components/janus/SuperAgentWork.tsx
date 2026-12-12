@@ -6,6 +6,7 @@ import { Box, Check, ChevronDown, ChevronRight, Circle, FileText, LoaderCircle, 
 import type { SuperAgentWorkerControl, SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { ConversationStartupPanel } from '../ConversationStartupPanel'
+import { ConversationApprovalChoices } from '../ConversationApprovalChoices'
 import { ConversationQuestions } from '../ConversationQuestions'
 import { CardSkeleton } from '../shared/CardFrame'
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
@@ -286,6 +287,8 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   const settled = isSettled(view, worker)
   const actionLock = useRef(false), retryEvent = useRef<string | null>(null)
   const { detail, report, operation, schedule } = view, work = detail.work
+  const engine = (worker?.conversation.engine ?? work.workerBackend) === 'claude' ? 'claude' : 'codex'
+  const engineName = engine === 'claude' ? 'Claude Code' : 'Codex'
   const highlight = useSuperAgentHighlight({ workIds: [scopedWorkKey(work.workspaceId, work.id)] })
   const workFocus = useSuperAgentUIStore(state => state.workFocus)
   const prompt = workerPrompt(worker)
@@ -367,9 +370,9 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     {mode === 'decisions' && <div className={styles.heading}><strong>{work.title}{view.workspaceLabel && ' · ' + view.workspaceLabel}</strong><span role="status">{displayPhase ? t(`superagent.phase.${displayPhase}`) : t('superagent.history')}</span></div>}
     {mode === 'status' && <>
     <div className={styles.workerOverview}>
-      <WorkerSummaryHeader title={headline} engine={worker?.conversation.engine === 'claude' || work.workerBackend === 'claude' ? 'claude' : 'codex'}
+      <WorkerSummaryHeader title={headline} engine={engine}
         running={Boolean(active && ['starting', 'running'].includes(phase ?? '') && workGroup(view, worker) === 'running' && (!view.node || ['running', 'admitting'].includes(view.node.state)))}
-        subtitle={`${view.node?.label ?? 'Worker'} · ${worker?.conversation.engine === 'claude' || work.workerBackend === 'claude' ? 'Claude Code' : 'Codex'}${titleScope ? ' · ' + titleScope : ''}`}
+        subtitle={`${view.node?.label ?? 'Worker'} · ${engineName}${titleScope ? ' · ' + titleScope : ''}`}
         status={view.node?.state === 'waiting' ? view.workflow && ['paused', 'blocked', 'interrupted'].includes(view.workflow.state) ? t(`workflow.state.${view.workflow.state}`) : t(view.node.dependencies.length ? 'workflow.node.waiting' : 'workflow.node.admitting')
           : view.workflow?.state === 'paused' && !schedule?.occupiesSlot ? t('workflow.state.paused')
           : schedule?.status === 'queued' && schedule.queuePosition ? t('workflow.queuePosition', { position: schedule.queuePosition })
@@ -442,15 +445,16 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     </div>}
     {active && worker.conversation.startup && (worker.conversation.startup.status === 'cancelled'
       ? <button disabled={busy} onClick={() => control({ type: 'startup', command: { type: 'startup', startupId: worker.conversation.startup!.id, action: 'resume', controlEpoch: worker.conversation.controlEpoch } })}>{t('superagent.resumeSetup')}</button>
-      : <ConversationStartupPanel startup={worker.conversation.startup} epoch={worker.conversation.controlEpoch} busy={busy} action={async command => {
+      : <ConversationStartupPanel engine={engineName} startup={worker.conversation.startup} epoch={worker.conversation.controlEpoch} busy={busy} action={async command => {
         if (command.type !== 'startup') return false
         setBusy(true); setError('')
         try { await api.controlWorker({ workspaceId: work.workspaceId, workId: work.id, executionId: worker.executionId, type: 'startup', command }); await refresh(); return true }
         catch (value) { setError(String(value)); return false } finally { setBusy(false) }
       }} />)}
     {active && worker.conversation.approvals.map(approval => <div className={styles.decision} tabIndex={-1} data-pet-request={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'approval', approval.id)} key={approval.id}>
-      <strong>{t('superagent.nativeApproval')}</strong><pre>{approval.description}</pre>
-      {approval.choices?.map(choice => <button key={choice.id} disabled={busy} onClick={() => control({ type: 'approve', requestId: approval.id, decision: choice.id })}>{t(`terminal:conversation.approvalChoices.${approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id}`, { defaultValue: choice.label })}</button>)}
+      <strong>{t('superagent.nativeApproval', { engine: engineName })}</strong><pre>{approval.description}</pre>
+      <ConversationApprovalChoices approval={approval} engine={engine} disabled={busy || worker.conversation.connection !== 'ready'}
+        onDecide={decision => control({ type: 'approve', requestId: approval.id, decision })} />
     </div>)}
     {active && worker.conversation.questions?.map(request => <ConversationQuestions petKey={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'question', request.id)} key={request.id + ':' + request.version} request={request} disabled={busy}
       answer={answer => control({ type: 'answer', requestId: request.id, version: request.version, answer })} />)}

@@ -488,7 +488,11 @@ export class ClaudeConversation {
       }, 'event')
     } else if (event.type === 'question.resolved') {
       this.session.questions.resolve(e.id)
-      if (typeof e.id === 'string' && e.id.startsWith('question:')) this.nativeToolRequests.delete(e.id.slice('question:'.length))
+      if (typeof e.id === 'string' && e.id.startsWith('question:')) {
+        const toolId = e.id.slice('question:'.length)
+        this.nativeToolRequests.delete(toolId)
+        this.questionReplies.delete(toolId)
+      }
     }
     else if (event.type === 'question.native') {
       this.session.questions.resolve(`question:${e.toolUseId}`)
@@ -573,7 +577,12 @@ export class ClaudeConversation {
       if (item) this.session.discoverImages(item.id)
       this.expireToolApproval(e.toolUseId)
       this.questionReplies.delete(e.toolUseId)
-      this.session.questions.resolve(`question:${e.toolUseId}`)
+      const questionId = `question:${e.toolUseId}`
+      const question = this.state.questions?.find(row => row.id === questionId)
+      // A failed tool does not confirm that Claude consumed a submitted answer.
+      if (question && question.status !== 'pending' && (event.type === 'tool.error' || e.failed || e.denied)) {
+        this.session.questions.uncertain(questionId, 'Claude did not confirm the answer.')
+      } else this.session.questions.resolve(questionId)
     } else if (event.type === 'task.complete') {
       if (typeof e.taskId !== 'string' || !['completed', 'failed', 'killed', 'missing'].includes(e.status)) return
       this.finishedTasks.set(e.taskId, e.status)
@@ -611,7 +620,8 @@ export class ClaudeConversation {
   private questionReplies = new Map<string, { questions: Json[]; answers: Record<string, string> }>()
   private syncTerminalRequest(): void {
     this.state.needsTerminal = (this.foreground && !this.state.threadId) || this.nativeSettingsPending ||
-      this.nativeToolRequests.size > 0 || this.nativeRequestTurn !== undefined
+      this.nativeToolRequests.size > 0 || this.nativeRequestTurn !== undefined ||
+      !!this.state.questions?.some(request => request.status === 'unknown')
   }
   private async permission(body: Json, response: ServerResponse): Promise<void> {
     let turnId = this.state.turnId
