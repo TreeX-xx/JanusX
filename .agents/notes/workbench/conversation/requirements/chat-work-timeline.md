@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-16",
-  "updated": "2026-12-12T05:24:58.730Z",
+  "updated": "2026-12-12T18:07:36.018Z",
   "class": "feature",
   "tags": ["chat","timeline","agentX-parity","blueprint","launch-assistant"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/6ed59dc7-d4eb-4a6a-a46c-b08f2c086614",
@@ -41,7 +41,7 @@
 
 ## Current implementation
 
-Island 与 AgentSessionPane 共用 `work-output.ts` 的相邻活动分组、状态统计和 `WorkDisclosure`，正文沿用共享排版。折叠仅影响展示，不删除事件或改变模型上下文。Note 结果及撤销、配置校验和应用状态按调用身份显示在对应过程组之后，不随日志隐藏，也不因展开重新执行。折叠内容首次展开前不构建；展开后收起保留当前挂载子树，以保存内部明细选择，历史行卸载仍交给既有虚拟列表。成本是已访问的可见行在收起后仍占用节点，不承诺折叠立即释放所有 DOM。
+Island 与 AgentSessionPane 共用 `work-output.ts` 的相邻活动分组、状态统计和 `WorkDisclosure`，正文沿用共享排版。折叠仅影响展示，不删除事件或改变模型上下文。桌面 Codex 在轮次结束且已有明确的最终回答时，将标记为 commentary 的阶段说明收进相邻过程组。执行期间的进展、未标记的正文、浏览器完成回执、图片和最终回答保持可见。工具组以首条非说明活动的身份保存开合状态。较早的长输出和密集操作按[长对话显示预算](../../long-session-performance.md)保留预览或计数，按需回读。Note 结果及撤销、配置校验和应用状态按调用身份显示在对应过程组之后，不随日志隐藏，也不因展开重新执行。折叠内容首次展开前不构建；展开后收起保留当前挂载子树，以保存内部明细选择，历史行卸载仍交给既有虚拟列表。成本是已访问的可见行在收起后仍占用节点，不承诺折叠立即释放所有 DOM。
 
 `chat-model-stream.ts` 使用独立的 `ai-chat`（AI SDK 4.3.19）消费端，`withChatStreamCompatibility` 从原始 provider 模型恢复公开推理增量，再转成 agent-core 接受的事件。非 Chat 消费者继续使用原 SDK 及原兼容路径。不能只删除旧兼容层的忽略项：旧消费者不能读取新 reasoning 协议。
 

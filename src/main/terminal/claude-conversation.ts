@@ -5,6 +5,7 @@ import { confirmDarwinGroupExit, darwinGroupLeader } from '../janus/superagent/d
 import { captureWindowsProcessTree, terminateWindowsProcessTree, verifyWindowsProcessTree, type WindowsProcessTree } from '@janus-agent/janus-agent/superagent/native/windows-process-tree'
 import { ManagedInputDeferred } from './codex-conversation'
 import { ConversationCatalog } from './conversation-catalog'
+import { trimConversationWindow } from './conversation-display-window'
 import { ConversationSession, conversationState } from './conversation-session'
 import { runChecked } from '../platform/process-host'
 import { isDeepStrictEqual } from 'node:util'
@@ -458,7 +459,7 @@ export class ClaudeConversation {
     let item = this.state.items.find(value => value.id === id)
     if (!item) {
       item = { id, turnId, type, text: '', status: 'inProgress', receivedAt: Date.now() }; this.state.items.push(item)
-      if (this.state.items.length > 500) { this.state.items.shift(); this.state.truncated = true }
+      trimConversationWindow(this.state)
     }
     return item
   }

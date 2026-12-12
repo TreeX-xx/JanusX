@@ -5,7 +5,7 @@ import { ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
+import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronRight, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -43,6 +43,7 @@ import { ConversationMessageActions } from './ConversationMessageActions'
 import { ConversationMessageEditor } from './ConversationMessageEditor'
 import { ConversationPrompt } from './ConversationPrompt'
 import { ConversationHistoryBrowser, type ConversationHistoryBookmark } from './ConversationHistoryBrowser'
+import { HistoryMessageText } from './ConversationHistoryRow'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import styles from './AgentSessionPane.module.css'
 import { AgyUsageNotice } from './AgyUsageNotice'
@@ -131,7 +132,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const activePlanTurn = snapshot?.turnId && plans.has(snapshot.turnId) ? snapshot.turnId : undefined
   // Drop cached turn identities when the native session changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const projectTurns = useMemo(() => createConversationTurns(), [terminalId, snapshot?.threadId])
+  const projectTurns = useMemo(() => createConversationTurns(snapshot?.engine), [terminalId, snapshot?.threadId, snapshot?.engine])
   const turns = useMemo(() => projectTurns(snapshot?.items ?? [], snapshot?.turnId ?? null, activePlanTurn), [projectTurns, snapshot?.items, snapshot?.turnId, activePlanTurn])
   // Keep a reader's open rows across a dormant transcript's unmount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,7 +161,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     follow.current = false
     setHistoryView({
       threadId: snapshot.threadId, pid: terminal?.pid, disclosures: new Map(), positions: new Map(),
-      ...(item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }),
+      ...(item?.archivedCount ? { anchorId: item.id, offset: 12 }
+        : item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }),
     })
   }
   const closeHistory = useCallback(() => {
@@ -479,9 +481,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               const duration = !turn.active ? timing.turnDurations?.[turn.key] ?? turn.items.find(item => item.durationMs !== undefined)?.durationMs : undefined
               return <>{turn.groups.map((group, groupIndex) => {
                 const renderNodes = () => group.items.map((item, index) => {
+                  if (item.archivedCount) return <button key={item.id} type="button" className={styles.historyReadMore} onClick={() => openHistory(item)}>
+                    {t('conversation.historyActivity')} · {t('conversation.work.count', { count: item.archivedCount })} <ChevronRight size={12} aria-hidden="true" />
+                  </button>
                   const completion = codexBrowserCompletion(item, snapshot.engine)
                   if (completion) return completion.state === 'completed' ? <ConversationBrowserCompletion key={item.id} title={completion.title} /> : null
-                  const previous = group.items[index - 1] ?? turn.groups[groupIndex - 1]?.items.at(-1)
+                  const previous = group.items[index - 1] ?? (turn.groups[groupIndex - 1]?.process ? undefined : turn.groups[groupIndex - 1]?.items.at(-1))
                   return item.type === 'userMessage' ? <div className={styles.userMessage} key={item.id} data-user-message={item.id}>{editing?.item.id === item.id ? editor : <><div className={styles.user} data-side-source="message" data-side-item={item.id} data-side-turn={item.turnId}><ConversationPrompt text={item.text} workspacePath={terminal?.cwd} /></div><ConversationMessageActions item={item} editDisabled={!canSend || !!editing || working || !!outgoing.length}
                 onEdit={snapshot.capabilities.edit && !item.truncated && item.editable !== false ? () => {
                   if (!canSend || working || outgoing.length || busyRef.current) return
@@ -502,17 +507,24 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                       inputRef.current?.focus()
                     }} />
                 </article>
-                : item.type === 'agentMessage' ? <article className={styles.answer} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId} key={item.id} hidden={!item.text}>
-                  {(previous?.type !== 'agentMessage' || codexBrowserCompletion(previous, snapshot.engine)) && <div className={styles.answerIdentity}><TerminalPresetIcon preset={identityPreset} style={{ width: 14, height: 14, flexShrink: 0 }} /><span>{t(`provider.${snapshot.engine}`)}</span></div>}
-                  <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />{item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}{fullContent(item)}{item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
+                : item.type === 'agentMessage' ? <article className={group.process ? styles.progress : styles.answer} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId} key={item.id} hidden={!item.text}>
+                  {!group.process && (previous?.type !== 'agentMessage' || codexBrowserCompletion(previous, snapshot.engine)) && <div className={styles.answerIdentity}><TerminalPresetIcon preset={identityPreset} style={{ width: 14, height: 14, flexShrink: 0 }} /><span>{t(`provider.${snapshot.engine}`)}</span></div>}
+                  {(group.process || item.deferred) && canReadHistory && snapshot.threadId
+                    ? <HistoryMessageText item={item} terminalId={terminalId} threadId={snapshot.threadId} workspacePath={terminal?.cwd} />
+                    : <>
+                      <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />
+                      {item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}
+                      {fullContent(item)}
+                      {item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
+                    </>}
                 </article>
                 : item.type === 'turnError' ? <ConversationNotice key={item.id} kind="failure" message={item.text} />
                   : <ConversationToolCall key={item.id} item={item} openFile={path => void openFile(path)}
-                    expandedText={item.truncated && (item.type !== 'reasoning' || item.status !== 'inProgress') && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
+                    expandedText={(item.deferred || item.truncated) && (item.type !== 'reasoning' || item.status !== 'inProgress') && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
                       ? <HistoryItemText terminalId={terminalId} threadId={snapshot.threadId} item={item} /> : undefined} />
                 })
-                return <div key={group.items[0].id}>
-                  {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={group.activity} summary={{ ...group.summary,
+                return <div key={group.key}>
+                  {group.process ? <WorkDisclosure stateKey={group.key} activity={group.activity} summary={{ ...group.summary,
                     waiting: group.items.filter(item => snapshot.approvals.some(approval => approval.itemId === item.id) || snapshot.questions?.some(request => request.itemId === item.id)).length || group.summary.waiting,
                     }} settled={group.settled}>{renderNodes}</WorkDisclosure> : renderNodes()}
                 </div>

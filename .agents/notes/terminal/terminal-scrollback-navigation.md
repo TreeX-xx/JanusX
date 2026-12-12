@@ -5,7 +5,7 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-22",
-  "updated": "2026-12-12T05:24:58.735Z",
+  "updated": "2026-12-12T18:07:36.018Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "codeRefs": [
     {
@@ -140,7 +140,9 @@ Pi 的语义边界在本机安装的 `pi-tui/dist/tui-alt-screen.js` 中由渲�
 
 ### 对话输入导航实现与分屏适配
 
-`AgentSessionPane` 在消息阅读区左侧接入 `ConversationNavigation`，只从当前快照的 `userMessage` 建立索引；同轮多次输入分别可选，待发送队列不计入，历史截断提示继续保留。右侧滚动条、输入框和原生终端维持各自职责。入口与虚拟列表均反向注释到本 Note。
+`AgentSessionPane` 在消息阅读区左侧接入 `ConversationNavigation`，实时视图从当前快照的 `userMessage` 建立索引；同轮多次输入分别可选，待发送队列不计入，历史截断提示继续保留。右侧滚动条、输入框和原生终端维持各自职责。入口与虚拟列表均反向注释到本 Note。
+
+[分页历史](../../../src/renderer/src/components/ConversationHistoryBrowser.tsx) 也提供左侧刻度，仅索引已加载页面中的提问。分页视图按行虚拟化，每条提问按原生消息 ID 定位，后续回答和过程行对应最近一次输入。点击刻度到达页边缘时暂停自动翻页，手动滚动后恢复。翻页后刻度随缓存范围更新，单条全文阅读不显示刻度。回到最新恢复实时视图的导航和草稿。
 
 `VirtualHistory` 提供会话内按轮次键与消息 ID 定位的接口，先挂载目标轮次，再将对应用户消息尽可能对齐阅读区上方 12px；最新轮次仍走正常流，导航和编辑各最多额外固定一个历史行。ResizeObserver、正文结构变化与滚动校正共同处理动态高度，不靠固定等待时间或正文匹配。点击暂停跟随，手动滚轮、触摸、指针操作及阅读按键取消定位，“回到最新”清除目标并恢复跟随；隐藏视图、会话替换或目标移除使旧请求失效。
 

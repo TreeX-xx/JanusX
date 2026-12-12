@@ -220,7 +220,7 @@ Object.assign(window.electron.terminal, {
 Object.assign(window.electron.window, { openEditor: async ({ filePath }: { filePath: string }) => { calls.opens.push(filePath) } })
 Object.assign(window.electron.fileTree, { children: async (_root: string, directory: string) => directory === 'src/' ? [{ name: 'app.ts', path: 'src/app.ts', type: 'file' }] : [{ name: 'src', path: 'src', type: 'directory' }] })
 Object.assign(window.electron.file, { importConversationAttachment: async ({ name, size }: File) => ({ id: crypto.randomUUID(), name, size, path: 'C:/attachments/' + name, kind: /\.(png|svg|gif)$/i.test(name) ? 'image' : 'file' }), openPreviewLink: async (url: string) => { calls.opens.push(url) } })
-Object.assign(window, { codexFixture: {
+export const codexWindow = Object.assign(window, { codexFixture: {
   updateMenu(active: boolean) {
     state.connection = active ? 'starting' : 'ready'
     state.threadId = active ? null : 'native-thread'
@@ -261,7 +261,7 @@ Object.assign(window, { codexFixture: {
     state.items = [item]; state.truncated = true; state.turnId = null; state.approvals = []; state.plans = []
     publish()
   },
-  archiveRequests,
+  archiveRequests, archiveRead,
   archiveFailure: (value: boolean) => { archiveFailure = value },
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },
   releaseArchive: () => { releaseArchive?.(); archiveGate = undefined },
@@ -416,7 +416,10 @@ Object.assign(window, { codexFixture: {
   },
   fileApproval: () => {
     state.items.push({ id: 'file', turnId: 'turn', type: 'fileChange', text: '', status: 'inProgress', files: [{ path: 'C:/fixture/report.html', diff: '+<h1>Release report</h1>' }] })
-    state.approvals = [{ id: 7, itemId: 'file', kind: 'file', description: 'Create report.html' }]; publish()
+    state.approvals = [{ id: 7, itemId: 'file', kind: 'file', description: 'Create report.html', choices: [
+      { id: 'accept', label: 'Allow once' }, { id: 'acceptForSession', label: 'Allow for this session' },
+      { id: 'decline', label: 'Decline' }, { id: 'cancel', label: 'Decline and stop this turn' },
+    ] }]; publish()
   },
   fail: () => { state.connection = 'disconnected'; state.error = 'Fixture connection lost'; publish() },
   retryStatus: (stage = 'retry', message = 'Reconnecting... 1/5\nThe connection to the model was interrupted.') => {

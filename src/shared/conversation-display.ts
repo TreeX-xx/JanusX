@@ -2,7 +2,14 @@
 export * from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { supportsConversation as engineSupportsConversation } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { runtimeCapability } from './runtime/capabilities'
-import type { ConversationSnapshot as EngineSnapshot, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
+import type { ConversationSnapshot as EngineSnapshot, ConversationItem as EngineItem, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
+
+export type ConversationItem = EngineItem & {
+  /** Earlier bodies are available through the native text reader. */
+  deferred?: boolean
+  /** A run of successful activities, anchored at its first native item. */
+  archivedCount?: number
+}
 
 export const CLAUDE_CLEAR_COMMANDS: readonly string[] = ['clear', 'new']
 
@@ -31,7 +38,8 @@ export interface AgyNativeUsage {
   buckets: Array<{ id: string; fraction?: number; amount?: number; reset?: string }>
   cost?: { totalUsd: number; subagentUsd?: number; estimated: boolean }
 }
-export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals'> & {
+export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals' | 'items'> & {
+  items: ConversationItem[]
   approvals: Array<EngineSnapshot['approvals'][number] & { toolName?: string }>
   /** Recent native failures and stops survive coalesced snapshots and pane remounts. */
   unsuccessfulTurns?: { threadId: string; ids: string[] }

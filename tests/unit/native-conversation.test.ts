@@ -15,6 +15,21 @@ class Fixture extends NativeConversation {
   async dispose() { this.close() }
 }
 describe('native conversation controls', () => {
+  it('keeps prompts and failed operations ahead of old successful logs at the item limit', async () => {
+    const c = new Fixture()
+    try {
+      const add = (id: string, type: string, status = 'completed') =>
+        c.emit({ type: 'item', item: { id, turnId: 'long', type, text: id, status } })
+      add('prompt', 'userMessage')
+      add('failure', 'commandExecution', 'failed')
+      for (let i = 0; i < 520; i++) add(String(i), 'commandExecution')
+      add('answer', 'agentMessage')
+      expect(c.state.items).toHaveLength(500)
+      expect(c.state.items.slice(0, 3).map(item => item.id)).toEqual(['prompt', 'failure', '23'])
+      expect(c.state.items.at(-1)?.id).toBe('answer')
+      expect(c.state.truncated).toBe(true)
+    } finally { await c.dispose() }
+  })
   it('keeps a tool target after the result replaces its parameters', async () => {
     const c = new Fixture()
     c.emit({ type: 'item', item: { id: 'tool', turnId: 't', type: 'commandExecution', text: 'Bash\n{"command":"npm test","prompt":"private"}', status: 'inProgress' } })

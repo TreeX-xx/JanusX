@@ -1,5 +1,6 @@
 import { toolActivity } from '../../shared/work-output'
 import { ConversationCatalog, type NativeCatalogEntry } from './conversation-catalog'
+import { trimConversationWindow } from './conversation-display-window'
 import { ConversationSession, conversationState } from './conversation-session'
 import { randomUUID } from 'node:crypto'
 import { recordUnsuccessfulTurn } from '../../shared/conversation-display'
@@ -69,7 +70,7 @@ export abstract class NativeConversation {
       if (existing) Object.assign(existing, next, { receivedAt: existing.receivedAt })
       else this.state.items.push({ ...next, receivedAt: next.receivedAt ?? Date.now() })
       this.session.discoverImages(next.id)
-      if (this.state.items.length > 500) { this.state.items.shift(); this.state.truncated = true }
+      trimConversationWindow(this.state)
     } else if (event.type === 'question' && event.request) {
       const request = event.request
       const sessionId = this.state.threadId!

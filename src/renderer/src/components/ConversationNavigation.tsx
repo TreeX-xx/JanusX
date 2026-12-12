@@ -6,13 +6,15 @@ import type { ConversationItem } from '../../../shared/conversation-display'
 import type { HistoryNavigation } from './chat/VirtualHistory'
 import styles from './ConversationNavigation.module.css'
 
-export type NavigationInput = Pick<ConversationItem, 'id' | 'turnId' | 'type' | 'text'>
+export type NavigationInput = Pick<ConversationItem, 'id' | 'turnId' | 'type' | 'text'> & { rowKey?: string }
 
 // Reading/navigation ownership: .agents/notes/terminal/terminal-scrollback-navigation.md
-export function ConversationNavigation({ items, scrollRef, navigationRef, following, onNavigate }: {
+export function ConversationNavigation({ items, scrollRef, navigationRef, following, onNavigate, inputByRow }: {
   items: NavigationInput[]; scrollRef: RefObject<HTMLDivElement>
-  navigationRef: RefObject<HistoryNavigation>; onNavigate(): void
+  navigationRef: RefObject<HistoryNavigation>; onNavigate?(): void
   following: MutableRefObject<boolean>
+  /** Paged history virtualizes individual rows, so the preceding prompt can be unmounted. */
+  inputByRow?: ReadonlyMap<string, NavigationInput>
 }) {
   const { t } = useTranslation('terminal')
   const inputs = useMemo(() => items.filter(item => item.type === 'userMessage'), [items])
@@ -48,9 +50,10 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
       const above = messages.filter(message => message.getBoundingClientRect().top <= line)
         .sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0]
       const key = row?.dataset.historyKey
+      const owner = key === undefined ? undefined : inputByRow?.get(key) ?? inputs.find(input => input.turnId === key)
       const input = above && (!key || above.closest<HTMLElement>('[data-history-key]')?.dataset.historyKey === key)
         ? inputs.find(input => input.id === above.dataset.userMessage)
-        : inputs.find(input => input.turnId === key) ?? inputs.find(input => input.id === above?.dataset.userMessage) ?? inputs[0]
+        : owner ?? inputs.find(input => input.id === above?.dataset.userMessage) ?? inputs[0]
       if (input) setCurrent(input.id)
       const first = messages.find(message => message.getBoundingClientRect().bottom > top)
       // Keep a visible message anchor; long answers use their measured turn row.
@@ -58,7 +61,7 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
       if (element) {
         const identity = element.dataset.userMessage
           ? inputs.find(input => input.id === element.dataset.userMessage)
-          : inputs.find(input => input.turnId === key)
+          : owner
         const message = identity && messages.find(message => message.dataset.userMessage === identity.id)
         if (identity && message) anchor.current = { id: identity.id,
           offset: message.getBoundingClientRect().top - top }
@@ -101,11 +104,11 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
       scroll.removeEventListener('touchstart', stop); scroll.removeEventListener('pointerdown', stop)
       scroll.removeEventListener('keydown', keydown)
     }
-  }, [inputs, scrollRef, navigationRef, following])
+  }, [inputs, inputByRow, scrollRef, navigationRef, following])
   if (!inputs.length || size.height < 1) return null
   const choose = (input: NavigationInput) => {
-    navigationRef.current?.locate(input.turnId, input.id)
-    onNavigate(); setCurrent(input.id); setPreview(null)
+    navigationRef.current?.locate(input.rowKey ?? input.turnId, input.id)
+    onNavigate?.(); setCurrent(input.id); setPreview(null)
   }
   const label = (index: number) => t('conversation.inputNumber', { number: index + 1 })
   const input = preview === null ? undefined : inputs[preview]

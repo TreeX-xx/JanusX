@@ -5,6 +5,7 @@ import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
+import { compactCodexWindow, prependCodexHistory } from './conversation-display-window'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
 import { readReportedQuota } from './codex-reported-quota'
 import type { CodexRpc } from './codex-managed-transport'
@@ -15,6 +16,9 @@ export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 // Consume steers between model requests so an interrupted stream cannot discard
 // the call whose result Codex submits next. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
 export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
+
+const RESUME_INPUTS = 32
+const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
@@ -44,22 +48,40 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     return client
   }
 
-  /** The TUI can resume with excludeTurns and page its own history separately. */
+  /** The TUI can exclude turns on resume. Show the first page promptly, then
+   * backfill a bounded set of prompts even when a single turn spans many pages. */
   private async loadResumedHistory(threadId: string): Promise<void> {
-    if (this.state.threadId !== threadId || this.state.connection !== 'ready' || this.state.items.length) return
-    try {
-      const page = await super.readHistory({ type: 'page', threadId })
-      if (page.type !== 'page' || this.state.threadId !== threadId || this.state.connection !== 'ready') return
-      const seen = new Set(this.state.items.map(item => item.id))
-      this.state.items = [...page.items.filter(item => !seen.has(item.id)), ...this.state.items].slice(-500)
-      this.state.truncated ||= Boolean(page.olderCursor)
-    } catch {
-      if (this.state.threadId !== threadId || this.state.connection !== 'ready') return
-      // Keep the native history reader available if the initial page could not be read.
-      this.state.truncated = true
+    const state = this.state
+    if (state.threadId !== threadId || state.connection !== 'ready' || (state.items.length && !state.truncated)) return
+    const enoughInputs = () => state.items.filter(item => item.type === 'userMessage').length >= RESUME_INPUTS
+    if (enoughInputs()) return
+    const epoch = state.controlEpoch
+    const current = () => state.threadId === threadId && state.connection === 'ready' && state.controlEpoch === epoch
+    const publish = () => {
+      state.revision++
+      this.publishSnapshot(this.snapshot())
     }
-    this.state.revision++
-    this.publishSnapshot(this.snapshot())
+    let cursor: string | undefined
+    let boundary = state.items.find(item => item.type !== 'error' && item.type !== 'turnError')?.id
+    try {
+      for (let index = 0; index < RESUME_PAGES; index++) {
+        const page = await super.readHistory({ type: 'page', threadId, ...(cursor ? { cursor } : { beforeItemId: boundary }) })
+        if (page.type !== 'page' || !current()) return
+        const end = boundary && !cursor ? page.items.findIndex(item => item.id === boundary) : page.items.length
+        if (end < 0 || (boundary && !state.items.some(item => item.id === boundary))) return
+        const fits = prependCodexHistory(state.items, page.items.slice(0, end))
+        state.truncated = !fits || !!page.olderCursor
+        if (!fits || !page.olderCursor || enoughInputs()) break
+        cursor = page.olderCursor
+        boundary = state.items[0]?.id
+        if (index === 0) publish()
+      }
+    } catch {
+      if (state.threadId !== threadId || state.connection !== 'ready') return
+      // Preserve any pages already shown and keep the explicit reader available.
+      state.truncated = true
+    }
+    publish()
   }
 
   syncQuotaThread(): void {
@@ -115,6 +137,13 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
       recordUnsuccessfulTurn(this.state, turn.id)
     }
+    // Make room before the engine's FIFO trim. Repeated deltas into the same
+    // item already have a reserved text allowance.
+    if (message.params?.threadId === this.state.threadId && (
+      message.method === 'item/started' || message.method === 'item/completed' ||
+      message.method === 'turn/completed' || message.method === 'error' ||
+      (message.method === 'item/agentMessage/delta' && this.state.items.at(-1)?.id !== `${message.params.turnId}:${message.params.itemId}`)
+    )) compactCodexWindow(this.state.items)
     super.receive(message, requestThreadId)
   }
 
@@ -166,9 +195,13 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       this.settingsProvider = undefined
       this.transcriptPath = transcriptPath ?? (threadId === scope ? this.transcriptPath : undefined)
       bind?.(threadId, transcriptPath)
-      if (threadId === this.resumeSessionId) {
+      const resume = threadId === this.resumeSessionId
+      if (resume || scope !== threadId) {
         this.resumeSessionId = undefined
-        queueMicrotask(() => void this.loadResumedHistory(threadId))
+        // An in-TUI resume may include turns already clipped by the native adapter.
+        queueMicrotask(() => {
+          if (resume || this.state.truncated) void this.loadResumedHistory(threadId)
+        })
       }
       if (scope !== threadId) {
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1

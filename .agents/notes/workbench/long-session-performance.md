@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-15",
-  "updated": "2026-12-12T18:02:53.214Z",
+  "updated": "2026-12-12T18:07:36.018Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/80f207b2-591b-5a1d-824e-e169dc5b80c0"}
@@ -255,6 +255,10 @@ Windows 安装版已运行约 33 分钟，有两组 Codex 会话和一组 Claude
 
 ## 长对话显示与滚动（2026-11-02）
 
+实时对话优先保留提问和回答。桌面 Codex 沿用 500 条和 100 万字符的上限，最近 12 条保留原有精度。更早的成功工具输出保留 512 字符预览，展开时按原生条目 ID 读取正文。字符预算不足时先缩短旧补丁并标记不完整，再将旧长回答缩至 4,000 字符，可在原位展开。条数到达上限时，同轮相邻的成功操作可合成一条带总数和原生起点的过程记录。正在执行的操作、失败、提问、文件和图片仍单独保留。其他终端对话达到 500 条时先淘汰较早的成功日志，缺少原生工具分页的引擎沿用省略提示。以上只影响[显示窗口](../../../src/main/terminal/conversation-display-window.ts)，原生转录和模型输入不变。
+
+Codex 恢复时如果原生客户端省略或裁剪过对话，先显示最近一批，再向前补读。达到 32 条用户输入、16 批、显示容量或原生开头即停止。已收到的实时消息优先，同文提问按不同原生 ID 保留。切换会话后丢弃旧结果，部分读取失败时保留已读内容和手动入口。相比只取一批，恢复长会话会多做几次本地读取。超出窗口的问答仍需分页。验证入口为 [Codex 适配器测试](../../../tests/unit/codex-conversation.test.ts) 和 [原生会话测试](../../../tests/unit/native-conversation.test.ts)。
+
 上翻实时对话会保留阅读位置和手动折叠状态。点击「加载更早内容」，历史沿用对话的栏宽、用户气泡与引擎署名。首次进入时，屏内优先留出边界前的上下文。如果最近消息恰好位于原生页首，会同时取上一页。「回到最新」返回当前会话并保留草稿。
 
 历史按原生顺序显示问题和回答。同一轮连续的思考、标记为 `commentary` 的阶段说明和工具操作共用一条折叠的「过程记录」。单条思考或工具可直接展开。缺少阶段标记的旧回复保留在正文中，浏览器完成回执有独立的结果行。所属轮次的计划与文件改动挂在末尾。已截断的问答默认最多预览四行，通过「展开正文」原位阅读。工具和思考展开后才读取原文，收起即释放正文。[历史显示](../../../src/renderer/src/components/ConversationHistoryRow.tsx) · [交互回归](../../../tests/e2e/conversation-history.spec.ts)
@@ -279,7 +283,7 @@ Codex 原生读取器属于 agentX，桌面提供 IPC 和显示。读取限于�
 
 验证结果：27 项单测、65 项不重复浏览器用例通过；新增历史编辑测试确认滚出视口时草稿和焦点保留，返回后可取消。Vitest 文件为 `conversation-turns`、`conversation-output`、`conversation-file-changes`、`chat-timeline`、`janus-reasoning`、`tool-call-group`，命令 `npx vitest run tests/unit/<name>.test.ts`。Playwright 文件为 `conversation-virtual-history`、`conversation-typing-isolation`、`conversation-file-changes`、`chat-work-timeline`、`janus-context`、`codex-conversation`、`conversation-context`，分批执行 `npx playwright test tests/e2e/<name>.spec.ts --project=island --workers=2 --timeout=60000`。类型检查通过；定向 ESLint 为 0 errors，保留 JanusChat 既有 4 条中文文案警告；Note 检查为 321 篇、0 errors、17 条既有外部链接诊断。窄窗与长 Chat 截图分别位于 `artifacts/conversation-virtual-history.png`、`artifacts/chat-virtual-history.png`。未重打安装包或测试用户实际运行实例。
 
-边界：实时快照仍按原有容量限制传输和保留；Codex 历史改由上文的独立分页阅读器读取，其他引擎未接入原生分页。单个超大且展开的最新轮次仍有渲染成本；原生浏览器查找及跨离屏记录的长距离文本选择不能覆盖未挂载 DOM。测试证明显示树有界和交互语义，尚未测用户实际 Electron 会话的长时帧率、输入延迟分位数或内存曲线，不能据此承诺所有软件卡顿已消除。
+边界：实时快照仍按原有容量限制传输和保留；Codex 和 Antigravity 支持独立分页阅读，其他引擎未接入原生分页。单个超大且展开的最新轮次仍有渲染成本；原生浏览器查找及跨离屏记录的长距离文本选择不能覆盖未挂载 DOM。测试证明显示树有界和交互语义，尚未测用户实际 Electron 会话的长时帧率、输入延迟分位数或内存曲线，不能据此承诺所有软件卡顿已消除。
 
 ### 按需历史缓存采样（2026-11-14）
 
