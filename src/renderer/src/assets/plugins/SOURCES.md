@@ -9,8 +9,10 @@
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
 - [WorkflowX](workflowx.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
 - The Automations plugin pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
+- [Mermaid](mermaid.svg) uses the [Mermaid documentation favicon](https://mermaid.ai/open-source/favicon.svg). It matches the [SVG in Mermaid 12.4.1](https://github.com/mermaid-js/mermaid/blob/mermaid%4012.4.1/docs/public/favicon.svg).
+- [Notion](notion.svg) uses the [Notion block logo](https://www.notion.so/images/notion-logo-block-main.svg) from Notion Labs, Inc.
 
-The [Mermaid](mermaid.svg) flowchart and the [Notion](notion.svg) folded page are original JanusX illustrations.
+These two marks identify the integrations. JanusX publishes both plugins.
 
 The renderer bundles card artwork by plugin ID. The plugin manager can display the icons offline. Unknown IDs and failed image loads fall back to the initial letter. New artwork ships with the host.
 
