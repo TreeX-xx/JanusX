@@ -67,4 +67,6 @@ JanusX 是面向 AI 编程的桌面工作台。左栏按项目和 Git 工作树�
 
 [本地开发](./docs/development.md) · [贡献指南](./CONTRIBUTING.md) · [问题反馈](https://github.com/TreeX-xx/JanusX/issues) · [MIT 许可证](./LICENSE)
 
+「JanusX 官方发布」表示该插件由 JanusX 发布。详见[第三方商标声明](./TRADEMARKS.md)和[软件声明](./NOTICE)。
+
 QQ 交流群 1125733779 · [入群二维码](https://raw.githubusercontent.com/TreeX-xx/JanusX/v0.9.3/wiki/assets/readme/qq-group-1.png) · [联系维护者](mailto:740288105@qq.com)

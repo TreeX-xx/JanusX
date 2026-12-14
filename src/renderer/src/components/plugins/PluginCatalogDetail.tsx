@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'
 import blueprintPreview from '../../../../../docs/assets/readme/blueprint-workbench.png'
 import { PluginIcon } from './PluginIcon'
+import { PluginSource } from './PluginSource'
 import styles from './PluginSettingsPanel.module.css'
 
 const usageKeys: Record<string, string> = {
@@ -62,7 +63,7 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
   return <section className={styles.catalogDetail} aria-label={entry.name} data-catalog-detail={entry.id}>
     <button ref={back} type="button" className={styles.backLink} onClick={onBack}><ArrowLeft aria-hidden="true" size={14} />{t('plugins:catalogCollection')}</button>
     {!children && <><div className={styles.detailTitle}><PluginIcon id={entry.id} name={entry.name} /><div>
-      <span className={styles.publisher}><ShieldCheck aria-hidden="true" size={13} />{entry.publisher} · {t('plugins:official')}</span>
+      <span className={styles.publisher}><PluginSource source={{ kind: 'official', publisher: entry.publisher }} badge /></span>
       <h3 id="catalog-detail-title">{entry.name}</h3>
     </div></div>
     <p className={styles.description}>{description}</p></>}
@@ -86,6 +87,12 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
       {entry.id === 'official.blueprint' && <img loading="lazy" width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
     </details>}
     <details><summary>{t('plugins:releaseDetails')}</summary><dl className={styles.releaseInfo}>
+      <div><dt>{t('plugins:publisher')}</dt><dd>{entry.publisher}</dd></div>
+      {entry.id === 'official.notion' && <>
+        <div><dt>{t('plugins:serviceProvider')}</dt><dd>Notion Labs, Inc.</dd></div>
+        <div><dt>{t('plugins:connectionMethod')}</dt><dd>Notion MCP · OAuth</dd></div>
+      </>}
+      {entry.id === 'official.mermaid' && <div><dt>{t('plugins:diagramEngine')}</dt><dd>{t('plugins:localMermaid')}</dd></div>}
       <div><dt>{t('plugins:releaseVersion')}</dt><dd>v{entry.version}</dd></div>
       <div><dt>{t('plugins:packageSize')}</dt><dd>{size}</dd></div>
       {installed && <div><dt>{t('plugins:installed')}</dt><dd>v{installed.manifest.version} · {t(`plugins:state.${installed.state}`)}</dd></div>}

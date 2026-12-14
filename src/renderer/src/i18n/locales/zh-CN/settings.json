@@ -272,6 +272,8 @@
   },
   "about": {
     "description": "统一管理你的 AI 编程助手与工作区。",
+    "trademarks": "第三方商标声明",
+    "trademarkNotice": "“JanusX 官方发布”表示插件由 JanusX 发布。第三方名称和标识用于说明插件支持的产品或服务，相关权利归各自权利人所有。此标识不代表第三方参与发布或认可该插件。",
     "support": {
       "title": "喜欢 JanusX？点个赞",
       "description": "如果它帮你省下了一些时间，欢迎在 GitHub 点亮一颗 Star。",

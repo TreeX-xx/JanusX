@@ -5,6 +5,7 @@ import type { InstalledPlugin } from '../../../../shared/ipc/plugins'
 import { openExtensionView } from '@/extensions/workbench'
 import { useI18n } from '@/i18n/useI18n'
 import { PluginIcon } from './PluginIcon'
+import { PluginSource } from './PluginSource'
 import styles from './PluginSettingsPanel.module.css'
 
 export function PluginThemes({ manifest }: { manifest: InstalledPlugin['manifest'] }) {
@@ -89,7 +90,6 @@ export function PluginPermissionReview({ record, busy, canEnable, sectionRef, on
 }) {
   const { t, currentLanguage } = useI18n('plugins')
   const { manifest } = record
-  const source = record.source.kind === 'official' ? t('plugins:official') : record.source.kind === 'linked' ? t('plugins:linked') : t('plugins:copied')
   const names = manifest.permissions.map(permission => permission.name)
   const summary = new Intl.ListFormat(currentLanguage, { style: 'short', type: 'conjunction' }).format(
     names.map(name => t('plugins:permissionNames.' + name, { defaultValue: name })),
@@ -97,7 +97,7 @@ export function PluginPermissionReview({ record, busy, canEnable, sectionRef, on
   return <section ref={sectionRef} tabIndex={-1} className={styles.review} role="region" aria-label={t('plugins:authorize')}
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); if (!busy) onCancel() } }}>
     <div className={styles.reviewHeading}><PluginIcon id={manifest.id} name={manifest.name} /><div>
-      <h3>{t('plugins:enableNamed', { name: manifest.name })}</h3><span className={styles.meta}>{record.source.publisher && `${record.source.publisher} · `}{source} · v{manifest.version}</span>
+      <h3>{t('plugins:enableNamed', { name: manifest.name })}</h3><span className={styles.meta}><PluginSource source={record.source} /> · v{manifest.version}</span>
     </div></div>
     <dl className={styles.reviewFacts}>
       <div><dt>{t('plugins:accessScope')}</dt><dd>{t('plugins:grantHint')}</dd></div>

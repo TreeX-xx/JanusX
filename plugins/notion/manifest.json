@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "official.notion",
   "name": "Notion",
-  "description": "通过 Notion 官方 MCP 搜索、预览页面，将资料带入会话，确认后创建子页面。",
+  "description": "通过 Notion MCP 搜索和预览页面，将内容加入会话草稿，确认后创建子页面。",
   "version": "0.1.0",
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": {

@@ -67,4 +67,6 @@ JanusX supports Windows 10 / 11 x64 and Apple Silicon Macs running macOS 15 or l
 
 [Local development](./docs/development.md) · [Contributing](./CONTRIBUTING.md) · [Issues](https://github.com/TreeX-xx/JanusX/issues) · [MIT license](./LICENSE)
 
+“Official release by JanusX” identifies the plugin publisher. See [third-party trademarks](./TRADEMARKS.md) and [software notices](./NOTICE).
+
 QQ group 1125733779 · [Group QR code](https://raw.githubusercontent.com/TreeX-xx/JanusX/v0.9.3/wiki/assets/readme/qq-group-1.png) · [Email the maintainer](mailto:740288105@qq.com)

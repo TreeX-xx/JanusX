@@ -153,7 +153,7 @@ function Notion(props: PageProps) {
     onClick={() => void update(connected || account?.pending ? 'disconnect' : 'connect')}>
     {connected ? t('移除本机连接', 'Remove local connection') : account?.pending ? t('取消授权', 'Cancel login') : t('连接 Notion', 'Connect Notion')}</Button>
   const connection = <>
-    <p className="hint">{t('通过 Notion 官方 MCP 在浏览器中授权。插件沿用你的工作区访问权限，连接供已授权的项目共用。凭证加密保存在本机。', 'Sign in through the official Notion MCP in your browser. Your workspace access applies across approved projects. Credentials are encrypted on this device.')}</p>
+    <p className="hint">{t('在浏览器中授权 JanusX 通过 Notion MCP 连接你的工作区。已获授权的项目共用此连接，访问范围由你的 Notion 权限决定。凭证加密保存在本机。', 'Authorize JanusX in your browser to connect to your workspace via Notion MCP. Approved projects share this connection and use your Notion permissions. Credentials are encrypted on this device.')}</p>
     <div className="actions">{control}
       {account?.pending && <span role="status">{t('等待浏览器授权…', 'Waiting for authorization…')}</span>}
       {connected && <span role="status">{t('已连接', 'Connected')}</span>}

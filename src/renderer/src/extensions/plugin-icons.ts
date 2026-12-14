@@ -1,6 +1,6 @@
 import { createLucideIcon, type LucideIcon } from 'lucide-react'
 import designIcon from '@/assets/plugins/design.svg'
-import cpaIcon from '@/assets/plugins/cpa.jpg'
+import cpaIcon from '@/assets/plugins/cpa.svg'
 import mermaidIcon from '@/assets/plugins/mermaid.svg'
 import notionIcon from '@/assets/plugins/notion.svg'
 import figmaIcon from '@/assets/plugins/figma.svg'

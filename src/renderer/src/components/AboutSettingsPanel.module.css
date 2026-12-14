@@ -32,6 +32,10 @@
 
 .identity .description { align-self: start; }
 
+.trademarks { color: var(--shell-muted); font-size: 12px; }
+.trademarks summary { cursor: pointer; width: fit-content; }
+.trademarks[open] summary { margin-bottom: 6px; color: var(--shell-text); }
+
 .updaterContent {
   display: flex;
   flex-direction: column;

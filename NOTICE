@@ -1,0 +1,25 @@
+JanusX
+Copyright (c) 2026 TREE_X_X
+
+JanusX is distributed under the MIT license in LICENSE.
+Third-party components retain their own licenses and copyright notices.
+See TRADEMARKS.md for the use of third-party names and marks.
+
+The optional Mermaid plugin includes Mermaid.js
+Copyright (c) 2014 - 2022 Knut Sveidqvist
+https://github.com/mermaid-js/mermaid
+The plugin includes the MIT license and upstream third-party notices in
+dist/licenses.json under mermaid/LICENSE and mermaid/THIRD_PARTY_NOTICES.
+
+The optional Notion plugin uses the Model Context Protocol TypeScript SDK
+Copyright (c) 2024 Anthropic, PBC
+https://github.com/modelcontextprotocol/typescript-sdk
+The plugin includes the MIT license in dist/licenses.json under
+@modelcontextprotocol/sdk/LICENSE. Notion Labs, Inc. operates the remote
+MCP service. JanusX publishes the client plugin.
+
+The model catalog includes icons from Lobe Icons
+Copyright (c) 2023 LobeHub
+https://github.com/lobehub/lobe-icons
+The MIT permission notice in LICENSE applies to those MIT-licensed icons
+with the copyright attribution above.

@@ -3,6 +3,35 @@ import { expect, test, type Locator } from '@playwright/test'
 
 const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
 
+test('the publisher label distinguishes JanusX plugins from the connected service and rendering library', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery')
+  for (const [id, expected] of [['notion', 'Notion Labs, Inc.'], ['mermaid', 'Mermaid.js（本地渲染）']]) {
+    await page.locator(`[data-catalog-id="official.${id}"]`).click()
+    const detail = page.locator('[data-catalog-detail]')
+    await expect(detail.getByText('JanusX 官方发布', { exact: true })).toBeVisible()
+    await detail.getByText('版本与安装信息', { exact: true }).click()
+    await expect(detail.getByText(expected, { exact: true })).toBeVisible()
+    if (id === 'notion') await expect(detail.getByText('Notion MCP · OAuth', { exact: true })).toBeVisible()
+    await detail.getByRole('button', { name: '探索插件' }).click()
+  }
+})
+
+test('a signed package from another publisher never receives the JanusX label', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-publisher=Studio&en')
+  await page.locator('[data-catalog-id="official.blueprint"]').click()
+  const detail = page.locator('[data-catalog-detail]')
+  await expect(detail.getByText('Published by Studio', { exact: true })).toBeVisible()
+  await detail.getByRole('button', { name: 'Install', exact: true }).click()
+  const review = detail.getByRole('region', { name: 'Review permissions' })
+  await expect(review).toContainText('Published by Studio')
+  await expect(review).not.toContainText('Official release')
+  await review.getByRole('button', { name: 'Grant and enable' }).click()
+  await expect(review).toHaveCount(0)
+  await detail.locator('button').first().click()
+  await page.getByRole('tab', { name: /^Installed/ }).click()
+  await expect(page.locator('[data-plugin-id]')).toContainText('Published by Studio')
+})
+
 test('automations and repository are installable from their catalog categories on a fresh profile', async ({ page }) => {
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&en')
   const installed = page.getByRole('tab', { name: /^Installed/ })
@@ -96,7 +125,7 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await search.fill('')
   await page.screenshot({ path: 'artifacts/plugins/market-desktop.png', fullPage: true })
   await card.click()
-  await expect(detail).toContainText('Official')
+  await expect(detail.getByText('Official release by JanusX', { exact: true })).toBeVisible()
   await detail.getByText('Getting started', { exact: true }).click()
   await expect(detail.getByRole('img', { name: /Blueprint workbench/ })).toBeVisible()
   await detail.getByRole('button', { name: 'Install', exact: true }).click()
@@ -104,6 +133,8 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await expect(page.locator('[data-plugin-native]')).toHaveCount(0)
   const review = detail.getByRole('region', { name: 'Review permissions' })
   await expect(review.getByRole('checkbox')).toHaveCount(0)
+  await expect(review).toContainText('Official release by JanusX · v')
+  await expect(review).not.toContainText('JanusX · Official')
   await expect(review).toContainText('all current and future workspaces')
   await expect(review.locator('code:visible')).toHaveCount(0)
   await review.locator('summary').filter({ hasText: 'Requested permissions' }).click()
@@ -120,6 +151,7 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await expect(installed).toHaveCount(0)
   await installedSearch.fill('blueprint')
   await expect(installed).toBeVisible()
+  await expect(installed).toContainText('Official release by JanusX')
   await installed.locator('[data-plugin-management] > summary').click()
   await installed.getByText('Entries and shortcuts', { exact: true }).click()
   const visibleEntry = installed.getByRole('switch', { name: /Show in toolbox/ })
@@ -165,7 +197,7 @@ test('featured plugins and responsive catalog rows open standalone details and r
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&theme=white')
   await page.getByRole('tab', { name: '发现插件', exact: true }).click()
   const cards = page.locator('[data-catalog-id]')
-  await expect(cards).toHaveCount(10)
+  await expect(cards).toHaveCount(12)
   const collaboration = page.locator('#plugin-group-collaborationPlugins')
   await expect.poll(() => collaboration.locator(workflowxIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   const first = await cards.nth(0).boundingBox()

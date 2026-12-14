@@ -23,6 +23,7 @@ import { hasPluginUpdate } from './catalog-update'
 import { PluginCatalog, PluginDistributionError } from './PluginCatalog'
 import { PermissionDetails, PluginPermissionReview, PluginContexts, PluginSkills, PluginThemes, PluginWindows, PluginWorkflows } from './PluginPermissions'
 import { PluginIcon } from './PluginIcon'
+import { PluginSource } from './PluginSource'
 
 export function PluginSettingsPanel({ configurationTarget, authorizationTarget, onOpened }: { configurationTarget?: PluginConfigurationTarget | null; authorizationTarget?: PluginAuthorizationTarget | null; onOpened?: () => void }) {
   const { t } = useI18n('plugins')
@@ -236,7 +237,6 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
     {visiblePlugins.map(record => {
       const ownMenus = extensionRegistry.getDefinitions().find(definition => definition.id === record.manifest.id)?.menus ?? []
       const ownCommands = commands.commands.filter(command => command.id.startsWith(`command:${record.manifest.id}/`))
-      const source = record.source.kind === 'official' ? t('plugins:official') : record.source.kind === 'linked' ? t('plugins:linked') : t('plugins:copied')
       const description = descriptionOf(record)
       const catalogEntry = snapshot.distribution?.entries.find(entry => entry.id === record.manifest.id)
       const operation = snapshot.distribution?.operation
@@ -246,7 +246,7 @@ export function PluginSettingsPanel({ configurationTarget, authorizationTarget, 
       const actionPending = authorize?.manifest.id === record.manifest.id || confirmation?.id === record.manifest.id
       return <section key={record.manifest.id} className={styles.installedRow} data-plugin-id={record.manifest.id}>
         <PluginIcon id={record.manifest.id} name={record.manifest.name} />
-        <div className={styles.cardTitle}><strong>{record.manifest.name}</strong><span className={styles.meta}>v{record.manifest.version} · {source}</span></div>
+        <div className={styles.cardTitle}><strong>{record.manifest.name}</strong><span className={styles.meta}>v{record.manifest.version} · <PluginSource source={record.source} /></span></div>
         <span className={styles.chip} data-state={record.state}>{t(`plugins:state.${record.state}`)}</span>
         <div className={styles.quickAction}>
           {operation?.id === record.manifest.id ? <span role="status">{t('plugins:installing')} · {operation.percent}%</span>

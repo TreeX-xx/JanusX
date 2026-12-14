@@ -7,19 +7,23 @@ import cpa from '../../../plugins/cpa/manifest.json'
 import docker from '../../../plugins/docker/manifest.json'
 import profile from '../../../plugins/personal-profile/manifest.json'
 import figma from '../../../plugins/figma/manifest.json'
+import mermaid from '../../../plugins/mermaid/manifest.json'
+import notion from '../../../plugins/notion/manifest.json'
 import roundtable from '../../../plugins/roundtable/manifest.json'
 import workflowx from '../../../plugins/workflowx/manifest.json'
 import { parsePluginManifest } from '../../../packages/plugin-sdk/src/index'
 import type { PluginHostSnapshot } from '../../../src/shared/ipc/plugins'
 
 export function installPluginSettingsFixture() {
-  const gallery = new URLSearchParams(location.search).has('plugin-gallery')
-  const manifests = (gallery ? [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma, automations, repository] : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
+  const params = new URLSearchParams(location.search)
+  const publisher = params.get('plugin-publisher') ?? 'JanusX'
+  const gallery = [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma, automations, repository, mermaid, notion]
+  const manifests = (params.has('plugin-gallery') ? gallery : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
     developmentMode: false, plugins: [], logs: [],
     distribution: { configured: true, entries: manifests.map(manifest => ({
       id: manifest.id, name: manifest.name, description: manifest.description ?? '', version: manifest.version,
-      publisher: 'JanusX', bytes: 1024, compatible: true,
+      publisher, bytes: 1024, compatible: true,
     })) },
   }
   window.electron.plugins = {
@@ -32,7 +36,7 @@ export function installPluginSettingsFixture() {
           : manifests.find(item => item.id === input.id)
         if (!manifest) throw new Error('Unknown fixture plugin')
         snapshot.plugins.push({ manifest, enabled: false, state: 'disabled', digest: 'synthetic-fixture',
-          projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture', publisher: 'JanusX' } })
+          projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture', publisher } })
         if (input.type === 'importPackage') return { ok: true, data: { imported: true, id: manifest.id } }
       }
       if (input.type === 'development') snapshot.developmentMode = input.enabled

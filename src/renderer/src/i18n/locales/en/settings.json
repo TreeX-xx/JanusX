@@ -272,6 +272,8 @@
   },
   "about": {
     "description": "Your AI coding assistants and workspaces, together.",
+    "trademarks": "Third-party trademarks",
+    "trademarkNotice": "“Official release by JanusX” identifies JanusX as the plugin publisher. Third-party names and logos identify supported products and services and belong to their respective owners. The label does not imply that those owners publish or endorse the plugin.",
     "support": {
       "title": "Enjoying JanusX?",
       "description": "If JanusX saves you time, a star on GitHub means a lot.",
