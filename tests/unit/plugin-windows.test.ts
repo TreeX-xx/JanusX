@@ -36,7 +36,8 @@ vi.mock('electron', async () => {
   }
   const session = { fromPartition: () => ({ setProxy: async () => {}, enableNetworkEmulation() {}, setPermissionRequestHandler() {}, setPermissionCheckHandler() {},
     setDevicePermissionHandler() {}, on() {}, webRequest: { onBeforeRequest() {} }, protocol: { handle() {} } }) }
-  return { session, WebContentsView: View, BrowserWindow: Window, MessageChannelMain: class {},
+  return { systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: false }) }, nativeTheme: { shouldUseDarkColors: false },
+    session, WebContentsView: View, BrowserWindow: Window, MessageChannelMain: class {},
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 800 } }), getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 800 } }) } }
 })
 import { BrowserWindow } from 'electron'

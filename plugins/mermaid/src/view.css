@@ -1,0 +1,31 @@
+main.diagram:not([data-jx-settings-layout]) {
+  display: flex; flex-direction: column; width: 100%; height: 100vh; padding: 0;
+  font-size: 13px; overflow: hidden;
+}
+.diagram header, .source > div, .diagram button, .zoom {
+  display: flex; gap: 6px; align-items: center;
+}
+.diagram header { flex-wrap: wrap; border-bottom: 1px solid var(--shell-border); padding: 10px 12px; background: var(--shell-pane); }
+.diagram header > svg { color: var(--effort-ultra-color); width: 18px; }
+.diagram header strong { flex: 1; min-width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.diagram button { padding: 5px 9px; font-size: 12px; }
+.diagram button svg { width: 14px; height: 14px; }
+.diagram button:enabled:hover { box-shadow: inset 0 0 0 1px var(--interaction-accent); }
+.split { display: flex; flex: 1; min-height: 0; }
+.source { display: flex; flex-direction: column; width: clamp(245px, 37%, 540px); min-height: 0; border-right: 1px solid var(--shell-border); }
+.source > div { padding: 8px 14px; font-size: 12px; }
+.source span { flex: 1; color: var(--shell-muted); }
+.source button[data-jx-control], .zoom button[data-jx-control] { background: transparent; border: 0; padding: 5px; }
+.diagram .source textarea[data-jx-control] { flex: 1; min-height: 0; border: 0; border-radius: 0; background: transparent; font: 13px/1.8 var(--font-mono); resize: none; padding: 12px 16px; outline-offset: -2px; }
+.canvas { position: relative; flex: 1; min-width: 0; overflow: hidden; background: radial-gradient(color-mix(in srgb, var(--shell-muted) 24%, transparent) .8px, transparent 1px) center / 18px 18px var(--shell-pane); }
+.viewport { position: absolute; inset: 0; display: grid; place-items: center; grid-template: 100% / 100%; touch-action: none; cursor: grab; padding: 26px 24px 64px; }
+.viewport:active { cursor: grabbing; }
+.canvas img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+.zoom { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; background: var(--shell-card); border: 1px solid var(--shell-border); border-radius: 10px; padding: 4px 7px; font-variant-numeric: tabular-nums; box-shadow: 0 4px 15px color-mix(in srgb, var(--shadow-color) 12%, transparent); }
+.diagnostic { max-width: 100%; max-height: 100%; overflow: auto; padding: 16px; border-radius: 10px; background: var(--shell-card); cursor: text; }
+.diagnostic pre { font: 12px/1.7 var(--font-mono); }
+.diagram footer { padding: 6px 14px; font-size: 12px; color: var(--shell-muted); }
+@media (max-width: 580px) {
+  .split { flex-direction: column; }
+  .source { width: 100%; height: 38%; border-bottom: 1px solid var(--shell-border); border-right: 0; }
+}

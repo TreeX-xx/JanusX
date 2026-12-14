@@ -10,6 +10,8 @@
 - [WorkflowX](workflowx.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
 - The Automations plugin pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
 
+The [Mermaid](mermaid.svg) flowchart and the [Notion](notion.svg) folded page are original JanusX illustrations.
+
 The renderer bundles card artwork by plugin ID. The plugin manager can display the icons offline. Unknown IDs and failed image loads fall back to the initial letter. New artwork ships with the host.
 
 The Design plugin uses a [cream nib and rose ink stroke](design.svg) on a burgundy tile. Its [launcher icon](../../extensions/plugin-icons.ts) supplies the same artwork to the toolbox, sidebar shortcut and global tool tab.

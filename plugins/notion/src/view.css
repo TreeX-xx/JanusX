@@ -1,0 +1,27 @@
+.notion-settings { height: 100vh; }
+main.notion:not([data-jx-settings-layout]) { width: min(100%, 1080px); padding: clamp(16px, 3vw, 32px); }
+.notion header, .notion header > div, .notion .search { display: flex; align-items: center; gap: 10px; }
+.notion header { justify-content: space-between; flex-wrap: wrap; }
+.notion h1, .notion h2 { margin: 0; }
+.notion small { color: var(--shell-muted); font-family: var(--font-mono); }
+.notion svg { width: 16px; height: 16px; flex-shrink: 0; }
+.notion .welcome, .notion .empty { display: grid; justify-items: center; text-align: center; margin: 12vh auto; gap: 8px; max-width: 400px; }
+.notion .empty { color: var(--shell-muted); }
+.notion .welcome > svg, .notion .empty > svg { width: 36px; height: 36px; stroke-width: 1.4; color: var(--shell-muted); }
+.notion .search { margin: 20px 0; position: relative; }
+.notion .search > svg { position: absolute; left: 11px; color: var(--shell-muted); }
+.notion .search input[data-jx-control] { padding-left: 34px; flex: 1; min-width: 0; }
+.reader { display: flex; gap: 16px; }
+.reader aside { width: 29%; min-width: 165px; max-height: calc(100vh - 150px); overflow: auto; }
+.reader aside h2 { font-size: 12px; padding: 4px 8px 10px; color: var(--shell-muted); }
+.reader aside button { display: flex; align-items: center; background: transparent; border: 0; width: 100%; justify-content: start; gap: 7px; padding: 8px; }
+.reader aside button:hover:enabled, .reader aside button[aria-pressed="true"] { background: var(--shell-card); color: var(--shell-text); }
+.reader aside span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader article { flex: 1; min-width: 0; padding: 16px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-pane); overflow-wrap: anywhere; }
+.reader pre { font: 14px/1.75 system-ui, sans-serif; padding-top: 12px; border-top: 1px solid var(--shell-border); }
+.editor textarea, .editor pre { font: 13px/1.65 var(--font-mono); }
+.editor .actions { justify-content: flex-end; }
+@media (max-width: 660px) {
+  .reader { flex-direction: column; }
+  .reader aside { width: 100%; max-height: 165px; }
+}

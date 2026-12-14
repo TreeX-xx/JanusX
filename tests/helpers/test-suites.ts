@@ -15,6 +15,7 @@ export const browserTestFiles = [
   'tests/unit/personal-memory-correction-ui.test.ts',
   'tests/unit/personal-profile-editor-ui.test.ts',
   'tests/unit/plugin-workspace-handoff-ui.test.ts',
+  'tests/unit/notion-workspace-ui.test.ts',
   'tests/unit/updater/ui.test.ts',
   'tests/unit/usage-stats-loading.test.ts',
 ]

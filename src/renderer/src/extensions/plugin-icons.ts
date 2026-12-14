@@ -1,6 +1,8 @@
 import { createLucideIcon, type LucideIcon } from 'lucide-react'
 import designIcon from '@/assets/plugins/design.svg'
 import cpaIcon from '@/assets/plugins/cpa.jpg'
+import mermaidIcon from '@/assets/plugins/mermaid.svg'
+import notionIcon from '@/assets/plugins/notion.svg'
 import figmaIcon from '@/assets/plugins/figma.svg'
 import dockerIcon from '@/assets/plugins/docker.svg'
 import blueprintIcon from '@/assets/plugins/blueprint.svg'
@@ -17,6 +19,8 @@ const artwork = {
   'official.cpa': cpaIcon,
   'official.design': designIcon,
   'official.docker': dockerIcon,
+  'official.mermaid': mermaidIcon,
+  'official.notion': notionIcon,
   'official.figma': figmaIcon,
   'official.blueprint': blueprintIcon,
   'official.personal-profile': profileIcon,

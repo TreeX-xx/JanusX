@@ -117,7 +117,7 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targ
       'official.roundtable', 'official.workflowx', 'official.automations',
     ].includes(id)) return 'collaborationPlugins'
     if ([
-      'official.cpa', 'official.docker', 'official.figma', 'official.feishu', 'official.repository',
+      'official.cpa', 'official.docker', 'official.figma', 'official.mermaid', 'official.notion', 'official.feishu', 'official.repository',
     ].includes(id)) return 'integrationPlugins'
     return 'otherPlugins'
   }

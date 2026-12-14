@@ -51,6 +51,8 @@
   },
   "appleSimulatorRequirements": "Requires an Apple Silicon Mac and full Xcode. For iPhone preview, install an iOS Simulator runtime in Xcode Settings → Components.",
   "usageAppleApps": "Open Build Apple Apps from the toolbox. Choose a project, scheme and iPhone, then build and run.",
+  "usageMermaid": "Open a scratchpad in the project toolbox or choose Mermaid for a .mmd or .mermaid file. Apply edits to the draft, then save in the editor.",
+  "usageNotion": "Connect through your browser, then search for a page or paste a link. Add it to a chat draft. Open a .mmd or .mermaid file with Notion to select a parent, review the source and create a child page.",
   "usageFeishu": "Connect from Feishu settings and scan the QR code. Select remote control during setup to reply to a session or approve requests.",
   "usageFeishuDocs": "Connect a Feishu app with document write access in plugin settings. Open Feishu Docs in your project's toolbox, edit the summary and confirm the destination folder.",
   "catalogSummary": {
@@ -66,6 +68,8 @@
     "personal-profile": "Manage the preferences Janus remembers.",
     "superagent": "Delegate tasks and follow background workers.",
     "roundtable": "Discuss a topic with agents and project evidence.",
+    "mermaid": "Render, zoom and edit Mermaid diagrams offline.",
+    "notion": "Find Notion pages through official MCP, add context to chat and create child pages.",
     "figma": "Browse design frames and bring them into a project."
   },
   "featured": "Featured plugins",

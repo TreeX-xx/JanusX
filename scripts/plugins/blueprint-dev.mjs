@@ -61,7 +61,7 @@ async function run(command, args, env = process.env) {
 }
 
 async function main() {
-  const name = ['feishu', 'feishu-docs', 'build-apple-apps', 'figma'].find(id => process.argv.includes('--' + id)) ?? 'blueprint'
+  const name = ['feishu', 'feishu-docs', 'build-apple-apps', 'figma', 'mermaid', 'notion'].find(id => process.argv.includes('--' + id)) ?? 'blueprint'
   if (name === 'build-apple-apps' && (process.platform !== 'darwin' || process.arch !== 'arm64')) throw new Error('Build Apple Apps requires an Apple Silicon Mac.')
   const directory = join(repository, '.cache', name + '-local')
   await mkdir(directory, { recursive: true })

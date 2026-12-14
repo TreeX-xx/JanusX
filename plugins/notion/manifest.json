@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "official.notion",
+  "name": "Notion",
+  "description": "通过 Notion 官方 MCP 搜索、预览页面，将资料带入会话，确认后创建子页面。",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "^1.0.0" },
+  "capabilities": {
+    "required": ["views.workspace", "commands.openView", "menus.toolbox", "context.project", "workspace.handoff",
+      "runtime.native", "desktop.native", "views.settings", "documents.viewers", "documents.readText"],
+    "optional": []
+  },
+  "permissions": [
+    { "name": "workspace.context.read" }, { "name": "ui.views.open" }, { "name": "ui.workspace" },
+    { "name": "runtime.native" }, { "name": "documents.read" }
+  ],
+  "native": {
+    "entry": "dist/service.cjs", "dataVersion": 1,
+    "methods": ["account.status", "account.connect", "account.disconnect", "pages.search", "pages.read", "pages.open", "pages.prepare", "pages.create"]
+  },
+  "contributes": {
+    "views": [
+      { "id": "pages", "title": "Notion", "entry": "dist/pages.html", "location": "workspace", "scope": "project", "instancePolicy": "single", "icon": "file" },
+      { "id": "settings", "title": "Notion", "entry": "dist/settings.html", "location": "settings", "scope": "application", "instancePolicy": "single", "icon": "list" }
+    ],
+    "viewers": [{ "id": "publish", "title": "Notion", "view": "pages", "extensions": [".mmd", ".mermaid"] }],
+    "commands": [{ "id": "open", "title": "Notion", "action": { "type": "openView", "view": "pages" } }],
+    "menus": [{ "location": "toolbox", "command": "open", "when": "projectOpen" }]
+  }
+}

@@ -51,6 +51,8 @@
   },
   "appleSimulatorRequirements": "运行要求：搭载 Apple 芯片的 Mac 和完整版 Xcode。预览 iPhone 前，请在 Xcode 设置 → 组件中安装 iOS 模拟器运行时。",
   "usageAppleApps": "在项目工具箱打开 Build Apple Apps，选择工程、构建方案和 iPhone，再点击「构建并运行」。",
+  "usageMermaid": "从项目工具箱打开临时画布，或在编辑器中用 Mermaid 查看 .mmd 和 .mermaid。修改后提交草稿，再从编辑器保存。",
+  "usageNotion": "通过浏览器连接 Notion，在项目中搜索页面或粘贴链接。可将页面带入会话。用 Notion 打开 .mmd 或 .mermaid，选好父页面并核对源码后即可创建子页面。",
   "usageFeishu": "在飞书插件设置中扫码连接。如需回复会话或处理审批，连接时勾选远程操作。",
   "usageFeishuDocs": "在插件设置连接有文档写权限的飞书应用。从项目工具箱打开飞书文档，编辑摘要并确认目标文件夹后发布。",
   "catalogSummary": {
@@ -66,6 +68,8 @@
     "personal-profile": "查看和管理 Janus 记住的个人偏好。",
     "superagent": "分派后台任务，跟踪 Worker 进度。",
     "roundtable": "组织多方讨论，结合项目文件核对观点。",
+    "mermaid": "离线绘制、缩放和编辑 Mermaid 图表。",
+    "notion": "通过官方 MCP 查阅 Notion 页面，带入会话或创建子页面。",
     "figma": "浏览设计画框，将设计上下文带入项目。"
   },
   "featured": "精选插件",

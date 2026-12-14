@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Clock3, Figma, PanelsTopLeft, X } from 'lucide-react'
+import { BookOpen, Workflow, Clock3, Figma, PanelsTopLeft, X } from 'lucide-react'
 import { ComposerSuggestions } from '../ComposerSuggestions'
 import suggestionStyles from '../ComposerSuggestions.module.css'
 import type { ConversationInputHandle } from '../ConversationInput'
@@ -9,8 +9,9 @@ import styles from './WorkerShortcuts.module.css'
 import { WorkerShortcutIcon } from './WorkerShortcutIcon'
 import { conversationCapabilities, selectedConversationCapabilities, type ConversationCapability } from '../../../../shared/conversation-capabilities'
 
-interface Choice { target: WorkerShortcut | { kind: 'capability'; id: ConversationCapability }; label: string; detail: string; disabled: boolean; aliases?: string }
-export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle | HTMLTextAreaElement>, active: boolean, automationOnly = false) {
+export interface PluginShortcut { kind: 'plugin'; id: 'notion' | 'mermaid'; label: string; open(): boolean }
+interface Choice { target: WorkerShortcut | PluginShortcut | { kind: 'capability'; id: ConversationCapability }; label: string; detail: string; disabled: boolean; aliases?: string }
+export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle | HTMLTextAreaElement>, active: boolean, automationOnly = false, plugins: PluginShortcut[] = []) {
   const { t } = useTranslation('janus')
   const listId = useId()
   const [selected, select] = useState<WorkerShortcut>()
@@ -39,6 +40,9 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
     target: { kind: 'capability', id }, label: t(`terminal:conversation.capabilities.${id}`),
     detail: t(`terminal:conversation.capabilities.${id}Hint`), disabled: false, aliases: id === 'design' ? 'design preview 设计 预览' : id === 'automations' ? 'automation automations 自动化 任务 定时 提醒' : 'figma',
   })) : []
+  if (trigger === '#' && !tagged.includes('automations')) for (const target of plugins) {
+    tools.push({ target, label: target.label, detail: t(`terminal:conversation.capabilities.${target.id}Hint`), disabled: false })
+  }
   const visible = [...(config && !selected && !tagged.includes('automations') ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
     .filter(choice => (choice.label + ' ' + (choice.aliases ?? '')).toLowerCase().includes(query))
   const open = Boolean(trigger && draft !== dismissed && (visible.length || config && (loading || trigger === '@')))
@@ -83,6 +87,10 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
     const range: [number, number] = [end - match[2].length - 1, end]
     const editor = input.current
     if (!editor) return
+    if (choice.target.kind === 'plugin') {
+      if (choice.target.open()) setDraft(draft.slice(0, range[0]) + draft.slice(end))
+      return
+    }
     if (editor instanceof HTMLTextAreaElement) {
       setDraft('#' + choice.label + ' ')
     } else if (choice.target.kind === 'capability') editor.insertCapability(choice.target.id, range)
@@ -116,11 +124,12 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
       {open && trigger && <ComposerSuggestions data-worker-shortcuts trigger={trigger} listId={listId}
         label={t(trigger === '@' ? 'shortcuts.workers' : config && !selected ? 'shortcuts.toolsAndEngines' : 'terminal:conversation.capabilities.menu')}
         options={visible.map(choice => ({
-          id: choice.target.kind === 'capability' ? choice.target.id : choice.target.kind === 'worker' ? choice.target.workspaceId + ':' + choice.target.workId : choice.target.backend,
+          id: choice.target.kind === 'capability' || choice.target.kind === 'plugin' ? choice.target.id : choice.target.kind === 'worker' ? choice.target.workspaceId + ':' + choice.target.workId : choice.target.backend,
           label: choice.label,
           detail: choice.detail,
           disabled: choice.disabled,
-          icon: choice.target.kind === 'capability'
+          icon: choice.target.kind === 'plugin' ? choice.target.id === 'notion' ? <BookOpen size={15} /> : <Workflow size={15} />
+            : choice.target.kind === 'capability'
             ? choice.target.id === 'automations' ? <Clock3 size={15} /> : choice.target.id === 'figma' ? <Figma size={15} /> : <PanelsTopLeft size={15} />
             : <WorkerShortcutIcon target={choice.target} size={15} />,
           run: () => choose(choice),

@@ -18,7 +18,8 @@ import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type Compo
 import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
-import { useWorkerShortcuts } from './janus/useWorkerShortcuts'
+import { Button } from '@janusx/ui'
+import { useWorkerShortcuts, type PluginShortcut } from './janus/useWorkerShortcuts'
 import { openAutomationShortcut } from '@/stores/automations'
 import { automationShortcut, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
 import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
@@ -139,7 +140,13 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }, [panel, hasSpeedMenu])
   const slashPanel: Panel = snapshot?.capabilities.settings && slash?.name === 'model' ? 'model' : snapshot?.capabilities.settings && slash?.name === 'effort' ? 'effort' : 'commands'
   const currentPanel = contextOpen ? null : (panel === 'speed' && !hasSpeedMenu ? null : panel) ?? (slash && dismissed !== draft ? slashPanel : null)
-  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen)
+  const pluginShortcuts: PluginShortcut[] = projectId && snapshot?.engine === 'codex'
+    ? (['notion', 'mermaid'] as const).flatMap(id => {
+      const viewId = id === 'notion' ? 'extension:official.notion/pages' : 'extension:official.mermaid/diagram'
+      const view = toolViews.find(item => item.id === viewId)
+      return view ? [{ kind: 'plugin' as const, id, label: view.title, open: () => openExtensionView(viewId) }] : []
+    }) : []
+  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts)
   const query = panel ? search : slashPanel === 'commands' ? slash?.name ?? '' : slash?.query ?? ''
   const groupedModels = snapshot?.engine === 'opencode' && snapshot.models.some(option => option.provider)
   const modelProviders = groupedModels ? [...new Map(snapshot.models.flatMap(option => option.provider ? [[option.provider.id, option.provider] as const] : [])).values()] : []
@@ -410,6 +417,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     <ConversationContext inputRef={inputRef} terminalId={terminalId} workspacePath={workspacePath} references={references} draft={draft} setDraft={setDraft} disabled={!visible || busy || switching} onImporting={setImporting} open={contextOpen} onOpenChange={changeContextOpen} pickerActive={Boolean(currentPanel || shortcuts.open)}
       extraMenu={close => <>
         {toolViews.some(view => view.id === DESIGN_VIEW) && <button className={styles.commandOption} type="button" onClick={() => { setDesignError(!openTerminalDesign(terminalId)); close() }}>{t('conversation.capabilities.openPreview')}</button>}
+        {pluginShortcuts.map(item => <Button key={item.id} variant="plain" className={styles.commandOption} onClick={() => { item.open(); close() }}>{item.label}</Button>)}
         {projectId && toolViews.some(view => view.id === 'extension:official.figma/design') && <button className={styles.commandOption} type="button" onClick={() => { openExtensionView('extension:official.figma/design'); close() }}>{t('conversation.capabilities.figma')}</button>}
       </>}>
     {(addControl, mentionMenu) => <>

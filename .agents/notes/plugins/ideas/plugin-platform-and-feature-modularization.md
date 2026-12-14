@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-21",
-  "updated": "2026-12-12T05:24:58.735Z",
+  "updated": "2026-12-14T09:43:09.256Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/96a2f5cd-166e-4982-a444-7640858f0a5f"},
@@ -118,11 +118,10 @@ JanusX 的价值是把项目文件、工作台页面、会话、Agent 和产物�
 
 ## 后续官方插件候选
 
-[飞书文档](../integrations/feishu-docs.md)已接入本地预览、目标文件夹选择和确认发布。[Build Apple Apps](../integrations/build-apple-apps.md)已接入 Apple Silicon Mac 上的 Xcode 构建与模拟器工作台。飞书通知与会话控制的验收归[远程模块](../../remote/requirements/feishu-session-control.md)。以下两项仍待选型。
+[飞书文档](../integrations/feishu-docs.md)已接入本地预览、目标文件夹选择和确认发布。[Build Apple Apps](../integrations/build-apple-apps.md)已接入 Apple Silicon Mac 上的 Xcode 构建与模拟器工作台。飞书通知与会话控制的验收归[远程模块](../../remote/requirements/feishu-session-control.md)。[Mermaid](../plugin-platform-design.md#官方插件案例mermaid-图表预览) 已支持离线编辑和预览。[Notion](../integrations/module.md) 已接入官方 MCP，用户可以核对图表后创建子页面。
 
 | 候选 | 用户操作和首版范围 | 实施前提 |
 | --- | --- | --- |
-| Mermaid 图表预览 | 打开项目中的 .mmd 或 .mermaid，离线查看、缩放和平移图形并定位语法错误。 | 沿用已采纳的[文档查看器方案](../plugin-platform-design.md#官方插件案例mermaid-图表预览)。 |
 | 项目看板 | 在工作台按待办、进行中、完成三列管理卡片，切回工作区后恢复。 | 先明确项目与 worktree 之间的卡片归属，再使用相应作用域的插件私有存储。参考 [Open Vetta Kanban](https://github.com/openvetta/open-vetta/tree/8d7502ca80fa098118959245647ad32140dc6378/packages/plugins/externals/kanban)。 |
 
 飞书文档首版之后再评估以下两项操作。参考 [Vetta 飞书插件](https://github.com/openvetta/vetta-official-marketplace/tree/main/abilities/plugins/feishu)。

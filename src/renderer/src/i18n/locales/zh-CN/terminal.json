@@ -482,6 +482,8 @@
       "design": "设计预览",
       "designHint": "发送时使用当前工作的设计预览",
       "figma": "Figma",
+      "mermaidHint": "打开 Mermaid 画布，预览或编辑图表",
+      "notionHint": "打开 Notion，选择页面带入会话",
       "figmaHint": "发送时使用项目或指定的 Figma 稿",
       "designUnavailable": "设计预览需要已启用的设计插件和本地工作树。",
       "figmaLinkNeeded": "请粘贴 Figma 文件或画框链接，或先关联项目的设计稿。",

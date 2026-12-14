@@ -11,6 +11,14 @@ beforeAll(async () => {
     import { PluginWorkspaceHandoffHost } from './src/renderer/src/extensions/PluginWorkspaceHandoffHost';
     import { useWorktreeStore } from './src/renderer/src/stores/worktree';
     import { useWorkspaceStore } from './src/renderer/src/stores/workspace';
+    import { useWorkerShortcuts } from './src/renderer/src/components/janus/useWorkerShortcuts';
+    function Shortcuts() {
+      const ref=React.useRef(null), [draft,setDraft]=React.useState('')
+      const tools=['Notion','Mermaid'].map(label=>({ kind:'plugin', id:label.toLowerCase(), label, open(){ window.opened.push(label); return true } }))
+      const shortcut=useWorkerShortcuts(undefined,draft,setDraft,ref,true,false,tools)
+      return <><textarea aria-label="Prompt" ref={ref} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={shortcut.keyDown}/>{shortcut.control}</>
+    }
+    window.showShortcuts=()=>createRoot(document.body.appendChild(document.createElement('div'))).render(<Shortcuts/>);
     window.workspace = useWorkspaceStore;
     window.listeners=new Set();window.launches=[];window.opened=[];window.launchResult={ok:true,prefilled:true,terminalId:'test',pid:12};
     window.electron={platform:'win32',plugins:{onEvent:listener=>{window.listeners.add(listener);return()=>window.listeners.delete(listener)}},
@@ -19,7 +27,7 @@ beforeAll(async () => {
     window.emit=packet=>{for(const listener of window.listeners)listener({packet:{pluginId:'demo.plugin',name:'Example plugin',projectId:'project',root:'C:/fixture',...packet}})};
     window.path=path=>useWorktreeStore.setState({activePaths:{project:path}});
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{plugins}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<PluginWorkspaceHandoffHost/>));
-  ` }, bundle: true, write: false, outfile: 'handoff-ui.js', jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' },
+  ` }, bundle: true, write: false, outfile: 'handoff-ui.js', loader: { '.svg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' },
     plugins: [{ name: 'handoff-ports', setup(builder) {
       builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=value=>i18n.changeLanguage(value)", loader: 'ts' }))
       builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: `import {create} from 'zustand';
@@ -30,7 +38,7 @@ beforeAll(async () => {
           setActiveTerminal:activeTerminalId=>set({activeTerminalId})}))`, loader: 'ts' }))
       builder.onLoad({ filter: /[/\\]stores[/\\]worktree\.ts$/ }, () => ({ contents: "import {create} from 'zustand';export const useWorktreeStore=create(()=>({activePaths:{}}))", loader: 'ts' }))
       builder.onLoad({ filter: /[/\\]stores[/\\]app\.ts$/ }, () => ({ contents: "export const useAppStore={getState:()=>({setActiveWorkbench:()=>{}})}", loader: 'ts' }))
-      builder.onLoad({ filter: /[/\\]extensions[/\\]plugin-runtime\.tsx$/ }, () => ({ contents: "export function usePluginSnapshot(){return{plugins:['demo.plugin','official.figma'].map(id=>({manifest:{id},enabled:true,state:'active'}))}}", loader: 'tsx' }))
+      builder.onLoad({ filter: /[/\\]extensions[/\\]plugin-runtime\.tsx$/ }, () => ({ contents: "export function usePluginSnapshot(){return{plugins:['demo.plugin','official.figma','official.mermaid','official.notion'].map(id=>({manifest:{id},enabled:true,state:'active'}))}}", loader: 'tsx' }))
       builder.onLoad({ filter: /[/\\]lib[/\\]terminal-launch\.ts$/ }, () => ({ contents: "export async function launchTerminalPreset(input){window.launches.push(input);return window.launchResult}", loader: 'ts' }))
     } }] })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
@@ -75,10 +83,24 @@ it('preserves the draft after a launch failure and never launches on cancellatio
   } finally { await view.close() }
 })
 
-it('sends Figma context only to the selected Codex draft after confirmation', async () => {
+it.each(['Notion', 'Mermaid'])('opens #%s without dropping the existing prompt or submitting it', async label => {
   const view = await page()
   try {
-    const propose = () => view.evaluate(() => (window as any).emit({ pluginId: 'official.figma', type: 'terminalDraft', text: 'Frame link' }))
+    await view.evaluate(() => (window as any).showShortcuts())
+    const prompt = view.getByLabel('Prompt')
+    await prompt.fill('Review #' + label)
+    await view.getByRole('option', { name: new RegExp(label) }).waitFor()
+    await prompt.press('Enter')
+    expect(await prompt.inputValue()).toBe('Review ')
+    expect(await view.evaluate(() => (window as any).opened)).toEqual([label])
+    expect(await view.evaluate(() => (window as any).launches)).toEqual([])
+  } finally { await view.close() }
+})
+
+it.each(['official.figma', 'official.notion', 'official.mermaid'])('sends %s context only to the selected Codex draft after confirmation', async pluginId => {
+  const view = await page()
+  try {
+    const propose = () => view.evaluate(pluginId => (window as any).emit({ pluginId, type: 'terminalDraft', text: 'Frame link' }), pluginId)
     await view.evaluate(() => (window as any).workspace.getState().setActiveTerminal('codex'))
     await propose()
     expect(await view.getByRole('combobox').inputValue()).toBe('current')

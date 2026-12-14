@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-12T05:38:02.612Z",
+  "updated": "2026-12-14T09:40:55.272Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "relations": [
@@ -169,7 +169,7 @@ views.workbench.rebind 仅适用于项目级 frame=plugin 工作台，必须显�
 
 公开能力新增 `documents.viewers`、`documents.readText`，viewer 包必须将两者列入 required，以便旧宿主明确拒绝；新增权限 `documents.read`。原四区域模板和既有清单仍合法，SDK 模板页面已能处理文档绑定；作者按 SDK README 显式添加 viewer 声明，不自动扩大既有示例权限。`contributes.viewers` 最多 16 项，每项包含独立 id、title、引用的 view、extensions 和 filenames；必须有至少一个选择条件。view 只能引用本插件 project/workspace 页面。扩展名以点开头、使用小写后缀，文件名无目录，匹配不区分大小写，不支持 glob；敏感路径和越界路径不匹配。viewer 声明进入授权指纹，改变选择规则需重新确认。
 
-主窗口嵌入文件编辑器提供“打开方式”，默认仍为内置查看器；用户可按扩展名、或无扩展名文件的完整名称保存默认，并恢复内置默认。选择记入各文件的 FileViewState，偏好独立保存在 window localStorage；写入失败明确报告，不伪装保存成功。已停用、未授权项目、开发模式关闭或不再匹配的 viewer 不成为候选。浮窗、Office／二进制、diff／定位导航使用内置路径；未保存文件禁止切换并保留原缓冲。
+主窗口嵌入文件编辑器提供“打开方式”，默认仍为内置查看器；用户可按扩展名、或无扩展名文件的完整名称保存默认，并恢复内置默认。选择记入各文件的 FileViewState，偏好独立保存在 window localStorage；写入失败明确报告，不伪装保存成功。已停用、项目未授权或文件不匹配的 viewer 不成为候选。签名验证通过且已启用的官方来源可在普通模式使用，链接目录和副本来源仍要求开启本地开发模式。浮窗、Office／二进制、diff／定位导航使用内置路径；未保存文件禁止切换并保留原缓冲。
 
 文档实例逻辑键为 plugin＋view＋project/root＋viewer＋规范化相对 path；相同绑定不重复挂载，不同文件可以同时拥有隔离页，普通视图实例与文档实例分别计数。Windows 同路径大小写不创建重复实例。沿用每插件 8 页和全局 64 页预算。宿主在挂载前验证匹配、项目授权、真实路径、敏感目录、UTF-8 和 1 MiB 上限，异步校验后重查上下文及激活代次；重载或项目切换期间未完成的挂载不能复活旧页。
 

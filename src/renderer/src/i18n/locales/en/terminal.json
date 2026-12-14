@@ -482,6 +482,8 @@
       "design": "Design preview",
       "designHint": "Use the current work's design preview on send",
       "figma": "Figma",
+      "mermaidHint": "Open the Mermaid diagram editor",
+      "notionHint": "Open Notion to add a page to your draft",
       "figmaHint": "Use the linked or specified Figma design on send",
       "designUnavailable": "Design preview requires the enabled Design plugin and a local worktree.",
       "figmaLinkNeeded": "Paste a link to a Figma file or frame, or associate a design with this project.",
