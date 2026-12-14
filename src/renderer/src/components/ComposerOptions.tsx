@@ -1,5 +1,5 @@
 import { ScrollArea } from '@janusx/ui'
-import { Fragment, forwardRef, useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
+import { Fragment, forwardRef, useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Search, type LucideIcon } from 'lucide-react'
 import { ComposerMenuPanel, ComposerMenuRow, revealComposerOption } from './ComposerSuggestions'
 import { effortToneClass, effortVisualLevel } from './ReasoningEffort'
@@ -67,8 +67,7 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
     </select><ChevronDown size={12} aria-hidden="true" /></span></label>}
     <ScrollArea className={horizontal ? styles.effortScale : menuStyles.list} axis={horizontal ? 'both' : 'y'} role="listbox" id={id} aria-label={title} ref={list} tabIndex={focusList ? 0 : undefined} data-selection-menu={selectionMenu}
       aria-orientation={horizontal ? 'horizontal' : 'vertical'} aria-activedescendant={focusList ? activeId : undefined}>
-      <div className={horizontal ? styles.effortTrack : undefined} style={horizontal ? { '--effort-count': Math.max(1, options.length), '--effort-active': index } as CSSProperties : undefined}>
-        {horizontal && options.length > 0 && <span className={styles.effortIndicator} aria-hidden="true" />}
+      <div className={horizontal ? styles.effortTrack : undefined}>
         {options.map((option, row) => <Fragment key={option.id}>
           {option.provider && option.provider.id !== options[row - 1]?.provider?.id && <div className={styles.modelGroupLabel} aria-hidden="true" data-provider={option.provider.id}>{option.provider.name}</div>}
           {horizontal ? <button id={`${id}-${row}`} type="button" role="option" aria-selected={Boolean(option.selected)} aria-disabled={option.disabled || undefined}
@@ -83,6 +82,7 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
             trailing={<>{option.source && <span className={styles.commandKind}>{option.source}</span>}
               {(kind === 'model' || kind === 'speed') && option.selected && <Check size={14} aria-hidden="true" />}</>} />}
         </Fragment>)}
+        {horizontal && options.length > 0 && <span className={styles.effortIndicator} aria-hidden="true" />}
       </div>
     </ScrollArea>
     {!options.length && emptyMessage && <p className={menuStyles.message} role="status">{emptyMessage}</p>}

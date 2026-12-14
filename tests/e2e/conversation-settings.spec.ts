@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+const codexEfforts = ['Low', 'Medium', 'High', 'Extra high', 'max', 'Persistent', 'ultra']
+
 test('Claude Ultracode toggles independently, preserves drafts and retains confirmed state on failure', async ({ page }) => {
   await page.goto('/codex-conversation.html?engine=claude')
   await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
@@ -88,6 +90,7 @@ test('dismissing a slash picker preserves the command and its apply button commi
 })
 
 test('effort picker has no preview and activates the composer only after a successful change', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/codex-conversation.html')
   await page.getByRole('button', { name: 'Switch to conversation view', exact: true }).click()
   const button = page.getByRole('button', { name: 'Choose reasoning effort' })
@@ -111,7 +114,9 @@ test('effort picker has no preview and activates the composer only after a succe
   await page.evaluate(() => (window as any).codexFixture.settingsFail(false))
   await scale.press('Escape')
   await button.click()
-  for (const name of ['Low', 'Medium', 'High', 'Extra high', 'max', 'ultra']) {
+  await expect(scale.getByRole('option')).toHaveText(codexEfforts)
+  expect(await scale.getByRole('option').evaluateAll(options => options.every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
+  for (const name of codexEfforts) {
     await scale.getByRole('option', { name, exact: true }).hover()
     await expect(page.locator('[data-effort-activation]')).toHaveCount(0)
     await expect(scale.getByRole('option', { name: 'Medium', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -160,7 +165,7 @@ test('each applied effort lights the composer bounds and expires without blockin
   await page.clock.pauseAt(new Date(Date.now() + 100))
   const animationNames: string[] = []
   const colors: string[] = []
-  for (const [index, name] of ['Low', 'Medium', 'High', 'Extra high', 'max', 'ultra'].entries()) {
+  for (const [index, name] of codexEfforts.entries()) {
     await button.click()
     const option = page.getByRole('option', { name, exact: true })
     const color = await option.evaluate(el => getComputedStyle(el).color)
@@ -168,7 +173,13 @@ test('each applied effort lights the composer bounds and expires without blockin
     colors.push(color)
     await option.click()
     const activation = page.locator('[data-effort-activation]')
-    await expect(activation).toHaveAttribute('data-activation-kind', ['spark', 'pulse', 'sweep', 'surge', 'corona', 'supernova'][index])
+    await expect(activation).toHaveAttribute('data-activation-kind', ['spark', 'pulse', 'sweep', 'surge', 'corona', 'orbit', 'supernova'][index])
+    if (name === 'Persistent') {
+      await expect(button.locator('svg[data-effort=persistent]')).toBeVisible()
+      const trace = activation.locator('svg rect').first()
+      await expect(trace).toHaveCSS('rx', await activation.evaluate(el => getComputedStyle(el).borderTopLeftRadius))
+      await expect(trace).toHaveCSS('animation-iteration-count', '2')
+    }
     await expect(button).toHaveText(name)
     await expect(button).toHaveCSS('color', color)
     await expect(button.locator('svg[data-effort]')).toHaveCSS('color', color)
@@ -193,13 +204,17 @@ test('each applied effort lights the composer bounds and expires without blockin
     await expect(button).toHaveCSS('color', color)
     await composer.screenshot({ path: `artifacts/effort-feedback/persistent-${index + 1}.png` })
   }
-  expect(new Set(animationNames).size).toBe(6)
-  expect(new Set(colors).size).toBe(6)
+  expect(new Set(animationNames).size).toBe(codexEfforts.length)
+  expect(new Set(colors).size).toBe(codexEfforts.length)
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await button.click()
-  await page.getByRole('option', { name: 'max', exact: true }).click()
-  const activation = page.locator('[data-effort-activation]')
+  const input = page.getByRole('combobox', { name: 'Message Codex' })
+  await input.fill('/effort persistent')
+  await input.press('Enter')
+  await expect(button).toHaveText('Persistent')
+  await expect(input).toHaveText('')
+  const activation = page.locator('[data-effort-activation=persistent]')
+  await expect(activation.locator('svg')).toBeHidden()
   expect(await activation.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   await page.clock.fastForward(3000)
   await expect(activation).toHaveCount(0)
@@ -453,6 +468,7 @@ test('Claude uses native model capabilities, session settings and background tas
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
   await page.getByRole('button', { name: 'Choose reasoning effort' }).click()
   await expect(page.getByRole('option', { name: 'ultra', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: 'Persistent', exact: true })).toHaveCount(0)
   await page.screenshot({ path: 'artifacts/claude-dual-mode/effort.png' })
   await page.keyboard.press('Escape')
   await input.fill('Explain this change')
@@ -551,15 +567,17 @@ test(`Chinese effort names and persistent colors follow the native value in ${th
   await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
   await page.getByRole('button', { name: '选择推理强度' }).click()
   const scale = page.getByRole('listbox', { name: '推理强度', exact: true })
-  await expect(scale.getByRole('option')).toHaveText(['低', '中', '高', '极高', '极限', '超限'])
+  await expect(scale.getByRole('option')).toHaveText(['低', '中', '高', '极高', '极限', '持久', '超限'])
   const colors = await scale.getByRole('option').evaluateAll(options => options.map(option => getComputedStyle(option).color))
-  expect(new Set(colors).size).toBe(6)
+  expect(new Set(colors).size).toBe(codexEfforts.length)
   await expect(page.getByText('Balanced reasoning', { exact: true })).toHaveCount(0)
   await expect(scale.getByRole('option', { name: '中', exact: true })).not.toHaveAttribute('title')
   await scale.press('End')
   await scale.press('ArrowRight')
   await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '超限', exact: true }).getAttribute('id') as string)
   expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([])
+  await scale.press('ArrowLeft')
+  await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '持久', exact: true }).getAttribute('id') as string)
   await scale.press('ArrowLeft')
   await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '极限', exact: true }).getAttribute('id') as string)
   await page.screenshot({ path: `artifacts/effort-feedback/chinese-picker-${theme}.png` })
@@ -572,12 +590,18 @@ test(`Chinese effort names and persistent colors follow the native value in ${th
   await page.getByRole('button', { name: '选择推理强度' }).click()
   await scale.press('ArrowRight')
   await scale.press('Enter')
+  await expect(button).toHaveText('持久')
+  await expect(button).toHaveCSS('color', colors[5])
+  await expect(page.locator('[data-effort-activation=persistent]')).toHaveAttribute('data-activation-kind', 'orbit')
+  await button.click()
+  await scale.press('ArrowRight')
+  await scale.press('Enter')
   await expect(button).toHaveText('超限')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([
-    { model: 'fixture-fast', effort: 'max' }, { model: 'fixture-fast', effort: 'ultra' },
+    { model: 'fixture-fast', effort: 'max' }, { model: 'fixture-fast', effort: 'persistent' }, { model: 'fixture-fast', effort: 'ultra' },
   ])
   await expect(page.locator('[data-effort-activation]')).toHaveCount(0)
-  await expect(button).toHaveCSS('color', colors[5])
+  await expect(button).toHaveCSS('color', colors[6])
   await page.screenshot({ path: `artifacts/effort-feedback/chinese-persistent-${theme}.png` })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.evaluate(() => (window as any).codexFixture.nativeSettings())
@@ -608,6 +632,9 @@ test('previews slash commands, changes session settings without sending a prompt
   await expect(input).toHaveText('')
   await expect(page.getByRole('button', { name: 'Choose model', exact: true })).toHaveText('Fixture Deep')
   await expect(page.getByRole('button', { name: 'Choose reasoning effort' })).toHaveText('High')
+  await input.fill('/effort persistent')
+  await expect(page.getByText('No matching options available.')).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Persistent', exact: true })).toHaveCount(0)
   await input.fill('/effort xhigh')
   await expect(page.getByRole('option', { name: 'Extra high', exact: true })).toBeVisible()
   await input.press('Enter')

@@ -733,6 +733,7 @@
       "high": "High",
       "xhigh": "Extra high",
       "max": "max",
+      "persistent": "Persistent",
       "ultra": "ultra"
     },
     "inputHint": "Enter to send · Ctrl+J / Shift+Enter for a new line",

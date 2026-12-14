@@ -9,6 +9,7 @@
 .tone3 { --effort-color: var(--effort-high-color); --energy: var(--effort-high-glow); --energy-hot: var(--effort-high-highlight); }
 .tone4 { --effort-color: var(--effort-xhigh-color); --energy: var(--effort-xhigh-glow); --energy-hot: var(--effort-xhigh-highlight); }
 .tone5 { --effort-color: var(--effort-max-color); --energy: var(--effort-max-glow); --energy-hot: var(--effort-max-highlight); }
+.tonePersistent { --effort-color: var(--effort-persistent-color); --energy: var(--effort-persistent-glow); --energy-hot: var(--effort-persistent-highlight); }
 .tone6 { --effort-color: var(--effort-ultra-color); --energy: var(--effort-ultra-glow); --energy-hot: var(--effort-ultra-highlight); }
 
 /* The form supplies the bounds and radius. All decoration is short lived and inert. */
@@ -26,6 +27,28 @@
 .activation[data-activation-kind=surge] .surface::after { background-size: 150% 100%; animation: rim-travel 800ms ease-in-out 2 alternate both; }
 .activation[data-activation-kind=corona] .surface::after { padding: 2px; background-image: linear-gradient(110deg, var(--energy), var(--energy-hot), var(--energy), var(--energy-hot), var(--energy)); }
 .activation[data-activation-kind=supernova] .surface::after { padding: 3px; background-image: linear-gradient(100deg, var(--energy), var(--energy-hot), var(--effort-spectrum-violet), var(--effort-spectrum-cyan), var(--energy), var(--energy-hot)); animation: rim-travel 1700ms ease-in-out both; }
+
+/* Two lights half a perimeter apart. The nested dashes share a leading edge. */
+.activation[data-activation-kind=orbit] .surface { border-color: color-mix(in srgb, currentColor 55%, transparent); animation-name: orbit-breathe; }
+.activation[data-activation-kind=orbit] .surface::after { display: none; }
+.orbit { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; filter: drop-shadow(0 0 4px currentColor); }
+.orbit rect {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: var(--composer-radius);
+  stroke-width: 2px;
+  opacity: .3;
+  animation: orbit-lap calc(var(--activation-duration) / 2) linear 2 both;
+}
+.orbit rect:nth-last-child(-n+3) { stroke: var(--energy-hot); opacity: .5; }
+.orbit rect:last-child { opacity: 1; stroke-width: 4px; }
+@keyframes orbit-lap { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 100; } }
+@keyframes orbit-breathe {
+  0%, 100% { box-shadow: none; }
+  20%, 70% { box-shadow: 0 0 20px color-mix(in srgb, currentColor 42%, transparent), inset 0 0 18px color-mix(in srgb, currentColor 16%, transparent); }
+  45% { box-shadow: 0 0 8px color-mix(in srgb, currentColor 22%, transparent); }
+}
+
 .wave { opacity: 0; border: 1px solid currentColor; animation: edge-wave 1100ms cubic-bezier(.16, 1, .3, 1) 120ms both; }
 .waveOuter { animation-delay: 350ms; animation-duration: 1300ms; }
 .activation[data-activation-kind=supernova] .wave { color: var(--effort-spectrum-cyan); }
@@ -67,5 +90,5 @@
   .glyph rect { transition: none; }
   .activation, .activation *, .activation *::after { animation: none !important; }
   .surface { opacity: .8; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); }
-  .surface::after, .wave, .wash, .particles, .flares { display: none; }
+  .surface::after, .orbit, .wave, .wash, .particles, .flares { display: none; }
 }

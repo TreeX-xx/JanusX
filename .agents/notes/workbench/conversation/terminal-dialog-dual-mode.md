@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-30",
-  "updated": "2026-12-12T17:17:03.792Z",
+  "updated": "2026-12-14T01:41:34.395Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/6ed59dc7-d4eb-4a6a-a46c-b08f2c086614",
   "tags": ["terminal","conversation","agent","dual-mode"],
   "relations": [
@@ -90,6 +90,8 @@ CodexStartup 在首次 thread 创建前拦截原生 account/read、目录信任�
 按用户要求，AgentComposer与SuperAgent的JanusChat共用ComposerOptionTrigger、ComposerOptions和composerOptionIndex，统一按钮、弹层、搜索、供应商筛选／分组、选项行、强度刻度与键盘导航；ConversationInput和ConversationContext继续共用。模型菜单按输入框定位并受可用阅读高度约束，菜单与附件入口互斥，选择后聚焦输入框，Escape恢复触发按钮，草稿始终保留。已应用选项使用aria-selected，键盘预览使用data-active，移动高亮不提交配置。
 
 会话适配继续提供真实模型目录、能力、当前值和提交回调。CLI模型／强度／快速档位仍等待原生确认，失败保留已确认值；SuperAgent按供应商和模型身份保存API选择，现有活动回合沿用原请求。共用界面按实际能力显示选项，不新增模型字段或后台配置协议。旧Island四向键与Tab／Ctrl+P入口保留；SuperAgent搜索输入的左右键保留编辑光标行为，IME确认不提交选项。
+
+Codex 会话的推理强度菜单和 `/effort` 只列出当前模型在 `model/list` 中声明的档位。`persistent` 显示为“持久”，排在 Max（极限）之后、Ultra（超限）之前。切换成功后，输入框边缘的两束珊瑚色流光沿圆角同向绕行两圈，2.4 秒内淡出。启用减少动态效果时只显示静态轮廓。工具栏按原生快照显示 ∞ 和档位名，重新选择当前档位不重播动画。
 
 新组件沿用普通对话的选项布局与主题样式，删除SuperAgent独立模型菜单DOM和样式覆盖。会话输入框的模型、推理强度和分支按钮在悬停或展开菜单时共用模型按钮的圆角底色和过渡。鼠标停留时，原生提示分别显示模型标识、当前强度或完整分支名。指定SuperAgent Bubbles HTML直接打包同一份源码实现，不单独复制菜单。
 

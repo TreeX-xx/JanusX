@@ -12,7 +12,7 @@ import { ConversationInput, type ConversationInputHandle } from './ConversationI
 import { activeConversationReferences, type ConversationReference } from '../../../shared/conversation-context'
 import { insertConversationNewline } from '../lib/conversation-input'
 import { InputHistoryCursor, rememberConversationInput, mergeInputHistory, useConversationInputHistory, type InputHistoryEntry } from '../stores/conversation-input-history'
-import { EffortActivation, EffortGlyph, effortToneClass } from './ReasoningEffort'
+import { EffortActivation, EffortGlyph, effortToneClass, effortVisualLevel } from './ReasoningEffort'
 import { SpeedGlyph, SpeedTrace, speedLevel, type SpeedLevel } from './ResponseSpeed'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice as Choice } from './ComposerOptions'
 import optionStyles from './ComposerOptions.module.css'
@@ -30,7 +30,6 @@ import { DESIGN_VIEW } from '../../../shared/design/plugin'
 // Interaction contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 type Panel = 'commands' | 'model' | 'effort' | 'speed'
 type SpeedFeedback = { tier: SpeedLevel; phase: 'pending' | 'accepted' | 'confirmed' }
-const effortOrder = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 
 export function AgentComposer({ terminalId, historyScope, workspacePath, references, snapshot, visible, setDraft, inputRef, canSend, hasOutgoing, busy, switching, send, action, changeMode }: {
   terminalId: string
@@ -147,7 +146,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const providerFilter = modelProviders.some(provider => provider.id === modelProvider) ? modelProvider : ''
   useEffect(() => { setModelProvider('') }, [terminalId, snapshot?.threadId, currentPanel])
   const efforts = [...(model?.efforts ?? [])]
-  if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => effortOrder.indexOf(a.effort) - effortOrder.indexOf(b.effort))
+  if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => (effortVisualLevel(a.effort) ?? -1) - (effortVisualLevel(b.effort) ?? -1))
   const initializing = !snapshot || snapshot.connection === 'starting'
   const effortLabel = snapshot?.effort && snapshot.effort !== 'default'
     ? t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })

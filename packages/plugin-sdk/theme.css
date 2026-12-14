@@ -55,6 +55,9 @@
   --effort-max-color: #e9b65c;
   --effort-max-glow: #e9b65c;
   --effort-max-highlight: #ffe6a3;
+  --effort-persistent-color: #ff947a;
+  --effort-persistent-glow: #ff8566;
+  --effort-persistent-highlight: #ffdfbc;
   --effort-ultra-color: #ee8dbf;
   --effort-ultra-glow: #ee8dbf;
   --effort-ultra-highlight: #ffd0e7;
@@ -263,6 +266,9 @@
   --effort-max-color: #8a590d;
   --effort-max-glow: #8a590d;
   --effort-max-highlight: #e9b65c;
+  --effort-persistent-color: #b13f24;
+  --effort-persistent-glow: #d65332;
+  --effort-persistent-highlight: #ffb079;
   --effort-ultra-color: #b02f6b;
   --effort-ultra-glow: #b02f6b;
   --effort-ultra-highlight: #ee8dbf;
@@ -479,6 +485,9 @@
   --effort-max-color: #8a590d;
   --effort-max-glow: #8a590d;
   --effort-max-highlight: #e9b65c;
+  --effort-persistent-color: #b13f24;
+  --effort-persistent-glow: #d65332;
+  --effort-persistent-highlight: #ffb079;
   --effort-ultra-color: #b02f6b;
   --effort-ultra-glow: #b02f6b;
   --effort-ultra-highlight: #ee8dbf;

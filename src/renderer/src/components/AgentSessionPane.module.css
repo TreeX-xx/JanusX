@@ -309,9 +309,10 @@
 .pickerMessage, .pickerFootnote { padding: 6px 11px 8px; font-size: 11px; line-height: 1.5; color: var(--shell-muted); }
 .pickerFootnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--shell-border); padding: 6px 11px; flex-shrink: 0; font-size: 10px; }
 .effortScale { margin: 2px 8px 8px; min-height: 0; flex-shrink: 0; outline: none; }
-.effortTrack { position: relative; display: grid; grid-template-columns: repeat(var(--effort-count), minmax(40px, 1fr)); min-width: calc(var(--effort-count) * 40px); isolation: isolate; }
-.effortIndicator { position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--effort-count)); border-radius: 7px; background: var(--popover-hover); transform: translateX(calc(var(--effort-active) * 100%)); transition: transform 200ms cubic-bezier(.22, 1, .36, 1); pointer-events: none; z-index: -1; }
-.effortScale .effortOption { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 3px 8px; color: var(--effort-color); font-size: 10px; line-height: 1.2; border-radius: 6px; }
+.effortTrack { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); min-width: min-content; isolation: isolate; anchor-scope: --effort-target; }
+.effortOption[data-active=true] { anchor-name: --effort-target; }
+.effortIndicator { position: absolute; inset: 0 anchor(--effort-target right) 0 anchor(--effort-target left); border-radius: 7px; background: var(--popover-hover); transition: left 200ms cubic-bezier(.22, 1, .36, 1), right 200ms cubic-bezier(.22, 1, .36, 1); pointer-events: none; z-index: -1; }
+.effortScale .effortOption { min-width: 30px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 3px 8px; color: var(--effort-color); font-size: 10px; line-height: 1.2; border-radius: 6px; }
 .effortOption > span:nth-child(2) { white-space: nowrap; }
 .effortSelected { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
 .effortOption[aria-selected=true] .effortSelected { opacity: 1; }

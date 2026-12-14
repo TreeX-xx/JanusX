@@ -4631,6 +4631,7 @@ export type TypedI18nKey =
   | 'terminal:conversation.efforts.medium'
   | 'terminal:conversation.efforts.minimal'
   | 'terminal:conversation.efforts.none'
+  | 'terminal:conversation.efforts.persistent'
   | 'terminal:conversation.efforts.ultra'
   | 'terminal:conversation.efforts.xhigh'
   | 'terminal:conversation.emptyHint'

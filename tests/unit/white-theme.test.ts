@@ -40,7 +40,7 @@ describe('white theme', () => {
       }
     }
     expect(contrast(tokens['on-accent'], tokens['shell-accent'])).toBeGreaterThanOrEqual(4.5)
-    for (const level of ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']) {
+    for (const level of ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'persistent', 'ultra']) {
       expect(contrast(tokens[`effort-${level}-color`], tokens['shell-canvas']), level).toBeGreaterThanOrEqual(4.5)
     }
   })
