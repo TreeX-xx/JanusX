@@ -11,8 +11,8 @@ const visuals: Record<string, { level: number; tone: string; kind: string }> = {
   high: { level: 3, tone: styles.tone3, kind: 'sweep' },
   xhigh: { level: 4, tone: styles.tone4, kind: 'surge' },
   max: { level: 5, tone: styles.tone5, kind: 'corona' },
-  persistent: { level: 5.5, tone: styles.tonePersistent, kind: 'orbit' },
   ultra: { level: 6, tone: styles.tone6, kind: 'supernova' },
+  persistent: { level: 7, tone: styles.tonePersistent, kind: 'orbit' },
 }
 
 function effortVisual(effort?: string | null) {
@@ -42,7 +42,7 @@ export function EffortActivation({ effort, label, status, suppressed }: { effort
   const [visible, setVisible] = useState(true)
   const { level, tone, kind } = effortVisual(effort) ?? visuals.none
   const tier = Math.ceil(level)
-  const duration = 900 + tier * 250
+  const duration = Math.min(2400, 900 + tier * 250)
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(false), duration)
     return () => window.clearTimeout(timer)

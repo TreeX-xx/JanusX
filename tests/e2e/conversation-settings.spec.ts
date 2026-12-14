@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const codexEfforts = ['Low', 'Medium', 'High', 'Extra high', 'max', 'Persistent', 'ultra']
+const codexEfforts = ['Low', 'Medium', 'High', 'Extra high', 'max', 'ultra', 'Persistent']
 
 test('Claude Ultracode toggles independently, preserves drafts and retains confirmed state on failure', async ({ page }) => {
   await page.goto('/codex-conversation.html?engine=claude')
@@ -123,12 +123,12 @@ test('effort picker has no preview and activates the composer only after a succe
   }
   await page.locator('[data-panel=effort]').screenshot({ path: 'artifacts/effort-feedback/compact-picker.png', animations: 'disabled' })
   await scale.press('Enter')
-  await expect(button).toHaveText('ultra')
-  await expect(page.locator('form > [data-effort-activation]')).toHaveAttribute('data-effort-activation', 'ultra')
-  expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([{ model: 'fixture-fast', effort: 'ultra' }])
+  await expect(button).toHaveText('Persistent')
+  await expect(page.locator('form > [data-effort-activation]')).toHaveAttribute('data-effort-activation', 'persistent')
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([{ model: 'fixture-fast', effort: 'persistent' }])
   await button.click()
   await expect(page.locator('[data-effort-activation]')).toHaveCount(0)
-  await scale.getByRole('option', { name: 'ultra', exact: true }).click()
+  await scale.getByRole('option', { name: 'Persistent', exact: true }).click()
   await expect(page.locator('[data-effort-activation]')).toHaveCount(0)
 })
 
@@ -173,12 +173,13 @@ test('each applied effort lights the composer bounds and expires without blockin
     colors.push(color)
     await option.click()
     const activation = page.locator('[data-effort-activation]')
-    await expect(activation).toHaveAttribute('data-activation-kind', ['spark', 'pulse', 'sweep', 'surge', 'corona', 'orbit', 'supernova'][index])
+    await expect(activation).toHaveAttribute('data-activation-kind', ['spark', 'pulse', 'sweep', 'surge', 'corona', 'supernova', 'orbit'][index])
     if (name === 'Persistent') {
       await expect(button.locator('svg[data-effort=persistent]')).toBeVisible()
       const trace = activation.locator('svg rect').first()
       await expect(trace).toHaveCSS('rx', await activation.evaluate(el => getComputedStyle(el).borderTopLeftRadius))
       await expect(trace).toHaveCSS('animation-iteration-count', '2')
+      await expect(trace).toHaveCSS('animation-duration', '1.2s')
     }
     await expect(button).toHaveText(name)
     await expect(button).toHaveCSS('color', color)
@@ -208,6 +209,8 @@ test('each applied effort lights the composer bounds and expires without blockin
   expect(new Set(colors).size).toBe(codexEfforts.length)
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.evaluate(() => (window as any).codexFixture.nativeSettings())
+  await expect(button).toHaveText('High')
   const input = page.getByRole('combobox', { name: 'Message Codex' })
   await input.fill('/effort persistent')
   await input.press('Enter')
@@ -567,17 +570,17 @@ test(`Chinese effort names and persistent colors follow the native value in ${th
   await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
   await page.getByRole('button', { name: '选择推理强度' }).click()
   const scale = page.getByRole('listbox', { name: '推理强度', exact: true })
-  await expect(scale.getByRole('option')).toHaveText(['低', '中', '高', '极高', '极限', '持久', '超限'])
+  await expect(scale.getByRole('option')).toHaveText(['低', '中', '高', '极高', '极限', '超限', '持久'])
   const colors = await scale.getByRole('option').evaluateAll(options => options.map(option => getComputedStyle(option).color))
   expect(new Set(colors).size).toBe(codexEfforts.length)
   await expect(page.getByText('Balanced reasoning', { exact: true })).toHaveCount(0)
   await expect(scale.getByRole('option', { name: '中', exact: true })).not.toHaveAttribute('title')
   await scale.press('End')
   await scale.press('ArrowRight')
-  await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '超限', exact: true }).getAttribute('id') as string)
+  await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '持久', exact: true }).getAttribute('id') as string)
   expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([])
   await scale.press('ArrowLeft')
-  await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '持久', exact: true }).getAttribute('id') as string)
+  await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '超限', exact: true }).getAttribute('id') as string)
   await scale.press('ArrowLeft')
   await expect(scale).toHaveAttribute('aria-activedescendant', await scale.getByRole('option', { name: '极限', exact: true }).getAttribute('id') as string)
   await page.screenshot({ path: `artifacts/effort-feedback/chinese-picker-${theme}.png` })
@@ -590,15 +593,15 @@ test(`Chinese effort names and persistent colors follow the native value in ${th
   await page.getByRole('button', { name: '选择推理强度' }).click()
   await scale.press('ArrowRight')
   await scale.press('Enter')
-  await expect(button).toHaveText('持久')
+  await expect(button).toHaveText('超限')
   await expect(button).toHaveCSS('color', colors[5])
-  await expect(page.locator('[data-effort-activation=persistent]')).toHaveAttribute('data-activation-kind', 'orbit')
   await button.click()
   await scale.press('ArrowRight')
   await scale.press('Enter')
-  await expect(button).toHaveText('超限')
+  await expect(button).toHaveText('持久')
+  await expect(page.locator('[data-effort-activation=persistent]')).toHaveAttribute('data-activation-kind', 'orbit')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.settings)).toEqual([
-    { model: 'fixture-fast', effort: 'max' }, { model: 'fixture-fast', effort: 'persistent' }, { model: 'fixture-fast', effort: 'ultra' },
+    { model: 'fixture-fast', effort: 'max' }, { model: 'fixture-fast', effort: 'ultra' }, { model: 'fixture-fast', effort: 'persistent' },
   ])
   await expect(page.locator('[data-effort-activation]')).toHaveCount(0)
   await expect(button).toHaveCSS('color', colors[6])
