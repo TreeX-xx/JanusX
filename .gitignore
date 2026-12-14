@@ -15,8 +15,6 @@ coverage/
 playwright-report/
 test-results/
 /artifacts/
-# Optional local previews of third-party plugin icons.
-/src/renderer/src/assets/plugins/local-brands/
 
 # Android delivery artifacts and local signing material (source is versioned).
 *.apk

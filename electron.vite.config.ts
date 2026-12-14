@@ -1,7 +1,7 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { transformWithEsbuild } from 'vite'
 import { build as bundleBackend } from 'esbuild'
@@ -9,15 +9,6 @@ import { pdfAssets } from './scripts/pdf-assets'
 import { workbenchGlass } from './scripts/workbench-glass'
 
 export default defineConfig(async ({ command }) => {
-  // Note: .agents/notes/plugins/plugin-contract-v1.md
-  // Preview local art only in the dev server. Builds always resolve the checked-in icons.
-  const previewIcons: Record<string, string> = {}
-  if (command === 'serve') {
-    for (const file of ['cpa.jpg', 'docker.svg', 'figma.svg', 'mermaid.svg', 'notion.svg']) {
-      const path = resolve(__dirname, 'src/renderer/src/assets/plugins/local-brands', file)
-      if (existsSync(path)) previewIcons[`@/assets/plugins/${file.replace(/\.jpg$/, '.svg')}`] = path
-    }
-  }
   const remoteScope = process.env.JANUSX_REMOTE_SCOPE || (command === 'serve' ? 'develop' : 'lan')
   if (!['lan', 'develop'].includes(remoteScope)) throw Error('JANUSX_REMOTE_SCOPE must be lan or develop')
   const remoteDefine = { __JANUSX_REMOTE_SCOPE__: JSON.stringify(remoteScope), __JANUSX_LOCAL_PLUGIN__: 'null' }
@@ -109,7 +100,6 @@ export default defineConfig(async ({ command }) => {
       },
       resolve: {
         alias: {
-          ...previewIcons,
           '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts'), '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts'),
           '@': resolve(__dirname, 'src/renderer/src')
         }

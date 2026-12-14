@@ -53,7 +53,7 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
   })
 }
 
-test('the expanded toolbox shows the bundled design frame icon for Figma', async ({ page }, testInfo) => {
+test('the expanded toolbox shows the bundled Figma mark', async ({ page }, testInfo) => {
   for (const theme of ['planche', 'dark', 'white']) {
     await page.goto(`/tool-palette.html?theme=${theme}&figma=1`)
     await page.locator('button[data-id="tool-menu"]').click()
@@ -68,7 +68,7 @@ test('the expanded toolbox shows the bundled design frame icon for Figma', async
       const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml')
       return Array.from(svg.querySelectorAll('path, circle'), shape => shape.getAttribute('fill'))
     })
-    expect(fills).toEqual([null, '#F8F3FF', '#FFCA90'])
+    expect(fills.sort()).toEqual(['#00B6FF', '#24CB71', '#874FFF', '#FF3737', '#FF7237'])
     await menu.screenshot({ path: testInfo.outputPath(`figma-toolbox-${theme}.png`) })
   }
 })

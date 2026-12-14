@@ -5,6 +5,11 @@ JanusX is distributed under the MIT license in LICENSE.
 Third-party components retain their own licenses and copyright notices.
 See TRADEMARKS.md for the use of third-party names and marks.
 
+The desktop app includes the Mermaid, Notion, Figma, Docker and CPA icons
+to identify supported integrations. The plugin publisher is JanusX. The
+source repository records artwork origins, changes and permission status
+in src/renderer/src/assets/plugins/SOURCES.md.
+
 The optional Mermaid plugin includes Mermaid.js
 Copyright (c) 2014 - 2022 Knut Sveidqvist
 https://github.com/mermaid-js/mermaid

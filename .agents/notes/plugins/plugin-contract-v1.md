@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-14T10:17:21.465Z",
+  "updated": "2026-12-14T14:59:30.610Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "relations": [
@@ -43,7 +43,7 @@
 
 [发布标识](../../../src/renderer/src/components/plugins/PluginSource.tsx)在目录详情、权限审阅和已安装列表共用。仅当已验证的签名目录或签名包标明发布者为 `JanusX` 时显示「JanusX 官方发布」。其他签名包显示其发布者，缺少发布者时显示「已签名插件包」。链接和复制的开发目录按实际来源标注。Notion 详情将插件发布方与服务提供方分开，Mermaid 详情标明图表引擎在本地运行。
 
-[插件图标记录](../../../src/renderer/src/assets/plugins/SOURCES.md)维护预览素材来源、SHA-256 和授权状态。发布构建使用随仓库提供的功能图标。开发服务器可从被 Git 忽略的 `local-brands/` 目录读取本地品牌预览。第三方标识的权利说明见[商标声明](../../../TRADEMARKS.md)。
+[插件图标记录](../../../src/renderer/src/assets/plugins/SOURCES.md)维护图标来源、修改、SHA-256 和授权状态。开发版和发行版均由宿主内置 Mermaid、Notion、Figma、Docker 和 CPA 的品牌图标，插件市场、工具箱与工具标签共用。分发授权尚未确认，权利归属见[商标声明](../../../TRADEMARKS.md)。
 
 点击目录行的「＋」或详情页的安装按钮会下载插件。安装成功后打开权限审阅，此时插件仍停用。审阅先列出插件来源、工作区范围、允许的操作，以及本机服务和个人记忆等影响。权限明细可展开查看协议名称、网站和文件路径。确认授权后才能启动插件。取消会保留已安装的包。
 

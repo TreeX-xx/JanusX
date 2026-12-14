@@ -6,8 +6,6 @@ The [renderer](../../extensions/plugin-icons.ts) selects an offline icon by plug
 
 The following illustrations were created for JanusX.
 
-- [Mermaid](mermaid.svg) uses a flowchart. [Notion](notion.svg) uses two bookmarked pages.
-- [Figma](figma.svg) uses a selection frame and pointer. [Docker](docker.svg) uses a blue container. [CPA](cpa.svg) uses a gateway with two routes.
 - [Blueprint](blueprint.svg) pairs a pale blue floor plan with a cream drafting triangle.
 - [SuperAgent](superagent.svg) connects a cream lead robot to two lilac workers on a plum tile.
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
@@ -16,19 +14,19 @@ The following illustrations were created for JanusX.
 - The Automations plugin pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
 - [Design](design.svg) uses a cream nib and rose ink stroke on a burgundy tile.
 
-## Local brand previews
+## Third-party plugin icons
 
-The [development server](../../../../../electron.vite.config.ts) uses a matching local file from `local-brands/` when available. This ignored directory is optional. Restart the server after changing files. Production builds always use the functional illustrations above. The hashes identify the preview files reviewed on 2026-12-14, including any adjustments listed here.
+Development and release builds bundle the same five files below. They identify the service or library each plugin uses. JanusX publishes the plugins. The hashes cover the files as bundled, including any adjustments listed here, and were checked on 2026-12-14.
 
-| Preview file | Source and treatment | Permission for use as a distributed plugin icon | SHA-256 |
+| Bundled file | Source and treatment | Permission for use as a distributed plugin icon | SHA-256 |
 | --- | --- | --- | --- |
-| `mermaid.svg` | [Documentation favicon](https://mermaid.ai/open-source/favicon.svg), identical to [Mermaid 12.4.1](https://github.com/mermaid-js/mermaid/blob/mermaid%4012.4.1/docs/public/favicon.svg) | Unconfirmed. See [Mermaid terms §4.2](https://mermaid.ai/terms-of-use/). | `9f9f532d7d58439c63bd57069d708fc281765165b912719b9629a0f783a545c4` |
-| `notion.svg` | [Notion Labs block logo](https://www.notion.so/images/notion-logo-block-main.svg), unchanged | Unconfirmed. See [Notion trademark guidelines](https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b). | `59462b4c554e9fd24059ecaedf686b9952a39ad4b73681899d8bec7128c1300b` |
-| `figma.svg` | [Figma full-color icon](https://www.figma.com/using-the-figma-brand/), outer whitespace trimmed with a square viewBox | Unconfirmed for this crop and placement. | `8b5abc289377433132e82ac666fdb54116361b4b360d12d1facf6743d4421067` |
-| `docker.svg` | [Docker documentation whale](https://github.com/docker/docs/blob/main/assets/icons/Whale.svg), filled blue, retrieved 2026-11-03 | Unconfirmed. See [Docker trademark guidelines](https://www.docker.com/legal/trademark-guidelines/). | `2146f36ac89509737967491a3b8549b68cd3b64efc160460607bbe32e92e32de` |
-| `cpa.jpg` | [Router-For.ME management UI](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/blob/main/logo.jpg), retrieved 2026-11-03 | [MIT software license](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/blob/main/LICENSE). Brand use unconfirmed. | `8421570cb6e9a37774e3dde40e404c437245e172ed9bff1243620f73282a1e8b` |
+| [mermaid.svg](mermaid.svg) | [Documentation favicon](https://mermaid.ai/open-source/favicon.svg), identical to [Mermaid 12.4.1](https://github.com/mermaid-js/mermaid/blob/mermaid%4012.4.1/docs/public/favicon.svg) | Unconfirmed. See [Mermaid terms §4.2](https://mermaid.ai/terms-of-use/). | `9f9f532d7d58439c63bd57069d708fc281765165b912719b9629a0f783a545c4` |
+| [notion.svg](notion.svg) | [Notion Labs block logo](https://www.notion.so/images/notion-logo-block-main.svg), unchanged | Unconfirmed. See [Notion trademark guidelines](https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b). | `59462b4c554e9fd24059ecaedf686b9952a39ad4b73681899d8bec7128c1300b` |
+| [figma.svg](figma.svg) | [Figma full-color icon](https://www.figma.com/using-the-figma-brand/), outer whitespace trimmed with a square viewBox | Unconfirmed for this crop and placement. | `8b5abc289377433132e82ac666fdb54116361b4b360d12d1facf6743d4421067` |
+| [docker.svg](docker.svg) | [Docker documentation whale](https://github.com/docker/docs/blob/main/assets/icons/Whale.svg), filled blue, retrieved 2026-11-03 | Unconfirmed. See [Docker trademark guidelines](https://www.docker.com/legal/trademark-guidelines/). | `2146f36ac89509737967491a3b8549b68cd3b64efc160460607bbe32e92e32de` |
+| [cpa.jpg](cpa.jpg) | [Router-For.ME management UI](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/blob/main/logo.jpg), retrieved 2026-11-03 | [MIT software license](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/blob/main/LICENSE). Brand use unconfirmed. | `8421570cb6e9a37774e3dde40e404c437245e172ed9bff1243620f73282a1e8b` |
 
-For a new integration, describe the function and identify the plugin publisher separately from the service. Record the source, rights holder, file hash, modifications and the permission covering each distribution channel before shipping a third-party mark. When permission is unclear, use an original illustration of the function. See [Third-party trademarks](../../../../../TRADEMARKS.md).
+For each integration, distinguish the plugin publisher from the service provider. Record the source, rights holder, file hash, modifications and permission status for each distribution channel. Update this table when the artwork or permission changes. See [Third-party trademarks](../../../../../TRADEMARKS.md).
 
 ## Featured covers
 

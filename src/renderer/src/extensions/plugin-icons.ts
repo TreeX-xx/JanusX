@@ -1,6 +1,7 @@
+// Note: .agents/notes/plugins/plugin-contract-v1.md
 import { createLucideIcon, type LucideIcon } from 'lucide-react'
 import designIcon from '@/assets/plugins/design.svg'
-import cpaIcon from '@/assets/plugins/cpa.svg'
+import cpaIcon from '@/assets/plugins/cpa.jpg'
 import mermaidIcon from '@/assets/plugins/mermaid.svg'
 import notionIcon from '@/assets/plugins/notion.svg'
 import figmaIcon from '@/assets/plugins/figma.svg'
