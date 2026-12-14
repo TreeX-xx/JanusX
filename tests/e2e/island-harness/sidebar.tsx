@@ -39,6 +39,39 @@ const terminals: Terminal[] = [
   { id: 'feature-cli', workspaceId: 'ws-0', cwd: root + '-sidebar', name: 'Refine sidebar navigation', preset: 'claude', status: 'running' },
 ]
 const background: Terminal = { id: 'background', workspaceId: 'ws-1', cwd: workspaces[1].path, name: 'Runtime validation', preset: 'codex', status: 'error' }
+if (params.has('recognition')) {
+  const ids = ['review', 'shell', 'third', 'fourth', 'fifth', 'sixth']
+  terminals.splice(0, terminals.length, ...ids.map((id, index) => ({
+    ...terminals[0], id, name: 'codex', status: index === 2 ? 'needs-input' as const : 'wait' as const,
+  })))
+  const first = ['请帮我看一下登录回调失败，先不改代码', '', '终端焦点', '历史去重', '侧栏动画', '']
+  const titles = ['登录回调', undefined, '终端焦点', '历史去重', undefined, undefined]
+  const listeners = new Set<() => void>()
+  const calls: string[][] = []
+  const update = () => { for (const listener of listeners) listener() }
+  Object.assign(window.electron.session, {
+    onEvent: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
+    recent: async () => ({
+      bindings: Object.fromEntries(ids.map(id => [id, 'native-' + id])),
+      sessions: ids.map((id, i) => ({
+        id: 'native-' + id, workspaceId: 'ws-0', engine: 'codex', cwd: root, firstPrompt: first[i], title: titles[i],
+        conversationPreview: i === 4 && first[i] ? '继续检查折叠时的闪动' : undefined, updatedAt: '2026-11-25T03:00:00.000Z',
+      })),
+    }),
+    refreshLiveTitles: async (active: string[]) => {
+      calls.push(active)
+      if (active.includes('sixth') && !titles[5]) { titles[5] = '安装包签名'; update() }
+    },
+  })
+  Object.assign(window, { recognition: {
+    calls,
+    change: () => {
+      useWorkspaceStore.getState().updateTerminal('sixth', { status: 'needs-approval' })
+      useWorkspaceStore.getState().removeTerminal('shell')
+    },
+    reset: () => { first[4] = ''; update() },
+  } })
+}
 let droppedTerminal = ''
 Object.assign(window.electron.worktree, {
   list: async (id: string) => id === 'ws-0' ? worktrees : [],

@@ -68,8 +68,8 @@
     "running": "Running",
     "wait": "Idle",
     "needs-action": "Action needed",
-    "needs-input": "Action needed",
-    "needs-approval": "Action needed",
+    "needs-input": "Reply needed",
+    "needs-approval": "Approval needed",
     "degraded": "Degraded",
     "error": "Error"
   },

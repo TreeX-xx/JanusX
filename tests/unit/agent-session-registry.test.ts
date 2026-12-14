@@ -42,6 +42,53 @@ function createInput(terminalId: string, workspaceId = 'ws-1') {
 }
 
 describe('agent session registry', () => {
+  it('keeps the sidebar scoped to the current native conversation across /new, /clear and resume', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const row = registry.createSession({ ...createInput('term'), providerSessionId: 'old' })
+    const summary = () => registry.recentSessions({ workspaceIds: ['ws-1'], terminalIds: ['term'],
+      historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [] }).sessions[0]
+    const snapshot = (threadId: string, ...messages: string[]) => ({ threadId, truncated: false,
+      items: messages.map((text, i) => ({ id: String(i), turnId: String(i), type: 'userMessage' as const, text, status: 'completed' as const })) })
+    registry.noteProviderTitle('term', 'old', 'Old title')
+    registry.notePrompt('term', 'Old question')
+    registry.recordTurnEnd('term', 'done', undefined, 'Old response')
+    registry.notePrompt('term', '/new')
+    expect(summary().title).toBeUndefined()
+    expect(summary().firstPrompt).toBe('')
+    registry.noteProviderSession('term', 'new')
+    registry.noteProviderTitle('term', 'old', 'Late title')
+    registry.noteSidebarSnapshot('term', snapshot('old', 'Late echo'))
+    expect(summary()).toMatchObject({ firstPrompt: '', conversationPreview: undefined })
+    expect(summary().title).toBeUndefined()
+    registry.noteSidebarSnapshot('term', snapshot('new', 'New task', 'Latest question'))
+    expect(summary()).toMatchObject({ firstPrompt: 'New task', conversationPreview: 'Latest question' })
+    registry.noteSidebarSnapshot('term', { ...snapshot('new'), items: [
+      ...snapshot('new', 'New task', 'Latest question').items,
+      { type: 'fileChange', id: 'file', turnId: '1', status: 'completed', text: '', files: [{ path: 'ui.tsx', diff: 'private patch' }] },
+    ] })
+    expect(summary().recentFile).toBe('ui.tsx')
+    registry.noteProviderSession('term', 'old')
+    expect(summary().recentFile).toBeUndefined()
+    registry.noteSidebarSnapshot('term', snapshot('old', 'Old question'))
+    expect(summary().firstPrompt).toBe('Old question')
+    expect(row.turns).toHaveLength(1)
+    expect(row.firstPrompt).toBe('Old question')
+  })
+
+  it('hides the previous OpenCode title on its home screen until the new thread binds', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    registry.createSession({ ...createInput('term'), engine: 'opencode', providerSessionId: 'old' })
+    const summary = () => registry.recentSessions({ workspaceIds: ['ws-1'], terminalIds: ['term'],
+      historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [] }).sessions[0]
+    registry.noteProviderTitle('term', 'old', 'Old title')
+    registry.noteSidebarSnapshot('term', { threadId: 'old', items: [], truncated: false }, true)
+    expect(summary().title).toBeUndefined()
+    registry.notePrompt('term', 'First native message')
+    registry.noteProviderSession('term', 'new')
+    registry.notePrompt('term', 'Follow up')
+    expect(summary()).toMatchObject({ firstPrompt: 'First native message', conversationPreview: 'Follow up' })
+  })
+
   it('pages a consistent newest-first history, searches older prose and counts other scopes', async () => {
     const registry = track(new AgentSessionRegistry(await userDataDir()))
     const importRow = (id: number, cwd: string) => registry.importExternalSession({

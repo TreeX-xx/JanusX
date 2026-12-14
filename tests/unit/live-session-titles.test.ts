@@ -62,6 +62,23 @@ it('publishes a live Codex title and index-only rename, without navigating, chan
   expect(reopened.recentSessions(query).sessions[0].title).toBe('Renamed while idle')
 })
 
+it('rotates through expanded branches four at a time without rereading unchanged transcripts', async () => {
+  const { root, registry, refresh } = await fixture()
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+  for (const id of ids) {
+    const path = join(root, id + '.jsonl')
+    registry.createSession({ terminalId: id, workspaceId: 'ws', engine: 'claude', cwd: root,
+      providerSessionId: id, providerStorePath: root, transcriptPath: path })
+    await writeFile(path, JSON.stringify({ type: 'custom-title', customTitle: id }) + '\n')
+  }
+  const read = vi.spyOn(transcript, 'readTranscriptLines')
+  await refresh('unknown', 'a', ...ids)
+  expect(read).toHaveBeenCalledTimes(4)
+  await refresh(...ids)
+  expect(ids.map(id => registry.recordForTerminal(id)?.title)).toEqual(ids)
+  expect(read).toHaveBeenCalledTimes(6)
+})
+
 it('discards a pending title after a terminal switches native threads', async () => {
   const { root, registry, refresh } = await fixture()
   const store = join(root, 'sessions')

@@ -47,6 +47,8 @@ export interface AgentSessionSummary {
   title?: string
   /** Bounded recent conversation prose with line breaks for Markdown previews. */
   conversationPreview?: string
+  /** Last confirmed file change in the visible native turn, when available. */
+  recentFile?: string
   turnCount: number
   checkpointCount: number
   status: AgentSessionStatus

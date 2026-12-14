@@ -2,7 +2,6 @@ import { localHistorySources, readHistorySourceSettings } from '../sessions/hist
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   SESSION_CHANNELS,
-  RECENT_SESSION_COUNT,
   RECENT_SESSION_LOOKUP_LIMIT,
   type RecentSessionQuery,
   type SessionContinueInput,
@@ -75,7 +74,7 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     ? value.slice(0, limit).filter((id): id is string => typeof id === 'string' && id.length <= 256)
     : []
   ipcMain.handle(SESSION_CHANNELS.refreshLiveTitles, async (_event, terminalIds: unknown) => {
-    await liveTitles.refresh(ids(terminalIds, RECENT_SESSION_COUNT), await readHistorySourceSettings())
+    await liveTitles.refresh(ids(terminalIds), await readHistorySourceSettings())
   })
   ipcMain.handle(SESSION_CHANNELS.recent, async (_event, query?: Partial<RecentSessionQuery>) => {
     await agentSessionRegistry.load().catch(() => undefined)

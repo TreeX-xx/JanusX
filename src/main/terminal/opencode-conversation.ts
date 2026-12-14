@@ -57,6 +57,8 @@ export class OpenCodeConversation extends NativeConversation {
   private nativeSelectionRevision = 0
   private nativeSelectionsPending = 0
   private nativeSelectionUncertain = false
+  /** The native home screen may still expose the previous thread id and messages. */
+  get awaitingNativeSelection(): boolean { return this.nativeSelectionUncertain }
   private interactionRevision = 0
   constructor(id: string, publish: (snapshot: ConversationSnapshot) => void, bind?: (id: string) => void) {
     super(id, 'opencode', publish, bind)

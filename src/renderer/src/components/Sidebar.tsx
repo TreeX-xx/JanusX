@@ -38,7 +38,7 @@ import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-
 import { getVisibleSplitTerminalIds, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
 import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree } from '@/features/workspace/actions'
 import { invalidateEditorFileCache } from '@/stores/editor'
-import { TERMINAL_ATTENTION_ORDER, getTerminalStatusVisual, summarizeTerminalActivity } from '@/lib/terminal-sidebar-visual'
+import { getTerminalStatusVisual, summarizeTerminalActivity } from '@/lib/terminal-sidebar-visual'
 import {
   clearWorkspaceSidebarGroup,
   groupWorkspaceInSidebar,
@@ -60,7 +60,9 @@ import {
 import { openSessionLauncher } from '@/lib/session-launcher'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
-import { SidebarRecentSessions } from './SidebarRecentSessions'
+import { SidebarRecentSessions, SidebarSessionPreview, useSidebarSession } from './SidebarRecentSessions'
+import { sidebarSessionLabel } from '@/lib/sidebar-session'
+import { providerLabel } from '@/lib/terminal-labels'
 import { TitlebarToolGroup } from './TitlebarToolGroup'
 import styles from './Sidebar.module.css'
 
@@ -78,48 +80,6 @@ function createWorkspaceSidebarGroupId(): string {
   return `workspace-group-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function terminalPresetLabel(preset: Terminal['preset'], t: (key: string) => string): string {
-  switch (preset) {
-    case 'claude':
-      return t('terminal:provider.claude')
-    case 'codex':
-      return t('terminal:provider.codex')
-    case 'opencode':
-      return t('terminal:provider.opencode')
-    case 'janus':
-      return t('terminal:provider.janus')
-    case 'pi':
-      return t('terminal:provider.pi')
-    case 'agy':
-      return t('terminal:provider.agy')
-    case 'dsh':
-      return t('terminal:provider.dsh')
-    default:
-      return t('terminal:provider.shell')
-  }
-}
-
-// Preset 图标走共享 TerminalPresetIcon；侧栏单独修正 Codex 在深色主题的对比度。
-// Note: status is a ring with per-state shape and motion; the label lives only in title/aria-label — see .agents/notes/terminal/terminal-status-display.md
-// 形态走共享 TerminalStatusLight（与中部 tab 同一盏灯），此处只保留 tooltip 与 20px 点击区。
-function TerminalStatusIndicator({ status }: { status: Terminal['status'] }) {
-  const { t } = useI18n('terminal')
-  const visual = getTerminalStatusVisual(status)
-  const title = t('common:workspace.terminalStatusTitle', { label: t(visual.labelKey) })
-
-  return (
-    <ThemedTooltip label={title}>
-      <span
-        role="img"
-        aria-label={title}
-        className="flex h-5 w-5 shrink-0 items-center justify-center"
-      >
-        <TerminalStatusLight status={status} />
-      </span>
-    </ThemedTooltip>
-  )
-}
-
 function worktreeDisplayName(path: string, branch: string | null): string {
   if (branch) return branch
   const parts = path.split(/[/\\]/).filter(Boolean)
@@ -131,36 +91,42 @@ function displayBaseRef(ref: string): string {
   return ref.startsWith('origin/') ? ref.slice(7) : ref
 }
 
-function sortTerminalsByAttention(terminals: Terminal[]): Terminal[] {
-  return [...terminals].sort((a, b) => (TERMINAL_ATTENTION_ORDER[a.status] ?? 99) - (TERMINAL_ATTENTION_ORDER[b.status] ?? 99))
-}
-
 function TerminalRow({
   terminal,
+  workspaceExpanded,
   focused,
   inSplit,
   onDragStart,
   onSelect,
 }: {
   terminal: Terminal
+  workspaceExpanded: boolean
   focused: boolean
   inSplit: boolean
   onDragStart: (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => void
   onSelect: (terminal: Terminal) => void
 }) {
   const { t } = useI18n()
-  const presetLabel = terminalPresetLabel(terminal.preset, t)
-  const displayName = terminal.name || presetLabel
+  const { session, number, visible } = useSidebarSession(terminal, workspaceExpanded)
+  const presetLabel = providerLabel(terminal.preset, t)
+  const displayName = sidebarSessionLabel(terminal, presetLabel, session)
+  const ordinal = number === undefined ? '' : String(number).padStart(2, '0')
+  const status = t(terminal.status === 'needs-approval' ? 'terminal:status.needs-approval'
+    : terminal.status === 'needs-input' ? 'terminal:status.needs-input' : getTerminalStatusVisual(terminal.status).labelKey)
   const splitDescription = inSplit ? t('common:navigation.inSplit') : undefined
+  const excerpt = session?.conversationPreview || session?.firstPrompt
+  const details = [presetLabel !== displayName && presetLabel, status, session?.recentFile || terminal.cwd, splitDescription].filter(Boolean).join(' · ')
   return (
-    <ThemedTooltip label={[displayName, presetLabel, terminal.cwd, splitDescription].filter(Boolean).join(' · ')}>
+    <ThemedTooltip variant="sessionPreview" delayMs={200} disabled={!visible} label={
+      <SidebarSessionPreview name={displayName} excerpt={excerpt} details={details} updatedAt={session?.updatedAt ?? terminal.updatedAt} />
+    }>
     <div
       draggable
       role="button"
       tabIndex={0}
       aria-current={focused ? 'true' : undefined}
-      aria-label={displayName}
-      aria-description={splitDescription}
+      aria-label={ordinal + ' ' + displayName}
+      aria-description={excerpt ? excerpt + '\n' + details : splitDescription}
       data-sidebar-terminal={terminal.id}
       data-in-split={inSplit || undefined}
       onPointerDown={(event) => event.stopPropagation()}
@@ -188,12 +154,11 @@ function TerminalRow({
           className="h-4 w-4 shrink-0"
         />
       </span>
-      <span className="min-w-0">
-        <span className={styles.terminalName}>
-          {displayName}
-        </span>
+      <span aria-hidden="true" className={styles.terminalNumber}>{ordinal}</span>
+      <span className={styles.terminalName}>{displayName}</span>
+      <span role="img" aria-label={t('common:workspace.terminalStatusTitle', { label: status })} className="flex">
+        <TerminalStatusLight status={terminal.status} />
       </span>
-      <TerminalStatusIndicator status={terminal.status} />
     </div>
     </ThemedTooltip>
   )
@@ -233,6 +198,7 @@ function WorktreeTerminalBadge({ terminals }: { terminals: Terminal[] }) {
 
 function WorktreeSubList({
   workspaceId,
+  workspaceExpanded,
   workspacePath,
   lastKeptBranch,
   terminals,
@@ -246,6 +212,7 @@ function WorktreeSubList({
 }: {
   workspaceId: string
   workspacePath: string
+  workspaceExpanded: boolean
   lastKeptBranch: string | null
   terminals: Terminal[]
   activeTerminalId: string | null
@@ -290,10 +257,11 @@ function WorktreeSubList({
   if (worktrees.length === 0 && pendingCreations.length === 0 && preservedBranches.length === 0 && terminals.length > 0) {
     return (
       <div>
-        {sortTerminalsByAttention(terminals).map((terminal) => (
+        {terminals.map((terminal) => (
           <TerminalRow
             key={terminal.id}
             terminal={terminal}
+            workspaceExpanded={workspaceExpanded}
             focused={terminal.id === activeTerminalId}
             inSplit={splitTerminalIds.has(terminal.id)}
             onDragStart={onTerminalDragStart}
@@ -449,10 +417,11 @@ function WorktreeSubList({
             </ThemedTooltip>
             {expanded && groupTerminals.length > 0 && (
               <div id={terminalsId} className={styles.terminalGroup}>
-                {sortTerminalsByAttention(groupTerminals).map((terminal) => (
+                {groupTerminals.map((terminal) => (
                   <TerminalRow
                     key={terminal.id}
                     terminal={terminal}
+                    workspaceExpanded={workspaceExpanded}
                     focused={terminal.id === activeTerminalId}
                     inSplit={splitTerminalIds.has(terminal.id)}
                     onDragStart={onTerminalDragStart}
@@ -1129,6 +1098,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         </div>
         <WorkspaceChildren id={`workspace-terminals-${ws.id}`} open={isExpanded}>
           <WorktreeSubList
+            workspaceExpanded={isExpanded}
             workspaceId={ws.id}
             workspacePath={ws.path}
             lastKeptBranch={lastKeptBranchByWorkspace[ws.id] ?? null}
@@ -1200,6 +1170,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             </div>
           </div>
           <ScrollArea className="flex-1 min-h-0 px-2 pb-1" onDragOverCapture={handleWorkspaceListDragOver}>
+            <SidebarRecentSessions visible={visible} workspaces={workspaces} terminals={sidebarTerminals}
+              visibleTerminalId={visibleTerminalId}
+              branchOf={branchOf} onSelectTerminal={handleTerminalSelect} onCloseSidebar={closeOverlay}>
             {orderedWorkspaces.length === 0 ? (
               <div className={styles.emptyState}>
                 <p>{t('common:workspace.empty')}</p>
@@ -1259,9 +1232,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
                 </div>
               </>
             )}
-            <SidebarRecentSessions visible={visible} workspaces={workspaces} terminals={sidebarTerminals}
-              visibleTerminalId={visibleTerminalId}
-              branchOf={branchOf} onSelectTerminal={handleTerminalSelect} onCloseSidebar={closeOverlay} />
+            </SidebarRecentSessions>
           </ScrollArea>
           <TeamFooter />
         </>}

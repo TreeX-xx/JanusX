@@ -964,7 +964,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
               logTerminalDiagnostic('terminal conversation ready', { id, engine, totalMs: Math.round(performance.now() - launchStartedAt) })
             }
             void nativeSideChats.reconcile(managed, snapshot.threadId).catch(error => console.error('[terminal] side chat cleanup failed:', error))
-            if (conversations.get(id) === managed) observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
+            if (conversations.get(id) === managed) {
+              agentSessionRegistry.noteSidebarSnapshot(id, snapshot, managed instanceof OpenCodeConversation && managed.awaitingNativeSelection)
+              observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
+            }
             const window = getMainWindow()
             const interest = window && conversationInterest.get(window.webContents)
             if (interest?.has(id) || interest?.has(null)) {
@@ -1134,7 +1137,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         args,
         providerStorePath: instance.config.providerStorePath,
       })
-      if (nativeBinding) agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
+      if (nativeBinding) {
+        agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
+        if (conversation) agentSessionRegistry.noteSidebarSnapshot(id, conversation.state)
+      }
     }
 
     // AC5/AC6: capture the pid of the pty we are about to register callbacks

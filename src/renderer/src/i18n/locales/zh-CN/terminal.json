@@ -68,8 +68,8 @@
     "running": "运行中",
     "wait": "空闲",
     "needs-action": "待处理",
-    "needs-input": "待处理",
-    "needs-approval": "待处理",
+    "needs-input": "待回复",
+    "needs-approval": "待审批",
     "degraded": "受限",
     "error": "异常"
   },

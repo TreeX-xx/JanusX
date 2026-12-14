@@ -1,7 +1,9 @@
-import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
+import { groupTerminalsByWorktree, openWorkspaceSession } from '@/lib/select-workspace-terminal'
+import { numberSessions, type SessionNumber } from '@/lib/sidebar-session'
+import { useWorktreeStore } from '@/stores/worktree'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
@@ -68,6 +70,7 @@ function useRecentSummaries(queryKey: string, visible: boolean): RecentSessionRe
 }
 
 interface SidebarRecentSessionsProps {
+  children: ReactNode
   visible: boolean
   terminals: Terminal[]
   workspaces: Workspace[]
@@ -77,9 +80,66 @@ interface SidebarRecentSessionsProps {
   onCloseSidebar?: () => void
 }
 
+const SidebarSessions = createContext<{
+  live: Map<string, AgentSessionSummary>
+  numbers: Map<string, SessionNumber>
+  watching: Set<string>
+  visible: boolean
+} | null>(null)
+
+// Own the numbers above collapsible groups. Hiding a branch must not reset its slots.
+function useSessionNumbers(terminals: Terminal[]) {
+  const trees = useWorktreeStore(s => s.worktreesByWorkspace)
+  const previous = useRef(new Map<string, SessionNumber>())
+  const numbers = useMemo(() => {
+    const result = new Map<string, SessionNumber>()
+    const projects = new Map<string, Terminal[]>()
+    for (const terminal of terminals) {
+      const list = projects.get(terminal.workspaceId) ?? []
+      list.push(terminal)
+      projects.set(terminal.workspaceId, list)
+    }
+    for (const [id, list] of projects) {
+      for (const group of groupTerminalsByWorktree(trees[id] ?? [], list)) {
+        const scope = group.worktree && !group.worktree.isMain ? id + '/' + group.worktree.path : id
+        numberSessions(scope, group.terminals, previous.current, result)
+      }
+    }
+    return result
+  }, [trees, terminals])
+  useLayoutEffect(() => { previous.current = numbers }, [numbers])
+  return numbers
+}
+
+export function useSidebarSession(terminal: Terminal, expanded: boolean) {
+  const { live, numbers, watching, visible } = useContext(SidebarSessions)!
+  const { id, preset, cwd } = terminal
+  useLayoutEffect(() => {
+    if (!expanded || !hasLiveSessionTitle(preset) || cwd.startsWith('janusx-workspace://')) return
+    watching.add(id)
+    return () => { watching.delete(id) }
+  }, [expanded, watching, id, preset, cwd])
+  return { session: live.get(id), number: numbers.get(id)?.number, visible: visible && expanded }
+}
+
+export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
+  name: string; excerpt?: string; details: string; updatedAt?: string | number
+}) {
+  const { currentLanguage } = useI18n()
+  const time = updatedAt ? new Date(updatedAt) : undefined
+  return <div className={styles.preview}>
+    <strong>{name}</strong>
+    {excerpt && <span className={styles.excerpt}><SessionSnippet text={excerpt} /></span>}
+    <span className={styles.metadata}>{details}</span>
+    {time && Number.isFinite(time.getTime()) && <time className={styles.metadata} dateTime={time.toISOString()}>
+      {time.toLocaleString(currentLanguage, { dateStyle: 'short', timeStyle: 'short' })}
+    </time>}
+  </div>
+}
+
 // Note: .agents/notes/workbench/terminal-sidebar-states.md
 export function SidebarRecentSessions({
-  visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
+  children, visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {
   const { t } = useI18n()
   const visited = useRecentSessions(s => s.visited)
@@ -98,6 +158,17 @@ export function SidebarRecentSessions({
     hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
   }
   const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
+  const numbers = useSessionNumbers(terminals)
+  const [watching] = useState(() => new Set<string>())
+  const live = useMemo(() => {
+    const byId = new Map(sessions.map(session => [session.id, session]))
+    const active = new Map<string, AgentSessionSummary>()
+    for (const [terminalId, sessionId] of Object.entries(bindings)) {
+      const session = byId.get(sessionId)
+      if (session) active.set(terminalId, session)
+    }
+    return active
+  }, [sessions, bindings])
   const rows = useMemo(() => {
     const byKey = new Map<RecentKey, RecentRow>()
     const canonical = (key: RecentKey) => boundRecentKey(key, bindings)
@@ -127,12 +198,14 @@ export function SidebarRecentSessions({
   const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
     terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))
   useEffect(() => {
-    if (!visible || titleTerminalIds === '[]') return
+    if (!visible) return
     const ids: string[] = JSON.parse(titleTerminalIds)
-    return startExternalSessionSync(() => window.electron.session.refreshLiveTitles(ids), { intervalMs: 2000 })
-  }, [visible, titleTerminalIds])
+    return startExternalSessionSync(async () => {
+      const active = sortedIds([...ids, ...watching])
+      if (active.length) await window.electron.session.refreshLiveTitles(active)
+    }, { intervalMs: 2000 })
+  }, [visible, titleTerminalIds, watching])
 
-  if (rows.length === 0) return null
   const openLastTurn = (row: RecentRow) => {
     if (!row.session) return
     useRecentSessions.getState().visit(row.key, true)
@@ -142,8 +215,9 @@ export function SidebarRecentSessions({
     onCloseSidebar?.()
   }
 
-  return (
-    <section className={styles.recent} aria-label={t('common:navigation.recent')}>
+  return <>
+    <SidebarSessions.Provider value={{ live, numbers, watching, visible }}>{children}</SidebarSessions.Provider>
+    {rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
         <button type="button" className={styles.all} data-session-history-entry=""
@@ -175,11 +249,7 @@ export function SidebarRecentSessions({
           return (
             <li key={key} className={styles.row} data-sidebar-action-row="" data-recent-session={key} data-current={current || undefined}>
               <ThemedTooltip variant="sessionPreview" disabled={!visible} label={
-                <div className={styles.preview}>
-                  <strong>{name}</strong>
-                  {excerpt && <span className={styles.excerpt}><SessionSnippet text={excerpt} /></span>}
-                  <span className={styles.metadata}>{details}</span>
-                </div>
+                <SidebarSessionPreview name={name} excerpt={excerpt} details={details} />
               }>
                 <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
                   aria-description={[excerpt, details].filter(Boolean).join('\n')}
@@ -207,6 +277,6 @@ export function SidebarRecentSessions({
           )
         })}
       </ul>
-    </section>
-  )
+    </section>}
+  </>
 }

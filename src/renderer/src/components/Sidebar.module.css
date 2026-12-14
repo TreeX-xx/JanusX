@@ -164,6 +164,12 @@
   color: var(--shell-muted);
   cursor: pointer;
 }
+.terminalRow[data-sidebar-terminal] {
+  grid-template-columns: 18px auto minmax(0, 1fr) 12px;
+  gap: 5px;
+  padding-inline-end: calc(var(--sidebar-action-inset) + 4px);
+}
+.terminalNumber { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--shell-dim); }
 .terminalRow:active { cursor: grabbing; }
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }
 .worktreeRow[aria-current='true'] .worktreeName { color: var(--shell-text); font-weight: 550; }
