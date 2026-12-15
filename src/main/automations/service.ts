@@ -1,7 +1,10 @@
+import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { automationCardInputSchema, automationInputSchema, isReminder, reviewSchema, type AutomationCard, type AutomationInput, type AutomationDefinition, type AutomationCursor, type AutomationRun } from '../../shared/automations'
+import { automationBatches, automationCardInputSchema, automationInputSchema, automationTargetSchema, retryableRuns, targetKey, isReminder, reviewSchema, type AutomationCard, type AutomationInput, type AutomationDefinition, type AutomationBaselines, type AutomationRun } from '../../shared/automations'
+import { applyChanges, folderRange, resolveFolder, type FolderCursor } from './folder'
+import { deployments, packCursors, prepareTargets, type CursorFile } from './targets'
 import { atomicJson, jsonFiles, readJson } from './storage'
 import { completeReport, git, range, resolveHead, resolveRepository, reviewContext, validateReview, type ReviewContext } from './git'
 import { MISSED_GRACE_MS, RUN_HISTORY_LIMIT, RUN_TIMEOUT_MS, nextOccurrence } from './schedule'
@@ -19,7 +22,7 @@ export class AutomationService {
   private cards = new Map<string, AutomationCard>()
   private deletingCards = new Map<string, AutomationCard & { deletedTaskIds: string[] }>()
   private definitions = new Map<string, AutomationDefinition>()
-  private cursors = new Map<string, AutomationCursor>()
+  private cursors = new Map<string, CursorFile>()
   private runs = new Map<string, AutomationRun>()
   private controllers = new Map<string, AbortController>()
   private flights = new Map<string, Promise<void>>()
@@ -54,6 +57,13 @@ export class AutomationService {
     await atomicJson(this.path(run.definitionId, `runs/${run.id}.json`), run); this.runs.set(run.id, run)
   }
   list() { return structuredClone([...this.definitions.values()]) }
+  async branches(workspaceId: string): Promise<string[]> {
+    const registered = await this.ports.resolveWorkspace(automationTargetSchema.shape.workspaceId.parse(workspaceId))
+    if (!registered || registered.includes('://')) throw new Error('A registered local repository is required')
+    const root = await resolveRepository(registered)
+    const refs = await git(root, ['for-each-ref', '--format=%(refname:strip=2)', 'refs/heads/'])
+    return refs.split(/\r?\n/).filter(name => name && automationTargetSchema.shape.branch.safeParse(name).success)
+  }
   listCards() { return structuredClone([...this.cards.values()]) }
   async saveCard(name: string, id?: string, revision?: number): Promise<AutomationCard> {
     return this.serial(async () => {
@@ -109,7 +119,7 @@ export class AutomationService {
       if (match) await this.purge(match[1])
     }
     for (const id of directories.filter(name => /^[a-zA-Z0-9_-]{1,128}$/.test(name))) {
-      const edit = await readJson<{ definition: AutomationDefinition; cursor: AutomationCursor }>(this.path(id, 'edit.json'))
+      const edit = await readJson<{ definition: AutomationDefinition; cursor: CursorFile }>(this.path(id, 'edit.json'))
       if (edit) {
         await atomicJson(this.path(id, 'cursor.json'), edit.cursor)
         await atomicJson(this.path(id, 'definition.json'), edit.definition)
@@ -126,9 +136,16 @@ export class AutomationService {
       }
       if (!this.cards.has(definition.cardId)) throw new Error(`Missing automation card for ${id}`)
       this.definitions.set(id, definition)
-      const cursor = await readJson<AutomationCursor>(this.path(id, 'cursor.json'))
+      const cursor = await readJson<CursorFile>(this.path(id, 'cursor.json'))
       if (!cursor) throw new Error(`Missing baseline for ${id}`)
+      const expected = definition.additionalTargets ?? []
+      if (expected.length !== (cursor.additional?.length ?? 0) || expected.some((target, index) => targetKey(target) !== targetKey(cursor.additional![index]))) {
+        throw new Error(`Missing or inconsistent target baselines for ${id}`)
+      }
       this.cursors.set(id, cursor)
+      // Admission is journalled before any child starts. Recover the entire batch as interrupted.
+      const batch = await readJson<AutomationRun[]>(this.path(id, 'batch.json'))
+      if (batch) await this.persistBatch(batch)
       for (const file of await jsonFiles(this.path(id, 'runs'))) {
         const run = (await readJson<AutomationRun>(file))!
         this.runs.set(run.id, run)
@@ -138,7 +155,7 @@ export class AutomationService {
     for (const run of this.runs.values()) {
       if (run.report && !run.cursorApplied && ['running', 'succeeded', 'needs_attention'].includes(run.state)) await this.commitCursor(run)
       if (run.state === 'running' || run.state === 'queued') {
-        run.state = run.report ? (this.cursors.get(run.definitionId)?.attention ? 'needs_attention' : 'succeeded') : 'interrupted'
+        run.state = run.report ? (this.cursorFor(run)?.attention ? 'needs_attention' : 'succeeded') : 'interrupted'
         run.reason = run.state === 'interrupted' ? 'Application stopped before completion; run again manually' : run.reason
         run.finishedAt = new Date(this.now()).toISOString(); await this.persistRun(run)
       }
@@ -150,32 +167,41 @@ export class AutomationService {
     const { id: _id, root: _root, revision: _revision, createdAt: _created, nextRunAt: _next, ...input } = definition
     return input
   }
-  async preview(raw: AutomationInput, id?: string, baseline?: string) {
-    const input = automationInputSchema.parse(raw)
-    if (isReminder(input)) return { root: '', head: '', base: '', files: [], noChanges: false }
-    const registered = await this.ports.resolveWorkspace(input.workspaceId)
-    if (!registered || registered.includes('://')) throw new Error('A registered local repository is required')
-    const root = await resolveRepository(registered), head = await resolveHead(root, input.branch)
-    const previous = id ? this.definitions.get(id) : undefined
-    const matching = previous?.root === root && previous?.branch === input.branch && previous?.workspaceId === input.workspaceId
-    return range(root, head, baseline || (matching ? this.cursors.get(id!)?.commit : undefined) || head)
+  private targets(id?: string) {
+    const definition = id && this.definitions.get(id)
+    return definition ? deployments(definition, this.cursors.get(definition.id)!) : []
   }
-  async save(raw: AutomationInput, id?: string, revision?: number, baseline?: string): Promise<AutomationDefinition> {
+  private cursorFor(run: AutomationRun) {
+    return this.targets(run.definitionId).find(item => targetKey(item) === targetKey(run.snapshot))?.cursor
+  }
+  private prepare(input: AutomationInput, id?: string, baseline?: AutomationBaselines, previewFiles = false) {
+    const enabling = input.enabled && !(id && this.definitions.get(id)?.enabled)
+    const started = new Set<string>()
+    if (enabling && id) {
+      for (const run of this.runs.values()) if (run.definitionId === id) started.add(targetKey(run.snapshot))
+    }
+    return prepareTargets(input, key => this.ports.resolveWorkspace(key), this.targets(id), baseline,
+      target => enabling && !started.has(targetKey(target)), previewFiles)
+  }
+  async preview(raw: AutomationInput, id?: string, baseline?: AutomationBaselines) {
+    return (await this.prepare(automationInputSchema.parse(raw), id, baseline, true)).preview
+  }
+  async save(raw: AutomationInput, id?: string, revision?: number, baseline?: AutomationBaselines): Promise<AutomationDefinition> {
     return this.serial(async () => {
       const input = automationInputSchema.parse(raw), previous = id ? this.definitions.get(id) : undefined
       if (id && (!previous || previous.revision !== revision)) throw new Error('revision_conflict: reload the card')
-      const nextId = id ?? randomUUID(), oldCursor = this.cursors.get(nextId)
-      const anchorOnEnable = input.enabled && !previous?.enabled && !oldCursor?.explicitBaseline && this.history(nextId).length === 0 && !baseline
-      const preview = await this.preview(input, anchorOnEnable ? undefined : id, baseline)
+      const nextId = id ?? randomUUID()
+      // A missing repository must never prevent pausing its existing schedule.
+      const pause = previous?.enabled && !input.enabled && !baseline && isDeepStrictEqual({ ...input, enabled: true, cardId: previous.cardId }, this.input(previous))
+      const { preview, cursor } = pause ? { preview: { root: previous.root }, cursor: this.cursors.get(previous.id)! }
+        : await this.prepare(input, id, baseline)
       if (previous && input.cardId && input.cardId !== previous.cardId) throw new Error('A task must remain in its card')
       const cardId = previous?.cardId ?? input.cardId ?? nextId
       let card = this.cards.get(cardId)
       if (!card && (previous || input.cardId)) throw new Error('Automation card not found')
       card = card ? { ...card, revision: card.revision + 1 } : { id: cardId, name: input.name, revision: 1, createdAt: new Date(this.now()).toISOString() }
-      const targetChanged = !previous || isReminder(previous) !== isReminder(input) || previous.root !== preview.root || previous.branch !== input.branch || previous.workspaceId !== input.workspaceId
       const definition: AutomationDefinition = { ...input, cardId, id: nextId, root: preview.root, revision: (previous?.revision ?? 0) + 1,
         createdAt: previous?.createdAt ?? new Date(this.now()).toISOString(), nextRunAt: nextOccurrence(input, this.now()) }
-      const cursor = targetChanged || baseline || anchorOnEnable ? { commit: preview.base, epoch: (oldCursor?.epoch ?? 0) + 1, partialCount: 0, attention: false, explicitBaseline: Boolean(baseline) } : oldCursor!
       // A small edit journal makes definition + baseline changes recoverable across either rename.
       // Invalidate a pending group-delete confirmation before committing a changed child.
       await this.writeCard(card)
@@ -186,27 +212,72 @@ export class AutomationService {
       this.ports.changed(); return structuredClone(definition)
     })
   }
-  async run(id: string, requestKey: string, trigger: 'manual' | 'scheduled' = 'manual', skippedReason?: string): Promise<AutomationRun> {
+  private async persistBatch(batch: AutomationRun[]) {
+    const file = this.path(batch[0].definitionId, 'batch.json')
+    if (batch.length > 1) await atomicJson(file, batch)
+    for (const run of batch) await atomicJson(this.path(run.definitionId, `runs/${run.id}.json`), run)
+    if (batch.length > 1) await rm(file)
+    for (const run of batch) this.runs.set(run.id, run)
+  }
+  private async trimHistory(id: string) {
+    const history = [...this.runs.values()].filter(run => run.definitionId === id)
+    if (history.length <= RUN_HISTORY_LIMIT) return
+    const completed = automationBatches(history.sort((a, b) => b.startedAt.localeCompare(a.startedAt))).filter(batch => batch.every(run => run.finishedAt))
+    for (const item of completed.slice(RUN_HISTORY_LIMIT).flat()) {
+      await rm(this.path(id, `runs/${item.id}.json`), { force: true })
+      this.runs.delete(item.id)
+    }
+  }
+  retry(id: string, batchId: string, requestKey: string) {
+    if (!batchId) throw new Error('Batch required')
+    return this.run(id, requestKey, 'manual', undefined, batchId)
+  }
+  async run(id: string, requestKey: string, trigger: 'manual' | 'scheduled' = 'manual', skippedReason?: string, retryBatch?: string): Promise<AutomationRun> {
     return this.serial(async () => {
       if (this.stopping) throw new Error('Application is stopping')
       if (!/^[a-zA-Z0-9_:.-]{1,200}$/.test(requestKey)) throw new Error('Invalid request key')
-      const definition = this.definitions.get(id), cursor = this.cursors.get(id)
-      if (!definition || !cursor) throw new Error(trigger === 'scheduled' ? 'Schedule changed' : 'Automation not found')
+      const definition = this.definitions.get(id)
+      if (!definition) throw new Error(trigger === 'scheduled' ? 'Schedule changed' : 'Automation not found')
       const occurrenceKey = `${id}:${trigger}:${requestKey}`
-      const previous = [...this.runs.values()].find(run => run.occurrenceKey === occurrenceKey)
+      const history = [...this.runs.values()].filter(run => run.definitionId === id)
+      const previous = history.find(run => run.occurrenceKey === occurrenceKey)
       if (previous) return structuredClone(previous)
       if (trigger === 'scheduled' && (!definition.enabled || definition.nextRunAt !== requestKey)) throw new Error('Schedule changed')
-      const overlapping = [...this.runs.values()].some(run => run.definitionId === id && ['queued', 'running'].includes(run.state))
-      const run: AutomationRun = { id: randomUUID(), definitionId: id, occurrenceKey, trigger, snapshot: structuredClone(definition), cursor: structuredClone(cursor),
-        state: 'queued', startedAt: new Date(this.now()).toISOString(), tasks: definition.tasks.map(task => ({ id: task.id, state: 'pending' })) }
-      if (skippedReason || overlapping || cursor.attention) { run.state = 'skipped'; run.reason = skippedReason || (overlapping ? 'overlapping' : 'needs_attention: select a new baseline'); run.finishedAt = run.startedAt; run.tasks.forEach(task => { task.state = 'skipped' }) }
-      await this.persistRun(run); this.ports.changed()
-      if (run.state === 'queued') {
+      const targets = this.targets(id)
+      const retry = retryBatch ? retryableRuns(history.filter(run => (run.batchId ?? run.id) === retryBatch), history, definition.revision) : []
+      const batchId = targets.length > 1 || retryBatch ? randomUUID() : undefined
+      const startedAt = new Date(this.now()).toISOString(), batch: AutomationRun[] = []
+      const fingerprints = new Map<string, FolderCursor['hashes']>()
+      for (const { cursor, ...target } of targets) {
+        const origin = retry.find(run => targetKey(run.snapshot) === targetKey(target))
+        if (retryBatch && !origin) continue
+        const overlapping = history.some(run => !run.finishedAt && targetKey(run.snapshot) === targetKey(target))
+        if (retryBatch && overlapping) throw new Error('Target is busy')
+        const snapshot = structuredClone({ ...definition, ...target, source: target.source })
+        delete snapshot.additionalTargets
+        const { hashes, ...progress } = cursor
+        const run: AutomationRun = { id: randomUUID(), definitionId: id, batchId, retryOf: origin?.id,
+          occurrenceKey, trigger, snapshot, cursor: progress, state: 'queued', startedAt,
+          tasks: definition.tasks.map(task => ({ id: task.id, state: 'pending' })) }
+        if (skippedReason || overlapping || cursor.attention) {
+          run.state = 'skipped'; run.reason = skippedReason || (overlapping ? 'overlapping' : target.source === 'folder' ? 'folder_reset_required' : 'needs_attention: select a new baseline')
+          run.finishedAt = startedAt; run.tasks.forEach(task => { task.state = 'skipped' })
+          run.notified = true
+        }
+        if (hashes) fingerprints.set(run.id, hashes)
+        batch.push(run)
+      }
+      if (!batch.length) throw new Error('No retryable targets in the current revision')
+      await this.persistBatch(batch)
+      this.ports.changed()
+      for (const run of batch) {
+        if (run.state !== 'queued') continue
         const controller = new AbortController(); this.controllers.set(run.id, controller)
-        const flight = this.execute(run, controller).catch(error => console.error('[automations] persistence failure', error))
+        const flight = this.execute(run, controller, fingerprints.get(run.id)).catch(error => console.error('[automations] persistence failure', error))
         this.flights.set(run.id, flight); void flight.finally(() => this.flights.delete(run.id))
       }
-      return structuredClone(run)
+      if (batch.every(run => run.finishedAt)) await this.trimHistory(id)
+      return structuredClone(batch[0])
     })
   }
   async cancel(id: string): Promise<void> { this.controllers.get(id)?.abort(new Error('cancelled')) }
@@ -255,21 +326,36 @@ export class AutomationService {
   }
   private async commitCursor(run: AutomationRun): Promise<void> {
     if (!this.definitions.has(run.definitionId)) return
-    const cursor = this.cursors.get(run.definitionId)!, definition = this.definitions.get(run.definitionId)!
-    if (cursor.lastRunId === run.id) { run.cursorCommitted = !run.report!.incomplete; run.cursorApplied = true; await this.persistRun(run); return }
-    if (definition.revision !== run.snapshot.revision || cursor.epoch !== run.cursor.epoch || cursor.commit !== run.cursor.commit) {
+    const targets = this.targets(run.definitionId), definition = this.definitions.get(run.definitionId)!
+    const target = targets.find(item => targetKey(item) === targetKey(run.snapshot))
+    const cursor = target?.cursor
+    if (cursor?.lastRunId === run.id) { run.cursorCommitted = !run.report!.incomplete; run.cursorApplied = true; await this.persistRun(run); return }
+    if (!target || !cursor || definition.revision !== run.snapshot.revision || cursor.epoch !== run.cursor.epoch || cursor.commit !== run.cursor.commit) {
       run.reason = 'cursor_conflict: report saved; current baseline retained'; run.cursorApplied = true; await this.persistRun(run); return
     }
     const incomplete = run.report!.incomplete
-    const next = { ...cursor, lastRunId: run.id, commit: incomplete ? cursor.commit : run.report!.head,
+    target.cursor = { ...cursor, lastRunId: run.id, commit: incomplete ? cursor.commit : run.report!.head,
       partialCount: incomplete ? cursor.partialCount + 1 : 0, attention: incomplete && cursor.partialCount + 1 >= 2 }
+    if (!incomplete && run.report!.folder) target.cursor.hashes = applyChanges(cursor.hashes, run.report!.folder)
+    const next = packCursors(targets)
     await atomicJson(this.path(run.definitionId, 'cursor.json'), next); this.cursors.set(run.definitionId, next)
     run.cursorCommitted = !incomplete; run.cursorApplied = true; await this.persistRun(run)
   }
   private async notify(run: AutomationRun): Promise<void> {
     if (!this.definitions.has(run.definitionId)) return
-    // Claim before dispatch: a crash can lose a transient alert, never the durable result or emit it twice.
-    run.notified = true; await this.persistRun(run); this.ports.completed?.(structuredClone(run))
+    // Claim one notification for the entire batch. Prefer opening the target needing attention.
+    if (run.batchId) {
+      const batch = [...this.runs.values()].filter(item => item.batchId === run.batchId)
+      if (!batch.length || batch.some(item => !item.finishedAt || item.batchSummary)) return
+      const unresolved = batch.filter(item => !['succeeded', 'skipped'].includes(item.state) || item.report?.incomplete)
+      const skipped = batch.filter(item => item.state === 'skipped').length
+      const representative = unresolved.find(item => item.state === 'failed') ?? unresolved[0] ?? batch.find(item => item.state === 'succeeded') ?? run
+      representative.batchSummary = { total: batch.length, skipped, unresolved: unresolved.length, succeeded: batch.length - skipped - unresolved.length }
+      run = representative
+    }
+    run.notified = true
+    await this.persistRun(run)
+    this.ports.completed?.(structuredClone(run))
   }
   private async acquire(signal: AbortSignal): Promise<void> {
     while (this.active >= 2) {
@@ -282,11 +368,13 @@ export class AutomationService {
     }
     signal.throwIfAborted(); this.active++
   }
-  private async execute(run: AutomationRun, controller: AbortController): Promise<void> {
-    const { signal } = controller, timeout = setTimeout(() => controller.abort(new Error('timeout')), RUN_TIMEOUT_MS)
+  private async execute(run: AutomationRun, controller: AbortController, hashes?: FolderCursor['hashes']): Promise<void> {
+    const { signal } = controller
+    let timeout: ReturnType<typeof setTimeout> | undefined
     let acquired = false
     try {
       await this.acquire(signal); acquired = true
+      timeout = setTimeout(() => controller.abort(new Error('timeout')), RUN_TIMEOUT_MS)
       run.state = 'running'; await this.serial(() => this.persistRun(run)); this.ports.changed()
       if (isReminder(run.snapshot)) {
         signal.throwIfAborted()
@@ -299,17 +387,26 @@ export class AutomationService {
         run.state = 'succeeded'; return
       }
       const registered = await this.ports.resolveWorkspace(run.snapshot.workspaceId)
-      if (!registered || await resolveRepository(registered) !== run.snapshot.root) throw new Error('Project identity changed')
-      const head = await resolveHead(run.snapshot.root, run.snapshot.branch)
-      const input = await range(run.snapshot.root, head, run.cursor.commit); run.head = head
-      if (input.noChanges) { run.state = 'skipped'; run.reason = 'no_changes'; run.tasks.forEach((task, index) => { task.state = index === 0 ? 'succeeded' : 'skipped' }); return }
-      const context = await reviewContext(input, signal), reviews = [], checks = []
+      const folder = run.snapshot.source === 'folder'
+      if (!registered || registered.includes('://') || await (folder ? resolveFolder(registered) : resolveRepository(registered)) !== run.snapshot.root)
+        throw new Error('Project identity changed')
+      const scan = folder ? await folderRange(run.snapshot.root, { ...run.cursor, hashes }, signal) : undefined
+      const input = scan?.preview ?? await range(run.snapshot.root, await resolveHead(run.snapshot.root, run.snapshot.branch), run.cursor.commit)
+      run.head = input.head
+      if (input.noChanges) {
+        run.state = 'skipped'; run.reason = folder ? 'no_file_changes' : 'no_changes'
+        run.tasks.forEach((task, index) => { task.state = index === 0 ? 'succeeded' : 'skipped' })
+        return
+      }
+      const context = scan?.context ?? await reviewContext(input, signal), reviews = [], checks = []
       const outputs = new Map<string, unknown>()
       for (const [index, task] of run.snapshot.tasks.entries()) {
         signal.throwIfAborted(); const record = run.tasks[index]; record.state = 'running'
         await this.serial(() => this.persistRun(run)); this.ports.changed()
-        if (task.kind === 'git') outputs.set(task.id, input)
+        // Existing pipelines start with 'git'. Both range steps adapt to the selected target.
+        if (task.kind === 'snapshot' || task.kind === 'git') outputs.set(task.id, folder ? { files: input.files, remaining: input.folder?.remaining } : input)
         else if (task.kind === 'command') {
+          if (folder) throw new Error('Git checks require a Git target')
           let output = '', passed = true
           try { output = await git(input.root, ['diff', '--no-ext-diff', '--no-textconv', '--check', input.base, input.head, '--'], signal) }
           catch (error) { const failure = error as { code?: number; stdout?: string }; if (failure.code !== 2) throw error; passed = false; output = failure.stdout ?? '' }
@@ -328,7 +425,7 @@ export class AutomationService {
         // Full report is durable before cursor updates or notification.
         await this.persistRun(run)
         await this.commitCursor(run)
-        run.state = this.cursors.get(run.definitionId)!.attention ? 'needs_attention' : 'succeeded'
+        run.state = this.cursorFor(run)?.attention ? 'needs_attention' : 'succeeded'
       })
     } catch (error) {
       const reportReady = Boolean(run.report && run.tasks.every(task => task.state === 'succeeded'))
@@ -341,8 +438,7 @@ export class AutomationService {
       try {
         await this.serial(async () => {
           await this.persistRun(run)
-          const old = this.history(run.definitionId).filter(item => !['running', 'queued'].includes(item.state)).slice(RUN_HISTORY_LIMIT)
-          for (const item of old) { await rm(this.path(item.definitionId, `runs/${item.id}.json`), { force: true }); this.runs.delete(item.id) }
+          await this.trimHistory(run.definitionId)
         })
         this.ports.changed(); await this.serial(() => this.notify(run))
       } finally { this.controllers.delete(run.id); if (acquired) { this.active--; this.waiters.shift()?.() } }

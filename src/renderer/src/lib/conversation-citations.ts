@@ -1,7 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import type { Nodes } from 'mdast'
 
-// Display contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Display contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 const citationMarker = ':codex-file-citation'
 const previewMarker = '\uE200visualize\uE202'
 const directive = /:codex-file-citation\{((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^{}"'])*)\}|\uE200visualize\uE202([^\uE200\uE201\r\n]*)\uE201/g

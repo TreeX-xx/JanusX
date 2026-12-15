@@ -7,9 +7,15 @@
   "created": "2026-10-03",
   "class": "architecture",
   "tags": [],
-  "updated": "2026-11-20T12:09:55Z",
+  "updated": "2026-12-12T05:27:54.851Z",
   "moduleState": "partial",
-  "role": "project"
+  "role": "project",
+  "codeRefs": [
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/index.ts","role":"entry"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/preload/index.ts","role":"implementation"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/App.tsx","role":"implementation"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/register.ts","role":"implementation"}
+  ]
 }
 ---
 
@@ -17,17 +23,21 @@
 
 ## Responsibility
 
-JanusX 在桌面工作区承载 AI 编程终端、会话与 Agent 执行。各模块入口维护职责、调用边界与当前实现，需求和 Task 保存交付范围与验收记录。
+JanusX 是管理多个 AI 编程助手的桌面工作台。用户登记项目，选择运行环境和工作树，再启动 Shell、外部 CLI 或 Janus 对话。关闭视图、结束进程和恢复历史分别由不同服务处理。
 
 ## Design
 
-[桌面与分发](desktop/module.md)装配窗口、IPC 和应用生命周期。[终端与外部 CLI](terminal/module.md)管理进程、输入输出及状态，[会话与工作区](sessions/module.md)管理会话记录、工作树、对话线程和检查点。[工作台](workbench/module.md)把这些能力组织为分屏、侧栏与文件窗口。
+### 一次开发会话如何运行
 
-[Agent 对话与执行](agent/module.md)连接共享引擎与桌面工具、审批和受管 Worker。[远程与托管协作](remote/module.md)维护手机配对、远程会话操作和 GitHub、GitLab 仓库协作。
+1. [桌面宿主](desktop/module.md)启动 Electron，装配窗口和 IPC。[工作台](workbench/module.md)管理项目导航、分屏、工具、对话与文件视图。
+2. [工作区](workspace/module.md)确定目录、Local／WSL／SSH 环境和工作树。[终端](terminal/module.md)在目标侧启动进程并传送输入输出。[会话](sessions/module.md)维护稳定身份，读取原生转录并判断能否续接。
+3. [Janus 对话与执行](agent/module.md)把模型、工具和审批接到共享引擎。普通对话、SuperAgent 派工和圆桌讨论有各自的权限与记录。
 
-[Note 与蓝图](blueprint/module.md)读取选定 checkout 的原始工程文档，并承接导航、审核和确认写入。[个人记忆](knowledge/module.md)维护画像、个人召回及备忘录。[产品规划](planning/module.md)汇集跨模块安排，各专项的实际交付状态回到所属模块核对。
+### 扩展与数据归属
 
-模块以各目录的 `module.md` 为入口，子模块声明最近上级的 parent，专题通过 module 指向归属。普通分组目录不增加模块层级。模块状态与 Task 验收分别维护；迁移与历史依据见[职责目录整理](blueprint/module-responsibilities.md)。
+[插件平台](plugins/module.md)管理安装、授权与扩展入口。业务模块持有自己的数据。[蓝图](blueprint/module.md)读取所选工作树里的原始 Note，[个人记忆与备忘录](knowledge/module.md)区分画像召回与用户直接编辑的记录。[远程访问](remote/module.md)让获准设备或飞书用户操作电脑上的会话。
+
+跨模块构想归[产品规划](planning/module.md)。从模块进入专题可查设计取舍、需求和验收记录。维护文档时按[归属与迁移规则](blueprint/module-responsibilities.md)处理路径、身份和引用。
 
 ## Acceptance criteria
 

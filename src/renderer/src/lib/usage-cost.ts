@@ -1,6 +1,6 @@
 import { matchAiModel } from '@janusx/llm-core/model-registry'
 import type { AiModelRegistryEntry } from '@janusx/llm-core'
-import type { UsageRecord } from '../../../shared/usage'
+import type { UsageRecord, UsageTokens } from '../../../shared/usage'
 import { asRecord, readModelPricing } from '../components/modelCatalogPanelLogic'
 
 export interface UsageCost {
@@ -26,21 +26,33 @@ function rate(value: unknown): number | undefined {
   return Number.isFinite(amount) && amount >= 0 ? amount : undefined
 }
 
-/** Today's catalog is a reference quote, never a historical provider bill. */
-export function estimateUsageCost(record: UsageRecord, model?: AiModelRegistryEntry): UsageCost {
+// OpenAI documents the long tier for these models as *over* 272K inputs.
+// Other models and thresholds retain the catalog's inclusive minimum.
+const exclusive272kModels = new Set([
+  'openai/gpt-6.2-astra', 'openai/gpt-6.2-astra:batch',
+  'openai/gpt-6.2-sol', 'openai/gpt-6.2-sol:batch',
+])
+
+/** Current catalog reference quote. See .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md */
+export function estimateUsageCost(record: UsageTokens & Pick<UsageRecord, 'timeBasis'>, model?: AiModelRegistryEntry): UsageCost {
   const result = { ...emptyCost(), totalTokens: record.totalTokens, inputUnpriced: record.inputTokens, outputUnpriced: record.outputTokens, cacheReadUnpriced: record.cacheReadTokens ?? 0, cacheWriteUnpriced: record.cacheWriteTokens ?? 0 }
   if (!model) return result
   let pricing = readModelPricing(model)
   if (pricing.overrides !== undefined) {
     if (!Array.isArray(pricing.overrides)) return result
-    if (pricing.overrides.length && record.timeBasis !== 'event') return result
     const prompt = record.inputTokens + (record.cacheReadTokens ?? 0) + (record.cacheWriteTokens ?? 0)
     const rules = pricing.overrides.map(asRecord)
     // Unknown conditions cannot be interpreted as a flat rate.
     if (rules.some(rule => typeof rule.min_prompt_tokens !== 'number' || !Number.isSafeInteger(rule.min_prompt_tokens)
       || rule.min_prompt_tokens < 0 || Object.keys(rule).some(key => !['min_prompt_tokens', 'prompt', 'completion', 'input_cache_read', 'input_cache_write', 'input_cache_write_1h', 'internal_reasoning'].includes(key)))) return result
     for (const rule of rules.sort((a, b) => Number(a.min_prompt_tokens) - Number(b.min_prompt_tokens))) {
-      if (prompt >= Number(rule.min_prompt_tokens)) pricing = { ...pricing, ...rule }
+      const minimum = Number(rule.min_prompt_tokens)
+      const firstEligible = minimum === 272_000 && exclusive272kModels.has(model.id) ? minimum + 1 : minimum
+      if (prompt < firstEligible) continue
+      // Aggregate input bounds each request's prompt. Once a positive
+      // threshold is reachable, the sample cannot identify which tier applied.
+      if (record.timeBasis === 'sample' && firstEligible > 0) return result
+      pricing = { ...pricing, ...rule }
     }
   }
   const add = (tokens: number, value: unknown, field: 'inputUsd' | 'outputUsd' | 'cacheReadUsd' | 'cacheWriteUsd', unpriced: 'inputUnpriced' | 'outputUnpriced' | 'cacheReadUnpriced' | 'cacheWriteUnpriced') => {
@@ -57,8 +69,11 @@ export function estimateUsageCost(record: UsageRecord, model?: AiModelRegistryEn
     add(record.outputTokens, pricing.completion, 'outputUsd', 'outputUnpriced')
   }
   add(record.cacheReadTokens ?? 0, pricing.input_cache_read, 'cacheReadUsd', 'cacheReadUnpriced')
-  // The native ledger has no cache TTL split. Do not guess the cheaper rate.
-  if (pricing.input_cache_write_1h === undefined || rate(pricing.input_cache_write_1h) === rate(pricing.input_cache_write)) {
+  const longWrites = record.cacheWrite1hTokens
+  if (longWrites !== undefined && Number.isSafeInteger(longWrites) && longWrites >= 0 && longWrites <= (record.cacheWriteTokens ?? 0)) {
+    add((record.cacheWriteTokens ?? 0) - longWrites, pricing.input_cache_write, 'cacheWriteUsd', 'cacheWriteUnpriced')
+    add(longWrites, pricing.input_cache_write_1h, 'cacheWriteUsd', 'cacheWriteUnpriced')
+  } else if (pricing.input_cache_write_1h === undefined || rate(pricing.input_cache_write_1h) === rate(pricing.input_cache_write)) {
     add(record.cacheWriteTokens ?? 0, pricing.input_cache_write, 'cacheWriteUsd', 'cacheWriteUnpriced')
   }
   result.usd = result.inputUsd + result.outputUsd + result.cacheReadUsd + result.cacheWriteUsd
@@ -70,22 +85,31 @@ export function aggregateUsageCosts(records: readonly UsageRecord[], models: AiM
   const rows = new Map<string, UsageModelCost>()
   const matches = new Map<string, AiModelRegistryEntry | undefined>()
   const seen = new Set<string>()
-  for (const record of records) {
-    if (seen.has(record.id) || record.at < start || record.at > end || (engine && record.engine !== engine)) continue
-    seen.add(record.id)
-    const name = record.model ?? ''
+  let excludedTokens = 0
+  function add(tokens: UsageTokens, name: string, engine: string, timeBasis: UsageRecord['timeBasis']) {
+    if (name === 'codex-auto-review') {
+      excludedTokens += tokens.totalTokens
+      return
+    }
     if (!matches.has(name)) {
       const match = name ? matchAiModel(name, models) : undefined
       matches.set(name, match && (match.confidence === 'exact' || match.confidence === 'high') ? match.match ?? undefined : undefined)
     }
-    const cost = estimateUsageCost(record, matches.get(name))
-    const key = JSON.stringify([record.engine, name])
-    const row = rows.get(key) ?? { ...emptyCost(), engine: record.engine, model: name }
+    const cost = estimateUsageCost({ ...tokens, timeBasis }, matches.get(name))
+    const key = JSON.stringify([engine, name])
+    const row = rows.get(key) ?? { ...emptyCost(), engine, model: name }
     for (const field of Object.keys(total) as Array<keyof UsageCost>) {
       total[field] += cost[field]
       row[field] += cost[field]
     }
     rows.set(key, row)
   }
-  return { ...total, rows: [...rows.values()].sort((a, b) => b.usd - a.usd || b.totalTokens - a.totalTokens) }
+  for (const record of records) {
+    if (seen.has(record.id) || record.at < start || record.at > end || (engine && record.engine !== engine)) continue
+    seen.add(record.id)
+    if (record.pricingRequests?.length) {
+      for (const request of record.pricingRequests) add(request, request.model, record.engine, 'event')
+    } else add(record, record.model ?? '', record.engine, record.eventId ? 'event' : record.timeBasis)
+  }
+  return { ...total, excludedTokens, rows: [...rows.values()].sort((a, b) => b.usd - a.usd || b.totalTokens - a.totalTokens) }
 }

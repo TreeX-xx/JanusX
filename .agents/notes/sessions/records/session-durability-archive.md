@@ -36,29 +36,25 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:42:42.058Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Session durability with quit flush and archived scope
+# 会话持久化、退出刷盘与归档范围
 
 ## Problem
 
-Session writes raced process lifetime in two ways. Mutations persisted fire-and-forget, so quitting mid-turn could lose the tail, and a fresh process wrote before reading: the first terminal creation persisted an empty view over disk state it had never loaded. Worse, a failed load left no mark, so the next write silently replaced possibly valid data with a partial view. Archived sessions existed in storage but in no scope, so merged work looked deleted instead of shelved.
+应用启动时可能在已有记录尚未读完前收到终端事件。若直接保存新会话，旧记录可能被覆盖。
 
 ## Decision
 
-All registry writes gate on a memoized load, so a fresh process reads before it ever writes and creation can no longer clobber stored sessions. A failed load pauses writes instead of overwriting, distinguishing missing files (fresh start, writes proceed) from corrupt ones (refused with a loud error). Every successful persist leaves a one-level rollback copy beside the store. The shutdown coordinator flushes the registry after checkpoint finalization, so quit loses no tail. The session panel gains an archived scope with its own cache key, rendering shelved sessions with restore disabled and Continue available.
+[会话注册表](../../../../src/main/sessions/session-registry.ts)先加载再修改。区分首次运行时文件缺失与已有文件读取失败，后者应避免把空状态写回。退出时刷新待写记录。归档只改变会话在列表中的范围，不删除提供方原生历史。
 
 ## Alternatives considered
 
-- Multi-generation backup rotation — strongest case is deeper rollback history for forensics. The driver that rules it out is write frequency: every turn would rotate files for history nobody reads, while one rollback copy covers the corruption window.
-- Blocking shutdown on flush failure — strongest case is guaranteed durability. The driver that rules it out is exit reliability: the coordinator already bounds every step, and a hanging disk must never wedge quit.
-- Auto-deleting archived sessions after N days — strongest case is bounded storage without user action. The driver that rules it out is evidence value: shelved sessions are the resume source for merged work, and the 200-session cap already bounds growth.
-- Do nothing / reuse — keep fire-and-forget writes with no load gate. The cost is the clobber window on every cold start and silent overwrites after load failures.
+每次变更都完整重读会增加开销。把读取失败当成空集合虽然简单，却会掩盖损坏并丢失历史。
 
 ## Consequences
 
-- **Gains**: cold starts preserve disk sessions, corrupt stores refuse writes with evidence, every persist keeps a rollback copy, quit flushes through the shutdown coordinator, and archived sessions are browsable with Continue. Registry checks cover the clobber guard, corrupt refusal, rollback copies, and archive filtering; project typecheck, touched-file lint, and bilingual key checks pass.
-- **Costs and limits**: rollback depth is one copy, not a history; layout and scrollback still do not restore on relaunch; shell recreation on boot stays unscheduled. The worktree metadata store keeps its simpler read-through behavior since git remains its source of truth. Built-app Electron acceptance was not exercised here.
+归档后的恢复仍受[引擎能力和身份校验](session-engine-capabilities.md)限制。正常退出刷盘不能保证强制终止前的最后一次写入已完成。

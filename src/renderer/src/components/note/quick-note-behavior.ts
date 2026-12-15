@@ -1,4 +1,4 @@
-// Note: the Markdown editor moved out of this drawer into its own workspace pane — see .agents/notes/workbench/markdown-pane-entry.md
+// Note: the Markdown editor moved out of this drawer into its own workspace pane — see .agents/notes/workbench/files/markdown-pane-entry.md
 import { useDraftCardStore } from '../../stores/draft-card'
 
 export type TerminalLifecycleEvent = 'kill-removed' | 'exit' | 'workspace-switch'
@@ -10,7 +10,7 @@ export function getDrawerPanelId(): string {
   return 'drawer-runtime-panel'
 }
 
-// Note: the drawer keeps a per-view user height clamped between a floor and the pane reserve — see .agents/notes/workbench/runtime-drawer-cards-resize.md
+// Note: the drawer keeps a per-view user height clamped between a floor and the pane reserve — see .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
 export const DRAWER_COLLAPSED_HEIGHT = 28
 export const DRAWER_MIN_HEIGHT = 120
 export const DRAWER_MIN_PANE_HEIGHT = 160

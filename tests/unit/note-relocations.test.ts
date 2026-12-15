@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { checkNotes } from '../../scripts/check-agent-notes.mjs'
-import { readNoteRelocations, resolveNoteRelocation } from '../../scripts/note-relocations.mjs'
+import { readNoteRelocations, resolveNoteRelocation, resolveNoteSurvivor } from '../../scripts/note-relocations.mjs'
 
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
@@ -85,4 +85,18 @@ it('resolves a subsequent product reorganization and still verifies the final id
   expect(checkNotes(root).errors).toEqual([])
   await writeFile(join(root, reorganized), note(3, 'Wrong final identity.'))
   expect(checkNotes(root).errors.join('\n')).toContain('broken relative link ./old.md')
+})
+
+it('checks each survivor across moves and repeated consolidation', async () => {
+  const root = await fixture()
+  const final = '.agents/notes/workspace/topic.md'
+  await writeFile(join(root, 'docs/migrations/note-domains.json'), JSON.stringify({ sources: [{ source: oldPath, target: final }] }))
+  const moves = readNoteRelocations(root)
+  const first = { absorbedInto: intermediate, survivingId: id(2) }
+  const next = { id: id(2), absorbedInto: oldPath, survivingId: id(3) }
+  const absorbed = new Map([[target, next]])
+  expect(resolveNoteSurvivor(first, moves, absorbed)).toEqual({ path: final, id: id(3) })
+  expect(() => resolveNoteSurvivor({ ...first, survivingId: id(4) }, moves, absorbed)).toThrow('identity mismatch')
+  absorbed.set(final, { id: id(3), ...first })
+  expect(() => resolveNoteSurvivor(first, moves, absorbed)).toThrow('Cyclic Note absorption')
 })

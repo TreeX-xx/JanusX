@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/git-workbench.md
+// Note: .agents/notes/workspace/git-workbench.md
 import { ScrollArea } from '@janusx/ui'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, GitBranch, RefreshCw } from 'lucide-react'

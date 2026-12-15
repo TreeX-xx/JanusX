@@ -1,5 +1,49 @@
 import { test, expect } from '@playwright/test'
 
+test('an explicit Design tag opens a known page directly without starting an Agent turn', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&designCapability')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('show src/Login.tsx #des')
+  await page.getByRole('option', { name: /Design preview.*current work/ }).waitFor()
+  await input.press('Enter')
+  await expect(input.locator('[data-capability="design"]')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).capabilityDesignSessions())).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).capabilityDesignSessions())).toEqual([
+    expect.objectContaining({ page: 'preview', source: 'src/Login.tsx' }),
+  ])
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})
+
+test('a Figma capability tag resolves the project reference and checks the native thread on send', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toBeVisible()
+  const url = 'https://www.figma.com/design/File123/Settings?node-id=1-2'
+  await page.evaluate(link => {
+    const fixture = window as typeof window & { capabilityCalls: unknown[] }
+    fixture.capabilityCalls = []
+    Object.assign(window.electron, { design: { ...window.electron.design, figmaContext: async () => {
+      fixture.capabilityCalls.push('lookup')
+      return { url: link }
+    } } })
+    window.electron.terminal.codexFigma = async (_id, threadId, epoch, action) => {
+      fixture.capabilityCalls.push([threadId, epoch, action])
+      return 'ready'
+    }
+  }, url)
+  await input.fill('Implement settings #fig')
+  await expect(page.getByRole('option', { name: /Figma.*specified Figma design/ })).toBeVisible()
+  await input.press('Enter')
+  await expect(input.locator('[data-capability="figma"]')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).capabilityCalls)).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends[0])).toContain(url)
+  expect(await page.evaluate(() => (window as any).capabilityCalls)).toEqual(['lookup', ['native-thread', 0, 'check']])
+  await expect(page.locator('[data-prompt-capability="figma"]')).toBeVisible()
+  await expect(page.getByText('Capabilities selected for this request', { exact: false })).toHaveCount(0)
+})
+
 test('Ctrl+J inserts a newline at the selection without sending, with spellcheck disabled', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
@@ -424,5 +468,38 @@ test('Figma project handoff returns to the original Codex draft without launchin
   await page.evaluate(() => window.dispatchEvent(new Event('fixture:figma-handoff')))
   await page.getByRole('button', { name: 'Add to current draft' }).click()
   await expect(input).toHaveText('Keep these instructions\n\nhttps://www.figma.com/design/Fixture', { useInnerText: true })
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+})
+
+test('a dormant conversation restores its draft, latest transcript and pending approval', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('Keep this draft')
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
+    turnId: null, items: [{ id: 'old', turnId: 'prior', type: 'agentMessage', text: 'Old transcript', status: 'completed' }],
+  }))
+  await expect(page.getByText('Old transcript', { exact: true })).toBeVisible()
+  const toggle = page.getByRole('button', { name: 'Other workspace' })
+  await toggle.click()
+  await expect(page.locator('[data-history-key]')).toHaveCount(0, { timeout: 10000 })
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
+    turnId: 'next', items: [{ id: 'new', turnId: 'next', type: 'agentMessage', text: 'Background update', status: 'completed' }],
+    approvals: [{ id: 'approval', itemId: 'tool', kind: 'command', description: 'Approve background operation' }],
+  }))
+  await expect(page.getByText('Background update', { exact: true })).toHaveCount(0)
+  await toggle.click()
+  await expect(page.getByText('Background update', { exact: true })).toBeVisible()
+  await expect(page.getByText('Approve background operation', { exact: true }).first()).toBeVisible()
+  await expect(input).toHaveText('Keep this draft')
+})
+
+test('an Automations tag transfers a request to Island without sending a terminal prompt', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&automationCapability')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('Review every Monday #自动')
+  await page.getByRole('option', { name: /^Automations/ }).click()
+  await expect(input.locator('[data-capability="automations"]')).toBeVisible()
+  await input.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { automationPrefill(): string }).automationPrefill())).toBe('#Automations Review every Monday')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
 })

@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 
-test('both new-terminal entry points put Agy third among the AI tools', async ({ page }) => {
+test('the session launcher owns engine choices in both single-pane layouts', async ({ page }) => {
   await page.goto('/theme-surfaces.html?project')
   await page.getByRole('combobox', { name: 'Choose terminal' }).click()
   const choices = page.getByRole('listbox')
@@ -13,9 +13,9 @@ test('both new-terminal entry points put Agy third among the AI tools', async ({
     await page.goto('/pane-tabs.html?single&' + (docked ? 'docked' : 'rail'))
     await page.getByRole('button', { name: docked ? 'Session actions' : /Pane actions/ }).click()
     const menu = page.getByRole('menu', { name: docked ? 'Session actions' : 'Pane actions', exact: true })
-    if (!docked) await menu.getByRole('menuitem', { name: 'New terminal in this pane' }).click()
     await expect(menu).toBeVisible()
-    expect(await readPresets(menu)).toEqual(launcherPresets)
+    await expect(menu.getByRole('menuitem', { name: /New .*terminal|New session/i })).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: /end current terminal/i })).toBeVisible()
   }
 })
 

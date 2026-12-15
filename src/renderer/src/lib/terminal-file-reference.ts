@@ -59,7 +59,7 @@ function activeWorkspaceFileTextDrag(dataTransfer: DataTransfer): WorkspaceFileD
 }
 
 // Note: verify the same-renderer drag when the native drag data loses its custom type.
-// .agents/notes/workbench/terminal-dialog-dual-mode.md
+// .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 export function canDropWorkspaceFileReference(dataTransfer: DataTransfer): boolean {
   return hasWorkspaceFileDrag(dataTransfer) || activeWorkspaceFileTextDrag(dataTransfer) !== null
 }

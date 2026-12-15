@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron'
+import { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { loadRendererWindow } from './renderer-loader'
 import { workbenchZoomPreferences } from './appearance'
@@ -28,10 +28,6 @@ export function createStandaloneBrowserWindow(surfaceId: string): BrowserWindow 
       ...workbenchZoomPreferences(),
       webviewTag: false,
     },
-  })
-  window.webContents.setWindowOpenHandler((details) => {
-    void shell.openExternal(details.url)
-    return { action: 'deny' }
   })
   void loadRendererWindow(
     window,

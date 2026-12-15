@@ -8,6 +8,7 @@ const INTERACTIVE_DESCENDANT_SELECTOR = [
   'textarea',
   'select',
   'a[href]',
+  '.md-table-wrap', // The browser owns text selection and horizontal scrolling here.
   '[contenteditable]:not([contenteditable="false"])',
   '[role="button"]',
   '[role="checkbox"]',

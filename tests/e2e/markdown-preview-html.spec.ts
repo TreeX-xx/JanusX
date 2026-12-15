@@ -57,3 +57,83 @@ test('resolves Markdown and HTML local images and source sets and strips executa
   await expect(preview.locator('script, iframe, style, [onerror]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).previewExecutable)).toBeUndefined()
 })
+
+test('refreshes changed local images and source sets in an open preview', async ({ page }) => {
+  await page.evaluate(async () => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths = { 'replace.svg': 120, 'steady.svg': 100 }
+    harness.imageReads = []
+    window.electron.file.readBinary = async (path: string) => {
+      const file = path.split(/[\\/]/).at(-1)!
+      const width = harness.imageWidths[file]
+      harness.imageReads.push(file)
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="80"/>`
+      return { base64: btoa(svg), mimeType: 'image/svg+xml', size: svg.length }
+    }
+    await harness.open('docs/images.md', [
+      '![Markdown image](./replace.svg)',
+      '<picture><source srcset="./replace.svg"/><img src="./steady.svg" alt="Picture"/></picture>',
+      '![Unchanged image](./steady.svg)',
+    ].join('\n\n'))
+  })
+
+  const imageWidth = (name: string) => expect.poll(() => page.locator('.markdown-preview').getByRole('img', { name, exact: true })
+    .evaluate((image: HTMLImageElement) => image.naturalWidth))
+  await imageWidth('Markdown image').toBe(120)
+  await imageWidth('Picture').toBe(120)
+  await imageWidth('Unchanged image').toBe(100)
+
+  await page.evaluate(() => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths['replace.svg'] = 200
+    harness.emitFileChange({ workspacePath: 'C:/fixture', changedFilePath: 'C:\\fixture\\docs\\replace.svg' })
+  })
+  await imageWidth('Markdown image').toBe(200)
+  await imageWidth('Picture').toBe(200)
+  await imageWidth('Unchanged image').toBe(100)
+  expect((await page.evaluate(() => (window as any).previewHarness.imageReads as string[])).sort())
+    .toEqual(['replace.svg', 'replace.svg', 'steady.svg'])
+
+  await page.evaluate(() => {
+    const harness = (window as any).previewHarness
+    harness.imageWidths['steady.svg'] = 160
+    harness.emitFileChange({ workspacePath: 'C:/fixture', changedFilePath: null })
+  })
+  await imageWidth('Unchanged image').toBe(160)
+})
+
+test('routes preview links from the document scope and keeps fragments in the page', async ({ page }) => {
+  const markdown = [
+    '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked image" /></a>',
+    '[Workspace file](/guide.md)',
+    '[Sibling file](../README.md)',
+    '[On this page](#preview-target)',
+    '[Unsupported](irc://example.org/channel)',
+  ].join('\n\n')
+  await page.evaluate(content => {
+    const harness = (window as any).previewHarness
+    harness.filesOpened = []
+    window.electron.window.openEditor = async request => {
+      harness.filesOpened.push(request)
+      return request.filePath?.endsWith('guide.md') ? { success: false, error: 'Fixture: file unavailable' } : { success: true }
+    }
+    return harness.open('docs/README.md', content)
+  }, markdown)
+  const preview = page.locator('.markdown-preview')
+  const initialUrl = page.url()
+  await preview.getByRole('link', { name: 'Linked image' }).focus()
+  await page.keyboard.press('Enter')
+  await preview.getByRole('link', { name: 'Sibling file' }).click({ button: 'middle' })
+  await preview.getByRole('link', { name: 'Workspace file' }).click()
+  await expect(preview.getByRole('alert')).toHaveText('Fixture: file unavailable')
+  expect(await page.evaluate(() => (window as any).previewHarness.filesOpened)).toEqual([
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/docs/assets/diagram one.svg' },
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/README.md' },
+    { workspacePath: 'C:/fixture', filePath: 'C:/fixture/guide.md' },
+  ])
+  await expect(preview.getByText('Unsupported')).toBeVisible()
+  await expect(preview.getByRole('link', { name: 'Unsupported' })).toHaveCount(0)
+  await expect(page).toHaveURL(initialUrl)
+  await preview.getByRole('link', { name: 'On this page' }).click()
+  await expect(page).toHaveURL(`${initialUrl}#preview-target`)
+})

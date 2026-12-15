@@ -11,9 +11,11 @@ if (!plugin || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(plugin) || !catalogPath) 
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
 const trust = await readJson('plugins/catalog/trust.json')
 const batch = await readJson('plugins/catalog/package-candidates.json')
-const reviewed = batch.packages[plugin] ?? batch.published?.[plugin]
+const candidate = batch.packages[plugin] ?? batch.published?.[plugin]
+const manifest = await readJson(`plugins/${plugin}/manifest.json`)
+// A later independent release may supersede a pinned pre-release.
+const reviewed = candidate?.version === manifest.version ? candidate : undefined
 const host = reviewed ? batch.testedHost : (await readJson('package.json')).version
-const manifest = reviewed ? { id: 'official.' + plugin, version: reviewed.version } : await readJson(`plugins/${plugin}/manifest.json`)
 const api = await distributionLibrary()
 const location = api.officialPluginReleaseLocation(manifest.id, manifest.version)
 if (!location || manifest.id !== `official.${plugin}`) throw new Error('Invalid official plugin release identity')

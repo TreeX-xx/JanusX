@@ -90,6 +90,8 @@ export interface AgentHookCoordinatorEvent {
 }
 
 export interface AgentHookCompletion {
+  workspaceId?: string
+  workspacePath?: string
   turnId: string
   terminalId: string
   engine: AgentEngine

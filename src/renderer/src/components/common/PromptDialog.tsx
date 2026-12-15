@@ -20,6 +20,7 @@ export interface PromptDialogProps {
   defaultValue?: string
   description?: ReactNode
   confirmOnly?: boolean
+  requireExplicitConfirm?: boolean
   busy?: boolean
   /** 仅展示确认按钮(用于错误告知类对话框) */
   hideCancel?: boolean
@@ -40,6 +41,7 @@ export function PromptDialog({
   defaultValue,
   description,
   confirmOnly = false,
+  requireExplicitConfirm = false,
   busy = false,
   hideCancel = false,
   tone = 'primary',
@@ -55,8 +57,11 @@ export function PromptDialog({
   const resolvedCancelText = cancelText ?? t('common:action.cancel')
   const [value, setValue] = useState('')
   const inputId = useId()
+  const descriptionId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const explicitConfirm = confirmOnly && requireExplicitConfirm
 
   // open 切到 true 时：重置为 defaultValue 并在下一帧 focus + 全选
   useEffect(() => {
@@ -64,21 +69,26 @@ export function PromptDialog({
     setValue(defaultValue ?? '')
   }, [open, defaultValue])
 
-  // 无输入框时把焦点放到对话框容器上（而不是确认按钮）：
-  // 程序化 focus 按钮会触发 :focus-visible，让危险按钮意外出现高亮光圈
   useEffect(() => {
     if (!open) return
+    const previousFocus = document.activeElement
     const t = requestAnimationFrame(() => {
       const el = inputRef.current
       if (el) {
         el.focus()
         el.select()
       } else {
-        dialogRef.current?.focus()
+        const target = explicitConfirm ? cancelRef.current ?? dialogRef.current : dialogRef.current
+        target?.focus()
       }
     })
-    return () => cancelAnimationFrame(t)
-  }, [open])
+    return () => {
+      cancelAnimationFrame(t)
+      if (explicitConfirm && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true })
+      }
+    }
+  }, [open, explicitConfirm])
 
   if (!open) return null
 
@@ -88,6 +98,7 @@ export function PromptDialog({
 
   const submit = () => {
     if (!canConfirm) return
+    if (explicitConfirm) dialogRef.current?.focus()
     onConfirm(trimmed)
   }
 
@@ -104,9 +115,19 @@ export function PromptDialog({
       e.preventDefault()
       e.stopPropagation()
       if (!busy) onCancel()
-    } else if (e.key === 'Enter' && confirmOnly) {
+    } else if (e.key === 'Enter' && confirmOnly && !explicitConfirm) {
       e.preventDefault()
       submit()
+    } else if (e.key === 'Tab' && explicitConfirm) {
+      const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      const focused = document.activeElement
+      if (!first || (e.shiftKey ? focused === first || focused === e.currentTarget : focused === last)) {
+        e.preventDefault()
+        const target = e.shiftKey ? last : first
+        target?.focus()
+      }
     }
   }
 
@@ -124,12 +145,13 @@ export function PromptDialog({
         aria-modal="true"
         aria-busy={busy}
         aria-label={title}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         onKeyDown={onDialogKeyDown}
       >
         <div className="prompt-dialog__title">{title}</div>
 
-        {description ? <div className="prompt-dialog__description">{description}</div> : null}
+        {description ? <div id={descriptionId} className="prompt-dialog__description">{description}</div> : null}
         {!confirmOnly && label ? <label className="prompt-dialog__label" htmlFor={inputId}>{label}</label> : null}
 
         {!confirmOnly ? (
@@ -149,7 +171,7 @@ export function PromptDialog({
 
         <div className="prompt-dialog__actions">
           {!hideCancel && (
-            <button type="button" className="blueprint-btn" disabled={busy} onClick={onCancel}>
+            <button ref={cancelRef} type="button" className="blueprint-btn" disabled={busy} onClick={onCancel}>
               {resolvedCancelText}
             </button>
           )}

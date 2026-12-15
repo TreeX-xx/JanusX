@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -11,9 +12,9 @@ import { useExtensionViews } from '@/extensions/react'
 import { ExtensionViewHost } from '@/extensions/ExtensionViewHost'
 import { useWorktreeStore } from '@/stores/worktree'
 import { JanusIdentityCore } from './JanusIdentityCore'
-import { WorkflowXMonitor } from './WorkflowXMonitor'
 import { getJanusAgentIdentity } from './janusIdentity'
 import { JanusChat } from './JanusChat'
+import composerStyles from '../ComposerOptions.module.css'
 import { RoundtableArrival } from './RoundtableArrival'
 import type { RoundtableView } from './JanusRoundtablePane'
 import type { RoundtableTopicDraft } from './RoundtableTopic'
@@ -124,11 +125,11 @@ export function JanusIslandExpandedShell({
     }
     const body = bodyRef.current
     const width = body?.querySelector('.janus-chat-sidebar')?.getBoundingClientRect().width
-    if (!width || !body?.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return open()
+    if (!width || !body?.startViewTransition || prefersReducedMotion()) return open()
     sidebarFold.current?.skipTransition()
     body.style.setProperty('--rt-sidebar-width', width + 'px')
     body.dataset.sidebarFold = ''
-    // Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md — only the outgoing list is captured.
+    // Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md — only the outgoing list is captured.
     const fold = body.startViewTransition({ update: () => {
       if (sidebarFold.current === fold && body.closest('[data-stage="expanded"]')) flushSync(open)
     } })
@@ -148,11 +149,11 @@ export function JanusIslandExpandedShell({
   }
   const resumeMeeting = roundtableEnabled && !inRoom && (hasMeeting || !!saved(meetingKey, true))
   const entryLabel = t(inRoom ? 'room.back' : resumeMeeting ? 'room.resume' : 'room.launch')
-  const roundtableAction = (chatDraft: string) => roundtableEnabled && <button type="button" className="rt-entry" data-roundtable-control
+  const roundtableAction = (chatDraft: string) => roundtableEnabled && <button type="button" className={`rt-entry ${composerStyles.control}`} data-roundtable-control
     aria-pressed={inRoom} aria-label={inRoom ? t('island.expanded.view.roundtable') : entryLabel} title={entryLabel}
     onFocus={event => { if (event.relatedTarget instanceof HTMLTextAreaElement) rememberSelection(event.relatedTarget) }}
     onPointerDown={() => rememberSelection(document.activeElement)} onClick={() => inRoom ? setView('chat') : enterRoom(chatDraft)}>
-    <RoundtableMark />{t(resumeMeeting ? 'room.resume' : 'island.expanded.view.roundtable')}
+    <RoundtableMark /><span>{t(resumeMeeting ? 'room.resume' : 'island.expanded.view.roundtable')}</span>
   </button>
   const visibleViews: JanusExpandedView[] = ['monitor', 'chat']
 
@@ -373,7 +374,6 @@ export function JanusIslandExpandedShell({
                                 : monitorStatusText}
                           </strong>
                         </div>
-                        <WorkflowXMonitor />
                       </div>
                     </div>
                     <div className="janus-monitor-right">
@@ -452,6 +452,7 @@ export function JanusIslandExpandedShell({
                 </Suspense>}
                 <div className={chatVisible ? 'janus-chat-view' : 'janus-chat-view janus-chat-view--hidden'}><JanusChat key={conversationController?.conversationId}
                   visible={stage === 'expanded' && chatVisible} focused={!inRoom}
+                  automationShortcuts={!inRoom && !preparingTopic}
                   composerAction={roundtableAction}
                   showConversationNavigation={!inRoom}
                   messagesHidden={preparingTopic} showContextIndicator={!preparingTopic}

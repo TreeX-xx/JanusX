@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 import { createTwoFilesPatch } from 'diff'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -168,6 +168,7 @@ export class AgyConversation extends NativeConversation {
         cwd: this.options.cwd, mcpServers: this.office ? [this.office.server] : [], ...(resume ? { sessionId: resume } : {}),
       })
       valid()
+      if (resume && response.sessionId && response.sessionId !== resume) throw new Error('Antigravity did not load the selected conversation')
       this.bindId(str(response.sessionId) || resume || '')
       this.settings(response.configOptions)
       for (const params of initialUpdates.values()) this.acpFrame(acp, 'session/update', params)

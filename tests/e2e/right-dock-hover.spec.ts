@@ -74,28 +74,24 @@ for (const theme of ['dark', 'white', 'planche']) {
   })
 }
 
-test('the new session field spans the titlebar and respects reduced motion', async ({ page }, info) => {
+test('the empty session field stays inside the terminal area and respects reduced motion', async ({ page }, info) => {
   await page.goto('/onboarding.html?existing&theme=dark')
   await page.getByRole('button', { name: '新建会话', exact: true }).click()
   const launcher = page.locator('[data-session-launcher]:visible')
-  const stage = launcher.locator('..')
   const titlebar = page.locator('.workbench-titlebar')
   const top = (await titlebar.boundingBox())!
   const body = (await launcher.boundingBox())!
-  const field = (await stage.boundingBox())!
-  expect(field.y).toBe(top.y)
   expect(body.y).toBe(top.y + top.height)
-  expect(field.y + field.height).toBe(body.y + body.height)
-  expect(await stage.evaluate(el => getComputedStyle(el, '::before').maskImage)).toContain('session-dot-field')
-  const transform = () => stage.evaluate(el => getComputedStyle(el, '::before').transform)
+  expect(await launcher.evaluate(el => getComputedStyle(el, '::before').maskImage)).toContain('session-dot-field')
+  const transform = () => launcher.evaluate(el => getComputedStyle(el, '::before').transform)
   const initial = await transform()
   await expect.poll(transform).not.toBe(initial)
-  await page.screenshot({ path: info.outputPath('new-session-titlebar.png') })
+  await page.screenshot({ path: info.outputPath('new-session-inline.png') })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect(await transform()).toBe('none')
   await expect(launcher.getByRole('combobox', { name: '选择终端' })).toBeVisible()
   await page.getByRole('button', { name: '会话历史', exact: true }).click()
-  await expect(stage).toBeHidden()
+  await expect(launcher).toBeHidden()
 })
 
 test('a session opens tools from the titlebar without reserving a shortcut column', async ({ page }) => {

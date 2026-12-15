@@ -61,7 +61,7 @@ export const useIslandStore = create<IslandStore>()((set) => ({
   dispatch: (action) => set((current) => {
     const next = reduceIslandController({ stage: current.stage, knowledge: current.knowledge }, action)
     // An outside press closes the surface while the automation panel keeps its chat connection.
-    // Note: .agents/notes/workbench/ideas/automation-platform.md
+    // Note: .agents/notes/plugins/automations/automation-platform.md
     if (current.automationLocked && action.type !== 'outside-dismiss' && current.stage === 'expanded' && next.stage !== 'expanded') return current
     return { ...next, ...(next.stage === 'expanded' && current.stage !== 'expanded' ? { openSequence: current.openSequence + 1 } : {}) }
   }),

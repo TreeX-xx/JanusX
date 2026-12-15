@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn() }))
-import { TerminalStream } from '../../apps/android-lab/terminal/terminal'
+import { TerminalStream, type TerminalEvent } from '../../apps/android-lab/terminal/terminal'
 
 function setup() {
   const writes: string[] = []
   const resize = vi.fn(), resync = vi.fn(), status = vi.fn()
   const stream = new TerminalStream({ write: (data, cb) => { writes.push(data); cb?.() }, resize }, resync, status)
   stream.select('t')
-  const receive = (m: object) => stream.receive({ terminalId: 't', ...m })
+  const receive = (event: TerminalEvent) => stream.receive({ terminalId: 't', ...event })
   return { stream, receive, writes, resize, resync, status }
 }
 
@@ -45,5 +45,21 @@ describe('Android terminal replay and live stream', () => {
     receive({ type: 'replay-data', data: 'old terminal' })
     stream.receive({ type: 'output', terminalId: 'other', seq: 1, data: 'too early' })
     expect(writes.join('')).not.toMatch(/old terminal|too early/)
+  })
+
+  it('keeps a delayed rendering callback from reporting the old terminal as synchronized', () => {
+    const callbacks: Array<() => void> = []
+    const status = vi.fn()
+    const stream = new TerminalStream({
+      write: (_, callback) => { if (callback) callbacks.push(callback) },
+      resize: vi.fn(),
+    }, vi.fn(), status)
+    stream.select('first')
+    stream.receive({ terminalId: 'first', type: 'replay-start', seq: 1 })
+    stream.receive({ terminalId: 'first', type: 'replay-end', seq: 1 })
+    stream.select('next')
+    expect(callbacks).toHaveLength(1)
+    callbacks[0]()
+    expect(status).not.toHaveBeenCalled()
   })
 })

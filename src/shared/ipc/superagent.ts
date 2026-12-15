@@ -11,8 +11,42 @@ import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowS
 
 import type { ProjectWorkflowDefinition, ProjectWorkflowSummary } from '../project-workflow'
 
+export interface SuperAgentWorkspaceRequest {
+  text: string
+  focusedId: string | null
+  recent: Array<{ workspaceId: string | null; role: 'user' | 'assistant'; content: string }>
+  providerId?: string
+  modelId?: string
+}
+
+export type SuperAgentWorkspaceRoute = { kind: 'workspace'; workspaceId: string } | { kind: 'global' } | { kind: 'clarify' }
+
+/** Desktop receipts are separate from delivery of an input to a native Worker. */
+export interface WorkerInboxItem {
+  id: string
+  workspaceId: string
+  workId: string
+  conversationId: string
+  title: string
+  summary: string
+  kind: 'ready' | 'question' | 'failure' | 'blocked' | 'interrupted' | 'awaiting-approval'
+  createdAt: number
+  resourceId?: string
+  receivedAt?: number
+  readAt?: number
+  /** When delivery is unconfirmed, only due attempts may request an automatic receipt. */
+  deliver: boolean
+  retryAt?: number
+}
+
+export interface WorkerInboxAck { received: string[]; read: string[] }
+
 export const SUPERAGENT_CHANNELS = {
+  inbox: 'superagent:inbox',
+  acknowledgeInbox: 'superagent:acknowledge-inbox',
+  inboxChanged: 'superagent:inbox-changed',
   available: 'superagent:available',
+  routeWorkspace: 'superagent:route-workspace',
   workerModels: 'superagent:worker-models',
   workflows: 'superagent:workflows',
   projectWorkflows: 'superagent:project-workflows',
@@ -54,7 +88,11 @@ export const SUPERAGENT_CHANNELS = {
 
 /** Renderer can submit user input and read records, never forge worker reports or delivery. */
 export interface SuperAgentAPI {
+  inbox(workspaceId: string): Promise<WorkerInboxItem[]>
+  acknowledgeInbox(workspaceId: string, ack: WorkerInboxAck): Promise<void>
+  onInboxChanged(callback: (change: { workspaceId: string }) => void): () => void
   available(workspaceId?: string): Promise<boolean>
+  routeWorkspace(request: SuperAgentWorkspaceRequest): Promise<SuperAgentWorkspaceRoute>
   workerModels(backend: 'codex' | 'claude'): Promise<import('../conversation-display').ConversationModelOption[]>
   workflows(workspaceId: string): Promise<SuperAgentWorkflowSnapshot>
   projectWorkflows(workspaceId: string): Promise<ProjectWorkflowSummary[]>

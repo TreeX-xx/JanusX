@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/navigation/module.md — the canvas and inspector share the project's center surface. */
+/* Note: .agents/notes/blueprint/navigation/module.md — the canvas and inspector fit the tool pane. */
 .blueprint-plugin.bp-project-workspace {
   --bp-map: color-mix(in srgb, var(--workbench-canvas) 68%, var(--workbench-grid));
   --bp-divider: color-mix(in srgb, var(--shell-text) 9%, transparent);
@@ -23,7 +23,7 @@
 .bp-card-review { color: var(--status-warning); font-variant-numeric: tabular-nums; }
 .bp-audit-count { padding: 0 5px; border-radius: 4px; background: var(--shell-hover); color: var(--shell-text); font-variant-numeric: tabular-nums; }
 .bp-audit-modes { flex-wrap: wrap; padding: 4px 0 8px; }
-.bp-audit-modes button[aria-pressed='true'] { background: var(--shell-selected, var(--shell-hover)); color: var(--shell-text); }
+.bp-audit-modes button[aria-pressed='true'] { background: var(--shell-hover); color: var(--shell-text); }
 .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] {
   grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 370px);
   grid-template-rows: auto minmax(0, 1fr); gap: 0; perspective: none; transition: none;
@@ -35,15 +35,18 @@
   grid-area: 2 / 2; margin: 0; min-width: 0; min-height: 0; border-left: 1px solid var(--bp-divider); animation: none; transition: none;
 }
 .bp-inspector-switch {
-  grid-area: 1 / 2; display: flex; align-items: center; padding: 10px 12px 8px; gap: 3px;
+  grid-area: 1 / 2; display: flex; align-items: center; gap: 3px; padding: 8px 12px;
   background: var(--bp-paper); border-left: 1px solid var(--bp-divider);
 }
 .bp-inspector-switch button {
-  display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; padding: 5px 9px;
-  color: var(--shell-muted); border-radius: 5px; font-size: 12px;
+  flex: 1; min-width: 0; display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  color: var(--shell-muted); padding: 6px 4px; font-size: 12px; line-height: 18px;
+  background: transparent; border: 0; border-radius: 6px;
 }
 .bp-inspector-switch button:is(:hover,[aria-pressed='true']) { color: var(--shell-text); background: var(--shell-hover); }
 .bp-inspector-switch button[aria-pressed='true'] { font-weight: 600; }
+.bp-inspector-switch button:disabled { opacity: 1; cursor: default; }
+.bp-project-workspace .bp-node-detail__header { background: var(--bp-paper); border-bottom-color: var(--bp-divider); }
 .bp-project-workspace :is(.blueprint-workbench-card, .blueprint-canvas-main, .bp-node-detail) {
   margin: 0; min-width: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; backdrop-filter: none;
 }
@@ -59,9 +62,14 @@
 .bp-project-workspace .bp-card-review[data-state='failed'] { color: var(--status-danger); }
 .bp-project-workspace .bp-card-review[data-state='reviewing'] { color: var(--shell-accent); }
 @media (max-width: 650px) {
-  .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] { grid-template-columns: minmax(0, 1fr) min(82%, 300px); }
-  .bp-project-workspace .blueprint-workbench-card--canvas { grid-column: 1 / -1; }
-  .bp-project-workspace :is(.bp-inspector-switch, .blueprint-workbench-detail-slot, .blueprint-workbench-janus-slot) { position: relative; z-index: 5; background: var(--bp-paper); }
+  .bp-project-workspace .blueprint-workbench-body[data-detail-open][data-janus-open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .bp-project-workspace .blueprint-workbench-body[data-detail-open='false'][data-janus-open='false'] { grid-template-rows: minmax(0, 1fr); }
+  .bp-project-workspace .blueprint-workbench-card--canvas { grid-area: 1 / 1; }
+  .bp-project-workspace .bp-inspector-switch { grid-area: 2 / 1; border-left: 0; border-top: 1px solid var(--bp-divider); }
+  .bp-project-workspace :is(.blueprint-workbench-detail-slot, .blueprint-workbench-janus-slot) { grid-area: 3 / 1; border-left: 0; }
 }
 
 .bp-project-workspace .blueprint-workbench-topbar .blueprint-workbench-toolbar {
@@ -80,9 +88,20 @@
 .bp-map-heading .bp-canvas-title { margin: 0; }
 .bp-map-heading button { font-size: 11px; padding: 4px 8px; border: 0; color: var(--shell-muted); background: transparent; }
 .bp-map-heading button:hover { color: var(--shell-text); background: var(--shell-hover); }
-.bp-project-workspace .bp-note-wiki .bp-note-review { border-inline: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.bp-project-workspace .bp-note-wiki .bp-note-review { margin: 0; border: 0; border-bottom: 1px solid var(--bp-divider); border-radius: 0; box-shadow: none; background: transparent; }
 @media (max-width: 620px) {
   .bp-project-workspace .blueprint-workbench-topbar { flex-wrap: wrap; }
+  .bp-project-workspace .blueprint-workbench-topbar :is(.blueprint-workbench-switch, .blueprint-workbench-toolbar) { min-height: 34px; }
+  .bp-project-workspace .blueprint-workbench-close { order: 0; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-workbench-toolbar { order: 1; flex: 1 1 100%; }
   .bp-project-workspace .blueprint-workbench-topbar .blueprint-toolbar__search-wrap { flex: 1; }
+}
+
+/* Reveal both columns together once. Indexing and node selection reuse these elements. */
+@media (prefers-reduced-motion: no-preference) {
+  .bp-project-workspace .blueprint-workbench-body:not([aria-busy]) > .blueprint-workbench-detail-slot,
+  .bp-project-workspace .blueprint-canvas-main > :is(.bp-browser-bar, .bp-graph-viewport) {
+    transition: opacity 180ms ease-out;
+    @starting-style { opacity: .25; }
+  }
 }

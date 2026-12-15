@@ -15,7 +15,7 @@ function defaultPaths(): RoundtableStorePaths {
 
 const SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
 
-// Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
+// Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md
 type MeetingFile = Omit<RoundtableMeetingEntry, 'updatedAt'> & { workspaceIds: string[] }
 function meetingFile(id: string, state: RoundtableState): MeetingFile {
   return { sessionId: id, topic: meetingTopic(state).trim().slice(0, 200),

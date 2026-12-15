@@ -1,4 +1,5 @@
 import type { ConversationSnapshot } from '../../shared/conversation-display'
+import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { codexLoopbackEnv, resolveCodexServerBinary } from './codex-conversation'
 import { CodexManagedTransport, type CodexRpc } from './codex-managed-transport'
 import type { NativeLaunch } from './native-conversation'
@@ -55,8 +56,10 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
   }
   return {
     dispose: () => transport.stop(),
-    async ask(text, publish, turnSignal) {
-      turnSignal.throwIfAborted()
+    async ask(text, publish, turnSignal, { settings, imagePaths = [] } = {}) {
+      const images = await selectNativeConversationImages(imagePaths)
+      const { model, effort } = settings ?? parent
+      if (turnSignal.aborted) return ''
       let turnId: string | undefined
       let interrupting: Promise<unknown> | undefined
       let interruptTimer: ReturnType<typeof setTimeout> | undefined
@@ -90,8 +93,8 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
       }
       try {
         const result = await transport.call('turn/start', { threadId,
-          input: [{ type: 'text', text, text_elements: [] }], environments: [],
-          ...(parent.effort && parent.effort !== 'default' ? { effort: parent.effort } : {}) })
+          input: [{ type: 'text', text, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], environments: [],
+          ...(model ? { model } : {}), ...(effort && effort !== 'default' ? { effort } : {}) })
         turnId = result.turn?.id
         if (!turnId) throw new Error('Codex did not start a side turn.')
         if (turnSignal.aborted) interrupt()

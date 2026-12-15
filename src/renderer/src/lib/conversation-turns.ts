@@ -1,5 +1,5 @@
-import type { ConversationItem } from '../../../shared/conversation-display'
-import { conversationOutputGroups } from '../../../shared/conversation-output'
+import type { ConversationEngine, ConversationItem } from '../../../shared/conversation-display'
+import { conversationOutputGroups, isFinalAnswer } from '../../../shared/conversation-output'
 import { conversationFileChanges } from '../../../shared/conversation-file-changes'
 
 export interface ConversationTurn {
@@ -20,7 +20,7 @@ function equalValue(a: unknown, b: unknown): boolean {
   const keys = Object.keys(left)
   return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) && equalValue(left[key], right[key]))
 }
-export function createConversationTurns() {
+export function createConversationTurns(engine?: ConversationEngine) {
   let previous = new Map<string, ConversationTurn>()
   return (items: ConversationItem[], activeTurn: string | null, planOnlyTurn?: string): ConversationTurn[] => {
     const grouped = new Map<string, ConversationItem[]>()
@@ -41,7 +41,8 @@ export function createConversationTurns() {
           if (item.text) planDocument = item
           return false
         })
-        next.set(key, { key, items: rows, active, planDocument, groups: conversationOutputGroups(output, activeTurn), changes: conversationFileChanges(rows).get(key) })
+        const foldProgress = engine === 'codex' && !active && output.some(isFinalAnswer)
+        next.set(key, { key, items: rows, active, planDocument, groups: conversationOutputGroups(output, activeTurn, foldProgress), changes: conversationFileChanges(rows).get(key) })
       }
     }
     previous = next

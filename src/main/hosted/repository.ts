@@ -1,4 +1,4 @@
-// Note: repository browsing and writes — .agents/notes/workbench/ideas/repository-sidebar.md
+// Note: repository browsing and writes — .agents/notes/plugins/repository/repository-sidebar.md
 import type { HostedCheck, HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedPage, HostedQuery, HostedRepository, HostedTarget, HostedOverview } from '../../shared/ipc/hosted'
 import { gitRemoteUrl, parseGitRemote } from '../git/worktrees'
 import { runHostedCli } from './cli'

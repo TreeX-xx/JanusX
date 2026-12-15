@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-surface.md — shared native layout with optional browser chrome.
+// Note: .agents/notes/workbench/browser/browser-surface.md — shared native layout with optional browser chrome.
 import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import {

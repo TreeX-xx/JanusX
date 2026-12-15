@@ -4,7 +4,7 @@
  * @module @janusx/llm-core/proxy
  */
 
-// Note: fetch compatibility and explicit routing — see .agents/notes/workbench/service-integrations.md
+// Note: fetch compatibility and explicit routing — see .agents/notes/plugins/integrations/service-integrations.md
 import { macProxyEnvironment } from './mac-system-proxy'
 import http from 'node:http'
 import https from 'node:https'

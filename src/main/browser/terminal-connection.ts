@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-control.md
+// Note: .agents/notes/workbench/browser/browser-control.md
 import { readFile } from 'node:fs/promises'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 

@@ -23,6 +23,7 @@ const savedPortableDir = process.env.PORTABLE_EXECUTABLE_DIR
 const info = { version: '0.9.2', releaseNotes: '<p>Fix session recovery</p>' }
 
 beforeEach(() => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
   delete process.env.PORTABLE_EXECUTABLE_DIR
   vi.resetAllMocks()
   autoUpdater.removeAllListeners()
@@ -41,6 +42,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   if (savedPortableDir === undefined) delete process.env.PORTABLE_EXECUTABLE_DIR
   else process.env.PORTABLE_EXECUTABLE_DIR = savedPortableDir
 })

@@ -12,6 +12,8 @@ const covers = [
   { id: 'official.superagent', image: superAgentCover, copy: 'plugins:featureSuperAgent' },
 ] as const
 
+export function hasPluginFeature(id: string) { return covers.some(cover => cover.id === id) }
+
 interface FeatureProps {
   entries: PluginCatalogEntry[]
   activeId?: string

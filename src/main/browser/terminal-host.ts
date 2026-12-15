@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-control.md
+// Note: .agents/notes/workbench/browser/browser-control.md
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { realpath, stat, mkdir, writeFile, unlink } from 'node:fs/promises'

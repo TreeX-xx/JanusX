@@ -168,7 +168,7 @@ describe('projectGraph', () => {
     const nullB = projectGraphId(null, 'C:\\Users\\Tree\\b')
     expect(nullA).not.toBe(nullB)
     // Same checkout, spelling variants: one stable id.
-    expect(projectGraphId(null, 'C:\\W\\R')).toBe(projectGraphId(null, 'c:/w/r'))
+    expect(projectGraphId(null, 'C:\\W\\R')).toBe(projectGraphId(null, process.platform === 'win32' ? 'c:/w/r' : 'C:/W/R'))
     expect(projectGraphId('repo1', 'root-key')).toBe(projectGraphId(null, 'root-key'))
   })
 

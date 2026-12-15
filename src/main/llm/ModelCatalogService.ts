@@ -53,7 +53,7 @@ export class ModelCatalogService {
     return catalog
   }
 
-  // Note: chat budgets consume the same live registry as settings — see .agents/notes/agent/model-registry.md
+  // Note: chat budgets consume the same live registry as settings — see .agents/notes/agent/models/model-registry.md
   async resolveModel(modelId: string): Promise<AiModelRegistryDocument['models'][number] | undefined> {
     const catalog = await this.getCatalog()
     const cached = modelWithLimits(modelId, catalog.models)

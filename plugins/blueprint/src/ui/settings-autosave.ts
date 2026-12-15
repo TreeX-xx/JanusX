@@ -1,4 +1,4 @@
-// Note: settings apply without a save action — .agents/notes/blueprint/maintenance/note-content-review.md
+// Note: settings apply without a save action — .agents/notes/blueprint/review/note-content-review.md
 import { blueprintReviewSettingsSchema, type BlueprintReviewSettings, type BlueprintSettingsSnapshot } from '../shared/blueprint-review-settings'
 
 export type SettingsSaveState = { phase: 'pending' | 'saving' | 'saved' | 'invalid' | 'failed'; snapshot?: BlueprintSettingsSnapshot; error?: string }

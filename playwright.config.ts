@@ -6,12 +6,16 @@ import { fileURLToPath } from 'node:url'
 const islandPort = Number(process.env.JANUS_E2E_PORT ?? 41731)
 
 const desktopTestFiles = [
-  'desktop-independent-design.spec.ts', 'desktop-design-formats.spec.ts', 'desktop-design.spec.ts', 'desktop-janus-companion.spec.ts',
+  'desktop-memory-saver.spec.ts',
+  'desktop-marketplace.spec.ts', 'desktop-independent-design.spec.ts', 'desktop-design-formats.spec.ts', 'desktop-design.spec.ts', 'desktop-janus-companion.spec.ts',
   'desktop-superagent.spec.ts',
+  'desktop-worker-inbox.spec.ts',
   'desktop-superagent-live.spec.ts',
   'browser-control-desktop.spec.ts',
   'element-picker-desktop.spec.ts',
   'pdf-preview-desktop.spec.ts',
+  'stl-preview-desktop.spec.ts',
+  'webm-preview-desktop.spec.ts',
   'desktop-agy-conversation.spec.ts',
   'desktop-claude-conversation.spec.ts',
   'desktop-codex-conversation.spec.ts',
@@ -25,7 +29,7 @@ const desktopTestFiles = [
   'memo-desktop.spec.ts', 'memo-layout-desktop.spec.ts', 'memo-chat-desktop.spec.ts',
 ]
 
-// Note: disjoint browser/desktop suites — see .agents/notes/desktop/reproducible-verification.md
+// Note: disjoint browser/desktop suites — see .agents/notes/desktop/release/reproducible-verification.md
 if (process.platform === 'win32') {
   const temp = realpathSync.native(tmpdir())
   process.env.TEMP = temp

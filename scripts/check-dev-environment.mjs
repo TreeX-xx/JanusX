@@ -1,4 +1,4 @@
-// Note: local dev prerequisites — see .agents/notes/desktop/reproducible-verification.md
+// Note: local dev prerequisites — see .agents/notes/desktop/release/reproducible-verification.md
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 import { DatabaseSync } from 'node:sqlite'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

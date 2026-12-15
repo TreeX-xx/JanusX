@@ -2,6 +2,14 @@
 
 Android 原生测试 App 已接入 JanusX 桌面配对与真实 Claude Code 终端；本目录的合成主机仅验证 WebRTC DataChannel 的 UDP 消息往返。仅使用 ICE/STUN，不配置 TURN，不中继业务消息，手机配对不依赖账号。
 
+## Android 工作台
+
+手机首次打开「连接电脑」。扫码或粘贴配对信息后，在电脑批准设备。手机的「设备」页显示本次授权工作区，点「进入工作区」可查看会话，在「新建」中输入名称并启动 Claude Code。点会话行可恢复电脑终端，已退出的进程在历史列表中保留输出。
+
+在会话底部输入并发送，电脑确认送达后清除对应草稿。「终端工具」提供特殊按键、字号、适宽、到底部和同步。点顶部连接状态可返回设备页查看「连接记录」，或打开「连接诊断」检查网络。右上角可选跟随 Android 系统、浅色或深色外观。
+
+要在 JanusX Design 打开同一份界面，在仓库根目录运行 `node scripts/android-lab/build-terminal.mjs`，然后运行 `node "$JANUSX_DESIGN_CLIENT" apps/android-lab/app/build/generated/terminalAssets/terminal/workbench.html`。配对、授权和终端输入在 Android 应用中操作。
+
 ## v0.9.4 局域网测试包（Android 0.1.13-lan）
 
 分发产物：`artifacts/android-lab/JanusX-Android-0.1.13-lan.apk`。这是 debug 签名的安卓测试包，应用名 `JanusX LAN Test`，包名 `com.janusx.p2plab.lan`，Android 8.0 及以上可安装。它与原开发测试 App 使用不同包名，可同时安装；已有开发版的数据和配对不受覆盖，新 App 需要重新扫码授权。
@@ -10,7 +18,7 @@ Android 原生测试 App 已接入 JanusX 桌面配对与真实 Claude Code 终�
 
 Android 构建、安装、联调默认 `-RemoteScope lan`。跨网开发使用 `Build -RemoteScope develop`，之后 Install/Smoke 也须传同一参数，桌面须使用 develop 构建。直接 Gradle 默认 LAN，开发构建加 `-PremoteScope=develop`。同一 `app-debug.apk` 输出位置会被最近一次构建替换；Install/Smoke 会核对包名并拒绝不匹配产物。LAN 和 develop 均复用原有实现，未通过拆分分支删除跨网代码。
 
-2026-10-22（北京时间）用户确认 Android 空白屏修复并经真机验证。手机显示和界面设计优化、长期使用测试安排到 v0.9.5；长期可靠性目前未测试。具体发行边界与证据见[配对握手](../../.agents/notes/remote/android-pairing-handshake.md#v094-局域网测试发行与-v095-边界)。
+2026-10-22（北京时间）用户确认 Android 空白屏修复并经真机验证。手机显示和界面设计优化、长期使用测试安排到 v0.9.5；长期可靠性目前未测试。具体发行边界与证据见[配对握手](../../.agents/notes/remote/mobile/android-pairing-handshake.md#v094-局域网测试发行与-v095-边界)。
 
 ## 跨网开发与兼容修复历史（0.1.12）
 
@@ -24,9 +32,9 @@ Android 构建、安装、联调默认 `-RemoteScope lan`。跨网开发使用 `
 
 0.1.11 增加终端页面加载提示、脚本/资源错误及十秒启动超时恢复；「同步」重建本地显示页并回放原终端，页面恢复后自动订阅原电脑终端。若仍空白，请复制包含 `TERMINAL` 的日志。电脑需重启更新后的 dev：底栏持续显示信令/UDP 进度，二维码显示五分钟倒计时并自动刷新；刷新保留已授权连接、旧 token 重连和运行终端，无需重复新建 Claude。
 
-0.1.4 使用离线 xterm 显示真实终端屏幕，处理 ANSI/VT 光标、清屏、颜色及中英文，不再把原始控制序列和连接日志追加到同一个文本框。默认「适宽」显示全部列，A−/A+ 放大后可左右滑动；支持历史滚动、到底部、同步、常用控制键和软键盘输入。连接参数与日志折叠到「详情」。断开后点击「连接」恢复同一终端，新建按钮明确创建新进程；原生应用离开前台仍会断开连接。关闭创新功能会停止远程服务，但电脑终端继续运行。电脑状态栏显示手机连接和远程终端数，面板提供「在桌面查看」。详见[配对握手 Note](../../.agents/notes/remote/android-pairing-handshake.md)。
+0.1.4 使用离线 xterm 显示真实终端屏幕，处理 ANSI/VT 光标、清屏、颜色及中英文，不再把原始控制序列和连接日志追加到同一个文本框。默认「适宽」显示全部列，A−/A+ 放大后可左右滑动；支持历史滚动、到底部、同步、常用控制键和软键盘输入。连接参数与日志折叠到「详情」。断开后点击「连接」恢复同一终端，新建按钮明确创建新进程；原生应用离开前台仍会断开连接。关闭创新功能会停止远程服务，但电脑终端继续运行。电脑状态栏显示手机连接和远程终端数，面板提供「在桌面查看」。详见[配对握手 Note](../../.agents/notes/remote/mobile/android-pairing-handshake.md)。
 
-0.1.3 修复沙箱 preload 格式/路径、构建后资源定位、安卓 SDP 签名缺失及过早 hello 丢失。电脑底部「远程已开启」面板自动显示连接阶段与待审批设备，点击批准后手机显示授权结果；创建 Claude Code 后自动订阅输出。详细原因、实现与验证边界见[配对握手 Note](../../.agents/notes/remote/android-pairing-handshake.md)。
+0.1.3 修复沙箱 preload 格式/路径、构建后资源定位、安卓 SDP 签名缺失及过早 hello 丢失。电脑底部「远程已开启」面板自动显示连接阶段与待审批设备，点击批准后手机显示授权结果；创建 Claude Code 后自动订阅输出。详细原因、实现与验证边界见[配对握手 Note](../../.agents/notes/remote/mobile/android-pairing-handshake.md)。
 
 0.1.2 针对真机持续无法识别的反馈，扩大扫码取景区域并启用连续对焦，隐藏正常但容易引起误解的红色指示线。电脑端二维码原显示区域约 176px，现扩大为最大 320px，以整数比例生成二维码、保留四模块留白并使用像素显示。需要重启更新后的桌面 dev 并重新生成二维码；Android 包不能改变旧桌面生成的图片。上述是针对识别困难的改进，不代表已定位所有机型上的唯一原因。
 

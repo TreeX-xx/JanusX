@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — declarative user configuration.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — declarative user configuration.
 import { z } from 'zod'
 
 export type PluginSettingValue = string | number | boolean

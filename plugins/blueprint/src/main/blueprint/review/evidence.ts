@@ -1,4 +1,4 @@
-// Note: review sources are opened by the agent on demand — see .agents/notes/blueprint/maintenance/review-first-release.md
+// Note: review sources are opened by the agent on demand — see .agents/notes/blueprint/review/review-first-release.md
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { readdir } from 'node:fs/promises'

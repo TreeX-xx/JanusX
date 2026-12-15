@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
 #include <windows.h>
 #include <commctrl.h>
 #include <dispatcherqueue.h>

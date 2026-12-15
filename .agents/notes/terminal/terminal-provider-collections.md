@@ -27,11 +27,11 @@
       }
     }
   },
-  "updated": "2026-10-19T09:59:08Z",
+  "updated": "2026-12-12T05:41:54.250Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
-# Shared channels and per-Agent model selections
+# 共享模型通道与各引擎的连接投影
 
 ## Problem
 
@@ -41,15 +41,17 @@ Maintaining five independent provider collections duplicates endpoint, credentia
 
 The first phase stores one channel catalog in `llm-config.json` v3 under `providers`, with independent `bindings` for Janus, Claude, Codex, OpenCode and Pi. A binding selects a channel ID and model ID, or uses the external Agent's native configuration. Janus resolves its chosen model for chat and background features before adapter defaults. Channel IDs remain distinct even when they offer the same model.
 
-The settings surface has Agent and Channel pages. Agent rows show “model · channel”; selecting an Agent exposes its source and model controls. A new channel starts from the OpenAI preset, and preset buttons fill its endpoint, protocol and name. The editor keeps multiple model IDs, a visible default-model choice when needed, masked credentials, connection testing and Vertex authentication options. OpenAI-compatible and Anthropic channels can request the provider's live `/models` list through Electron's network stack; users can still enter IDs manually, and Vertex remains manual. Model discovery does not prove that a particular model accepts the user's key, so connection testing still uses the selected default model. Agent model choices are shown directly for short lists and in a bounded menu for long lists. Editing drafts survive page switches. A referenced channel cannot be deleted until its Agents switch sources. The surface uses existing shell/settings tokens in light and dark themes.
+The settings surface has Agent and Channel pages. Agent rows show “model · channel”; selecting an Agent exposes its source and model controls. A new channel starts from the OpenAI preset, and preset buttons fill its endpoint, protocol and name. The editor keeps multiple model IDs, a visible default-model choice when needed, masked credentials, connection testing and Vertex authentication options. The Vertex private key and service account JSON each have a visibility toggle. Both fields open masked and preserve multiline input when toggled. OpenAI-compatible and Anthropic channels can request the provider's live `/models` list through Electron's network stack; users can still enter IDs manually, and Vertex remains manual. Model discovery does not prove that a particular model accepts the user's key, so connection testing still uses the selected default model. Agent model choices are shown directly for short lists and in a bounded menu for long lists. Editing drafts survive page switches. A referenced channel cannot be deleted until its Agents switch sources. The surface uses existing shell/settings tokens in light and dark themes.
 
 Channels declare their actual protocol. Janus supports Chat Completions, Responses, Anthropic and Vertex; Claude requires Anthropic Messages, Codex requires Responses, and OpenCode/Pi accept the first three. Incompatible or disabled channels cannot be applied. The OpenAI adapter explicitly selects `chat()` or `responses()`; SDK v3's default Responses behavior must not redirect generic Chat Completions relays. Tests send a small request to the declared endpoint using the configured model.
+
+Vertex AI uses the channel proxy for both OAuth token exchange and model requests. On macOS, it uses the system's static HTTP and HTTPS proxy settings when the channel and process environment leave proxy selection to the system. The adapter respects host bypass rules supported by Undici, refreshes routing for cached models, and keeps this system route local to Vertex AI.
 
 Applying an external selection writes its connection and model, verifies the managed fields, then persists the binding. Claude receives its endpoint, API key and model; Codex receives a dedicated Responses provider and selection; OpenCode receives a dedicated provider, models and selection; Pi receives its model-provider definition and default provider/model. The reserved namespace is `janusx_managed`. Existing unrelated settings and JSONC comments remain. Codex edits root assignments and a marked provider table, parses the resulting TOML and refuses unsupported edits.
 
 A per-Agent journal in `janusx/llm-connections` records original and applied fields. A bounded recovery snapshot retains pre-operation file bytes. Normal write/verification/binding failures restore the preceding bytes; native restoration removes only managed overrides and restores the original values. If managed fields changed outside JanusX, native restoration refuses to overwrite them; explicitly reapplying a channel establishes the managed values again. Channel edits and detected file drift mark external selections as needing reapplication. They do not silently rewrite running Agents.
 
-Native configuration uses the Agent's existing settings/sign-in; it does not create an OAuth session or copy subscription tokens. Start a new session after applying. The settings surface additionally probes whether the Agent holds local credentials and, when it does not, blocks apply until the user completes the Agent's own sign-in, triggered from settings in a background PTY so the browser pops directly — ownership and token handling are unchanged; see [native login-first](./native-login-first.md). Environment variables and project settings may override global configuration. Current native home overrides are respected; remote environments, routing, protocol conversion and failover belong to phase two. CPA remains responsible for accounts and quotas.
+Native configuration uses the Agent's existing settings/sign-in; it does not create an OAuth session or copy subscription tokens. Start a new session after applying. The settings surface additionally probes whether the Agent holds local credentials and, when it does not, blocks apply until the user completes the Agent's own sign-in, triggered from settings in a background PTY so the browser pops directly — ownership and token handling are unchanged; see [native login-first](../agent/models/native-login-first.md). Environment variables and project settings may override global configuration. Current native home overrides are respected; remote environments, routing, protocol conversion and failover belong to phase two. CPA remains responsible for accounts and quotas.
 
 The embedded LLM panel leaves overflow visible so channel controls can draw their 2px focus outline with a 2px offset into the settings body's padding. The settings body owns scrolling and the outer settings shell owns clipping; the standalone LLM dialog retains its own clipping.
 
@@ -79,4 +81,4 @@ The installed official Codex CLI accepted an isolated configuration containing `
 
 ## Historical context
 
-The earlier v2 design intentionally copied the old shared pool into five terminal collections. Its recorded validation was 90 focused unit tests, 74 llm-core tests and 1,642 repository unit tests with one skipped; these are historical results, not verification of v3. The [settings entry](./settings-terminal-llm.md) owns general settings behavior and the [projector topic](./terminal-tabs-per-format-projectors.md) owns the retained legacy model-only APIs.
+The earlier v2 design intentionally copied the old shared pool into five terminal collections. Its recorded validation was 90 focused unit tests, 74 llm-core tests and 1,642 repository unit tests with one skipped; these are historical results, not verification of v3. The [settings entry](../agent/models/settings-terminal-llm.md) owns general settings behavior and the [projector topic](cli/terminal-tabs-per-format-projectors.md) owns the retained legacy model-only APIs.

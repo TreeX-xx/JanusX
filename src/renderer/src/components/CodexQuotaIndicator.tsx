@@ -3,11 +3,51 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { create } from 'zustand'
 import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
-import { QUOTA_DETAILS_MS, type CodexQuota, type QuotaReadReason } from '../../../shared/codex-quota'
+import { isAccountQuotaFresh, QUOTA_DETAILS_MS, type CodexQuota, type CodexQuotaEvent, type QuotaReadReason } from '../../../shared/codex-quota'
 import styles from './CodexQuotaIndicator.module.css'
 
-// Only the active footer drives reads. The composer observes its confirmed restriction.
+// Main verifies which terminals share a subscription and sends each its own copy.
+// Never infer membership from the previously focused terminal.
+const snapshots = new Map<string, CodexQuota>()
+const pending = new Map<string, Promise<void>>()
 const useFooterQuota = create<{ id: string | null; quota: CodexQuota | null }>(() => ({ id: null, quota: null }))
+
+function requestQuota(id: string, reason: QuotaReadReason) {
+  if (!foreground()) return
+  const quota = snapshots.get(id)
+  if (quota && isAccountQuotaFresh(quota, reason, Date.now())) return
+  if (pending.has(id) && (reason === 'visible' || reason === 'details')) return
+  const request = window.electron.terminal.readCodexQuota?.(id, reason)
+  if (!request) return
+  pending.set(id, request)
+  void request.catch(() => {}).finally(() => {
+    if (pending.get(id) === request) pending.delete(id)
+  })
+}
+
+// Stay subscribed across tab changes so hidden terminals receive updates and sign-outs.
+export function useCodexQuotaEvents() {
+  useLayoutEffect(() => {
+    const receive = ({ id, quota, recheck }: CodexQuotaEvent) => {
+      if (quota) snapshots.set(id, quota)
+      else {
+        snapshots.delete(id)
+        pending.delete(id)
+      }
+      if (useFooterQuota.getState().id !== id) return
+      useFooterQuota.setState({ quota })
+      if (recheck) requestQuota(id, 'visible')
+    }
+    const off = window.electron.terminal.onCodexQuota?.(receive)
+    const exit = window.electron.terminal.onExit(({ id }) => receive({ id, quota: null }))
+    return () => {
+      off?.()
+      exit()
+      snapshots.clear()
+      pending.clear()
+    }
+  }, [])
+}
 
 export function CodexQuotaNotice({ id }: { id: string }) {
   const { t, i18n } = useTranslation('terminal')
@@ -31,34 +71,32 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   const { open, close } = popover
   const [front, setFront] = useState(foreground)
   const [now, setNow] = useState(Date.now)
-  const read = useCallback((reason: QuotaReadReason) => {
-    if (foreground()) void window.electron.terminal.readCodexQuota?.(id, reason).catch(() => {})
-  }, [id])
+  const read = useCallback((reason: QuotaReadReason) => requestQuota(id, reason), [id])
   useLayoutEffect(() => {
-    useFooterQuota.setState({ id, quota: null })
-    const off = window.electron.terminal.onCodexQuota?.(event => {
-      if (event.id !== id) return
-      setNow(Date.now())
-      useFooterQuota.setState({ id, quota: event.quota })
-      if (!event.quota) close()
-      if (event.recheck) read('visible')
-    })
+    useFooterQuota.setState({ id, quota: snapshots.get(id) ?? null })
+    let mounted = true
     const visibility = () => {
       setFront(foreground())
       if (foreground()) { setNow(Date.now()); read('visible') }
     }
-    visibility()
+    // Wait for the workspace listener and skip transient mounts during rapid switches.
+    queueMicrotask(() => { if (mounted) visibility() })
     window.addEventListener('focus', visibility)
     window.addEventListener('blur', visibility)
     document.addEventListener('visibilitychange', visibility)
     return () => {
-      off?.()
+      mounted = false
       window.removeEventListener('focus', visibility)
       window.removeEventListener('blur', visibility)
       document.removeEventListener('visibilitychange', visibility)
       if (useFooterQuota.getState().id === id) useFooterQuota.setState({ id: null, quota: null })
     }
-  }, [id, read, close])
+  }, [id, read])
+
+  useLayoutEffect(() => {
+    if (quota) setNow(Date.now())
+    else close()
+  }, [quota, close])
 
   useEffect(() => {
     if (open) { setNow(Date.now()); read('visible') }

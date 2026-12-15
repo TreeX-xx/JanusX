@@ -1,6 +1,7 @@
 import { WindowControls } from './WindowControls'
 import { ScrollArea } from '@janusx/ui'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type Ref, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useEditorCloseDialog } from './EditorCloseDialog'
 import { FileViewerContent } from '@/components/FileViewerContent'
 import { FileTypeIcon } from './FileTypeIcon'
@@ -10,7 +11,6 @@ import { DiffCounts } from '@/components/shared/DiffCounts'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { useThemeStore } from '@/stores/theme'
 import { GitCompareArrows, Dock, ExternalLink, X, Pin, PinOff, RefreshCw, Save, Search, Copy, FolderOpen } from 'lucide-react'
-import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
 import { isEditorFindShortcut, isMonacoKeyboardEvent, openEditorFind, watchFindWidgetControls, type FindableEditor } from '@/lib/editor-find'
 import { attachWheelScrollX, revealStripItem } from '@/lib/wheel-scroll-x'
 import { classifyFile } from '@/lib/file-classification'
@@ -18,8 +18,8 @@ import { resolveFilePresentation } from '@/lib/file-presentation'
 import { useI18n } from '@/i18n/useI18n'
 import { ViewerAction, ViewerActive, ViewerToolbarTarget } from './viewers/ViewerToolbar'
 import { ToolbarMenu } from './viewers/ToolbarMenu'
-import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
+import { isTextFileView } from '../../../shared/editor'
 
 interface EditorWindowParams {
   filePath: string
@@ -34,7 +34,12 @@ function getEditorWindowParams(): EditorWindowParams | null {
   return { filePath, workspacePath }
 }
 
-export function StandaloneFileEditor({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
+export function StandaloneFileEditor({ embedded = false, active = true, focused = active, closeRef }: {
+  embedded?: boolean
+  active?: boolean
+  focused?: boolean
+  closeRef?: Ref<() => void>
+}) {
   const { t } = useI18n('editor')
   const rootRef = useRef<HTMLDivElement>(null)
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null)
@@ -90,14 +95,14 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
   const [isPinned, setIsPinned] = useState(false)
   const viewedPath = activeFile && !activeFile.isLoading && !activeFile.error && activeFile.viewType !== 'binary'
     ? activeFile.absolutePath : null
-  // Note: report only successfully loaded, viewable files to the main workbench — see .agents/notes/workbench/first-run-learning.md
+  // Note: report only successfully loaded, viewable files to the main workbench — see .agents/notes/workbench/appearance/first-run-learning.md
   useEffect(() => {
-    if (!editorParams || !viewedPath) return
+    if (!active || !editorParams || !viewedPath) return
     window.electron.window.reportEditorViewed({ filePath: viewedPath, workspacePath: editorParams.workspacePath })
-  }, [viewedPath, editorParams])
+  }, [active, viewedPath, editorParams])
   const unwatchFindControlsRef = useRef<(() => void) | null>(null)
   // 正式入口在 React 挂载前加载主题；保留幂等调用，供直接挂载组件的宿主初始化。
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   useEffect(() => {
     void useThemeStore.getState().load()
   }, [])
@@ -109,7 +114,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
 
   useEffect(() => () => unwatchFindControlsRef.current?.(), [])
 
-  // Note: 标签条横向滚动条隐藏，竖向滚轮换轴横向滚、选中 tab 自动入视口 — .agents/notes/workbench/preview-editor-display-style.md
+  // Note: 标签条横向滚动条隐藏，竖向滚轮换轴横向滚、选中 tab 自动入视口 — .agents/notes/workbench/files/preview-editor-display-style.md
   useEffect(() => {
     const strip = tabStripRef.current
     return strip ? attachWheelScrollX(strip) : undefined
@@ -134,7 +139,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
     return unsubscribe
   }, [editorParams, openFile, embedded])
 
-  // Note: standalone editors auto-refresh clean tabs on external disk changes — see .agents/notes/workbench/standalone-editor-auto-refresh.md
+  // Note: standalone editors auto-refresh clean tabs on external disk changes — see .agents/notes/workbench/files/standalone-editor-auto-refresh.md
   useEffect(() => {
     if (embedded || !editorParams) return
     const workspacePath = editorParams.workspacePath
@@ -145,7 +150,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
     })
   }, [editorParams, embedded])
 
-  // Note: +N/−N 徽标取 git 变更统计，零隐藏，与会话侧同源 — .agents/notes/workbench/preview-editor-display-style.md
+  // Note: +N/−N 徽标取 git 变更统计，零隐藏，与会话侧同源 — .agents/notes/workbench/files/preview-editor-display-style.md
   const [changeStats, setChangeStats] = useState<ReadonlyMap<string, { additions: number; deletions: number }>>(new Map())
   const refreshChangeStats = useCallback(() => {
     const workspacePath = editorParams?.workspacePath
@@ -173,6 +178,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
     confirmClose(useEditorStore.getState().openFiles.map(file => file.id), closeWindow)
   }, [confirmClose, closeWindow, transferring])
 
+  useImperativeHandle(closeRef, () => handleWindowClose, [handleWindowClose])
   useEffect(() => embedded ? undefined : window.electron.window.onEditorCloseRequested(handleWindowClose), [handleWindowClose, embedded])
 
   useEffect(() => {
@@ -194,7 +200,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!active) return
+      if (!focused) return
       if (isEditorFindShortcut(event) && findEditorRef.current && !isMonacoKeyboardEvent(event)) {
         event.preventDefault()
         void openEditorFind(findEditorRef.current)
@@ -208,7 +214,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [active, activeFileId, saveFile, transferring, pluginReadOnly])
+  }, [focused, activeFileId, saveFile, transferring, pluginReadOnly])
 
   useEffect(() => { findEditorRef.current = null }, [activeFileId])
 
@@ -242,14 +248,13 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
   const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
   const diffEnabled = Boolean(activeFile && diffFileId === activeFile.id)
   const activeBaselineContent = diffEnabled && baselineFileId === activeFile?.id ? baselineContent : undefined
-  const canSave = Boolean(!pluginReadOnly && activeFile && !['image', 'binary', 'pdf'].includes(activeFile.viewType))
-  const canFind = !pluginReadOnly && (activeFile?.viewType === 'code' || activeFile?.viewType === 'markdown' || activeFile?.viewType === 'html')
+  const canFind = Boolean(!pluginReadOnly && activeFile && isTextFileView(activeFile.viewType))
+  const canSave = canFind
 
   return (
     <ViewerActive.Provider value={active}>
     <ViewerToolbarTarget.Provider value={toolbarTarget}>
     <div ref={rootRef} data-editor-window-state="ready" data-editor-host={embedded ? 'embedded' : 'floating'} aria-busy={transferring}
-      onPointerDownCapture={() => { if (embedded) useAuxiliaryPanelsStore.getState().activate('editor') }}
       className={`editor-window ${embedded ? 'h-full' : 'h-screen'} flex flex-col overflow-hidden`} style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
       <div
         {...(transferring ? { inert: '' } : {})}
@@ -263,7 +268,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
           aria-hidden="true"
         />}
         {!embedded && <WindowControls onClose={handleWindowClose} />}
-        {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/preview-editor-display-style.md */}
+        {/* Note: 文件标签复用终端选中底色，图标与关闭按钮使用中性色。见 .agents/notes/workbench/files/preview-editor-display-style.md */}
         <ScrollArea
           axis="x"
           scrollbar="hidden"
@@ -347,8 +352,6 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
               {isPinned ? <PinOff size={15} /> : <Pin size={15} />}{t(isPinned ? 'editor:fileEditor.unpinWindow' : 'editor:fileEditor.pinWindow')}
             </button>}
           </ToolbarMenu>
-          {embedded && <AuxiliaryPanelCollapseButton label={t('editor:fileEditor.collapsePanel')}
-            onCollapse={() => useEditorStore.getState().hidePanel()} />}
         </div>
       </div>
       {(canFind || canSave) && <div className="editor-toolbar" {...(transferring ? { inert: '' } : {})}>
@@ -401,7 +404,7 @@ export function StandaloneFileEditor({ embedded = false, active = true }: { embe
           </div>
         )}
       </div>
-      {closeDialog}
+      {embedded ? createPortal(closeDialog, document.body) : closeDialog}
     </div>
     </ViewerToolbarTarget.Provider>
     </ViewerActive.Provider>

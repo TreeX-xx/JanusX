@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { createToolManifests, type ToolDefinition, type ToolResult } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
-import { automationInputSchema, dailyReviewTemplate, type AutomationDraft } from '../../shared/automations'
+import { reviewDraft } from './review-chat-tools'
+import { type AutomationDraft } from '../../shared/automations'
 import { automationService } from './host'
 
 const definitions = ['list', 'get', 'propose', 'preview', 'run', 'update'].map(name => ({
   name: `automation.${name}`, actionRisk: 'inspect',
   description: name === 'propose' || name === 'update'
-    ? `${name} a local read-only CODE REVIEW automation task DRAFT for user review. For notification reminders use automation_reminder instead. Does not save or enable. Input fields: optional cardId (existing container), name, workspaceId, branch (local branch), schedule (manual/daily/weekdays/weekly/interval), intervalMinutes (integer), time (HH:mm), timezone (IANA), weekday (0-6), providerId, modelId, tasks. The tasks field contains execution steps within this one scheduled task. Steps run sequentially: git first, agent.internal or agent.cli (Codex), optional command (command=diff-check), artifact last; each step has id and input=earlier step id. Omitted fields use daily review defaults. Choose the current provider/model for internal Agent. update requires id and expected revision.`
+    ? `${name} a local read-only Git or folder review automation task DRAFT for user review. For notification reminders use automation_reminder instead. Does not save or enable. Input fields: optional cardId (existing container), name, workspaceId, branch (local branch), targets (array of {workspaceId, branch, baseline?} for Git or {workspaceId, source:"folder"} for ordinary local text files, replaces all targets), executor (agent.internal or agent.cli), prompt, schedule (manual/daily/weekdays/weekly/interval), intervalMinutes (integer), time (HH:mm), timezone (IANA), weekday (0-6), providerId, modelId, tasks. The tasks field contains execution steps within this one scheduled task. Steps run sequentially: snapshot first (git also accepted for existing templates), agent.internal or agent.cli (Codex), optional command (command=diff-check), artifact last; each step has id and input=earlier step id. Omitted fields use daily review defaults. Choose the current provider/model for internal Agent. update requires id and expected revision.`
     : name === 'run' ? 'Run a previously saved, enabled automation within its fixed read-only authorization. Requires id; no unsaved configuration is accepted.'
       : `${name} saved automation tasks or preview a draft without calling models. get requires id; preview accepts input and optional id.`,
   inputSchema: { type: 'object', properties: { id: { type: 'string' }, revision: { type: 'number' }, input: { type: 'object' } }, additionalProperties: false },
@@ -41,10 +42,11 @@ export function attachAutomationTools(ports: ChatTurnPorts, options: {
           output = await service.run(previous.id, correlationId)
         } else {
           if (method === 'update' && (!previous || previous.revision !== args.revision)) throw new Error('revision_conflict: read the latest task first')
-          const input = automationInputSchema.parse({ ...dailyReviewTemplate(options.workspaceId), providerId: options.providerId, modelId: options.modelId,
-            ...(previous ? service.input(previous) : {}), ...args.input, enabled: previous ? args.input?.enabled ?? previous.enabled : false })
-          if (method === 'preview') output = await service.preview(input, previous?.id)
-          else { const draft = { input, id: previous?.id, revision: previous?.revision }; options.onDraft(draft); output = { draft, saved: false, message: 'Review, preview or save the task in the right panel.' } }
+          if (method === 'propose' && args.id) throw new Error('Use update with id and revision to edit a saved task')
+          const draft = reviewDraft(service, options, { ...args.input, id: args.id, revision: method === 'preview' ? previous?.revision : args.revision })
+          options.signal.throwIfAborted()
+          if (method === 'preview') output = await service.preview(draft.input, draft.id, draft.baselines)
+          else { options.onDraft(draft); output = { draft, saved: false, message: 'Review, preview or save the task in Automations in the toolbox.' } }
         }
         return { ...result, status: 'completed', completedAt: new Date().toISOString(), durationMs: Date.now() - Date.parse(startedAt), summary: 'Automation operation completed', output }
       } catch (error) {

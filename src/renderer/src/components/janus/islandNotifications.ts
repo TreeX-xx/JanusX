@@ -1,5 +1,5 @@
 // Note: 灵动岛通知胶囊（一级展开 peek 与二级展开 expanded 通知面的统一内容模型）—
-// see .agents/notes/workbench/island-hifi-optimized-alignment.md
+// see .agents/notes/workbench/island/island-hifi-optimized-alignment.md
 import type { KnowledgeRecallTrace } from '../../../../shared/knowledge'
 import type { ProductFileEntry } from '../../../../shared/product'
 import type { BlueprintMaintenanceTask } from '../../../../../plugins/blueprint/src/shared/janus/maintenance-types'
@@ -134,7 +134,9 @@ export function automationNotification(run: AutomationRun): IslandNotification {
     groupKey: isReminder(run.snapshot) ? `reminder:${run.definitionId}` : undefined,
     automation: { id: run.id, definitionId: run.definitionId },
     severity: run.state === 'failed' ? 'failed' : run.state === 'needs_attention' || run.report?.incomplete ? 'attention' : run.state === 'succeeded' ? 'success' : 'info',
-    copy: { titleKey: 'common:automations.title', titleText: run.snapshot.name, subtitleText: run.message ?? run.report?.summary ?? run.reason ?? run.state },
+    copy: { titleKey: 'common:automations.title', titleText: run.snapshot.name, ...(run.batchSummary
+      ? { subtitleKey: 'common:automations.batchSummary', subtitleValues: run.batchSummary }
+      : { subtitleText: run.message ?? run.report?.summary ?? run.reason ?? run.state }) },
     actions: [{ id: 'open-automation', primary: true }], createdAt: Date.parse(run.finishedAt ?? run.startedAt) }
 }
 

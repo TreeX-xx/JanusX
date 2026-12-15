@@ -12,14 +12,21 @@ on:
         required: true
         type: choice
         default: package
-        options: [package, catalog]
+        options: [package, catalog, publish]
+  workflow_call:
+    inputs:
+      plugin: { type: string, required: true }
+      operation: { type: string, required: true }
+    secrets:
+      JANUSX_PLUGIN_SIGNING_KEY: { required: true }
+      JANUSX_PLUGIN_RELEASE_TOKEN: { required: false }
 
 permissions:
   contents: read
 
 jobs:
   package:
-    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main' && inputs.operation == 'package'
+    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main' && (inputs.operation == 'package' || inputs.operation == 'publish')
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -38,6 +45,12 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Verify the pinned public WorkflowX release before signing
+        if: inputs.plugin == 'workflowx'
+        run: |
+          version=$(node --print 'require("./plugins/workflowx/upstream/workflowx-release.json").version')
+          node scripts/plugins/sync-workflowx.mjs "mcp-v$version"
+          git diff --exit-code -- plugins/workflowx
       - name: Sign the selected plugin
         env:
           PLUGIN: ${{ inputs.plugin }}
@@ -52,8 +65,47 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  publish:
+    needs: package
+    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main' && inputs.operation == 'publish'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: official-plugin-${{ inputs.plugin }}
+          path: package
+      - name: Publish the signed attachment
+        env:
+          GH_TOKEN: ${{ secrets.JANUSX_PLUGIN_RELEASE_TOKEN }}
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          [[ "$PLUGIN" =~ ^[a-z][a-z0-9-]*$ ]]
+          shopt -s globstar nullglob
+          files=(package/**/*.jxp)
+          test "${#files[@]}" -eq 1
+          asset=$(basename "${files[0]}")
+          version=${asset#"official.$PLUGIN-"}
+          version=${version%.jxp}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$asset" = "official.$PLUGIN-$version.jxp"
+          tag="$PLUGIN-v$version"
+          repo=TreeX-xx/JanusX-Plugins
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            if gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name' | grep -Fx "$asset"; then
+              gh release download "$tag" --repo "$repo" --pattern "$asset" --dir verify
+              cmp "${files[0]}" "verify/$asset"
+            else
+              gh release upload "$tag" "${files[0]}" --repo "$repo"
+            fi
+          else
+            gh release create "$tag" "${files[0]}" --repo "$repo" --title "$tag" --notes "Signed JanusX plugin $PLUGIN $version." --latest=false
+          fi
+
   catalog:
-    if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main' && inputs.operation == 'catalog'
+    needs: publish
+    if: always() && github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main' && (inputs.operation == 'catalog' || inputs.operation == 'publish' && needs.publish.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

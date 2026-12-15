@@ -40,7 +40,9 @@ async function fixture() {
   const follow = vi.fn(() => { const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill: vi.fn() }); children.push(child); return child })
   const cli = { engine: { endpoint, name: 'local', version: '28', os: 'linux' }, executable: 'C:/Docker/docker.exe', connect: vi.fn(async () => cli.engine), reset: vi.fn(), list: vi.fn(async () => containers), operate: vi.fn(async () => {}), follow }
   const host = { call: vi.fn(async (method: string) => method === 'desktop.terminal.open' ? { id: 'session-1', data: '', cursor: 0, truncated: false, exited: false, exitCode: null } : null), emit: vi.fn() }
-  const service = await createDockerService(null, host as unknown as NativePeer, cli as unknown as DockerCli)
+  const managed = { state: { phase: 'checking', busy: false }, stop: vi.fn(async () => {}) } as unknown as ManagedWsl
+  const environments = new Environments(undefined, managed, { platform: 'win32' })
+  const service = await createDockerService(null, host as unknown as NativePeer, cli as unknown as DockerCli, managed, environments)
   const call = (method: string, input = {}, instanceId = 'page-one') => service.call(method, { input, instanceId }, new AbortController().signal) as Promise<any>
   await call('engine.connect')
   return { cli, host, service, call, children }

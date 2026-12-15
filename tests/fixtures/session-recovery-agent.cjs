@@ -9,6 +9,37 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'recovery-manif
 const source = manifest[engine]
 const env = process.env
 const terminalId = env.JANUSX_HOOK_TERMINAL_ID
+const serverArgsFile = path.join(__dirname, 'server-' + terminalId + '.json')
+// Model only the native selection and transport. The real adapter and hooks
+// still run in Electron and read the isolated provider store below.
+if (engine === 'codex' && args.includes('app-server')) {
+  fs.writeFileSync(serverArgsFile, JSON.stringify(args))
+  const { WebSocketServer } = require(env.JANUSX_FIXTURE_WS)
+  const port = Number(new URL(args[args.indexOf('--listen') + 1]).port)
+  const server = new WebSocketServer({ host: '127.0.0.1', port })
+  server.on('connection', socket => socket.on('message', bytes => {
+    const m = JSON.parse(bytes.toString())
+    if (m.id === undefined) return
+    const result = m.method === 'thread/resume' && m.params.threadId === source.id
+      ? { thread: { id: source.id, path: source.transcriptPath, turns: [] } } : { data: [] }
+    socket.send(JSON.stringify({ id: m.id, result }))
+  }))
+  return
+}
+if (engine === 'opencode' && args.includes('serve')) {
+  const server = http.createServer((req, res) => {
+    const route = req.url.split('?')[0]
+    if (req.method !== 'GET') { res.writeHead(405).end(); return }
+    const data = route === '/api/session/' + source.id ? { id: source.id, location: { directory: process.cwd() } } : []
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data }))
+  })
+  server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.address().port))
+  return
+}
+if (engine === 'codex' && args.includes('--remote')) {
+  const socket = new (require(env.JANUSX_FIXTURE_WS))(args[args.indexOf('--remote') + 1])
+  socket.on('open', () => socket.send(JSON.stringify({ id: 1, method: 'thread/resume', params: { threadId: args[args.indexOf('resume') + 1] } })))
+}
 const resumed = args.includes('--resume') || args.includes('resume') || args.includes('--session')
 let transcriptPath = source.transcriptPath
 if (resumed && engine === 'claude') transcriptPath = path.join(env.CLAUDE_CONFIG_DIR, 'projects', 'repo', source.id + '.jsonl')
@@ -27,7 +58,8 @@ function storedHistory() {
 }
 const hooksPath = engine === 'claude' ? args[args.indexOf('--settings') + 1]
   : engine === 'opencode' ? path.join(JSON.parse(env.OPENCODE_CONFIG_CONTENT).plugins.at(-1), 'server.js') : undefined
-const hooksInstalled = engine === 'codex' ? args.some(arg => arg.startsWith('hooks=')) : fs.existsSync(hooksPath)
+const hookArgs = args.includes('--remote') ? JSON.parse(fs.readFileSync(serverArgsFile, 'utf8')) : args
+const hooksInstalled = engine === 'codex' ? hookArgs.some(arg => arg.startsWith('hooks=')) : fs.existsSync(hooksPath)
 fs.writeFileSync(path.join(__dirname, 'launch-' + terminalId + '.json'), JSON.stringify({
   args, cwd: process.cwd(), transcriptPath, history: resumed ? storedHistory() : '', hooksInstalled, hooksPath,
 }))

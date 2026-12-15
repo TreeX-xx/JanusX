@@ -22,9 +22,9 @@
       }
     }
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
-  "disposition": {"reason": "账号式 LAN 端到端控制已退出当前移动入口，配对原语与团队身份服务分别保留。"}
+  "disposition": {"reason":"账号式 LAN 端到端控制已退出当前移动入口，配对原语与团队身份服务分别保留。"}
 }
 ---
 
@@ -36,7 +36,7 @@
 
 ## Decision
 
-早期设计将 LAN 发现、一次性配对、成员授权与宿主网关串接。当前仓库保留本地团队账户服务以及内存中的 `LanPairingCodes`。该类默认十分钟过期、只允许兑换一次，职责止于配对握手。当前 Android 由[独立手机会话](android-pairing-handshake.md)处理扫码、设备审批和终端归属。
+早期设计将 LAN 发现、一次性配对、成员授权与宿主网关串接。当前仓库保留本地团队账户服务以及内存中的 `LanPairingCodes`。该类默认十分钟过期、只允许兑换一次，职责止于配对握手。当前 Android 由[独立手机会话](mobile/android-pairing-handshake.md)处理扫码、设备审批和终端归属。
 
 ## Alternatives considered
 

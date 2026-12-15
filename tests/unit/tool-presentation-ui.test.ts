@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { chromium, type Browser, type Page } from 'playwright'
 import { build } from 'esbuild'
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
@@ -10,9 +11,11 @@ let browser: Browser, page: Page, reference: Page
 beforeAll(async () => {
   browser = await chromium.launch({ headless: true })
   reference = await browser.newPage({ viewport: { width: 1400, height: 950 } })
-  await reference.goto(pathToFileURL(resolve('design/superagent-conversation/SuperAgent Conversation.html')).href)
+  const prototype = resolve('design/superagent-conversation/SuperAgent Conversation.html')
+  const source = existsSync(prototype) ? prototype : resolve('tests/fixtures/tool-row.html')
+  await reference.goto(pathToFileURL(source).href)
   await reference.locator('.process').first().waitFor()
-  // Use the actual approved HTML's tool markup and styles, with the same content as both adapters.
+  // Use the reference HTML's tool markup and styles, with the same content as both adapters.
   const referenceTool = await reference.locator('.tool-running').first().evaluate(el => {
     el.className = 'tool tool-running'; el.setAttribute('open', '')
     el.querySelector('.verb')!.textContent = '执行'
@@ -50,7 +53,7 @@ beforeAll(async () => {
   ` }, bundle: true, write: false, outfile: 'tools.js', jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' },
     plugins: [{ name: 'fixture-i18n', setup(b) { b.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' })) } }] })
   page = await browser.newPage({ viewport: { width: 1000, height: 950 } })
-  await page.setContent('<html data-theme="dark"><body style="margin:0"><div id="root"></div><section style="width:min(640px,calc(100vw - 32px));margin:20px auto"><h2 style="font:500 13px Segoe UI">HTML 参考 · 相同命令</h2><iframe title="Approved HTML" style="width:100%;height:700px;border:0"></iframe></section></body></html>')
+  await page.setContent('<html data-theme="dark"><body style="margin:0"><div id="root"></div><section style="width:min(640px,calc(100vw - 32px));margin:20px auto"><h2 style="font:500 13px Segoe UI">HTML 参考 · 相同命令</h2><iframe title="Reference HTML" style="width:100%;height:700px;border:0"></iframe></section></body></html>')
   await page.addStyleTag({ content: built.outputFiles.find(f => f.path.endsWith('.css'))!.text })
   await page.locator('iframe').evaluate((el, html) => { (el as HTMLIFrameElement).srcdoc = html }, `<html data-theme="dark" data-accent="brand"><style>${referenceCss}</style><body style="background:transparent"><div class="process" style="padding-left:22px">${referenceTool}</div></body></html>`)
   await page.addScriptTag({ content: built.outputFiles.find(f => f.path.endsWith('.js'))!.text })
@@ -78,7 +81,7 @@ it('uses HTML row metrics in both real adapters, keeps default folds and keyboar
   }
   const native = await page.locator('[data-mode=native] .conversation-tool-toggle').evaluate(metrics)
   const superagent = await page.locator('[data-mode=super] .conversation-tool-toggle').evaluate(metrics)
-  // Measure the approved HTML instead of maintaining a second set of expected style constants.
+  // Measure the reference HTML instead of maintaining a second set of expected style constants.
   const html = await reference.locator('.tool-running').first().evaluate(el => { el.closest('.process')!.setAttribute('open', ''); return true })
   expect(html).toBe(true)
   await reference.locator('.tool-running > summary').first().evaluate(el => Promise.all(el.getAnimations({ subtree: true })

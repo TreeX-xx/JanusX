@@ -48,6 +48,7 @@ const state: ConversationSnapshot = { id: 'codex', engine: 'codex', capabilities
       { effort: 'low', description: 'Quick responses for straightforward work' }, { effort: 'medium', description: 'Balanced reasoning' },
       { effort: 'high', description: 'More detailed reasoning' }, { effort: 'xhigh', description: 'Extra reasoning for complex tasks' },
       { effort: 'max', description: 'Maximum reasoning depth' }, { effort: 'ultra', description: 'Maximum reasoning with automatic task delegation' },
+      { effort: 'persistent', description: 'Sustained reasoning' },
     ] },
     { model: 'fixture-deep', displayName: 'Fixture Deep', description: 'A model for complex test tasks', defaultEffort: 'high', efforts: [{ effort: 'high', description: 'Detailed reasoning' }, { effort: 'xhigh', description: 'Extra reasoning' }] },
   ] }
@@ -220,7 +221,7 @@ Object.assign(window.electron.terminal, {
 Object.assign(window.electron.window, { openEditor: async ({ filePath }: { filePath: string }) => { calls.opens.push(filePath) } })
 Object.assign(window.electron.fileTree, { children: async (_root: string, directory: string) => directory === 'src/' ? [{ name: 'app.ts', path: 'src/app.ts', type: 'file' }] : [{ name: 'src', path: 'src', type: 'directory' }] })
 Object.assign(window.electron.file, { importConversationAttachment: async ({ name, size }: File) => ({ id: crypto.randomUUID(), name, size, path: 'C:/attachments/' + name, kind: /\.(png|svg|gif)$/i.test(name) ? 'image' : 'file' }), openPreviewLink: async (url: string) => { calls.opens.push(url) } })
-Object.assign(window, { codexFixture: {
+export const codexWindow = Object.assign(window, { codexFixture: {
   updateMenu(active: boolean) {
     state.connection = active ? 'starting' : 'ready'
     state.threadId = active ? null : 'native-thread'
@@ -261,7 +262,7 @@ Object.assign(window, { codexFixture: {
     state.items = [item]; state.truncated = true; state.turnId = null; state.approvals = []; state.plans = []
     publish()
   },
-  archiveRequests,
+  archiveRequests, archiveRead,
   archiveFailure: (value: boolean) => { archiveFailure = value },
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },
   releaseArchive: () => { releaseArchive?.(); archiveGate = undefined },
@@ -309,8 +310,9 @@ Object.assign(window, { codexFixture: {
     ] }]; publish()
   },
   historyReads: () => historyReads,
-  longHistory: () => {
-    state.items = Array.from({ length: 100 }, (_, index) => [
+  setMemorySaver: (memorySaver: boolean) => useThemeStore.getState().savePreferences({ memorySaver }),
+  longHistory: (length = 100) => {
+    state.items = Array.from({ length }, (_, index) => [
       { id: 'long-user-' + index, turnId: 'long-' + index, type: 'userMessage', text: 'Review change ' + index, status: 'completed' },
       { id: 'long-tool-' + index, turnId: 'long-' + index, type: 'commandExecution', text: 'Read source and run checks\n' + 'Tool output\n'.repeat(40), status: 'completed' },
       { id: 'long-file-' + index, turnId: 'long-' + index, type: 'fileChange', text: 'Updated source', status: 'completed', files: [{ path: 'src/file-' + index + '.ts', diff: '@@ -1,20 +1,20 @@\n' + '-before\n+after\n'.repeat(20) }] },
@@ -415,7 +417,10 @@ Object.assign(window, { codexFixture: {
   },
   fileApproval: () => {
     state.items.push({ id: 'file', turnId: 'turn', type: 'fileChange', text: '', status: 'inProgress', files: [{ path: 'C:/fixture/report.html', diff: '+<h1>Release report</h1>' }] })
-    state.approvals = [{ id: 7, itemId: 'file', kind: 'file', description: 'Create report.html' }]; publish()
+    state.approvals = [{ id: 7, itemId: 'file', kind: 'file', description: 'Create report.html', choices: [
+      { id: 'accept', label: 'Allow once' }, { id: 'acceptForSession', label: 'Allow for this session' },
+      { id: 'decline', label: 'Decline' }, { id: 'cancel', label: 'Decline and stop this turn' },
+    ] }]; publish()
   },
   fail: () => { state.connection = 'disconnected'; state.error = 'Fixture connection lost'; publish() },
   retryStatus: (stage = 'retry', message = 'Reconnecting... 1/5\nThe connection to the model was interrupted.') => {
@@ -445,10 +450,10 @@ Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals'>>) => {
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
     state.retry = snapshot.retry; state.needsTerminal = snapshot.needsTerminal
-    state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
+    state.approvals = structuredClone(snapshot.approvals ?? []); state.plans = []; state.connection = 'ready'; publish()
   },
   workTruncated: (kind: 'history' | 'output' | 'unknown') => {
     state.truncated = kind === 'history'
@@ -485,7 +490,26 @@ Object.assign(window, { codexFixture: {
     ]; state.turnId = null; state.approvals = []; state.plans = []; state.connection = 'ready'; publish()
   },
 } })
+if (new URLSearchParams(location.search).has('automationCapability')) {
+  const { extensionRegistry } = await import('../../../src/renderer/src/extensions/registry')
+  const { useIslandStore } = await import('../../../src/renderer/src/stores/island')
+  extensionRegistry.register({ id: 'official.automations', views: [
+    { id: 'panel', title: 'Automations', location: 'workspace', scope: 'application', component: () => null },
+  ] })
+  Object.assign(window, { automationPrefill: () => useIslandStore.getState().chatRequest?.prefill })
+}
 const handoffFixture = new URLSearchParams(location.search).has('figmaHandoff')
+if (new URLSearchParams(location.search).has('designCapability')) {
+  useWorkspaceStore.setState({ workspaces: [
+    { id: 'ws', name: 'Fixture', path: 'C:/fixture', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' },
+  ] })
+  const { extensionRegistry } = await import('../../../src/renderer/src/extensions/registry')
+  const { useDesignSessions } = await import('../../../src/renderer/src/design/session-state')
+  extensionRegistry.register({ id: 'official.design', views: [
+    { id: 'preview', title: 'Design', location: 'workspace', scope: 'application', component: () => null },
+  ] })
+  Object.assign(window, { capabilityDesignSessions: () => Object.values(useDesignSessions.getState().sessions) })
+}
 const Handoff = handoffFixture ? (await import('../../../src/renderer/src/extensions/PluginWorkspaceHandoffHost')).PluginWorkspaceHandoffHost : undefined
 if (handoffFixture) {
   const { usePluginSnapshot } = await import('../../../src/renderer/src/extensions/plugin-snapshot')

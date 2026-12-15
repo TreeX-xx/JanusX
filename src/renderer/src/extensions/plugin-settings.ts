@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md - enabled plugins own their settings pages.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md - enabled plugins own their settings pages.
 import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
 import type { ExtensionViewId } from './types'
 
@@ -10,6 +10,7 @@ export interface PluginSettingsPage {
   pluginName: string
   digest: string
   enabled: boolean
+  retain: boolean
   order: number
 }
 
@@ -23,6 +24,7 @@ export function installedPluginSettings(snapshot: PluginHostSnapshot): PluginSet
     record.manifest.contributes.views.filter(view => view.location === 'settings').map(view => ({
       id: `extension:${record.manifest.id}/${view.id}` as ExtensionViewId,
       pluginId: record.manifest.id, viewId: view.id, title: view.title, pluginName: record.manifest.name,
+      retain: record.manifest.capabilities.optional.includes('views.settings.retain') || record.manifest.capabilities.required.includes('views.settings.retain'),
       digest: record.digest, order: view.order ?? 100,
       enabled: record.enabled && (['ready', 'loading', 'active'].includes(record.state) || record.state === 'error' && record.error === 'VIEW_LOAD_FAILED'),
     }))).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))

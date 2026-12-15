@@ -1,14 +1,15 @@
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 import { openFileForReading } from '@/lib/file-utils'
 import { appendPickedElement, useElementPickerTarget } from '../hooks/useElementPickerTarget'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
+import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronRight, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
-import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
+import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, needsOutboxUpdates, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
 import { WorkDisclosure } from './chat/WorkDisclosure'
 import { ConversationToolCall } from './chat/ConversationToolCall'
 import { HistoryItemText } from './chat/HistoryItemText'
@@ -17,11 +18,12 @@ import { ConversationImages } from './ConversationImages'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
 import { conversationImageText } from '../../../shared/conversation-images'
 import { createConversationTurns } from '../lib/conversation-turns'
-import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
+import { VirtualHistory, type HistoryNavigation, type HistoryDisclosureStates } from './chat/VirtualHistory'
 import { ConversationNavigation } from './ConversationNavigation'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { CodexUpdatePanel } from './CodexUpdatePanel'
 import { ConversationStartupPanel } from './ConversationStartupPanel'
+import { ConversationApprovalChoices } from './ConversationApprovalChoices'
 import { CLITerminal } from './CLITerminal'
 import { ConversationWelcome } from './ConversationWelcome'
 import { ThemedTooltip } from './ui/ThemedTooltip'
@@ -36,14 +38,18 @@ import { petRequestKey } from '../../../shared/ipc/janus-pet'
 import { hasBlockingQuestions } from '../../../shared/conversation-questions'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
 import { ConversationDuration } from './ConversationDuration'
+import { ConversationRunningStatus } from './chat/ConversationRunningStatus'
 import { ConversationMessageActions } from './ConversationMessageActions'
 import { ConversationMessageEditor } from './ConversationMessageEditor'
 import { ConversationPrompt } from './ConversationPrompt'
 import { ConversationHistoryBrowser, type ConversationHistoryBookmark } from './ConversationHistoryBrowser'
+import { HistoryMessageText } from './ConversationHistoryRow'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import styles from './AgentSessionPane.module.css'
 import { AgyUsageNotice } from './AgyUsageNotice'
 import { boundedConversationPrompt, activeConversationReferences, CONVERSATION_NATIVE_IMAGE_BUDGET, supportsNativeConversationImage, type ConversationReference } from '../../../shared/conversation-context'
+import { capabilityPrompt, plainCapabilityText, selectedConversationCapabilities, terminalDesignInstruction } from '../../../shared/conversation-capabilities'
+import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
 import type { ConversationInputHandle } from './ConversationInput'
 import { useConversationContext, setConversationReferences } from '../stores/conversation-context'
 import { inputHistoryScope, rememberConversationInput } from '../stores/conversation-input-history'
@@ -65,10 +71,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const [editing, setEditing] = useState<{ item: ConversationItem; text: string; threadId: string | null; epoch: number } | null>(null)
   const [switching, setSwitching] = useState(false)
   const [readingSnapshot, setReadingSnapshot] = useState(true)
+  const [idleHidden, setIdleHidden] = useState(false)
+  const [parked, setParked] = useState(false)
   const [showLatest, setShowLatest] = useState(false)
   const [readingContext, setReadingContext] = useState(false)
   const interactionId = useId()
   const [historyView, setHistoryView] = useState<(ConversationHistoryBookmark & { threadId: string; pid?: number | null }) | null>(null)
+  const hasSideChat = useSideChats(state => !!state.chats[terminalId])
   const busyRef = useRef(false)
   const latest = useRef<ConversationSnapshot | null>(null)
   const visibleRef = useRef(visible)
@@ -81,11 +90,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const conversationHost = useRef<HTMLDivElement>(null)
   const composerOrigin = useRef<{ terminalId: string; top: number } | null>(null)
   const follow = useRef(true)
+  const resumeAtEnd = useRef(false)
   const readingTop = useRef<number | undefined>(undefined)
   const switchRequest = useRef(0)
   const switchLocked = useRef(false)
   // Draft changes belong to AgentComposer; do not subscribe the history tree to them.
-  // Contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+  // Contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
   const terminal = useWorkspaceStore(useShallow(s => {
     const row = findTerminalInState(s, terminalId)
     return row && { name: row.name, pid: row.pid, cwd: row.cwd, workspaceId: row.workspaceId, preset: row.preset,
@@ -106,10 +116,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (!row || row.pid !== terminal?.pid || latest.current?.threadId !== snapshot?.threadId || latest.current?.mode === 'terminal') return false
     return appendPickedElement(terminalId, row.conversationDraft ?? '', ref, setDraft)
   }, terminalId)
-  const readingPending = switching || (readingSnapshot && !snapshot)
+  const readingPending = parked || switching || (readingSnapshot && !snapshot)
   const targetView = conversation ? 'terminal' : 'conversation'
-  const modeSwitchDisabled = switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
-    !snapshot || (['codex', 'claude'].includes(snapshot.engine) && snapshot.connection === 'starting')
+  const modeSwitchDisabled = parked || switching || (busy && !(conversation && creatingConversation)) || !!editing || sending ||
+    !snapshot || ((snapshot.engine === 'codex' || snapshot.engine === 'claude' && !snapshot.needsTerminal) && snapshot.connection === 'starting')
   const switchLabel = t(conversation ? 'conversation.switchToTerminal' : 'conversation.switchToConversation')
   const ViewIcon = conversation ? TerminalSquare : MessageSquare
   const agyMode = conversation ? snapshot?.agyMode : undefined
@@ -122,9 +132,14 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const activePlanTurn = snapshot?.turnId && plans.has(snapshot.turnId) ? snapshot.turnId : undefined
   // Drop cached turn identities when the native session changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const projectTurns = useMemo(() => createConversationTurns(), [terminalId, snapshot?.threadId])
+  const projectTurns = useMemo(() => createConversationTurns(snapshot?.engine), [terminalId, snapshot?.threadId, snapshot?.engine])
   const turns = useMemo(() => projectTurns(snapshot?.items ?? [], snapshot?.turnId ?? null, activePlanTurn), [projectTurns, snapshot?.items, snapshot?.turnId, activePlanTurn])
+  // Keep a reader's open rows across a dormant transcript's unmount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const disclosures = useMemo<HistoryDisclosureStates>(() => new Map(), [terminalId, terminal?.pid, snapshot?.threadId])
   const filePanel = useTurnFilesPanel()
+  const suspend = !visible && idleHidden && !busy && !switching && !editing && !needsOutboxUpdates(outgoing) && !hasSideChat
+    && !historyView && !filePanel.selection && !showLatest && !snapshot?.questions?.length
   const selectedFilesTurn = filePanel.selection && turns.find(turn => turn.key === filePanel.selection?.turnId && !turn.active)
   const resetFilePanel = filePanel.select
   useLayoutEffect(() => { resetFilePanel(null) }, [terminalId, terminal?.pid, snapshot?.threadId, resetFilePanel])
@@ -133,13 +148,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const working = Boolean(pendingSend || delivering || snapshot?.turnId || snapshot?.submitting || snapshot?.backgroundTasks)
   const empty = !outgoing.length && !editing && !working && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
   const noticeError = editing ? '' : error || snapshot?.error || ''
-  const codexTerminalRequest = snapshot?.engine === 'codex' && snapshot.needsTerminal
-  const inlineTerminalRequest = codexTerminalRequest && !empty
-  const showInteraction = Boolean(startup || updatePrompt || agyAuth || (snapshot?.needsTerminal && !inlineTerminalRequest) ||
-    creatingConversation || empty && snapshot?.connection === 'disconnected' && snapshot.error)
+  const terminalRequest = Boolean(snapshot?.needsTerminal && !startup && !updatePrompt && !agyAuth && !creatingConversation)
+  const showInteraction = Boolean(startup || updatePrompt || agyAuth || creatingConversation ||
+    !terminalRequest && empty && snapshot?.connection === 'disconnected' && snapshot.error)
   const canReviewContext = showInteraction && Boolean(snapshot?.items.length) && !updatePrompt && !startupActive
   const interactionHidden = canReviewContext && readingContext
-  const showWelcome = empty && !showInteraction && !noticeError
+  const showWelcome = empty && !showInteraction && !terminalRequest && !noticeError
   useEffect(() => { setReadingContext(false) }, [terminalId, snapshot?.threadId, canReviewContext, conversation])
   const canReadHistory = (snapshot?.engine === 'codex' || snapshot?.engine === 'agy') && Boolean(window.electron.terminal.conversationHistory)
   const openHistory = (item?: ConversationItem) => {
@@ -147,7 +161,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     follow.current = false
     setHistoryView({
       threadId: snapshot.threadId, pid: terminal?.pid, disclosures: new Map(), positions: new Map(),
-      ...(item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }),
+      ...(item?.archivedCount ? { anchorId: item.id, offset: 12 }
+        : item ? { item: { id: item.id, turnId: item.turnId } } : { anchorId: snapshot.items.find(row => row.type !== 'turnError' && row.type !== 'error')?.id }),
     })
   }
   const closeHistory = useCallback(() => {
@@ -168,10 +183,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (side && (side.owner.threadId !== next.threadId || side.owner.pid !== terminal?.pid)) discardSideChat(terminalId)
     latest.current = next
     observeConversationOutbox(next)
-    if (visibleRef.current) setSnapshot(latest.current)
+    if (visibleRef.current) { setParked(false); setSnapshot(next) }
   }, [terminalId, terminal?.pid])
   useEffect(() => {
-    let mounted = true
     bindConversationOutbox(terminalId, terminal?.pid ?? undefined)
     latest.current = null
     setReadingSnapshot(true)
@@ -179,28 +193,57 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     setError('')
     setPendingSend(null)
     setEditing(null)
-    const off = window.electron.terminal.onConversation(accept)
+    setParked(false)
+    resumeAtEnd.current = false
+  }, [terminalId, terminal?.pid])
+  useEffect(() => {
+    setIdleHidden(false)
+    if (visible) return
+    const timer = setTimeout(() => setIdleHidden(true), 5000)
+    return () => clearTimeout(timer)
+  }, [terminalId, terminal?.pid, visible])
+  useEffect(() => {
+    if (suspend) {
+      resumeAtEnd.current = follow.current
+      setParked(true)
+      const current = latest.current
+      if (current) {
+        const summary = { ...current, items: [], plans: [], turnDurations: undefined }
+        latest.current = summary
+        setSnapshot(summary)
+      }
+      return
+    }
+    let mounted = true, received = false
+    const receive = (value: ConversationSnapshot) => {
+      if (mounted && value.id === terminalId) { received = true; accept(value) }
+    }
+    const unavailable = () => {
+      if (mounted && !received) { latest.current = null; setSnapshot(null); setParked(false) }
+    }
+    const off = window.electron.terminal.onConversation(receive, terminalId)
     void window.electron.terminal.conversation(terminalId)
-      .then(value => { if (mounted && value) accept(value) })
-      .catch(e => { if (mounted) setError(String(e)) })
+      .then(value => { if (value) receive(value); else unavailable() })
+      .catch(e => { unavailable(); if (mounted && !received) setError(String(e)) })
       .finally(() => { if (mounted) setReadingSnapshot(false) })
     return () => { mounted = false; off() }
-  }, [terminalId, terminal?.pid, accept])
-  useLayoutEffect(() => { if (visible && latest.current) setSnapshot(latest.current) }, [visible])
+  }, [terminalId, accept, suspend])
+  useLayoutEffect(() => { if (visible && !parked && latest.current) setSnapshot(latest.current) }, [visible, parked])
   useLayoutEffect(() => {
-    if (visible && conversation && scrollRef.current) {
+    if (visible && !parked && conversation && scrollRef.current) {
       const el = scrollRef.current
-      el.scrollTop = terminal?.conversationScrollTop ?? el.scrollHeight
+      el.scrollTop = resumeAtEnd.current ? el.scrollHeight : terminal?.conversationScrollTop ?? el.scrollHeight
+      resumeAtEnd.current = false
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
       setShowLatest(!follow.current)
     }
-  }, [visible, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
+  }, [visible, parked, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
   useEffect(() => () => {
     if (readingTop.current !== undefined) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: readingTop.current })
   }, [terminalId, visible])
   useLayoutEffect(() => {
-    if (visible && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-  }, [visible, conversation, snapshot?.revision, outgoing.length])
+    if (visible && !parked && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [visible, parked, conversation, snapshot?.revision, outgoing.length])
   useEffect(() => {
     if (!visible || !focused || switching) return
     if (conversation && !startupActive && !updatePrompt) { if (!editing) inputRef.current?.focus() }
@@ -226,7 +269,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     // The pending /new notice can move the form before the new thread is ready.
     if (creatingConversation) return
     const origin = composerOrigin.current
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let animation: Animation | undefined
     const remember = () => {
       // Store layout coordinates, never an intermediate animated position.
@@ -235,7 +277,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     }
     const destination = composer.getBoundingClientRect().top
     composerOrigin.current = { terminalId, top: destination }
-    if (origin?.terminalId === terminalId && !motion.matches) {
+    if (origin?.terminalId === terminalId && !prefersReducedMotion()) {
       const offset = origin.top - destination
       if (Math.abs(offset) >= 1) {
         // The same mounted form moves both into history and back to the empty state.
@@ -250,16 +292,16 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (conversationHost.current) observer.observe(conversationHost.current)
     if (scrollRef.current) observer.observe(scrollRef.current)
     const cancel = () => { animation?.cancel(); remember() }
-    motion.addEventListener('change', cancel)
+    const unsubscribe = subscribeReducedMotion(cancel)
     return () => {
       observer.disconnect()
       animation?.cancel()
-      motion.removeEventListener('change', cancel)
+      unsubscribe()
     }
   }, [empty, showWelcome, creatingConversation, conversation, visible, switching, terminalId, snapshot?.capabilities.submit])
 
   const action = async (command: ConversationCommand): Promise<boolean> => {
-    if (busyRef.current || switchLocked.current || !visible) return false
+    if (parked || busyRef.current || switchLocked.current || !visible) return false
     // Catalog reads have their own loading/error state. They must not lock the
     // composer or trap the user in this view while a provider is responding.
     if (command.type === 'commands' || command.type === 'models') {
@@ -298,18 +340,22 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }
   const canSend = snapshot?.capabilities.submit && snapshot.connection === 'ready' && !snapshot.turnId && !snapshot.submitting && !snapshot.settingsUpdating && !snapshot.approvals.length && !hasBlockingQuestions(snapshot) && !snapshot.needsTerminal && !busy && !switching
   const canEnqueue = snapshot?.capabilities.submit && snapshot.connection === 'ready' && !snapshot.needsTerminal && !busy && !switching && outgoing.length < 100
-  const send = async (delivery?: 'queue' | 'steer') => {
+  const send = async (delivery?: 'queue' | 'steer', figma?: FigmaCapabilityContext) => {
     if (editing || !canEnqueue || !snapshot || busyRef.current || switchLocked.current) return
     // Read synchronously: a second Enter before React renders must not send the old draft again.
     const text = findTerminalInState(useWorkspaceStore.getState(), terminalId)?.conversationDraft ?? ''
     const refs = activeConversationReferences(text, useConversationContext.getState().entries[terminalId] ?? [])
-    const prompt = boundedConversationPrompt(text, refs)
+    const capabilities = selectedConversationCapabilities(text)
+    const prompt = capabilityPrompt(boundedConversationPrompt(capabilities.length ? plainCapabilityText(text) : text, refs),
+      capabilities, { design: terminalDesignInstruction, figma })
     if (prompt.length > 32000) { setError(t('conversation.context.tooLong')); return }
     const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.flatMap(ref => {
       const path = ref.kind === 'element' ? ref.screenshotPath : ref.kind === 'image' ? ref.path : undefined
       return path && supportsNativeConversationImage(path) && (ref.size === undefined || ref.size <= CONVERSATION_NATIVE_IMAGE_BUDGET) ? [path] : []
     }) : undefined
-    if (!enqueueConversationMessage(snapshot, prompt, delivery, images, refs, text)) return
+    const current = latest.current
+    if (parked || !current || current.threadId !== snapshot.threadId || current.controlEpoch !== snapshot.controlEpoch) return
+    if (!enqueueConversationMessage(current, prompt, delivery, images, refs, text)) return
     setError('')
     rememberConversationInput(historyScope, prompt)
     setConversationReferences(terminalId, () => [])
@@ -365,8 +411,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (conversationHost.current) conversationHost.current.inert = !conversation || !visible || switching
   }, [conversation, visible, switching])
 
-  const codexTerminalNotice = codexTerminalRequest && !startup && !updatePrompt && !creatingConversation && <p className={styles.notice}>
-    {!snapshot.questions?.some(request => request.status === 'unknown') && <span role="status">{t('conversation.codexTerminalRequest')}{' '}</span>}
+  const terminalNotice = terminalRequest && snapshot && <p className={styles.notice}>
+    {!snapshot.questions?.some(request => request.status === 'unknown') && <span role="status">{t(
+      snapshot.connection === 'starting' ? 'conversation.useTerminal' :
+        snapshot.engine === 'codex' ? 'conversation.codexTerminalRequest' : 'conversation.terminalRequest')}{' '}</span>}
     <button type="button" disabled={modeSwitchDisabled} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button>
   </p>
   // A bound Codex TUI displays its own disconnect. Keep local view-switch failures visible.
@@ -410,6 +458,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         <ScrollArea className={styles.scroll} {...(historyView ? { inert: '', 'aria-hidden': true } : {})} ref={scrollRef} role="region" aria-label={t('conversation.history')} tabIndex={0}
           onScrollCapture={event => { if (pauseFollowOnOutputScroll(event, follow)) setShowLatest(true) }} onScroll={event => {
           const el = event.currentTarget
+          if (!visible || parked) return
           readingTop.current = el.scrollTop
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
           setShowLatest(!follow.current)
@@ -424,7 +473,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.truncated && (canReadHistory ? <div className={styles.historyBoundary}>
               <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
             </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
-            {snapshot && <VirtualHistory key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
+            {snapshot && !parked && <VirtualHistory disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
               const planDocument = turn.planDocument
               const changes = !turn.active ? turn.changes : undefined
@@ -432,9 +481,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               const duration = !turn.active ? timing.turnDurations?.[turn.key] ?? turn.items.find(item => item.durationMs !== undefined)?.durationMs : undefined
               return <>{turn.groups.map((group, groupIndex) => {
                 const renderNodes = () => group.items.map((item, index) => {
+                  if (item.archivedCount) return <button key={item.id} type="button" className={styles.historyReadMore} onClick={() => openHistory(item)}>
+                    {t('conversation.historyActivity')} · {t('conversation.work.count', { count: item.archivedCount })} <ChevronRight size={12} aria-hidden="true" />
+                  </button>
                   const completion = codexBrowserCompletion(item, snapshot.engine)
                   if (completion) return completion.state === 'completed' ? <ConversationBrowserCompletion key={item.id} title={completion.title} /> : null
-                  const previous = group.items[index - 1] ?? turn.groups[groupIndex - 1]?.items.at(-1)
+                  const previous = group.items[index - 1] ?? (turn.groups[groupIndex - 1]?.process ? undefined : turn.groups[groupIndex - 1]?.items.at(-1))
                   return item.type === 'userMessage' ? <div className={styles.userMessage} key={item.id} data-user-message={item.id}>{editing?.item.id === item.id ? editor : <><div className={styles.user} data-side-source="message" data-side-item={item.id} data-side-turn={item.turnId}><ConversationPrompt text={item.text} workspacePath={terminal?.cwd} /></div><ConversationMessageActions item={item} editDisabled={!canSend || !!editing || working || !!outgoing.length}
                 onEdit={snapshot.capabilities.edit && !item.truncated && item.editable !== false ? () => {
                   if (!canSend || working || outgoing.length || busyRef.current) return
@@ -455,17 +507,24 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                       inputRef.current?.focus()
                     }} />
                 </article>
-                : item.type === 'agentMessage' ? <article className={styles.answer} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId} key={item.id} hidden={!item.text}>
-                  {(previous?.type !== 'agentMessage' || codexBrowserCompletion(previous, snapshot.engine)) && <div className={styles.answerIdentity}><TerminalPresetIcon preset={identityPreset} style={{ width: 14, height: 14, flexShrink: 0 }} /><span>{t(`provider.${snapshot.engine}`)}</span></div>}
-                  <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />{item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}{fullContent(item)}{item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
+                : item.type === 'agentMessage' ? <article className={group.process ? styles.progress : styles.answer} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId} key={item.id} hidden={!item.text}>
+                  {!group.process && (previous?.type !== 'agentMessage' || codexBrowserCompletion(previous, snapshot.engine)) && <div className={styles.answerIdentity}><TerminalPresetIcon preset={identityPreset} style={{ width: 14, height: 14, flexShrink: 0 }} /><span>{t(`provider.${snapshot.engine}`)}</span></div>}
+                  {(group.process || item.deferred) && canReadHistory && snapshot.threadId
+                    ? <HistoryMessageText item={item} terminalId={terminalId} threadId={snapshot.threadId} workspacePath={terminal?.cwd} />
+                    : <>
+                      <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />
+                      {item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}
+                      {fullContent(item)}
+                      {item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}
+                    </>}
                 </article>
                 : item.type === 'turnError' ? <ConversationNotice key={item.id} kind="failure" message={item.text} />
                   : <ConversationToolCall key={item.id} item={item} openFile={path => void openFile(path)}
-                    expandedText={item.truncated && (item.type !== 'reasoning' || item.status !== 'inProgress') && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
+                    expandedText={(item.deferred || item.truncated) && (item.type !== 'reasoning' || item.status !== 'inProgress') && canReadHistory && snapshot.engine === 'codex' && snapshot.threadId
                       ? <HistoryItemText terminalId={terminalId} threadId={snapshot.threadId} item={item} /> : undefined} />
                 })
-                return <div key={group.items[0].id}>
-                  {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={group.activity} summary={{ ...group.summary,
+                return <div key={group.key}>
+                  {group.process ? <WorkDisclosure stateKey={group.key} activity={group.activity} summary={{ ...group.summary,
                     waiting: group.items.filter(item => snapshot.approvals.some(approval => approval.itemId === item.id) || snapshot.questions?.some(request => request.itemId === item.id)).length || group.summary.waiting,
                     }} settled={group.settled}>{renderNodes}</WorkDisclosure> : renderNodes()}
                 </div>
@@ -499,25 +558,23 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {editing && !snapshot?.items.some(item => item.id === editing.item.id) && <div className={styles.userMessage}>{editor}</div>}
             {snapshot?.retry && snapshot.retry.turnId === snapshot.turnId && <ConversationNotice kind="retry" message={snapshot.retry.message} />}
             {working && snapshot?.connection !== 'disconnected' && !snapshot?.retry && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.needsTerminal &&
-              <div className={styles.turnStatus} role="status" data-conversation-running>
-                <span className={styles.statusDot} aria-hidden="true" />
-                <span className={styles.turnActivity} title={runningActivity}>{runningActivity
-                  ? t('conversation.runningActivity', { activity: runningActivity })
-                  : t('conversation.turnRunning')}</span>
-                {visible && snapshot?.turnId && snapshot.turnStartedAt !== undefined && <><span aria-hidden="true">·</span><ConversationDuration startedAt={snapshot.turnStartedAt} /></>}
-              </div>}
-            {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/terminal-dialog-dual-mode.md. */}
+              <ConversationRunningStatus activity={runningActivity} startedAt={visible && snapshot?.turnId ? snapshot.turnStartedAt : undefined} />}
+            {/* Pending turn requests scroll with the transcript. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */}
             {snapshot?.approvals.map(approval => <div className={styles.approval} tabIndex={-1} data-pet-request={petRequestKey(terminalId, snapshot.threadId, 'approval', approval.id)} key={approval.id} role="group" aria-label={t('conversation.approval')}>
-              <strong><ShieldCheck size={17} aria-hidden="true" />{t(approval.kind === 'file' ? 'conversation.approveFile' : 'conversation.approveCommand')}</strong>
+              <strong><ShieldCheck size={17} aria-hidden="true" />{approval.toolName
+                ? t('conversation.approveTool', { tool: approval.toolName })
+                : t(approval.kind === 'file' ? 'conversation.approveFile' : 'conversation.approveCommand')}</strong>
               {approval.description && <ScrollArea as="pre">{approval.description}</ScrollArea>}
-              <div>{(approval.choices ?? [{ id: 'decline', label: t('conversation.decline') }, { id: 'accept', label: t('conversation.accept') }]).map(choice => <button key={choice.id} type="button" title={choice.description} className={choice.id === 'accept' ? styles.primary : undefined} disabled={busy || switching || snapshot.connection !== 'ready'} onClick={() => void action({ type: 'approve', requestId: approval.id, decision: choice.id, controlEpoch: snapshot.controlEpoch })}>{t(`conversation.approvalChoices.${approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id}`, { defaultValue: choice.label })}</button>)}</div>
+              <div><ConversationApprovalChoices approval={approval} engine={snapshot.engine} primaryClass={styles.primary}
+                disabled={busy || switching || snapshot.connection !== 'ready'}
+                onDecide={decision => void action({ type: 'approve', requestId: approval.id, decision, controlEpoch: snapshot.controlEpoch })} /></div>
             </div>)}
             {snapshot?.questions?.map(request => <ConversationQuestions key={`${snapshot.threadId}:${typeof request.id}:${request.id}:${request.version}`} petKey={petRequestKey(terminalId, snapshot.threadId, 'question', request.id)} request={request} disabled={busy || switching || snapshot.connection !== 'ready' || !visible || !conversation}
               answer={answer => void action({ type: 'answer', requestId: request.id, version: request.version, answer, controlEpoch: snapshot.controlEpoch })} />)}
             {snapshot?.agyStopping && <p className={styles.notice} role="status">{t('conversation.agyStopping')}</p>}
             {snapshot?.agyUsage && <AgyUsageNotice usage={snapshot.agyUsage} />}
             {!showInteraction && noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}
-            {inlineTerminalRequest && codexTerminalNotice}
+            {terminalNotice}
           </div>
         </ScrollArea>
         {showInteraction && snapshot && <div className={styles.interactionLayer} id={interactionId} hidden={interactionHidden}>
@@ -546,8 +603,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   </div>
                 </>}
             </section>}
-            {!inlineTerminalRequest && codexTerminalNotice}
-            {snapshot.engine !== 'codex' && !agyAuth && snapshot.needsTerminal && <p className={styles.notice}>{t('conversation.useTerminal')} <button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.terminal')}</button></p>}
             {startup?.status === 'cancelled' && <p className={styles.notice}>{t('conversation.startupPaused')} <button type="button" disabled={busy} onClick={() => void action({ type: 'startup', startupId: startup.id, action: 'resume', controlEpoch: snapshot.controlEpoch })}>{t('conversation.startupResume')}</button></p>}
             {activeAction === 'new' && <p className={styles.notice} role="status">{t('conversation.newPending')} <button type="button" disabled={switching} onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></p>}
             {noticeError && <ConversationNotice kind={!error && snapshot?.connection === 'disconnected' ? 'connection' : 'error'} message={noticeError} />}
@@ -569,7 +624,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         {canReviewContext && <button type="button" className={styles.reviewContext} aria-controls={interactionId} aria-expanded={!interactionHidden}
           onClick={() => setReadingContext(value => !value)}>{t(interactionHidden ? 'conversation.returnToInteraction' : 'conversation.reviewContext')}</button>}
         {updatePrompt ? null : (!snapshot || snapshot.capabilities.submit) ? <AgentComposer terminalId={terminalId} historyScope={historyScope} workspacePath={terminal?.cwd} references={references} snapshot={snapshot} visible={visible && conversation} setDraft={setDraft} inputRef={inputRef} canSend={Boolean(canEnqueue && !editing)} hasOutgoing={!!outgoing.length} busy={busy || !!editing} switching={switching} send={send} action={action} changeMode={changeMode} />
-          : <div className={styles.readOnly}><span>{t('conversation.readOnly')}</span><button type="button" onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</button></div>}
+          : <div className={styles.readOnly}><span>{t('conversation.readOnly')}</span><Button variant="plain" type="button" onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</Button></div>}
       </ScrollArea>
       {snapshot && snapshot.engine !== 'agy' && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
         owner={{ terminalId, workspaceId: terminal.workspaceId, pid: terminal.pid, threadId: snapshot.threadId }}

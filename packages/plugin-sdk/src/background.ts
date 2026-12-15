@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — P5 declarative execution contract.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — P5 declarative execution contract.
 import { z } from 'zod'
 
 export const backgroundId = z.string().min(1).max(128).regex(/^[a-z][a-z0-9.-]*$/)

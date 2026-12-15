@@ -1,4 +1,4 @@
-// Note: CLI-owned hosting credentials — see .agents/notes/remote/gitlab-provider-reviews.md
+// Note: CLI-owned hosting credentials — see .agents/notes/plugins/repository/gitlab-provider-reviews.md
 import { runProcess } from '../platform/process-host'
 import type { HostedConnection, HostedProviderId } from '../../shared/ipc/hosted'
 

@@ -18,10 +18,14 @@ let loadPromise: Promise<void> | null = null
 const initialPreferences: AppearanceSnapshot = { ...DEFAULT_APPEARANCE, systemDark: false }
 let broadcasts = 0
 
-function applyPreferences(preferences: AppearanceSnapshot): void {
+function applyPreferences(snapshot: AppearanceSnapshot): void {
+  const preferences = snapshot.memorySaverFollowsSystem && typeof window !== 'undefined' && window.matchMedia
+    ? { ...snapshot, memorySaver: window.matchMedia('(prefers-reduced-motion: reduce)').matches }
+    : snapshot
   const theme = resolveAppearanceTheme(preferences)
   const previous = useThemeStore.getState()
   const modeChanged = preferences.followSystemTheme !== previous.preferences.followSystemTheme
+  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-memory-saver', preferences.memorySaver)
   if (!previous.loaded || theme !== previous.theme || modeChanged) applyThemeToDocument(theme, modeChanged)
   useThemeStore.setState({ preferences, theme, loaded: true })
 }
@@ -35,6 +39,10 @@ export const useThemeStore = create<ThemeStore>()((_set, get) => ({
     if (loadPromise) return loadPromise
     const api = window.electron?.theme
     const version = broadcasts
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+      const { preferences } = get()
+      if (preferences.memorySaverFollowsSystem) applyPreferences(preferences)
+    })
     api?.onPreferencesChanged?.(snapshot => {
       broadcasts++
       applyPreferences(snapshot)
@@ -71,11 +79,11 @@ export function useThemeTokens(): Record<string, string> {
   return useThemeDefinition().tokens
 }
 
-// Note: .agents/notes/workbench/plugin-contract-v1.md — catalog arrival/revocation can change a theme without changing its saved ID.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — catalog arrival/revocation can change a theme without changing its saved ID.
 export function useThemeDefinition() {
   const theme = useThemeStore(s => s.theme)
   useSyncExternalStore(subscribeThemeRegistry, themeRegistryRevision)
-  const covered = useBrowserOcclusionStore(s => s.count > 0)
   const definition = getThemeDefinition(theme)
-  return covered && definition.pluginBase ? getThemeDefinition(definition.pluginBase) : definition
+  return useBrowserOcclusionStore(s => s.count > 0 && definition.pluginBase
+    ? getThemeDefinition(definition.pluginBase) : definition)
 }

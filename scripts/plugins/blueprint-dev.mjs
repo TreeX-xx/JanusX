@@ -1,4 +1,4 @@
-// Note: manual local Blueprint use — .agents/notes/planning/blueprint-official-plugin.md
+// Note: manual local Blueprint use — .agents/notes/blueprint/blueprint-official-plugin.md
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -61,7 +61,8 @@ async function run(command, args, env = process.env) {
 }
 
 async function main() {
-  const name = process.argv.includes('--figma') ? 'figma' : 'blueprint'
+  const name = ['feishu', 'feishu-docs', 'build-apple-apps', 'figma', 'mermaid', 'notion'].find(id => process.argv.includes('--' + id)) ?? 'blueprint'
+  if (name === 'build-apple-apps' && (process.platform !== 'darwin' || process.arch !== 'arm64')) throw new Error('Build Apple Apps requires an Apple Silicon Mac.')
   const directory = join(repository, '.cache', name + '-local')
   await mkdir(directory, { recursive: true })
   const lockPath = join(directory, 'launch.lock')

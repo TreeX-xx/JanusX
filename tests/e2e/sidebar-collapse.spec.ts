@@ -16,8 +16,15 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await page.goto('/onboarding.html?existing')
   const panel = page.locator('.workspace-sidebar')
   const slot = page.locator('.workbench-sidebar-slot')
-  for (const [windowWidth, sidebarWidth] of [[1100, 216], [1280, 240], [1440, 270], [1920, 280]]) {
+  await slot.evaluate(slot => {
+    window.addEventListener('resize', () => {
+      // Sample the new viewport before a ResizeObserver/React round trip can catch up.
+      slot.setAttribute('data-resize-sample', `${innerWidth}:${slot.getBoundingClientRect().width}`)
+    })
+  })
+  for (const [windowWidth, sidebarWidth] of [[1100, 216], [1280, 240], [1440, 270], [1920, 280], [1280, 240]]) {
     await page.setViewportSize({ width: windowWidth, height: 800 })
+    await expect(slot).toHaveAttribute('data-resize-sample', `${windowWidth}:${sidebarWidth}`)
     await expect(panel).toHaveCSS('width', `${sidebarWidth}px`)
     await expect(slot).toHaveCSS('width', `${sidebarWidth}px`)
   }
@@ -100,6 +107,31 @@ test('wide folding moves the material edge and retains working controls and the 
   await panel.locator('[data-settings-trigger]').click()
   await expect(panel.locator('[data-settings-trigger]')).toHaveAttribute('aria-current', 'page')
   await expect(panel).toHaveAttribute('data-compact', 'true')
+})
+
+test('a stalled first fold and reopen settle without another click', async ({ page }) => {
+  await page.goto('/sidebar.html?grouped')
+  const slot = page.locator('.workbench-sidebar-slot')
+  const trigger = page.locator('[aria-controls="workspace-sidebar-content"]')
+  const full = await slot.evaluate(node => node.getBoundingClientRect().width)
+  for (const collapsed of [true, false]) {
+    const stalled = await slot.evaluate(async node => {
+      document.querySelector<HTMLButtonElement>('[aria-controls="workspace-sidebar-content"]')!.click()
+      await new Promise(requestAnimationFrame)
+      const fold = node.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === '--sidebar-fold')!
+      fold.pause()
+      fold.currentTime = Number(fold.effect!.getTiming().duration) * .35
+      return node.getBoundingClientRect().width
+    })
+    expect(stalled).toBeGreaterThan(48)
+    expect(stalled).toBeLessThan(full)
+    await expect(trigger).toHaveAttribute('aria-expanded', String(!collapsed))
+    expect((await saved(page)).sidebarCollapsed).toBe(collapsed)
+    const target = collapsed ? 48 : full
+    await expect(slot).toHaveCSS('width', `${target}px`, { timeout: 1200 })
+    const main = await page.locator('[data-terminal-drop-target]').boundingBox()
+    expect(main!.x - (await slot.boundingBox())!.x).toBe(target)
+  }
 })
 
 test('reversing a moving fold continues from the current width and reduced motion settles immediately', async ({ page }) => {

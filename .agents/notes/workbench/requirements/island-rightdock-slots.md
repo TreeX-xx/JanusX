@@ -22,12 +22,12 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:54.250Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
 
-# In-code contribution slots for Island and RightDock
+# Island 与右侧工具栏的扩展位置
 
 ## Expected behavior
 

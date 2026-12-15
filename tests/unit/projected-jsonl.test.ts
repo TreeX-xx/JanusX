@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm, writeFile, truncate } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { readProjectedJsonl, isCodexAccountingRecord } from '../../src/main/runtime-telemetry/projected-jsonl'
+import { readProjectedJsonl, scanJsonl, isCodexAccountingRecord } from '../../src/main/runtime-telemetry/projected-jsonl'
 import { readJsonlLinesWithCursor, parseJsonObject } from '../../src/main/runtime-telemetry/history'
 import { collectCodexEvents } from '../../src/main/runtime-telemetry/history-usage'
 
@@ -40,6 +41,18 @@ describe('projected history reader compatibility', () => {
     '{"type":"turn_context"}\n{"partial":', '{"type":"turn_context"}\ninvalid\n',
     '{"type":"turn_context"}\n[]', '{"type":"turn_context"}\nnull\n',
     '{"type":"turn_context"}\n  ', '\uFEFF{"type":"session_meta"}\n'])('matches legacy rejection and cursor behavior for %j', compare)
+
+  it('hashes exactly the validated UTF-8 bytes including blank lines and CRLF across chunk boundaries', async () => {
+    const path = join(root, 'hash.jsonl')
+    const prefix = Buffer.from('{"text":"' + 'a'.repeat(256 * 1024 - 10) + '测量"}\r\n \r\n{"type":"turn_context"}\n')
+    await writeFile(path, Buffer.concat([prefix, Buffer.from('{"unfinished":')]))
+    const hash = createHash('sha256')
+    const types: unknown[] = []
+    const cursor = await scanJsonl(path, row => types.push(row.type), undefined, bytes => { hash.update(bytes) })
+    expect(cursor.completeBytes).toBe(prefix.length)
+    expect(hash.digest('hex')).toBe(createHash('sha256').update(prefix).digest('hex'))
+    expect(types).toEqual([undefined, 'turn_context'])
+  })
 
   it('yields during a large file and propagates cancellation without a partial result', async () => {
     const path = join(root, 'large.jsonl')

@@ -5,16 +5,44 @@
   "kind": "requirement",
   "lifecycle": "accepted",
   "created": "2026-10-22",
-  "updated": "2026-12-01T03:07:07Z",
+  "updated": "2026-12-12T18:07:36.018Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570",
   "codeRefs": [
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/CLITerminal.tsx","role":"entry"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/lib/terminal-tui-wheel.ts","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/TurnChangeIsland.tsx","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/TerminalScrollControls.tsx","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/lib/terminal-navigation.ts","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/ConversationNavigation.tsx","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/renderer/src/components/chat/VirtualHistory.tsx","role":"implementation"}
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/CLITerminal.tsx",
+      "role": "entry"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/lib/terminal-tui-wheel.ts",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/TurnChangeIsland.tsx",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/TerminalScrollControls.tsx",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/lib/terminal-navigation.ts",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/ConversationNavigation.tsx",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/chat/VirtualHistory.tsx",
+      "role": "implementation"
+    }
   ]
 }
 ---
@@ -60,7 +88,7 @@ JanusX 使用 node-pty/ConPTY 与 xterm。调查基线的启动管理器继承�
 
 滚轮按真实行高线性换算，每事件最多 48 次报告；Alt 加速 5 倍，总上限 120 次，小幅触控板保留余量。Alt 仅作为宿主手势，不附带到 CLI 鼠标修饰位，Ctrl／Meta／Shift 保留原路径。备用缓冲的 Shift+PageUp／PageDown 在 keydown 转发普通翻页键，避免 xterm 吞掉；普通缓冲仍用 xterm 快捷键。普通缓冲保留真实滚动条；备用缓冲不伪造比例或可拖动范围。
 
-布局及文件面板由 [turn island](./terminal-right-island-turn-history.md) 负责。滚动组和文件岛间隔 8px，全屏 TUI 与无历史终端贴右缘，只有普通缓冲存在历史时才向内避让 22px，保留可拖动轨道。避让依据缓冲事实，不随滚动条的 hover／淡出状态跳动。贴边时仅左侧圆角，避让时使用完整圆角和边框；文件面板展开时滚动组仍独立可操作。收起按钮改为向右箭头，与面板从左向右缩回的动作一致；点击范围 28×28px，点击后恢复原终端焦点。宽度与总高度受当前 pane 约束，窄 pane 可手动打开文件面板；不会修改 pane 树、PTY 尺寸或重启终端。
+布局及文件面板由 [turn island](../workbench/conversation/terminal-right-island-turn-history.md) 负责。滚动组和文件岛间隔 8px，全屏 TUI 与无历史终端贴右缘，只有普通缓冲存在历史时才向内避让 22px，保留可拖动轨道。避让依据缓冲事实，不随滚动条的 hover／淡出状态跳动。贴边时仅左侧圆角，避让时使用完整圆角和边框；文件面板展开时滚动组仍独立可操作。收起按钮改为向右箭头，与面板从左向右缩回的动作一致；点击范围 28×28px，点击后恢复原终端焦点。宽度与总高度受当前 pane 约束，窄 pane 可手动打开文件面板；不会修改 pane 树、PTY 尺寸或重启终端。
 
 ## 取舍与后续
 
@@ -112,7 +140,9 @@ Pi 的语义边界在本机安装的 `pi-tui/dist/tui-alt-screen.js` 中由渲�
 
 ### 对话输入导航实现与分屏适配
 
-`AgentSessionPane` 在消息阅读区左侧接入 `ConversationNavigation`，只从当前快照的 `userMessage` 建立索引；同轮多次输入分别可选，待发送队列不计入，历史截断提示继续保留。右侧滚动条、输入框和原生终端维持各自职责。入口与虚拟列表均反向注释到本 Note。
+`AgentSessionPane` 在消息阅读区左侧接入 `ConversationNavigation`，实时视图从当前快照的 `userMessage` 建立索引；同轮多次输入分别可选，待发送队列不计入，历史截断提示继续保留。右侧滚动条、输入框和原生终端维持各自职责。入口与虚拟列表均反向注释到本 Note。
+
+[分页历史](../../../src/renderer/src/components/ConversationHistoryBrowser.tsx) 也提供左侧刻度，仅索引已加载页面中的提问。分页视图按行虚拟化，每条提问按原生消息 ID 定位，后续回答和过程行对应最近一次输入。点击刻度到达页边缘时暂停自动翻页，手动滚动后恢复。翻页后刻度随缓存范围更新，单条全文阅读不显示刻度。回到最新恢复实时视图的导航和草稿。
 
 `VirtualHistory` 提供会话内按轮次键与消息 ID 定位的接口，先挂载目标轮次，再将对应用户消息尽可能对齐阅读区上方 12px；最新轮次仍走正常流，导航和编辑各最多额外固定一个历史行。ResizeObserver、正文结构变化与滚动校正共同处理动态高度，不靠固定等待时间或正文匹配。点击暂停跟随，手动滚轮、触摸、指针操作及阅读按键取消定位，“回到最新”清除目标并恢复跟随；隐藏视图、会话替换或目标移除使旧请求失效。
 

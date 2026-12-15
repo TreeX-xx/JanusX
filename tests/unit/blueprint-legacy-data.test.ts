@@ -95,7 +95,7 @@ it('serializes desktop and MCP importers in separate processes', async () => {
   expect(a).toEqual(b); expect(a).toMatchObject({ steps: { review: { state: 'imported' } } })
 })
 
-// Note: .agents/notes/planning/blueprint-official-plugin.md — kill a real importer at both filesystem commit boundaries.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — kill a real importer at both filesystem commit boundaries.
 it.each(['staged', 'renamed'] as const)('recovers after killing an importer with its review directory %s', async phase => {
   const f = await fixture(), worker = join(f.root, 'interrupted.cjs')
   const original = await readFile(join(f.source, 'review-settings.json'))

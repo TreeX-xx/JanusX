@@ -1,6 +1,6 @@
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
-import { memo, useContext, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
+import { Fragment, memo, useContext, useMemo, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -10,6 +10,7 @@ import { MarkdownAssetContext } from '@/components/viewers/local-asset'
 import { useConversationImagePreview } from '../ConversationImagePreview'
 import { ConversationImageCopy } from '../ConversationImageCopy'
 import imageStyles from '../ConversationImages.module.css'
+import { createStreamingMarkdown } from '@/lib/streaming-markdown'
 import { conversationLink } from '@/lib/conversation-link'
 import { conversationCitationMarkdown, isConversationPreviewFile, type ConversationReferenceKind } from '@/lib/conversation-citations'
 
@@ -123,29 +124,32 @@ const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
   blockquote: ({ children }) => <blockquote>{children}</blockquote>,
 }
 
-/**
- * memo：流式期间父组件每次 delta 都会重渲染整个消息列表，
- * 历史消息 content 不变时跳过 react-markdown 的整段重解析（audit P1）。
- * 表格/代码块/引用等样式复用共享 MARKDOWN_COMPONENTS，与预览区保持全量统一。
- */
+const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel }: {
+  source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string
+}) {
+  const references = new Map<number, ConversationReferenceKind>()
+  const markdown = conversationCitationMarkdown(source, streaming, previewLabel, references)
+  return <ReactMarkdown
+    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references]]}
+    urlTransform={(url, key) => /^(?:file:\/\/|[a-z]:[\\/])/i.test(url) || (key === 'href' && /^[^:/]+\.[^/:]+:\d+(?::\d+)?$/.test(url)) ? url : defaultUrlTransform(url)}
+    components={variant === 'conversation' ? CONVERSATION_COMPONENTS : CHAT_COMPONENTS}
+  >{markdown}</ReactMarkdown>
+})
+
 export const MarkdownContent = memo(function MarkdownContent({ content, variant, workspacePath, streaming = false }: { content: string; variant?: 'conversation'; workspacePath?: string; streaming?: boolean }) {
   const context = useContext(MarkdownAssetContext)
+  const assetContext = useMemo(() => workspacePath ? { workspacePath } : context, [workspacePath, context])
   const { t } = useTranslation('common')
-  const references = new Map<number, ConversationReferenceKind>()
-  const markdown = conversationCitationMarkdown(content, streaming, t('action.openPreview'), references)
-  return (
-    <MarkdownAssetContext.Provider value={workspacePath ? { workspacePath } : context}>
+  const partition = useMemo(createStreamingMarkdown, [])
+  const blocks = partition(content, streaming)
+  return <MarkdownAssetContext.Provider value={assetContext}>
     <div className={`markdown-preview chat-markdown${variant === 'conversation' ? ' conversation-markdown' : ''}`}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkConversationPreviews, references]]}
-        urlTransform={(url, key) => /^(?:file:\/\/|[a-z]:[\\/])/i.test(url) || (key === 'href' && /^[^:/]+\.[^/:]+:\d+(?::\d+)?$/.test(url)) ? url : defaultUrlTransform(url)}
-        components={variant === 'conversation' ? CONVERSATION_COMPONENTS : CHAT_COMPONENTS}
-      >
-        {markdown}
-      </ReactMarkdown>
+      {blocks.map((source, index) => <Fragment key={index}>
+        {index > 0 && '\n'}<MarkdownBlock source={source} variant={variant} previewLabel={t('action.openPreview')}
+          streaming={streaming && index === blocks.length - 1} />
+      </Fragment>)}
     </div>
-    </MarkdownAssetContext.Provider>
-  )
+  </MarkdownAssetContext.Provider>
 })
 
 export function StreamingText({ content, workspacePath }: { content: string; workspacePath?: string }) {

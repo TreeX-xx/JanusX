@@ -7,10 +7,10 @@ import { probeCli, useCliReadiness, useLocalCliInstall } from '@/stores/cli-read
 import type { TerminalPreset } from '@/types'
 
 /** Only new-terminal entry points show installation status; running tabs do not. */
-export function TerminalInstallBadge({ preset, compact = false, inOption = false }: { preset: TerminalPreset; compact?: boolean; inOption?: boolean }) {
+export function TerminalInstallBadge({ preset, compact = false, inOption = false, workspaceId }: { preset: TerminalPreset; compact?: boolean; inOption?: boolean; workspaceId?: string }) {
   const { i18n } = useTranslation()
   const remoteId = useWorkspaceStore(s => {
-    const workspace = s.workspaces.find(w => w.id === s.activeWorkspaceId)
+    const workspace = s.workspaces.find(w => w.id === (workspaceId ?? s.activeWorkspaceId))
     return workspace && isExternalWorkspaceRuntime(workspace.runtime) ? workspace.id : undefined
   })
   const key = `${remoteId ?? 'local'}:${preset}`

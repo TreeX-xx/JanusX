@@ -4,15 +4,22 @@ import type { WorkerSettingsStore } from './worker-settings'
 import type { WorkerBackend } from '../../../shared/superagent'
 import { ProjectWorkflowLibrary } from './project-workflow-library'
 import { SerialQueue } from '../../lib/atomic-file'
+import type { WorkerPreviewBridge } from './worker-preview'
 
 /** Desktop preference enforcement; scheduling and native delivery remain engine-owned. */
 export class DesktopSuperAgentService extends SuperAgentService {
   readonly projectWorkflows = new ProjectWorkflowLibrary(this.store.directory)
   readonly projectWorkflowStarts = new SerialQueue()
+  workspaceDirectory?: import('./workspace-directory').WorkspaceDirectory
   activation?: Pick<NativePluginService, 'signal' | 'call' | 'active'>
   removal?: import('./removal').SuperAgentRemoval
   workerPolicy?: WorkerSettingsStore
+  workerPreviews?: WorkerPreviewBridge
   requireBackend?: (backend: WorkerBackend) => Promise<void>
+  override async close() {
+    try { await super.close() }
+    finally { await this.workerPreviews?.close() }
+  }
   private async select(backend?: WorkerBackend) {
     const selected = this.workerPolicy ? await this.workerPolicy.resolveBackend(backend) : backend
     if (selected) await this.requireBackend?.(selected)

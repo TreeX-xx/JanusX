@@ -1,5 +1,5 @@
 // Note: pinned upstream implementation, restricted to one native guest per connection.
-// .agents/notes/desktop/browser-computer-use.md
+// .agents/notes/workbench/browser/browser-computer-use.md
 import { app, webContents } from 'electron'
 import { readFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'

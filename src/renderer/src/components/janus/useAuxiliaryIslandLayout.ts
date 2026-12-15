@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { layoutCompanionIslands, type CompanionLayout, type CompanionMode } from '../island/islandLayout'
 import { createIslandGeometryMotion } from '../island/islandMotion'
+import { subscribeReducedMotion } from '@/lib/motion-preference'
 
 export function useAuxiliaryIslandLayout(host: RefObject<HTMLDivElement | null>, present: boolean, closing: boolean) {
   const [layout, setLayout] = useState<CompanionLayout | null>(null)
@@ -18,6 +19,7 @@ export function useAuxiliaryIslandLayout(host: RefObject<HTMLDivElement | null>,
     const originalInert = shell.inert
     const originalHidden = shell.getAttribute('aria-hidden')
     const motion = createIslandGeometryMotion(cluster ?? shell, shell)
+    const unsubscribeMotion = subscribeReducedMotion(motion.cancel)
     const restore = () => {
       for (const { element, mode, styles } of snapshots) {
         if (mode === null) element.removeAttribute('data-auxiliary-layout'); else element.setAttribute('data-auxiliary-layout', mode)
@@ -54,6 +56,7 @@ export function useAuxiliaryIslandLayout(host: RefObject<HTMLDivElement | null>,
     window.addEventListener('resize', resize)
     window.visualViewport?.addEventListener('resize', resize)
     return () => {
+      unsubscribeMotion()
       motion.cancel(); restore(); previousMode.current = undefined; apply.current = null
       window.removeEventListener('resize', resize)
       window.visualViewport?.removeEventListener('resize', resize)

@@ -5,20 +5,21 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { stripVTControlCharacters } from 'node:util'
 import { delimiter, dirname, join, resolve } from 'node:path'
-import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
+import { designPanel, installDesign, test } from './fixtures/design-market'
+import { expect, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 const toolsRegion = (page: Page) => page.locator('[data-pane-region="tools"]')
-const designHeading = (page: Page) => toolsRegion(page).locator('[data-pane-drag-handle*="janusx.design/preview"]')
+const designTab = (page: Page) => toolsRegion(page).locator('[data-tab-id*="official.design/preview"]')
 const toolsDivider = (page: Page) => page.locator('[data-global-tools-layout] > [role="separator"]')
 
 async function closeDesign(page: Page) {
-  await designHeading(page).click()
-  await page.locator('[role="menu"]:visible [data-tab-close]').press('Space', { delay: 1100 })
-  await expect(designHeading(page)).toHaveCount(0)
+  await designTab(page).click()
+  await designTab(page).locator('[data-tab-close]').press('Space', { delay: 1100 })
+  await expect(designTab(page)).toHaveCount(0)
 }
 
-test('an unmounted JanusX component stays live and can be edited from a new session after restart', async () => {
+test('an unmounted JanusX component stays live and can be edited from a new session after restart', async ({ market }) => {
   test.setTimeout(120_000)
   const root = await mkdtemp(join(await realpath(tmpdir()), 'janus-design-test-'))
   const repo = join(root, 'project')
@@ -33,9 +34,10 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     '}',
   ].join('\n')
   async function launch(first: boolean) {
-    app = await electron.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
+    app = await market.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
       env: createDesktopTestEnv(root) })
     const page = await app.firstWindow()
+    await installDesign(page)
     page.setDefaultTimeout(12000)
     await seedIntroducedLearning(page)
     if (first) await page.evaluate(async path => {
@@ -61,10 +63,10 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await page.evaluate(({ id, command }) => window.electron.terminal.input(id, command + '\r'), { id, command })
   }
   async function openDesign(page: Page) {
-    await expect(page.getByRole('complementary', { name: 'Design', exact: true })).toHaveCount(0)
+    await expect(designPanel(page, 'Design')).toHaveCount(0)
     await page.locator('button[data-id="tool-menu"]').click()
     await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
-    return page.getByRole('complementary', { name: 'Design', exact: true })
+    return designPanel(page, 'Design')
   }
   try {
     await mkdir(repo)
@@ -82,9 +84,11 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
     }, file)
     await panel.getByRole('button', { name: /Import file/ }).click()
+
     await panel.getByRole('button', { name: 'Choose file and preview' }).click()
     let frame = panel.frameLocator('iframe')
     await expect(frame.getByRole('heading')).toHaveText('First version', { timeout: 30000 })
+    await expect(frame.locator('section.p-4')).toHaveCSS('padding-left', '16px')
     await expect(frame.getByRole('button', { name: 'Open project' })).toHaveAttribute('data-jx-control', 'button')
     const resize = toolsDivider(page)
     const previousRatio = Number(await resize.getAttribute('aria-valuenow'))
@@ -93,6 +97,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     const address = await panel.locator('iframe').getAttribute('src')
     await frame.getByRole('heading').evaluate(element => element.setAttribute('data-mounted', 'first'))
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     await expect(panel.locator('iframe')).toBeHidden()
     const thumbnail = panel.getByRole('button', { name: /Return to preview/ }).locator('img')
     await expect(thumbnail).toBeVisible()
@@ -150,6 +155,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
       (await window.electron.terminal.replay(id)).data, nextTerminal)).replace(/\s/g, '')).toContain('ProjectOverview.tsx')
     await page.evaluate(id => window.electron.terminal.input(id, '\x03'), nextTerminal)
     await panel.getByRole('button', { name: 'Design', exact: true }).click()
+    await expect(panel.getByRole('button', { name: /Precise selection|精确选取/ })).toBeEnabled()
     await frame.getByRole('heading').click()
     await expect(panel.getByRole('status')).toContainText('Third version')
     expect(await page.evaluate(async id => (await window.electron.terminal.replay(id)).data, nextTerminal)).not.toContain('selector')
@@ -157,6 +163,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await expect(panel.getByRole('status')).toHaveAttribute('title', '#overview-heading')
     await frame.getByRole('heading').press('Escape')
     await expect(panel.getByRole('button', { name: 'Attach to session' })).toBeDisabled()
+    await expect(panel.getByRole('button', { name: /Precise selection|精确选取/ })).toBeEnabled()
     await frame.getByRole('heading').click()
     await panel.getByRole('button', { name: 'Attach to session' }).click()
     await expect.poll(() => page.evaluate(async id => (await window.electron.terminal.replay(id)).data, nextTerminal)).toContain('selector')
@@ -166,6 +173,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await expect(frame.getByRole('heading')).toHaveText('Fourth version')
     await page.screenshot({ path: test.info().outputPath('continued-design.png') })
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     await panel.getByRole('button', { name: /New design/ }).click()
     await panel.getByRole('textbox', { name: 'Design name' }).fill('Launch <review>')
     await app!.evaluate(({ dialog }, path) => {
@@ -181,6 +189,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await panel.getByRole('button', { name: 'Choose location and create' }).click()
     await expect(frame.getByRole('heading')).toHaveText('Launch <review>', { timeout: 30000 })
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     await expect(panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^Launch <review>/ })).toBeVisible()
     const blankThumbnail = panel.getByRole('button', { name: /Return to preview/ }).locator('img')
     await expect(blankThumbnail).toBeVisible()
@@ -193,15 +202,18 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.copied })
     }, { external, copied })
     await panel.getByRole('button', { name: /Import file/ }).click()
+
     await panel.getByRole('button', { name: 'Choose file and preview' }).click()
     await expect(frame.getByRole('heading')).toHaveText('Imported', { timeout: 30000 })
     expect(await readFile(copied, 'utf8')).toBe(await readFile(external, 'utf8'))
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     const recent = panel.getByRole('list', { name: 'Recent previews' })
     await recent.getByRole('button', { name: /^Project overview/ }).click()
     await expect(frame.getByRole('heading')).toHaveText('Fourth version', { timeout: 30000 })
     await frame.getByRole('heading').evaluate(el => el.setAttribute('data-mounted', 'before-removal'))
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     const library = panel.getByRole('list', { name: 'Design library' })
     await library.getByRole('button', { name: 'Remove Project overview from library' }).click()
     await expect(library.getByRole('listitem')).toHaveCount(1)
@@ -210,6 +222,7 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
     await panel.getByRole('button', { name: /Return to preview/ }).click()
     await expect(frame.getByRole('heading')).toHaveAttribute('data-mounted', 'before-removal')
     await panel.getByRole('button', { name: 'Design home' }).click()
+
     await recent.getByRole('button', { name: /External\.jsx/ }).click()
     await expect(frame.getByRole('heading')).toHaveText('Imported', { timeout: 30000 })
     await page.evaluate(id => window.electron.terminal.kill(id), nextTerminal)
@@ -219,8 +232,8 @@ test('an unmounted JanusX component stays live and can be edited from a new sess
   }
 })
 
-test('a managed terminal opens only its own design through the internal interface', async () => {
-  test.setTimeout(90_000)
+test('a managed terminal opens only its own design through the internal interface', async ({ market }) => {
+  test.setTimeout(165_000)
   const root = await mkdtemp(join(await realpath(tmpdir()), 'janus-design-session-'))
   const checkout = join(root, 'JanusX')
   const fixture = join(root, 'cli')
@@ -260,7 +273,8 @@ test('a managed terminal opens only its own design through the internal interfac
       "  if (!line.startsWith('OPEN ') && !line.startsWith('OTHER ')) { console.log('SUBMITTED_DRAFT', line); return }",
       "  const other = line.startsWith('OTHER ')",
       "  const env = other ? { ...process.env, JANUSX_HOOK_TERMINAL_ID: line.slice(6) } : process.env",
-      '  const result = spawnSync(process.execPath, [' + JSON.stringify(resolve('scripts/design-preview.mjs')) + ", other ? '--home' : line.slice(5)], { encoding: 'utf8', env })",
+      "  const args = other ? ['--home'] : JSON.parse(line.slice(5))",
+      "  const result = spawnSync(process.execPath, [env.JANUSX_DESIGN_CLIENT, ...args], { encoding: 'utf8', env })",
       "  console.log('DESIGN_REPLY', result.status, result.stdout.trim() || result.stderr.trim())",
       '})',
     ].join('\n'))
@@ -269,13 +283,14 @@ test('a managed terminal opens only its own design through the internal interfac
     const bin = process.platform === 'win32' ? prefix : join(prefix, 'bin')
     const env = createDesktopTestEnv(root)
     for (const key of Object.keys(env)) if (key.startsWith('JANUSX_HOOK_')) delete env[key]
-    app = await electron.launch({
+    app = await market.launch({
       args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
       env: { ...env, npm_config_prefix: prefix, PATH: [bin, dirname(process.execPath), env.PATH].join(delimiter),
         CODEX_HOME: join(root, 'codex'), CLAUDE_CONFIG_DIR: join(root, 'claude'), PI_CODING_AGENT_DIR: join(root, 'pi') },
     })
     await seedIntroducedLearning(app.context())
     const page = await app.firstWindow()
+    await installDesign(page)
     await page.getByRole('button', { name: /^(设置|Settings)$/i }).first().waitFor()
     const ws = await page.evaluate(async path => {
       await window.electron.system.setLanguage('zh-CN')
@@ -286,13 +301,23 @@ test('a managed terminal opens only its own design through the internal interfac
     const create = (id: string) => page.evaluate(async ({ id, workspaceId, cwd }) => window.electron.terminal.create({
       id, workspaceId, cwd, preset: 'pi', shell: window.electron.platform === 'win32' ? 'powershell.exe' : '/bin/sh',
     }), { id, workspaceId: ws.id, cwd: checkout })
-    const send = (id: string, target: string) => page.evaluate(({ id, target }) =>
-      window.electron.terminal.input(id, 'OPEN ' + target + '\r'), { id, target })
+    const send = (id: string, ...args: string[]) => page.evaluate(({ id, args }) =>
+      window.electron.terminal.input(id, 'OPEN ' + JSON.stringify(args) + '\r'), { id, args })
+    const replay = (id: string) => page.evaluate(async id => (await window.electron.terminal.replay(id)).data, id)
+    const result = async (id: string, ...args: string[]) => {
+      const before = (await replay(id)).length
+      await send(id, ...args)
+      const reply = async () => stripVTControlCharacters((await replay(id)).slice(before)).match(/DESIGN_REPLY (\d+) (.+)\r?\n/)
+      await expect.poll(reply).toBeTruthy()
+      const [, code, text] = (await reply())!
+      expect(code, text).toBe('0')
+      return JSON.parse(text)
+    }
     expect((await create('design-A')).error).toBeUndefined()
     await page.locator('[data-sidebar-terminal="design-A"]').click()
     expect((await create('design-B')).error).toBeUndefined()
     await page.locator('[data-sidebar-terminal="design-B"]').click()
-    const panel = page.getByRole('complementary', { name: '设计', exact: true })
+    const panel = designPanel(page, '设计')
     const themeColor = (token: string) => panel.evaluate((el, name) => {
       const swatch = document.createElement('span')
       swatch.style.color = 'var(--' + name + ')'
@@ -313,6 +338,14 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(panel).toHaveCount(0)
     await page.evaluate(() => window.electron.terminal.input('design-A', 'OTHER design-B\r'))
     await expect.poll(() => page.evaluate(async () => (await window.electron.terminal.replay('design-A')).data)).toContain('Request rejected (403)')
+    await writeFile(join(root, 'Outside.html'), '<h1>Outside</h1>')
+    await send('design-B', 'save', '../Outside.html', 'Outside')
+    await expect.poll(() => replay('design-B')).toContain('Request rejected (400)')
+    await send('design-B', 'save', 'https://example.com', 'External site')
+    await expect.poll(() => replay('design-B')).toContain('Use a localhost or 127.0.0.1')
+    expect(await result('design-B', 'list')).toEqual([])
+    expect(await result('design-B', 'sources', 'design/Janus形象')).toEqual([source])
+    expect(await result('design-B', 'services')).toEqual([])
     await expect(panel).toHaveCount(0)
     await send('design-A', source)
     await expect.poll(() => page.evaluate(async () => (await window.electron.terminal.replay('design-A')).data)).toContain('Design request accepted for this session.')
@@ -321,7 +354,7 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(panel).toHaveCount(0)
     await page.locator('button[data-id="tool-menu"]').click()
     await page.getByRole('menuitem', { name: '设计', exact: true }).click()
-    await expect(toolsRegion(page).getByRole('complementary', { name: '设计' })).toBeVisible()
+    await expect(designPanel(page, '设计')).toBeVisible()
     await page.locator('[data-sidebar-terminal="design-B"]').click()
     await expect(panel.getByRole('heading', { name: '设计主页' })).toBeVisible()
     await page.locator('[data-sidebar-terminal="design-A"]').click()
@@ -351,6 +384,8 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(kid).toBeChecked()
     await expect(attachElement).toBeEnabled()
     await designMode.hover()
+    await panel.getByRole('textbox',{name:'描述对选中元素的修改'}).fill('增大间距')
+    await expect(panel.getByRole('button',{name:'放入终端'})).toBeEnabled()
     await panel.screenshot({ path: test.info().outputPath('design-mode.png') })
     await interactMode.click()
     await expect(panel.getByRole('status')).toHaveCount(0)
@@ -365,10 +400,36 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(tree).toBeVisible({ timeout: 30000 })
     await expect(tree).not.toBeChecked()
     expect(new URL((await panel.locator('iframe').getAttribute('src'))!).origin).toBe(new URL(sharedAddress!).origin)
-    await expect(page.locator('iframe[data-design-lease]')).toHaveCount(2)
+    await expect.poll(() => Promise.all(page.frames().filter(frame => frame.url().endsWith('/panel.html')).map(frame => frame.locator('iframe[data-design-lease]').count())).then(counts => counts.reduce((a,b) => a+b,0))).toBe(2)
+    const leaseB = await panel.locator('iframe').getAttribute('data-design-lease')
+    expect((await create('design-C')).error).toBeUndefined()
+    await page.locator('[data-sidebar-terminal="design-C"]').click()
+    await expect(panel.getByRole('heading', { name: '设计主页' })).toBeVisible()
+    await expect.poll(() => Promise.all(page.frames().filter(frame => frame.url().endsWith('/panel.html')).map(frame => frame.locator('iframe[data-design-lease]').count())).then(counts => counts.reduce((a,b) => a+b,0))).toBe(2)
     await page.locator('[data-sidebar-terminal="design-A"]').click()
     await expect(tree).toBeChecked()
     await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
+    const styleProbe = frame.locator('#design-style-probe')
+    await frame.locator('body').evaluate(body => {
+      const probe = document.createElement('div')
+      probe.id = 'design-style-probe'
+      probe.className = 'pl-[137px]'
+      body.append(probe)
+    })
+    await expect(styleProbe).toHaveCSS('padding-left', '0px')
+    await writeFile(join(checkout, 'src/renderer/src/design-class-probe.ts'), 'export const padding = "pl-[137px]"')
+    await expect(styleProbe).toHaveCSS('padding-left', '137px')
+    await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
+    // An actual third canvas evicts B, the least recently viewed preview.
+    await send('design-C', source)
+    await page.locator('[data-sidebar-terminal="design-C"]').click()
+    await expect(tree).toBeVisible()
+    await expect.poll(() => Promise.all(page.frames().filter(frame => frame.url().endsWith('/panel.html')).map(frame => frame.locator('iframe[data-design-lease]').count())).then(counts => counts.reduce((a,b) => a+b,0))).toBe(2)
+    await expect.poll(() => page.frames().some(frame => frame.name() === 'janusx-design-' + leaseB)).toBe(false)
+    await page.locator('[data-sidebar-terminal="design-A"]').click()
+    await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
+    await page.evaluate(() => window.electron.terminal.kill('design-C'))
+    await expect.poll(() => Promise.all(page.frames().filter(frame => frame.url().endsWith('/panel.html')).map(frame => frame.locator('iframe[data-design-lease]').count())).then(counts => counts.reduce((a,b) => a+b,0))).toBe(1)
     await page.evaluate(() => window.electron.theme.updatePreferences({ theme: 'dark', followSystemTheme: false }))
     await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark')
     await designMode.click()
@@ -381,6 +442,12 @@ test('a managed terminal opens only its own design through the internal interfac
     await interactMode.click()
     await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
     await expect(tree).toBeChecked()
+    // Saving from the background must refresh A's cached library without navigating or reloading A.
+    const entry = await result('design-B', 'save', source, '手机端 Janus')
+    expect(entry).toMatchObject({ source, name: '手机端 Janus' })
+    await expect(panel.locator('header strong')).toHaveText('手机端 Janus')
+    await expect(frame.locator('html')).toHaveAttribute('data-mount-check', 'same-page')
+    expect(await result('design-B', 'list', '手机端')).toEqual([entry])
     await panel.getByRole('button', { name: '保存到设计库' }).click()
     await panel.getByRole('textbox', { name: '设计名称' }).fill('Janus 形象')
     await panel.getByRole('textbox', { name: '设计名称' }).press('Enter')
@@ -396,7 +463,7 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect.poll(() => thumbnail.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(320)
     await checkHomeColors()
     await panel.screenshot({ path: test.info().outputPath('home.png') })
-    await panel.getByRole('button', { name: /返回预览/ }).click()
+    await send('design-A', 'open-name', 'Janus 形象')
     await expect(tree).toBeChecked()
     await panel.getByRole('button', { name: '设计主页' }).click()
     await expect(thumbnail).toBeVisible()
@@ -421,6 +488,17 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(nameField).toHaveCSS('outline-color', await themeColor('interaction-accent'))
     await expect(submit).toHaveCSS('background-color', await themeColor('shell-text'))
     await panel.screenshot({ path: test.info().outputPath('create-planche.png') })
+    const place = panel.getByRole('combobox', { name: '创建位置' })
+    await place.click()
+    await expect(place).toHaveAttribute('aria-expanded', 'true')
+    await place.press('ArrowDown')
+    await place.press('Enter')
+    await expect(place).toHaveText('独立设计')
+    await expect(panel.getByRole('button', { name: '创建独立设计' })).toBeVisible()
+    await place.click()
+    await place.press('Home')
+    await place.press('Enter')
+    await expect(submit).toBeEnabled()
     await send('design-A', source)
     await page.evaluate(() => window.electron.theme.updatePreferences({ theme: 'white', followSystemTheme: false }))
     await expect(frame.locator('html')).toHaveAttribute('data-theme', 'white')
@@ -460,12 +538,63 @@ test('a managed terminal opens only its own design through the internal interfac
     await expect(panel.getByRole('textbox', { name: '设计名称' })).toHaveCount(0)
     const savedEntries = await page.evaluate(scope => window.electron.design!.list(scope), { workspaceId: ws.id, worktree: checkout })
     expect(savedEntries).toMatchObject([{ source, name: 'Janus 形象' }])
+    const localPage = 'http://localhost:3000/review?theme=light#details'
+    expect(await result('design-B', 'save', localPage, 'Local review')).toMatchObject({ source: localPage, name: 'Local review' })
+    expect(await result('design-B', 'save', localPage, 'Updated review')).toMatchObject({ source: localPage, name: 'Updated review' })
+    expect(await result('design-B', 'list', 'localhost')).toMatchObject([{ source: localPage, name: 'Updated review' }])
 
+    expect(await result('design-A', 'current')).toMatchObject({ source: second, page: 'preview', active: true })
+    expect(await result('design-A', 'status', '--wait')).toMatchObject({ state: 'ready', error: null })
+    expect(await result('design-A', 'export', 'panel.png')).toMatchObject({ file: 'panel.png' })
+    const panelBounds = (await panel.locator('iframe').boundingBox())!
+    await page.evaluate(({ x, y }) => {
+      const popup = document.createElement('div')
+      popup.id = 'capture-obstruction'
+      popup.style.cssText = `position:fixed;left:${x + 36}px;top:${y + 32}px;width:48px;height:20px;background:white;z-index:99999`
+      document.body.append(popup)
+    }, panelBounds)
+    await send('design-A', 'screenshot', 'obscured.png')
+    await expect.poll(() => replay('design-A')).toContain('unobstructed')
+    await expect(readFile(join(checkout, 'obscured.png'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await page.locator('#capture-obstruction').evaluate(el => el.remove())
+    expect(await result('design-A', 'selection')).toMatchObject({ selection: null })
+    await send('design-B', 'screenshot', 'wrong.png')
+    await expect.poll(() => replay('design-B')).toContain('active, ready preview')
+    await expect(readFile(join(checkout, 'wrong.png'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await result('design-A', 'viewport', 'tablet')).toMatchObject({ viewport: { width: 768, height: 1024 } })
+    expect(await result('design-A', 'viewport', 'desktop')).toMatchObject({ viewport: { width: 1440, height: 900 } })
+    expect(await result('design-A', 'viewport', '360x800')).toMatchObject({ viewport: { width: 360, height: 800 } })
+    await panel.getByRole('button', { name: '适应面板' }).click()
+    expect(await result('design-A', 'status')).toMatchObject({ viewport: { fixed: false } })
+    expect(await result('design-A', 'viewport', 'phone')).toMatchObject({ viewport: { width: 390, height: 844, fixed: true } })
+    await expect(panel.getByRole('button', { name: '适应面板' })).toBeVisible()
+    expect(await frame.locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 844])
+    expect(await result('design-A', 'screenshot', 'before.png')).toMatchObject({ file: 'before.png', width: 390, height: 844 })
+    const png = await readFile(join(checkout, 'before.png'))
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([390, 844])
+    await writeFile(test.info().outputPath('agent-phone.png'), png)
+    expect(await result('design-A', 'compare', 'before.png')).toMatchObject({ changedPixels: 0, bounds: null })
+    await frame.locator('body').evaluate(el => { el.style.background = 'rgb(31, 73, 128)' })
+    const changed = await result('design-A', 'compare', 'before.png', 'diff.png')
+    expect(changed.changedPixels).toBeGreaterThan(0)
+    expect(changed.file).toBe('diff.png')
+    await send('design-A', 'export', 'before.png')
+    await expect.poll(() => replay('design-A')).toContain('Output exists')
+    expect(await readFile(join(checkout, 'before.png'))).toEqual(png)
+    expect(await result('design-A', 'export', 'preview.pdf')).toMatchObject({ file: 'preview.pdf' })
+    const pdf = await readFile(join(checkout, 'preview.pdf'))
+    expect(pdf.toString('ascii', 0, 5)).toBe('%PDF-')
+    await writeFile(test.info().outputPath('preview.pdf'), pdf)
+    expect(await result('design-A', 'viewport', 'auto')).toMatchObject({ viewport: { fixed: false } })
+    await frame.locator('body').evaluate(el => { el.style.background = '' })
     await designMode.click()
+    await expect(panel.getByRole('button', { name: '精确选取' })).toBeEnabled()
     await frame.getByRole('heading', { name: 'Second page' }).click()
     await expect(panel.getByRole('status')).toContainText('Second page')
+    expect(await result('design-A', 'selection')).toMatchObject({
+      selection: { tag: 'h1', label: 'Second page', styles: { fontSize: expect.stringMatching(/px$/) } },
+    })
     await attachElement.click()
-    const replay = (id: string) => page.evaluate(async id => (await window.electron.terminal.replay(id)).data, id)
     await expect.poll(() => replay('design-A')).toContain('h1')
     expect(await replay('design-B')).not.toContain('Second page')
 
@@ -474,8 +603,8 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('button[data-id="tool-menu"]').click()
     await page.locator('[role="menuitem"][data-id="browser"]').click()
     const region = toolsRegion(page)
-    const browser = region.locator('[data-pane-drag-handle^="browser:"]')
-    const surfaceId = (await browser.getAttribute('data-pane-drag-handle'))!.slice('browser:'.length)
+    const browser = region.locator('[data-tab-id^="browser:"]')
+    const surfaceId = (await browser.getAttribute('data-tab-id'))!.slice('browser:'.length)
     await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve))
     const address = site.address()
     if (!address || typeof address === 'string') throw new Error('Missing test browser port')
@@ -499,8 +628,8 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('[data-sidebar-terminal="design-B"]').click()
     await expect(browser).toBeVisible()
     await expect(panel).toHaveCount(0)
-    await browser.click()
-    await page.getByRole('menuitemradio', { name: '设计', exact: true }).click()
+    await designTab(page).click()
+    await expect(designTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(tree).toBeVisible({ timeout: 30_000 })
     await expect(interactMode).toHaveAttribute('aria-pressed', 'true')
     await page.locator('[data-sidebar-terminal="design-A"]').click()
@@ -508,7 +637,11 @@ test('a managed terminal opens only its own design through the internal interfac
 
     const panes = region.locator('[data-pane-id]')
     const bounds = (await panes.boundingBox())!
-    await designHeading(page).dragTo(panes, { targetPosition: { x: bounds.width - 8, y: bounds.height / 2 } })
+    const tabBounds = (await designTab(page).boundingBox())!
+    await page.mouse.move(tabBounds.x + tabBounds.width / 2, tabBounds.y + tabBounds.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width - 8, bounds.y + bounds.height / 2, { steps: 12 })
+    await page.mouse.up()
     await expect(panes).toHaveCount(2)
     await expect(browser).toBeVisible()
     const browserPane = await browser.locator('xpath=ancestor::*[@data-pane-id][1]').getAttribute('data-pane-id')
@@ -516,34 +649,159 @@ test('a managed terminal opens only its own design through the internal interfac
     await page.locator('[data-sidebar-terminal="design-B"]').click()
     await expect(tree).toBeVisible({ timeout: 30_000 })
     await expect(separator).toHaveAttribute('aria-valuenow', ratio!)
-    await expect(region.locator('[data-pane-id="' + browserPane + '"] [data-pane-drag-handle]')).toHaveAttribute('data-pane-drag-handle', 'browser:' + surfaceId)
+    await expect(region.locator('[data-pane-id="' + browserPane + '"] [data-tab-id]')).toHaveAttribute('data-tab-id', 'browser:' + surfaceId)
     await expect.poll(browserPage).toMatchObject({ url: browserUrl, title: 'Design companion', isLoading: false })
     expect(await app.evaluate(({ webContents }, url) =>
       webContents.getAllWebContents().find(view => view.getURL() === url)!.executeJavaScript('document.querySelector("input").value'),
     browserUrl)).toBe('Keep this draft')
 
-
-    await designHeading(page).click()
+    const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
+    const width = (await region.boundingBox())!.width
+    const activeInEachPane = () => panes.locator('[data-tab-id][aria-selected="true"]').evaluateAll(tabs =>
+      tabs.map(tab => tab.getAttribute('data-tab-id')))
+    const active = await activeInEachPane()
+    await toggle.click()
+    await expect(region).toBeHidden()
+    await toggle.click()
+    await expect.poll(activeInEachPane).toEqual(active)
+    await expect.poll(async () => (await region.boundingBox())!.width).toBeCloseTo(width, 0)
+    await expect(panes).toHaveCount(2)
+    await designTab(page).locator('xpath=ancestor::*[@data-pane-id][1]').locator('[data-tool-pane-actions]').click()
     await page.getByRole('menuitem', { name: /合并分屏/ }).press('Space', { delay: 1100 })
     await expect(panes).toHaveCount(1)
-    await designHeading(page).click()
-    await page.getByRole('menuitem', { name: '收起工具区' }).click()
+    await toggle.click()
     await page.locator('[data-sidebar-terminal="design-A"]').click()
     await expect(region).toHaveAttribute('data-visible', 'false')
-    await page.locator('button[data-id="tool-menu"]').click()
-    await page.getByRole('menuitem', { name: '设计', exact: true }).click()
+    await toggle.click()
     await expect(panel.getByRole('status')).toContainText('Second page')
-    await designHeading(page).click()
-    await expect(page.getByRole('menuitemradio')).toHaveCount(2)
-    await page.keyboard.press('Escape')
+    await expect(region.locator('[data-tab-strip] [role="tab"]')).toHaveCount(2)
+    await expect(designTab(page)).toHaveAttribute('aria-selected', 'true')
     await page.evaluate(() => window.electron.system.setLanguage('en'))
-    await expect(designHeading(page)).toContainText('Design')
-    await expect(region.getByRole('complementary', { name: 'Design' }).getByRole('status')).toContainText('Second page')
+    await expect(designTab(page)).toContainText('Design')
+    await expect(region.frameLocator('iframe[data-design-panel]:visible').getByRole('complementary', { name: 'Design' }).getByRole('status')).toContainText('Second page')
     expect(await replay('design-A')).not.toContain('SUBMITTED_DRAFT')
     await page.locator('[data-pane-region="project"] .xterm-helper-textarea:visible').press('Enter')
     await expect.poll(() => replay('design-A')).toMatch(/SUBMITTED_DRAFT[^\n]*Second\.tsx[^\n]*h1/)
     expect(await replay('design-B')).not.toContain('SUBMITTED_DRAFT')
+    const englishFrame = designPanel(page, 'Design').frameLocator('iframe')
+    await writeFile(join(checkout, second), 'export default function Second() { throw new Error("preview render failed") }')
+    await expect(englishFrame.locator('[data-design-render-error]')).toContainText('preview render failed')
+    expect(await result('design-A', 'status')).toMatchObject({ state: 'error', error: expect.stringContaining('preview render failed') })
+    await writeFile(join(checkout, second), 'export default function Second() { return <bad> }')
+    await expect(englishFrame.locator('vite-error-overlay')).toBeAttached()
+    expect(await result('design-A', 'status')).toMatchObject({ state: 'error', error: expect.stringMatching(/.+/) })
+    await send('design-A', browserUrl)
+    await expect(englishFrame.getByRole('textbox', { name: 'Browser draft' })).toBeVisible()
+    await englishFrame.locator('body').evaluate(() => history.pushState(null, '', '/settings?mode=review#preview'))
+    expect(await result('design-A', 'current')).toMatchObject({ source: browserUrl, target: browserUrl + 'settings?mode=review#preview' })
 
+    const cli = (...args: string[]) => result('design-A', ...args)
+    const features = await cli('doctor')
+    expect(features).toMatchObject({ protocol: 2, updatePlugin: false })
+    expect(features.commands).toContain('snapshot')
+    const target = 'design/Card/Main.tsx'
+    await mkdir(join(checkout,'design/Card'))
+    const component = [
+      "import { useState } from 'react'",
+      "import './main.css'",
+      "export default function Card({ initial = 'First' }) {",
+      "  const [text, set] = useState(initial)",
+      '  return <main><h1>{text}</h1><button aria-label="Next" onClick={() => set("Done")}>Next</button>',
+      '    <input aria-label="Name" value={text} onChange={e => set(e.target.value)}/></main>',
+      '}',
+    ].join('\n')
+    await writeFile(join(checkout,target),component)
+    await writeFile(join(checkout,'design/Card/main.css'),':root{--tone:red}body{background:var(--tone)}')
+    await send('design-A',target)
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    await cli('status','--wait')
+    const refs = (await cli('snapshot')).elements
+    const next = refs.find((el: {label:string}) => el.label === 'Next').ref
+    const field = refs.find((el: {label:string}) => el.label === 'Name').ref
+    expect(await cli('locate',next)).toMatchObject({ location:{file:target,line:5} })
+    expect(await cli('measure',next,field)).toMatchObject({rect:{width:expect.any(Number)}})
+    expect(await cli('hover',next)).toMatchObject({performed:'hover'})
+    await cli('fill',field,'Draft')
+    await expect(englishFrame.getByRole('heading')).toHaveText('Draft')
+    await cli('click',next)
+    expect(await cli('wait','Done')).toMatchObject({found:true})
+    await cli('reload')
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    await cli('snapshot')
+    await send('design-A','click',next)
+    await expect.poll(()=>replay('design-A')).toContain('run snapshot again')
+    expect(await cli('tokens')).toMatchObject({tokens:{'--tone':'red'}})
+    expect(await cli('audit','layout')).toMatchObject({issues:expect.any(Array)})
+    await cli('board','add',target,'Blue',JSON.stringify({props:{initial:'Second'},viewport:'phone',theme:'light'}))
+    await cli('board','add',target,'Original',JSON.stringify({viewport:'360x800'}))
+    await cli('board','switch','Blue')
+    await expect(englishFrame.getByRole('heading')).toHaveText('Second')
+    const tools = designPanel(page,'Design')
+    await tools.getByRole('button',{name:'Boards and history'}).click()
+    await tools.getByRole('textbox',{name:'Version name'}).fill('Before edit')
+    await tools.getByRole('button',{name:'Save version'}).click()
+    await expect(tools.getByText('Before edit',{exact:true})).toBeVisible()
+    await tools.getByRole('button',{name:'Original'}).click()
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    const saved = await cli('checkpoint',target,'Red')
+    await writeFile(join(checkout,'design/Card/main.css'),'body{background:blue}')
+    const latest = await cli('checkpoint',target,'Blue')
+    expect((await cli('diff',target,saved.id,latest.id)).changes[0].file).toBe('main.css')
+    await englishFrame.getByRole('textbox',{name:'Name'}).fill('Live draft')
+    await tools.getByRole('button',{name:'Boards and history'}).click()
+    await tools.getByRole('button',{name:'View Red',exact:true}).click()
+    await expect(tools.getByRole('img',{name:/Red/})).toBeVisible({timeout:20000})
+    await tools.getByRole('button',{name:'Compare',exact:true}).click()
+    await expect(tools.getByText(/% of pixels changed/)).toBeVisible({timeout:30000})
+    await expect(tools.getByRole('img',{name:/Blue/})).toBeVisible()
+    await expect(tools.getByText('0.00% of pixels changed',{exact:true})).toHaveCount(0)
+    await tools.screenshot({path:test.info().outputPath('revision-comparison.png')})
+    await tools.getByRole('button',{name:'Return to canvas'}).click()
+    await expect(englishFrame.getByRole('heading')).toHaveText('Live draft')
+    expect(await readFile(join(checkout,'design/Card/main.css'),'utf8')).toContain('blue')
+    await cli('restore',target,saved.id,latest.id)
+    await expect(englishFrame.locator('body')).toHaveCSS('background-color','rgb(255, 0, 0)')
+    await cli('fork',target,'design/Copy',latest.id)
+    expect(await readFile(join(checkout,'design/Copy/main.css'),'utf8')).toContain('blue')
+    await cli('archive','design/Copy/Main.tsx')
+    expect(await readFile(join(checkout,'design/Copy/Main.tsx'),'utf8')).toBe(component)
+    const batch = await cli('batch',target,'boards')
+    expect(batch.boards.map((row:{width:number})=>row.width)).toEqual([390,360])
+    expect((await readFile(join(checkout,'boards/2.png'))).readUInt32BE(20)).toBe(800)
+    expect(await readFile(join(checkout,'boards/index.html'),'utf8')).toContain('Original')
+    await expect(englishFrame.getByRole('heading')).toHaveText('Live draft')
+    await cli('export','card.html')
+    expect(await readFile(join(checkout,'card.html'),'utf8')).toContain('data:image/png;base64,')
+    await cli('save',target,'Cards')
+    await writeFile(join(checkout,'design/Card/More.tsx'), 'export default function More() { return <h1>Another page</h1> }')
+    await cli('page','add',target,'design/Card/More.tsx','Details')
+    await tools.getByRole('button',{name:'Design pages'}).click()
+    await tools.getByRole('button',{name:'Details',exact:true}).click()
+    await expect(englishFrame.getByRole('heading')).toHaveText('Another page')
+    await tools.getByRole('button',{name:'Design pages'}).click()
+    await tools.getByRole('button',{name:'Rename Details'}).click()
+    await tools.getByRole('textbox',{name:'Page name'}).fill('More')
+    await tools.getByRole('button',{name:'Rename',exact:true}).click()
+    await expect(tools.getByRole('button',{name:'More',exact:true})).toBeVisible()
+    await tools.screenshot({path:test.info().outputPath('design-pages.png')})
+    expect((await cli('pages',target)).pages[1].name).toBe('More')
+    await tools.getByRole('button',{name:'Unlink More'}).click()
+    await tools.getByRole('button',{name:'Unlink More'}).click()
+    await expect(englishFrame.getByRole('heading')).toHaveText('First')
+    expect((await cli('pages',target)).pages).toHaveLength(1)
+    expect(await readFile(join(checkout,'design/Card/More.tsx'),'utf8')).toContain('Another page')
+    const created = await cli('independent','create','Local card')
+    expect((await cli('independent','list')).entries).toContainEqual(expect.objectContaining({source:created.source}))
+    await send('design-A',created.source)
+    await expect(englishFrame.getByRole('heading')).toHaveText('Local card')
+    expect(await cli('status','--wait')).toMatchObject({state:'ready'})
+    await tools.getByRole('button',{name:'Design',exact:true}).click()
+    await englishFrame.getByRole('heading').click()
+    await tools.getByRole('textbox',{name:'Describe a change to this element'}).fill('Increase spacing')
+    await tools.getByRole('button',{name:'Insert in terminal'}).click()
+    await expect(tools.getByText(/Inserted. Press Enter/)).toBeVisible()
+    await expect.poll(()=>replay('design-A')).toContain('Increase spacing')
+    expect(await replay('design-A')).not.toContain('SUBMITTED_DRAFT [Design edit]')
 
   } finally {
     await app?.close()
@@ -553,7 +811,7 @@ test('a managed terminal opens only its own design through the internal interfac
 })
 
 
-test('ordinary React projects support component selection, restart and missing-source recovery', async () => {
+test('ordinary React projects support component selection, restart and missing-source recovery', async ({ market }) => {
   test.setTimeout(120_000)
   const root = await mkdtemp(join(await realpath(tmpdir()), 'janus-plain-react-'))
   const cwd = join(root, 'project')
@@ -575,9 +833,10 @@ test('ordinary React projects support component selection, restart and missing-s
     const pidFile = join(cwd, 'preview-worker.pid')
     await writeFile(join(cwd, 'vite.config.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync(" + JSON.stringify(pidFile)
       + ", String(process.pid)); export default { resolve: { alias: { '@views': " + JSON.stringify(cwd) + " } } }")
-    app = await electron.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')], env: createDesktopTestEnv(root) })
+    app = await market.launch({ args: [resolve(process.env.JANUSX_DESIGN_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')], env: createDesktopTestEnv(root) })
     await seedIntroducedLearning(app.context())
     const page = await app.firstWindow()
+    await installDesign(page)
     await page.getByRole('button', { name: /^(设置|Settings)$/i }).first().waitFor()
     const ws = await page.evaluate(async path => {
       await window.electron.system.setLanguage('en')
@@ -590,9 +849,10 @@ test('ordinary React projects support component selection, restart and missing-s
     await page.locator('.ws').filter({ hasText: 'Plain React' }).first().click()
     await page.locator('button[data-id="tool-menu"]').click()
     await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
-    const panel = page.getByRole('complementary', { name: 'Design', exact: true })
+    const panel = designPanel(page, 'Design')
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, file)
     await panel.getByRole('button', { name: /Import file/ }).click()
+
     await panel.getByRole('button', { name: 'Choose file and preview' }).click()
     const frame = panel.frameLocator('iframe')
     await expect(frame.getByRole('heading')).toHaveText('Dashboard', { timeout: 30_000 })
@@ -650,12 +910,14 @@ test('ordinary React projects support component selection, restart and missing-s
     await label.press('Enter')
     await expect(panel.locator('header strong')).toHaveText('My dashboard')
     await panel.getByRole('button', { name: 'Design home' }).click()
+    await expect(panel.getByRole('heading', { name: 'Design home' })).toBeVisible()
+
     await closeDesign(page)
     const moved = join(cwd, 'Moved.tsx')
     await rename(file, moved)
     await page.locator('button[data-id="tool-menu"]').click()
     await page.getByRole('menuitem', { name: 'Design', exact: true }).click()
-    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^My dashboard/ }).click()
+    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^My dashboard/ }).press('Enter')
     await expect(panel.getByRole('alert')).toContainText('moved or renamed')
     await app.evaluate(({ dialog }) => { dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] }) })
     await panel.getByRole('button', { name: 'Locate source file' }).click()

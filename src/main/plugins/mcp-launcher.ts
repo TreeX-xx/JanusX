@@ -12,9 +12,9 @@ export async function resolveInstalledPluginMcp(options: { directory: string; pl
   return withPluginPackageLock(options.directory, async () => {
     const registry = JSON.parse(await readFile(join(options.directory, 'registry.json'), 'utf8'))
     const candidates = Array.isArray(registry.plugins) ? registry.plugins.filter((record: any) => record.manifest?.id === options.pluginId) : []
-    if (candidates.length !== 1) throw new Error('Install the official Blueprint plugin in Settings > Plugins > Discover first.')
+    if (candidates.length !== 1) throw new Error('Install the official plugin ' + options.pluginId + ' in Settings > Plugins > Discover first.')
     const record = candidates[0]
-    if (!record.enabled) throw new Error('Enable the official Blueprint plugin before using Note MCP.')
+    if (!record.enabled) throw new Error('Enable the official plugin ' + options.pluginId + ' before using its MCP.')
     if (record.source?.kind !== 'official' || !record.release || !options.nativePlugins[options.pluginId]?.includes(record.release.keyId)) throw new Error('The plugin signing identity is not trusted.')
     const packageDirectory = await ownedPluginPackage(options.directory, record.packageDirectory)
     const release = verifyPluginRelease(record.release, options.keys)

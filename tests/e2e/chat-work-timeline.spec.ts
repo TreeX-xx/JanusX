@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-// Note: exercise production controllers and renderers for each entry — see .agents/notes/agent/requirements/chat-work-timeline.md
+// Note: exercise production controllers and renderers for each entry — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
 const entries = [
   { name: 'Chat', query: '', selector: '[data-testid="main-chat"]' },
   { name: 'Project panel', query: '&workbench', selector: '.fixture-project-chat' },

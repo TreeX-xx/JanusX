@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md - blueprint projection consumes the owning Note service.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md - blueprint projection consumes the owning Note service.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Diagnostic } from '@janus-agent/harness-core'
@@ -71,7 +71,7 @@ export class BlueprintNoteProjection {
       classification: item.classification,
       diagnostics: item.diagnostics.map((d) => ({ code: d.code, message: d.message })),
     }))
-    // Note: coverage comes from portable receipts - see .agents/notes/agent/harness-execution-adapter-s8.md
+    // Note: coverage comes from portable receipts - see .agents/notes/agent/harness/harness-execution-adapter-s8.md
     if (index.repoId) {
       const overlay = await this.source.readCoverage(root, rev, entries, index.repoId)
       for (const node of Object.values(blueprint.nodes)) {

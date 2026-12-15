@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, type WebContents } from 'electron'
+import { BrowserWindow, type WebContents } from 'electron'
 import { join, normalize } from 'node:path'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 import { loadRendererWindow } from './renderer-loader'
@@ -7,7 +7,7 @@ import { SYSTEM_CHANNELS, type MinimizedEditor } from '../../shared/ipc/system'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 
-// Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
 
 export type EditorWindowPayload = import('../../shared/editor').EditorDelivery
 
@@ -27,7 +27,7 @@ export class EditorWindowManager {
   constructor(private readonly mainWindow: () => BrowserWindow | null = () => null) {}
 
   // The main rail restores the native window without opening a file or replacing its draft.
-  // Note: .agents/notes/workbench/unified-file-window.md
+  // Note: .agents/notes/workbench/files/unified-file-window.md
   publishMinimized(): void {
     const main = this.mainWindow()
     if (!main || main.isDestroyed() || main.webContents.isDestroyed()) return
@@ -139,10 +139,6 @@ export class EditorWindowManager {
     window.on('closed', () => {
       if (this.windows.get(workspaceKey)?.window === window) this.windows.delete(workspaceKey)
       this.publishMinimized()
-    })
-    window.webContents.setWindowOpenHandler((details) => {
-      void shell.openExternal(details.url)
-      return { action: 'deny' }
     })
     this.windows.set(workspaceKey, { window, ready: false, allowClose: false, pending: payload.requestId ? [payload] : [] })
     void loadRendererWindow(

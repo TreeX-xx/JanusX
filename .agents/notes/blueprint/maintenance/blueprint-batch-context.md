@@ -7,14 +7,14 @@
   "created": "2026-09-30",
   "class": "feature",
   "tags": ["blueprint","janus-chat","note-context","maintenance"],
-  "updated": "2026-10-26T14:16:34Z",
+  "updated": "2026-12-12T05:24:58.731Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/a09981f4-1a94-42ce-9255-2e1127cfa37b"
 }
 ---
 
 # 蓝图对话上下文跟随画布焦点成批注入
 
-10-26 插件拆分已移除下述宿主画布焦点与维护面板，代码链接固定到清理前版本，保留原设计依据。插件目前支持当前 Note／子树／工作区范围，未据此签收原批量焦点、筛选和跨 checkout 的全部交互；当前边界归[官方插件计划](../../planning/blueprint-official-plugin.md)。
+10-26 插件拆分已移除下述宿主画布焦点与维护面板，代码链接固定到清理前版本，保留原设计依据。插件目前支持当前 Note／子树／工作区范围，未据此签收原批量焦点、筛选和跨 checkout 的全部交互；当前边界归[官方插件计划](../blueprint-official-plugin.md)。
 ## Problem
 
 蓝图右侧的 Janus 面板只能通过节点详情里的「维护此节点」进入。点一下，对话就被钉死在那一篇 Note 上——`BlueprintMaintenancePanel` 把 `noteRefs` 固定写成单元素数组（选中节点），用户想讨论一组相关节点，就必须逐个点、逐个重开。板面本身已经有筛选、搜索和选中这些「我在看哪一批」的表达，却没有任何一条通路把它们送到 Agent 手里。

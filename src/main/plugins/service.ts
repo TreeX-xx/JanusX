@@ -1,6 +1,8 @@
+import type { PluginUpdateTarget } from '../../shared/ipc/plugins'
+import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/workbench/plugin-contract-v1.md — local development lifecycle and broker.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
 import { readFile, mkdir, writeFile, rm, realpath } from 'node:fs/promises'
 import { watch, type FSWatcher } from 'node:fs'
@@ -42,13 +44,15 @@ interface Instance {
   root: string | null; scope: string; context: PluginContext; bound: boolean; ready: boolean
   suspended?: boolean; nativeOwner?: string
   requests: Map<string, { cancelled: boolean; controller: AbortController }>; used: Set<string>; times: number[]; timer: ReturnType<typeof setTimeout>
-  subscriptions: Map<string, { kind: 'storage'; keys: string[] } | { kind: 'context' | 'configuration' | 'native' }>
+  subscriptions: Map<string, { kind: 'storage'; keys: string[] } | { kind: 'context' | 'configuration' } | { kind: 'native'; release: () => void }>
 }
 export interface PluginServiceDeps {
   directory: string
   encryption?: PluginEncryption
   networkTransport?: PluginNetworkTransport
   modelBackend?: PluginModelBackend
+  resetHostData?(id: string): Promise<void>
+  removeMcpClients?(id: string): Promise<void>
   protectedDirectories?: string[]
   legacyCredentials?: Readonly<Record<string, ReadonlyArray<{ slot: string; origin: string; path: string }>>>
   official?: { keys: PluginTrustKeys; hostVersion: string; platform: string; nativePlugins?: Readonly<Record<string, readonly string[]>> }
@@ -57,12 +61,13 @@ export interface PluginServiceDeps {
   resolveProject(id: string, scopePath: string | null): Promise<{ root: string; name: string }>
   worktrees?(projectId: string): Promise<Array<{ root: string; name: string; branch: string | null; isMain: boolean }>>
   changed(): void
+  revoked?(id: string): void
   closed?(instanceId: string): void
   event(instanceId: string, packet: JsonValue): void
   /** Host renderer only: these packets contain canonical paths and must never enter the plugin port. */
   workspaceHandoff?(packet: JsonValue): void
   openView(pluginId: string, viewId: string, instanceKey?: string): void
-  workbenchAction?(packet: JsonValue): void
+  workbenchAction?(instanceId: string, packet: JsonValue): void
   toast(pluginId: string, message: string, level: string): void
 }
 const requestSchema = z.object({ protocol: z.literal(1), type: z.literal('request'), requestId: z.string().min(1).max(128),
@@ -265,13 +270,14 @@ export class PluginService {
     try { await collectPluginPackages(this.deps.directory, this.retainedPackages()) }
     catch { this.log('PACKAGE_CLEANUP_DEFERRED') }
   }
-  async installPackage(bytes: Buffer): Promise<void> {
+  async installPackage(bytes: Buffer): Promise<string> {
     const { envelope } = decodeSignedPluginPackage(bytes)
     const release = verifyPluginRelease(envelope, this.deps.official?.keys ?? {})
     if (release.packageFormat !== 'jxp/2') error('INVALID_REQUEST', 'Select a self-contained signed plugin package.')
     await this.installOfficial(bytes, envelope)
+    return release.id
   }
-  installOfficial(archive: Buffer, envelope: SignedPluginPayload): Promise<void> {
+  installOfficial(archive: Buffer, envelope: SignedPluginPayload, update?: PluginUpdateTarget): Promise<void> {
     return this.queue.run(() => withPluginPackageLock(this.deps.directory, async () => {
       const official = this.deps.official
       if (!official) error('SOURCE_UNAVAILABLE', 'Official distribution is not configured.')
@@ -287,7 +293,8 @@ export class PluginService {
       const pkg = await decodePluginArchive(archive, release)
       const old = this.records.get(release.id)
       if (old && old.source.kind !== 'official') error('DUPLICATE_PLUGIN', 'Remove the development source before installing its official release.')
-      if (old?.enabled) error('INVALID_REQUEST', 'Disable the plugin before updating to preserve active work.')
+      if (update && (old?.digest !== update.digest || release.version !== update.version)) throw new Error('UPDATE_CHANGED')
+      if (old?.enabled && !update) error('INVALID_REQUEST', 'Disable the plugin before updating to preserve active work.')
       if (old && semver.lte(release.version, old.manifest.version)) error('INVALID_REQUEST', 'Use rollback to restore an earlier version; releases are immutable.')
       if (old?.manifest.native?.dataVersion !== pkg.manifest.native?.dataVersion && old) error('INVALID_REQUEST', 'This update requires a supported data migration.')
       const used = await collectPluginPackages(this.deps.directory, this.retainedPackages())
@@ -295,6 +302,7 @@ export class PluginService {
         error('PACKAGE_LIMIT_EXCEEDED', 'Plugin storage is full. Close unused MCP clients or uninstall unused plugins, then retry.')
       }
       const packageDirectory = join(this.deps.directory, 'packages', randomUUID())
+      let committed = false
       try {
         for (const [path, bytes] of pkg.files) {
           const target = join(packageDirectory, path)
@@ -307,10 +315,35 @@ export class PluginService {
           enabled: false, projectScope: 'all', projects: old?.projects ?? [], grant: old?.grant ?? '', state: 'disabled', failures: 0,
           ...(old ? { previous } : {}) }
         const verified = await this.readPackage(record)
+        const restart = old?.enabled && old.grant === permissionFingerprint(verified.manifest)
+          && (['required', 'optional'] as const).every(group =>
+            verified.manifest.capabilities[group].every(capability => old.manifest.capabilities[group].includes(capability)))
+        if (restart) { this.requiredDependencies(verified.manifest); record.enabled = true; record.state = 'ready' }
         this.records.set(release.id, record)
         try { await this.persist() } catch (cause) { if (old) this.records.set(release.id, old); else this.records.delete(release.id); throw cause }
+        committed = true
         this.rememberPackage(verified)
-      } catch (cause) { await rm(packageDirectory, { recursive: true, force: true }).catch(() => {}); throw cause }
+        if (old?.enabled) {
+          this.revokePlugin(release.id)
+          try {
+            await this.nativeStops.get(release.id)
+            if (release.id === ROUNDTABLE_PLUGIN_ID) await this.roundtable.drained
+            if (restart) await this.startNative(record)
+          } catch (cause) {
+            // Restore the previously verified release and its grant when the replacement cannot start.
+            this.records.set(release.id, old)
+            try { this.rememberPackage(await this.readPackage(old)); await this.startNative(old) }
+            catch { this.disableRecord(old, 'SOURCE_UNAVAILABLE') }
+            await this.persist()
+            committed = false
+            this.publish()
+            throw cause
+          }
+        }
+      } catch (cause) {
+        if (!committed) await rm(packageDirectory, { recursive: true, force: true }).catch(() => {})
+        throw cause
+      }
       await this.collectPackages()
       this.log('INSTALLED_OFFICIAL', { pluginId: release.id }); this.publish()
     }))
@@ -401,6 +434,26 @@ export class PluginService {
     try { this.allowed(record) } catch { return }
     return native
   }
+  async projectMcpCommand(id: string, projectId: string): Promise<string | undefined> {
+    await this.initialize()
+    if (this.officialNative(id, projectId)) return this.records.get(id)?.manifest.native?.mcp?.command
+  }
+  /** Return only the bytes already verified on activation, never read executable assets from a renderer-supplied path. */
+  designPackage(projectId?: string) {
+    const record = this.records.get(DESIGN_PLUGIN)
+    if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
+    return this.packages.get(DESIGN_PLUGIN)
+  }
+  async figmaProjectLink(projectId: string, scopePath?: string): Promise<string | undefined> {
+    const plugin = 'official.figma'
+    if (!this.officialNative(plugin, projectId, 'plugin.storage')) return
+    for (const path of scopePath ? [scopePath, undefined] : [undefined]) {
+      const project = await this.deps.resolveProject(projectId, path ?? null)
+      const scope = `${projectId}:${createHash('sha256').update(project.root).digest('hex')}`
+      const link = await this.storage.get(plugin, scope, 'design-link')
+      if (this.officialNative(plugin, projectId, 'plugin.storage') && typeof link.value === 'string') return link.value
+    }
+  }
   /** Shared services may call an installed feature through the same declared contract as its isolated UI. */
   async nativeCall(id: string, method: string, input: JsonValue, projectId: string | null = null, scopePath: string | null = null, signal?: AbortSignal, instanceId?: string): Promise<JsonValue> {
     const record = this.record(id)
@@ -481,6 +534,9 @@ export class PluginService {
       if (await pluginDataInUse(this.deps.directory, id)) error('INVALID_REQUEST', 'Close the independent MCP clients using this plugin before uninstalling.')
       this.disableRecord(record)
       await this.nativeStops.get(id)
+      // An earlier installed version may still own registrations.
+      try { await this.deps.removeMcpClients?.(id) }
+      catch (cause) { await this.persist(); this.publish(); throw cause }
       this.stopWatch(id)
       this.records.delete(id)
       try { await this.persist() } catch (cause) { this.records.set(id, record); this.publish(); throw cause }
@@ -583,7 +639,7 @@ export class PluginService {
       timer: setTimeout(() => this.loadFailed(instanceId), 10_000) }
     this.instances.set(instanceId, instance)
     record.state = 'loading'; this.publish()
-    return { instanceId, binding: instance.binding, url: instance.url, context }
+    return { instanceId, binding: instance.binding, url: instance.url, location: view!.location, context }
   }
   bind(id: string, binding: string): string {
     const instance = this.instance(id, binding)
@@ -604,10 +660,15 @@ export class PluginService {
     instance.requests.clear()
     this.background.closePage(instance.id)
     for (const [key, entry] of this.island) if (entry.instanceId === instance.id) this.island.delete(key)
-    for (const [id, sub] of instance.subscriptions) if (sub.kind !== 'context') instance.subscriptions.delete(id)
+    for (const [id, sub] of instance.subscriptions) if (sub.kind !== 'context') this.dropSubscription(instance, id)
     this.releaseNativeOwner(instance)
     instance.nativeOwner = randomUUID()
     this.deps.event(instance.id, { protocol: 1, type: 'event', event: 'scope', contextRevision: this.current.revision, payload: { transitioning: true } })
+  }
+  private dropSubscription(instance: Instance, id: string): void {
+    const subscription = instance.subscriptions.get(id)
+    if (subscription?.kind === 'native') subscription.release()
+    instance.subscriptions.delete(id)
   }
   private releaseNativeOwner(instance: Instance): void {
     void this.nativeServices.get(instance.plugin)?.call('lifecycle.release', { instanceId: instance.nativeOwner ?? instance.id }, AbortSignal.timeout(3000))
@@ -666,7 +727,7 @@ export class PluginService {
     this.releaseNativeOwner(instance)
     for (const edit of this.documentEdits.values()) if (edit.instance === instance) edit.finish(false)
     for (const edit of this.documentDrafts.values()) if (edit.instance === instance) edit.finish(null)
-    instance.subscriptions.clear()
+    for (const id of instance.subscriptions.keys()) this.dropSubscription(instance, id)
     const record = this.records.get(instance.plugin)
     if (record?.enabled && record.state !== 'blocked' && record.state !== 'error') {
       const pages = [...this.instances.values()].filter(item => item.plugin === instance.plugin)
@@ -676,6 +737,7 @@ export class PluginService {
   }
   private clearRecovery(id: string): void { clearTimeout(this.recoveryTimers.get(id)); this.recoveryTimers.delete(id) }
   private revokePlugin(id: string, reason?: string): void {
+    this.deps.revoked?.(id)
     if (id === ROUNDTABLE_PLUGIN_ID) this.roundtable.revoke()
     const native = this.nativeServices.get(id)
     this.nativeServices.delete(id)
@@ -749,7 +811,7 @@ export class PluginService {
     const cancellation = cancelSchema.safeParse(packet)
     if (cancellation.success) { const request = instance.requests.get(cancellation.data.requestId); if (request) { request.cancelled = true; request.controller.abort() }; return null }
     const unsubscription = z.object({ protocol: z.literal(1), type: z.literal('unsubscribe'), subscriptionId: z.string().min(1).max(128) }).strict().safeParse(packet)
-    if (unsubscription.success) { instance.subscriptions.delete(unsubscription.data.subscriptionId); this.background.unsubscribe(instance.id, unsubscription.data.subscriptionId); return null }
+    if (unsubscription.success) { this.dropSubscription(instance, unsubscription.data.subscriptionId); this.background.unsubscribe(instance.id, unsubscription.data.subscriptionId); return null }
     const request = requestSchema.safeParse(packet)
     if (!request.success) error('INVALID_REQUEST', 'Invalid plugin packet.')
     const { requestId, method, params, contextRevision } = request.data!
@@ -814,11 +876,16 @@ export class PluginService {
     const record = this.record(instance.plugin)
     if (method === 'native.call') return this.nativeCall(instance.plugin, params.method as string, params.input as JsonValue, instance.context.project?.projectId ?? null, instance.root, signal, instance.nativeOwner ?? instance.id)
     if (method === 'native.watch') {
-      if (!this.nativeServices.has(instance.plugin)) error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
-      if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Subscription limit reached.')
-      const subscriptionId = randomUUID()
-      instance.subscriptions.set(subscriptionId, { kind: 'native' })
-      return { subscriptionId }
+      const native = this.nativeServices.get(instance.plugin)
+      if (!native) return error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
+      const release = await native.retainEvents(signal)
+      try {
+        valid()
+        if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Subscription limit reached.')
+        const subscriptionId = randomUUID()
+        instance.subscriptions.set(subscriptionId, { kind: 'native', release })
+        return { subscriptionId }
+      } catch (cause) { release(); throw cause }
     }
     if (['tasks.start', 'tasks.list', 'tasks.cancel', 'network.fetch', 'events.publish', 'events.subscribe', 'services.discover', 'services.call'].includes(method)) {
       valid()
@@ -987,7 +1054,7 @@ export class PluginService {
         valid()
         if (scopePath !== entry!.root) error('STALE_CONTEXT', 'Worktree identity changed.')
       }
-      this.deps.workbenchAction!({ type: 'workbenchAction', pluginId: instance.plugin, viewId: instance.view,
+      this.deps.workbenchAction!(instance.id, { type: 'workbenchAction', pluginId: instance.plugin, viewId: instance.view,
         currentProjectId: instance.context.project?.projectId ?? null, root: instance.root, action: params.action as string,
         ...(params.action === 'selectProject' ? { projectId: params.projectId as string } : {}),
         ...(scopePath ? { scopePath } : {}) })
@@ -1058,6 +1125,8 @@ export class PluginService {
       if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Too many subscriptions.')
       const subscriptionId = randomUUID()
       instance.subscriptions.set(subscriptionId, { kind: 'context' })
+      // A settings page may have been detached while its scripts were still starting.
+      if (!instance.context.active) this.send(instance, { type: 'event', subscriptionId, event: 'context', payload: { active: false } })
       return { subscriptionId }
     }
     error('UNKNOWN_METHOD', 'Plugin method is unavailable.')
@@ -1171,6 +1240,7 @@ export class PluginService {
       if (await pluginDataInUse(this.deps.directory, id)) error('INVALID_REQUEST', 'Close the independent MCP clients using this plugin before deleting its data.')
       this.disableRecord(record); await this.nativeStops.get(id); await this.persist(); this.publish()
       await markPluginDataReset(this.deps.directory, id)
+      if (record.source.kind === 'official') await this.deps.resetHostData?.(id)
       await this.storage.deletePlugin(id)
       const dataRoot = resolve(this.deps.directory, 'data'), nativeData = resolve(dataRoot, record.manifest.id)
       if (relative(dataRoot, nativeData) !== record.manifest.id) error('INVALID_REQUEST', 'Invalid plugin data directory.')
@@ -1200,7 +1270,7 @@ export class PluginService {
     }
     valid(); return valid
   }
-  // Note: .agents/notes/workbench/plugin-contract-v1.md — UI and Agent share fixed-file context reads.
+  // Note: .agents/notes/plugins/plugin-contract-v1.md — UI and Agent share fixed-file context reads.
   private documentContext(record: RecordData, id: string, projectId: string): PluginDocumentContext {
     this.allowed(record)
     const manifest = record.manifest
@@ -1273,7 +1343,7 @@ export class PluginService {
     }
     valid(); return services
   }
-  // Note: .agents/notes/workbench/plugin-contract-v1.md — skills are inert, versioned plugin data.
+  // Note: .agents/notes/plugins/plugin-contract-v1.md — skills are inert, versioned plugin data.
   private agentSkill(record: RecordData, id: string, projectId: string): PluginAgentSkillResource {
     this.allowed(record)
     if (!record.manifest.permissions.some(item => item.name === 'agent.skills') || !record.manifest.capabilities.required.includes('agent.skills')) error('PERMISSION_DENIED', 'Plugin skill permission is missing.')

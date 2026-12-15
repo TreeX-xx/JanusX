@@ -27,13 +27,12 @@
 .turn :global(.conversation-markdown) pre { max-width: 100%; overflow: auto; }
 .returnBtn { color: var(--shell-muted); padding: 4px 6px; margin: 5px 0 0 -5px; }
 .footer { padding: 8px 12px 12px; }
-.composer { border: 1px solid var(--shell-border); border-radius: 16px; padding: 9px 10px 7px; background: var(--shell-chrome-raised); }
+.composer { position: relative; border: 1px solid var(--shell-border); border-radius: 16px; padding: 9px 10px 7px; background: var(--shell-chrome-raised); }
 .composer:focus-within { border-color: color-mix(in srgb, var(--shell-muted) 65%, var(--shell-border)); }
-.composer textarea { display: block; width: 100%; resize: none; field-sizing: content; min-height: 38px; max-height: min(120px, 20vh); padding: 2px 3px;
-  background: transparent; color: var(--shell-text); border: 0; outline: 0; font: inherit; font-size: 13px; line-height: 1.5; }
-.composer textarea::placeholder { color: var(--shell-muted); }
-.controls { justify-content: space-between; min-height: 28px; padding-left: 3px; }
+.controls { min-height: 28px; gap: 2px; }
 .controls > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.controls .effort { --composer-control-color: var(--effort-color); flex-shrink: 0; max-width: 45%; }
+.controls .send { margin-inline-start: auto; }
 .composer .send { justify-content: center; flex-shrink: 0; border-radius: 50%; width: 28px; height: 28px; background: var(--shell-text); color: var(--bg-deep); }
 .pendingSource { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0 3px 9px; border-inline-start: 2px solid var(--shell-muted); margin: 1px 1px 8px; }
 .pendingSource > div { flex: 1; min-width: 0; }

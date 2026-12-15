@@ -7,12 +7,12 @@
   "created": "2026-09-26",
   "class": "bug-fix",
   "tags": ["janus-chat","blueprint-dialog","provider-compat","system-prompt"],
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:40.325Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
 
-# Demote mid-conversation system messages at the stream seam
+# 对话中途的 system 消息兼容
 
 ## Problem
 

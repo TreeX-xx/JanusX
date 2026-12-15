@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 
-// Note: .agents/notes/remote/android-pairing-handshake.md
+// Note: .agents/notes/remote/mobile/android-pairing-handshake.md
 const root = fileURLToPath(new URL('../../', import.meta.url))
 await build({
   absWorkingDir: root,

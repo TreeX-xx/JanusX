@@ -1,11 +1,13 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserSurface } from '../../../src/renderer/src/components/browser/BrowserSurface'
+import { ConversationImages } from '../../../src/renderer/src/components/ConversationImages'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { BrowserBounds, BrowserSurfaceState } from '../../../src/shared/ipc/browser'
+import { PNG_PIXEL } from '../../helpers/image-fixture'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 
@@ -43,7 +45,7 @@ Object.assign(window.electron.browser, {
   },
 })
 publish()
-Object.assign(window, { browserFixture: {
+export const browserWindow = Object.assign(window, { browserFixture: {
   state: () => ({ ...state, bounds }),
   fail: () => {
     state = { ...state, tabs: state.tabs.map((tab) => tab.tabId === state.activeTabId ? { ...tab, loadError: 'ERR_CONNECTION_REFUSED' } : tab) }
@@ -52,6 +54,10 @@ Object.assign(window, { browserFixture: {
 } })
 await initI18n()
 await changeLanguage('en')
-createRoot(document.getElementById('root')!).render(<div style={{ height: '100vh' }}>
+const withOutput = params.has('outputImage')
+if (withOutput) window.electron.file.readBinary = async () => ({ base64: PNG_PIXEL, mimeType: 'image/png', size: 68 })
+createRoot(document.getElementById('root')!).render(<div style={{ height: '100vh', ...(withOutput && { display: 'grid', gridTemplateColumns: '320px 1fr' }) }}>
+  {withOutput && <ConversationImages terminalId="session" itemId="result" canReference={false} onReference={() => {}}
+    images={[{ id: 'image', path: 'C:/fixture/generated.png', mimeType: 'image/png', status: 'ready' }]} />}
   <BrowserSurface surfaceId="fixture" carrier={state.carrier} visible onRequestPopOut={() => {}} onRequestEmbed={() => {}} />
 </div>)

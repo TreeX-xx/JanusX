@@ -30,7 +30,12 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
       const window = getWindow()
       if (window?.isVisible() && !window.isMinimized() && !window.webContents.isLoading()) publish(channels.completed, run)
       else if (Notification.isSupported()) {
-        const notice = new Notification({ title: run.snapshot.name, body: run.message ?? `${run.state}: ${run.report?.summary.slice(0, 160) ?? run.reason ?? ''}` })
+        const batch = run.batchSummary
+        const body = batch ? (app.getLocale().startsWith('zh')
+          ? `成功 ${batch.succeeded} · 跳过 ${batch.skipped} · 未完成 ${batch.unresolved}`
+          : `${batch.succeeded} succeeded · ${batch.skipped} skipped · ${batch.unresolved} unresolved`)
+          : run.message ?? `${run.state}: ${run.report?.summary.slice(0, 160) ?? run.reason ?? ''}`
+        const notice = new Notification({ title: run.snapshot.name, body })
         const group = notifications.get(run.definitionId) ?? new Set<Notification>()
         notifications.set(run.definitionId, group); group.add(notice)
         notice.on('close', () => { group.delete(notice); if (!group.size) notifications.delete(run.definitionId) })
@@ -51,6 +56,7 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
       await ready; return action(...args)
     })
   }
+  handle(channels.branches, (id: string) => instance!.branches(id))
   handle(channels.list, () => instance!.list())
   handle(channels.listCards, () => instance!.listCards())
   handle(channels.saveCard, (...args: Parameters<AutomationService['saveCard']>) => instance!.saveCard(...args))
@@ -58,6 +64,7 @@ export function registerAutomationHandlers(getWindow: () => BrowserWindow | null
   handle(channels.save, (...args: Parameters<AutomationService['save']>) => instance!.save(...args))
   handle(channels.preview, (...args: Parameters<AutomationService['preview']>) => instance!.preview(...args))
   handle(channels.run, (id: string, requestKey: string) => instance!.run(id, requestKey))
+  handle(channels.retry, (id: string, batchId: string, key: string) => instance!.retry(id, batchId, key))
   handle(channels.history, (id: string) => instance!.history(id))
   handle(channels.cancel, (id: string) => instance!.cancel(id))
   handle(channels.remove, (id: string, revision: number) => instance!.remove(id, revision))

@@ -27,11 +27,11 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:40.325Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
-# Chat single-turn lock with project domain isolation
+# 单轮对话互斥与项目隔离
 
 
 ## Problem
@@ -42,7 +42,7 @@ Two Janus entries share a conversationId while the main process accepts a second
 
 `handleChatStream` in `src/main/llm/chat-orchestrator.ts` owns one active turn per conversationId. The steering slot doubles as the turn owner. A second request with the same conversationId receives BUSY on `llm:chat:error`. A duplicate requestId returns silently; the renderer waits on the first run. Mid-turn `ask_user` keys combine requestId with callId. Answers validate the owning request plus a live controller, and stale answers fail with no pending question.
 
-Persisted conversations carry `engineeringContext`, `artifactRefs`, `activeRunRefs`, and `pendingActions` through message truncation. New chats start as personal assist. Project domain turns use project recall only and skip personal capture plus episode closeout. Missing domain keeps legacy personal behavior. The renderer sends domain and noteRefs as selection requests. The host resolves URIs from its own Note repository and workspace registry and never trusts renderer paths or grants. Scope: S6-a lock plus S6-b persistence and isolation, under [implementation contract](../blueprint/note-harness-implementation-contract.md) C6/C8-S6 and [roundtable chat loop](./roundtable-chat-harness-loop.md).
+Persisted conversations carry `engineeringContext`, `artifactRefs`, `activeRunRefs`, and `pendingActions` through message truncation. New chats start as personal assist. Project domain turns use project recall only and skip personal capture plus episode closeout. Missing domain keeps legacy personal behavior. The renderer sends domain and noteRefs as selection requests. The host resolves URIs from its own Note repository and workspace registry and never trusts renderer paths or grants. Scope: S6-a lock plus S6-b persistence and isolation, under [implementation contract](../blueprint/note-harness-implementation-contract.md) C6/C8-S6 and [roundtable chat loop](./roundtable/roundtable-chat-harness-loop.md).
 
 ## Alternatives considered
 

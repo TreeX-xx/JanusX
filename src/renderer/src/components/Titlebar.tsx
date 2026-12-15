@@ -11,12 +11,12 @@ import type { IslandControllerAction } from '@/components/janus/islandController
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { RightDockToggle } from './right-tools/RightDockToggle'
-import { AuxiliaryPanelButtons } from './right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, ToolAreaToggle } from './right-tools/AuxiliaryPanelButtons'
 import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { WORKSPACE_BLUEPRINT } from '@/extensions/workspace-blueprint'
 import { useAppStore } from '@/stores/app'
 import { JanusIsland } from '@/components/janus'
+import { openSessionLauncher } from '@/lib/session-launcher'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { ArrowLeft } from 'lucide-react'
 import { UpdaterBadge } from '@/components/UpdaterBadge'
@@ -33,7 +33,6 @@ import { KNOWLEDGE_PEEK_TIMEOUT_MS } from '@/components/janus/islandKnowledgePee
 import { useIslandStore } from '@/stores/island'
 import { useExperimentalStore } from '@/stores/experimental'
 import { useTeamStore } from '@/stores/team'
-import { useWorkflowXDetection } from './janus/useWorkflowXDetection'
 import { useI18n } from '@/i18n/useI18n'
 import { PLUGIN_CONFIGURATION_EVENT, PLUGIN_MANAGEMENT_EVENT, PLUGIN_SETTINGS_EVENT, type PluginAuthorizationTarget, type PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 import { extensionRegistry, isExtensionViewId } from '@/extensions/registry'
@@ -52,7 +51,6 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 }) {
   const { t } = useI18n('common')
   useGlobalRunning()
-  useWorkflowXDetection()
   const [islandDock, setIslandDock] = useState<HTMLDivElement | null>(null)
   const islandStage = useIslandStore((state) => state.stage)
   const knowledgePeek = useIslandStore((state) => state.knowledge)
@@ -61,7 +59,8 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
   const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
-  const { openSettings, closeSettings, closeRunConfig, closeSessionReader, navigate } = useWorkbenchNavigation.getState()
+  const backLabel = t(page === 'history' && detailOpen ? 'common:navigation.backToHistory' : 'common:navigation.back')
+  const { openSettings, closeSettings, closeRunConfig, closeSessionReader } = useWorkbenchNavigation.getState()
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
     return [terminal?.preset, terminal?.name] as const
@@ -89,8 +88,11 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
     const shortcuts = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return
       if (document.querySelector('[aria-modal="true"]')) return
-      if (event.key === ',') { event.preventDefault(); openSettings() }
-      if (event.key.toLowerCase() === 'n') { event.preventDefault(); navigate('compose') }
+      if (event.key !== ',' && event.key.toLowerCase() !== 'n') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === ',') openSettings()
+      else openSessionLauncher()
     }
     const events: Array<[string, EventListener]> = [
       ['janusx:open-llm-settings', openModels], [SUPERAGENT_SETTINGS_EVENT, openWorkers],
@@ -98,12 +100,12 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       [PLUGIN_SETTINGS_EVENT, openPluginPage], [PLUGIN_MANAGEMENT_EVENT, openPlugins], ['janusx:open-knowledge-settings', openPlugins],
     ]
     events.forEach(([name, handler]) => window.addEventListener(name, handler))
-    window.addEventListener('keydown', shortcuts)
+    window.addEventListener('keydown', shortcuts, true)
     return () => {
       events.forEach(([name, handler]) => window.removeEventListener(name, handler))
-      window.removeEventListener('keydown', shortcuts)
+      window.removeEventListener('keydown', shortcuts, true)
     }
-  }, [navigate, openSettings])
+  }, [openSettings])
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   // 侧栏团队区请求打开设置 team 页（计数器变化即打开）。
   // 创新开关关闭时忽略请求：入口已隐藏，不应再弹出 team 页。
@@ -180,7 +182,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
     return () => window.clearTimeout(timer)
   }, [dispatchIsland, islandStage, knowledgePeek.presentation, knowledgePeek.version])
 
-  // Note: product discovery and jumps retired — .agents/notes/workbench/unified-file-window.md
+  // Note: product discovery and jumps retired — .agents/notes/workbench/files/unified-file-window.md
   const handleIslandSingleActivate = useCallback(() => dispatchIsland({ type: 'single-activate' }), [dispatchIsland])
   const handleIslandDoubleActivate = useCallback(() => dispatchIsland({ type: 'double-activate' }), [dispatchIsland])
   const handleIslandDismiss = useCallback((reason?: 'outside') => {
@@ -219,16 +221,17 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
       className="workbench-titlebar select-none"
       data-collapsed={!sidebar.docked}
     >
-      <WindowControls onClose={handleCloseClick} />
+      <WindowControls mainWindow onClose={handleCloseClick} />
       <WorkspaceSidebarToggle layout={sidebar} />
       <div className="workbench-location">
-        {detailOpen ? <button type="button" aria-label={t('common:navigation.back')} title={t('common:navigation.back')} className="workbench-title-action" onClick={() => {
+        {detailOpen || page === 'history' ? <button type="button" aria-label={backLabel} title={backLabel} className="workbench-title-action" onClick={() => {
           const state = useWorkbenchNavigation.getState()
           if (state.sessionReader) closeSessionReader()
           else if (state.runConfig) closeRunConfig()
-          else closeSettings()
+          else if (state.settings) closeSettings()
+          else state.closeHistory()
         }}><ArrowLeft /></button>
-          : page === 'workspace' && activeWorkbench !== WORKSPACE_BLUEPRINT && terminalPreset && <>
+          : page === 'workspace' && terminalPreset && <>
             <span data-session-name="" title={terminalName}>
               <TerminalPresetIcon preset={terminalPreset} alt={terminalType !== terminalName ? terminalType : undefined} />
               <span>{terminalName}</span>
@@ -253,7 +256,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
-           学习入口归属设置与空工作区，见 .agents/notes/workbench/first-run-learning.md --*/}
+           学习入口归属设置与空工作区，见 .agents/notes/workbench/appearance/first-run-learning.md --*/}
       <div className="workbench-titlebar-end">
         <div className="janus-island-dock" ref={setIslandDock}>
           <div className="titlebar-no-drag janus-island-cluster">
@@ -288,8 +291,9 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <JanusRunOrbs />
         <UpdaterBadge onOpenSettings={() => openSettings({ tab: 'about' })} />
         <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
-        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen || activeWorkbench === WORKSPACE_BLUEPRINT}>
+        <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen}>
           <TitlebarRunButton />
+          <ToolAreaToggle />
           {page === 'workspace' && <AuxiliaryPanelButtons />}
           {!detailOpen && <MobileRemoteControl />}
           <RightDockToggle />

@@ -1,20 +1,26 @@
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ChevronRight, FileText, Folder, Paperclip, Plus, Search } from 'lucide-react'
+import { ChevronRight, Folder, Paperclip, Plus, Search } from 'lucide-react'
+import { classifyFile } from '@/lib/file-classification'
+import { resolveFilePresentation } from '@/lib/file-presentation'
 import type { FileNode } from '../../../shared/ipc/workspace'
 import { conversationReferenceFileKind, type ConversationReference } from '../../../shared/conversation-context'
 import { setConversationReferences } from '../stores/conversation-context'
 import { canDropWorkspaceFileReference, clearWorkspaceFileDragData, hasWorkspaceFileDrag, readWorkspaceFileReferenceDrop } from '../lib/terminal-file-reference'
 import styles from './AgentSessionPane.module.css'
+import suggestionStyles from './ComposerSuggestions.module.css'
+import { ComposerSuggestions } from './ComposerSuggestions'
 import type { ConversationInputHandle } from './ConversationInput'
+import { FileTypeIcon } from './FileTypeIcon'
 import { ChatErrorCard } from './chat/ChatErrorCard'
 
 export function ConversationContext({ inputRef, terminalId, workspacePath, references, draft, setDraft, disabled, onImporting, open, onOpenChange, pickerActive, dropHighlight = false, extraMenu, children }: {
   extraMenu?: (close: () => void) => ReactNode
   inputRef: RefObject<ConversationInputHandle>
   open: boolean; onOpenChange(value: boolean): void; pickerActive: boolean; dropHighlight?: boolean
-  terminalId: string; workspacePath?: string; references: ConversationReference[]; draft: string; setDraft(text: string): void; disabled: boolean; onImporting(value: boolean): void; children(addControl: ReactNode): ReactNode
+  terminalId: string; workspacePath?: string; references: ConversationReference[]; draft: string; setDraft(text: string): void; disabled: boolean; onImporting(value: boolean): void
+  children(addControl: ReactNode, mentionMenu: ReactNode): ReactNode
 }) {
   const { t } = useTranslation('terminal')
   const setOpen = onOpenChange
@@ -34,8 +40,6 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
     return () => { window.removeEventListener('dragend', clear); window.removeEventListener('blur', clear) }
   }, [])
   const picker = useRef<HTMLInputElement>(null)
-  const area = useRef<HTMLDivElement>(null)
-  const mentionPanel = useRef<HTMLDivElement>(null)
   const addControl = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const menuId = useId()
@@ -66,6 +70,7 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
   const browsing = Boolean(workspacePath && !disabled && !pickerActive && (open ? filesOpen : mention && mentionDismissed !== draft))
   const matches = nodes.filter(node => node.name.toLowerCase().includes(filter)).slice(0, 50)
   useEffect(() => { setActive(0) }, [query])
+  useEffect(() => { setMentionDismissed(null) }, [draft])
   useEffect(() => {
     if (!browsing || !workspacePath) return
     let active = true
@@ -112,34 +117,25 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
     setFilesOpen(false)
     requestAnimationFrame(() => addControl.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus())
   }
-  useEffect(() => {
-    if (!browsing || open) return
-    const outside = (event: PointerEvent) => { if (!mentionPanel.current?.contains(event.target as Node)) setMentionDismissed(draft) }
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [browsing, open, draft])
-  useEffect(() => {
-    area.current?.querySelector('[data-file-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, browsing, nodes])
-  const fileList = <>
-    <div className={styles.commandHeader}>
-      {(open || directory) && <button type="button" aria-label={t('conversation.context.back')} onClick={() => directory ? navigate(directory.replace(/[^/]+\/$/, '')) : returnToMenu()}><ArrowLeft size={15} /></button>}
-      <span>{directory || t('conversation.context.reference')}</span>
-    </div>
-    {open && <label className={styles.pickerSearch}><Search size={15} /><input ref={searchRef} aria-label={t('conversation.context.search')} placeholder={t('conversation.context.search')} value={fileQuery} onChange={event => setFileQuery(event.target.value)} /></label>}
-    <ScrollArea className={styles.commandList}>
-      {loading ? <p className={styles.pickerMessage} role="status">{t('conversation.context.loading')}</p> : <>
-        {matches.map((node, index) => <div key={node.path} className={styles.contextFileRow}>
-          <button type="button" className={styles.commandOption} data-file-active={active === index} data-active={active === index} onMouseEnter={() => setActive(index)} onClick={() => choose(node)}>
-            {node.type === 'directory' ? <Folder size={16} /> : <FileText size={16} />}<span>{node.name}{node.type === 'directory' ? '/' : ''}</span>{node.type === 'directory' && <ChevronRight size={14} />}
-          </button>
-          {node.type === 'directory' && <button type="button" className={styles.contextUseFolder} onClick={() => attachNode(node)}>{t('conversation.context.useFolder')}</button>}
-        </div>)}
-        {!matches.length && !error && <p className={styles.pickerMessage}>{t('conversation.context.empty')}</p>}
-      </>}
-    </ScrollArea>
-    {error && <ChatErrorCard message={error} onDismiss={() => { setError(''); focusInput() }} />}
-  </>
+  const fileMenu = browsing && <ComposerSuggestions trigger="@" label={t('conversation.context.workspaceFiles')} path={directory}
+    id={open ? menuId : undefined} role={open ? 'dialog' : 'group'} aria-label={t(open ? 'conversation.context.add' : 'conversation.context.workspaceFiles')}
+    back={open || directory ? { label: t('conversation.context.back'), run: () => directory ? navigate(directory.replace(/[^/]+\/$/, '')) : returnToMenu() } : undefined}
+    search={open && <label className={styles.pickerSearch}><Search size={15} aria-hidden="true" /><input ref={searchRef} aria-label={t('conversation.context.search')} placeholder={t('conversation.context.search')} value={fileQuery} onChange={event => setFileQuery(event.target.value)} /></label>}
+    options={loading ? [] : matches.map(node => {
+      const folder = node.type === 'directory'
+      return {
+        id: node.path,
+        label: node.name + (folder ? '/' : ''),
+        title: node.path,
+        icon: <FileTypeIcon presentation={resolveFilePresentation(classifyFile(node.path, node.type))} />,
+        trailing: folder && <ChevronRight size={13} aria-hidden="true" />,
+        action: folder ? { label: t('conversation.context.useFolder'), run: () => attachNode(node) } : undefined,
+        run: () => choose(node),
+      }
+    })}
+    active={active} onActiveChange={setActive} onDismiss={open ? undefined : () => setMentionDismissed(draft)}
+    status={error ? <ChatErrorCard message={error} onDismiss={() => { setError(''); focusInput() }} />
+      : (loading || !matches.length) && <p className={suggestionStyles.message} role="status">{t(loading ? 'conversation.context.loading' : 'conversation.context.empty')}</p>} />
   const attachmentControl = <div ref={addControl} className={styles.contextAdd} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }} onKeyDown={event => {
@@ -159,22 +155,20 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
     }
   }}>
     <button ref={addButton} className={styles.contextAddButton} type="button" disabled={disabled || importing} title={t('conversation.context.add')} aria-label={t('conversation.context.add')} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}><Plus size={18} aria-hidden="true" /></button>
-    {open && <div id={menuId} className={styles.commandPanel + (!filesOpen ? ' ' + styles.contextMenu : '')} role="dialog" aria-label={t('conversation.context.add')}>
-      {filesOpen ? fileList : <>
+    {open && (filesOpen ? fileMenu : <div id={menuId} className={`${styles.commandPanel} ${styles.contextMenu}`} role="dialog" aria-label={t('conversation.context.add')}>
         <div className={styles.commandHeader}><span>{t('conversation.context.add')}</span></div>
         <ScrollArea className={styles.commandList}>
           <button className={styles.commandOption} aria-label={t('conversation.context.attach')} type="button" disabled={disabled || importing} onClick={() => { picker.current?.click(); setOpen(false); focusInput() }}><Paperclip size={16} /><span><strong>{t('conversation.context.attach')}</strong><small>{t('conversation.context.attachHint')}</small></span></button>
           {workspacePath && <button className={styles.commandOption} aria-label={t('conversation.context.reference')} type="button" disabled={disabled || importing} onClick={() => { setFileQuery(''); setFilesOpen(true) }}><Folder size={16} /><span><strong>{t('conversation.context.reference')}</strong><small>{t('conversation.context.referenceHint')}</small></span><ChevronRight size={14} /></button>}
           {extraMenu?.(() => { setOpen(false); focusInput() })}
         </ScrollArea>
-      </>}
-    </div>}
+    </div>)}
   </div>
-  return <div ref={area} className={styles.contextArea} data-context-drag={dropHighlight && dragging} onDragEnter={event => {
+  return <div className={styles.contextArea} data-context-drag={dropHighlight && dragging} onDragEnter={event => {
     if (!disabled && (canDropWorkspaceFileReference(event.dataTransfer) || event.dataTransfer.types.includes('Files'))) { dragDepth.current++; setDragging(true) }
   }} onDragLeave={() => { if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } }} onKeyDownCapture={event => {
     if (event.key === 'Escape') { dragDepth.current = 0; setDragging(false) }
-    if (!browsing || event.target !== inputRef.current?.element || event.nativeEvent.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!browsing || event.target !== inputRef.current?.element || event.nativeEvent.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMentionDismissed(draft); return }
     if (['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key)) {
       event.preventDefault(); event.stopPropagation()
@@ -204,9 +198,8 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
   }}>
     <input ref={picker} type="file" multiple hidden onChange={event => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = '' }} />
     {importing && <span role="status">{t('conversation.context.importing')}</span>}
-    {browsing && !open && <div ref={mentionPanel} className={styles.commandPanel} aria-label={t('conversation.context.reference')}>{fileList}</div>}
     {error && !browsing && <ChatErrorCard message={error} onDismiss={() => { setError(''); focusInput() }} />}
-    {children(attachmentControl)}
+    {children(attachmentControl, !open && fileMenu)}
     {dropHighlight && dragging && <div className={styles.contextDropHint} aria-hidden="true"><Paperclip size={16} /><span>{t('conversation.context.drop')}</span></div>}
   </div>
 }

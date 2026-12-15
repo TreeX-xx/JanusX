@@ -9,6 +9,8 @@ export interface JanusChatMessage {
   context?: MessageContext
   /** Captured when sent; later workspace navigation never retargets this input. */
   workspaceId?: string | null
+  /** Reports and reviews retain their project-local source ID independently of the chat message ID. */
+  workerReportId?: string
   timeline?: ChatTimelineSnapshot
   id: string
   role: 'user' | 'assistant'
@@ -35,6 +37,7 @@ export interface EngineeringContext {
   viewRef?: { ownerRepoId: string; viewId: string }
   repoIds: string[]
   taskRefs?: string[]
+  /** Historical conversation metadata. The desktop does not dispatch from this field. */
   workflow?: { mode: 'xdo' | 'xdel' | 'xflow'; standardVersion: string }
   contextRevision?: number
 }
@@ -56,7 +59,7 @@ export interface PersistedJanusConversation {
   toolTraces: ChatToolTraceEntry[]
   engineeringContext?: EngineeringContext
   /** The memo file this session maintains. One session owns exactly one memo;
-   *  switching or leaving it ends the session. See .agents/notes/knowledge/user-todo-janus.md */
+   *  switching or leaving it ends the session. See .agents/notes/knowledge/memo/user-todo-janus.md */
   memoId?: string
   artifactRefs?: EngineeringNoteRef[]
   activeRunRefs?: Array<{ taskUri: string; runId: string }>
@@ -75,7 +78,6 @@ export interface JanusChatAPI {
   save(snapshot: JanusChatStorageSnapshot): Promise<void>
 }
 
-const MAX_CONVERSATIONS = 100
 const MAX_TOOL_TRACES = 48
 const MAX_ID_LENGTH = 128
 const MAX_TITLE_LENGTH = 80
@@ -184,8 +186,9 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     if (message.role !== 'user' && message.role !== 'assistant') return []
     const timeline = message.role === 'assistant' ? normalizeChatTimeline(message.timeline) : undefined
     const workspaceId = message.workspaceId === null ? null : boundedString(message.workspaceId, MAX_ID_LENGTH) ?? undefined
+    const workerReportId = message.role === 'assistant' && /^worker-(report|review):/.test(messageId) ? boundedString(message.workerReportId, MAX_ID_LENGTH) : undefined
     const context = message.role === 'user' ? normalizeMessageContext(message.context) : undefined
-    return [{ id: messageId, role: message.role, content, timestamp, ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated) ? { timeline } : {}) }]
+    return [{ id: messageId, role: message.role, content, timestamp, ...(workerReportId ? { workerReportId } : {}), ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated) ? { timeline } : {}) }]
   })
 
   const attachedWorkspaceIds = Array.isArray(source.attachedWorkspaceIds)
@@ -269,9 +272,10 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     && typeof checkpoint.prefixHash === 'string' && /^[a-f0-9]{64}$/.test(checkpoint.prefixHash)
     && typeof checkpoint.scopeKey === 'string' && checkpoint.scopeKey.length < 16000
     && (checkpoint.references === undefined || (Array.isArray(checkpoint.references) && checkpoint.references.every(ref => typeof ref === 'string' && ref.length <= 16000))) ? checkpoint : undefined
+  const topic = normalizeConversationTopic(source.topic)
   return {
     ...(contextCheckpoint ? { contextCheckpoint } : {}),
-    ...(normalizeConversationTopic(source.topic) ? { topic: normalizeConversationTopic(source.topic) } : {}),
+    ...(topic ? { topic } : {}),
     contextEpoch: Number.isSafeInteger(source.contextEpoch) ? source.contextEpoch as number : 0,
     id,
     title,
@@ -297,7 +301,9 @@ export function normalizeJanusChatSnapshot(value: unknown): JanusChatStorageSnap
   if (source.version !== 1 || !Array.isArray(source.conversations)) return null
 
   const seen = new Set<string>()
-  const conversations = source.conversations.slice(0, MAX_CONVERSATIONS).flatMap((item) => {
+  // Each direct Worker message also owns a row. A prefix limit silently discards
+  // the newest messages, including pending deliveries, on the next reload.
+  const conversations = source.conversations.flatMap((item) => {
     const conversation = normalizeConversation(item)
     if (!conversation || seen.has(conversation.id)) return []
     seen.add(conversation.id)

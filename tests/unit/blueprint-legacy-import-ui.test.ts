@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright'
 import { build } from 'esbuild'

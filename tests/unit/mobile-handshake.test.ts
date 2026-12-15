@@ -13,12 +13,12 @@ describe('mobile pairing', () => {
     const session = new MobileSession('workspace', Date.now() + 60000, 'secret', {
       create, input: vi.fn(), keys: vi.fn(), resize: vi.fn(), alive,
       geometry: () => ({ cols: 132, rows: 38 }), replay: () => ({ data: 'history', seq: 5 }),
-    }, vi.fn())
+    }, vi.fn(), { workspaceName: '手机工作台', desktopName: 'Lab Mac' })
     session.connect(message => replies.push(message))
     await session.receive(JSON.stringify({ type: 'hello', secret: 'secret', deviceId: 'android-device-1234', name: 'Android' }))
     session.approve('android-device-1234')
     const token = replies.at(-1).token
-    await session.receive(JSON.stringify({ id: 'create-1', method: 'create' }))
+    await session.receive(JSON.stringify({ id: 'create-1', method: 'create', title: '界面审查' }))
     const terminalId = replies.at(-1).value.terminalId
     await session.receive(JSON.stringify({ id: 'sub-1', method: 'subscribe', terminalId }))
     const output = 'a'.repeat(1999) + '😀中文' + '\x1b[2K'.repeat(2000)
@@ -30,7 +30,14 @@ describe('mobile pairing', () => {
     expect(packets.at(-1)).toMatchObject({ seq: 6, final: true, cols: 132, rows: 38 })
     session.disconnect(); session.connect(message => replies.push(message))
     await session.receive(JSON.stringify({ type: 'hello', secret: 'secret', token, deviceId: 'android-device-1234', name: 'Android' }))
-    expect(replies.at(-1)).toMatchObject({ type: 'approved', terminals: [{ id: terminalId, pid: 321, alive: true }] })
+    expect(replies.at(-1)).toMatchObject({ type: 'approved', workspaceName: '手机工作台', desktopName: 'Lab Mac',
+      terminals: [{ id: terminalId, pid: 321, title: '界面审查', alive: true }] })
+    // The list is visible before subscribing to a terminal after reconnect.
+    session.exited(terminalId, 0)
+    expect(replies.at(-1)).toMatchObject({ type: 'exit', terminalId })
+    const count = replies.length
+    session.exited('another-device-terminal', 0)
+    expect(replies).toHaveLength(count)
     expect(create).toHaveBeenCalledTimes(1)
     alive.mockReturnValue(false)
     await session.receive(JSON.stringify({ id: 'sub-exited', method: 'subscribe', terminalId }))

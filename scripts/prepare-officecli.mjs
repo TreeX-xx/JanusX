@@ -1,5 +1,5 @@
 // Build-time preparation only; the app never downloads OfficeCLI.
-// Note: .agents/notes/desktop/officecli-bundled.md
+// Note: .agents/notes/workbench/files/officecli-bundled.md
 import { parseArgs } from 'node:util'
 import { checkOfficecliResource, officecliRelease, prepareOfficecliResource } from './officecli-resources.mjs'
 

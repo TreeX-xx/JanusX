@@ -3,7 +3,7 @@ import { toolTraceEntryFromResult } from '@janus-agent/chat-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import type { ChatToolTraceEntry } from '../../shared/ipc/llm'
 
-// Note: call identity also binds business events produced inside tools — see .agents/notes/agent/requirements/chat-work-timeline.md
+// Note: call identity also binds business events produced inside tools — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
 const activeCall = new AsyncLocalStorage<string>()
 export const currentChatCallId = () => activeCall.getStore()
 

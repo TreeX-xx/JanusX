@@ -1,7 +1,7 @@
 // Note: transcript-driven display prose — user input and agent text replies
 // resolve from the provider store through the shared kernel — see
-// .agents/notes/sessions/requirements/session-content-truth.md
-import { readFile } from 'node:fs/promises'
+// .agents/notes/sessions/records/requirements/session-content-truth.md
+import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { TranscriptDetail, TranscriptTurn } from '../../shared/ipc/session'
@@ -14,6 +14,7 @@ import {
 } from './transcript-kernel'
 import { readOpencodeTurns } from './opencode-sessions'
 import type { CodexHistoryPrefix } from './codex-rollout'
+import { sourceVersion } from '../runtime-telemetry/source-version'
 
 /** Most-recent pairs kept; older pairs drop with the truncated flag set. */
 export const TRANSCRIPT_TURN_CAP = SNAPSHOT_TURN_CAP
@@ -24,6 +25,12 @@ export const TRANSCRIPT_TURN_CAP = SNAPSHOT_TURN_CAP
 export const TRANSCRIPT_TEXT_CAP = SNAPSHOT_TEXT_CAP
 /** Single-doc histories (janus) parse whole with a size cap instead. */
 const JANUS_DOC_MAX_BYTES = 2 * 1024 * 1024
+
+// The history window and recent reader often request the same tool-heavy file.
+// Keep at most four small projections, never the raw transcript.
+// See .agents/notes/sessions/records/session-windowed-reading.md
+const fileDetails = new Map<string, { version: string; read: Promise<TranscriptDetail | null> }>()
+const CACHE_TEXT_LIMIT = 1_000_000
 
 export function truncateTranscriptText(text: string): string {
   return text.length > TRANSCRIPT_TEXT_CAP ? `${text.slice(0, TRANSCRIPT_TEXT_CAP)}…` : text
@@ -94,7 +101,29 @@ export async function readTranscriptDetail(
   }
   if (engine !== 'claude' && engine !== 'codex' && engine !== 'pi' && engine !== 'agy') return null
   if (!transcriptPath) return null
-  const snapshot = await readTranscriptSnapshot(transcriptPath, engine, SNAPSHOT_TURN_CAP, undefined, codexHistoryPrefix)
-  if (!snapshot || snapshot.totalTurns === 0) return null
-  return { transcriptPath, turns: snapshot.turns, totalTurns: snapshot.totalTurns, truncated: snapshot.truncated }
+  const paths = [transcriptPath, ...(codexHistoryPrefix ?? []).map(part => part.path)]
+  const key = JSON.stringify([engine, transcriptPath, codexHistoryPrefix])
+  const versionOfFiles = () => Promise.all(paths.map(async path => sourceVersion(await stat(path))))
+    .then(versions => JSON.stringify(versions)).catch(() => null)
+  const version = await versionOfFiles()
+  if (!version) return null
+  const cached = fileDetails.get(key)
+  if (cached?.version === version) return cached.read
+  const read = (async () => {
+    const snapshot = await readTranscriptSnapshot(transcriptPath, engine, SNAPSHOT_TURN_CAP, undefined, codexHistoryPrefix)
+    if (!snapshot?.totalTurns) return null
+    return { transcriptPath, turns: snapshot.turns, totalTurns: snapshot.totalTurns, truncated: snapshot.truncated }
+  })()
+  fileDetails.delete(key)
+  fileDetails.set(key, { version, read })
+  if (fileDetails.size > 4) fileDetails.delete(fileDetails.keys().next().value!)
+  let retain = false
+  try {
+    const detail = await read
+    const chars = detail?.turns.reduce((count, turn) => count + (turn.prompt?.length ?? 0) + (turn.excerpt?.length ?? 0), 0)
+    retain = chars !== undefined && chars <= CACHE_TEXT_LIMIT && version === await versionOfFiles()
+    return detail
+  } finally {
+    if (!retain && fileDetails.get(key)?.read === read) fileDetails.delete(key)
+  }
 }

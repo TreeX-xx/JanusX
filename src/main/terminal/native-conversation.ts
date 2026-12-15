@@ -1,12 +1,13 @@
 import { toolActivity } from '../../shared/work-output'
 import { ConversationCatalog, type NativeCatalogEntry } from './conversation-catalog'
+import { trimConversationWindow } from './conversation-display-window'
 import { ConversationSession, conversationState } from './conversation-session'
 import { randomUUID } from 'node:crypto'
 import { recordUnsuccessfulTurn } from '../../shared/conversation-display'
 import type { ConversationCommand, ConversationEngine, ConversationItem, ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationQuestionAnswer, ConversationQuestionRequest } from '../../shared/conversation-questions'
 
-export type NativeEvent = { type: 'session' | 'start' | 'end' | 'item' | 'attention' | 'error' | 'question' | 'question-resolved'; sessionId?: string; path?: string; model?: string; turnId?: string; item?: ConversationItem; pending?: boolean; error?: string; outcome?: 'completed' | 'interrupted' | 'failed'; request?: Omit<ConversationQuestionRequest, 'version' | 'status'>; requestId?: string | number }
+export type NativeEvent = { type: 'session' | 'start' | 'end' | 'item' | 'attention' | 'error' | 'question' | 'question-resolved'; sessionId?: string; path?: string; model?: string; truncated?: boolean; turnId?: string; item?: ConversationItem; pending?: boolean; error?: string; outcome?: 'completed' | 'interrupted' | 'failed'; request?: Omit<ConversationQuestionRequest, 'version' | 'status'>; requestId?: string | number }
 export type NativeCommand = { id: string; type: 'send' | 'interrupt' | 'answer'; text?: string; sessionId: string; turnId: string | null; requestId?: string | number; answer?: ConversationQuestionAnswer }
 export type NativeLaunch = { command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; assetsDir: string; pathDir?: string }
 
@@ -41,6 +42,7 @@ export abstract class NativeConversation {
         this.session.resetThread(); this.nativeAttention = false
       }
       if (!this.state.threadId) { this.state.threadId = event.sessionId; this.bind(event.sessionId, event.path) }
+      if (event.truncated) this.state.truncated = true
       this.state.model = event.model ?? this.state.model; this.state.connection = 'ready'
     } else if (event.type === 'start') {
       if (!this.state.turnId) { this.state.turnId = event.turnId ?? randomUUID(); this.state.turnStartedAt = Date.now() }
@@ -68,7 +70,7 @@ export abstract class NativeConversation {
       if (existing) Object.assign(existing, next, { receivedAt: existing.receivedAt })
       else this.state.items.push({ ...next, receivedAt: next.receivedAt ?? Date.now() })
       this.session.discoverImages(next.id)
-      if (this.state.items.length > 500) { this.state.items.shift(); this.state.truncated = true }
+      trimConversationWindow(this.state)
     } else if (event.type === 'question' && event.request) {
       const request = event.request
       const sessionId = this.state.threadId!

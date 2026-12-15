@@ -10,14 +10,15 @@ import { syncNativeAppearance, workbenchZoomPreferences } from './appearance'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 import { DEFAULT_SURFACE_TRANSPARENCY, THEME_CHANNELS } from '../../shared/ipc/theme'
+import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
 import icoPath from '../../../resources/icon.ico?asset'
 import pngPath from '../../../resources/icon.png?asset'
 import macDockIconPath from '../../../resources/macos/dock-icon.png?asset'
 
-// Note: build-owned assets — see .agents/notes/desktop/reproducible-verification.md
+// Note: build-owned assets — see .agents/notes/desktop/release/reproducible-verification.md
 export function createMainWindow(onClosed: () => void): BrowserWindow {
   // Bootstrap loads the profile before creating any main window.
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   syncNativeAppearance()
   const theme = getThemeDefinition(configService.getCachedTheme())
   const mac = process.platform === 'darwin'
@@ -73,6 +74,14 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     }
   }
   if (mac) {
+    // Note: .agents/notes/desktop/window-controls.md
+    const publishFullScreen = () => {
+      if (!window.webContents.isDestroyed()) {
+        window.webContents.send(SYSTEM_CHANNELS.fullScreenChanged, window.isFullScreen())
+      }
+    }
+    window.on('enter-full-screen', publishFullScreen)
+    window.on('leave-full-screen', publishFullScreen)
     if (!app.isPackaged) app.dock?.setIcon(macDockIconPath)
     // AppKit draws the glass below Chromium. Match it to the sidebar text, including plugin palettes.
     window.webContents.ipc.on(THEME_CHANNELS.sidebarAppearance, (event, base: unknown) => {

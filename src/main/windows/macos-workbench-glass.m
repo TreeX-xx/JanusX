@@ -3,7 +3,7 @@
 #include <math.h>
 #include <node_api.h>
 
-// Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
 @interface JanusWorkbenchBackdrop : NSView
 @property(nonatomic, strong) NSView *material;
 @property(nonatomic) CGFloat maximumOpacity;
@@ -47,7 +47,8 @@
     [super layout];
     // Clip the content itself, without a titled window's bezel or a second outline.
     NSWindow *window = self.window;
-    window.contentView.layer.cornerRadius = (window.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 12;
+    BOOL fullScreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    window.contentView.layer.cornerRadius = fullScreen ? 0 : 12;
     window.contentView.layer.masksToBounds = YES;
 }
 @end

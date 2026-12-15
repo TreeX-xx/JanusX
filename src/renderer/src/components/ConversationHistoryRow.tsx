@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useContext, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConversationEngine } from '../../../shared/conversation-display'
+import type { ConversationEngine, ConversationItem } from '../../../shared/conversation-display'
 import type { ConversationHistoryItem } from '../../../shared/conversation-history'
 import { summarizeWork } from '../../../shared/work-output'
 import type { HistoryRow } from '../lib/conversation-history-rows'
@@ -21,7 +21,7 @@ interface ReaderContext {
   workspacePath?: string
 }
 
-function MessageText({ item, ...context }: ReaderContext & { item: ConversationHistoryItem }) {
+export function HistoryMessageText({ item, ...context }: ReaderContext & { item: ConversationItem }) {
   const { t } = useTranslation('terminal')
   const [open, setOpen] = useHistoryDisclosure('text:' + item.id, false)
   const bodyId = useId()
@@ -62,7 +62,7 @@ function HistoryActivity({ row, openFile, ...context }: ReaderContext & { row: H
       {item.type === 'agentMessage' ? <div className={styles.progress} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId}>
         {row.items.length === 1 && item.truncated ? <HistoryItemText {...context} item={item}
           renderText={text => <MarkdownContent content={text} workspacePath={context.workspacePath} variant="conversation" />} />
-          : <MessageText item={item} {...context} />}
+          : <HistoryMessageText item={item} {...context} />}
       </div> : tool(item)}
     </div>)}</div>}
   </details>
@@ -79,15 +79,15 @@ export function ConversationHistoryRow({ row, engine, openFile, children, ...con
   let content: ReactNode
   if (row.process) content = <HistoryActivity row={row} openFile={openFile} {...context} />
   else if (completion?.state === 'completed') content = <ConversationBrowserCompletion title={completion.title} />
-  else if (user) content = <div className={turnStyles.userMessage} aria-label={t('conversation.historyUser')}>
-    <div className={turnStyles.user}><MessageText item={item} {...context} /></div>
+  else if (user) content = <div className={turnStyles.userMessage} data-user-message={item.id} aria-label={t('conversation.historyUser')}>
+    <div className={turnStyles.user}><HistoryMessageText item={item} {...context} /></div>
   </div>
   else if (reply) content = <div className={turnStyles.answer}>
     <div className={turnStyles.answerIdentity}><TerminalPresetIcon preset={engine} style={{ width: 14, height: 14 }} /><span>{t(`provider.${engine}`)}</span></div>
-    <MessageText item={item} {...context} />
+    <HistoryMessageText item={item} {...context} />
   </div>
   else if (item.type === 'error' || item.type === 'turnError') content = <div className={styles.failure}>
-    <strong>{t('conversation.notice.failure')}</strong><MessageText item={item} {...context} />
+    <strong>{t('conversation.notice.failure')}</strong><HistoryMessageText item={item} {...context} />
   </div>
   return <article className={styles.row} data-history-item={item.id} data-side-item={item.id} data-side-turn={item.turnId}
     data-side-source={user ? 'message' : reply ? 'reply' : undefined}>

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — configuration defaults and scoped overrides.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — configuration defaults and scoped overrides.
 import { createHash } from 'node:crypto'
 import { PluginError, isPluginSettingValue, type PluginConfiguration as Configuration,
   type PluginManifest, type PluginSettingValue } from '@janusx/plugin-sdk'

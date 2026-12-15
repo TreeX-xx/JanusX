@@ -114,13 +114,13 @@ export function NoteReviewPanel({ view, rootPath, noteId, kind, sourceHash, sour
           <ChevronRight className="bp-disclosure-chevron" size={14} aria-hidden="true" /><strong>{t('review.title')}</strong>
           {!!item?.report?.findings.length && <span className="bp-reader-card__count">{t('attention.findings', { count: item.report.findings.length })}</span>}
         </button>
-        {running ? <button type="button" className="bp-note-review__run bp-reader-card__icon" title={t('review.cancel')} aria-label={t('review.cancel')} onClick={() => void onCancel().catch(reason => setError(String(reason)))}><Square size={13} aria-hidden="true" /></button>
-          : <button type="button" className="bp-note-review__run bp-reader-card__icon" title={runLabel} aria-label={runLabel} disabled={repairBusy} onClick={() => void run()}><RefreshCw size={14} aria-hidden="true" /></button>}
-      </div>
         <span className="bp-note-review__status bp-reader-card__description" role="status" aria-busy={running}>
           {running && <span className="bp-note-review__spinner" aria-hidden="true" />}
           {activity ? phases[activity.phase] : starting ? t('review.starting') : shortCause || t('review.structure.' + structureState)}
         </span>
+        {running ? <button type="button" className="bp-note-review__run bp-reader-card__icon" title={t('review.cancel')} aria-label={t('review.cancel')} onClick={() => void onCancel().catch(reason => setError(String(reason)))}><Square size={13} aria-hidden="true" /></button>
+          : <button type="button" className="bp-note-review__run bp-reader-card__icon" title={runLabel} aria-label={runLabel} disabled={repairBusy} onClick={() => void run()}><RefreshCw size={14} aria-hidden="true" /></button>}
+      </div>
     </div>
     <div id={contentId} className="bp-note-review__content bp-reader-card__body" hidden={!expanded}>
       {(error || readError) && <p role="alert">{error || readError}</p>}

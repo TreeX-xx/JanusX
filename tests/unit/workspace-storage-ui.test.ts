@@ -429,17 +429,19 @@ it('keeps multi-workspace lists compact and migration statuses on one line in a 
     }
     const rows = page.locator('article').filter({ has: page.getByRole('button', { name: '重新定位', exact: true }) })
     await expect(rows).toHaveCount(5)
-    for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeLessThanOrEqual(100)
+    // Allow up to two pixels for macOS CJK font metrics and the separator between rows.
+    const fontTolerance = process.platform === 'darwin' ? 2 : 0
+    for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeLessThanOrEqual(100 + fontTolerance)
     for (const label of ['无需迁移', '迁移完成']) {
       const row = page.locator('article').filter({ has: page.getByText(label, { exact: true }) })
       await expect(row.locator('code').first()).toBeHidden()
       // System CJK font metrics differ on the Windows runner; retain a compact
       // two-line budget while checking status wrapping independently above.
-      expect((await row.boundingBox())!.height).toBeLessThanOrEqual(72)
+      expect((await row.boundingBox())!.height).toBeLessThanOrEqual(72 + fontTolerance)
     }
     const pending = page.locator('article').filter({ has: page.getByText('待迁移', { exact: true }) })
     await expect(pending.locator('code').first()).toBeHidden()
-    expect((await pending.boundingBox())!.height).toBeLessThanOrEqual(72)
+    expect((await pending.boundingBox())!.height).toBeLessThanOrEqual(72 + fontTolerance)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: 'artifacts/workspace-storage/settings-compact-multiple-480.png', fullPage: true })
     await pending.getByRole('checkbox').check()

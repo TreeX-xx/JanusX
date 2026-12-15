@@ -11,12 +11,14 @@ describe('UpdateService autoCheck scheduling', () => {
   const savedPortableDir = process.env.PORTABLE_EXECUTABLE_DIR
 
   beforeEach(() => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
     vi.useFakeTimers()
     // 本机 dev 环境自带 PORTABLE_EXECUTABLE_DIR，按 nsis 安装版隔离。
     delete process.env.PORTABLE_EXECUTABLE_DIR
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     if (savedPortableDir === undefined) delete process.env.PORTABLE_EXECUTABLE_DIR
     else process.env.PORTABLE_EXECUTABLE_DIR = savedPortableDir
     vi.useRealTimers()

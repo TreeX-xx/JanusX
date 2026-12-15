@@ -1,3 +1,5 @@
+import { selectSessionHistory } from '../../../src/shared/session-history'
+import type { SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +16,12 @@ import dockStyles from '../../../src/renderer/src/components/right-tools/RightDo
 import { useGitStore } from '../../../src/renderer/src/stores/git'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
-import { extensionRegistry, openExtensionView } from '../../../src/renderer/src/extensions'
+import { extensionRegistry, manifestContribution, openExtensionView } from '../../../src/renderer/src/extensions'
+import { parsePluginManifest } from '@janusx/plugin-sdk'
+import blueprint from '../../../plugins/blueprint/manifest.json'
+import automations from '../../../plugins/automations/manifest.json'
+import repository from '../../../plugins/repository/manifest.json'
+import figma from '../../../plugins/figma/manifest.json'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
@@ -30,6 +37,11 @@ let terminalKills = 0
 const killTerminal = window.electron.terminal.kill
 window.electron.terminal.kill = async (...args) => { terminalKills++; return killTerminal(...args) }
 const params = new URLSearchParams(location.search)
+if (params.has('figma')) {
+  for (const manifest of [figma, blueprint, automations, repository]) {
+    extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(manifest)), () => () => null))
+  }
+}
 const theme = params.get('theme') ?? 'planche'
 const previewWidth = Number(params.get('panel')) || null
 useThemeStore.getState().applyExternal(theme)
@@ -46,6 +58,7 @@ Object.assign(window.electron.git, {
   stage: async (cwd: string, paths: string[]) => { stagedPaths.push(paths); return window.electron.git.status(cwd) },
 })
 Object.assign(window.electron.session, {
+  historyPage: async (request: SessionHistoryRequest) => selectSessionHistory(await window.electron.session.list(request.filter), request, 0, row => row),
   continue: async ({ sessionId }: { sessionId: string }) => {
     continuedSessions.push(sessionId)
     return { sessionId, terminalId: 'continued-terminal' }

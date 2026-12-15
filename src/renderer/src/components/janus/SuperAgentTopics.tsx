@@ -1,4 +1,4 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +9,16 @@ import styles from './SuperAgentTopics.module.css'
 import { MessageContextChips } from './MessageContextChips'
 import { ConversationPrompt } from '../ConversationPrompt'
 import { SuperAgentParallel, type ParallelView } from './SuperAgentParallel'
+import type { PersistedJanusConversation } from '../../../../shared/ipc/janus-chat'
+
+const HISTORY_PAGE = 40
+
+function needsAttention(c: PersistedJanusConversation) {
+  const topic = c.topic!
+  return topic.state !== 'ready' || topic.inputs.length > 0 || !!topic.diagnostic
+    || !!c.pendingActions?.length || !!c.activeRunRefs?.length
+    || (topic.direct && c.messages[0]?.context?.delivery !== 'sent')
+}
 
 export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanusChatReturn; retry?: () => void; latestReplyId?: string }) {
   return <div className={styles.transcript}><JanusChat transcriptOnly conversationStyle visible focused={false}
@@ -19,7 +29,7 @@ export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanus
     onRetry={retry ?? chat.retry} onClear={chat.clear} /></div>
 }
 
-export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId: string; workspaceId: string | null; onSupplement?(id:string):void }) {
+export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: string; topics: PersistedJanusConversation[]; onSupplement?(id:string):void }) {
   const registry = useJanusChatRegistry(), { t } = useTranslation('janus')
   const registryRef=useRef(registry);registryRef.current=registry
   const mergedReplies=useRef(new Map<string,Set<string>>())
@@ -32,7 +42,6 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
     if(previousView.current==='history'&&view!=='history')historyTop.current=element.current?.closest('.janus-chat-messages')?.scrollTop??0
     setLayout(previous=>previous?.id===id&&previous.view===view?previous:{id,view})
   },[])
-  const topics = registry.topicConversations.filter(c => c.topic?.rootId === rootId && c.topic.workspaceId === workspaceId)
   const latestGroup=topics.filter(c=>c.topic?.fork).at(-1)?.topic?.fork?.id
   const groupStart=topics.findIndex(c=>c.topic?.fork?.id===latestGroup)
   const view=layout&&layout.id===latestGroup?layout.view:'conversation'
@@ -56,9 +65,27 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
     }
     previousView.current=view
   },[view])
+  // Page only settled history. Keep whole fork groups together and preserve the
+  // reader's expanded range as new deliveries arrive.
+  const [oldestId, setOldestId] = useState<string>()
+  const oldestIndex = oldestId ? topics.findIndex(c => c.id === oldestId) : -1
+  const start = Math.max(0, Math.min(topics.length - HISTORY_PAGE, oldestIndex < 0 ? Infinity : oldestIndex))
+  const pinned = (c: PersistedJanusConversation) => registry.streamingIds.has(c.id) || needsAttention(c)
+  const visibleGroups = new Set<string>()
+  topics.forEach((c, index) => {
+    const id = c.topic!.fork?.id
+    if (id && (index >= start || pinned(c) || (id === latestGroup && view !== 'conversation'))) visibleGroups.add(id)
+  })
+  const visible = topics.filter((c, index) => index >= start || pinned(c)
+    || (c.topic!.fork && visibleGroups.has(c.topic!.fork.id)))
+  const visibleIds = new Set(visible.map(c => c.id))
   const root = registry.getController(rootId)
-  const streaming = root.isStreaming || topics.some(topic => registry.getController(topic.id).isStreaming)
-  const latestReplyId = streaming ? '' : [root, ...topics].flatMap(chat => chat.messages).filter(message => message.role === 'assistant' && !message.id.startsWith('worker-report:'))
+  const streaming = root.isStreaming || visible.some(topic => registry.streamingIds.has(topic.id))
+  const showEarlier = () => {
+    const hidden = topics.slice(0, start).filter(c => !visibleIds.has(c.id))
+    setOldestId(hidden[Math.max(0, hidden.length - HISTORY_PAGE)]?.id)
+  }
+  const latestReplyId = streaming ? '' : [root, ...visible].flatMap(chat => chat.messages).filter(message => message.role === 'assistant' && !message.id.startsWith('worker-report:'))
     .sort((a, b) => b.timestamp - a.timestamp)[0]?.id
   const renderTopic = (c: typeof topics[number]) => {
     const topic = c.topic!, controller = registry.getController(c.id)
@@ -69,11 +96,13 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
     const paused = topic.inputs.some(i => i.state === 'paused' || i.state === 'failed')
     const state = topic.state !== 'ready' ? topic.state : chat.pendingQuestions.length ? 'question'
       : paused ? 'paused' : chat.isStreaming || topic.inputs[0]?.state === 'running' ? 'running' : topic.inputs.length ? 'queued' : 'done'
+    const showState = (state !== 'done' || !!topic.fork) && (state !== 'running' || !!topic.afterGroup)
+    const canStop = chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))
     return <article key={c.id} id={'topic-' + c.id} aria-label={topic.fork?c.title:undefined} data-topic-id={c.id} data-topic-state={state} data-parallel={!!topic.fork} className={styles.card}>
-      {(topic.fork || state !== 'done') && <header className={styles.header}>
+      {(topic.fork || showState || canStop) && <header className={styles.header}>
         {topic.fork && <strong className={styles.branchTitle} title={c.title}>{c.title}</strong>}
-        <span role="status" className={styles.state}>{t(topic.afterGroup ? 'topics.waitParallel' : `topics.${state}`)}</span>
-        {(chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))) && <button type="button" className={styles.iconButton}
+        {showState && <span role="status" className={styles.state}>{t(topic.afterGroup ? 'topics.waitParallel' : `topics.${state}`)}</span>}
+        {canStop && <button type="button" className={styles.iconButton}
           aria-label={t('topics.stop')} title={t('topics.stop')} onClick={() => registry.topics.stop(c.id)}><Square size={12} /></button>}
       </header>}
       <ScrollArea axis="layout" className={styles.body} data-topic-body="" tabIndex={topic.fork?0:undefined}>
@@ -89,7 +118,7 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
       {topic.state === 'choice' && <div className={styles.choice}>
         {!topic.diagnostic && <p>{t('topics.chooseHint')}</p>}
         <button onClick={() => void registry.topics.resolve(c.id, { kind: 'new' })}>{t('topics.new')}</button>
-        {topics.filter(other => other.id !== c.id && other.topic?.state === 'ready' && other.topic.inputs.length > 0).map(other => <button key={other.id}
+        {topics.filter(other => other.id !== c.id && other.topic?.workspaceId === topic.workspaceId && other.topic?.state === 'ready' && other.topic.inputs.length > 0).map(other => <button key={other.id}
           onClick={() => void registry.topics.resolve(c.id, { kind: 'continue', targetId: other.id })}>{t('topics.join', { title: other.title })}</button>)}
       </div>}
       {topic.state === 'ready' && paused && <div className={styles.resume}><span>{t('topics.resumeHint')}</span><button onClick={() => void registry.topics.resume(c.id)}>{t('topics.resume')}</button></div>}
@@ -101,11 +130,14 @@ export function SuperAgentTopics({ rootId, workspaceId, onSupplement }: { rootId
   const hiddenEntry=(index:number)=>layout?.id===latestGroup && view!=='conversation' && (index>=groupStart||view!=='history')
   return <section ref={element} className={styles.topics} data-superagent-topics="" data-topics-view={view} data-single="true" aria-label={t('topics.heading')}>
     <div ref={setToolbarHost} className={styles.parallelToolbar}/>
-    {root.messages.length > 0 && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
+    {(root.messages.length > 0 || root.isStreaming) && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
+    {visible.length < topics.length && view !== 'panes' && <Button variant="plain" className={styles.earlier}
+      onClick={showEarlier}>{t('topics.showEarlier')}</Button>}
     {topics.map((c,index) => {
+      if (!visibleIds.has(c.id)) return null
       const fork = c.topic!.fork
       if (!fork) {
-        const pending=c.topic!.state!=='ready'||c.topic!.inputs.length>0||!!c.topic!.diagnostic
+        const pending = needsAttention(c)
         return <ScrollArea axis="layout" key={c.id} className={view==='panes'&&pending?styles.pending:undefined}
           hidden={!!latestGroup&&!!hiddenEntry(index)&&!(view==='panes'&&pending)}>{renderTopic(c)}</ScrollArea>
       }

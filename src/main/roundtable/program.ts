@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/roundtable-plugin.md
+// Note: .agents/notes/agent/roundtable/roundtable-plugin.md
 import { z } from 'zod'
 import { validateWorkflowTemplate } from '../../shared/roundtable/workflow-template'
 

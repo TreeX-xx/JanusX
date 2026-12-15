@@ -1,4 +1,4 @@
-// Note: ordered display snapshots stay out of model context — see .agents/notes/agent/requirements/chat-work-timeline.md
+// Note: ordered display snapshots stay out of model context — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
 import type { ChatAgentEvent, ChatToolTraceEntry } from './ipc/llm'
 import type { NoteFocusEvent } from './note-chat'
 import type { AgentRuntimeEvent } from './ipc/agent-runtime'

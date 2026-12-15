@@ -5,6 +5,8 @@ export interface UsageTokens {
   outputTokens: number
   cacheReadTokens?: number
   cacheWriteTokens?: number
+  /** Verified one-hour portion of total writes; the rest used the five-minute rate. */
+  cacheWrite1hTokens?: number
   totalTokens: number
 }
 export interface UsageEvent extends UsageTokens {
@@ -14,6 +16,9 @@ export interface UsageEvent extends UsageTokens {
   /** Earlier Claude blocks with identical input/cache counts, for repairing old bookings. */
   partialOutputs?: Array<{ at: number; outputTokens: number }>
 }
+export interface UsageRequest extends UsageTokens { model: string }
+/** Missing request details invalidate the sample containing this emission. */
+export interface PricingEvidence { at: number; request?: UsageRequest }
 export interface UsageObservation {
   engine: UsageEngine
   namespace: string
@@ -28,6 +33,7 @@ export interface UsageObservation {
   sourceHash?: string
   sourcePrefixHash?: string
   modelChangedAt?: number
+  pricingEvidence?: PricingEvidence[]
   /** A source failure is visible but never advances accounting state. */
   issue?: string
 }
@@ -41,6 +47,8 @@ export interface UsageRecord extends UsageTokens {
   intervalStart?: number
   timeBasis: 'event' | 'sample'
   model?: string
+  /** Reconciled subdivisions of this booking, used only for pricing. */
+  pricingRequests?: UsageRequest[]
 }
 export interface UsageSessionStatus {
   engine: UsageEngine
@@ -53,11 +61,13 @@ export interface UsageLedgerQuery {
   start: number
   end: number
   engine?: UsageEngine
+  groupBy?: 'local-day'
   offset?: number
   limit?: number
   throughId?: number
 }
 export interface UsageLedgerPage {
+  dailyTotals?: Array<{ at: number; totalTokens: number }>
   records: UsageRecord[]
   sessions: UsageSessionStatus[]
   nextOffset?: number

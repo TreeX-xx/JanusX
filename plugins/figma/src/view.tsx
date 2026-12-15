@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connectPlugin, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type JsonValue, type PluginApi } from '@janusx/plugin-sdk'
 import { Button, Input, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import '@janusx/plugin-sdk/theme.css'
 import { designReference, terminalDraft, type DesignResult } from './design'
@@ -14,7 +14,7 @@ async function call<T>(api: PluginApi, method: string, input: JsonValue = {}): P
   return result as T
 }
 
-// .agents/notes/workbench/service-integrations.md
+// .agents/notes/plugins/integrations/service-integrations.md
 function message(cause: unknown, t: Translate) {
   const messages: Record<string, string> = {
     'invalid-link': t('请粘贴 Figma Design 的文件、原型或画框链接。', 'Paste a Figma Design file, prototype or frame link.'),
@@ -145,8 +145,7 @@ function Design({ api, t }: Props) {
 }
 
 async function main() {
-  const api = await connectPlugin()
-  const info = await api.app.getInfo()
+  const { api, info } = await connectPluginWithInfo()
   const root = createRoot(document.querySelector('#root')!)
   let locale = info.locale
   const t: Translate = (zh, en) => locale.startsWith('zh') ? zh : en

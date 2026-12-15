@@ -76,8 +76,10 @@
   box-shadow: var(--popover-shadow);
   overscroll-behavior: contain;
 }
-.bp-maintenance-composer .bp-maintenance-controls { max-height: none; padding: 0; border: 0; background: transparent; }
-.bp-maintenance-controls .muted { margin: 8px 0 0; line-height: 1.55; }
+.bp-maintenance-controls { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.bp-maintenance-field { display: grid; gap: 4px; min-width: 0; color: var(--shell-muted); }
+.bp-maintenance-field [data-jx-control='input'] { width: 100%; }
+.bp-maintenance-controls .muted { margin: 0; font-size: 11px; line-height: 1.55; }
 .bp-composer-toolbar :is(.janus-chat-send, .janus-chat-stop) {
   display: grid;
   place-items: center;

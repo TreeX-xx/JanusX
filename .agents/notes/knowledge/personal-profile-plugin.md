@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-11-30",
-  "updated": "2026-11-30T17:37:47Z",
+  "updated": "2026-12-03T02:10:06Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf",
   "tags": ["persona", "personal-memory", "plugins"],
@@ -23,7 +23,7 @@
 
 ## Decision
 
-个人画像由官方插件中心按需分发。用户自行下载、审阅权限并启用。工作台、右栏记忆审核和个人设置随插件提供。发现页顶部精选接入官方目录中的个人画像，用户可从封面进入详情、安装及打开。[精选入口](../../../src/renderer/src/components/plugins/PluginCatalogFeature.tsx)
+个人画像由官方插件中心按需分发。用户自行下载、审阅权限并启用。工作台、右栏记忆审核和个人设置随插件提供。个人画像列在发现页的「工作与协作」，也可展开「插件使用指南」从封面进入详情。[精选入口](../../../src/renderer/src/components/plugins/PluginCatalogFeature.tsx)
 
 先完成分发与运行边界，再优化记忆采集、提取、存储和召回的内部架构，以及画像展示、审核、纠正与遗忘的交互。未来的终端覆盖和采集范围单独设计。[后续工作台与采集方向](personal-memory-workspace.md)
 

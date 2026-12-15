@@ -12,6 +12,8 @@ import { registerBrowserHandlers } from './browser-handlers'
 import { resetComputer } from '../computer/control'
 import { initializeBrowserControl, stopBrowserControl } from '../browser/control-service'
 import { registerPluginHandlers } from './plugin-handlers'
+import { configureWorkflowMcp } from '../plugins/session-mcp'
+import { stablePluginMcp } from '../plugins/stable-mcp'
 import { registerCheckpointHandlers } from './checkpoint-handlers'
 import { registerSessionHandlers } from './session-handlers'
 import { disposeWorktreeWatchers, registerWorktreeHandlers } from './worktree-handlers'
@@ -46,7 +48,6 @@ import { subAgentRunRegistry } from '../janus-runner/subagent-run-registry'
 import { ipcMain } from 'electron'
 import { registerAgentRuntimeHandlers } from './agent-runtime-handlers'
 import { registerExternalCliHandlers } from './external-cli-handlers'
-import { registerWorkflowXHandlers } from './workflowx-handlers'
 import { registerWorkspaceRuntimeHandlers } from './workspace-runtime-handlers'
 import { registerDesignHandlers, stopDesignPreviews } from './design-handlers'
 import { registerWorkspaceStorageHandlers, syncWorkspaceStorageRecords } from './workspace-storage-handlers'
@@ -105,7 +106,6 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
     return
   }
   applicationIpcRegistered = true
-  registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot)
   registerWorkspaceStorageHandlers(options.getAllowedWindows)
 
   registerWorkspaceHandlers(getCurrentMainWindow, {
@@ -122,10 +122,15 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
     },
   })
   registerWorkspaceRuntimeHandlers(options.getAllowedWindows)
-  registerTerminalHandlers(getCurrentMainWindow)
+  registerTerminalHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot)
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
+  configureWorkflowMcp(async workspaceId => {
+    const command = await pluginService?.projectMcpCommand('official.workflowx', workspaceId)
+    return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.workflowx', command) : undefined
+  })
+  registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, pluginService)
   initializeBrowserTerminalClients(registerLocalIntegrationHandlers(options.getAllowedWindows, options.resolveWorkspaceRoot, () => pluginService))
   registerGitHandlers()
   registerAgentHandlers(getCurrentMainWindow)
@@ -138,12 +143,12 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerProjectHandlers()
   registerLlmHandlers()
   registerExternalCliHandlers({ getAllowedWindows: options.getAllowedWindows })
-  registerWorkflowXHandlers(options)
   registerJanusHandlers()
   registerHarnessHandlers(getCurrentMainWindow)
   registerBlueprintReviewHandlers()
   registerJanusChatHandlers()
   const superAgent = registerSuperAgentHandlers({ ...options,
+    workflowxEnabled: () => !!pluginService?.snapshot().plugins.some(plugin => plugin.manifest.id === 'official.workflowx' && plugin.enabled),
     activation: workspaceId => pluginService?.officialNative('official.superagent', workspaceId),
     getOccupiedPaths: () => terminalManager.listInstances().map(instance => instance.config.cwd),
   })

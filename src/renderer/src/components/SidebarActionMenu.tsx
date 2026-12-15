@@ -3,13 +3,13 @@ import { Ellipsis } from 'lucide-react'
 import { ActionMenu } from './ui/ActionMenu'
 import styles from './Sidebar.module.css'
 
-// Note: .agents/notes/sessions/workspace-row-actions-menu.md
+// Note: .agents/notes/workbench/workspace-row-actions-menu.md
 export function SidebarActionMenu({ label, children, summary, onOpen }: {
   label: string; children: ReactNode; summary?: ReactNode; onOpen?: () => void
 }) {
   return <span className={styles.actionSlot}>
     {summary && <span className={styles.actionSummary}>{summary}</span>}
-    <ActionMenu label={label} placement="right-start" onOpen={onOpen} triggerClassName={styles.actionTrigger}
+    <ActionMenu label={label} placement="sidebar" onOpen={onOpen} triggerClassName={styles.actionTrigger}
       icon={<Ellipsis size={15} strokeWidth={1.8} aria-hidden="true" />}>
       {children}
     </ActionMenu>

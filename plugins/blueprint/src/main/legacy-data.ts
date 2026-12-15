@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — copy legacy state before either runtime opens its stores.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — copy legacy state before either runtime opens its stores.
 import { lstat, mkdir, open, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'

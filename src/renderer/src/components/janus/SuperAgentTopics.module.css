@@ -17,7 +17,7 @@
 :global([data-superagent-workspace] .janus-chat-transcript-viewport:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; overflow:hidden; }
 :global([data-superagent-workspace] .janus-chat-messages:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; padding:0!important; overflow:hidden; scrollbar-gutter:auto; }
 :global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes'])) { display:flex; flex:1; min-height:0; flex-direction:column; }
-:global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes']) > :not([data-superagent-topics]):not([role='alert'])) { display:none; }
+:global([data-superagent-workspace] .janus-chat-transcript-content:has([data-superagent-topics][data-topics-view='panes']) > :not([data-superagent-topics]):not([data-conversation-previews]):not([role='alert'])) { display:none; }
 :global([data-superagent-workspace] .janus-chat:has([data-superagent-topics][data-topics-view='panes']) > .janus-chat-main > .janus-chat-latest-anchor),
 :global([data-superagent-workspace] .janus-chat-transcript-viewport:has([data-superagent-topics][data-topics-view='panes']) > [data-input-navigation]) { display:none; }
 /* Clip the card without taking over the transcript's sticky controls. */
@@ -26,6 +26,8 @@
 .topics[data-single='true'] .header { background: transparent; padding: 8px 0 14px; }
 .header { display: flex; align-items: center; gap: 10px; padding: 12px 15px; background: var(--shell-chrome); border-bottom: 1px solid var(--border); font-size: 11px; }
 .topics button { cursor: pointer; font: inherit; color: inherit; }
+.topics button.earlier { align-self: center; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--shell-muted); font-size: 12px; }
+.topics button.earlier:hover { background: var(--shell-hover); color: var(--shell-text); }
 .iconButton { border: 0; background: transparent; padding: 3px; }
 .iconButton svg { flex-shrink: 0; }
 .topics button:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: -2px; }
@@ -73,7 +75,6 @@
 @media (prefers-reduced-motion: reduce) { .card, .transcript :global(.superagent-reply::details-content), .transcript :global(.superagent-reply > summary), .transcript :global(.superagent-reply > summary svg), .transcript :global(.superagent-reply-preview), .transcript :global(.janus-chat-message.assistant[data-round-id]::before), :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message.user > .janus-chat-message-content) { transition: none; } }
 
 .state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-.card[data-topic-state='running'] .state { color: var(--status-success); }
 .card:is([data-topic-state='routing'], [data-topic-state='queued'], [data-topic-state='question'], [data-topic-state='paused']) .state { color: var(--status-warning); }
 .card[data-topic-state='done'] .state { color: var(--status-info); }
 .iconButton { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 4px; }

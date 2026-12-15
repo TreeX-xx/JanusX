@@ -16,7 +16,7 @@ type Props = Omit<ComponentProps<typeof RoundtableMinutes>, 'scrollKey' | 'onSou
   onStatement(round: number, anchor: string): void
 }
 
-// Note: .agents/notes/workbench/ideas/roundtable-discussion-mode.md
+// Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md
 export function RoundtableMinutesCompanion({ viewKey, onStatement, ...minutes }: Props) {
   const { t } = useI18n('janus')
   const rail = useContext(IslandActionRail)

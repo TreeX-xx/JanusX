@@ -107,6 +107,8 @@ describe('AgentHookCoordinator', () => {
       {
         turnId: 'term-1:1000',
         terminalId: 'term-1',
+        workspaceId: codexTerminal.workspaceId,
+        workspacePath: codexTerminal.cwd,
         engine: 'codex',
         source: 'codex',
         hookEvent: 'Stop',

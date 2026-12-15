@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — embedded editor viewer selection and fallback.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — embedded editor viewer selection and fallback.
 import { Button, Select } from '@janusx/ui'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -53,7 +53,7 @@ export function DocumentViewerHost({ file, workspacePath, children, forceBuiltin
       <Select role="combobox" appearance="chip" className="max-w-[14rem]" ariaLabel={t('plugins:documentViewer')}
         disabled={file.isDirty || forceBuiltin} value={selected?.key ?? 'builtin'} onChange={choose} onOpenChange={setMenuOpen}
         options={[{ value: 'builtin', label: t('plugins:builtinViewer') },
-          ...candidates.map(viewer => ({ value: viewer.key, label: viewer.title + ' · ' + viewer.pluginName }))]} />
+          ...candidates.map(viewer => ({ value: viewer.key, label: viewer.title === viewer.pluginName ? viewer.title : viewer.title + ' · ' + viewer.pluginName }))]} />
       <Button variant="ghost" size="small" disabled={file.isDirty || forceBuiltin} onClick={() => {
         try { saveDocumentViewerDefault(file.path, selected?.key ?? 'builtin'); setPreferred(selected?.key ?? 'builtin'); setFailure('') }
         catch { setFailure('STORAGE_UNAVAILABLE') }

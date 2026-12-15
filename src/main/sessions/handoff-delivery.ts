@@ -9,6 +9,9 @@
  * which of the three actually happened.
  */
 
+import type { ConversationController } from '../terminal/conversations'
+import { randomUUID } from 'node:crypto'
+
 export type HandoffVerdict = 'delivered' | 'unconfirmed' | 'failed'
 
 export type HandoffDeliveryResult = {
@@ -55,6 +58,27 @@ const BRACKETED_PASTE_END = `${ESC}[201~`
 
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Dialog input must reach the selected adapter after its native identity is ready. */
+export async function deliverConversationHandoff(
+  conversation: Pick<ConversationController, 'state' | 'command'>, handoff: string, isCurrent: () => boolean,
+): Promise<HandoffDeliveryResult> {
+  const { state } = conversation
+  const epoch = state.controlEpoch
+  const deadline = Date.now() + HANDOFF_READINESS_TIMEOUT_MS
+  while (isCurrent() && state.controlEpoch === epoch && state.connection === 'starting' && Date.now() < deadline) {
+    await defaultSleep(100)
+  }
+  if (!isCurrent() || state.mode !== 'conversation' || state.controlEpoch !== epoch || state.connection !== 'ready' || !state.threadId || state.turnId) {
+    return { verdict: 'failed', reason: 'conversation did not become ready for handoff' }
+  }
+  try {
+    await conversation.command({ type: 'send', commandId: randomUUID(), text: handoff, delivery: 'queue', controlEpoch: epoch })
+    return { verdict: 'delivered' }
+  } catch (error) {
+    return { verdict: 'unconfirmed', reason: String(error) }
+  }
+}
 
 /**
  * Resolve true once the agent's input is ready.

@@ -39,6 +39,15 @@ describe('installed plugin settings pages', () => {
     expect(installedPluginSettings(snapshot([]))).toEqual([])
   })
 
+  it('retains only settings pages whose package declares support', () => {
+    const plugin = record()
+    plugin.enabled = true; plugin.state = 'ready'
+    expect(installedPluginSettings(snapshot([plugin]))[0].retain).toBe(false)
+    plugin.manifest.capabilities.optional.push('views.settings.retain')
+    expect(PLUGIN_CAPABILITIES).toContain('views.settings.retain')
+    expect(installedPluginSettings(snapshot([plugin]))[0].retain).toBe(true)
+  })
+
   it('requires renewed consent when settings page declarations change', () => {
     const value = parse(manifest())
     const original = permissionFingerprint(value)

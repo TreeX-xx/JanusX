@@ -1,6 +1,6 @@
 # JanusX 中继试验台（重构中）
 
-公网远程连接的**中继方案**试验台。2026-10-12 之前这里是 WebRTC + STUN 无 TURN 直连方案，已在本机 CGNAT 宽带（WAN `10.44.66.57`、无 IPv6、双重 NAT）上被真实跨网络测试否定，实现与端到端测试已全部移除。方向、证据链与三个参考实现的源码级阅读记录在 `.agents/notes/remote/connection-lab.md`。
+公网远程连接的**中继方案**试验台。2026-10-12 之前这里是 WebRTC + STUN 无 TURN 直连方案，已在本机 CGNAT 宽带（WAN `10.44.66.57`、无 IPv6、双重 NAT）上被真实跨网络测试否定，实现与端到端测试已全部移除。方向、证据链与三个参考实现的源码级阅读记录在 `.agents/notes/remote/mobile/connection-lab.md`。
 
 ## 选定方向
 

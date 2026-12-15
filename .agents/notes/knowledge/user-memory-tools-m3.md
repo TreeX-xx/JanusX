@@ -30,33 +30,24 @@
       }
     }
   },
-  "updated": "2026-11-30T17:37:47Z",
+  "updated": "2026-12-12T05:37:21.365Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf"
 }
 ---
-# User memory tools over the shell registry
-
+# 个人记忆的搜索、保存与遗忘工具
 
 ## Problem
 
-User memory has storage and recall but no recorded action surface. Without one, the assistant can neither answer from memory on demand nor compound it: preferences stay read-only, and unwanted memory has no audited removal path.
+查看和维护个人记忆需要校验输入、授权和来源，不能把任意项目文件当成用户画像。
 
 ## Decision
 
-The host registers three tools on the shell registry when the authorized personal profile service starts and withdraws them when it stops. Each approval belongs to the activation that issued it. Project-domain chat excludes all three tools. Their storage and recall implementations run in the plugin process. [Host registration](../../../src/main/agent/runtime/tools/user-memory-tools.ts) · [Plugin implementations](../../../plugins/personal-profile/src/agent-tools.ts)
-
-`user-memory.search` runs read-only user recall with cited matches and needs no approval. `user-memory.save` redacts secrets before storage and appends a `scope=user` preference fact to the candidate queue only; truth stays untouched until a human approves in the Inbox, and the write risk rides the per-action approval gate as confirm-before-save. `user-memory.forget` archives matched user facts through the shared revoke path, expires matched episodes, and audits every record, so later recall stays silent; its delete risk rides the approval gate plus an explicit `confirm:true`, a forgettable-query breadth guard, and a substantive-overlap bar shared with episode expiry in `matchesForgettingQuery`, so a lone particle never destroys the timeline. All three tools stay person-scoped and ignore workspace identity, which keeps project knowledge out of both output and mutation reach. Index removal needs no separate step: archival plus expiry drop records out of the rebuilt recall indexes.
+[插件工具](../../../plugins/personal-profile/src/agent-tools.ts)提供搜索、保存和遗忘操作。[原生服务](../../../plugins/personal-profile/src/service.ts)管理插件生命周期与数据范围。工具按调用检查输入和可用性。
 
 ## Alternatives considered
 
-- Direct truth writes from save — strongest case is one-step memory without review friction. The driver that rules it out is trust cost: unreviewed model output becomes durable guidance, so every save passes the Inbox as a candidate.
-- One combined memory tool with an operation flag — strongest case is a smaller registry surface. The driver that rules it out is gate precision: search, save, and forget need read, write, and delete risks respectively, and a flag would blur the approval boundary the registry enforces per tool.
-- Forget by fact id only — strongest case is surgical precision with no matching ambiguity. The driver that rules it out is usability: natural-language forget names topics, not ids, so BM25 pre-filtering plus the substantive bar resolves topics while refusing the overly broad ones.
-- Do nothing / reuse chat recall only — staying put keeps every current path green with zero new surface. The cost is read-only memory with no compounding and no audited removal.
+直接写画像文件容易绕过候选状态、用户纠正和遗忘规则。统一走服务接口可以在处理时再次核对状态。
 
 ## Consequences
 
-- **Gains**: Memory actions trigger through natural language on the existing loop with citations on every result; save can never silently rewrite truth; forget proves silence with per-record audit.
-- **Costs and limits**: Save candidates queue for human review, so stored memory lags behind the conversation until the Inbox gains its user-versus-project scope view; the breadth guards deliberately refuse vague forget requests, which users must rephrase; glance surfaces stay unbuilt.
-
-Recall groundwork lives in [the M2 user recall](./user-recall-m2.md) over [the M1 user store](./user-memory-m1.md). Slicing follows [the independent knowledge and assistant MVP](./requirements/independent-knowledge-assistant.md) with Janus Chat as the primary surface per [the assistant chat landing](./requirements/assistant-chat-landing.md).
+工具随插件可用性提供。保存记忆不会创建项目 Note，遗忘个人记忆也不删除工作树里的工程文件。

@@ -26,12 +26,12 @@
       }
     }
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-08T16:49:24Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0fc34aee-911c-44f3-b873-a1272d93631a"
 }
 ---
 
-# Task 线程的列举、激活与关闭
+# 历史 Task 线程的列举与读取
 
 ## Problem
 
@@ -39,12 +39,12 @@
 
 ## Decision
 
-`listTaskThreads` 从本地运行记录与线程文件生成列表。`openTaskThread` 按需创建或载入线程，返回已有尝试与模型信息。关闭通过显式操作进入 `runThreadClose`：IPC 拒绝正在本机执行的 run，后端再检查运行状态；允许关闭时清理线程转录、thread.json 和 briefs。Task Note、运行记录和回执仍可追溯。
+桌面从本地运行记录与 thread.json 列出线程。读取详情返回已有尝试、回执引用和模型信息。只有运行记录时，返回 hasThread 为 false 和空历史，保留仓库现状。
 
 ## Alternatives considered
 
-单独持久化线程索引会引入需要与运行文件同步的状态。按空闲时间或完成状态自动关闭会让用户失去修复上下文，因此保留显式关闭。
+直接读取原文件可避免引入第二份线程索引。
 
 ## Consequences
 
-桌面后端保留这组 IPC，旧独立任务面板已退役。后续入口需要表达关闭意图，并处理占用拒绝。源码见[执行适配器](../../../../src/main/harness/execution-adapter.ts)及[IPC](../../../../src/main/ipc/harness-handlers.ts)。
+桌面通过[执行记录读取](../../../../src/main/harness/execution-adapter.ts)与[历史 IPC](../../../../src/main/ipc/harness-handlers.ts)访问原始数据。执行器退役后，打开历史不会恢复模型、重新派工或删除文件。

@@ -1,2 +1,2 @@
-// Implementation owned by agentX — see .agents/notes/agent/ideas/superagent-harness-reliability.md
+// Implementation owned by agentX — see .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
 export * from '@janus-agent/janus-agent/tools/contracts/launch-config'

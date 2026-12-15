@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — default-model snapshot stays inside the host.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — default-model snapshot stays inside the host.
 import { createHash } from 'node:crypto'
 import { ProviderFactory } from '@janusx/llm-core'
 import { llmService } from '../llm/LlmService'

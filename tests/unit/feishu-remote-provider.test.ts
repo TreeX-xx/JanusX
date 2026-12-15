@@ -4,7 +4,7 @@ import {
   buildFeishuCard,
   configureFeishuCardActionTokenIssuer,
   FeishuRemoteNotificationProvider,
-} from '../../src/main/remote-notifications/providers/feishu-provider'
+} from '../../plugins/feishu/src/provider'
 import type { RemoteNotificationEvent } from '../../src/main/remote-notifications/types'
 import { FEISHU_CONTROL_DEFAULTS } from '../../src/shared/notifications'
 
@@ -119,7 +119,7 @@ describe('FeishuRemoteNotificationProvider', () => {
     ).rejects.toThrow('Feishu app_id is required')
   })
 
-  it('adds signed controls only to eligible app cards', () => {
+  it('adds signed controls only to eligible app cards', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_800_000_000_000)
     const expirations: number[] = []
@@ -137,8 +137,8 @@ describe('FeishuRemoteNotificationProvider', () => {
       appSecret: 'secret',
       receiveId: 'oc-1',
     })
-    const appCard = buildFeishuCard(event, { ...base, mode: 'app' })
-    const webhookCard = buildFeishuCard(event, { ...base, mode: 'webhook' })
+    const appCard = await buildFeishuCard(event, { ...base, mode: 'app' })
+    const webhookCard = await buildFeishuCard(event, { ...base, mode: 'webhook' })
     const appJson = JSON.stringify(appCard)
     const webhookJson = JSON.stringify(webhookCard)
 
@@ -151,14 +151,14 @@ describe('FeishuRemoteNotificationProvider', () => {
     expect(webhookJson).not.toContain('"tag":"button"')
     expect(webhookJson).not.toContain('token:')
 
-    const openIdCard = buildFeishuCard(event, {
+    const openIdCard = await buildFeishuCard(event, {
       ...base, mode: 'app', receiveIdType: 'open_id', receiveId: 'ou-1',
     })
-    const contextlessCard = buildFeishuCard({ ...event, terminalId: undefined }, { ...base, mode: 'app' })
+    const contextlessCard = await buildFeishuCard({ ...event, terminalId: undefined }, { ...base, mode: 'app' })
     expect(JSON.stringify(openIdCard)).not.toContain('"tag":"button"')
     expect(JSON.stringify(contextlessCard)).not.toContain('"tag":"button"')
 
-    const sharedCard = buildFeishuCard(event, {
+    const sharedCard = await buildFeishuCard(event, {
       ...base, mode: 'app', allowedOpenIds: ['ou-1', 'ou-2'],
     })
     expect(JSON.stringify(sharedCard)).not.toContain('"tag":"button"')

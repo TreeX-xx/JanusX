@@ -9,7 +9,7 @@ export interface MobileTerminalPorts {
   geometry?(id: string): { cols: number; rows: number }
 }
 type Device = { id: string; name: string; token: string }
-type Request = { id: string; method: string; terminalId?: string; text?: string; key?: string; cols?: number; rows?: number }
+type Request = { id: string; method: string; terminalId?: string; title?: string; text?: string; key?: string; cols?: number; rows?: number }
 const equal = (a: string, b: string) => Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 /** One desktop activation. Authorization and dedupe survive network disconnects. */
@@ -18,14 +18,16 @@ export class MobileSession {
   pending?: { id: string; name: string }
   private device?: Device
   private send: (message: unknown) => void = () => {}
-  private readonly terminals = new Map<string, { owner: string; pid: number }>()
+  private readonly terminals = new Map<string, { owner: string; pid: number; title?: string }>()
   private readonly requests = new Map<string, { body: string; result: Promise<unknown> }>()
   private subscribed?: string
   get connectedDeviceId(): string | undefined { return this.device?.id }
   listTerminals(): { id: string; pid: number; alive: boolean }[] {
     return [...this.terminals].map(([id, t]) => ({ id, pid: t.pid, alive: this.ports.alive(id) }))
   }
-  constructor(readonly workspaceId: string, readonly expiresAt: number, private pairingSecret: string, private ports: MobileTerminalPorts, private changed: () => void) {}
+  constructor(readonly workspaceId: string, readonly expiresAt: number, private pairingSecret: string,
+    private ports: MobileTerminalPorts, private changed: () => void,
+    private readonly display?: { workspaceName: string; desktopName: string }) {}
   connect(send: (message: unknown) => void): void { this.disconnect(); this.send = send }
   disconnect(): void { this.device = undefined; this.pending = undefined; this.subscribed = undefined; this.send = () => {}; this.changed() }
   approve(id: string): void {
@@ -42,8 +44,8 @@ export class MobileSession {
     this.changed()
   }
   private welcome(): void {
-    this.send({ type: 'approved', token: this.device!.token, workspaceId: this.workspaceId,
-      terminals: [...this.terminals].filter(([, t]) => t.owner === this.device!.id).map(([id, t]) => ({ id, pid: t.pid, alive: this.ports.alive(id) })) })
+    this.send({ type: 'approved', token: this.device!.token, workspaceId: this.workspaceId, ...this.display,
+      terminals: [...this.terminals].filter(([, t]) => t.owner === this.device!.id).map(([id, t]) => ({ id, pid: t.pid, title: t.title, alive: this.ports.alive(id) })) })
   }
   async receive(raw: string): Promise<void> {
     try {
@@ -80,12 +82,14 @@ export class MobileSession {
   }
   private async execute(m: Request, owner: string): Promise<unknown> {
     if (m.method === 'create') {
+      if (m.title !== undefined && (typeof m.title !== 'string' || m.title.length > 80)) throw Error('会话名称最多 80 个字符')
+      const title = m.title?.trim() || undefined
       if ([...this.terminals.values()].filter(t => t.owner === owner).length >= 8) throw Error('最多创建 8 个远程终端')
       const id = randomUUID()
       this.terminals.set(id, { owner, pid: 0 })
       try {
         const { pid } = await this.ports.create(id, this.workspaceId)
-        this.terminals.set(id, { owner, pid }); this.changed(); return { terminalId: id, pid }
+        this.terminals.set(id, { owner, pid, title }); this.changed(); return { terminalId: id, pid, title }
       } catch (error) { this.terminals.delete(id); throw error }
     }
     const id = m.terminalId
@@ -122,7 +126,7 @@ export class MobileSession {
     parts.forEach((part, index) => this.send({ type: 'output', terminalId: id, data: part, seq, final: index === parts.length - 1, ...this.ports.geometry?.(id) }))
   }
   exited(id: string, exitCode: number): void {
-    if (this.subscribed === id && this.device) this.send({ type: 'exit', terminalId: id, exitCode })
+    if (this.device && this.terminals.get(id)?.owner === this.device.id) this.send({ type: 'exit', terminalId: id, exitCode })
   }
 }
 

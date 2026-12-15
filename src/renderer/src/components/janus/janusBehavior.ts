@@ -1,5 +1,5 @@
 // Note: Janus 眼睛行为系统内核（凝视调度 / 眨眼生理 / 事件原语 / 摸头循环）—
-// 设计定稿见 .agents/notes/workbench/tasks/island-behavior-system.md（P1）。
+// 设计定稿见 .agents/notes/workbench/island/tasks/island-behavior-system.md（P1）。
 // 纯逻辑、无 DOM：时间与随机数可注入，单测覆盖；rAF 桥在 useJanusGaze.ts。
 
 export type JanusBehaviorMode = 'sleep' | 'order' | 'analytics' | 'running'

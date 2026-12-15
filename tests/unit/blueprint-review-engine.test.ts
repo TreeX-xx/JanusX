@@ -13,7 +13,6 @@ import { NoteReviewEngine, type ReviewModelPort } from '../../plugins/blueprint/
 import { collectReviewEvidence, ReviewEvidenceSession } from '../../plugins/blueprint/src/main/blueprint/review/evidence'
 import { ReviewSettingsStore } from '../../plugins/blueprint/src/main/blueprint/review/settings'
 import { DEFAULT_BLUEPRINT_REVIEW_SETTINGS } from '../../plugins/blueprint/src/shared/blueprint-review-settings'
-import { registerSuggestionTools } from '../../plugins/blueprint/src/main/blueprint/suggestions/tools'
 
 const roots: string[] = []
 const stores: ReviewStore[] = []
@@ -289,14 +288,11 @@ it('does not publish a late model result after cancellation', async () => {
   expect((await f.workspace.read(f.context)).items.find(item => item.noteId === f.noteId)?.report?.findings).toHaveLength(1)
 })
 
-it('feedback tools read existing suggestions and explicitly clear without generating or editing Notes', async () => {
+it('native review reads existing suggestions and explicitly clear without generating or editing Notes', async () => {
   const f = await setup(); await f.review()
-  const tools = new Map<string, any>()
-  registerSuggestionTools({ get: name => tools.get(name), register: tool => tools.set(tool.name, tool) } as any, () => ({ sources: f.source, suggestions: f.workspace }))
-  expect([...tools.keys()]).toEqual(['note.suggestions', 'note.suggestions.close'])
-  const view = await tools.get('note.suggestions').execute({ noteId: f.noteId }, { workspaceRoot: f.root })
-  const item = view.items[0]
-  await tools.get('note.suggestions.close').execute({ noteId: f.noteId, branch: view.context.branch, reportRevision: item.reportRevision, findingIds: [f.finding.id] }, { workspaceRoot: f.root })
+  const view = await f.workspace.read(f.context)
+  const item = view.items.find(item => item.noteId === f.noteId)!
+  await f.workspace.close(f.context, f.noteId, item.reportRevision, [f.finding.id])
   expect((await f.workspace.read(f.context)).items.find(item => item.noteId === f.noteId)?.report).toBeNull()
   expect(f.generate).toHaveBeenCalledTimes(1)
 })

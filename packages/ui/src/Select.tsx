@@ -25,6 +25,8 @@ export interface SelectProps {
   onChange: (value: string) => void
   onOpenChange?: (open: boolean) => void
   options: SelectOption[]
+  /** Label for the closed trigger when it displays the resolved object. */
+  displayLabel?: string
   placeholder?: string
   prefix?: ReactNode
   /** A leading icon may convey the disclosure state itself. */
@@ -41,6 +43,8 @@ export interface SelectProps {
   /** 触发按钮的无障碍名称 */
   ariaLabel?: string
   role?: 'combobox'
+  /** Closest container within which the portalled list should fit. */
+  dropdownBoundary?: string
   /** 指定浮层挂载容器，避免 Modal 内部下拉被外层遮罩覆盖 */
   getPortalContainer?: () => HTMLElement | null
 }
@@ -62,6 +66,7 @@ export function Select({
   onChange,
   onOpenChange,
   options,
+  displayLabel,
   placeholder,
   prefix,
   showArrow = true,
@@ -72,6 +77,7 @@ export function Select({
   style,
   ariaLabel,
   role,
+  dropdownBoundary,
   getPortalContainer
 }: SelectProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -106,19 +112,22 @@ export function Select({
     const edge = 8
     const gap = 4
     const desiredHeight = Math.min(options.length * 28 + 16, 240)
-    const spaceBelow = window.innerHeight - rect.bottom - edge - gap
-    const spaceAbove = rect.top - edge - gap
+    const boundary = dropdownBoundary ? triggerRef.current.closest(dropdownBoundary)?.getBoundingClientRect() : null
+    const spaceBelow = Math.min(window.innerHeight, boundary?.bottom ?? window.innerHeight) - rect.bottom - edge - gap
+    const spaceAbove = rect.top - Math.max(0, boundary?.top ?? 0) - edge - gap
     const openUp = spaceBelow < desiredHeight && spaceAbove > spaceBelow
-    const maxHeight = Math.max(32, Math.min(desiredHeight, openUp ? spaceAbove : spaceBelow))
-    const width = Math.min(Math.max(rect.width, 180), window.innerWidth - edge * 2)
+    const maxHeight = Math.max(boundary ? 1 : 32, Math.min(desiredHeight, openUp ? spaceAbove : spaceBelow))
+    const left = Math.max(0, boundary?.left ?? 0) + edge
+    const right = Math.min(window.innerWidth, boundary?.right ?? window.innerWidth) - edge
+    const width = Math.min(Math.max(rect.width, 180), Math.max(1, right - left))
     setPos({
       top: openUp ? rect.top - gap - maxHeight : rect.bottom + gap,
-      left: Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)),
+      left: Math.max(left, Math.min(rect.left, right - width)),
       width,
       maxHeight,
       openUp
     })
-  }, [options.length])
+  }, [dropdownBoundary, options.length])
 
   useIsomorphicLayoutEffect(() => {
     if (open) updatePosition()
@@ -130,13 +139,17 @@ export function Select({
       if (event.type === 'scroll' && listRef.current?.contains(event.target as Node)) return
       updatePosition()
     }
+    const boundary = dropdownBoundary && triggerRef.current?.closest(dropdownBoundary)
+    const observer = boundary ? new ResizeObserver(updatePosition) : null
+    if (boundary) observer?.observe(boundary)
     window.addEventListener('resize', reposition)
     window.addEventListener('scroll', reposition, true)
     return () => {
+      observer?.disconnect()
       window.removeEventListener('resize', reposition)
       window.removeEventListener('scroll', reposition, true)
     }
-  }, [open, updatePosition])
+  }, [dropdownBoundary, open, updatePosition])
 
   // Esc 关闭 + 浮层外点击关闭
   useEffect(() => {
@@ -181,7 +194,7 @@ export function Select({
         type="button"
         className={className}
         style={style}
-        title={showValueTitle ? selected?.label ?? placeholder : undefined}
+        title={showValueTitle ? displayLabel ?? selected?.label ?? placeholder : undefined}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -209,7 +222,7 @@ export function Select({
       >
         {prefix && <span className="jx-select-prefix">{prefix}</span>}
         <span className="jx-select-label">
-          {selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>}
+          {displayLabel ?? (selected ? selected.label : <span className="jx-select-placeholder">{placeholder ?? ''}</span>)}
         </span>
         {showArrow && <svg
           className="jx-select-arrow"

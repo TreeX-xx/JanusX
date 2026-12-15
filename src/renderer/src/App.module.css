@@ -72,5 +72,3 @@
 
 .workbench > :global(.workbench-sidebar-slot) { grid-row: 1 / -1; }
 .workbench > :global(.workbench-page) { grid-row: 1 / 2; }
-
-.shell > .launcher { grid-row-end: 3; }

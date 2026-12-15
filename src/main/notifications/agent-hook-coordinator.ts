@@ -341,6 +341,8 @@ export class AgentHookCoordinator {
     const completion: AgentHookCompletion = {
       turnId: activeTurn?.id ?? `${terminal.terminalId}:${endedAtMs}`,
       terminalId: terminal.terminalId,
+      workspaceId: terminal.workspaceId,
+      workspacePath: terminal.cwd,
       engine: terminal.engine,
       source: payload.source,
       hookEvent: payload.event,
@@ -436,6 +438,8 @@ export class AgentHookCoordinator {
         engine: completion.engine,
         type: completion.failed ? 'failed' : 'completed',
         terminalId: completion.terminalId,
+        workspaceId: completion.workspaceId,
+        workspacePath: completion.workspacePath,
         title: completion.failed ? 'JanusX - Agent failed' : 'JanusX - Agent completed',
         body: completion.failed
           ? completion.message ?? `${completion.engine} hook reported failure`

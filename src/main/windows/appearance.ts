@@ -1,6 +1,7 @@
+import { localPlatform } from '../platform/local-platform'
 import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
 import { z } from 'zod'
-import { BACKPLATE_HEX, DESKTOP_PET_SIZES, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, normalizeAppTheme, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
+import { BACKPLATE_HEX, DESKTOP_PET_SIZES, JANUS_OUTFITS, THEME_CHANNELS, UI_ZOOM_LEVELS, isCustomJanusId, normalizeAppTheme, type CustomJanusId, type AppearancePreferences, type AppearanceSnapshot } from '../../shared/ipc/theme'
 import { getThemeBase, resolveAppearanceTheme } from '../../shared/theme/registry'
 import { configService } from '../config/service'
 import { SerialQueue } from '../lib/atomic-file'
@@ -16,9 +17,10 @@ const themeId = z.string().min(1)
 const appearancePatch = z.object({
   theme: themeId, followSystemTheme: z.boolean(), lightTheme: themeId, darkTheme: themeId,
   uiZoom: z.custom<AppearancePreferences['uiZoom']>(value => UI_ZOOM_LEVELS.some(level => level === value)),
+  memorySaver: z.boolean(),
   janusDesktop: z.boolean(),
   janusDesktopSize: z.custom<AppearancePreferences['janusDesktopSize']>(value => DESKTOP_PET_SIZES.some(size => size === value)),
-  janusOutfit: z.enum(JANUS_OUTFITS), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),
+  janusOutfit: z.union([z.enum(JANUS_OUTFITS), z.custom<CustomJanusId>(isCustomJanusId)]), janusBackplateColor: z.string().regex(BACKPLATE_HEX).nullable(),
 }).partial().strict()
 
 export function workbenchZoomPreferences(): Pick<Electron.WebPreferences, 'zoomMode' | 'zoomFactor'> {
@@ -28,7 +30,7 @@ export function workbenchZoomPreferences(): Pick<Electron.WebPreferences, 'zoomM
 export function syncNativeAppearance(): void {
   const settings = configService.getAppearance()
   if (settings.followSystemTheme) nativeTheme.themeSource = 'system'
-  else if (process.platform === 'darwin') nativeTheme.themeSource = getThemeBase(settings.theme)
+  else if (localPlatform() === 'darwin') nativeTheme.themeSource = getThemeBase(settings.theme)
 }
 
 function broadcastAppearance(snapshot: AppearanceSnapshot): void {
@@ -73,7 +75,7 @@ export function registerWorkbenchZoom(contents: WebContents): void {
   contents.once('destroyed', () => zoomTargets.delete(contents))
   contents.on('dom-ready', () => applyZoom(contents, configService.getAppearance().uiZoom))
   contents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || input.alt || !(process.platform === 'darwin' ? input.meta : input.control)) return
+    if (input.type !== 'keyDown' || input.alt || !(localPlatform() === 'darwin' ? input.meta : input.control)) return
     let change: 'larger' | 'smaller' | Partial<AppearancePreferences>
     if (input.key === '+' || input.key === '=') change = 'larger'
     else if (input.key === '-') change = 'smaller'

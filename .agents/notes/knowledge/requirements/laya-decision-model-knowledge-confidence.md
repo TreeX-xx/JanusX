@@ -23,13 +23,13 @@
       }
     }
   },
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:41:45.803Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf",
-  "disposition": {"reason": "工程知识生成或 Laya 评分已退役，保留原验收编号、观察状态和固定版本证据。"}
+  "disposition": {"reason":"工程知识生成或 Laya 评分已退役，保留原验收编号、观察状态和固定版本证据。"}
 }
 ---
 
-# Open decision model for knowledge triage and confidence calibration (Laya selected, switch-gated; CLM tracked as extension)
+# 旧知识库的候选分拣与置信度模型
 
 ## Expected behavior
 

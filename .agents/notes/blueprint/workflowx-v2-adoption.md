@@ -5,28 +5,34 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:24:58.732Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "codeRefs": [
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "packages/note-tools/src/authoring.ts", "role": "entry"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "plugins/blueprint/src/ui/graph/module-browsing.ts", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "src/main/ipc/harness-handlers.ts", "role": "implementation"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/unit/workflowx-v2.test.ts", "role": "test"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/e2e/blueprint-local.spec.ts", "role": "test"},
-    {"repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c", "path": "tests/e2e/desktop-harness-runtime.spec.ts", "role": "test"}
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"packages/note-tools/src/authoring.ts","role":"entry"},
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "plugins/blueprint/src/ui/graph/module-browsing.ts",
+      "role": "implementation"
+    },
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/harness-handlers.ts","role":"implementation"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/unit/workflowx-v2.test.ts","role":"test"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/e2e/blueprint-local.spec.ts","role":"test"},
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/e2e/desktop-harness-runtime.spec.ts","role":"test"}
   ]
 }
 ---
 
-# WorkflowX v2 在 JanusX 的接入
+# JanusX 的 Note 格式兼容与 WorkflowX 接入历史
 
 ## 当前设计
 
-JanusX 使用 agentX 的共享读取、写入、wiki、工程工具和 Task 执行契约，固定 WorkflowX 2.0.0。原接入验收时的共享包来自 agentX `5c41e2fc693a0f1fd6014a7893fa4a39616f1790`；规则源为 WorkflowX `4af8c1b`。版本摘要为 `b76f1d5e98fce7a8fa56f5f60b023b457640e7036c32096e430a8481ef83c5e8`。主程序与 renderer 通过同一 Note 快照显示元数据、正文、诊断和更新时间。
+JanusX 通过共享服务读取和写入 Note。蓝图继续识别目标仓库固定的 WorkflowX 2.0.0 文档格式，项目、Task、验收引用与回执保留原有身份。主程序和界面使用同一份 Note 快照。
 
 蓝图使用统一浏览入口：单根项目首次即展示根模块页，包含根节点、直属子模块和直属文件，采用模块页的三列分行布局，面包屑从项目名开始；多根项目保留聚合入口。模块包括 planned、partial、implemented。单击模块在左侧预览共享来源的 module.md；双击进入模块页面，保留该模块自身作为本页父节点，下方显示直属文件和子模块入口。返回恢复范围、选中、正文与视口，重复进入当前根节点不增加层级。模块为带页签的容器卡片，普通文件按类型放入灰色虚线分组；不同归属的同类文档不合并。搜索和 Chat 从完整来源定位所属模块；未归属、历史文档和解析诊断保留入口。具体行为及自检证据见 [模块浏览交互](./navigation/requirements/module-browsing.md)。布局属于视图，不生成第二份文档身份。wiki 按 module 归属组织目录，历史 parent 仍可作为关系阅读。模块状态、文档生命周期和 Task 执行结果分别显示。
 
-Chat 的 Note 工具复用共享服务，并保留 workspace.read、workspace.edit、command.run 等工程能力。普通 xdo 不创建 Task。Task 绑定执行仅由 Main 更新 Task 全文，子执行上下文拒绝写入 `.agents`，返回 Change Summary 与 Note 草稿。每次交接前更新同一 Task 的 Handoff，保留作者进展与证据。xdel 只自审；既有独立评审义务保留为 pending，桌面接口返回草稿、回执和未完成原因。xdo 绑定独立评审 Task 时仍履行该义务；xflow 保留独立评估与固定 AC。
+桌面普通聊天和 SuperAgent 将用户输入原样交给当前对话，历史中的 /xdo、/xdel、/xflow 也只作为消息读取。工程工具按对话权限提供。主动选择 Note 时，聊天读取所选文档；普通项目对话无需初始化 .agents。
+
+桌面仅提供已有 Task 运行的状态、列表、收尾证据、交接文档、线程与转录读取。读取缺少本地线程的运行会返回空历史。旧的内置调度、执行、评审与修复入口已退役。外部 Codex 和 Claude 继续按各自的配置工作。
 
 维护入口、圆桌产物和旧蓝图导入依据目标仓库的 profile 和所属 module 写入稳定路径。选择的目录必须与目标 repoId 一致。v2 通用创建入口不把简略行动项伪装成可执行 Task；Main 需补齐正式契约。旧 JSON 的功能描述和任务清单作为普通 Note 导入，保留历史类型、关系与报告；同名文档分配不同路径。缺失的决策后果明确记为待评估，不制造历史验收。
 
@@ -54,7 +60,7 @@ Chat 的 Note 工具复用共享服务，并保留 workspace.read、workspace.ed
 | 2 | 关注工具适配 | 已实现并通过独立验收，预览、进入、定位复用导航，见[关注需求](navigation/requirements/module-focus-navigation.md)。 |
 | 3 | 真实职责层级与文档归属 | 两批迁移已完成并通过独立核对，身份、相对链接、代码反向引用和语料验证见[整理记录](module-responsibilities.md)。 |
 | 4 | README 示例和演示资产 | 完整录制与独立验收通过：三层目录、关注定位、xdo 原位维护与 Main-owned Task 交接；271 帧真实宿主演示使用本地脚本模型。构建来源、修复和验证见[演示记录](../desktop/readme-showcase.md)，跨仓完成情况见[演示需求](note://d2499d5b-4ceb-4d46-aa3b-18e5c9b86034/ca370eb7-05a0-4bde-9539-4f9fddf77b2c)。 |
-| 5 | 补齐共享评估执行能力 | 已实现并通过本轮独立评审。WorkflowX 双端规则已同步；agentX 和桌面两个入口复用测试计划与宿主执行，拒绝没有执行的独立通过结论。实现边界和证据见[共享运行时](note://62b44166-82f0-41ff-838d-e2b02388ed06/0b2e7c13-8ae0-42d9-b185-1dd575c43a19)及[桌面评估](../agent/independent-review-repair.md)。 |
+| 5 | 补齐共享评估执行能力 | 已实现并通过本轮独立评审。WorkflowX 双端规则已同步；agentX 和桌面两个入口复用测试计划与宿主执行，拒绝没有执行的独立通过结论。实现边界和证据见[共享运行时](note://62b44166-82f0-41ff-838d-e2b02388ed06/0b2e7c13-8ae0-42d9-b185-1dd575c43a19)及[桌面评估](../agent/harness/independent-review-repair.md)。 |
 | 6 | 架构师 Note 机制与蓝图识别解析 | 已实现并通过本轮独立评审。跨模块需求、决策、依赖、验收和正文引用保留唯一归属及关系来源；纯 Note 工作区可直接浏览。首次双击的相邻节点与空白落点均已修复。实际 v2 语料与双界面证据见[架构师工作区](workspaces/architect-workspace-model.md)。 |
 | 7 | 最终独立评审与修复 | 本地集成验收 PASS。双击修复及完整桌面测试均通过独立复验；两处旧测试协议/窗口就绪问题已修复。结果和历史证据限制见[接入验证](../../../docs/migrations/workflowx-v2-verification.md)。 |
 

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/file-tree-reveal-race.md
+// Note: .agents/notes/workbench/files/file-tree-reveal-race.md
 /** One active refresh and one merged trailing refresh, regardless of event volume. */
 export function createWorkspaceRefreshQueue(
   refresh: (root: string, changedPath: string | null) => Promise<unknown>,

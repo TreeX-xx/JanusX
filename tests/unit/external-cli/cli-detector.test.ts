@@ -1,4 +1,4 @@
-import { resolve } from 'path'
+import { posix, win32 } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import { CliDetector, quotePowerShellPath } from '../../../src/main/external-cli/cli-detector'
 import type { ExternalCliToolId } from '../../../src/shared/ipc/external-cli'
@@ -14,6 +14,7 @@ function createHarness(options: {
   platform?: NodeJS.Platform
   run?: (file: string, args: readonly string[]) => Promise<RunResult>
 } = {}) {
+  const resolve = options.platform && options.platform !== 'win32' ? posix.resolve : win32.resolve
   const files = new Set((options.files ?? []).map(file => resolve(file)))
   const run = vi.fn(options.run ?? (async (_file: string, args: readonly string[]) => ({
     exitCode: 0,
@@ -31,6 +32,7 @@ function createHarness(options: {
 }
 
 describe('CliDetector', () => {
+  const { resolve } = win32
   it('finds a Windows user-local install absent from PATH', async () => {
     const binary = resolve('C:\\Users\\test', '.local', 'bin', 'claude.exe')
     const { detector } = createHarness({ files: [binary] })

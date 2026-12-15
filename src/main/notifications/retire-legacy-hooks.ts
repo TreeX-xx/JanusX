@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/terminal-hook-launch-isolation.md
+// Note: .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, realpath, unlink, open, rename } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

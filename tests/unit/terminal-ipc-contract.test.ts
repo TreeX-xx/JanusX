@@ -64,7 +64,7 @@ vi.mock('../../src/main/office/office-agent-policy', () => ({ buildOfficeAgentSe
 beforeAll(async () => {
   await import('../../src/preload/index')
   const { registerTerminalHandlers } = await import('../../src/main/ipc/terminal-handlers')
-  registerTerminalHandlers(() => null)
+  registerTerminalHandlers(() => null, async () => undefined)
 })
 
 describe('overlapping launch preparation', () => {
@@ -239,6 +239,24 @@ describe('Terminal IPC contract', () => {
     expect(mocks.send).toHaveBeenCalledWith(TERMINAL_SEND_CHANNELS.input, { id: create.id, data: 'hello' })
     expect(mocks.send).toHaveBeenCalledWith(TERMINAL_SEND_CHANNELS.resize, { id: create.id, cols: 120, rows: 40 })
     expect(mocks.send).toHaveBeenCalledWith(TERMINAL_SEND_CHANNELS.submitLine, { id: create.id, text: 'prompt' })
+  })
+
+  it('routes transcript events by terminal before crossing the bridge and publishes current interest', () => {
+    const one = vi.fn(), two = vi.fn(), every = vi.fn()
+    const offOne = terminalApi.onConversation(one, 'one')
+    const handler = mocks.onRenderer.mock.calls.at(-1)![1]
+    const offTwo = terminalApi.onConversation(two, 'two')
+    const offEvery = terminalApi.onConversation(every)
+    expect(mocks.send).toHaveBeenLastCalledWith(TERMINAL_SEND_CHANNELS.conversationInterest, ['one', 'two', null])
+    handler({}, { id: 'two', revision: 3 })
+    expect(one).not.toHaveBeenCalled()
+    expect(two).toHaveBeenCalledTimes(1)
+    expect(every).toHaveBeenCalledTimes(1)
+    offTwo(); offEvery()
+    expect(mocks.send).toHaveBeenLastCalledWith(TERMINAL_SEND_CHANNELS.conversationInterest, ['one'])
+    offOne()
+    expect(mocks.send).toHaveBeenLastCalledWith(TERMINAL_SEND_CHANNELS.conversationInterest, [])
+    expect(mocks.removeListener).toHaveBeenCalledWith(TERMINAL_EVENT_CHANNELS.conversation, handler)
   })
 
   it('forwards event payloads and removes the exact listener', () => {

@@ -20,10 +20,12 @@ it('keeps /new on the terminal until its first native prompt creates a confirmed
     await c.command({ type: 'mode', mode: 'conversation' })
     await c.command({ type: 'terminal-command', name: 'new', arguments: '', commandId: 'new', controlEpoch: c.state.controlEpoch })
     expect(c.state).toMatchObject({ mode: 'terminal', needsTerminal: true, threadId: 'old' })
+    expect(c.awaitingNativeSelection).toBe(true)
     await expect(c.command({ type: 'mode', mode: 'conversation' })).rejects.toThrow(/selecting/)
     await wire.confirmNativeSelection('new', wire.nativeSelectionRevision)
     await c.command({ type: 'mode', mode: 'conversation' })
     expect(c.state).toMatchObject({ threadId: 'new', needsTerminal: false })
+    expect(c.awaitingNativeSelection).toBe(false)
   } finally { await c.dispose() }
 })
 

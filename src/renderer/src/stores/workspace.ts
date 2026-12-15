@@ -1,4 +1,5 @@
 import { discardDesignSessions } from '../design/session-state'
+import { discardConversationOutbox } from './conversation-outbox'
 import { discardSideChat, useSideChats } from './conversation-side-chat'
 import { create } from 'zustand'
 import type { Workspace, Terminal, FileNode } from '@/types'
@@ -65,10 +66,11 @@ interface WorkspaceStore {
   removeWorkspace: (id: string) => void
   setActiveWorkspace: (id: string | null) => void
 
+  registerBackgroundTerminal: (terminal: Terminal) => void
   addTerminal: (terminal: Terminal, paneId?: string) => void
   addTerminalForWorkspace: (terminal: Terminal, paneId?: string) => void
   removeTerminal: (id: string) => void
-  setActiveTerminal: (id: string) => void
+  setActiveTerminal: (id: string, paneId?: string) => void
   updateTerminal: (id: string, patch: Partial<Terminal>) => void
   setFocusedPane: (paneId: string) => void
   setPaneTab: (paneId: string, tabId: string) => void
@@ -105,7 +107,7 @@ type TerminalLookupState = {
   terminalSnapshots: Record<string, TerminalSnapshot>
 }
 
-// Cross-workspace pane lookup: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Cross-workspace pane lookup: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 export function findTerminalInState(state: TerminalLookupState, terminalId: string): Terminal | null {
   const activeTerminal = state.terminals.find((item) => item.id === terminalId)
   if (activeTerminal) return activeTerminal
@@ -197,13 +199,17 @@ function removeTerminalFromSnapshots(
     Object.entries(snapshots).map(([workspaceId, snapshot]) => {
       if (!snapshot.terminals.some((terminal) => terminal.id === terminalId)) return [workspaceId, snapshot]
 
+      const terminals = snapshot.terminals.filter(terminal => terminal.id !== terminalId)
+      changed = true
+      if (snapshot.activeTerminalId !== terminalId && !findTerminalPane(snapshot.paneTree, terminalId).paneId) {
+        return [workspaceId, { ...snapshot, terminals }]
+      }
       const paneTree = removeTerminalFromPaneTree(snapshot.paneTree, terminalId)
       const focus = resolvePaneFocus(paneTree, snapshot.focusedPaneId, snapshot.focusedTabId)
-      changed = true
       return [
         workspaceId,
         {
-          terminals: snapshot.terminals.filter((terminal) => terminal.id !== terminalId),
+          terminals,
           activeTerminalId: focus.terminalId,
           paneTree,
           focusedPaneId: focus.paneId,
@@ -239,6 +245,10 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     set((s) => ({ workspaces: [...s.workspaces, workspace] })),
   removeWorkspace: (id) => {
     discardDesignSessions({ workspaceId: id })
+    const state = get()
+    for (const row of [...(state.terminalSnapshots[id]?.terminals ?? []), ...state.terminals.filter(row => row.workspaceId === id)]) {
+      discardConversationOutbox(row.id)
+    }
     for (const chat of Object.values(useSideChats.getState().chats)) {
       if (chat.owner.workspaceId === id) discardSideChat(chat.owner.terminalId)
     }
@@ -297,6 +307,17 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     })
   },
 
+  // A launcher draft can target another checkout. Register for lifecycle events
+  // while leaving both workspaces' pane trees and focused terminals untouched.
+  registerBackgroundTerminal: terminal => set(state => {
+    if (state.activeWorkspaceId === terminal.workspaceId) return { terminals: [...state.terminals, terminal] }
+    const snapshot = state.terminalSnapshots[terminal.workspaceId] ?? {
+      terminals: [], paneTree: null, activeTerminalId: null, focusedPaneId: null, focusedTabId: null,
+    }
+    return { terminalSnapshots: { ...state.terminalSnapshots, [terminal.workspaceId]: {
+      ...snapshot, terminals: [...snapshot.terminals, terminal],
+    } } }
+  }),
   addTerminal: (terminal, paneId) => {
     if (get().activeWorkspaceId !== terminal.workspaceId) {
       get().addTerminalForWorkspace(terminal, paneId)
@@ -344,9 +365,14 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   },
   removeTerminal: (id) => {
     discardDesignSessions({ terminalId: id })
+    discardConversationOutbox(id)
     discardSideChat(id)
     set((s) => {
       const terminals = s.terminals.filter((t) => t.id !== id)
+      const terminalSnapshots = removeTerminalFromSnapshots(s.terminalSnapshots, id)
+      if (s.activeTerminalId !== id && !findTerminalPane(s.paneTree, id).paneId) {
+        return { terminals, terminalSnapshots }
+      }
       // Remove only the terminal view; non-terminal pane content such as Janus Chat
       // must survive when the terminal was the last terminal in the workspace.
       const paneTree = removeTerminalFromPaneTree(s.paneTree, id)
@@ -357,11 +383,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         paneTree,
         focusedPaneId: focus.paneId,
         focusedTabId: focus.tabId,
-        terminalSnapshots: removeTerminalFromSnapshots(s.terminalSnapshots, id),
+        terminalSnapshots,
       }
     })
   },
-  setActiveTerminal: (id) =>
+  setActiveTerminal: (id, paneId) =>
     set((s) => {
       const terminal = s.terminals.find((t) => t.id === id)
       if (!terminal) return {}
@@ -379,7 +405,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
 
       const result = addTerminalToPaneTree(
         s.paneTree,
-        s.focusedPaneId,
+        findLeafPane(s.paneTree, paneId ?? null)?.id ?? s.focusedPaneId,
         createTerminalPaneContent(terminal.id, terminal.workspaceId),
         createPaneId()
       )

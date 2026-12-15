@@ -1,4 +1,4 @@
-import { connectPlugin, type PluginApi } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo, type PluginApi } from '@janusx/plugin-sdk'
 import type { BlueprintJob } from '../shared/native-contract'
 import { t } from './i18n'
 import { paceBlueprintApi } from './request-budget'
@@ -18,7 +18,11 @@ const messages: Record<string, string> = {
   BLUEPRINT_OPERATION_FAILED: '操作未完成，请刷新当前文档和任务状态后重试。',
 }
 function failure(code: string) { return new Error(messages[code] ? `${t(messages[code])} (${code})` : code) }
-export async function connect() { api = paceBlueprintApi(await connectPlugin()); return api }
+export async function connect() {
+  const connection = await connectPluginWithInfo()
+  api = paceBlueprintApi(connection.api)
+  return { api, info: connection.info }
+}
 export function plugin() { return api }
 export async function call<T>(method: string, input: unknown = null, signal?: AbortSignal): Promise<T> {
   try { return await api.native.call({ method, input: JSON.parse(JSON.stringify(input)) }, { signal }) as T }

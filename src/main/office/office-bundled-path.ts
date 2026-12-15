@@ -1,4 +1,4 @@
-// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/desktop/officecli-bundled.md
+// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/workbench/files/officecli-bundled.md
 import { isAbsolute, join } from 'node:path'
 import release from '../../shared/officecli-release.json'
 

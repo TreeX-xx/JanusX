@@ -12,6 +12,7 @@ export interface ArchitectureProjection {
   graph: Blueprint
   roles: Record<string, ArchitectureRole>
   diagnostics: CompositionDiagnostic[]
+  resolve(from: string, uri: string): string | undefined
   related: Record<string, ArchitectureAssociation[]>
 }
 
@@ -30,8 +31,7 @@ function declaredParents(graph: Blueprint, id: string): string[] {
   ].filter((uri): uri is string => !!uri))]
 }
 
-export function resolveArchitectureNote(graph: Blueprint, from: string, uri: string): string | undefined {
-  const matches = graph.nodeIds.filter(id => graph.nodes[id]?.sourceUri === uri)
+function resolveArchitectureNote(graph: Blueprint, from: string, uri: string, matches: string[]): string | undefined {
   const local = matches.filter(id => sourceKey(graph, id) === sourceKey(graph, from))
   if (local.length) return local.length === 1 ? local[0] : undefined
   const repo = uri.split('/')[2]
@@ -51,6 +51,12 @@ export function resolveArchitectureNote(graph: Blueprint, from: string, uri: str
 
 /** Immutable, disposable projection. No parser, source mutation or persisted graph. */
 export function projectArchitecture(source: Blueprint): ArchitectureProjection {
+  const byUri = new Map<string, string[]>()
+  for (const id of source.nodeIds) {
+    const uri = source.nodes[id]?.sourceUri
+    if (uri) byUri.set(uri, [...(byUri.get(uri) ?? []), id])
+  }
+  const resolve = (from: string, uri: string) => resolveArchitectureNote(source, from, uri, byUri.get(uri) ?? [])
   const roles: Record<string, ArchitectureRole> = {}
   const diagnostics: CompositionDiagnostic[] = []
   const report = (code: string, nodeId: string, message: string, sourceUri?: string) => diagnostics.push({ code, nodeId, message, sourceUri })
@@ -62,7 +68,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
     if (kind === 'module') {
       const metadata = node.note?.metadata
       if (node.note?.moduleState === 'retired' || ['rejected', 'archived'].includes(node.note?.lifecycle ?? node.lifecycle ?? '')) continue
-      if (!node.sourceUri || !noteUri.test(node.sourceUri) || resolveArchitectureNote(source, id, node.sourceUri) !== id) {
+      if (!node.sourceUri || !noteUri.test(node.sourceUri) || resolve(id, node.sourceUri) !== id) {
         report('INVALID_ARCHITECTURE_IDENTITY', id, 'Missing or duplicate source identity'); continue
       }
       roles[id] = metadata?.role === 'project' ? 'project' : 'module'
@@ -74,7 +80,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
       report('INVALID_ARCHITECTURE_ROLE', id, 'Expected an initiative with exactly one architecture role'); continue
     }
     if (tags.includes('architecture:example') || (node.note?.lifecycle ?? node.lifecycle) !== 'accepted') continue
-    if (!node.sourceUri || !noteUri.test(node.sourceUri) || (node.note && node.sourceUri.split('/')[3] !== node.note.id) || resolveArchitectureNote(source, id, node.sourceUri) !== id) {
+    if (!node.sourceUri || !noteUri.test(node.sourceUri) || (node.note && node.sourceUri.split('/')[3] !== node.note.id) || resolve(id, node.sourceUri) !== id) {
       report('INVALID_ARCHITECTURE_IDENTITY', id, 'Missing or duplicate source identity'); continue
     }
     roles[id] = project ? 'project' : 'module'
@@ -92,7 +98,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
       report('CONFLICTING_ARCHITECTURE_PARENT', id, 'Conflicting parent declarations; placement withheld', parents.join(', ')); continue
     }
     const uri = parents[0]
-    const parent = uri ? resolveArchitectureNote(source, id, uri) : undefined
+    const parent = uri ? resolve(id, uri) : undefined
     if (!parent || !roles[parent]) report('UNRESOLVED_ARCHITECTURE_PARENT', id, 'Parent must resolve to a current project or module', uri ?? undefined)
     else parentCandidates.set(id, parent)
   }
@@ -110,7 +116,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
     for (const port of ports) interfaces.push({ ...port, providerNodeId: undefined, status: port.direction === 'provides' ? 'idle' : 'dangling' })
   }
   for (const port of interfaces.filter(port => port.direction === 'needs')) {
-    const provider = port.provider ? resolveArchitectureNote(source, port.nodeId, port.provider) : undefined
+    const provider = port.provider ? resolve(port.nodeId, port.provider) : undefined
     const matches = interfaces.filter(other => other.nodeId === provider && other.direction === 'provides' && other.name === port.name)
     if (!provider || !roles[provider] || matches.length !== 1 || source.composition?.nodes[provider]?.status === 'unbound' || source.composition?.nodes[port.nodeId]?.status === 'unbound') {
       report('UNRESOLVED_ARCHITECTURE_INTERFACE', port.nodeId, `Interface requires one explicit matching provider: ${port.name}`, port.provider); continue
@@ -133,11 +139,11 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
       const node: BlueprintNode | undefined = source.nodes[cursor]
       const ownerUri = node?.note?.module ?? node?.note?.metadata?.module
       if (ownerUri || node?.note?.metadata?.schema === 'harness-note/2') {
-        cursor = ownerUri ? resolveArchitectureNote(source, cursor, ownerUri) : undefined
+        cursor = ownerUri ? resolve(cursor, ownerUri) : undefined
         continue
       }
       const parents = declaredParents(source, cursor)
-      cursor = parents.length === 1 ? resolveArchitectureNote(source, cursor, parents[0]) : parents.length > 1 ? undefined : node?.parentId ?? undefined
+      cursor = parents.length === 1 ? resolve(cursor, parents[0]) : parents.length > 1 ? undefined : node?.parentId ?? undefined
     }
     return result
   }
@@ -155,7 +161,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
   const associate = (id: string, targetUri: string, type: string, details: Pick<ArchitectureLink, 'criteria' | 'scope' | 'reason'> = {}) => {
     const sourceUri = source.nodes[id]?.sourceUri
     if (!sourceUri) return
-    const target = resolveArchitectureNote(source, id, targetUri)
+    const target = resolve(id, targetUri)
     const link: ArchitectureLink = { type, sourceUri, targetUri, sourceNodeId: id, ...(target ? { targetNodeId: target } : {}), ...details }
     for (const module of ancestors(id)) add(module, target, targetUri, type, link)
     if (target) for (const module of ancestors(target)) add(module, id, sourceUri, type, link)
@@ -164,7 +170,7 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
     const node = source.nodes[id]
     if (!node) continue
     const ownerUri = node.note?.module ?? node.note?.metadata?.module
-    const owner = ownerUri ? resolveArchitectureNote(source, id, ownerUri) : undefined
+    const owner = ownerUri ? resolve(id, ownerUri) : undefined
     if (owner && roles[owner]) add(owner, id, node.sourceUri ?? id, 'module')
     for (const module of ancestors(id)) if (module !== id) add(module, id, node.sourceUri ?? id, 'parent')
     const relations = [
@@ -193,5 +199,5 @@ export function projectArchitecture(source: Blueprint): ArchitectureProjection {
     }
   }
   const composition = { version: 'r4' as const, checkouts: source.composition?.checkouts ?? [], nodes: source.composition?.nodes ?? {}, interfaces, evidence: source.composition?.evidence ?? [], diagnostics: [...(source.composition?.diagnostics ?? []), ...diagnostics] }
-  return { graph: { ...source, nodes, nodeIds, rootNodeId: nodeIds.find(id => roles[id] === 'project') ?? nodeIds[0] ?? '', relations: [], composition, canvasLayout: {}, collapsedNodeIds: [] }, roles, diagnostics, related }
+  return { graph: { ...source, nodes, nodeIds, rootNodeId: nodeIds.find(id => roles[id] === 'project') ?? nodeIds[0] ?? '', relations: [], composition, canvasLayout: {}, collapsedNodeIds: [] }, roles, diagnostics, related, resolve }
 }

@@ -1,6 +1,6 @@
 import { directoryEntries } from '../platform/directory-entries'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 import { randomUUID, createHash } from 'node:crypto'
 import { lstat, realpath, mkdir, open, readFile, rename, unlink, rmdir } from 'node:fs/promises'
 import { dirname, join, relative, resolve, isAbsolute, sep, basename } from 'node:path'
@@ -148,8 +148,8 @@ export class WorkspaceStateStore {
     } catch (error) { if (missing(error)) return undefined; throw error }
   }
 
-  // Note: .agents/notes/desktop/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
-  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>): Promise<T> {
+  // Note: .agents/notes/workspace/workspace-state-storage.md — designs use the profile even before legacy launch data migrates.
+  async withDesignDirectory<T>(cwd: string, write: boolean, visit: (directory: string) => Promise<T>, independentKey?: string): Promise<T> {
     return workspaceIo.run(cwd, async () => {
       assertWorkspaceStorageAvailable(cwd)
       const entry = await this.entry(cwd)
@@ -160,6 +160,22 @@ export class WorkspaceStateStore {
         await this.saveRegistry()
         await this.safeDestination()
         await ensureDirectory(this.root, directory)
+        // A re-registered independent design keeps its folder identity and marker.
+        // Transfer only that marker's history, never the former workspace's other data.
+        if (independentKey && /^[a-f0-9]{64}$/.test(independentKey)) {
+          const target = join(directory, 'history', independentKey)
+          if (!await exists(target)) {
+            for (const prior of (await this.load()).entries) {
+              if (prior.id === entry.id || prior.identity !== entry.identity || prior.purging || prior.relocatingTo) continue
+              const previous = join(this.root, prior.id, 'designs', 'history', independentKey)
+              if (!await exists(previous) || await exists(prior.path)) continue
+              await plain(previous)
+              await ensureDirectory(this.root, dirname(target))
+              await rename(previous, target)
+              break
+            }
+          }
+        }
         if (!manifest || manifest.detachedAt) await this.saveManifest(entry, {
           ...(manifest ?? { schema: 1, storageId: entry.id }), path: entry.path, detachedAt: undefined,
         })
@@ -375,7 +391,9 @@ export class WorkspaceStateStore {
       await plain(path)
       if (item.isDirectory()) {
         const rel = relative(root, path).split(sep).join('/')
-        if (!['logs', 'checkpoints', 'checkpoints/blobs'].includes(rel)) throw new Error(`Unknown private directory retained: ${rel}`)
+        // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+        const designData = /^designs(?:\/history(?:\/[a-f0-9]{64})?)?$/.test(rel)
+        if (!designData && !['logs', 'checkpoints', 'checkpoints/blobs'].includes(rel)) throw new Error(`Unknown private directory retained: ${rel}`)
         yield* this.privateFiles(root, path)
       }
       else if (item.isFile()) yield path

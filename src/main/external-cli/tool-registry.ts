@@ -1,5 +1,5 @@
 import type { ExternalCliToolId, OpenCodeChannel } from '../../shared/ipc/external-cli'
-// Note: Janus CLI retirement — see .agents/notes/desktop/janus-cli-npm-publish.md
+// Note: Janus CLI retirement — see .agents/notes/terminal/cli/janus-cli-npm-publish.md
 
 // Official v2 installation: https://github.com/anomalyco/opencode/blob/dev/README.md
 export const OPENCODE_PACKAGES: Record<OpenCodeChannel, string> = { v1: 'opencode-ai', v2: '@opencode/cli' }

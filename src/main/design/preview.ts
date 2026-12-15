@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module'
-import { fork } from 'node:child_process'
-import { copyFile, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
+import { forkNodeModule } from '../platform/process-host/core'
+import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import runner from './runner.mjs?asset'
-import inspector from './inspector.mjs?asset'
+import { designAsset } from './plugin'
+
+// Checked against the worktree inputs again by each new runner.
+const recentStyles = new Map<string, string>()
 
 export function requirePreviewDependencies(root: string, source = 'entry.tsx') {
   const resolveProject = createRequire(join(root, 'package.json')).resolve
@@ -24,18 +26,26 @@ export async function designSource(root: string, source: string): Promise<string
   return rel.split(sep).join('/')
 }
 
-export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void): Promise<string> {
+export async function startDesignPreview(root: string, source: string, tempRoot: string, signal: AbortSignal, onExit: () => void, snapshot?: string): Promise<string> {
   requirePreviewDependencies(root, source)
   signal.throwIfAborted()
   const cache = await mkdtemp(join(tempRoot, 'janusx-design-'))
   const script = join(cache, 'preview.mjs')
-  let child: ReturnType<typeof fork>
+  let child: ReturnType<typeof forkNodeModule>
   try {
-    await Promise.all([copyFile(runner, script), copyFile(inspector, join(cache, 'inspector.mjs'))])
+    const files = [
+      writeFile(script, designAsset('runtime/runner.mjs')),
+      writeFile(join(cache, 'inspector.mjs'), designAsset('runtime/inspector.mjs')),
+      writeFile(join(cache, 'preview-styles.mjs'), designAsset('runtime/preview-styles.mjs')),
+    ]
+    const styles = designAsset('runtime/preview-styles.json', false)
+    if (styles) files.push(writeFile(join(cache, 'bundled-styles.json'), styles))
+    const previous = recentStyles.get(root)
+    if (previous) files.push(writeFile(join(cache, 'worktree-styles.json'), previous).catch(() => {}))
+    await Promise.all(files)
     signal.throwIfAborted()
-    child = fork(script, [source], {
-      cwd: root, silent: true, execArgv: [],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', JANUSX_DESIGN_CACHE: join(cache, 'vite') },
+    child = forkNodeModule(script, [source], root, {
+      JANUSX_DESIGN_CACHE: join(cache, 'vite'), JANUSX_DESIGN_SNAPSHOT: snapshot ?? '',
     })
   } catch (error) {
     await rm(cache, { recursive: true, force: true })
@@ -50,6 +60,12 @@ export async function startDesignPreview(root: string, source: string, tempRoot:
   }
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) stop()
+  child.on('message', (message: { styles?: string }) => {
+    if (signal.aborted || typeof message?.styles !== 'string' || message.styles.length > 256 * 1024) return
+    recentStyles.delete(root)
+    recentStyles.set(root, message.styles)
+    if (recentStyles.size > 4) recentStyles.delete(recentStyles.keys().next().value!)
+  })
   child.stdout?.resume()
   let diagnostic = ''
   child.stderr?.on('data', data => { diagnostic = (diagnostic + String(data)).slice(-1600) })
@@ -61,11 +77,13 @@ export async function startDesignPreview(root: string, source: string, tempRoot:
   })
   return new Promise((accept, reject) => {
     const timeout = setTimeout(() => { stop(); reject(new Error('Preview server startup timed out.')) }, 60000)
-    child.once('message', (message: { port?: number }) => {
-      if (!Number.isInteger(message.port) || !message.port || message.port < 1 || message.port > 65535) return
+    const onReady = (message: { port?: number }) => {
+      if (!Number.isInteger(message?.port) || !message.port || message.port < 1 || message.port > 65535) return
+      child.off('message', onReady)
       clearTimeout(timeout)
       accept('http://127.0.0.1:' + message.port + '/__design/')
-    })
+    }
+    child.on('message', onReady)
     child.once('error', error => { clearTimeout(timeout); reject(error) })
     child.once('close', () => {
       clearTimeout(timeout)

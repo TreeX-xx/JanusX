@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@/lib/motion-preference'
 import { useRef, useCallback, useEffect } from 'react'
 import {
   isDoubleTapWithinTolerance,
@@ -5,7 +6,7 @@ import {
   type TapPoint,
 } from './islandInteraction'
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md — Island activation.
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — Island activation.
 const SWIPE_THRESHOLD = 60          // 下滑展开通知的阈值 px
 
 interface IslandGestureOptions {
@@ -218,7 +219,7 @@ export function useIslandGesture({
               pendingSingleTapTimer.current = window.setTimeout(() => {
                 pendingSingleTapTimer.current = null
                 singleTapCallbackRef.current?.()
-              }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160)
+              }, prefersReducedMotion() ? 0 : 160)
             }
           }
         }

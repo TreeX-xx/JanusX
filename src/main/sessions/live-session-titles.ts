@@ -51,6 +51,7 @@ export class LiveSessionTitles {
   private readonly queue = new SerialQueue()
   private readonly indexes = new Map<string, { version: string; titles: Map<string, string> }>()
   private readonly transcripts = new Map<string, TranscriptCursor>()
+  private lastChecked?: string
 
   constructor(private readonly registry: AgentSessionRegistry) {}
 
@@ -58,13 +59,20 @@ export class LiveSessionTitles {
     return this.queue.run(async () => {
       await this.registry.load()
       const paths = new Set<string>()
-      for (const id of new Set(terminalIds.slice(0, RECENT_SESSION_COUNT))) {
+      const candidates = []
+      for (const id of new Set(terminalIds)) {
         const record = this.registry.recordForTerminal(id)
         if (!record?.providerSessionId) continue
         const source = titleSource(record, settings)
         if (!source) continue
         paths.add(source.path)
-        const thread = record.providerSessionId
+        candidates.push({ id, record, source, thread: record.providerSessionId })
+      }
+      // Keep incremental cursors for every visible source, but bound I/O per tick.
+      const start = candidates.findIndex(item => item.id === this.lastChecked) + 1
+      for (let index = 0; index < Math.min(RECENT_SESSION_COUNT, candidates.length); index++) {
+        const { id, record, source, thread } = candidates[(start + index) % candidates.length]
+        this.lastChecked = id
         try {
           const title = await this.read(source.engine, source.path, thread)
           // A terminal can close, resume another thread, or be replaced during I/O.

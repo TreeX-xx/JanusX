@@ -28,6 +28,15 @@ function fixture() {
   return { broker, call, settings, surfaces, tabs, calls, connect }
 }
 describe('browser host adapter', () => {
+  it('shares a single metadata handshake across conversations and retries failed discovery', async () => {
+    const { broker, connect } = fixture()
+    connect.mockRejectedValueOnce(new Error('offline'))
+    await expect(broker.catalog()).rejects.toThrow('offline')
+    const [first, second] = await Promise.all([broker.catalog(), broker.catalog()])
+    expect(first).not.toBe(second)
+    await broker.catalog()
+    expect(connect).toHaveBeenCalledTimes(2)
+  })
   it('creates through the host, activates the selected native tab and translates IDs for upstream', async () => {
     const f = fixture()
     const first = await f.call('new_page', { url: 'https://example.test/' }) as { pageId: number }

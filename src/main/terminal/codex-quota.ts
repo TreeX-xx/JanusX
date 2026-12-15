@@ -1,5 +1,5 @@
-// Note: .agents/notes/workbench/runtime-drawer-cards-resize.md
-import { QUOTA_DETAILS_MS, QUOTA_FRESH_MS, QUOTA_MANUAL_MS, type CodexQuota,
+// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
+import { isAccountQuotaFresh, QUOTA_FRESH_MS, QUOTA_MANUAL_MS, type CodexQuota,
   type CodexQuotaWindow, type QuotaReadReason } from '../../shared/codex-quota'
 import type { CodexRpc } from './codex-managed-transport'
 
@@ -65,41 +65,60 @@ function retryDelay(error: unknown, now: number): number {
   return err?.code === 429 || data?.status === 429 || /\b429\b/.test(err?.message ?? '') ? QUOTA_FRESH_MS : QUOTA_MANUAL_MS
 }
 
+// Order updates before awaiting identity or the network. A delayed first push can
+// still fill an untouched window, even if a sibling already updated the other one.
+let sequence = 0
+
 class AccountReading {
   quota = blank()
   private pending?: Promise<boolean>
-  retryAt = 0
-  lastAttempt = -Infinity
+  private retryAt = 0
+  private lastAttempt = -Infinity
   readonly listeners = new Set<() => void>()
-  private pushed = { primary: 0, secondary: 0, credits: 0, restriction: 0 }
+  private revisions = { primary: 0, secondary: 0, credits: 0, restriction: 0 }
+  private lastBroadcast = -Infinity
   private hasCredits = false
   private restricted = false
 
-  notify(): void { for (const listener of this.listeners) listener() }
+  private accept(field: keyof typeof this.revisions, revision: number): boolean {
+    if (revision <= this.revisions[field]) return false
+    this.revisions[field] = revision
+    return true
+  }
 
-  push(raw: CodexRpc): void {
-    if (raw.limitId && raw.limitId !== 'codex') return
+  private notify(): void {
+    this.lastBroadcast = Date.now()
+    for (const listener of this.listeners) listener()
+  }
+
+  push(raw: CodexRpc, revision: number): void {
     const now = Date.now()
     const next = { ...this.quota }
+    let merged = false
     let changed = false
     for (const slot of slots) {
       const window = quotaWindow(raw[slot], now)
-      if (window) { next[slot] = window; this.pushed[slot]++; changed = true }
+      if (!window || !this.accept(slot, revision)) continue
+      const prior = next[slot]
+      changed ||= !prior || prior.used !== window.used || prior.minutes !== window.minutes || prior.resetsAt !== window.resetsAt
+      next[slot] = window
+      merged = true
     }
-    if (raw.credits) {
+    if (raw.credits && this.accept('credits', revision)) {
       this.hasCredits = raw.credits.hasCredits === true || raw.credits.unlimited === true
-      this.pushed.credits++
-      changed = true
+      merged = true
     }
-    if (raw.rateLimitReachedType) {
+    if (raw.rateLimitReachedType && this.accept('restriction', revision)) {
       this.restricted = true
-      this.pushed.restriction++
-      changed = true
+      merged = true
     }
-    if (changed) {
-      this.quota = { ...next, blocked: this.restricted && !this.hasCredits, updatedAt: now }
-      this.notify()
-    }
+    if (!merged) return
+    const blocked = this.restricted && !this.hasCredits
+    changed ||= blocked !== next.blocked
+    // A partial push alone must not suppress the first full read when the tab opens.
+    const complete = next.updatedAt !== null || (next.primary !== null && next.secondary !== null)
+    this.quota = { ...next, blocked, updatedAt: complete ? now : null }
+    if (changed || now - this.lastBroadcast >= QUOTA_FRESH_MS) this.notify()
   }
 
   async read(reason: QuotaReadReason, fetch: () => Promise<CodexRpc>, current: () => boolean): Promise<void> {
@@ -110,29 +129,24 @@ class AccountReading {
     }
     const now = Date.now()
     if (now < this.retryAt) return
-    const windows = slots.map(slot => this.quota[slot]).filter(w => w !== null)
-    const freshAt = windows.length ? Math.min(...windows.map(w => w.updatedAt)) : this.quota.updatedAt
-    const resetDue = windows.some(w => w.resetsAt !== null && w.updatedAt < w.resetsAt && w.resetsAt <= now)
-    if (reason === 'manual' ? now - this.lastAttempt < QUOTA_MANUAL_MS :
-      !resetDue && !this.quota.unavailable && freshAt !== null && now - freshAt < (reason === 'details' ? QUOTA_DETAILS_MS : QUOTA_FRESH_MS)) return
+    if (reason === 'manual' ? now - this.lastAttempt < QUOTA_MANUAL_MS : isAccountQuotaFresh(this.quota, reason, now)) return
     this.lastAttempt = now
-    const versions = { ...this.pushed }
+    const revision = ++sequence
     this.pending = fetch().then(result => {
       if (!current()) return false
       const raw = result.rateLimitsByLimitId?.codex ?? result.rateLimits
       if (!raw || raw.limitId && raw.limitId !== 'codex') throw new Error('No Codex allowance')
       const updatedAt = Date.now()
       const next = { ...this.quota, updatedAt, unavailable: false }
-      if (versions.credits === this.pushed.credits && raw.credits) {
+      if (raw.credits && this.accept('credits', revision)) {
         this.hasCredits = raw.credits.hasCredits === true || raw.credits.unlimited === true
       }
-      if (versions.restriction === this.pushed.restriction) {
-        if (typeof result.ordinaryUsageAllowed === 'boolean') this.restricted = !result.ordinaryUsageAllowed
-        else if (raw.rateLimitReachedType) this.restricted = true
+      if ((typeof result.ordinaryUsageAllowed === 'boolean' || raw.rateLimitReachedType) && this.accept('restriction', revision)) {
+        this.restricted = result.ordinaryUsageAllowed !== true
       }
       next.blocked = this.restricted && !this.hasCredits
       for (const slot of slots) {
-        if (versions[slot] === this.pushed[slot]) next[slot] = quotaWindow(raw[slot], updatedAt)
+        if (this.accept(slot, revision)) next[slot] = quotaWindow(raw[slot], updatedAt)
       }
       this.quota = next
       return true
@@ -157,7 +171,7 @@ export class CodexQuotaSession {
   private generation = 0
   private key?: string
   private account?: AccountReading
-  private verifying?: Promise<Binding | null>
+  private binding?: { scope: string; expires: number; result: Promise<Binding | null> }
   private reported?: CodexQuota | null
   private reportRevision = 0
   private readonly publish = () => this.emit(this.account?.quota ?? null)
@@ -165,7 +179,7 @@ export class CodexQuotaSession {
 
   invalidate(recheck = false): void {
     this.generation++
-    this.verifying = undefined
+    this.binding = undefined
     this.reported = undefined
     this.detach()
     this.emit(null, recheck)
@@ -202,25 +216,29 @@ export class CodexQuotaSession {
     return { source: 'account', key: JSON.stringify(key), accountId }
   }
 
-  async read(cwd: string, reason: QuotaReadReason, provider = 'openai', launch: Route = 'official',
-    readReport?: () => Promise<CodexQuota | null>): Promise<void> {
-    const epoch = this.generation
-    const revision = ++this.reportRevision
-    const verifying = this.verifying ??= this.identity(cwd, provider, launch).catch(() => null)
-    const identity = await verifying
-    if (epoch !== this.generation) return
-    if (this.verifying === verifying) this.verifying = undefined
-    if (!identity) { this.invalidate(); return }
+  private async bind(cwd: string, provider: string, launch: Route): Promise<Binding | null> {
+    const scope = JSON.stringify([cwd, provider, launch])
+    if (this.binding && this.binding.scope !== scope) this.invalidate()
+    if (!this.binding || Date.now() >= this.binding.expires) {
+      this.binding = { scope, expires: Infinity, result: this.identity(cwd, provider, launch).catch(() => null) }
+    }
+    const binding = this.binding
+    const identity = await binding.result
+    if (binding !== this.binding) return null
+    // Only the first waiter attaches the binding. Cache hits don't extend its lifetime.
+    if (binding.expires !== Infinity) return identity
+    binding.expires = Date.now() + (identity ? QUOTA_FRESH_MS : QUOTA_MANUAL_MS)
+    if (!identity) {
+      this.detach()
+      this.reported = undefined
+      this.emit(null)
+      return null
+    }
     if (identity.source === 'session') {
       if (this.account) this.emit(null)
       this.detach()
       this.reported ??= null
-      const report = await readReport?.()
-      if (epoch === this.generation && revision === this.reportRevision) {
-        this.reported = report ?? null
-        this.emit(this.reported)
-      }
-      return
+      return identity
     }
     this.reported = undefined
     if (this.key !== identity.key) {
@@ -229,6 +247,24 @@ export class CodexQuotaSession {
       this.account = accounts.get(this.key) ?? new AccountReading()
       accounts.set(this.key, this.account)
       this.account.listeners.add(this.publish)
+    }
+    return identity
+  }
+
+  async read(cwd: string, reason: QuotaReadReason, provider = 'openai', launch: Route = 'official',
+    readReport?: () => Promise<CodexQuota | null>): Promise<void> {
+    const binding = this.bind(cwd, provider, launch)
+    const epoch = this.generation
+    const revision = ++this.reportRevision
+    const identity = await binding
+    if (!identity || epoch !== this.generation) return
+    if (identity.source === 'session') {
+      const report = await readReport?.()
+      if (epoch === this.generation && revision === this.reportRevision) {
+        this.reported = report ?? null
+        this.emit(this.reported)
+      }
+      return
     }
     const account = this.account!
     this.publish()
@@ -240,7 +276,16 @@ export class CodexQuotaSession {
     }, current)
   }
 
-  push(raw?: CodexRpc): void { if (raw) this.account?.push(raw) }
+  async push(raw?: CodexRpc, cwd?: string, provider = 'openai', launch: Route = 'official'): Promise<void> {
+    if (!raw || (raw.limitId && raw.limitId !== 'codex') || this.usesReportedQuota || provider !== 'openai' || launch !== 'official') return
+    const revision = ++sequence
+    // An unselected terminal can be the first to report usage. Bind it without polling.
+    if (!this.account && cwd) {
+      const identity = await this.bind(cwd, provider, launch)
+      if (identity?.source !== 'account' || identity.key !== this.key) return
+    }
+    this.account?.push(raw, revision)
+  }
 
   get usesReportedQuota(): boolean { return this.reported !== undefined }
 

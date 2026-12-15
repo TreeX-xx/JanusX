@@ -26,11 +26,11 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:41:43.105Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/a09981f4-1a94-42ce-9255-2e1127cfa37b"
 }
 ---
-# Controlled blueprint maintenance
+# 旧版蓝图维护与变更确认
 
 
 ## Problem

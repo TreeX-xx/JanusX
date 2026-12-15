@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-control.md
+// Note: .agents/notes/workbench/browser/browser-control.md
 import { useEffect, useState } from 'react'
 import { RefreshCw, Plug, Trash2, CheckCircle2 } from 'lucide-react'
 import { Button, SettingsSection, SettingsRow, settingsStyles as styles } from '@janusx/ui'

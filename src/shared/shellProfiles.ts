@@ -1,7 +1,7 @@
 import { EXTERNAL_CLI_TOOL_ORDER } from './ipc/external-cli'
 import type { TerminalPreset } from './terminalLaunch'
 
-// Note: .agents/notes/terminal/shell-profiles.md — Janus is opt-in at new-terminal entry points.
+// Note: .agents/notes/terminal/cli/shell-profiles.md — Janus is opt-in at new-terminal entry points.
 export const DEFAULT_HIDDEN_CLI_PRESETS: readonly TerminalPreset[] = ['janus']
 
 /**

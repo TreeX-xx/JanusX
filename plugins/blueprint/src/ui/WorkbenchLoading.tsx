@@ -1,20 +1,23 @@
-// Note: .agents/notes/blueprint/navigation/module.md — preserve the original card shell while Notes are read.
-import { ScrollArea } from '@janusx/ui'
-import { CardSkeleton, cardIndexStyle } from './CardFrame'
+// Note: .agents/notes/blueprint/navigation/module.md — use the same tracks and heading as the opened workspace.
+import { CardSkeleton } from './CardFrame'
+import { blueprintText as bt } from './blueprint-text'
 import { t } from './i18n'
 
-export function WorkbenchLoading({ detailOpen }: { detailOpen: boolean }) {
+export function WorkbenchLoading({ inspector }: { inspector: 'detail' | 'chat' | null }) {
   return <>
-    <ScrollArea className="blueprint-workbench-toolbar blueprint-workbench-toolbar--loading"><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></ScrollArea>
-    <div className="blueprint-workbench-body" data-detail-open={detailOpen ? 'true' : 'false'} data-janus-open="false" aria-busy="true">
-      <div className="blueprint-workbench-detail-slot" data-open={detailOpen ? 'true' : 'false'} style={cardIndexStyle(1)}>
-        {detailOpen && <ScrollArea as="aside" className="note-detail bp-node-detail" data-visible="true"><CardSkeleton lines={7} label={t('正在读取原文…')} /></ScrollArea>}
+    {inspector && <div className="blueprint-workbench-detail-slot bp-inspector-loading">
+      {inspector === 'detail' && <div className="bp-node-detail__header" aria-hidden="true">
+        <span className="card-frame-skeleton-line" />
+        <span className="card-frame-skeleton-line" />
+      </div>}
+      <div className="bp-inspector-loading__tabs" aria-hidden="true"><span /><span /><span /></div>
+      <CardSkeleton lines={3} label={bt('attention.loadingBody')} />
+    </div>}
+    <section className="blueprint-workbench-card blueprint-workbench-card--canvas">
+      <div className="blueprint-canvas-main blueprint-canvas-main--loading" role="status" aria-label={t('正在读取工作区…')}>
+        <div className="bp-map-heading"><h1 className="bp-canvas-title">{bt('workbench.projectBlueprint')}</h1></div>
+        <div className="blueprint-canvas-loading" />
       </div>
-      <section className="blueprint-workbench-card blueprint-workbench-card--canvas" style={cardIndexStyle(detailOpen ? 2 : 1)}>
-        <div className="blueprint-canvas-main blueprint-canvas-main--loading" role="status" aria-label={t('正在读取工作区…')}>
-          <div className="blueprint-canvas-loading" />
-        </div>
-      </section>
-    </div>
+    </section>
   </>
 }

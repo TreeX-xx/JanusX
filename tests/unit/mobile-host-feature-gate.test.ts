@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ features: vi.fn(), workspace: vi.fn(), window: vi.fn(), qr: vi.fn(async (_payload: string) => 'qr'), signal: vi.fn(), ipc: vi.fn(), outputOn: vi.fn() }))
+const mocks = vi.hoisted(() => ({ features: vi.fn(), workspace: vi.fn().mockResolvedValue({ id: 'w', name: 'Workspace', path: '.' }), window: vi.fn(), qr: vi.fn(async (_payload: string) => 'qr'), signal: vi.fn(), ipc: vi.fn(), outputOn: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => 'profile', getAppPath: () => '.', on: vi.fn() }, BrowserWindow: mocks.window, ipcMain: { on: mocks.ipc } }))
 vi.mock('../../src/main/config/service', () => ({ configService: { getExperimentalFeatures: mocks.features } }))
 vi.mock('../../src/main/terminal/manager', () => ({ terminalManager: { getInstance: () => ({ status: 'running', pty: { onExit: vi.fn() } }), getOutputReplay: () => ({ data: 'history', seq: 1 }) }, terminalOutputEvents: { off: vi.fn(), on: mocks.outputOn } }))

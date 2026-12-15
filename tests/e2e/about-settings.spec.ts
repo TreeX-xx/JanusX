@@ -5,6 +5,8 @@ test('updates live in About and retain settings across navigation', async ({ pag
   await expect(page.getByText('Current version 1.0.0', { exact: true })).toHaveCount(0)
   await page.locator('[data-tab="about"]').click()
   await expect(page.getByRole('heading', { name: 'About', exact: true })).toBeVisible()
+  await page.getByText('Third-party trademarks', { exact: true }).click()
+  await expect(page.getByText(/identifies JanusX as the plugin publisher/)).toBeVisible()
   await expect(page.getByText('Current version 1.0.0', { exact: true })).toBeVisible()
   const autoCheck = page.getByRole('checkbox')
   await expect(autoCheck).toBeChecked()

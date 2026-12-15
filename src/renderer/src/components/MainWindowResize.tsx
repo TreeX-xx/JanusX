@@ -1,3 +1,4 @@
+import { localExecutionPlatform } from '@/lib/execution-capabilities'
 import { useEffect, useRef } from 'react'
 import { WINDOW_RESIZE_EDGES } from '../../../shared/ipc/system'
 import styles from './MainWindowResize.module.css'
@@ -7,7 +8,7 @@ export function MainWindowResize() {
   const stop = useRef<(() => void) | null>(null)
   const resize = window.electron.window.dragMainResize
   useEffect(() => () => stop.current?.(), [])
-  if (window.electron.platform !== 'darwin' || !resize) return null
+  if (localExecutionPlatform() !== 'darwin' || !resize) return null
 
   return <div className={styles.handles} aria-hidden="true">
     {WINDOW_RESIZE_EDGES.map(edge => <div key={edge} data-main-window-resize={edge} className={styles.handle}

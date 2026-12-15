@@ -46,14 +46,14 @@ class Native {
 const poll: typeof expect.poll = (actual, options) => expect.poll(actual, { timeout: 10000, ...options })
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close() })
-async function setup() {
+async function setup(readCheckpoint?: typeof workflowCheckpoint) {
   const f = await superAgentFixture(); cleanups.push(f.dispose)
   const checkout = join(f.root, 'checkout'); await mkdir(checkout)
   const git = (args: string[]) => execFileSync('git', args, { cwd: checkout, windowsHide: true, stdio: 'pipe' })
   git(['init', '-b', 'test']); git(['config', 'user.name', 'Fixture']); git(['config', 'user.email', 'fixture@example.test'])
   await writeFile(join(checkout, 'app.txt'), 'initial'); git(['add', '.']); git(['commit', '-m', 'fixture'])
   const scope = { ...workspace, workspacePath: checkout }
-  const native = new Native(f.store, checkout), scheduler = new SuperAgentScheduler(f.store, native as unknown as SuperAgentWorkers)
+  const native = new Native(f.store, checkout), scheduler = new SuperAgentScheduler(f.store, native as unknown as SuperAgentWorkers, undefined, readCheckpoint)
   await scheduler.initialize()
   const bindings: Array<{ workId: string; checkout: { path: string }; removedAt: null }> = []
   const environments = { store: { snapshot: async () => ({ environments: bindings }) } } as unknown as SuperAgentEnvironments
@@ -98,6 +98,48 @@ describe('durable Worker workflows', () => {
     await poll(async () => (await f.snapshot()).state).toBe('completed')
     expect((await f.snapshot()).history).toHaveLength(2)
   })
+  it('blocks a ready report when the worker was stopped before its turn succeeded', async () => {
+    const f = await setup(), [dev, test] = (await f.plan()).nodes
+    await poll(() => f.native.starts).toEqual([dev.workId])
+    const waiting = await f.store.workDetail(f.scope.workspaceId, test.workId!)
+    const execution = f.native.rows.get(dev.workId!)!
+    const { work } = await f.store.workDetail(f.scope.workspaceId, dev.workId!)
+    await f.store.recordReport(f.scope.workspaceId, {
+      reportId: randomUUID(), executionId: execution.executionId, kind: 'ready', summary: 'Ready',
+      text: 'Reported before native exit', assignmentRevision: work.assignment!.revision,
+    })
+    await f.native.stopWork(f.scope.workspaceId, dev.workId!)
+    await poll(async () => (await f.snapshot()).state).toBe('blocked')
+    expect((await f.snapshot()).nodes[0].diagnostic).toMatch(/stopped/i)
+    expect((await f.store.workDetail(f.scope.workspaceId, test.workId!)).deliveries).toEqual(waiting.deliveries)
+    expect(f.native.starts).toEqual([dev.workId])
+  })
+  it.each(['handoff', 'report'] as const)('stops during the %s scan and ignores its late result', async stage => {
+    let scans = 0, notify!: () => void, finish!: () => void, signal: AbortSignal | undefined
+    const started = new Promise<void>(resolve => { notify = resolve })
+    const release = new Promise<void>(resolve => { finish = resolve })
+    const f = await setup(async (path, abort) => {
+      const result = await workflowCheckpoint(path, abort)
+      if (++scans === (stage === 'handoff' ? 1 : 3)) { signal = abort; notify(); await release }
+      return result
+    })
+    try {
+      const flow = await f.plan(), [dev, test] = flow.nodes
+      await poll(() => f.native.starts).toEqual([dev.workId])
+      await f.native.report(dev.workId!, 'ready')
+      if (stage === 'report') {
+        await poll(() => f.native.starts).toEqual([dev.workId, test.workId])
+        await f.native.report(test.workId!, 'ready')
+      }
+      await started
+      await f.control('stop')
+      expect(signal?.aborted).toBe(true)
+      finish()
+      await poll(async () => (await f.snapshot()).state).toBe('stopped')
+      expect((await f.snapshot()).nodes[1].state).toBe('stopped')
+      expect(f.native.starts.length).toBe(stage === 'handoff' ? 1 : 2)
+    } finally { finish() }
+  }, 15000)
   it('pauses future steps and resumes without restarting a completed developer', async () => {
     const f = await setup(), flow = await f.plan(), [dev, test] = flow.nodes
     await poll(() => f.native.starts.length).toBe(1); await f.control('pause')

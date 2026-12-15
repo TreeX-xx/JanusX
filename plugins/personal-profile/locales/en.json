@@ -626,6 +626,7 @@
     "settings": "Preferences"
   },
   "memorySettings": {
+    "loading": "Loading…",
     "groups": {
       "capture": "Memory capture",
       "recall": "Use in conversations",

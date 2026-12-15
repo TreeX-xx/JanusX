@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-14",
-  "updated": "2026-10-29T06:52:35Z",
+  "updated": "2026-12-12T05:24:58.735Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
@@ -14,7 +14,7 @@
 
 ## Intent
 
-用户要一个 HTTP 请求工具，用来调试自己项目里的服务。它与 [Docker 插件](./docker-management-entry.md) 配套：一边发请求，一边在旁边看容器日志。本文记录功能方向与入口，尚未实现；2026-10-29 Docker 已确认改用官方插件，HTTP 的最终承载方式独立待定。
+用户要一个 HTTP 请求工具，用来调试自己项目里的服务。它与 [Docker 插件](../plugins/integrations/docker-management-entry.md) 配套：一边发请求，一边在旁边看容器日志。本文记录功能方向与入口，尚未实现；2026-10-29 Docker 已确认改用官方插件，HTTP 的最终承载方式独立待定。
 
 ## Agreed direction
 
@@ -67,4 +67,4 @@ HTTP 请求保留可打开、拖动、并排显示的标签页目标，复用现
 
 ## Implementation
 
-尚无 Task，未启动实现。HTTP 独立规划，不依赖 Docker 新增核心 pane 类型，也不阻塞 [Docker 插件 D0–D5](./docker-management-entry.md#implementation-plan)。后续联动只先考虑将容器服务地址带入请求页；如采用插件，现有受限公网网络接口不能直接满足本地 HTTP 调试，需要另定传输契约。
+尚无 Task，未启动实现。HTTP 独立规划，不依赖 Docker 新增核心 pane 类型，也不阻塞 [Docker 插件 D0–D5](../plugins/integrations/docker-management-entry.md#implementation-plan)。后续联动只先考虑将容器服务地址带入请求页；如采用插件，现有受限公网网络接口不能直接满足本地 HTTP 调试，需要另定传输契约。

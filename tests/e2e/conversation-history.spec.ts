@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { ConversationHistoryItem } from '../../src/shared/conversation-history'
+import type { ConversationItem } from '../../src/shared/conversation-display'
+import type { codexWindow } from './island-harness/codex-conversation'
 
 const reader = (page: Page) => page.locator('[data-conversation-history-browser]')
 async function setup(page: Page, query = '') {
@@ -18,6 +20,86 @@ async function edge(browser: Locator, end = false) {
     return anchor
   }, end)
 }
+
+test('the history rail jumps to virtual prompts without fetching another page or losing the draft', async ({ page }) => {
+  await setup(page)
+  const composer = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await composer.fill('Draft while reading')
+  await page.getByRole('button', { name: 'Load earlier content' }).click()
+  const browser = reader(page)
+  const nav = browser.getByRole('navigation', { name: 'Navigate inputs' })
+  await expect(nav.getByRole('button')).toHaveCount(20)
+  const first = browser.locator('[data-user-message="archive-880:item-880"]')
+  await expect(first).toHaveCount(0)
+  await nav.getByRole('button', { name: 'Input 1', exact: true }).click()
+  await expect(first).toBeInViewport()
+  await expect(nav.locator('[aria-current="step"]')).toHaveAccessibleName('Input 1')
+  await nav.getByRole('button', { name: 'Input 13', exact: true }).press('Enter')
+  await expect(browser.locator('[data-user-message="archive-904:item-904"]')).toBeInViewport()
+  expect(await page.evaluate(() => (window as typeof codexWindow).codexFixture.archiveRequests)).toHaveLength(1)
+  await browser.getByRole('button', { name: 'Back to latest' }).click()
+  await expect(composer).toHaveText('Draft while reading')
+  await expect(page.getByRole('navigation', { name: 'Navigate inputs' }).getByRole('button')).toHaveCount(50)
+})
+
+test('a finished Codex turn keeps the question and answer, and reads earlier work only on demand', async ({ page }, info) => {
+  await page.setViewportSize({ width: 430, height: 780 })
+  await page.goto('/codex-conversation.html?initialView=conversation&lang=zh-CN&theme=light')
+  await page.evaluate(() => {
+    const fixture = (window as typeof codexWindow).codexFixture
+    window.electron.terminal.conversationHistory = fixture.archiveRead
+    const turnId = 'archive-904'
+    const row = (id: string, type: string, text: string) => ({ id, turnId, type, text, status: 'completed' })
+    const items: ConversationItem[] = [
+      row('prompt', 'userMessage', '导出的文件能保留原来的顺序吗？'),
+      { ...row('progress', 'agentMessage', '我会核对导出逻辑和现有测试。'), phase: 'commentary' },
+      { ...row('archive-904:item-904', 'archivedWork', ''), archivedCount: 82 },
+      { ...row('test', 'commandExecution', 'npm test\nPreview'), deferred: true },
+      { ...row('reply', 'agentMessage', '会。导出的文件顺序与列表中的排列一致。'), phase: 'final_answer' },
+    ]
+    fixture.progressSnapshot({ turnId: null, items })
+  })
+  const summary = page.locator('.conversation-work-toggle')
+  await expect(summary).toHaveCount(1)
+  await expect(summary).toContainText('84 项')
+  await expect(summary).toContainText('npm test')
+  await expect(page.getByRole('button', { name: '加载更早内容' })).toHaveCount(0)
+  await expect(page.locator('[data-user-message="prompt"]')).toBeVisible()
+  await expect(page.locator('[data-side-item="reply"]')).toBeVisible()
+  const progress = page.locator('[data-side-item="progress"]')
+  await expect(progress).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('compact-zh.png') })
+  await summary.click()
+  await expect(progress).toBeVisible()
+  expect(await page.evaluate(() => (window as typeof codexWindow).codexFixture.archiveRequests)).toEqual([])
+  await page.locator('.conversation-work summary').click()
+  await expect(page.locator('.conversation-work pre')).toContainText('Complete native original')
+  await expect(reader(page)).toHaveCount(0)
+  await page.getByRole('button', { name: /过程记录.*82 项/ }).click()
+  await expect(reader(page).locator('[data-history-item="archive-904:item-904"]')).toBeInViewport()
+  expect(await page.evaluate(() => (window as typeof codexWindow).codexFixture.archiveRequests.at(-1))).toMatchObject({
+    type: 'page', beforeItemId: 'archive-904:item-904',
+  })
+})
+
+test('a deferred answer can be read in place with the input rail still available', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  await page.evaluate(() => {
+    const fixture = (window as typeof codexWindow).codexFixture
+    window.electron.terminal.conversationHistory = fixture.archiveRead
+    fixture.progressSnapshot({ turnId: null, items: [
+      { id: 'q', turnId: 'first', type: 'userMessage', text: 'First question', status: 'completed' },
+      { id: 'a', turnId: 'first', type: 'agentMessage', text: 'Preview', status: 'completed', deferred: true, truncated: true },
+      { id: 'latest', turnId: 'last', type: 'userMessage', text: 'Follow up', status: 'completed' },
+    ] })
+  })
+  await page.getByRole('button', { name: 'Expand message' }).click()
+  await expect(page.locator('[data-history-text-offset="0"]')).toContainText('Complete native original')
+  await expect(reader(page)).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Navigate inputs' }).getByRole('button')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Collapse message' }).click()
+  await expect(page.locator('[data-history-text-offset]')).toHaveCount(0)
+})
 
 test('scrolling stays in the transcript and the explicit history reader pages with a stable anchor', async ({ page }, info) => {
   // A cold Vite fixture build can share CPU with native integration checks.

@@ -84,10 +84,33 @@ describe('native side chat ownership', () => {
     await chats.dispose(controller)
   })
 
+  it('validates model and effort against the parent catalog before opening the child', async () => {
+    const { controller, owner } = parent('a')
+    Object.assign(controller.state, { engine: 'codex', capabilities: { settings: true }, model: 'main',
+      models: [{ model: 'side', defaultEffort: 'low', efforts: [{ effort: 'low' }] }] })
+    const chats = new NativeSideChats()
+    const session = { ask: vi.fn().mockResolvedValue('ok'), dispose: vi.fn() }
+    const open = vi.fn(async () => session)
+    chats.bind(controller, open)
+    const ask = (model: string, effort: string) => chats.command(controller, validateSideChatCommand({
+      owner, type: 'ask', requestId: 'turn', text: 'Explain', settings: { model, effort },
+    }), vi.fn())
+    await expect(ask('unknown', 'low')).rejects.toThrow('Unsupported')
+    await expect(ask('side', 'high')).rejects.toThrow('Unsupported')
+    expect(open).not.toHaveBeenCalled()
+    await ask('side', 'low')
+    expect(session.ask.mock.calls[0][3].settings).toEqual({ model: 'side', effort: 'low' })
+    expect(controller.state.model).toBe('main')
+    await chats.dispose(controller)
+  })
+
   it('validates native scoped commands at the IPC boundary', () => {
     const { owner } = parent('terminal')
     const request = { type: 'ask', owner, requestId: 'question', text: 'How?' }
     expect(validateSideChatCommand(request)).toEqual(request)
+    expect(() => validateSideChatCommand({ ...request, settings: { model: 'bad\nname', effort: null } })).toThrow()
+    expect(() => validateSideChatCommand({ ...request, settings: { model: 'ok', effort: 1 } })).toThrow()
+    expect(() => validateSideChatCommand({ ...request, imagePaths: [null] })).toThrow()
     expect(() => validateSideChatCommand({ ...request, text: '' })).toThrow()
     expect(() => validateSideChatCommand({ ...request, owner: { ...owner, threadId: null } })).toThrow()
     expect(() => validateSideChatCommand({ ...request, requestId: '\x00' })).toThrow()

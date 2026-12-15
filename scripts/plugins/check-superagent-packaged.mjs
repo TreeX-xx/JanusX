@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md — exercise LaunchServices with an isolated userData profile.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — exercise LaunchServices with an isolated userData profile.
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { randomUUID } from 'node:crypto'

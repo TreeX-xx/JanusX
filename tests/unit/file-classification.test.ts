@@ -69,6 +69,8 @@ describe('file classification', () => {
     expectClassification('README.MD', 'markdown', 'markdown', 'markdown')
     expectClassification('index.HTML', 'code', 'html', 'html')
     expectClassification('icon.SVG', 'image', 'image', null)
+    expectClassification('录屏/demo.WeBM', 'video', 'video', null)
+    expectClassification('parts/housing.STL', 'document', 'stl', null)
     expectClassification('settings.json', 'data', 'code', 'json')
     expectClassification('config.YAML', 'data', 'code', 'yaml')
     expectClassification('table.csv', 'data', 'code', 'plaintext')

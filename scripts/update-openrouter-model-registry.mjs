@@ -1,4 +1,4 @@
-// Note: single registry with OpenRouter as sole auto source — see .agents/notes/agent/model-registry.md
+// Note: single registry with OpenRouter as sole auto source — see .agents/notes/agent/models/model-registry.md
 #!/usr/bin/env node
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'

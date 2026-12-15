@@ -6,7 +6,7 @@ import { validateConversationAnswer, type ConversationQuestionAnswer, type Conve
 import styles from './ConversationQuestions.module.css'
 import { QuestionAnswerInput } from './QuestionAnswerInput'
 
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md — answer the waiting native request, never enqueue a prompt.
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md — answer the waiting native request, never enqueue a prompt.
 export function ConversationQuestions({ request, disabled, answer, petKey }: {
   petKey?: string
   request: ConversationQuestionRequest

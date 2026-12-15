@@ -3,7 +3,8 @@
   "schema": "harness-note/2",
   "id": "90af6e6c-526e-58a8-b0c1-f524a24af92b",
   "kind": "decision",
-  "lifecycle": "implemented",
+  "lifecycle": "archived",
+  "disposition": {"reason":"桌面内置 Task 执行器已退役，本文保留原设计及验收记录。"},
   "created": "2026-09-18",
   "class": "architecture",
   "extensions": {
@@ -27,11 +28,13 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-12-12T05:41:48.534Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0fc34aee-911c-44f3-b873-a1272d93631a"
 }
 ---
-# Task-bound persistent threads for desktop runs
+# 旧桌面任务的持久线程格式
+
+This records the retired desktop Task runner. See [current Task history and Note support](../../blueprint/workflowx-v2-adoption.md) for the supported desktop interfaces.
 
 
 ## Problem
@@ -50,7 +53,7 @@ thread, and model endpoints restored together with history.
 
 `src/main/harness/task-thread.ts` persists one thread per run under
 `.agents/.local/runs/<runId>/thread.json` with atomic temp-plus-rename
-writes. Separate [implementation observations](../../agent/desktop-task-implementation.md) carry bounded model output, tool outcomes and baseline-matched recovery. Each thread carries the review model endpoint and one entry per
+writes. Separate [implementation observations](../../agent/harness/desktop-task-implementation.md) carry bounded model output, tool outcomes and baseline-matched recovery. Each thread carries the review model endpoint and one entry per
 attempt with the tested manifest hash, check outcomes, review verdict,
 receipt id, and repair packet. `executeDesktopXdo` ensures the thread on
 entry, feeds the last attempts as review history, and records the attempt

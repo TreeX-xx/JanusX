@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test'
+import type { browserWindow } from './island-harness/browser-surface'
+
+const readBounds = () => (window as typeof browserWindow).browserFixture.state().bounds
 
 for (const theme of ['planche', 'dark']) {
   for (const carrier of ['pane', 'window']) {
@@ -10,7 +13,7 @@ for (const theme of ['planche', 'dark']) {
         const address = page.getByRole('textbox', { name: 'Address bar', exact: true })
         await expect(start).toBeVisible()
         await expect(page.getByRole('heading', { name: 'Browse in your workspace' })).toBeVisible()
-        await expect.poll(() => page.evaluate(() => (window as any).browserFixture.state().bounds?.width)).toBe(0)
+        await expect.poll(async () => (await page.evaluate(readBounds))?.width).toBe(0)
         await page.getByRole('button', { name: 'Enter a URL', exact: true }).click()
         await expect(address).toBeFocused()
         await expect(address).toHaveValue('')
@@ -32,7 +35,7 @@ test('blank and empty tabs remain usable and inherit hold-to-close', async ({ pa
   await address.fill('http://localhost:3000')
   await address.press('Enter')
   await expect(page.locator('[data-browser-start-page]')).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => (window as any).browserFixture.state().bounds?.width ?? 0)).toBeGreaterThan(0)
+  await expect.poll(async () => (await page.evaluate(readBounds))?.width ?? 0).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await expect(address).toHaveValue('')
   await expect(page.locator('[data-browser-start-page]')).toBeVisible()
@@ -52,15 +55,34 @@ test('blank and empty tabs remain usable and inherit hold-to-close', async ({ pa
   await expect(page.locator('[data-browser-start-page]')).toHaveCount(0)
 })
 
+test('a conversation image preview hides the native HTML view until the preview closes', async ({ page }) => {
+  await page.goto('/browser-surface.html?outputImage')
+  const address = page.getByRole('textbox', { name: 'Address bar' })
+  const url = 'http://localhost:3000/preview.html'
+  await address.fill(url)
+  await address.press('Enter')
+  const bounds = () => page.evaluate(readBounds)
+  await expect.poll(async () => (await bounds())?.width).toBeGreaterThan(0)
+  const initial = await bounds()
+  const trigger = page.getByRole('button', { name: 'Preview image', exact: true })
+  await trigger.click()
+  await expect(page.getByRole('dialog', { name: 'Preview image' })).toBeVisible()
+  await expect.poll(bounds).toMatchObject({ width: 0, height: 0 })
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect.poll(bounds).toEqual(initial)
+  await expect(address).toHaveValue(url)
+})
+
 test('failed pages use the same surface and retain their address and retry action', async ({ page }) => {
   await page.goto('/browser-surface.html?theme=dark')
   const address = page.getByRole('textbox', { name: 'Address bar', exact: true })
   await address.fill('http://localhost:3000')
   await address.press('Enter')
-  await page.evaluate(() => (window as any).browserFixture.fail())
+  await page.evaluate(() => (window as typeof browserWindow).browserFixture.fail())
   await expect(page.getByRole('alert')).toContainText('ERR_CONNECTION_REFUSED')
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
   await expect(address).toHaveValue('http://localhost:3000')
-  await expect.poll(() => page.evaluate(() => (window as any).browserFixture.state().bounds?.width)).toBe(0)
+  await expect.poll(async () => (await page.evaluate(readBounds))?.width).toBe(0)
   await page.screenshot({ path: test.info().outputPath('browser-error-dark.png') })
 })

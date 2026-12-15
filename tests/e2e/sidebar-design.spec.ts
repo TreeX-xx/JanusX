@@ -20,6 +20,118 @@ async function expandFirst(page: Page) {
   })
 }
 
+test('six worktree sessions renumber on close, preview without navigation and reset on native selection', async ({ page }) => {
+  await page.goto('/sidebar.html?recognition')
+  await expandFirst(page)
+  const rows = page.locator('[data-sidebar-terminal]')
+  const fifth = page.locator('[data-sidebar-terminal="fifth"]')
+  const sixth = page.locator('[data-sidebar-terminal="sixth"]')
+  await expect(page.locator('[data-recent-session]')).toHaveCount(4)
+  await expect(page.locator('[data-recent-session="session:native-sixth"]')).toHaveCount(0)
+  await expect(sixth).toHaveAccessibleName('06 安装包签名')
+  await expect(rows.nth(1)).toHaveAccessibleName('02 Codex')
+  await expect(fifth).toHaveAccessibleName('05 侧栏动画')
+  await fifth.hover()
+  const preview = page.getByRole('tooltip')
+  await expect(preview).toContainText('继续检查折叠时的闪动')
+  await expect(preview.locator('time')).toBeVisible()
+  expect((await fixtureState(page)).terminal).toBe('review')
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await page.mouse.move(600, 500)
+  await fifth.focus()
+  await expect(preview).toContainText('侧栏动画')
+  await page.evaluate(() => (window as any).recognition.change())
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(1)).toHaveAccessibleName('02 终端焦点')
+  await expect(rows.last()).toHaveAccessibleName('05 安装包签名')
+  await page.evaluate(() => (window as any).recognition.reset())
+  await expect(fifth).toHaveAccessibleName('04 Codex')
+  await expect(preview).not.toContainText('继续检查折叠时的闪动')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '收起工作区侧栏' }).click()
+  const calls = () => page.evaluate(() => (window as any).recognition.calls.length)
+  const count = await calls()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  expect(await calls()).toBe(count)
+  await page.getByRole('button', { name: '展开工作区侧栏' }).click()
+  await expect(fifth).toHaveAccessibleName('04 Codex')
+})
+
+test('session drag changes only sidebar positions and keeps numbering consecutive', async ({ page }) => {
+  await page.goto('/sidebar.html?recognition')
+  await expandFirst(page)
+  const rows = page.locator('[data-sidebar-terminal]')
+  const fifth = page.locator('[data-sidebar-terminal="fifth"]')
+  const sixth = page.locator('[data-sidebar-terminal="sixth"]')
+  await expect(sixth).toHaveAccessibleName('06 安装包签名')
+  const recent = page.locator('[data-recent-session]')
+  const before = await fixtureState(page)
+  const visits = await recent.allTextContents()
+  await sixth.dragTo(rows.first(), { targetPosition: { x: 40, y: 3 } })
+  await expect(rows.first()).toHaveAccessibleName('01 安装包签名')
+  await expect(rows.nth(1)).toHaveAccessibleName('02 登录回调')
+  await sixth.dragTo(fifth, { targetPosition: { x: 40, y: 24 } })
+  await expect(rows.last()).toHaveAccessibleName('06 安装包签名')
+  await fifth.dragTo(rows.first(), { targetPosition: { x: 40, y: 3 } })
+  await expect(rows.first()).toHaveAccessibleName('01 侧栏动画')
+  expect(await fixtureState(page)).toEqual(before)
+  expect(await recent.allTextContents()).toEqual(visits)
+  await page.evaluate(() => (window as any).recognition.change())
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(2)).toHaveAccessibleName('03 终端焦点')
+  await expect(sixth).toHaveAccessibleName('05 安装包签名')
+  await page.evaluate(() => (window as any).recognition.append())
+  await expect(rows.last()).toHaveAccessibleName('06 新增会话')
+  await page.getByRole('button', { name: '收起工作区侧栏' }).click()
+  await expect(page.locator('.workspace-sidebar__expanded')).toHaveAttribute('aria-hidden', 'true')
+  await page.getByRole('button', { name: '展开工作区侧栏' }).click()
+  await expect(rows.first()).toHaveAccessibleName('01 侧栏动画')
+  await expect(rows.last()).toHaveAccessibleName('06 新增会话')
+})
+
+test('cancelling a session drag clears the insertion line without reordering', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  await expandFirst(page)
+  const review = page.locator('[data-sidebar-terminal="review"]')
+  const shell = page.locator('[data-sidebar-terminal="shell"]')
+  await shell.hover()
+  await page.mouse.down()
+  const box = (await review.boundingBox())!
+  await page.mouse.move(box.x + 44, box.y + 4, { steps: 8 })
+  await expect(review).toHaveAttribute('data-drop-position', 'before')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(review).not.toHaveAttribute('data-drop-position')
+  await expect(review).toHaveAccessibleName(/^01 /)
+  await expect(shell).toHaveAccessibleName(/^02 /)
+})
+
+test('session order stays local to a worktree across folds and workspace switches', async ({ page }) => {
+  await page.goto('/sidebar.html')
+  await expandFirst(page)
+  const review = page.locator('[data-sidebar-terminal="review"]')
+  const shell = page.locator('[data-sidebar-terminal="shell"]')
+  const feature = page.locator('[data-sidebar-terminal="feature-cli"]')
+  await shell.dragTo(review, { targetPosition: { x: 40, y: 3 } })
+  await expect(shell).toHaveAccessibleName(/^01 /)
+  await revealBranch(page, 'C:/projects/JanusX-sidebar')
+  await feature.dragTo(shell, { targetPosition: { x: 40, y: 3 } })
+  await expect(feature).toHaveAccessibleName(/^01 /)
+  await expect(shell).toHaveAccessibleName(/^01 /)
+  await expect(review).toHaveAccessibleName(/^02 /)
+  await page.locator('[data-branch-disclosure="C:/projects/JanusX"]').click()
+  await expect(shell).toHaveCount(0)
+  await revealBranch(page, 'C:/projects/JanusX')
+  await expect(shell).toHaveAccessibleName(/^01 /)
+  await page.locator('.ws').getByText('Agent runtime', { exact: true }).click()
+  expect((await fixtureState(page)).workspace).toBe('ws-1')
+  await page.locator('.ws').getByText('JanusX', { exact: true }).click()
+  expect((await fixtureState(page)).workspace).toBe('ws-0')
+  await expect(shell).toHaveAccessibleName(/^01 /)
+  await expect(review).toHaveAccessibleName(/^02 /)
+})
+
 test('sidebar clicks focus the existing pane and follow the terminal checkout', async ({ page }) => {
   await page.goto('/sidebar.html')
   await expandFirst(page)
@@ -166,7 +278,7 @@ test('hover and keyboard reveal actions without moving the project name', async 
   const buttonBox = (await more.boundingBox())!
   const menuBox = (await page.getByRole('dialog', { name: '更多操作', exact: true }).boundingBox())!
   expect(menuBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width)
-  expect(menuBox.y).toBeCloseTo(buttonBox.y, 0)
+  expect(menuBox.y).toBeCloseTo((await row.boundingBox())!.y, 0)
 })
 
 test('workspace folders preview children and selecting the name opens that workspace', async ({ page }) => {
@@ -233,15 +345,17 @@ test('group, workspace, worktree and recent session menus share the same column 
   ]
   const surfaces = []
   const columns = []
+  const sidebar = (await page.locator('.workspace-sidebar').boundingBox())!
   for (const trigger of triggers) {
     await trigger.click()
     const panel = page.getByRole('dialog', { name: (await trigger.getAttribute('aria-label'))!, exact: true })
     await expect(panel.getByRole('button').first()).toBeFocused()
     const button = (await trigger.boundingBox())!
+    const rowTop = await trigger.evaluate(el => el.closest('[data-sidebar-action-row]')!.getBoundingClientRect().top)
     const menu = (await panel.boundingBox())!
     expect([button.width, button.height]).toEqual([24, 24])
-    expect(menu.x).toBeCloseTo(button.x + button.width + 4, 0)
-    expect(menu.y).toBeCloseTo(Math.min(button.y, page.viewportSize()!.height - menu.height - 8), 0)
+    expect(menu.x).toBeCloseTo(sidebar.x + sidebar.width + 8, 0)
+    expect(menu.y).toBeCloseTo(Math.min(rowTop, page.viewportSize()!.height - menu.height - 8), 0)
     columns.push(menu.x)
     surfaces.push(await panel.evaluate(el => {
       const panel = getComputedStyle(el)
@@ -272,6 +386,91 @@ test('terminal drag keeps its existing transfer identity without selecting it', 
   await revealBranch(page, 'C:/projects/JanusX-sidebar')
   await page.locator('[data-sidebar-terminal="feature-cli"]').dragTo(page.locator('[data-terminal-drop-target]'))
   expect(await fixtureState(page)).toMatchObject({ terminal: 'review', pane: 'left', terminals: 3, droppedTerminal: 'feature-cli' })
+})
+
+for (const theme of ['planche', 'dark', 'white']) {
+  test(`workspace deletion uses the shared confirmation in ${theme}`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const english = theme === 'white'
+    await page.goto(`/sidebar.html?theme=${theme}${english ? '&en' : ''}`)
+    const row = page.locator('.ws').first()
+    const trigger = row.getByRole('button', { name: english ? 'More actions' : '更多操作', exact: true })
+    const title = english ? 'Delete workspace' : '删除工作区'
+    await trigger.click()
+    await page.getByRole('button', { name: title, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: title, exact: true })
+    const cancel = dialog.getByRole('button', { name: english ? 'Cancel' : '取消', exact: true })
+    const remove = dialog.getByRole('button', { name: english ? 'Delete' : '删除', exact: true })
+    await expect(dialog).toHaveClass('prompt-dialog')
+    await expect(dialog).toHaveAccessibleDescription(/JanusX/)
+    await expect(dialog).toContainText(english ? 'Your project files stay on disk.' : '磁盘上的项目文件会保留。')
+    await expect(dialog).toHaveCSS('width', '360px')
+    await expect(remove).toHaveCSS('height', '32px')
+    await expect(remove).toHaveClass(/blueprint-btn--danger/)
+    const box = (await dialog.boundingBox())!
+    const viewport = page.viewportSize()!
+    expect(box.x + box.width / 2).toBeCloseTo(viewport.width / 2, 0)
+    expect(box.y + box.height / 2).toBeCloseTo(viewport.height / 2, 0)
+    await expect(cancel).toBeFocused()
+    await page.screenshot({ path: testInfo.outputPath(`workspace-delete-${theme}.png`) })
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await expect(row).toContainText('JanusX')
+  })
+}
+
+test('workspace deletion waits for the host and can be retried after a failure', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 580 })
+  await page.goto('/sidebar.html')
+  const calls: string[] = []
+  let finish!: (result: { success: boolean }) => void
+  const firstAttempt = new Promise<{ success: boolean }>(resolve => { finish = resolve })
+  await page.exposeFunction('deleteFixtureWorkspace', (id: string) => {
+    calls.push(id)
+    return calls.length === 1 ? firstAttempt : { success: true }
+  })
+  await page.evaluate(() => {
+    const fixture = window as Window & { deleteFixtureWorkspace(id: string): Promise<{ success: boolean }> }
+    window.electron.workspace.delete = fixture.deleteFixtureWorkspace
+  })
+  const sidebar = page.locator('aside')
+  const toggle = page.locator('[aria-controls="workspace-sidebar-content"]')
+  await toggle.click()
+  const trigger = sidebar.locator('.ws').first().getByRole('button', { name: '更多操作', exact: true })
+  const dialog = page.getByRole('dialog', { name: '删除工作区', exact: true })
+  const open = async () => {
+    await trigger.click()
+    await page.getByRole('button', { name: '删除工作区', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  }
+  await open()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await open()
+  const remove = dialog.getByRole('button', { name: '删除', exact: true })
+  await page.keyboard.press('Tab')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveAttribute('aria-busy', 'true')
+  await expect(dialog.getByRole('button', { name: '正在删除…' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await expect(sidebar.locator('.ws')).toHaveCount(3)
+  expect(calls).toEqual(['ws-0'])
+  finish({ success: false })
+  await expect(dialog.getByRole('alert')).toHaveText('工作区记录未能移除，请重试。')
+  await expect(sidebar.locator('.ws')).toHaveCount(3)
+  await remove.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sidebar.locator('.ws')).toHaveCount(2)
+  expect(calls).toEqual(['ws-0', 'ws-0'])
 })
 
 for (const theme of ['planche', 'dark', 'white']) {

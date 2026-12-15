@@ -5,6 +5,7 @@ import { projectWorkflowKey, projectWorkflowOrigin, type ProjectWorkflowSelectio
 import type { WorkerBackend } from '../../../shared/superagent'
 import type { DesktopSuperAgentService } from './desktop-service'
 import { saveProjectWorkflow } from './project-workflow-library'
+import { bindEngineLabels, engineLabel } from './workflow-engine-labels'
 
 export type CoordinatorTool = NonNullable<ChatTurnPorts['localTools']>[number]
 export interface AdmittedWorkflowInput {
@@ -18,25 +19,9 @@ export interface AdmittedWorkflowInput {
 const uuid = z.string().uuid()
 const revision = z.number().int().positive()
 const readRules = z.object({ id: uuid.optional(), version: revision.optional(), name: z.string().optional(), offset: z.number().int().nonnegative().default(0) }).strict()
-const override = z.object({ key: workflowPlanSchema.shape.key, engineLabel: z.number().int().positive().optional(), workerBackend: z.enum(['codex', 'claude']).optional(), instruction: workflowPlanSchema.shape.goal.optional() }).strict()
+const override = z.object({ key: workflowPlanSchema.shape.key, engineLabel, workerBackend: z.enum(['codex', 'claude']).optional(), instruction: workflowPlanSchema.shape.goal.optional() }).strict()
 const runRules = z.object({ inputId: uuid, id: uuid, version: revision, goal: workflowPlanSchema.shape.goal,
   overrides: z.array(override).max(8).default([]), environmentSelection: workflowPlanSchema.shape.environmentSelection }).strict()
-
-/** Each chip in the authored sentence needs an explicit step binding, including unchanged defaults. */
-function validateEngineLabels(text: string, overrides: z.infer<typeof override>[]) {
-  const labels = Array.from(text.matchAll(/\[\[engine:(claude|codex)\]\]/g), match => match[1])
-  const assigned = new Set<number>()
-  for (const { engineLabel, workerBackend } of overrides) {
-    if (engineLabel !== undefined) {
-      if (!workerBackend || labels[engineLabel - 1] !== workerBackend) throw new Error('Engine label and step override disagree')
-      assigned.add(engineLabel - 1)
-    } else if (workerBackend) {
-      const index = labels.indexOf(workerBackend)
-      if (index >= 0 && labels.lastIndexOf(workerBackend) === index) assigned.add(index)
-    }
-  }
-  if (labels.some((_, index) => !assigned.has(index))) throw new Error('Assign each inline engine label to its requested step in overrides')
-}
 
 export const projectWorkflowInstructions = [
   'Named project workflows are reusable rules for this workspace, available across conversations. When asked to use or change a named workflow, use project_workflow_read, then project_workflow_run or project_workflow_save. A name mentioned in a question authorizes reading only.',
@@ -108,9 +93,8 @@ export function projectWorkflowTools(service: DesktopSuperAgentService, workspac
         const previous = (await service.workflowSnapshot(workspaceId)).workflows.find(flow => flow.sourceInputId === args.inputId && projectWorkflowOrigin(flow.key)?.id === args.id)
         const definition = await library.read(workspaceId, args.id, previous ? args.version : undefined)
         if (definition.version !== args.version || previous && previous.key !== projectWorkflowKey(args.id, args.version)) throw new Error('Project workflow version changed; read the current rules and select the version again')
-        const overrides = new Map(args.overrides.map(row => [row.key, row]))
+        const overrides = new Map(bindEngineLabels(text, args.overrides).map(row => [row.key, row]))
         if (overrides.size !== args.overrides.length || args.overrides.some(row => !definition.nodes.some(node => node.key === row.key))) throw new Error('Overrides must identify distinct steps in this definition')
-        validateEngineLabels(text, args.overrides)
         const nodes = definition.nodes.map(node => {
           const change = overrides.get(node.key)
           if (backend && change?.workerBackend && change.workerBackend !== backend) throw new Error('WORKER_BACKEND_CONFLICT')

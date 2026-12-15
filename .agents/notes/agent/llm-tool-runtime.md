@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-10-08T03:43:42.432Z",
+  "updated": "2026-12-12T05:41:40.326Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/95ec5f71-33e3-4f71-aa05-d3e725c33b10"
 }
 ---
-# Controlled LLM tool runtime
+# 模型工具的执行范围与权限控制
 
 
 ## Problem

@@ -7,6 +7,7 @@ export interface CompanionTerminalControl {
   submitLine(terminalId: string, text: string): Promise<void> | void
   interrupt(terminalId: string): Promise<void> | void
   hasPendingApproval(terminalId: string): boolean
+  getPendingApprovalId?(terminalId: string): string | undefined
   respondToApproval(terminalId: string, approved: boolean): Promise<void> | void
   clearPendingApproval(terminalId: string): void
 }
@@ -36,6 +37,10 @@ export class MainProcessTerminalControl implements CompanionTerminalControl {
 
   hasPendingApproval(terminalId: string): boolean {
     return this.sessions.hasPendingApproval(terminalId)
+  }
+
+  getPendingApprovalId(terminalId: string): string | undefined {
+    return this.sessions.getPendingApprovalId(terminalId)
   }
 
   respondToApproval(terminalId: string, approved: boolean): void {

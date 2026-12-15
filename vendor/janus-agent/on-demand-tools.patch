@@ -1,0 +1,409 @@
+diff --git a/janus-agent/dist/orchestrator/chat-turn.js b/janus-agent/dist/orchestrator/chat-turn.js
+index 5b5bd03..30f74ad 100644
+--- a/janus-agent/dist/orchestrator/chat-turn.js
++++ b/janus-agent/dist/orchestrator/chat-turn.js
+@@ -107,6 +107,13 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+     const listManifests = () => ports.tools.registry.listManifests?.() ?? createToolManifests(ports.tools.registry.list());
+     const extension = (name) => name.startsWith('mcp.') && name !== 'mcp.status' && name !== 'mcp.search';
+     const workspaceOptions = { runtime: { executeFunctionCall: (input) => ports.tools.executeFunctionCall(input, callerId) }, resources: trustedResources, callerId };
++    // A cached MCP entry can be replaced by another conversation's first live handshake.
++    const pinnedMcp = new Map();
++    const pinMcp = manifests => {
++        for (const manifest of manifests)
++            if (extension(manifest.canonicalName))
++                pinnedMcp.set(manifest.providerName, JSON.stringify(manifest));
++    };
+     let workspaceTools;
+     const prefixMessages = request.systemPromptPrefix?.trim()
+         ? [{ role: 'system', content: request.systemPromptPrefix.trim() }]
+@@ -163,6 +170,7 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         workspaceTools = Object.fromEntries(Object.entries(offeredTools).filter(([name]) => implemented.has(name) && (allowlistedTools || gatedTools === undefined || !gatedTools.has(name)) && isToolAllowed(name)));
+         const activeToolManifests = Object.freeze(sortedManifests
+             .filter((manifest) => Object.hasOwn(workspaceTools ?? {}, manifest.providerName)));
++        pinMcp(activeToolManifests);
+         promptMessages = [
+             ...prefixMessages,
+             { role: 'system', content: coordinator ? 'You are Janus, the work coordinator. Delegate engineering investigation, implementation and verification through work_route. Use work records to associate requests; do not investigate source files yourself. Answer discussion and status questions directly. An explicit request to fix or optimize authorizes delegation even if it starts with “分析”. Route before replying that work is arranged; otherwise explain the concrete blocker. Keep replies concise.' : buildChatSystemPrompt({ resources: trustedResources, toolManifests: activeToolManifests, localGuidance }) },
+@@ -303,7 +311,10 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             tool.runLast = true;
+     }
+     // Count the actual schema shape, not Zod internals (whose shape is a function).
+-    const schemaTokens = () => estimateContextTokens(JSON.stringify(Object.entries(modelTools).map(([name, tool]) => ({
++    // Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
++    // Keep validators and executors fixed. The provider and context budget use the same step snapshot.
++    let visibleTools = ports.selectModelTools?.(modelTools) ?? modelTools;
++    const schemaTokens = () => estimateContextTokens(JSON.stringify(Object.entries(visibleTools).map(([name, tool]) => ({
+         name, description: tool.description,
+         parameters: zodToJsonSchema(tool.parameters),
+     }))));
+@@ -311,7 +322,8 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         model: { contextWindow: endpoint.contextWindow, maxOutputTokens: endpoint.maxOutputTokens },
+         toolTokens: schemaTokens(),
+     };
+-    const buildStream = () => createVercelStream({ model: endpoint.model, tools: modelTools, streamTextFn: ports.streamTextFn,
++    const buildStream = () => createVercelStream({ model: endpoint.model, tools: modelTools,
++        streamTextFn: ports.selectModelTools ? options => ports.streamTextFn({ ...options, tools: visibleTools }) : ports.streamTextFn,
+         ...(endpoint.effort ? { effort: endpoint.effort } : {}) });
+     const promoteDiscoveredTools = (output) => {
+         const matches = output?.tools;
+@@ -322,6 +334,7 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             && isToolAllowed(manifest.providerName) && !Object.hasOwn(modelTools, manifest.providerName));
+         if (!added.length)
+             return;
++        pinMcp(added);
+         const definitions = createWorkspaceChatTools({ ...workspaceOptions, toolManifests: added });
+         const promoted = new Set(added.map(manifest => manifest.providerName));
+         const schemas = Object.fromEntries([...promoted].sort().map(name => [name, definitions[name]]));
+@@ -330,7 +343,8 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             .filter(tool => promoted.has(tool.name));
+         runtimeLoopTools.push(...adapters);
+         loopTools.push(...adapters);
+-        contextOptions.toolTokens = schemaTokens();
++        if (!ports.selectModelTools)
++            contextOptions.toolTokens = schemaTokens();
+         loopConfig.stream = buildStream();
+     };
+     const pendingExecutions = new Map();
+@@ -397,6 +411,11 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         toolResultBudget: count => Math.max(1, Math.min(10_000, Math.floor(resultSpace / count))),
+         stream: buildStream(),
+         transformContext: async (context, signal) => {
++            const nextTools = ports.selectModelTools?.(modelTools);
++            if (nextTools && nextTools !== visibleTools) {
++                visibleTools = nextTools;
++                contextOptions.toolTokens = schemaTokens();
++            }
+             if (ports.prepareContext)
+                 context = await ports.prepareContext(context, contextOptions);
+             resumeMessages = context;
+@@ -427,6 +446,13 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             const gate = await request.toolGate?.(call);
+             if (gate)
+                 return gate;
++            if (pinnedMcp.has(call.name)) {
++                const current = listManifests().find(item => item.providerName === call.name);
++                if (JSON.stringify(current) !== pinnedMcp.get(call.name))
++                    return { block: true, reason: 'MCP definition changed or was revoked. No action taken. Search again in a new turn.' };
++            }
++            if (!Object.hasOwn(visibleTools, call.name))
++                return { block: true, reason: 'Tool not loaded. No action taken. Load its definition before calling it.' };
+             if ([...pendingExecutions.values()].some(pending => callKey(pending.call) === callKey(call))) {
+                 const completed = await collectBackground(true);
+                 return { block: true, reason: `Duplicate launch cancelled; no second process was launched. ${completed.map(message => message.content).join('\n') || 'Its original execution remains active.'}` };
+diff --git a/janus-agent/dist/ports.d.ts b/janus-agent/dist/ports.d.ts
+index 781a04a..1dd61a5 100644
+--- a/janus-agent/dist/ports.d.ts
++++ b/janus-agent/dist/ports.d.ts
+@@ -108,6 +108,8 @@ export interface ChatTurnPorts {
+     sessions: SessionResolverPort;
+     tools: ToolExecutorPort;
+     localTools?: ChatLocalTool[];
++    /** Per-step projection of already authorized tools. Keep the same view until a discovery changes it. */
++    selectModelTools?: (offered: Readonly<Record<string, Pick<ChatLocalTool, 'description' | 'parameters'>>>) => Readonly<Record<string, Pick<ChatLocalTool, 'description' | 'parameters'>>>;
+     /** Reserve one shared output allowance before a group of independent tools executes. */
+     beforeToolBatch?: (calls: Array<{
+         id: string;
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index 87db3c4..5884889 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.5871f419bf5fdb98",
++  "version": "0.1.0-engine.338484b14af76c9e",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",
+@@ -52,5 +52,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "a416b2d5b1625ee0a57475602fa0ef338a291d7c25e3030e849727f670b931e3"
++  "janusEngineBuild": "338484b14af76c9ed023dc8c5d700cf184366e34f04ec5091a1c6859302ba568"
+ }
+diff --git a/node-hosts/dist/mcp.d.ts b/node-hosts/dist/mcp.d.ts
+index b8bda4d..e96a0f5 100644
+--- a/node-hosts/dist/mcp.d.ts
++++ b/node-hosts/dist/mcp.d.ts
+@@ -64,7 +64,14 @@ interface ServerStatus {
+     state: 'idle' | 'connecting' | 'connected' | 'disabled' | 'failed';
+     tools: number;
+ }
++export interface McpCatalogCache {
++    read(key: string): Promise<unknown>;
++    write(key: string, tools: unknown): Promise<void>;
++}
+ export declare class McpToolManager {
++    /** Opt into targeted discovery and lazy stdio metadata. */
++    isCurrent?: () => Promise<boolean>;
++    catalogCache?: McpCatalogCache;
+     private registry;
+     private connections;
+     private names;
+@@ -98,6 +105,7 @@ export declare class McpToolManager {
+ /** Read explicit user-owned configuration, never executable configuration discovered in repository source. */
+ export declare function connectConfiguredMcp(registry: ToolRegistry, path?: string, options?: {
+     defer?: boolean;
++    catalogCache?: McpCatalogCache;
+ }): Promise<McpToolManager>;
+ export {};
+ //# sourceMappingURL=mcp.d.ts.map
+\ No newline at end of file
+diff --git a/node-hosts/dist/mcp.js b/node-hosts/dist/mcp.js
+index 07702cb..0b4d79e 100644
+--- a/node-hosts/dist/mcp.js
++++ b/node-hosts/dist/mcp.js
+@@ -37,7 +37,15 @@ export class McpToolManager {
+         this.configure(configuration);
+         await this.connectServers(this.status);
+     }
++    async assertCurrent() {
++        this.shutdown.signal.throwIfAborted();
++        if (this.isCurrent && !await this.isCurrent())
++            throw new Error('MCP configuration changed. Start a new turn.');
++        this.shutdown.signal.throwIfAborted();
++    }
+     async connectServers(rows, signal) {
++        if (rows.length)
++            await this.assertCurrent();
+         const queue = rows.filter(row => row.state !== 'disabled' && row.state !== 'connected');
+         const worker = async () => {
+             for (let row = queue.shift(); row; row = queue.shift()) {
+@@ -62,19 +70,54 @@ export class McpToolManager {
+         };
+         await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+     }
++    // Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
++    catalogCache;
++    catalogs = new Map();
++    cacheKey(server) {
++        return createHash('sha256').update(JSON.stringify(['mcp-catalog/1', server, this.configured.get(server)])).digest('hex');
++    }
++    async prime(rows, signal) {
++        if (!this.catalogCache)
++            return;
++        await Promise.all(rows.map(async row => {
++            const { server } = row;
++            if (row.state !== 'idle' || !('command' in this.configured.get(server)))
++                return;
++            if (!this.catalogs.has(server)) {
++                const loading = this.catalogCache.read(this.cacheKey(server)).then(tools => {
++                    if (this.shutdown.signal.aborted || row.state !== 'idle')
++                        return;
++                    const parsed = z.array(z.object({ name: z.string().min(1), description: z.string().optional(),
++                        inputSchema: z.record(z.unknown()) }).strict()).min(1).max(256).parse(tools);
++                    this.install(row, parsed);
++                }).catch(() => { /* Missing, invalid or expired caches are cold starts. */ });
++                this.catalogs.set(server, loading);
++            }
++            await this.catalogs.get(server);
++        }));
++        signal?.throwIfAborted();
++        this.shutdown.signal.throwIfAborted();
++    }
+     async prepareAllowlist(names, signal) {
+         const normalize = (name) => name.replace(/[._-]/g, '').toLowerCase();
+         const tools = names.filter(name => !['mcpstatus', 'mcpsearch'].includes(normalize(name))).map(normalize);
+         const selected = this.status.filter(row => this.configured.has(row.server)
+             && tools.some(name => name.startsWith(normalize('mcp.' + row.server.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)))));
+-        await this.connectServers(selected, signal);
++        await this.prime(selected, signal);
++        await this.connectServers(selected.filter(row => !row.tools), signal);
+     }
+     async discover(query, server, signal) {
+         signal?.throwIfAborted();
+         const rows = this.status.filter(row => this.configured.has(row.server) && (!server || row.server === server));
+-        await this.connectServers(rows, signal);
+-        signal?.throwIfAborted();
++        await this.prime(rows, signal);
+         const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
++        const enabled = rows.filter(row => row.state !== 'disabled');
++        // A generic query must not start every configured process. A cold multi-server
++        // catalog advertises server names so the caller can narrow the next search.
++        const cold = enabled.filter(row => !row.tools && (!this.catalogCache || server || enabled.length === 1
++            || terms.includes(row.server.toLowerCase())));
++        await this.connectServers(cold, signal);
++        signal?.throwIfAborted();
+         const selected = new Set(rows.map(row => row.server));
+         const tools = this.names.flatMap(name => {
+             const tool = this.registry.get(name);
+@@ -89,26 +132,77 @@ export class McpToolManager {
+             return !terms.length || score ? [{ name, description: tool.description.slice(0, 240), score }] : [];
+         }).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+         return { tools: tools.slice(0, 6).map(({ name, description }) => ({ name, description })), total: tools.length,
+-            servers: rows.map(row => ({ ...row })) };
++            servers: rows.map(row => ({ ...row })),
++            ...(this.catalogCache && enabled.some(row => !row.tools && row.state === 'idle')
++                ? { hint: 'For an unindexed idle server, call mcp_search with its exact server name.' } : {}) };
+     }
+     owners = new Map();
++    remove(server) {
++        this.names = this.names.filter(name => {
++            if (this.owners.get(name) !== server)
++                return true;
++            this.registry.unregister(name);
++            this.owners.delete(name);
++            return false;
++        });
++    }
++    install(row, tools, client) {
++        const { server } = row;
++        this.remove(server);
++        try {
++            for (const tool of tools) {
++                const schema = tool.inputSchema;
++                toolSchemaToZod(schema);
++                const suffix = createHash('sha256').update(`${server}\0${tool.name}`).digest('hex').slice(0, 12);
++                const name = `mcp.${server.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}.${tool.name.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}_${suffix}`;
++                const definition = { name, description: `[MCP ${server}] ${tool.description ?? tool.name}`,
++                    actionRisk: 'network', inputSchema: { type: 'object', properties: {
++                        workspaceId: { type: 'string' }, arguments: schema,
++                    }, required: ['workspaceId', 'arguments'], additionalProperties: false } };
++                this.registry.register({ ...definition, execute: async (input, context) => {
++                    if (input.workspaceId !== context.workspaceId)
++                        throw new Error('MCP workspace does not match the session');
++                    context.signal.throwIfAborted();
++                    if (!client) {
++                        await this.connectServers([row], context.signal);
++                        context.signal.throwIfAborted();
++                        if (row.state !== 'connected')
++                            throw new Error('MCP connection failed. Search again to retry.');
++                        const live = this.registry.get(name);
++                        if (!live || live.description !== definition.description || JSON.stringify(live.inputSchema) !== JSON.stringify(definition.inputSchema))
++                            throw new Error('MCP tool changed. No action taken. Start a new turn and search for the current definition.');
++                        return live.execute(input, context);
++                    }
++                    await this.assertCurrent();
++                    context.signal.throwIfAborted();
++                    const result = await client.callTool({ name: tool.name, arguments: input.arguments }, undefined, { signal: context.signal, timeout: 60000 });
++                    if (result.isError)
++                        throw new Error(`MCP tool failed: ${server}/${tool.name}`);
++                    return result;
++                } });
++                this.owners.set(name, server);
++                this.names.push(name);
++            }
++            row.tools = tools.length;
++        }
++        catch (error) {
++            this.remove(server);
++            row.tools = 0;
++            throw error;
++        }
++    }
+     async open(row, specification) {
+         const { server } = row;
+         const client = new Client({ name: 'janus-agentx', version: '0.1.0' });
+         let transport;
+-        const registered = [];
++        const tools = [];
+         let disconnected = false;
+         client.onclose = () => {
+             disconnected = true;
+             if (!this.connections.includes(client))
+                 return;
+             this.connections = this.connections.filter(active => active !== client);
+-            const stale = new Set(registered);
+-            for (const name of stale) {
+-                this.registry.unregister(name);
+-                this.owners.delete(name);
+-            }
+-            this.names = this.names.filter(name => !stale.has(name));
++            this.remove(server);
+             Object.assign(row, { state: 'failed', tools: 0 });
+         };
+         try {
+@@ -127,26 +221,7 @@ export class McpToolManager {
+                 for (const tool of page.tools) {
+                     if (++count > 256)
+                         throw new Error('MCP tool limit exceeded');
+-                    const schema = tool.inputSchema;
+-                    toolSchemaToZod(schema);
+-                    const suffix = createHash('sha256').update(`${server}\0${tool.name}`).digest('hex').slice(0, 12);
+-                    const name = `mcp.${server.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}.${tool.name.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}_${suffix}`;
+-                    this.registry.register({ name, description: `[MCP ${server}] ${tool.description ?? tool.name}`,
+-                        // Server annotations do not grant authority; calls always retain the host's execution policy.
+-                        actionRisk: 'network', inputSchema: { type: 'object', properties: {
+-                                workspaceId: { type: 'string' }, arguments: schema,
+-                            }, required: ['workspaceId', 'arguments'], additionalProperties: false },
+-                        execute: async (input, context) => {
+-                            if (input.workspaceId !== context.workspaceId)
+-                                throw new Error('MCP workspace does not match the session');
+-                            context.signal.throwIfAborted();
+-                            const result = await client.callTool({ name: tool.name, arguments: input.arguments }, undefined, { signal: context.signal, timeout: 60000 });
+-                            if (result.isError)
+-                                throw new Error(`MCP tool failed: ${server}/${tool.name}`);
+-                            return result;
+-                        },
+-                    });
+-                    registered.push(name);
++                    tools.push({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema });
+                 }
+                 cursor = page.nextCursor;
+                 if (cursor && cursors.has(cursor))
+@@ -156,15 +231,14 @@ export class McpToolManager {
+             } while (cursor);
+             if (disconnected)
+                 throw new Error('MCP disconnected during discovery');
+-            for (const name of registered)
+-                this.owners.set(name, server);
+-            this.names.push(...registered);
++            this.install(row, tools, client);
+             this.connections.push(client);
+-            Object.assign(row, { state: 'connected', tools: registered.length });
++            row.state = 'connected';
++            if (this.catalogCache && 'command' in specification)
++                await this.catalogCache.write(this.cacheKey(server), tools).catch(() => {});
+         }
+         catch {
+-            for (const name of registered)
+-                this.registry.unregister(name);
++            this.remove(server);
+             await client.close().catch(() => undefined);
+             await transport?.close().catch(() => undefined);
+             Object.assign(row, { state: 'failed', tools: 0 });
+@@ -198,14 +272,23 @@ export class McpToolManager {
+ /** Read explicit user-owned configuration, never executable configuration discovered in repository source. */
+ export async function connectConfiguredMcp(registry, path = defaultMcpConfigPath(), options = {}) {
+     const manager = new McpToolManager(registry);
++    manager.catalogCache = options.catalogCache;
+     try {
+-        const config = JSON.parse(await readFile(path, 'utf8'));
++        const raw = await readFile(path, 'utf8');
++        if (manager.catalogCache) {
++            const digest = text => createHash('sha256').update(text).digest('hex');
++            const version = digest(raw);
++            manager.isCurrent = async () => await readFile(path, 'utf8').then(text => digest(text) === version, () => false);
++        }
++        const config = JSON.parse(raw);
+         if (options.defer)
+             manager.configure(config);
+         else
+             await manager.connect(config);
+     }
+     catch (error) {
++        if (manager.catalogCache && !manager.isCurrent)
++            manager.isCurrent = async () => await readFile(path).then(() => false, () => true);
+         if (error.code !== 'ENOENT')
+             manager.status.push({ server: 'configuration', state: 'failed', tools: 0 });
+     }
+diff --git a/node-hosts/package.json b/node-hosts/package.json
+index 90f4a81..e522617 100644
+--- a/node-hosts/package.json
++++ b/node-hosts/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/node-hosts",
+-  "version": "0.1.0-engine.5871f419bf5fdb98",
++  "version": "0.1.0-engine.338484b14af76c9e",
+   "type": "module",
+   "description": "Pure-Node host implementations of command.run, git.* and background job tools over @janus-agent/agent-core. No Electron dependency. Shared by the janus CLI and (later) the JanusX shell.",
+   "main": "./dist/index.js",
+@@ -22,5 +22,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "d61fe00183e9ffdb823ff7b6c00dfa1c405821fbc37c637d3f01907c6e26e457"
++  "janusEngineBuild": "338484b14af76c9ed023dc8c5d700cf184366e34f04ec5091a1c6859302ba568"
+ }

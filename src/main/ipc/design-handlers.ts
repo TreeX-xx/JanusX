@@ -3,20 +3,30 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { DESIGN_CHANNELS as channels, type DesignScope } from '../../shared/ipc/design'
-import { parseRuntimeResource } from '../../shared/workspace-runtime'
+import { findFigmaDesignLink, type FigmaCapabilityContext } from '../../shared/codex-figma'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
-import { listWorktrees } from '../git/worktrees'
+import { designWorktree } from '../design/project'
 import { designSource, requirePreviewDependencies } from '../design/preview'
-import { listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
+import { previewSources } from '../design/preview-sources'
+import { pageChange } from '../../shared/design/panel'
+import { editDesignPages, listDesigns, saveDesign, relinkDesign, removeDesign } from '../design/library'
 import { reservePreview, connectDocument, connectPreview, closePreview, previewUrl } from '../design/services'
 export { stopDesignPreviews } from '../design/services'
-import { designFileExtensions, isHtmlDesign, isProjectPage, localPageUrl, readManagedPage } from '../../shared/design/targets'
+import { designFileExtensions, isHtmlDesign, isProjectPage } from '../../shared/design/targets'
 import { designPageServices, resolveDesignPage } from '../design/pages'
 import { designFrame, inspectDocument } from '../design/document-frame'
 import { openDesignHtml } from '../design/html'
-import { StandaloneLibrary } from '../design/standalone-library'
+import { configureDesignPackage, designAvailable, designCall } from '../design/plugin'
+import type { PluginService } from '../plugins/service'
+import type { DesignEntry, RevisionAction } from '../../shared/ipc/design'
 import { standaloneModule } from '../design/standalone-modules'
 import { isStandalone } from '../../shared/design/standalone'
+import { blankComponent, designFiles } from '../design/files'
+import { history, watchDesign } from '../design/history'
+import { z } from 'zod'
+import { boardSettings } from '../design/commands'
+import { renderRevisions } from '../design/render'
+import { operate } from '../design/operations'
 import { toViewBounds } from '../windows/view-bounds'
 
 function inWorktree(root: string, path: string) {
@@ -36,16 +46,34 @@ async function chooseDestination(window: BrowserWindow, root: string, filename: 
   return path
 }
 
-export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot) {
+export function registerDesignHandlers(main: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot, service: PluginService) {
+  configureDesignPackage(service)
+  ipcMain.handle(channels.figmaContext, async (event, workspaceId: unknown, scopePath: unknown, text: unknown, read: unknown): Promise<FigmaCapabilityContext> => {
+    const window = main()
+    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Figma requires the main application window.')
+    if (typeof workspaceId !== 'string' || typeof text !== 'string' || text.length > 100_000
+      || (scopePath !== undefined && typeof scopePath !== 'string') || typeof read !== 'boolean') throw new Error('Invalid Figma context request.')
+    const url = findFigmaDesignLink(text) ?? findFigmaDesignLink(await service.figmaProjectLink(workspaceId, scopePath).catch(() => undefined) ?? '')
+    if (!url) return { issue: 'missing-link' }
+    if (!read) return { url }
+    if (!service.officialNative('official.figma', workspaceId)) return { url, issue: 'unavailable' }
+    try {
+      const result = await service.nativeCall('official.figma', 'design.read', { url }, workspaceId)
+      if (result && typeof result === 'object' && !Array.isArray(result)) {
+        if (typeof result.outline === 'string' && result.outline) return { url, outline: result.outline.slice(0, 8000) }
+        if (typeof result.error === 'string') return { url, issue: result.error }
+      }
+    } catch { /* The caller may still have its own authorized Figma tool. */ }
+    return { url, issue: 'unavailable' }
+  })
   function authorize(event: IpcMainInvokeEvent) {
     const window = main()
-    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Design requires the main application window.')
+    if (!designAvailable() || !window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Design requires the main application window.')
     return window
   }
-  const independent = new StandaloneLibrary(join(app.getPath('userData'), 'janusx', 'independent-designs'))
   const defaultParent = () => join(app.getPath('documents'), 'JanusX', 'Designs')
   const chosenParents = new Set<string>()
-  ipcMain.handle(channels.independentList, event => { authorize(event); return independent.list() })
+  ipcMain.handle(channels.independentList, event => { authorize(event); return designCall('library.list', {}) })
   ipcMain.handle(channels.independentParent, async (event, choose: boolean) => {
     const window = authorize(event)
     if (!choose) return defaultParent()
@@ -59,24 +87,15 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     authorize(event)
     if (parent === defaultParent()) await mkdir(parent, { recursive: true })
     else if (!chosenParents.has(parent)) throw new Error('Choose a destination folder')
-    return independent.create(parent, name)
+    return designCall('library.create', { parent, name })
   })
   ipcMain.handle(channels.independentFolder, async (event, original?: string) => {
     const window = authorize(event)
     const chosen = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
-    return chosen.canceled || !chosen.filePaths[0] ? null : independent.register(chosen.filePaths[0], original)
+    return chosen.canceled || !chosen.filePaths[0] ? null : designCall('library.register', { folder: chosen.filePaths[0], original: original ?? null })
   })
-  ipcMain.handle(channels.independentFile, (event, source: string) => { authorize(event); return independent.file(source) })
-  async function worktree(scope: DesignScope) {
-    const base = await workspaceRoot(scope.workspaceId)
-    if (!base || parseRuntimeResource(base)) throw new Error('Choose a local workspace.')
-    const root = await realpath(scope.worktree)
-    if (root === await realpath(base)) return root
-    const trees = await listWorktrees(scope.workspaceId, base)
-    const paths = await Promise.all(trees.filter(tree => !tree.prunable).map(tree => realpath(tree.path).catch(() => '')))
-    if (!paths.includes(root)) throw new Error('Worktree is no longer registered.')
-    return root
-  }
+  ipcMain.handle(channels.independentFile, (event, source: string) => { authorize(event); return designCall('library.file', { source }) })
+  const worktree = (scope: DesignScope) => designWorktree(workspaceRoot, scope)
   ipcMain.handle(channels.pick, async (event, scope: DesignScope) => {
     const window = authorize(event)
     const root = await worktree(scope)
@@ -102,13 +121,13 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     const stem = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '-').replace(/[. ]+$/, '') || 'Design'
     const path = await chooseDestination(window, root, stem + '.tsx', 'tsx')
     if (!path) return null
-    const component = [
-      'export default function Design() {', '  return (',
-      '    <main style={{ minHeight: "100vh", padding: 32, background: "var(--shell-canvas, Canvas)", color: "var(--shell-text, CanvasText)" }}>',
-      '      <h1>{' + JSON.stringify(name) + '}</h1>', '    </main>', '  )', '}', '',
-    ].join('\n')
+    const component = blankComponent(name)
     await writeFile(path, component, { flag: 'wx' })
     return designSource(root, relative(root, path))
+  })
+  ipcMain.handle(channels.sources, async (event, scope: DesignScope) => {
+    authorize(event)
+    return previewSources(await worktree(scope))
   })
   ipcMain.handle(channels.list, async (event, scope: DesignScope) => {
     authorize(event)
@@ -116,14 +135,13 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.save, async (event, scope: DesignScope, source: string, title: string) => {
     authorize(event)
-    const root = await worktree(scope)
-    const name = typeof title === 'string' && title.trim().slice(0, 160)
-    if (!name) throw new Error('Enter a design name.')
-    if (isProjectPage(source)) {
-      if (!readManagedPage(source)) source = localPageUrl(source).href
-      return saveDesign(root, source, name)
-    }
-    return saveDesign(root, await designSource(root, source), name)
+    return saveDesign(await worktree(scope), source, title)
+  })
+  ipcMain.handle(channels.pages, async (event, scope: DesignScope, source: string, input: unknown) => {
+    authorize(event)
+    const change = pageChange.parse(input)
+    if (isStandalone(source)) return designCall('library.pages', { source, ...change })
+    return editDesignPages(await worktree(scope), source, change, () => designAvailable() && !event.sender.isDestroyed())
   })
   ipcMain.handle(channels.relink, async (event, scope: DesignScope, source: string) => {
     const window = authorize(event)
@@ -135,12 +153,12 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.remove, async (event, scope: DesignScope, source: string) => {
     authorize(event)
-    if (isStandalone(source)) return independent.remove(source)
+    if (isStandalone(source)) return designCall('library.remove', { source })
     return removeDesign(await worktree(scope), source)
   })
   ipcMain.handle(channels.reveal, async (event, scope: DesignScope, source: string) => {
     authorize(event)
-    if (isStandalone(source)) { shell.showItemInFolder((await independent.resolve(source)).folder); return }
+    if (isStandalone(source)) { shell.showItemInFolder((await designCall<DesignEntry & { folder: string }>('library.resolve', { source })).folder); return }
     const root = await worktree(scope)
     shell.showItemInFolder(join(root, await designSource(root, source)))
   })
@@ -156,17 +174,60 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     authorize(event)
     return inspectDocument(event.sender, lease)
   })
-  ipcMain.handle(channels.open, async (event, scope: DesignScope, source: string, lease: string) => {
+  const localFiles = new Map<string,{root:string;source:string}>()
+  ipcMain.handle(channels.revisions, async (event, scope: DesignScope, source:string, lease:string, change?:RevisionAction) => {
+    authorize(event)
+    const doc = localFiles.get(lease)
+    const frame = designFrame(event.sender,lease)
+    if (!doc || doc.source !== source || !frame) throw new Error('Design changed.')
+    const root = isStandalone(source) ? doc.root : await worktree(scope)
+    if (doc.root !== root) throw new Error('Design changed.')
+    const design = await designFiles(root,source)
+    const active = () => localFiles.get(lease) === doc && designAvailable() && !event.sender.isDestroyed() && designFrame(event.sender,lease) === frame
+    if (change && 'save' in change) await history(root,design,{action:'checkpoint',source,name:change.save.trim() || 'Auto'},active,{thumbnail:change.save.trim() ? change.thumbnail : undefined})
+    if (change && 'restore' in change) {
+      await history(root,design,{action:'restore',source,revision:change.restore,expected:change.expected},active)
+    }
+    let visual
+    if (change && 'preview' in change) {
+      const { preview, ...options } = change
+      const ids = z.array(z.string().uuid()).min(1).max(2).parse(preview)
+      const settings = boardSettings.parse(options)
+      const result = await renderRevisions(root, scope.workspaceId, design, ids, settings, active)
+      visual = { images: result.images.map(bytes => 'data:image/png;base64,' + bytes.toString('base64')), changedRatio: result.changedRatio }
+    }
+    const saved = await history(root,design,{action:'history',source},active,{includeThumbnails:true})
+    if (!('boards' in saved) || !saved.boards) throw new Error('Boards unavailable.')
+    let viewport
+    if (change && 'board' in change) {
+      const board = saved.boards.find(item => item.name === change.board)
+      if (!board || !active()) throw new Error('Board unavailable.')
+      await operate(frame,{action:'apply',settings:board.settings,source},root)
+      viewport = board.settings.viewport
+    }
+    return { ...saved, visual, boards:saved.boards.map(item => item.name), viewport }
+  })
+  ipcMain.handle(channels.open, async (event, scope: DesignScope, source: string, lease: string, terminalId?: string) => {
     authorize(event)
     reservePreview(lease)
     try {
       const changed = () => { if (!event.sender.isDestroyed()) event.sender.send(channels.changed, lease) }
       if (isStandalone(source)) {
-        const entry = await independent.resolve(source)
+        const entry = await designCall<DesignEntry & { folder: string }>('library.resolve', { source })
         const resource = await openDesignHtml(event.sender.id, entry.folder, 'index.html', changed, standaloneModule)
-        return connectDocument(lease, resource.url, resource.dispose, resource.prefix)
+        const url = connectDocument(lease, resource.url, resource.dispose, resource.prefix)
+        const base = scope.worktree ? await worktree(scope).catch(() => '') : ''
+        const root = base && inWorktree(base,entry.folder) ? base : entry.folder
+        if (previewUrl(lease)) localFiles.set(lease,{root,source})
+        void watchDesign(root,source,lease,() => !!previewUrl(lease), terminalId).catch(() => {})
+        return url
       }
       const root = await worktree(scope)
+      const observe = (url: string) => {
+        localFiles.set(lease,{root,source})
+        void watchDesign(root,source,lease,() => !!previewUrl(lease), terminalId).catch(() => {})
+        return url
+      }
       if (isProjectPage(source)) {
         const url = await resolveDesignPage(scope.workspaceId, root, source)
         if (new URL(url).origin === new URL(event.sender.getURL()).origin) throw new Error('DESIGN_LOCAL_URL')
@@ -175,11 +236,12 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
       if (isHtmlDesign(source)) {
         const file = await designSource(root, source)
         const resource = await openDesignHtml(event.sender.id, root, file, changed)
-        return connectDocument(lease, resource.url, resource.dispose, resource.prefix)
+        return observe(connectDocument(lease, resource.url, resource.dispose, resource.prefix))
       }
-      return await connectPreview(lease, scope.workspaceId, root, await designSource(root, source), app.getPath('temp'), id => {
+      return observe(await connectPreview(lease, scope.workspaceId, root, await designSource(root, source), app.getPath('temp'), id => {
+        localFiles.delete(id)
         if (!event.sender.isDestroyed()) event.sender.send(channels.stopped, id)
-      })
+      }))
     } catch (error) { closePreview(lease); throw error }
   })
   ipcMain.handle(channels.thumbnail, async (event, lease: string, region: Rectangle) => {
@@ -198,6 +260,7 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
   })
   ipcMain.handle(channels.close, (event, lease: string) => {
     authorize(event)
+    localFiles.delete(lease)
     closePreview(lease)
   })
 }

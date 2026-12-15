@@ -10,12 +10,12 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/1a6947ed-0b47-4d33-aa9a-21d37be1db07"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/3e9ec8d6-9ccc-44ee-ba3f-c1b577d88b7b"}
   ],
-  "updated": "2026-10-11T14:38:02Z",
+  "updated": "2026-12-12T05:41:45.804Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Opencode continue uses native session resume on internal rows
+# OpenCode 续接与原生会话恢复
 
 ## Problem
 

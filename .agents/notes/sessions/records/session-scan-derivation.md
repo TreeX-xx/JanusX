@@ -48,12 +48,12 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:41:48.534Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Derived session scan set plus pi file driver
+# 会话扫描来源与 Pi 文件适配
 
 ## Problem
 

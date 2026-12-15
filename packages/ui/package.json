@@ -6,7 +6,7 @@
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./styles.css": "./dist/styles.css", "./scrollbars.css": "./dist/scrollbars.css" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./styles.css": "./dist/styles.css", "./scrollbars.css": "./dist/scrollbars.css", "./settings-page.css": "./dist/settings-page.css" },
   "files": ["dist", "README.md"],
   "sideEffects": ["**/*.css"],
   "scripts": {

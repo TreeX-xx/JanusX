@@ -1,4 +1,4 @@
-// Note: persistent usage records and date filters — see .agents/notes/terminal/requirements/usage-telemetry-single-source.md
+// Note: persistent usage records and date filters — see .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
 import type { TerminalPreset } from '@/types'
 import type { UsageRecord } from '../../../shared/usage'
 
@@ -106,6 +106,11 @@ export function aggregateUsageHeatmap(records: readonly UsageRecord[], now: numb
     const key = toDateInputValue(record.at)
     totals.set(key, (totals.get(key) ?? 0) + record.totalTokens)
   }
+  return usageHeatmapCalendar(totals, now)
+}
+
+export function usageHeatmapCalendar(totals: ReadonlyMap<string, number>, now: number) {
+  const start = usageHeatmapStart(now)
   const cursor = new Date(start)
   cursor.setDate(cursor.getDate() - cursor.getDay())
   const today = toDateInputValue(now)

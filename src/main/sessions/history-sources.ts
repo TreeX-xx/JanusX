@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/requirements/usage-telemetry-single-source.md
+// Note: .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
 import { targetPath } from '../platform/environment'
 import { providerPathContext, resolveProviderPaths, type ProviderPathContext } from '../external-cli/provider-paths'
 import { runtimePathKey } from '../../shared/runtime/path-identity'

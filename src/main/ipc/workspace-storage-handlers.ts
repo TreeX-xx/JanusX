@@ -1,7 +1,7 @@
 import { directoryEntries } from '../platform/directory-entries'
 import { isExternalWorkspaceRuntime, storedWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 import { app, ipcMain, type BrowserWindow } from 'electron'
 import { readFile, writeFile, rename, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

@@ -14,12 +14,13 @@ interface HoldToConfirmProps {
   label: string
   onConfirm: () => void
   style?: CSSProperties
+  tabIndex?: number
   'data-tab-close'?: string
 }
 
 export function HoldToConfirm({
   as = 'button', children, className = '', disabled = false, label,
-  onConfirm, style, ...attributes
+  onConfirm, style, tabIndex, ...attributes
 }: HoldToConfirmProps) {
   const { t } = useI18n('common')
   const [holding, setHolding] = useState(false)
@@ -106,14 +107,14 @@ export function HoldToConfirm({
 
   if (as === 'span') {
     return (
-      <span {...sharedProps} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled}>
+      <span {...sharedProps} role="button" tabIndex={disabled ? -1 : tabIndex ?? 0} aria-disabled={disabled}>
         <span aria-hidden="true">{children}</span>
       </span>
     )
   }
 
   return (
-    <button {...sharedProps} type="button" disabled={disabled}>
+    <button {...sharedProps} type="button" disabled={disabled} tabIndex={tabIndex}>
       <span aria-hidden="true">{children}</span>
     </button>
   )

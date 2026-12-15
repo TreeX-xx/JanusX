@@ -7,7 +7,12 @@
 .divider { position: relative; min-width: 0; overflow: hidden; cursor: col-resize; touch-action: none; outline: none; }
 .divider[data-visible='false'] { visibility: hidden; pointer-events: none; }
 .divider::after { content: ''; position: absolute; inset: 0 4px; background: var(--shell-border-soft); }
-.divider:hover::after, .divider:focus-visible::after { background: var(--shell-accent-border); }
+.divider:hover::after,
+.divider:focus-visible::after,
+.layout[data-resizing='true'] > .divider::after { background: var(--shell-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .divider::after { transition: background-color 140ms ease; }
+}
 .rail { min-width: 0; overflow: hidden; display: flex; justify-content: center; padding-top: 8px; box-shadow: inset 1px 0 var(--shell-border-soft); }
 .toggle { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 23px; height: 23px; border-radius: 4px; color: var(--shell-muted); background: var(--shell-canvas); }
 .toggle:hover:not(:disabled), .toggle:focus-visible { color: var(--shell-text); background: var(--shell-chrome-raised); }

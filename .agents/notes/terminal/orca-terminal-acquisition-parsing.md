@@ -22,11 +22,11 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:51.184Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
-# Orca terminal-type acquisition and event parsing, source-verified
+# Orca 终端事件采集与解析调研
 
 
 ## Problem

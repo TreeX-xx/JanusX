@@ -5,11 +5,11 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-12-01",
-  "updated": "2026-12-01T18:02:49Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf",
-  "tags": ["personal-memory", "capture", "architecture"],
+  "tags": ["personal-memory","capture","architecture"],
   "relations": [
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/ec7c6199-3c36-49b4-9b41-d06c3e11e724"}
+    {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/ec7c6199-3c36-49b4-9b41-d06c3e11e724"}
   ]
 }
 ---
@@ -57,7 +57,7 @@
 
 ## P4　扩展至全部已识别终端
 
-依赖首轮闭环。Codex 接入提交 Hook 并核对同一输入在转录中的重复记录。Janus CLI 依据会话位置补全被截短的长提示。Pi 分别接入双模式消息事件和普通终端的会话记录。DSH、AGY 优先使用托管对话中的结构化用户事件，并单独验证原生终端。对仅由历史列表发现的外部会话，从授权来源的启用位置向后读取。[分引擎接入表](personal-memory-workspace.md#hook-采集与自动接入) · [终端启动隔离](../terminal/terminal-hook-launch-isolation.md)
+依赖首轮闭环。Codex 接入提交 Hook 并核对同一输入在转录中的重复记录。Janus CLI 依据会话位置补全被截短的长提示。Pi 分别接入双模式消息事件和普通终端的会话记录。DSH、AGY 优先使用托管对话中的结构化用户事件，并单独验证原生终端。对仅由历史列表发现的外部会话，从授权来源的启用位置向后读取。[分引擎接入表](personal-memory-workspace.md#hook-采集与自动接入) · [终端启动隔离](../terminal/cli/terminal-hook-launch-isolation.md)
 
 **阶段出口**是按引擎、模式和实测版本维护覆盖表，分别列出用户输入采集、选定偏好交付及修订刷新时点。画像开启及后续识别新终端时自动检查接入，已有用户 Hook 和配置继续生效。每个已接通组合用实际提交核对漏采、重复和误归因数量。能使用偏好的组合还需核对目标收到的版本。需要下次启动、缺少读取能力或投递失败的组合显示具体状态。
 

@@ -1,5 +1,7 @@
 import { app, dialog, ipcMain, safeStorage, type BrowserWindow } from 'electron'
 import { join, basename } from 'node:path'
+import { stopDesignPreviews } from '../design/services'
+import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { NativeDesktop } from '../plugins/native-desktop'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
@@ -7,7 +9,13 @@ import { PluginError, messageSchema } from '@janusx/plugin-sdk'
 import { PLUGIN_CHANNELS, type PluginManageRequest, type PluginHostResult } from '../../shared/ipc/plugins'
 import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
 import { listRegisteredWorkspaces, resolveRegisteredWorkspace } from '../companion/workspace-registry'
+import { connectRemoteNotifications } from '../remote-notifications/dispatcher'
+import { hasPluginProjectAccess } from '../../shared/plugin-project-access'
+import type { NativeHandler } from '@janusx/plugin-sdk'
 import { PluginService } from '../plugins/service'
+import { homedir } from 'node:os'
+import { externalWorkflowClients } from '../plugins/mcp-clients'
+import { stablePluginMcp } from '../plugins/stable-mcp'
 import { PluginRuntime } from '../plugins/runtime'
 import { hostPluginModelBackend } from '../plugins/model-backend'
 import { listWorktrees } from '../git/worktrees'
@@ -46,6 +54,7 @@ const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('catalogRefresh') }).strict(),
   z.object({ type: z.literal('installCancel') }).strict(),
   z.object({ type: z.literal('installOfficial'), id: text }).strict(),
+  z.object({ type: z.literal('updateOfficial'), id: text, digest: z.string().regex(/^[a-f0-9]{64}$/), version: text }).strict(),
   z.object({ type: z.literal('importPackage') }).strict(),
   z.object({ type: z.literal('development'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('import'), kind: z.enum(['linked', 'copied']) }).strict(),
@@ -91,13 +100,40 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     return { root, name: workspace?.name ?? basename(registered) }
   }
   let pendingMemories = 0
+  const workflowClients = externalWorkflowClients(join(app.getPath('userData'), 'janusx', 'plugins'), homedir(), process.env,
+    stablePluginMcp('official.workflowx', 'workflowx'))
   const service = new PluginService({
+    removeMcpClients: async id => { if (id === 'official.workflowx') await workflowClients.removeOwned() },
     modelBackend: hostPluginModelBackend,
     directory: join(app.getPath('userData'), 'janusx', 'plugins'),
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
     createNativeService: (record, directory, stopped, credentials) => {
+      let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
+        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
+          signal.throwIfAborted()
+          const pluginId = 'official.workflowx'
+          const installed = service.snapshot().plugins.find(plugin => plugin.manifest.id === pluginId)
+          if (method === 'workflowx.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
+          const packet = installed?.enabled ? { type: 'openView', pluginId, viewId: 'settings' } : { type: 'openPluginListing', pluginId }
+          send(PLUGIN_CHANNELS.event, { instanceId: '', packet })
+          return null
+        }
+        if (record.manifest.id === 'official.workflowx' && record.enabled && record.manifest.native?.mcp?.command === 'workflowx') {
+          signal.throwIfAborted()
+          if (method === 'mcp.clients.status') return workflowClients.status()
+          if (method === 'mcp.clients.change') { await workflowClients.change(value); return null }
+        }
+        if (record.manifest.id === 'official.feishu' && method.startsWith('remote.')) {
+          if (native.signal.aborted || !record.enabled || !record.manifest.permissions.some(p => p.name === 'remote.sessions')) {
+            throw new PluginError('PERMISSION_DENIED', 'Remote sessions require an enabled official plugin.')
+          }
+          const { createRemoteSessionHost } = await import('../companion/plugin-channel')
+          remoteHost ??= createRemoteSessionHost(() => !native.signal.aborted && record.enabled,
+            projectId => hasPluginProjectAccess(record, projectId))
+          return remoteHost(method, value, signal)
+        }
         if (record.manifest.id === 'official.superagent' && method.startsWith('superagent.') && superAgentCall) {
           if (!native.active) throw new PluginError('PERMISSION_DENIED', 'Inactive SuperAgent plugin.')
           return superAgentCall(method, value, signal)
@@ -136,6 +172,15 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         return safeStorage.decryptString(value)
       },
     },
+    async resetHostData(id) {
+      if (id === 'official.feishu') {
+        const { DEFAULT_AGENT_NOTIFICATION_SETTINGS } = await import('../../shared/notifications')
+        await configService.updateNotificationSettings({ remote: DEFAULT_AGENT_NOTIFICATION_SETTINGS.remote }, { clearStoredSecret: true })
+        const { rm } = await import('node:fs/promises')
+        const directory = join(app.getPath('userData'), 'janusx', 'companion')
+        await Promise.all(['bindings.json', 'dedupe.json', 'audit.jsonl'].map(file => rm(join(directory, file), { force: true })))
+      }
+    },
     protectedDirectories: [app.getPath('userData'), app.getPath('sessionData')],
     legacyCredentials: { 'official.blueprint': [{ slot: 'jev', origin: 'https://api.typesafe.ai', path: join(app.getPath('userData'), 'janusx', 'knowledge-jev.credential') }] },
     resolveProject: resolvePluginProject,
@@ -148,6 +193,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       })).map(result => result.catch(() => null)))).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
       return roots.length ? roots : [{ root: project.root, name: project.name, branch: null, isMain: true }]
     },
+    revoked: id => { if (id === DESIGN_PLUGIN) stopDesignPreviews() },
     changed: () => {
       syncProfileTools(workspaceAgentRuntime.registry)
       if (!service.officialNative(PERSONAL_PROFILE_PLUGIN)) pendingMemories = 0
@@ -155,11 +201,12 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     },
     event: (instanceId, packet) => { runtime?.send(instanceId, packet); send(PLUGIN_CHANNELS.event, { instanceId, packet }) },
     workspaceHandoff: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
-    workbenchAction: packet => send(PLUGIN_CHANNELS.event, { instanceId: '', packet }),
+    workbenchAction: (instanceId, packet) => send(PLUGIN_CHANNELS.event, { instanceId, packet }),
     closed: instanceId => runtime?.close(instanceId),
     openView: (pluginId, viewId, instanceKey) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'openView', pluginId, viewId, ...(instanceKey ? { instanceKey } : {}) } }),
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
+  connectRemoteNotifications(projectId => service.officialNative('official.feishu', projectId, 'remote.sessions'))
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
@@ -169,7 +216,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
   const distribution = new PluginDistributionService({
     directory: join(app.getPath('userData'), 'janusx', 'plugins'), catalogUrl: officialTrust.catalogUrl, keys: officialTrust.keys,
     hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}`,
-    download: downloadHostAsset, install: (bytes, release) => service.installOfficial(bytes, release), changed: () => send(PLUGIN_CHANNELS.changed),
+    download: downloadHostAsset, install: (bytes, release, update) => service.installOfficial(bytes, release, update), changed: () => send(PLUGIN_CHANNELS.changed),
   })
   const ready = Promise.all([service.initialize(), distribution.initialize()]).then(async () => {
     syncProfileTools(workspaceAgentRuntime.registry)
@@ -191,7 +238,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       if (!checked.success) throw new PluginError('INVALID_REQUEST', 'Invalid plugin management request.')
       const request = checked.data as PluginManageRequest
       let data: unknown = null
-      if (['disable', 'reload', 'uninstall'].includes(request.type) && 'id' in request && request.id === 'official.superagent' && prepareRemoval) {
+      if (['disable', 'reload', 'uninstall', 'updateOfficial'].includes(request.type) && 'id' in request && request.id === 'official.superagent' && prepareRemoval) {
         const activation = service.officialNative(request.id)
         if (activation) {
           const proceed = await prepareRemoval(async works => {
@@ -214,17 +261,22 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'catalogRefresh': await distribution.refresh(); break
         case 'installCancel': distribution.cancel(); break
         case 'installOfficial': await distribution.install(request.id); break
+        case 'updateOfficial': await distribution.install(request.id, { digest: request.digest, version: request.version }); break
         case 'importPackage': {
+          if (!service.snapshot().developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Enable development mode to import a local package.')
           const selection = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: [{ name: 'JanusX plugin', extensions: ['jxp'] }] })
           if (selection.canceled || !selection.filePaths[0]) { data = { imported: false }; break }
-          await service.installPackage(await readPluginImport(selection.filePaths[0]))
-          data = { imported: true }
+          const id = await service.installPackage(await readPluginImport(selection.filePaths[0]))
+          data = { imported: true, id }
           break
         }
         case 'development': await service.setDevelopment(request.enabled); break
         case 'import': {
+          if (!service.snapshot().developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Enable development mode to import a local directory.')
           const selection = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
-          if (!selection.canceled && selection.filePaths[0]) await service.import(selection.filePaths[0], request.kind)
+          if (selection.canceled || !selection.filePaths[0]) { data = { imported: false }; break }
+          await service.import(selection.filePaths[0], request.kind)
+          data = { imported: true }
           break
         }
         case 'enable': {
@@ -273,7 +325,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
       return { ok: true, data }
     } catch (cause) {
       const distributionRequest = typeof input === 'object' && input !== null && 'type' in input
-        && ['catalogRefresh', 'installOfficial', 'importPackage', 'installCancel', 'rollback'].includes(String(input.type))
+        && ['catalogRefresh', 'installOfficial', 'updateOfficial', 'importPackage', 'installCancel', 'rollback'].includes(String(input.type))
       const code = cause instanceof PluginError ? cause.code : distributionRequest && cause instanceof Error && /^[A-Z_]+$/.test(cause.message) ? cause.message : 'INTERNAL_ERROR'
       service.log(code)
       return { ok: false, code, message: code }

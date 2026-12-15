@@ -179,7 +179,7 @@ export function toChatTraceEntry(entry: BlueprintMaintenanceToolTraceEntry): Cha
   }
 }
 
-// Note: project graphs land through the harness transaction — see .agents/notes/agent/maintenance-harness-apply-s6.md
+// Note: project graphs land through the harness transaction — see .agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md
 /**
  * S6-c slice 2b: project graphs are harness-managed, and the service now
  * routes them instead of refusing. Legacy JSON blueprints keep the old lane.

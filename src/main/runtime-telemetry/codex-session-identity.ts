@@ -1,4 +1,4 @@
-// Note: bounded hook-free attribution — see .agents/notes/terminal/usage-telemetry-hook-decoupling.md
+// Note: bounded hook-free attribution — see .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
 import { open, stat } from 'node:fs/promises'
 import { sourceVersion } from './source-version'
 

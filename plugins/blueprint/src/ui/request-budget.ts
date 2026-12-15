@@ -4,7 +4,7 @@ import { PluginError, type PluginApi, type PluginCallOptions } from '@janusx/plu
 export class RequestBudget {
   private queue: Array<{ start(): void; cancel(): void }> = []
   private active = 0
-  private nextStart = 0
+  private starts: number[] = []
   private timer?: ReturnType<typeof setTimeout>
 
   run<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -17,7 +17,7 @@ export class RequestBudget {
           this.active++
           // At most 17 starts/second and 8 outstanding requests; leave room for
           // transport handshakes under the host's 30/second, 16 pending limits.
-          this.nextStart = Date.now() + 60
+          this.starts.push(Date.now())
           void Promise.resolve().then(() => { signal?.throwIfAborted(); return work() }).then(resolve, reject).finally(() => { this.active--; this.pump() })
         },
         cancel: () => {
@@ -35,8 +35,10 @@ export class RequestBudget {
 
   private pump() {
     if (!this.queue.length || this.active >= 8 || this.timer) return
-    const wait = this.nextStart - Date.now()
-    if (wait > 0) {
+    const now = Date.now()
+    this.starts = this.starts.filter(start => now - start < 1000)
+    if (this.starts.length >= 17) {
+      const wait = this.starts[0] + 1000 - now
       this.timer = setTimeout(() => { this.timer = undefined; this.pump() }, wait)
       return
     }

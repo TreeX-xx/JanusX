@@ -1,4 +1,4 @@
-// Note: reasoning uses an isolated SDK consumer — see .agents/notes/agent/requirements/chat-work-timeline.md
+// Note: reasoning uses an isolated SDK consumer — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
 import { withChatStreamCompatibility } from '@janusx/llm-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 

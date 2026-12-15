@@ -3,6 +3,7 @@ import { useAppStore } from '@/stores/app'
 import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
+import { useThemeStore } from '@/stores/theme'
 import { useGitStore } from '@/stores/git'
 import { warmupIndex } from '@/services/harness'
 import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree } from './actions'
@@ -25,33 +26,40 @@ export function useWorkspaceBootstrap(): boolean {
     const warmed = new Set<string>()
     let pending = Promise.resolve()
     let cancelWarmup: (() => void) | undefined
+    const scheduleWarmup = () => {
+      cancelWarmup?.()
+      const nextPath = activeScopePath
+      if (!nextPath || warmed.has(nextPath) || useThemeStore.getState().preferences.memorySaver) return
+      cancelWarmup = scheduleIndexWarmup(() => {
+        // Finish an in-flight scan before warming the most recently selected checkout.
+        pending = pending.then(async () => {
+          if (activeScopePath !== nextPath || warmed.has(nextPath) || useThemeStore.getState().preferences.memorySaver) return
+          await warmupIndex(nextPath)
+          warmed.add(nextPath)
+        }).catch(() => {})
+      })
+    }
     const refreshActiveWorkspace = () => {
       const { activeWorkspaceId, workspaces } = useWorkspaceStore.getState()
       const workspace = workspaces.find((item) => item.id === activeWorkspaceId)
       const nextPath = workspace ? getScopePathForWorkspace(workspace.id, workspace.path) : null
       if (nextPath === activeScopePath) return
       activeScopePath = nextPath
-      cancelWarmup?.()
-      if (!nextPath) return
-      void useGitStore.getState().fetchStatus(nextPath)
-      if (warmed.has(nextPath)) return
-      cancelWarmup = scheduleIndexWarmup(() => {
-        // Finish an in-flight scan before warming the most recently selected checkout.
-        pending = pending.then(async () => {
-          if (activeScopePath !== nextPath || warmed.has(nextPath)) return
-          await warmupIndex(nextPath)
-          warmed.add(nextPath)
-        }).catch(() => {})
-      })
+      if (nextPath) void useGitStore.getState().fetchStatus(nextPath)
+      scheduleWarmup()
     }
     refreshActiveWorkspace()
     const unsubscribeWorkspace = useWorkspaceStore.subscribe(refreshActiveWorkspace)
     const unsubscribeWorktree = useWorktreeStore.subscribe(refreshActiveWorkspace)
+    const unsubscribeTheme = useThemeStore.subscribe((state, previous) => {
+      if (state.preferences.memorySaver !== previous.preferences.memorySaver) scheduleWarmup()
+    })
     return () => {
       activeScopePath = null
       cancelWarmup?.()
       unsubscribeWorkspace()
       unsubscribeWorktree()
+      unsubscribeTheme()
     }
   }, [])
 

@@ -19,7 +19,7 @@ it('leaves unused servers stopped and retries a rejected initialization on next 
   await ensureAgentMcp()
   await ensureAgentMcp()
   expect(connect).toHaveBeenCalledTimes(2)
-  expect(connect).toHaveBeenCalledWith(registry)
+  expect(connect).toHaveBeenCalledWith(registry, undefined, { defer: true, catalogCache: expect.any(Object) })
   await closeAgentMcp()
   expect(close).toHaveBeenCalledOnce()
 })
@@ -55,4 +55,17 @@ it('stops admitting callers during shutdown and cleans up a connection completin
   await closing
   expect(connect).toHaveBeenCalledOnce()
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('rotates changed configuration once across simultaneous new turns', async () => {
+  const { ensureAgentMcp, closeAgentMcp } = await import('../../src/main/agent/runtime/configured-mcp')
+  const next = vi.fn().mockResolvedValue(undefined)
+  connect.mockResolvedValueOnce({ close: close.mockResolvedValue(undefined), isCurrent: async () => false })
+    .mockResolvedValueOnce({ close: next })
+  await ensureAgentMcp()
+  await Promise.all([ensureAgentMcp(), ensureAgentMcp()])
+  expect(connect).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledOnce()
+  await closeAgentMcp()
+  expect(next).toHaveBeenCalledOnce()
 })

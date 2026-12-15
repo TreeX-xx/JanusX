@@ -1,4 +1,4 @@
-// Note: management traffic stays local — see .agents/notes/workbench/service-integrations.md
+// Note: management traffic stays local — see .agents/notes/plugins/integrations/service-integrations.md
 import { ClientRequest } from 'node:http'
 import { urlToHttpOptions } from 'node:url'
 

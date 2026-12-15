@@ -3,7 +3,7 @@ export function isTerminalInterrupt(data: string): boolean {
 }
 
 // Codex writes OSC 7501 lifecycle controls separately from the visible text.
-// Note: .agents/notes/terminal/terminal-hook-launch-isolation.md
+// Note: .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
 export class CodexTerminalSignals {
   private tail = ''
   private working = false

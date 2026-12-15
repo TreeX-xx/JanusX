@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 declare global {
   interface Window {
-    sessionFixture: { reads: () => number; resolve: (success?: boolean) => void; emit: () => void }
+    sessionFixture: { reads: () => number; resolve: (success?: boolean) => void; emit: () => void; pages: () => number[]; releasePage: () => void; releaseScan: () => void }
   }
 }
 
@@ -26,7 +26,8 @@ test('large session lists keep unopened bodies out of the DOM; slow reads never 
   await page.goto('/session-panel.html')
   const cards = page.locator('[data-session-id]')
   await expect(cards).toHaveCount(20)
-  expect(await cards.locator('button').count()).toBe(20)
+  expect(await cards.locator('button').count()).toBe(40)
+  expect(await page.evaluate(() => window.sessionFixture.pages())).toEqual([20])
   const card = page.locator('[data-session-id="session-0"]')
   const fold = card.locator('button[aria-expanded]')
   await fold.click()
@@ -128,4 +129,148 @@ test('a failed continuation stays visible in the confirmation dialog until retry
   })
   await confirm.click()
   await expect(dialog).toHaveCount(0)
+})
+
+test('history renders a compact Markdown excerpt and a structured answer in details', async ({ page }) => {
+  await page.goto('/session-panel.html')
+  const card = page.locator('[data-session-id="session-0"]')
+  const answer = [
+    '## 检查结果', '', '- **通过**，运行 `npm test`。', '- 打开 [报告](https://example.org/report)。',
+    '', '| 项目 | 结果 |', '| --- | --- |', '| 输入 | 正常 |',
+    '', '```sh', 'echo "**literal**"', '```',
+  ].join('\n')
+  await page.evaluate(answer => {
+    const list = window.electron.session.list
+    window.electron.session.list = async (filter) => (await list(filter)).map(row => ({
+      ...row, conversationPreview: answer,
+    }))
+    const get = window.electron.session.get
+    window.electron.session.get = async (id) => {
+      const pending = get(id)
+      window.sessionFixture.resolve()
+      const detail = await pending
+      return detail && { ...detail, turns: detail.turns.map(turn => ({ ...turn, excerpt: answer })) }
+    }
+    window.electron.session.getTranscript = async () => null
+  }, answer)
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await expect(card.locator('strong').first()).toHaveText('检查结果')
+  await expect(card.locator('a')).toHaveCount(0)
+  await card.locator('button[aria-expanded]').click()
+  await expect(card.locator('strong').filter({ hasText: '通过' })).toHaveCount(2)
+  await card.getByRole('button', { name: '查看详情' }).click()
+  const dialog = page.getByRole('region', { name: '会话阅读' })
+  const heading = dialog.getByRole('heading', { name: '检查结果' })
+  await expect(heading).toBeVisible()
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog.locator('pre code')).toHaveText('echo "**literal**"')
+  await expect(dialog.getByRole('link', { name: '报告' })).toHaveAttribute('href', 'https://example.org/report')
+  for (const theme of ['planche', 'dark', 'white']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    const colors = await dialog.locator('li').first().evaluate(el => ({
+      text: getComputedStyle(el).color,
+      emphasis: getComputedStyle(el.querySelector('strong')!).color,
+      code: getComputedStyle(el.querySelector('code')!).color,
+    }))
+    expect(colors.emphasis).toBe(colors.text)
+    expect(colors.code).not.toBe(colors.text)
+  }
+  await page.setViewportSize({ width: 390, height: 720 })
+  const table = dialog.getByRole('table')
+  await expect(table).toBeVisible()
+  const widths = await table.locator('..').evaluate(el => [el.clientWidth, el.scrollWidth])
+  expect(widths[1]).toBeGreaterThan(widths[0])
+  expect(await dialog.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('cold loading, an empty archive and an unmatched search have distinct accessible states', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/session-panel.html?empty&hold&holdScan')
+  const loading = page.getByRole('status', { name: '加载中' })
+  await expect(loading).toBeVisible()
+  await expect(page.getByText('暂无会话', { exact: true })).toHaveCount(0)
+  await expect(loading.locator('[aria-hidden]').first()).toHaveCSS('animation-name', 'none')
+  await page.evaluate(() => window.sessionFixture.releasePage())
+  await expect.poll(() => page.evaluate(() => window.sessionFixture.pages())).toEqual([0])
+  await expect(loading).toBeVisible()
+  await page.evaluate(() => window.sessionFixture.releaseScan())
+  await expect(page.getByRole('heading', { name: '暂无会话' })).toBeVisible()
+  await expect(loading).toHaveCount(0)
+  await page.goto('/session-panel.html')
+  await page.getByRole('button', { name: '归档', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '暂无归档会话' })).toBeVisible()
+  await page.getByRole('button', { name: '查看全部会话' }).click()
+  const search = page.getByRole('textbox')
+  await search.fill('does not exist')
+  await expect(page.getByRole('heading', { name: '没有匹配的会话' })).toBeVisible()
+  await page.getByRole('button', { name: '清除搜索' }).click()
+  await expect(search).toBeFocused()
+  await expect(page.locator('[data-session-id]')).toHaveCount(20)
+})
+
+test('a collapsed card opens the workbench reader and can navigate a long transcript before the ledger arrives', async ({ page }) => {
+  await page.goto('/session-panel.html')
+  await page.evaluate(() => {
+    window.electron.session.getTranscript = async () => ({ transcriptPath: 'fixture', totalTurns: 120, truncated: true,
+      turns: Array.from({ length: 80 }, (_, i) => ({ prompt: 'Question ' + i, excerpt: '**Answer ' + i + '**\n\n' + 'Conversation text. '.repeat(40) })) })
+  })
+  const row = page.locator('[data-session-id="session-0"]')
+  const open = row.getByRole('button', { name: '查看详情' })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('region', { name: '会话阅读' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Conversation overview 0' })).toBeFocused()
+  await expect(dialog.getByRole('navigation').getByRole('button')).toHaveCount(80)
+  await expect(dialog.getByRole('navigation').getByRole('button').first()).toHaveAccessibleName('第 41 轮 · Question 0')
+  expect(await dialog.getByRole('article').count()).toBeLessThan(20)
+  const last = dialog.getByRole('navigation').getByRole('button', { name: /Question 79$/ })
+  await last.click()
+  await expect(last).toHaveAttribute('aria-current', 'location')
+  await expect(last).toContainText('120')
+  await expect(dialog.getByRole('article').getByText('Question 79', { exact: true })).toBeInViewport()
+  const idleFill = await dialog.getByRole('navigation').getByRole('button').first().evaluate(el => getComputedStyle(el).backgroundColor)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(last).toHaveCSS('box-shadow', 'none')
+    await expect(last).toHaveCSS('border-width', '1px')
+    await expect(last).not.toHaveCSS('background-color', idleFill)
+  }
+  await dialog.getByText('会话信息', { exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '复制首次提问' })).toBeVisible()
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toBeFocused()
+  await expect(row).toHaveAttribute('data-expanded', 'false')
+})
+
+test('scope switches reuse first pages and report click-to-ready timing', async ({ page }, info) => {
+  await page.goto('/session-panel.html')
+  await expect(page.locator('[data-session-id]')).toHaveCount(20)
+  const samples = await page.evaluate(async () => {
+    const samples = []
+    for (let cycle = 0; cycle < 8; cycle++) {
+      for (const tab of ['全部', '归档', '工作区']) {
+        await new Promise(requestAnimationFrame)
+        const button = Array.from(document.querySelectorAll('button')).find(el => el.textContent === tab)!
+        const start = performance.now()
+        await new Promise<void>(resolve => {
+          const observer = new MutationObserver(() => {
+            const panel = document.querySelector('[data-workspace-transition]')!
+            if (button.getAttribute('aria-current') !== 'page' || panel.getAttribute('aria-busy') !== 'false') return
+            if (panel.querySelectorAll('[data-session-id]').length !== (tab === '归档' ? 0 : 20)) return
+            observer.disconnect()
+            resolve()
+          })
+          observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+          button.click()
+        })
+        samples.push({ tab, ms: performance.now() - start })
+      }
+    }
+    return samples
+  })
+  expect(await page.evaluate(() => window.sessionFixture.pages())).toEqual([20, 20, 0])
+  await info.attach('session-scope-timings.json', { body: JSON.stringify(samples), contentType: 'application/json' })
 })

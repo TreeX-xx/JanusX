@@ -1,4 +1,4 @@
-// Note: independent review configuration — see .agents/notes/blueprint/maintenance/note-content-review.md
+// Note: independent review configuration — see .agents/notes/blueprint/review/note-content-review.md
 import { z } from 'zod'
 
 export const blueprintReviewSettingsSchema = z.object({

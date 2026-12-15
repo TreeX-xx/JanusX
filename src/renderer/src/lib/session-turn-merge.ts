@@ -1,5 +1,5 @@
 // Note: transcript prose pairs merge onto registry turns by end alignment,
-// never by raw index — see .agents/notes/sessions/requirements/session-content-truth.md
+// never by raw index — see .agents/notes/sessions/records/requirements/session-content-truth.md
 import type {
   AgentSessionTurnKind,
   SessionTurnRecord,

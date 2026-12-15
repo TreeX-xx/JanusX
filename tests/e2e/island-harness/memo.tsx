@@ -24,7 +24,6 @@ import '../../../src/renderer/src/components/janus/janus-island.css'
 
 installElectronApiFallback()
 Object.assign(window.electron.subAgentRun, { list: async () => [] })
-Object.assign(window.electron.workflowx, { detect: async (workspaceId: string | null) => ({ workspaceId, status: 'unconfigured', sources: [], checkedAt: Date.now() }) })
 Object.assign(window.electron.system, { getLanguage: async () => 'en', setLanguage: async () => undefined })
 const params = new URLSearchParams(window.location.search)
 const withSettings = params.has('settings')

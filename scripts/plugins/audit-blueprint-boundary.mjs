@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — reproducible BP-0 import baseline.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — reproducible BP-0 import baseline.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { relative, resolve, dirname } from 'node:path'

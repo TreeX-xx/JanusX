@@ -99,3 +99,17 @@ Set `JANUSX_PERF_DIRECTORY` to a separate artifact directory when freezing a new
 每轮启动一个独立的 Electron 渲染进程，挂载三个实际终端组件，前台终端空闲，两个后台终端各接收相同的 160 帧合成 PTY 输出。脚本核对后台光标查询的回复，并在切回每个终端后核对最后一屏。Windows 计数器记录输出前、输出结束及空闲五秒后的私有工作集和私有提交量，最后采集 Blink 原生堆。测量期间由运行时自行回收内存。
 
 原始 `sample.json` 分轮写入 `artifacts/terminal-resident-memory/`。用 `JANUSX_PERF_DIRECTORY` 指定本轮目录，便于保留基线和多轮样本。该负载衡量终端渲染进程，整机和外部 CLI 的内存需分别采样。
+
+## 工具箱蓝图首屏
+
+先在旧代码上冻结签名插件和 Electron 构建，再在新代码上构建到另一个新目录。在各自版本的工程根目录执行构建。旧版本可用新版本探针的绝对路径。两次采样使用同一份 JanusX Notes 副本。构建目录的上级需已存在，`sample` 为每组试验创建独立项目副本和空 profile。
+
+```sh
+node scripts/performance/blueprint-open.mjs build artifacts/blueprint-before
+node scripts/performance/blueprint-open.mjs build artifacts/blueprint-after
+node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-before /path/to/frozen-JanusX 5
+node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-after /path/to/frozen-JanusX 5
+node scripts/performance/blueprint-open.mjs compare /path/to/before/timings.json /path/to/after/timings.json
+```
+
+计时从工具箱「蓝图」菜单项收到点击开始，到首页全部节点可见、项目原文可读后再过两个动画帧。另记录完整图谱和审核数据到达的时间。每组先测新进程首次打开，再关闭插件页并重新打开。`compare` 核对 Git 内容树及首页节点标题相同，输出各项中位数。首次打开和重开的首屏提速均达到 10 倍时比较命令成功。[蓝图性能记录](../../.agents/notes/blueprint/requirements/blueprint-performance.md)

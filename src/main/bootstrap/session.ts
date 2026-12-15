@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { synchronizeInstalledLlmConfig } from '../llm/development-config-sync'
 
-const OFFICE_FRAME_CSP = "frame-src 'self' http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*; object-src 'none'; base-uri 'self'"
+const OFFICE_FRAME_CSP = "frame-src 'self' janusx-plugin://official.design http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*; object-src 'none'; base-uri 'self'"
 const STALE_HOOK_DIR_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const cspSessions = new WeakSet<Session>()
 

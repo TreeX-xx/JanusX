@@ -40,6 +40,24 @@ function claudeAssistant(text: string) {
 }
 
 describe('transcript reader', () => {
+  it('reuses unchanged file details and invalidates edited prefix pages, new bounds and missing files', async () => {
+    const parent = await tempFile('parent.jsonl')
+    const head = await tempFile('head.jsonl')
+    const message = (text: string) => JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: text } }) + '\n'
+    const first = message('First question')
+    await writeFile(parent, first)
+    await writeFile(head, message('Head question'))
+    const prefix = [{ path: parent, endByteOffset: Buffer.byteLength(first) }]
+    const detail = await readTranscriptDetail(head, 'codex', undefined, prefix)
+    expect(detail?.turns.map(t => t.prompt)).toEqual(['First question', 'Head question'])
+    expect(await readTranscriptDetail(head, 'codex', undefined, prefix)).toBe(detail)
+    await writeFile(parent, message('Other question'))
+    expect((await readTranscriptDetail(head, 'codex', undefined, prefix))?.turns[0].prompt).toBe('Other question')
+    expect((await readTranscriptDetail(head, 'codex', undefined, [{ path: parent, endByteOffset: 0 }]))?.turns).toEqual([{ prompt: 'Head question' }])
+    await rm(head)
+    expect(await readTranscriptDetail(head, 'codex', undefined, prefix)).toBeNull()
+  })
+
   it('keeps legacy Codex mirrors when only tool source records exist and deduplicates real sources', async () => {
     const mirror = [
       { type: 'event_msg', payload: { type: 'user_message', message: 'q' } },

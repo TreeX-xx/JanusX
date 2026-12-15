@@ -77,6 +77,8 @@
 }
 .janus-roundtable-seats { pointer-events: none; }
 .janus-roundtable-seat {
+  --seat-angle: 0deg;
+  --seat-color: var(--shell-muted);
   position: absolute;
   left: 50%;
   top: 50%;

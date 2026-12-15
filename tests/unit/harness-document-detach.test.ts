@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'

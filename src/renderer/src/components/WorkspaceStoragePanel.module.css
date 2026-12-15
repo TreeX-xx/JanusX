@@ -1,4 +1,4 @@
-.panel { max-inline-size: 736px; min-width: 0; margin-top: 0; scroll-margin-top: 16px; color: var(--shell-text); }
+.panel[data-jx-settings-layout] { display: block; scroll-margin-top: 16px; }
 .panel h3 { margin: 0 0 var(--jx-settings-heading-gap); color: var(--shell-text); font-size: 15px; font-weight: 600; }
 .panel h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .panel p, .notice p { line-height: 1.6; font-size: 12px; margin: 10px 0; }
@@ -37,7 +37,7 @@
 
 .dataItem > .actions { align-items: center; }
 .dataItem > .actions > .details { flex: 0 1 auto; margin-left: auto; }
-.dataItem > .actions > .details[open] { flex-basis: 100%; margin-top: 0; margin-left: 0; padding: 0 10px 10px; border-radius: 8px; background: var(--shell-pane); }
+.dataItem > .actions > .details[open] { flex-basis: 100%; margin-left: 0; padding-bottom: 10px; }
 .item .location { padding: 0; margin: 6px 0; background: transparent; }
 .item .location > span { flex: 0 0 4em; }
 .item .location code { font-size: 11px; }

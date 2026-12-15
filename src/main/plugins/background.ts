@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — P5 supervised declarative tasks and public contracts.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — P5 supervised declarative tasks and public contracts.
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { PluginError, matchesPluginMessage, type PluginManifest, type PluginMessage, type PluginTaskRun,

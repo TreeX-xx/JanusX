@@ -109,6 +109,15 @@ export class IslandSpeakQueue {
     this.history = this.history.map(item => item.key === key ? { ...item, read: true } : item)
   }
 
+  /** Worker results are silent history only. Keep a selected summary open when its receipt arrives. */
+  syncWorkerInbox(items: Map<string, boolean>): void {
+    this.history = this.history.filter(item => {
+      if (!item.id.startsWith('superagent-inbox:') || items.has(item.id)) return true
+      this.seen.delete(item.id)
+      return false
+    }).map(item => items.get(item.id) && !item.read ? { ...item, read: true } : item)
+  }
+
   clear(readOnly = false): void {
     this.history = readOnly ? this.history.filter(item => !item.read) : []
     const retained = new Set(this.history.map(item => item.key))

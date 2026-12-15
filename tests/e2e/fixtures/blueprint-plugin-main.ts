@@ -33,7 +33,7 @@ void app.whenReady().then(async () => {
     resolveProject: async () => ({ root, name: 'Plugin fixture' }), changed() {},
     event: (id, packet) => { runtime?.send(id, packet); notifications.push(packet) }, closed: id => runtime?.close(id),
     openView(_plugin, view) { setTimeout(() => { void open(view).catch(console.error) }, 0) }, toast() {},
-    workbenchAction: packet => { notifications.push(packet); if ((packet as any).action === 'close') setTimeout(() => { if (mount) service.close(mount.instanceId, mount.binding) }, 0) },
+    workbenchAction: (id, packet) => { notifications.push(packet); if ((packet as any).action === 'close') setTimeout(() => { if (mount?.instanceId === id) service.close(id, mount.binding) }, 0) },
     workspaceHandoff: packet => { notifications.push(packet) },
     createNativeService(record, packageDirectory, stopped, credentials) {
       let native: NativePluginService
@@ -49,8 +49,8 @@ void app.whenReady().then(async () => {
         async host(method, input, signal) {
           if (method === 'models.generate' || method === 'agent.run') modelCalls++
           if (method === 'models.catalog') return [{ id: 'fixture', name: 'Fixture provider', models: [{ id: 'fixture', name: 'Fixture model' }] }]
-          if (method === 'mcp.launch') return { launch: { command: process.execPath, args: [join(packageDirectory, 'dist/note-mcp.cjs')], env: { ELECTRON_RUN_AS_NODE: '1' } },
-            directories: { home: join(directory, 'terminal-config') } }
+          if (method === 'workflowx.status') return 'available'
+          if (method === 'workflowx.open') return null
           if (method === 'models.select') return { providerId: 'fixture', modelId: 'fixture', contextWindow: 262144, maxOutputTokens: 8192 }
           if (method === 'models.probe') return { ready: true }
           if (method === 'models.verify') return { model: (input as any).model, score: 1 }
@@ -77,17 +77,19 @@ void app.whenReady().then(async () => {
       return native
     },
   })
+  let releaseIndex: (() => void) | undefined
+  const indexReady = new Promise<void>(resolve => { releaseIndex = resolve })
   let initialPending = true
   let releaseInitial: (() => void) | undefined
   const initialReady = new Promise<void>(resolve => { releaseInitial = resolve })
   const failedCalls: Array<{ method: string; code: string }> = []
   const originalCall = service.nativeCall.bind(service)
   service.nativeCall = async (...args) => {
-    if (args[1] === 'blueprint.graph-open') await initialReady
+    if (args[1] === 'blueprint.graph-open') await (args[2] === 'gzip' ? indexReady : initialReady)
     let result: Awaited<ReturnType<typeof originalCall>>
     try { result = await originalCall(...args) }
     catch (cause) { failedCalls.push({ method: args[1], code: (cause as any).code ?? String(cause) }); throw cause }
-    if (initialPending && args[1] === 'workspace.status') return { ...(result as any), diagnostics: Array.from({ length: 33 }, (_, index) => ({ path: `.agents/notes/fixture-${index}.md`, code: 'FIXTURE', message: 'Fixture source warning' })) }
+    if (initialPending && args[1] === 'workspace.activate' && args[2] === 'status') return { ...(result as any), diagnostics: Array.from({ length: 33 }, (_, index) => ({ path: `.agents/notes/fixture-${index}.md`, code: 'FIXTURE', message: 'Fixture source warning' })) }
     return result
   }
   runtime = new PluginRuntime(service, () => window)
@@ -109,7 +111,7 @@ void app.whenReady().then(async () => {
     runtime.setBounds(mount.instanceId, mount.binding, { x: 0, y: 0, width: 1440, height: 920 })
     return mount.url
   }
-  ;(globalThis as any).blueprintProbe = { open, notifications, failedCalls, releaseInitial: () => { initialPending = false; releaseInitial?.() },
+  ;(globalThis as any).blueprintProbe = { open, notifications, failedCalls, releaseInitial: () => releaseInitial?.(), releaseIndex: () => { initialPending = false; releaseIndex?.() },
     resize: (width: number, height: number) => runtime.setBounds(mount!.instanceId, mount!.binding, { x: 0, y: 0, width, height }),
     lifecycle: () => ({ startsBeforeInstall, startsAfterInstall, nativeStarts, processes: nativeProcesses.size, modelCalls }),
     editDiscussionDraft: async (value: string) => new PluginStorage(join(pluginHome, 'data')).mutate('official.blueprint',

@@ -7,7 +7,7 @@
   "created": "2026-09-26",
   "class": "architecture",
   "tags": ["memory","knowledge","parent","governance"],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:36:03.201Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf"
 }
 ---
@@ -19,15 +19,9 @@
 
 ## Scope
 
-工程文档读取与审核现归[蓝图](../../blueprint/module.md)。旧方案按用途查阅[流水线重构讨论](../history/knowledge-pipeline-reconstruction.md)、[P0 规格](../history/knowledge-p0-spec.md)和[P0 测试设计](../history/knowledge-p0-validation.md)，旧 Task 的执行与验收记录保留在[审核交付 Task](../tasks/knowledge-review-status-audit-plan.md)。
+[个人画像](../module.md)提供采集、候选审核、纠正、遗忘与召回。历史阶段依次涉及[个人数据](../user-memory-m1.md)、[召回](../user-recall-m2.md)、[记忆工具](../user-memory-tools-m3.md)和[画像呈现](../user-memory-surface-m4.md)。阶段间的 parent 记录设计沿革，实际归属以模块声明为准。
 
-[统一内核需求](./unified-memory-laya-primary.md)保存早期多模型编排、工程 Wiki 和 Laya 校准的验收条件。工程生成与 Laya 部署已退出，原模型试验不进入当前排期。
-
-[MVP 总纲](./independent-knowledge-assistant.md)为本域直接子并兼 M 链链头：[M1 存储](../user-memory-m1.md)以总纲为父，[M2 召回](../user-recall-m2.md)以 M1 为父，[M3 工具](../user-memory-tools-m3.md)以 M2 为父，[M4 一瞥](../user-memory-surface-m4.md)以 M3 为父。
-
-分离线保留两篇不合并：[分离终态提案](../personal-vs-engineering-memory.md)为本域直接子，[首片可执行内核](../personal-engineering-separation.md)以该提案为父；[persona 前身](./personal-memory-persona.md)为语义输入，以本域为父。
-
-现有实现层：[queue 管线](../knowledge-pipeline.md)记录已有处理责任，其历史地位不限制后续产品收敛评估；[OSS survey](../agent-assistant-oss-survey.md)、[chat-landing](./assistant-chat-landing.md)为约束输入；[Laya 校准层](./laya-decision-model-knowledge-confidence.md)归档为历史实验参考。四篇均以本域为父。
+[工程 Wiki](../../blueprint/documents/module.md)直接读取原始 Note。旧 Laya 模型、生成式工程 Wiki 与图谱的验收仅见[历史需求](unified-memory-laya-primary.md)和[交付 Task](../tasks/knowledge-review-status-audit-plan.md)。
 
 ## Acceptance criteria
 

@@ -1,10 +1,11 @@
-// Engine-owned implementation. See .agents/notes/agent/ideas/superagent-harness-reliability.md
+// Engine-owned implementation. See .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
 import { CodexFigmaConnection } from './codex-figma'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
+import { compactCodexWindow, prependCodexHistory } from './conversation-display-window'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
 import { readReportedQuota } from './codex-reported-quota'
 import type { CodexRpc } from './codex-managed-transport'
@@ -13,8 +14,11 @@ import type { CodexQuotaEvent, QuotaReadReason } from '../../shared/codex-quota'
 export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 
 // Consume steers between model requests so an interrupted stream cannot discard
-// the call whose result Codex submits next. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+// the call whose result Codex submits next. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
 export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
+
+const RESUME_INPUTS = 32
+const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
@@ -31,13 +35,53 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   private reportSince = 0
   private reportTimer?: ReturnType<typeof setTimeout>
   private settingsProvider?: string
+  private resumeSessionId?: string
   private readonly allowance = new CodexQuotaSession(this.id, (method, params) => this.call(method, params),
     (quota, recheck) => this.onQuota?.({ id: this.id, quota, recheck }))
 
-  override start(options: Parameters<NativeCodexConversation['start']>[0]) {
+  override async start(options: Parameters<NativeCodexConversation['start']>[0] & { resumeSessionId?: string }) {
     this.quotaLaunch = quotaLaunchRoute(options.env)
     this.quotaCwd = this.quotaLaunch === 'unsupported' ? undefined : options.cwd
-    return super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
+    this.resumeSessionId = options.resumeSessionId
+    const client = await super.start({ ...options, args: [...options.args, '-c', CODEX_INPUT_CONFIG] })
+    if (options.resumeSessionId) client.args.push('resume', options.resumeSessionId)
+    return client
+  }
+
+  /** The TUI can exclude turns on resume. Show the first page promptly, then
+   * backfill a bounded set of prompts even when a single turn spans many pages. */
+  private async loadResumedHistory(threadId: string): Promise<void> {
+    const state = this.state
+    if (state.threadId !== threadId || state.connection !== 'ready' || (state.items.length && !state.truncated)) return
+    const enoughInputs = () => state.items.filter(item => item.type === 'userMessage').length >= RESUME_INPUTS
+    if (enoughInputs()) return
+    const epoch = state.controlEpoch
+    const current = () => state.threadId === threadId && state.connection === 'ready' && state.controlEpoch === epoch
+    const publish = () => {
+      state.revision++
+      this.publishSnapshot(this.snapshot())
+    }
+    let cursor: string | undefined
+    let boundary = state.items.find(item => item.type !== 'error' && item.type !== 'turnError')?.id
+    try {
+      for (let index = 0; index < RESUME_PAGES; index++) {
+        const page = await super.readHistory({ type: 'page', threadId, ...(cursor ? { cursor } : { beforeItemId: boundary }) })
+        if (page.type !== 'page' || !current()) return
+        const end = boundary && !cursor ? page.items.findIndex(item => item.id === boundary) : page.items.length
+        if (end < 0 || (boundary && !state.items.some(item => item.id === boundary))) return
+        const fits = prependCodexHistory(state.items, page.items.slice(0, end))
+        state.truncated = !fits || !!page.olderCursor
+        if (!fits || !page.olderCursor || enoughInputs()) break
+        cursor = page.olderCursor
+        boundary = state.items[0]?.id
+        if (index === 0) publish()
+      }
+    } catch {
+      if (state.threadId !== threadId || state.connection !== 'ready') return
+      // Preserve any pages already shown and keep the explicit reader available.
+      state.truncated = true
+    }
+    publish()
   }
 
   syncQuotaThread(): void {
@@ -69,7 +113,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
     this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
-    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
     if (message.id !== undefined &&
         (message.method === 'attestation/generate' || message.method === 'account/chatgptAuthTokens/refresh')) return
     if (message.method === 'thread/settings/updated' && message.params?.threadId === this.state.threadId &&
@@ -79,8 +123,8 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     } else if (message.method === 'account/updated' || message.method === 'account/gatewayOAuth/changed') {
       this.reportSince = Date.now()
       this.allowance.invalidate(!!this.quotaThread)
-    } else if (message.method === 'account/rateLimits/updated') {
-      this.allowance.push(message.params?.rateLimits)
+    } else if (message.method === 'account/rateLimits/updated' && this.quotaThread) {
+      void this.allowance.push(message.params?.rateLimits, this.quotaCwd, this.quotaProvider, this.quotaLaunch)
     } else if (this.allowance.usesReportedQuota && this.quotaThread && message.params?.threadId === this.quotaThread &&
         (message.method === 'thread/tokenUsage/updated' || message.method === 'turn/completed')) {
       // Give the native writer time to flush. Only a visible footer acts on the hint.
@@ -93,6 +137,13 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
       recordUnsuccessfulTurn(this.state, turn.id)
     }
+    // Make room before the engine's FIFO trim. Repeated deltas into the same
+    // item already have a reserved text allowance.
+    if (message.params?.threadId === this.state.threadId && (
+      message.method === 'item/started' || message.method === 'item/completed' ||
+      message.method === 'turn/completed' || message.method === 'error' ||
+      (message.method === 'item/agentMessage/delta' && this.state.items.at(-1)?.id !== `${message.params.turnId}:${message.params.itemId}`)
+    )) compactCodexWindow(this.state.items)
     super.receive(message, requestThreadId)
   }
 
@@ -140,9 +191,18 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       return { ...snapshot, plans: plansFor(snapshot.threadId, visible) }
     }
     super(id, snapshot => publishSnapshot(project(snapshot)), (threadId, transcriptPath) => {
+      if (this.resumeSessionId && this.resumeSessionId !== threadId) throw new Error('Codex did not open the selected thread')
       this.settingsProvider = undefined
       this.transcriptPath = transcriptPath ?? (threadId === scope ? this.transcriptPath : undefined)
       bind?.(threadId, transcriptPath)
+      const resume = threadId === this.resumeSessionId
+      if (resume || scope !== threadId) {
+        this.resumeSessionId = undefined
+        // An in-TUI resume may include turns already clipped by the native adapter.
+        queueMicrotask(() => {
+          if (resume || this.state.truncated) void this.loadResumedHistory(threadId)
+        })
+      }
       if (scope !== threadId) {
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1
         this.restoring = Promise.resolve()

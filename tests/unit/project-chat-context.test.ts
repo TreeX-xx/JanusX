@@ -1,5 +1,5 @@
 import { SUPPORTED_HARNESS_PROFILE, sha256HexBytes } from '@janus-agent/harness-node'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -22,6 +22,13 @@ async function checkout(title: string, body = 'Missing behavior.') {
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
 
 describe('project chat checkout selection', () => {
+  it('leaves an ordinary workspace untouched when no Notes are selected', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ordinary-project-'))
+    roots.push(root)
+    expect(await projectChatContext([root], [], true)).toBe('')
+    expect(await readdir(root)).toEqual([])
+  })
+
   it('selects the exact authorized checkout among divergent copies of one Note', async () => {
     const a = await checkout('Selected checkout')
     const b = await checkout('Other checkout')

@@ -21,13 +21,17 @@ import { useI18n } from '@/i18n/useI18n'
 import { PromptDialog } from '../common/PromptDialog'
 import { ToolCallGroup } from './ToolCallCard'
 import { ThinkingRegion } from './ThinkingRegion'
+import { ConversationRunningStatus } from '../chat/ConversationRunningStatus'
 import { VirtualHistory } from '../chat/VirtualHistory'
 import { WorkerReportMessage } from './WorkerReportCard'
 import { SuperAgentMessage } from './SuperAgentPresentation'
 import { TranscriptNavigation } from './TranscriptNavigation'
 import { useWorkerShortcuts } from './useWorkerShortcuts'
+import { activateAutomationCompanion } from '@/stores/automations'
+import { automationShortcut, plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
 import { SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
+import { revealTextareaCaret } from '../../lib/conversation-input'
 import { QuestionAnswerInput } from '../QuestionAnswerInput'
 import { JanusContextComposer, type JanusComposerContext } from './JanusContextComposer'
 import { useConversationContext } from '../../stores/conversation-context'
@@ -43,7 +47,6 @@ import type { JanusChatStatus, JanusPendingQuestion } from './janusRuntimeState'
 import { Select } from '../ui/Select'
 import { ChatContextIndicator } from './ChatContextIndicator'
 import { MemoPanel } from '../memo/MemoPanel'
-import { useWorkspaceStore } from '@/stores/workspace'
 import { useMemoStore } from '@/stores/memo'
 import { useIslandStore } from '@/stores/island'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice } from '../ComposerOptions'
@@ -93,7 +96,8 @@ export interface ComposerFormDraft {
 }
 
 interface JanusChatProps {
-  workerShortcuts?: { workspaceId: string | null }
+  automationShortcuts?: boolean
+  workerShortcuts?: ReadonlyArray<{ id: string; label: string }>
   superAgentTranscript?: boolean
   latestReplyId?: string
   composerAction?: (draft: string) => React.ReactNode
@@ -448,7 +452,7 @@ export function JanusChat({
   discussionFooter,
   transcriptOnly = false,
   transcriptContent,
-  workerShortcuts,
+  workerShortcuts, automationShortcuts,
   emptyState,
   renderTurnFooter,
   renderToolDetails = block => <NoteTimelineDetails block={block} />,
@@ -509,7 +513,7 @@ export function JanusChat({
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
     if (!nativeComposer || discussionOnly || transcriptOnly || !chatRequest || !visible || workerShortcuts) return
-    if (chatRequest.prefill) setInput(chatRequest.prefill)
+    if (chatRequest.prefill) setInput(current => current ? current + '\n' + chatRequest.prefill : chatRequest.prefill)
     useIslandStore.getState().consumeChat(chatRequest.sequence)
   }, [chatRequest, visible, nativeComposer, discussionOnly, transcriptOnly, workerShortcuts])
   const [historyPageSize, setHistoryPageSize] = useState(100)
@@ -546,9 +550,10 @@ export function JanusChat({
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const transcriptContentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const revealCaretAfterResize = useRef(false)
   const richInputRef = useRef<ConversationInputHandle>(null)
-  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, richInputRef)
   const [sendingShortcut, setSendingShortcut] = useState(false)
+  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, automationShortcuts ? inputRef : richInputRef, Boolean((workerShortcuts || automationShortcuts) && visible && !transcriptOnly && !selectionMenu && !sendingShortcut), automationShortcuts)
   const shortcutSendRef = useRef(false)
   const contextConversations = useOptionalJanusChatController()
   const conversations = controllerOverride ?? contextConversations
@@ -692,6 +697,15 @@ export function JanusChat({
       errorDetail: activity.errorDetail,
       turnId: 'live',
     }))
+  const showRunningStatus = superAgentTranscript && isStreaming && !activePendingQuestions.length
+    && !resourceController?.pendingApprovals.length && !error && !conversations?.error
+  const runningBlock = showRunningStatus
+    ? activeTimeline?.blocks.slice().reverse().find(block => block.kind === 'tool' && block.entry.status === 'running')
+    : undefined
+  const runningTool = runningBlock?.kind === 'tool' ? runningBlock.entry.toolName
+    : showRunningStatus && !activeTimeline?.blocks.length
+      ? liveToolTraces.slice().reverse().find(entry => entry.status === 'running')?.toolName
+      : undefined
 
   // 聚焦定时器句柄，effect 清理时清除，避免视图可见性变化打断流
   const focusTimerRef = useRef<number | null>(null)
@@ -849,6 +863,10 @@ export function JanusChat({
   useLayoutEffect(() => {
     if (!visible) return
     autoGrowComposer()
+    if (revealCaretAfterResize.current && inputRef.current) {
+      revealCaretAfterResize.current = false
+      revealTextareaCaret(inputRef.current)
+    }
   }, [autoGrowComposer, editorValue, visible])
 
   const formReady = !!composerForm?.draft
@@ -900,17 +918,21 @@ export function JanusChat({
       // R6-lite：流式中发送由 hook 路由进排队（自然结束边界自动发出），此处不再拦截。
       if (!text || contextImporting || shortcutSendRef.current) return
 
+      const automation = automationShortcuts || workerShortcuts ? automationShortcut(text) : undefined
+      if (automation === '') {
+        activateAutomationCompanion()
+        setInput('')
+        return
+      }
       if (workerShortcuts) {
         if (availabilityCheck.current) return
-        const workspaceId = useWorkspaceStore.getState().activeWorkspaceId
         const check = Symbol()
         availabilityCheck.current = check
         let available = false
-        try { available = await window.electron?.superAgent?.available(workspaceId ?? undefined) === true }
+        try { available = await window.electron?.superAgent?.available() === true }
         catch { /* A disconnected host cannot accept this input. */ }
         if (availabilityCheck.current !== check) return
         availabilityCheck.current = null
-        if (workspaceId !== useWorkspaceStore.getState().activeWorkspaceId) return
         setUnavailable(!available)
         if (!available) return
       }
@@ -928,19 +950,28 @@ export function JanusChat({
       }
       const restore = () => setInput(current => current ? `${text}\n\n${current}` : text)
       const activeRefs = referenceComposer ? activeConversationReferences(text, references) : []
-      const prompt = referenceComposer ? boundedConversationPrompt(text, activeRefs) : text
-      const context = activeRefs.length || shortcuts.selected ? { text:activeRefs.reduce((plain, ref) => plain.replaceAll(referenceToken(ref), ''),text).trim(), references:activeRefs.map(ref => ({...ref})), worker: shortcuts.selected } : undefined
-      if (shortcuts.selected) { shortcutSendRef.current = true; setSendingShortcut(true) }
+      const capabilities = workerShortcuts ? selectedConversationCapabilities(text) : []
+      if (workerShortcuts && automation !== undefined && !capabilities.includes('automations')) capabilities.push('automations')
+      const plain = workerShortcuts && automation !== undefined ? automation : capabilities.length ? plainCapabilityText(text) : text
+      const prompt = referenceComposer ? boundedConversationPrompt(plain, activeRefs) : plain
+      const context = activeRefs.length || capabilities.length || shortcuts.selected ? {
+        text: activeRefs.reduce((value, ref) => value.replaceAll(referenceToken(ref), ''), plain).trim(),
+        references: activeRefs.map(ref => ({ ...ref })), ...(capabilities.length ? { capabilities } : {}), worker: shortcuts.selected,
+      } : undefined
+      const preparing = Boolean(shortcuts.selected || capabilities.length)
+      if (preparing) { shortcutSendRef.current = true; setSendingShortcut(true) }
       try { void Promise.resolve(onSend(prompt, context)).then(() => { if (shortcuts.selected) shortcuts.clear() }).catch(restore)
-        .finally(() => { if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } })
-      } catch { restore(); if (shortcuts.selected) { shortcutSendRef.current = false; setSendingShortcut(false) } }
+        .finally(() => { if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } })
+      } catch { restore(); if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } }
     },
-    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts]
+    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts, automationShortcuts]
   )
 
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
   // Shift+Enter 换行、长文本软换行都会长高，到上限后内部滚动。
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const inputType = (e.nativeEvent as InputEvent).inputType
+    revealCaretAfterResize.current = inputType === 'insertFromPaste' || inputType === 'insertLineBreak'
     if (composerForm) {
       composerForm.draft?.onChange(e.target.value)
       return
@@ -1068,7 +1099,7 @@ export function JanusChat({
     if (event.key === 'Tab' && (event.target as Element).closest('.janus-island .janus-chat-sidebar')) return
     if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
     if ((event.target as Element).closest('[data-composer-options]') || event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (event.target === richInputRef.current?.element && shortcuts.keyDown(event)) return
+    if ((event.target === richInputRef.current?.element || event.target === inputRef.current) && shortcuts.keyDown(event)) return
     if (contextComposer && event.key === 'Tab') { setSelectionMenu(null); return }
     const shortcutMenu = resolveChatSelectionShortcut({
       key: event.key,
@@ -1161,8 +1192,15 @@ export function JanusChat({
       if (!textarea) return
       const start = textarea.selectionStart ?? input.length
       const end = textarea.selectionEnd ?? input.length
-      setInput(`${input.slice(0, start)}\n${input.slice(end)}`)
+      const next = `${input.slice(0, start)}\n${input.slice(end)}`
+      setInput(next)
       setHistoryIndex(null)
+      if (textarea instanceof HTMLTextAreaElement) {
+        textarea.setRangeText('\n', start, end, 'end')
+        if (next === input) revealTextareaCaret(textarea)
+        else revealCaretAfterResize.current = true
+        return
+      }
       const caret = start + 1
       window.requestAnimationFrame(() => {
         const el = composerInput.current
@@ -1629,7 +1667,7 @@ export function JanusChat({
               </div>
             </div>
           )
-        })() : resourceController.activities.length > 0 && (
+        })() : !superAgentTranscript && !hasTranscriptContent && resourceController.activities.length > 0 && (
           <div className="janus-runtime-activity" aria-label={t('janus:chat.activity.aria')}>
             {(() => {
               const activity = resourceController.activities.at(-1)!
@@ -1674,7 +1712,7 @@ export function JanusChat({
 
         {messages.length > historyPageSize && <button type="button" className="janus-chat-load-history" onClick={() => setHistoryPageSize(size => size + 100)}>{t('janus:chat.context.older')}</button>}
         {<VirtualHistory virtualize={!transcriptOnly} rowStyle={{ display: 'flex', flexDirection: 'column' }} gap={6} key={conversations?.conversationId ?? 'chat'} items={historyEntries} itemKey={msg => msg.id} scrollRef={messagesContainerRef} following={isAtBottomRef} active={visible} pinnedKey={editingMessageId ?? undefined} renderItem={msg => {
-          if (conversationStyle && msg.role === 'assistant' && msg.id.startsWith('worker-report:')) return <WorkerReportMessage key={msg.id} content={msg.content} reportId={msg.id.slice('worker-report:'.length)} />
+          if (conversationStyle && msg.role === 'assistant' && msg.id.startsWith('worker-report:')) return <WorkerReportMessage key={msg.id} content={msg.content} reportId={msg.workerReportId ?? msg.id.slice('worker-report:'.length)} workspaceId={msg.workspaceId ?? undefined} />
           return (
           <SuperAgentMessage
             key={msg.id}
@@ -1822,13 +1860,13 @@ export function JanusChat({
             <div className="janus-chat-message-author">{conversationStyle && <JanusIcon size={14} />}{t('janus:chat.author.assistant')}</div>
             <div className="janus-chat-message-content">
               {isStreaming && conversations?.conversationId && <ComputerControlActivity owner={conversations.conversationId} />}
-              {isStreaming && <TurnStatusRow status={activeTurnStatus} startedAt={activeTurnStartedAt} />}
+              {isStreaming && !superAgentTranscript && <TurnStatusRow status={activeTurnStatus} startedAt={activeTurnStartedAt} />}
               {(activeTimeline?.blocks.length || activeTimeline?.truncated) ? <ChatTimeline snapshot={activeTimeline} streaming={isStreaming} workspaceNames={workspaceNames} workspacePath={pendingWorkspacePath} renderToolDetails={renderToolDetails} /> : <>
               <ThinkingRegion snapshot={activePendingReasoning} streaming={isStreaming} startedAt={activeTurnStartedAt} defaultExpanded={false} />
               {pendingContent ? (
                 <StreamingText content={pendingContent} workspacePath={pendingWorkspacePath} />
               ) : (
-                isStreaming && (
+                isStreaming && !superAgentTranscript && (
                   <div className="janus-chat-loading" role="status" aria-label={t('janus:chat.turnStatus.thinking')}>
                     <span className="janus-chat-dot" />
                     <span className="janus-chat-dot" />
@@ -1839,6 +1877,7 @@ export function JanusChat({
               <ToolCallGroup entries={liveToolTraces} workspaceNames={workspaceNames} collapsible />
               </>}
               {renderTurnFooter?.(undefined, activeTimeline)}
+              {showRunningStatus && <ConversationRunningStatus activity={runningTool} startedAt={activeTurnStartedAt ?? undefined} />}
             </div>
           </SuperAgentMessage>
         )}
@@ -1893,15 +1932,18 @@ export function JanusChat({
       {showContextIndicator && <ChatContextIndicator controller={conversations} />}
 
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
-      <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu}>
-      {contextControl => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
+      <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu || shortcuts.open}>
+      {(contextControl, mentionMenu) => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
         {shortcuts.control}
+        {mentionMenu}
         <div className="janus-chat-composer-row">
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
-          {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts}
+          {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts} capabilityShortcuts={!!workerShortcuts}
+            {...shortcuts.inputAria}
             placeholder={inputPlaceholderOverride ?? t('janus:chat.inputPlaceholder')} label={t('janus:chat.inputPlaceholder')} title=""
             onChange={value => { setInput(value); setHistoryIndex(null) }} onKeyDown={handleKeyDown} /> : <textarea
             ref={inputRef}
+            {...shortcuts.inputAria}
             className="janus-chat-input"
             rows={1}
             wrap="soft"

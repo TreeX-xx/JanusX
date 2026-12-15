@@ -26,11 +26,11 @@
       }
     }
   },
-  "updated": "2026-11-28T03:54:51Z",
+  "updated": "2026-12-12T05:41:54.250Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
-# Terminal status display, ring and idle prompt
+# 终端运行状态、进度环与空闲提示
 
 ## Problem
 The left sidebar renders a distinct pill per terminal status, so approval waits and input waits present as two colors, two icons, and two labels for one user decision: open the terminal and answer. The workspace tab strip carries no status at all, and the chips beside it use the legacy `accentColor()` helper with three colors that diverge from the sidebar contract. A reader who switches by tab instead of split panes leaves waits and failures behind inactive tabs with no visible cue.

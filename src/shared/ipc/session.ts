@@ -3,8 +3,11 @@
 // .agents/notes/sessions/records/session-resume-detail.md
 // Conversation titles and recent discussion preview:
 // .agents/notes/sessions/records/session-content-truth-kernel.md
+import type { ConversationDisplayMode } from '../conversation-display'
+
 export const SESSION_CHANNELS = {
   list: 'session:list',
+  historyPage: 'session:history-page',
   recent: 'session:recent',
   refreshLiveTitles: 'session:refresh-live-titles',
   get: 'session:get',
@@ -42,8 +45,10 @@ export interface AgentSessionSummary {
   firstPrompt: string
   /** Provider-authored conversation title, independent of the first question. */
   title?: string
-  /** Recent conversation prose; a preview, not a generated summary. */
+  /** Bounded recent conversation prose with line breaks for Markdown previews. */
   conversationPreview?: string
+  /** Last confirmed file change in the visible native turn, when available. */
+  recentFile?: string
   turnCount: number
   checkpointCount: number
   status: AgentSessionStatus
@@ -79,6 +84,28 @@ export interface SessionFilter {
   cwd?: string
   engine?: string
   includeArchived?: boolean
+}
+
+export const SESSION_PAGE_SIZE = 20
+
+export interface SessionHistoryFilter extends SessionFilter {
+  archivedOnly?: boolean
+  search?: string
+}
+
+export interface SessionHistoryRequest {
+  filter: SessionHistoryFilter
+  limit: number
+  offset?: number
+  revision?: number
+}
+
+export interface SessionHistoryPage {
+  sessions: AgentSessionSummary[]
+  total: number
+  counts: { all: number; archived: number }
+  offset: number
+  revision: number
 }
 
 export const RECENT_SESSION_COUNT = 4
@@ -120,6 +147,8 @@ export interface SessionContinueInput {
   sessionId: string
   engine?: string
   mode?: SessionContinueMode
+  /** Desktop view preference. Legacy callers can still request a plain CLI launch. */
+  initialView?: ConversationDisplayMode
   /**
    * Workspace the new terminal should show in. External rows carry no
    * workspace of their own, so the caller passes the one it is viewing.
@@ -214,6 +243,7 @@ export function canOfferSessionResume(source: { engine: string; external?: boole
 
 export interface SessionAPI {
   list(filter?: SessionFilter): Promise<AgentSessionSummary[]>
+  historyPage(request: SessionHistoryRequest): Promise<SessionHistoryPage>
   recent(query: RecentSessionQuery): Promise<RecentSessionResult>
   refreshLiveTitles(terminalIds: string[]): Promise<void>
   get(sessionId: string): Promise<AgentSessionDetail | null>

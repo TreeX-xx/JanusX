@@ -240,7 +240,7 @@ export class TerminalContextCoordinator {
   }
 
   // Note: owned Codex protocol identity, never hook/renderer identity — see
-  // .agents/notes/terminal/usage-telemetry-hook-decoupling.md
+  // .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
   bindNativeSession(terminalId: string, sessionId: string): boolean {
     const request = this.requests.get(terminalId)
     if (this.stopping || !this.nativeTerminals.has(terminalId) || (request?.preset !== 'codex' && request?.preset !== 'agy') || !sessionId.trim()) return false

@@ -32,7 +32,7 @@
       }
     }
   },
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -45,7 +45,7 @@ JanusX 的 hook 链路即发即忘：`AgentHookBridge` 校验 token 后把 paylo
 
 Orca 用两层机制解决同一问题，机制已在 [orca 解析 note](../../terminal/orca-terminal-acquisition-parsing.md) 中源码级验证：`last-status.json` 持久化加 launch-token 围栏的 spool 重放负责跨重启恢复；启动令牌哈希到 pane 级证据，配合 retired/closed-tab 抑制与 new-turn 重绑定，在接受、重启、抑制之间做权威处置。JanusX 目前两层都没有，`resolveTerminal` 的 engine/cwd 启发式兜底会在多终端同引擎场景误归属。
 
-与 [外部会话 backfill note](./external-session-transcript-backfill.md) 的分工构成 Orca 可靠性模式的两项落地：backfill 以拉取 transcript 存储解决「外部启动、从未进入 JanusX 的会话」的可见性；本 note 以推入路径的持久化解决「JanusX 启动、hook 已发出但进程内丢失」的可靠性。两者根因不同、存储不同、触发不同，互不覆盖。
+与 [外部会话 backfill note](./external-session-backfill.md) 的分工构成 Orca 可靠性模式的两项落地：backfill 以拉取 transcript 存储解决「外部启动、从未进入 JanusX 的会话」的可见性；本 note 以推入路径的持久化解决「JanusX 启动、hook 已发出但进程内丢失」的可靠性。两者根因不同、存储不同、触发不同，互不覆盖。
 
 ## Decision
 

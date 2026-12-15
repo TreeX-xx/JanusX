@@ -1,4 +1,107 @@
-import { expect, test } from '@playwright/test'
+import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
+import { expect, test, type Locator } from '@playwright/test'
+
+const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
+
+test('the publisher label distinguishes JanusX plugins from the connected service and rendering library', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery')
+  for (const [id, expected] of [['notion', 'Notion Labs, Inc.'], ['mermaid', 'Mermaid.js（本地渲染）']]) {
+    await page.locator(`[data-catalog-id="official.${id}"]`).click()
+    const detail = page.locator('[data-catalog-detail]')
+    await expect(detail.getByText('JanusX 官方发布', { exact: true })).toBeVisible()
+    await detail.getByText('版本与安装信息', { exact: true }).click()
+    await expect(detail.getByText(expected, { exact: true })).toBeVisible()
+    if (id === 'notion') await expect(detail.getByText('Notion MCP · OAuth', { exact: true })).toBeVisible()
+    await detail.getByRole('button', { name: '探索插件' }).click()
+  }
+})
+
+test('a signed package from another publisher never receives the JanusX label', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-publisher=Studio&en')
+  await page.locator('[data-catalog-id="official.blueprint"]').click()
+  const detail = page.locator('[data-catalog-detail]')
+  await expect(detail.getByText('Published by Studio', { exact: true })).toBeVisible()
+  await detail.getByRole('button', { name: 'Install', exact: true }).click()
+  const review = detail.getByRole('region', { name: 'Review permissions' })
+  await expect(review).toContainText('Published by Studio')
+  await expect(review).not.toContainText('Official release')
+  await review.getByRole('button', { name: 'Grant and enable' }).click()
+  await expect(review).toHaveCount(0)
+  await detail.locator('button').first().click()
+  await page.getByRole('tab', { name: /^Installed/ }).click()
+  await expect(page.locator('[data-plugin-id]')).toContainText('Published by Studio')
+})
+
+test('automations and repository are installable from their catalog categories on a fresh profile', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&en')
+  const installed = page.getByRole('tab', { name: /^Installed/ })
+  await installed.click()
+  await expect(installed).toContainText('0')
+  await expect(page.locator('[data-plugin-id]')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Discover plugins' }).click()
+  for (const [id, category] of [
+    ['official.automations', 'collaborationPlugins'],
+    ['official.repository', 'integrationPlugins'],
+  ]) {
+    const card = page.locator(`#plugin-group-${category} [data-catalog-id="${id}"]`)
+    await expect(card).toBeVisible()
+    await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    await card.click()
+    await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeEnabled()
+    await page.locator('[data-catalog-detail] button').first().click()
+  }
+})
+
+test('the plugin manager and installed plugin settings center the cold load hint', async ({ page }) => {
+  await page.goto('/settings.html?plugin-market&en')
+  const main = page.locator('[data-workbench-settings] main')
+  const hint = main.getByText('Loading…', { exact: true })
+  const manager = main.locator('[data-plugin-settings]')
+  const settings = main.locator('[data-plugin-settings-page]')
+  const expectCentered = async (label: Locator) => {
+    await expect(label).toBeVisible()
+    const offset = await label.evaluate(element => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const text = range.getBoundingClientRect()
+      const body = element.closest('main')!.getBoundingClientRect()
+      return { x: Math.abs(text.x + text.width / 2 - body.x - body.width / 2), y: Math.abs(text.y + text.height / 2 - body.y - body.height / 2) }
+    })
+    expect(offset.x).toBeLessThan(2)
+    expect(offset.y).toBeLessThan(26)
+  }
+  await page.evaluate(() => {
+    const plugins = window.electron.plugins!
+    const request = plugins.request
+    const held = new Promise<void>(resolve => window.addEventListener('release-fixture-mount', () => resolve(), { once: true }))
+    plugins.request = async input => {
+      if (input.type === 'mount') await held
+      return request(input)
+    }
+  })
+  for (const [tab, chunk, content] of [
+    ['plugins', 'PluginSettingsPanel', manager],
+    ['extension:official.blueprint/settings', 'PluginSettingsView', settings],
+  ] as const) {
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    await page.route(new RegExp(`/${chunk}\\.tsx(?:\\?|$)`), async route => { await held; await route.continue() })
+    try {
+      await page.locator(`[data-tab="${tab}"]`).click()
+      await expectCentered(hint)
+    } finally { release() }
+    await expect(content).toBeVisible()
+    if (tab === 'plugins') {
+      await page.getByRole('button', { name: 'Install Blueprint', exact: true }).click()
+      await page.getByRole('button', { name: 'Grant and enable', exact: true }).click()
+    } else {
+      try { await expectCentered(settings.getByText('Loading…', { exact: true })) }
+      finally { await page.evaluate(() => window.dispatchEvent(new Event('release-fixture-mount'))) }
+      await expect(settings.getByRole('button', { name: 'Retry plugin view' })).toBeVisible()
+    }
+    await expect(hint).toHaveCount(0)
+  }
+})
 
 test('synthetic official market: Blueprint settings appear only after enabling and leave on disable/uninstall', async ({ page }) => {
   await page.goto('/settings.html?tab=experimental&plugin-market&en')
@@ -11,7 +114,8 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   const card = page.locator('[data-catalog-id="official.blueprint"]')
   const detail = page.locator('[data-catalog-detail="official.blueprint"]')
   const search = page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })
-  await expect(page.locator('[data-catalog-feature]')).toHaveAttribute('data-catalog-feature', 'official.blueprint')
+  await expect(page.getByText('Plugin guide', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-catalog-feature]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'SuperAgent', exact: true })).toHaveCount(0)
   await search.fill('missing-plugin')
   await expect(card).toHaveCount(0)
@@ -21,16 +125,20 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await search.fill('')
   await page.screenshot({ path: 'artifacts/plugins/market-desktop.png', fullPage: true })
   await card.click()
-  await expect(detail).toContainText('Official')
+  await expect(detail.getByText('Official release by JanusX', { exact: true })).toBeVisible()
+  await detail.getByText('Getting started', { exact: true }).click()
   await expect(detail.getByRole('img', { name: /Blueprint workbench/ })).toBeVisible()
   await detail.getByRole('button', { name: 'Install', exact: true }).click()
-  await expect(detail.getByRole('button', { name: 'Review permissions' })).toBeEnabled()
   await expect(navigation).toHaveCount(0)
   await expect(page.locator('[data-plugin-native]')).toHaveCount(0)
-  await detail.getByRole('button', { name: 'Review permissions' }).click()
   const review = detail.getByRole('region', { name: 'Review permissions' })
   await expect(review.getByRole('checkbox')).toHaveCount(0)
+  await expect(review).toContainText('Official release by JanusX · v')
+  await expect(review).not.toContainText('JanusX · Official')
   await expect(review).toContainText('all current and future workspaces')
+  await expect(review.locator('code:visible')).toHaveCount(0)
+  await review.locator('summary').filter({ hasText: 'Requested permissions' }).click()
+  await expect(review.getByText('https://api.typesafe.ai', { exact: true })).toBeVisible()
   await review.getByRole('button', { name: 'Grant and enable' }).click()
   await expect(navigation).toBeVisible()
   await detail.getByRole('button', { name: 'Open settings' }).click()
@@ -43,7 +151,8 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await expect(installed).toHaveCount(0)
   await installedSearch.fill('blueprint')
   await expect(installed).toBeVisible()
-  await installed.getByText('Manage and configure', { exact: true }).click()
+  await expect(installed).toContainText('Official release by JanusX')
+  await installed.locator('[data-plugin-management] > summary').click()
   await installed.getByText('Entries and shortcuts', { exact: true }).click()
   const visibleEntry = installed.getByRole('switch', { name: /Show in toolbox/ })
   await expect(visibleEntry).toBeChecked()
@@ -71,6 +180,7 @@ test('synthetic official market: Blueprint settings appear only after enabling a
   await page.keyboard.press('Escape')
   await page.getByRole('tab', { name: 'Discover plugins', exact: true }).click()
   await card.click()
+  await detail.getByText('Release and installation', { exact: true }).click()
   await detail.getByRole('button', { name: 'Uninstall', exact: true }).click()
   await page.getByRole('alertdialog', { name: 'Uninstall', exact: true }).getByRole('button', { name: 'Confirm', exact: true }).click()
   await categories.click()
@@ -84,16 +194,19 @@ test('synthetic official market: Blueprint settings appear only after enabling a
 
 test('featured plugins and responsive catalog rows open standalone details and restore the browsing context', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery')
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&theme=white')
   await page.getByRole('tab', { name: '发现插件', exact: true }).click()
   const cards = page.locator('[data-catalog-id]')
-  await expect(cards).toHaveCount(4)
+  await expect(cards).toHaveCount(12)
+  const collaboration = page.locator('#plugin-group-collaborationPlugins')
+  await expect.poll(() => collaboration.locator(workflowxIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   const first = await cards.nth(0).boundingBox()
   const second = await cards.nth(1).boundingBox()
   expect(first!.y).toBe(second!.y)
   expect(second!.x).toBeGreaterThan(first!.x)
   await page.screenshot({ path: 'artifacts/plugins/market-grid-desktop.png', fullPage: true })
   const feature = page.locator('[data-catalog-feature]')
+  await page.getByText('插件使用指南', { exact: true }).click()
   await feature.getByRole('button', { name: 'SuperAgent', exact: true }).click()
   await expect(feature.getByRole('heading', { name: 'SuperAgent' })).toBeVisible()
   await expect.poll(() => feature.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
@@ -107,6 +220,7 @@ test('featured plugins and responsive catalog rows open standalone details and r
   await detail.getByRole('button', { name: '探索插件' }).click()
   await expect(featureLink).toBeFocused()
   await expect(feature.getByRole('button', { name: 'SuperAgent', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByText('插件使用指南', { exact: true }).click()
   await page.setViewportSize({ width: 560, height: 760 })
   const narrowFirst = await cards.nth(0).boundingBox()
   const narrowSecond = await cards.nth(1).boundingBox()
@@ -114,16 +228,66 @@ test('featured plugins and responsive catalog rows open standalone details and r
   expect(await page.locator('[data-plugin-settings]').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.screenshot({ path: 'artifacts/plugins/market-grid-narrow.png', fullPage: true })
   const search = page.getByRole('searchbox')
-  await search.fill('架构')
+  await search.fill('工程标准')
   await expect(feature).toHaveCount(0)
   await expect(cards).toHaveCount(1)
   await cards.first().focus()
   await page.keyboard.press('Enter')
-  await expect(detail).toBeVisible()
+  await expect(detail.locator(workflowxIcon)).toBeVisible()
   await expect(cards.first()).toBeHidden()
   expect(await detail.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(detail).toHaveCount(0)
-  await expect(search).toHaveValue('架构')
+  await expect(search).toHaveValue('工程标准')
   await expect(cards.first()).toBeFocused()
+})
+
+test('quick installation reviews the individual plugin, and developer tools disclose on demand', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery&theme=white')
+  const catalog = page.locator('[data-plugin-catalog]')
+  await expect(catalog.getByRole('button', { name: '安装 Blueprint' })).toBeEnabled()
+  const group = catalog.getByRole('button', { name: /工作与协作/ })
+  await group.click()
+  await expect(catalog.getByRole('button', { name: '安装 Blueprint' })).toBeHidden()
+  await group.click()
+  await catalog.getByRole('button', { name: '安装 Blueprint' }).click()
+  const review = page.getByRole('region', { name: '审阅权限' })
+  await expect(review).toContainText('全部现有和未来的工作区')
+  await expect(review).toContainText('本机服务')
+  await review.getByRole('button', { name: '取消' }).click()
+  await expect(page.locator('[data-tab="extension:official.blueprint/settings"]')).toHaveCount(0)
+  await page.getByRole('tab', { name: /已安装/ }).click()
+  const row = page.locator('[data-plugin-id="official.blueprint"]')
+  await expect(row.getByRole('button', { name: '卸载' })).toBeHidden()
+  await row.getByRole('button', { name: '审阅权限' }).click()
+  await review.getByRole('button', { name: '授权并启用' }).click()
+  await expect(page.locator('[data-tab="extension:official.blueprint/settings"]')).toBeVisible()
+  await page.getByRole('tab', { name: '开发者' }).click()
+  await expect(page.getByRole('button', { name: '链接开发目录' })).toBeHidden()
+  await page.getByRole('checkbox').check()
+  await expect(page.getByRole('checkbox')).toBeChecked()
+  await page.getByText('添加本地插件', { exact: true }).click()
+  await page.getByRole('button', { name: '链接开发目录' }).click()
+  await expect(page.getByRole('tab', { name: '开发者' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: '复制安装目录' })).toBeEnabled()
+  await page.getByText('运行日志', { exact: true }).click()
+  await expect(page.getByText('共 0 条运行记录')).toBeVisible()
+})
+
+test('importing WorkflowX before catalog listing shows its icon in the installed row and permission review', async ({ page }) => {
+  await page.goto('/settings.html?tab=plugins&plugin-market&en')
+  await expect(page.locator('[data-catalog-id="official.blueprint"]')).toBeVisible()
+  await expect(page.locator('[data-catalog-id="official.workflowx"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Import plugin package' })).toHaveCount(0)
+  await (await developerPackageButton(page)).click()
+  const row = page.locator('[data-plugin-id="official.workflowx"]')
+  await expect(page.getByRole('tab', { name: /^Installed/ })).toHaveAttribute('aria-selected', 'true')
+  const review = row.getByRole('region', { name: 'Review permissions' })
+  await expect(review).toContainText('JanusX')
+  await expect(review.locator(workflowxIcon)).toBeVisible()
+  await expect(review.getByRole('button', { name: 'Grant and enable' })).toBeVisible()
+  await review.getByRole('button', { name: 'Cancel' }).click()
+  await expect(row.locator(workflowxIcon)).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Review permissions' })).toBeEnabled()
+  await expect(page.locator('[data-tab="extension:official.workflowx/settings"]')).toHaveCount(0)
 })

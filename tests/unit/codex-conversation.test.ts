@@ -4,6 +4,121 @@ import { parseConversationSlashCommand } from '../../src/shared/conversation-dis
 import { EventEmitter, once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
 import { codexFixture } from './codex-conversation.fixture'
+import { createConversationTurns } from '../../src/renderer/src/lib/conversation-turns'
+
+describe('desktop Codex reading window', () => {
+  function desktop() {
+    const controller = new DesktopCodexConversation('desktop', () => {})
+    onTestFinished(() => controller.dispose())
+    const wire = controller as unknown as {
+      attach(thread: object): void
+      receive(event: object): void
+      loadResumedHistory(threadId: string): Promise<void>
+      call(method: string, params: { cursor?: string }): Promise<object>
+    }
+    wire.attach({ id: 'main', turns: [] })
+    const emit = (method: string, params: object) => wire.receive({ method, params: { threadId: 'main', ...params } })
+    const complete = (turnId: string, item: object) => emit('item/completed', { turnId, item })
+    return { controller, wire, emit, complete }
+  }
+  const prompt = { id: 'input', type: 'userMessage', content: [{ type: 'text', text: 'Same question' }] }
+  const answer = { id: 'reply', type: 'agentMessage', phase: 'final_answer', text: 'Final answer' }
+
+  it('keeps prompts, steers and answers after both native limits, with failures and active output intact', () => {
+    const { controller, complete, emit } = desktop()
+    complete('first', prompt)
+    complete('first', answer)
+    emit('turn/started', { turn: { id: 'work' } })
+    complete('work', prompt)
+    const command = { type: 'commandExecution', command: 'check', aggregatedOutput: 'x'.repeat(24000) }
+    for (let i = 0; i < 60; i++) complete('work', { ...command, id: String(i) })
+    const earlier = controller.snapshot()
+    expect(earlier.truncated).toBe(false)
+    expect(earlier.items[3]).toMatchObject({ id: 'work:0', deferred: true, activity: 'check' })
+    expect(earlier.items[3].text.length).toBeLessThanOrEqual(512)
+    expect(earlier.items.at(-1)?.text).toContain(command.aggregatedOutput)
+    complete('work', { ...prompt, id: 'steer' })
+    complete('work', { id: 'failed', type: 'commandExecution', status: 'failed', command: 'check', aggregatedOutput: 'failure reason' })
+    complete('work', { id: 'file', type: 'fileChange', changes: [{ path: 'file.txt', diff: '+changed' }] })
+    for (let i = 60; i < 600; i++) complete('work', { type: 'commandExecution', id: String(i), command: 'check' })
+    emit('item/started', { turnId: 'work', item: { id: 'active', type: 'commandExecution', command: 'running' } })
+    emit('item/commandExecution/outputDelta', { turnId: 'work', itemId: 'active', delta: command.aggregatedOutput })
+    expect(controller.snapshot().items.at(-1)).toMatchObject({ status: 'inProgress', text: 'running\n' + command.aggregatedOutput })
+    complete('work', answer)
+    emit('turn/completed', { turn: { id: 'work', status: 'completed' } })
+    const result = controller.snapshot()
+    expect(result.truncated).toBe(false)
+    expect(result.items.length).toBeLessThanOrEqual(500)
+    expect(result.items.filter(item => item.type === 'userMessage').map(item => item.id)).toEqual(['first:input', 'work:input', 'work:steer'])
+    expect(result.items.filter(item => item.type === 'agentMessage').map(item => item.id)).toEqual(['first:reply', 'work:reply'])
+    const turn = createConversationTurns('codex')(result.items, null)[1]
+    expect(turn.changes?.files[0].patches).toEqual(['+changed'])
+    expect(turn.groups.filter(group => group.process).map(group => [group.summary.count, group.summary.failed])).toEqual([[60, 0], [543, 1]])
+    expect(result.items.find(item => item.id === 'work:failed')?.text).toContain('failure reason')
+  })
+
+  it('restores multiple native pages, matching repeated text by ID and keeping concurrent live rows', async () => {
+    const { wire, controller, complete } = desktop()
+    const entries = Array.from({ length: 45 }, (_, i) => [prompt, answer].map(item => ({ turnId: String(i), item }))).flat().reverse()
+    const call = vi.spyOn(wire, 'call').mockImplementation(async (_method, params) => {
+      const start = Number(params.cursor ?? 0)
+      return { data: entries.slice(start, start + 40), nextCursor: start + 40 < entries.length ? String(start + 40) : null }
+    })
+    const loading = wire.loadResumedHistory('main')
+    complete('44', { ...answer, text: 'Newer version' })
+    complete('live', prompt)
+    await loading
+    const result = controller.snapshot()
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(result.items[0].id).toBe('5:input')
+    expect(result.items.filter(item => item.id === '44:reply').map(item => item.text)).toEqual(['Newer version'])
+    expect(result.items.at(-1)?.id).toBe('live:input')
+    expect(result.truncated).toBe(true)
+  })
+
+  it('recovers a prompt clipped during native attach without replacing the live tail', async () => {
+    const { controller, wire } = desktop()
+    const logs = Array.from({ length: 42 }, (_, i) => ({
+      type: 'commandExecution', id: 'log' + i, command: 'build', aggregatedOutput: 'x'.repeat(30000),
+    }))
+    const entries = [prompt, ...logs, answer].map(item => ({ turnId: 'old', item })).reverse()
+    vi.spyOn(wire, 'call').mockImplementation(async (_method, params) =>
+      params.cursor ? { data: entries.slice(40) } : { data: entries.slice(0, 40), nextCursor: 'more' })
+    wire.attach({ id: 'resumed', turns: [{ id: 'old', status: 'completed', items: [prompt, ...logs, answer] }] })
+    expect(controller.state.truncated).toBe(true)
+    await vi.waitFor(() => expect(controller.state.truncated).toBe(false))
+    const { items } = controller.snapshot()
+    expect(items.map(item => item.id)).toEqual(entries.reverse().map(entry => 'old:' + entry.item.id))
+    expect(items.at(-2)?.text.length).toBeGreaterThan(30000)
+  })
+
+  it('retains long-answer and file anchors with bounded, Unicode-safe previews', () => {
+    const { controller, complete } = desktop()
+    complete('start', prompt)
+    complete('start', { id: 'patch', type: 'fileChange', changes: [{ path: 'src/report.ts', diff: 'x'.repeat(511) + '🌲'.repeat(15000) }] })
+    for (let i = 0; i < 40; i++) complete(String(i), { ...answer, text: 'x'.repeat(3999) + '🌲'.repeat(14000) })
+    const { items, truncated } = controller.snapshot()
+    expect(truncated).toBe(false)
+    expect(items[0].id).toBe('start:input')
+    expect(items[1]).toMatchObject({ truncated: true, files: [{ path: 'src/report.ts', diff: 'x'.repeat(511) }] })
+    expect(items[2]).toMatchObject({ truncated: true, text: 'x'.repeat(3999) })
+    expect(items.at(-1)?.text).toHaveLength(31999)
+    expect(items.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThan(1_000_000)
+  })
+
+  it('keeps the first page after a read failure and ignores late pages from a replaced thread', async () => {
+    const { wire, controller } = desktop()
+    const call = vi.spyOn(wire, 'call').mockResolvedValueOnce({ data: [{ turnId: 'old', item: prompt }], nextCursor: 'more' })
+      .mockRejectedValueOnce(new Error('offline'))
+    await wire.loadResumedHistory('main')
+    expect(controller.snapshot()).toMatchObject({ truncated: true, items: [{ id: 'old:input' }] })
+    call.mockResolvedValue({ data: [{ turnId: 'old', item: prompt }] })
+    const late = wire.loadResumedHistory('main')
+    wire.attach({ id: 'replacement', turns: [] })
+    await late
+    expect(controller.snapshot()).toMatchObject({ threadId: 'replacement', truncated: false, items: [] })
+  })
+})
 
 it('configures the desktop app-server to consume steers at sampling boundaries', async () => {
   const session = new DesktopCodexConversation('desktop', () => {})

@@ -1,13 +1,12 @@
 import { ScrollArea } from '@janusx/ui'
 import { createRoot } from 'react-dom/client'
-import { connectPlugin } from '@janusx/plugin-sdk'
+import { connectPluginWithInfo } from '@janusx/plugin-sdk'
 import { WorkerSettings, type SettingsCall } from './WorkerSettings'
 import '@janusx/plugin-sdk/theme.css'
 import './settings.css'
 
 async function start() {
-  const api = await connectPlugin()
-  const info = await api.app.getInfo()
+  const { api, info } = await connectPluginWithInfo()
   const root = createRoot(document.getElementById('root')!)
   const call: SettingsCall = (method, input = {}) => api.native.call({ method, input })
   const setLocale = (locale: string) => {

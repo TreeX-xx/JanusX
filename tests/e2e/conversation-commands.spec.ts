@@ -46,6 +46,17 @@ test('catalog loading leaves ordinary input and terminal inspection available', 
   await page.evaluate(() => (window as any).codexFixture.releaseCatalog())
 })
 
+test('Enter on the refresh button refreshes the catalog and preserves the command draft', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  await page.evaluate(() => (window as any).codexFixture.catalog())
+  const input = page.locator('[data-conversation-input]')
+  await input.fill('/review')
+  await page.getByRole('button', { name: 'Refresh commands', exact: true }).press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.commands.map((command: any) => command.type))).toContain('commands')
+  await expect(input).toHaveText('/review')
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.commands.some((command: any) => command.type === 'invoke'))).toBe(false)
+})
+
 test('new conversation can hand off before timeout without locking the interface', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await page.evaluate(() => (window as any).codexFixture.holdNew())

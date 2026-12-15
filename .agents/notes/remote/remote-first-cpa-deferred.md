@@ -7,9 +7,9 @@
   "created": "2026-10-07",
   "class": "architecture",
   "tags": ["0.9.1","remote","team","cliproxy","roadmap"],
-  "updated": "2026-11-20T12:06:46Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
-  "disposition": {"reason": "0.9.1 的排期取舍已结束，个人远程改用 Android 客户端，CPA 已独立作为官方插件分发。"}
+  "disposition": {"reason":"0.9.1 的排期取舍已结束，个人远程改用 Android 客户端，CPA 已独立作为官方插件分发。"}
 }
 ---
 
@@ -21,7 +21,7 @@
 
 ## Decision
 
-0.9.1 优先验证个人远程终端，将 CPA 和团队数据同步延期。当时拟采用 Web 控制端，原范围保存在[公网 Web 需求](requirements/public-web-terminal-foundation.md)。后续移动端转向[Android 配对与终端](android-pairing-handshake.md)。
+0.9.1 优先验证个人远程终端，将 CPA 和团队数据同步延期。当时拟采用 Web 控制端，原范围保存在[公网 Web 需求](mobile/requirements/public-web-terminal-foundation.md)。后续移动端转向[Android 配对与终端](mobile/android-pairing-handshake.md)。
 
 ## Alternatives considered
 

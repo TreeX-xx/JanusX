@@ -626,6 +626,7 @@
     "settings": "功能设置"
   },
   "memorySettings": {
+    "loading": "加载中…",
     "groups": {
       "capture": "记忆积累",
       "recall": "对话使用",

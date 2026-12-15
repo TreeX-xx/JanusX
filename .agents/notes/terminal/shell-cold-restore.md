@@ -36,12 +36,12 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:51.184Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bdd26e4e-8207-4c1f-8ea3-21f450ee7570"
 }
 ---
 
-# Cold-restore shells with one-shot layout
+# Shell 冷启动与布局恢复
 
 ## Problem
 

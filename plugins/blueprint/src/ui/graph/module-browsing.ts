@@ -1,6 +1,6 @@
 // Note: scoped module navigation — see .agents/notes/blueprint/navigation/requirements/module-browsing.md
 import type { Blueprint } from '../../shared/janus/types'
-import { resolveArchitectureNote, type ArchitectureProjection } from './architecture-view'
+import type { ArchitectureProjection } from './architecture-view'
 
 export const DOCUMENT_KINDS = ['note', 'idea', 'requirement', 'decision', 'task'] as const
 export const UNASSIGNED_SCOPE = '@unassigned'
@@ -22,7 +22,7 @@ export function moduleOwners(source: Blueprint, projection: ArchitectureProjecti
     if (!node) continue
     const ownerUri = node.note?.module ?? node.note?.metadata?.module
     if (ownerUri) {
-      const owner = resolveArchitectureNote(source, id, ownerUri)
+      const owner = projection.resolve(id, ownerUri)
       if (owner && projection.roles[owner]) owners[id] = owner
       continue
     }
@@ -33,7 +33,7 @@ export function moduleOwners(source: Blueprint, projection: ArchitectureProjecti
     while (source.nodes[cursor]) {
       const current = source.nodes[cursor]
       const uri = current.note?.parent ?? current.note?.metadata?.parent
-      const parent = uri ? resolveArchitectureNote(source, cursor, uri) : current.parentId
+      const parent = uri ? projection.resolve(cursor, uri) : current.parentId
       if (!parent || seen.has(parent)) break
       if (projection.roles[parent]) { owners[id] = parent; break }
       seen.add(parent); cursor = parent

@@ -32,7 +32,8 @@ test('signed Docker plugin: global manager, CLI fixture actions, live logs and P
       return app!.context().pages().find(item => item.url().startsWith('janusx-plugin:'))!
     }
     const close = async () => {
-      const tab = page.locator('[data-tab-id*="official.docker"]'); await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
+      const tab = page.locator('[data-tab-id*="official.docker"]')
+      await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
       try { await expect(tab).toHaveCount(0) } finally { await page.mouse.up() }
     }
     let plugin = await open()
@@ -170,7 +171,8 @@ test('managed runtime setup: explicit installation, retry, page release and auto
     await expect(plugin.locator('.runtime-setup').getByRole('alert')).toContainText('fixture-download-failed')
     await plugin.getByRole('button', { name: 'Install and start' }).click()
     await expect(plugin.getByRole('status')).toContainText('Installing Docker Engine')
-    const tab = page.locator('[data-tab-id*="official.docker"]'); await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
+    const tab = page.locator('[data-tab-id*="official.docker"]')
+    await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
     try { await expect(tab).toHaveCount(0) } finally { await page.mouse.up() }
     plugin = await open()
     await expect(plugin.getByRole('status')).toContainText('Installing Docker Engine')
@@ -196,8 +198,9 @@ test('managed runtime setup: explicit installation, retry, page release and auto
     await expect(plugin.getByRole('button', { name: 'Open terminal', exact: true })).toBeVisible()
     await plugin.getByRole('button', { name: 'Open terminal', exact: true }).click()
     await expect(plugin.locator('.xterm-rows')).toContainText('fixture-shell:')
-    await page.locator('[data-tab-id*="official.docker"] [data-tab-close]').hover(); await page.mouse.down()
-    try { await expect(page.locator('[data-tab-id*="official.docker"]')).toHaveCount(0) } finally { await page.mouse.up() }
+    const tab = page.locator('[data-tab-id*="official.docker"]')
+    await tab.locator('[data-tab-close]').hover(); await page.mouse.down()
+    try { await expect(tab).toHaveCount(0) } finally { await page.mouse.up() }
     plugin = await open()
     await expect(plugin.getByRole('button', { name: 'Change environment' })).toContainText('Ubuntu-24.04')
     await expect(plugin.getByRole('button', { name: 'Close shell' })).toBeVisible()

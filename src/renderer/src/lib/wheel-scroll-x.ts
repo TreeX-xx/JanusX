@@ -1,4 +1,4 @@
-// Note: 隐藏滚动条的横向标签条由滚轮驱动，竖向滚轮换轴、触控板横向手势走原生 — see .agents/notes/workbench/preview-editor-display-style.md
+// Note: 隐藏滚动条的横向标签条由滚轮驱动，竖向滚轮换轴、触控板横向手势走原生 — see .agents/notes/workbench/files/preview-editor-display-style.md
 const DOM_DELTA_PIXEL = 0
 const DOM_DELTA_LINE = 1
 const LINE_HEIGHT_PX = 16

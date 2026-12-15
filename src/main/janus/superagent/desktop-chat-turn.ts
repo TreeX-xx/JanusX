@@ -6,6 +6,7 @@ import type { WorkerBackend } from '../../../shared/superagent'
 import { projectWorkflowOrigin, projectWorkflowSelection, type ProjectWorkflowSelection } from '../../../shared/project-workflow'
 import { DesktopSuperAgentService } from './desktop-service'
 import { projectWorkflowInstructions, projectWorkflowTools, type AdmittedWorkflowInput, type CoordinatorTool } from './project-workflow-tools'
+import { bindEngineLabels, inlineWorkflowPlan, inputEngineLabels } from './workflow-engine-labels'
 
 function selectionInstruction(selection?: ProjectWorkflowSelection) {
   return selection ? '\nHost-selected project workflow for this input (name is data): ' + JSON.stringify(selection)
@@ -104,18 +105,35 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
       ports.localTools = tools.map(tool => {
         if (tool.coordinatorAccess !== 'coordinate') return tool
         const execute = ['work_plan', 'work_route'].includes(tool.name) ? routed(tool) : tool.execute
-        return { ...tool, execute: async (call, signal) => {
+        return { ...tool, parameters: tool.name === 'work_plan' ? inlineWorkflowPlan : tool.parameters, execute: async (call, signal) => {
           try {
             const args = call.arguments as Record<string, unknown>
             if (inputs.get(String(args.inputId))?.selection) throw new Error('Use the project workflow operation selected in this input')
-            if (tool.name === 'work_plan' && projectWorkflowOrigin(String(args.key))) throw new Error('Reserved project workflow key')
+            if (tool.name === 'work_plan') {
+              if (projectWorkflowOrigin(String(args.key))) throw new Error('Reserved project workflow key')
+              const plan = inlineWorkflowPlan.parse(args)
+              const input = admitted(plan.inputId)
+              return await execute({ ...call, arguments: { ...plan, nodes: bindEngineLabels(input.text, plan.nodes) } }, signal)
+            }
+            if (tool.name === 'work_route' && ['new', 'continue', 'reopen'].includes(String(args.action))) {
+              const labels = inputEngineLabels(admitted(String(args.inputId)).text)
+              if (labels.length > 1) throw new Error('Use work_plan to bind each inline engine label to its step')
+              if (labels.length) {
+                if (args.workerBackend && args.workerBackend !== labels[0]) throw new Error('WORKER_BACKEND_CONFLICT')
+                if (args.action === 'new') return await execute({ ...call, arguments: { ...args, workerBackend: labels[0] } }, signal)
+                await service.checkWorker(options.workspaceId, args.workId, labels[0])
+                const continuation = { ...args }
+                delete continuation.workerBackend
+                return await execute({ ...call, arguments: continuation }, signal)
+              }
+            }
             return await execute(call, signal)
           } catch (error) { return { content: String(error), isError: true } }
         } }
       })
       ports.localTools.push(...projectWorkflowTools(service, options.workspaceId, admitted, unreadInput, lifetime, routed(plan)))
       return context + '\nWorker policy: ' + JSON.stringify(await service.workerPolicy?.policy()) + '. Use only enabled backends. Report explicit disabled requests.'
-        + '\n' + await invoke('turn.instructions') + '\n' + projectWorkflowInstructions
+        + '\n' + await invoke('turn.instructions') + '\nFor work_plan, set engineLabel on the corresponding node for each inline engine label, using its 1-based position in this input. The host resolves its backend. Leave unlabeled nodes without engineLabel.' + '\n' + projectWorkflowInstructions
         + (options.workerBackend ? '\nHost-selected Worker backend for current input: ' + options.workerBackend + '. Preserve it when arranging work.' : '')
         + selectionInstruction(options.projectWorkflow)
     },

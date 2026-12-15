@@ -14,6 +14,7 @@ describe('bundled Android terminal WebView compatibility', () => {
     expect(() => parse(oldBuild.outputFiles![0].text, { ecmaVersion: 2017 })).toThrow()
     const shipped = readFileSync(assets + 'terminal.js', 'utf8')
     expect(() => parse(shipped, { ecmaVersion: 2017 })).not.toThrow()
+    expect(() => parse(readFileSync(assets + 'workbench.js', 'utf8'), { ecmaVersion: 2017 })).not.toThrow()
     // Browser-only xterm must not require the newer globalThis runtime API.
     expect(shipped).not.toMatch(/\bglobalThis\b/)
     expect(() => parse(readFileSync(assets + 'boot.js', 'utf8'), { ecmaVersion: 5 })).not.toThrow()
@@ -42,6 +43,11 @@ describe('bundled Android terminal WebView compatibility', () => {
     expect(html).toContain("img-src 'self'")
     expect(html).toContain("connect-src 'none'")
     expect(readFileSync(assets + 'favicon.svg', 'utf8')).toContain('<svg')
+    const workbench = readFileSync(assets + 'workbench.html', 'utf8')
+    expect(workbench).toContain("connect-src 'none'")
+    for (const [, asset] of workbench.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      expect(readFileSync(assets + asset).length).toBeGreaterThan(0)
+    }
   })
 
   it('supplies microtasks when the older WebView lacks queueMicrotask', async () => {
