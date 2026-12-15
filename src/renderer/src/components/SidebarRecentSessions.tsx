@@ -1,9 +1,7 @@
-import { groupTerminalsByWorktree, openWorkspaceSession } from '@/lib/select-workspace-terminal'
-import { numberSessions, type SessionNumber } from '@/lib/sidebar-session'
-import { useWorktreeStore } from '@/stores/worktree'
+import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
@@ -82,44 +80,19 @@ interface SidebarRecentSessionsProps {
 
 const SidebarSessions = createContext<{
   live: Map<string, AgentSessionSummary>
-  numbers: Map<string, SessionNumber>
   watching: Set<string>
   visible: boolean
 } | null>(null)
 
-// Own the numbers above collapsible groups. Hiding a branch must not reset its slots.
-function useSessionNumbers(terminals: Terminal[]) {
-  const trees = useWorktreeStore(s => s.worktreesByWorkspace)
-  const previous = useRef(new Map<string, SessionNumber>())
-  const numbers = useMemo(() => {
-    const result = new Map<string, SessionNumber>()
-    const projects = new Map<string, Terminal[]>()
-    for (const terminal of terminals) {
-      const list = projects.get(terminal.workspaceId) ?? []
-      list.push(terminal)
-      projects.set(terminal.workspaceId, list)
-    }
-    for (const [id, list] of projects) {
-      for (const group of groupTerminalsByWorktree(trees[id] ?? [], list)) {
-        const scope = group.worktree && !group.worktree.isMain ? id + '/' + group.worktree.path : id
-        numberSessions(scope, group.terminals, previous.current, result)
-      }
-    }
-    return result
-  }, [trees, terminals])
-  useLayoutEffect(() => { previous.current = numbers }, [numbers])
-  return numbers
-}
-
 export function useSidebarSession(terminal: Terminal, expanded: boolean) {
-  const { live, numbers, watching, visible } = useContext(SidebarSessions)!
+  const { live, watching, visible } = useContext(SidebarSessions)!
   const { id, preset, cwd } = terminal
   useLayoutEffect(() => {
     if (!expanded || !hasLiveSessionTitle(preset) || cwd.startsWith('janusx-workspace://')) return
     watching.add(id)
     return () => { watching.delete(id) }
   }, [expanded, watching, id, preset, cwd])
-  return { session: live.get(id), number: numbers.get(id)?.number, visible: visible && expanded }
+  return { session: live.get(id), visible: visible && expanded }
 }
 
 export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
@@ -158,7 +131,6 @@ export function SidebarRecentSessions({
     hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
   }
   const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
-  const numbers = useSessionNumbers(terminals)
   const [watching] = useState(() => new Set<string>())
   const live = useMemo(() => {
     const byId = new Map(sessions.map(session => [session.id, session]))
@@ -216,7 +188,7 @@ export function SidebarRecentSessions({
   }
 
   return <>
-    <SidebarSessions.Provider value={{ live, numbers, watching, visible }}>{children}</SidebarSessions.Provider>
+    <SidebarSessions.Provider value={{ live, watching, visible }}>{children}</SidebarSessions.Provider>
     {rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>

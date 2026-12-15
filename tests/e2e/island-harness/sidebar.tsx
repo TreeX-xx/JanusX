@@ -44,6 +44,8 @@ if (params.has('recognition')) {
   terminals.splice(0, terminals.length, ...ids.map((id, index) => ({
     ...terminals[0], id, name: 'codex', status: index === 2 ? 'needs-input' as const : 'wait' as const,
   })))
+  // The unmatched session still occupies its opening position in the main worktree.
+  terminals[1].cwd = 'C:/temporary'
   const first = ['请帮我看一下登录回调失败，先不改代码', '', '终端焦点', '历史去重', '侧栏动画', '']
   const titles = ['登录回调', undefined, '终端焦点', '历史去重', undefined, undefined]
   const listeners = new Set<() => void>()
@@ -69,6 +71,7 @@ if (params.has('recognition')) {
       useWorkspaceStore.getState().updateTerminal('sixth', { status: 'needs-approval' })
       useWorkspaceStore.getState().removeTerminal('shell')
     },
+    append: () => useWorkspaceStore.getState().addTerminal({ ...terminals[0], id: 'new', name: '新增会话' }),
     reset: () => { first[4] = ''; update() },
   } })
 }

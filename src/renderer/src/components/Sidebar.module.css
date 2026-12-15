@@ -165,10 +165,22 @@
   cursor: pointer;
 }
 .terminalRow[data-sidebar-terminal] {
+  position: relative;
   grid-template-columns: 18px auto minmax(0, 1fr) 12px;
   gap: 5px;
   padding-inline-end: calc(var(--sidebar-action-inset) + 4px);
 }
+.terminalRow[data-drop-position]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--interaction-accent);
+  pointer-events: none;
+}
+.terminalRow[data-drop-position='before']::after { top: 0; }
+.terminalRow[data-drop-position='after']::after { bottom: 0; }
 .terminalNumber { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--shell-dim); }
 .terminalRow:active { cursor: grabbing; }
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }

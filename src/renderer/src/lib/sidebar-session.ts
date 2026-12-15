@@ -33,20 +33,15 @@ export function sidebarSessionLabel(terminal: Pick<Terminal, 'name' | 'preset'>,
   return (terminal.preset !== 'shell' && promptLabel(session?.firstPrompt ?? '')) || engine
 }
 
-export interface SessionNumber { scope: string; number: number }
-
-/** Retain slots by terminal id, including when a sibling closes or changes status. */
-export function numberSessions(scope: string, terminals: Terminal[], previous: ReadonlyMap<string, SessionNumber>,
-  result: Map<string, SessionNumber>) {
-  let next = 1
-  for (const terminal of terminals) {
-    const prior = previous.get(terminal.id)
-    if (prior?.scope === scope) {
-      result.set(terminal.id, prior)
-      next = Math.max(next, prior.number + 1)
-    }
+/** Apply the sidebar's manual order to live rows only. New sessions follow in opening order. */
+export function orderedSidebarSessions(terminals: Terminal[], order?: string[]): Terminal[] {
+  if (!order) return terminals
+  const remaining = new Map(terminals.map(terminal => [terminal.id, terminal]))
+  const rows: Terminal[] = []
+  for (const id of order) {
+    const terminal = remaining.get(id)
+    if (terminal) rows.push(terminal)
+    remaining.delete(id)
   }
-  for (const terminal of terminals) {
-    if (!result.has(terminal.id)) result.set(terminal.id, { scope, number: next++ })
-  }
+  return rows.concat([...remaining.values()])
 }

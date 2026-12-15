@@ -32,28 +32,17 @@ interface WorktreeTerminalGroup {
 
 /** Terminals follow their worktree; unmatched fall back to main, then to a bare group. */
 export function groupTerminalsByWorktree(worktrees: WorktreeInfo[], terminals: Terminal[]): WorktreeTerminalGroup[] {
+  const fallback = worktrees.find(tree => tree.isMain) ?? worktrees[0]
+  if (!fallback) return terminals.length ? [{ worktree: null, terminals }] : []
   const buckets = new Map<string, Terminal[]>()
-  const unmatched: Terminal[] = []
   for (const terminal of terminals) {
-    const owner = terminal.cwd
-      ? worktrees.find((worktree) => isCwdWithinWorktree(terminal.cwd, worktree.path))
-      : undefined
-    if (owner) {
-      const list = buckets.get(owner.id) ?? []
-      list.push(terminal)
-      buckets.set(owner.id, list)
-    } else {
-      unmatched.push(terminal)
-    }
+    // Assign the fallback in place so unmatched sessions keep their opening order.
+    const owner = (terminal.cwd && worktrees.find(tree => isCwdWithinWorktree(terminal.cwd, tree.path))) || fallback
+    const list = buckets.get(owner.id) ?? []
+    list.push(terminal)
+    buckets.set(owner.id, list)
   }
-  const groups = worktrees.map((worktree) => ({ worktree, terminals: buckets.get(worktree.id) ?? [] }))
-  if (unmatched.length === 0) return groups
-  const fallback = groups.find((group) => group.worktree?.isMain) ?? groups[0]
-  if (fallback) {
-    fallback.terminals.push(...unmatched)
-    return groups
-  }
-  return [{ worktree: null, terminals: unmatched }]
+  return worktrees.map(worktree => ({ worktree, terminals: buckets.get(worktree.id) ?? [] }))
 }
 
 export function selectWorkspaceTerminal(terminal: Terminal) {

@@ -34,7 +34,7 @@ import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TeamFooter } from './team/TeamFooter'
 import type { Workspace, WorkspaceSidebarGroup, Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
-import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
+import { clearTerminalDragData, getActiveTerminalDragId, hasTerminalDrag, readTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
 import { getVisibleSplitTerminalIds, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
 import { activateWorkspaceScope, chooseAndCreateWorkspace, getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, refreshScopeFileTree } from '@/features/workspace/actions'
 import { invalidateEditorFileCache } from '@/stores/editor'
@@ -61,7 +61,7 @@ import { openSessionLauncher } from '@/lib/session-launcher'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
 import { SidebarRecentSessions, SidebarSessionPreview, useSidebarSession } from './SidebarRecentSessions'
-import { sidebarSessionLabel } from '@/lib/sidebar-session'
+import { orderedSidebarSessions, sidebarSessionLabel } from '@/lib/sidebar-session'
 import { providerLabel } from '@/lib/terminal-labels'
 import { TitlebarToolGroup } from './TitlebarToolGroup'
 import styles from './Sidebar.module.css'
@@ -91,26 +91,64 @@ function displayBaseRef(ref: string): string {
   return ref.startsWith('origin/') ? ref.slice(7) : ref
 }
 
+type SessionDrop = { id: string; position: WorkspaceSidebarDropPosition }
+
 function TerminalRow({
   terminal,
   workspaceExpanded,
   focused,
   inSplit,
-  onDragStart,
+  index,
+  group,
+  dropPosition,
+  setDrop,
+  onReorder,
   onSelect,
 }: {
   terminal: Terminal
   workspaceExpanded: boolean
   focused: boolean
   inSplit: boolean
-  onDragStart: (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => void
+  index: number
+  group: Terminal[]
+  dropPosition?: WorkspaceSidebarDropPosition
+  setDrop: (drop: SessionDrop | null) => void
+  onReorder: (ids: string[]) => void
   onSelect: (terminal: Terminal) => void
 }) {
   const { t } = useI18n()
-  const { session, number, visible } = useSidebarSession(terminal, workspaceExpanded)
+  const { session, visible } = useSidebarSession(terminal, workspaceExpanded)
   const presetLabel = providerLabel(terminal.preset, t)
   const displayName = sidebarSessionLabel(terminal, presetLabel, session)
-  const ordinal = number === undefined ? '' : String(number).padStart(2, '0')
+  const ordinal = String(index + 1).padStart(2, '0')
+
+  function handleSessionDrop(event: React.DragEvent<HTMLDivElement>) {
+    const source = getActiveTerminalDragId()
+    if (!source || source === terminal.id || !hasTerminalDrag(event.dataTransfer)) return
+    const from = group.findIndex(row => row.id === source)
+    if (from < 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = event.currentTarget.getBoundingClientRect()
+    const before = event.clientY < rect.top + rect.height / 2
+    if (event.type === 'dragover') {
+      event.dataTransfer.dropEffect = 'move'
+      const position = before ? 'before' : 'after'
+      if (position !== dropPosition) setDrop({ id: terminal.id, position })
+      return
+    }
+    setDrop(null)
+    if (readTerminalDragData(event.dataTransfer) !== source) return
+    clearTerminalDragData(source)
+    const target = index + (before ? 0 : 1)
+    const insertion = from < target ? target - 1 : target
+    if (insertion === from) return
+    const ids = group.map(row => row.id)
+    ids.splice(from, 1)
+    ids.splice(insertion, 0, source)
+    onReorder(ids)
+  }
+
   const status = t(terminal.status === 'needs-approval' ? 'terminal:status.needs-approval'
     : terminal.status === 'needs-input' ? 'terminal:status.needs-input' : getTerminalStatusVisual(terminal.status).labelKey)
   const splitDescription = inSplit ? t('common:navigation.inSplit') : undefined
@@ -141,8 +179,22 @@ function TerminalRow({
         event.stopPropagation()
         onSelect(terminal)
       }}
-      onDragStart={(event) => onDragStart(terminal, event)}
-      onDragEnd={() => clearTerminalDragData(terminal.id)}
+      data-drop-position={dropPosition}
+      onDragStart={event => {
+        event.stopPropagation()
+        setTerminalDragData(event.dataTransfer, terminal.id)
+        event.dataTransfer.setDragImage(event.currentTarget, 12, 12)
+      }}
+      onDragOver={handleSessionDrop}
+      onDragLeave={event => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+        if (dropPosition) setDrop(null)
+      }}
+      onDrop={handleSessionDrop}
+      onDragEnd={() => {
+        clearTerminalDragData(terminal.id)
+        setDrop(null)
+      }}
       className={styles.terminalRow}
     >
       <span
@@ -207,7 +259,8 @@ function WorktreeSubList({
   isActiveWorkspace,
   onDeleteRequest,
   onShipRequest,
-  onTerminalDragStart,
+  sessionOrders,
+  onReorderSessions,
   onTerminalSelect,
 }: {
   workspaceId: string
@@ -220,12 +273,15 @@ function WorktreeSubList({
   isActiveWorkspace: boolean
   onDeleteRequest: (worktree: WorktreeInfo) => void
   onShipRequest: (worktree: WorktreeInfo) => void
-  onTerminalDragStart: (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => void
+  sessionOrders: ReadonlyMap<string, string[]>
+  onReorderSessions: (scope: string, ids: string[]) => void
   onTerminalSelect: (terminal: Terminal) => void
 }) {
   const { t } = useI18n('terminal')
   const worktrees = useWorktreeStore((s) => s.worktreesByWorkspace[workspaceId] ?? EMPTY_WORKTREE_LIST)
   const activePath = useWorktreeStore((s) => s.activePaths[workspaceId] ?? workspacePath)
+  // Escape ends the drag on its source without necessarily leaving the target row.
+  const [sessionDrop, setSessionDrop] = useState<SessionDrop | null>(null)
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   const fetchWorktrees = useWorktreeStore((s) => s.fetchWorktrees)
   const preservedBranches = useWorktreeStore((s) => s.preservedBranches[workspaceId] ?? EMPTY_STRING_LIST)
@@ -251,25 +307,31 @@ function WorktreeSubList({
     }
   }, [fetchWorktrees, workspaceId, workspacePath])
 
+  function renderSessions(list: Terminal[], worktree?: WorktreeInfo) {
+    const scope = worktree && !worktree.isMain ? workspaceId + '/' + worktree.path : workspaceId
+    const group = orderedSidebarSessions(list, sessionOrders.get(scope))
+    return group.map((terminal, index) => (
+      <TerminalRow
+        key={terminal.id}
+        terminal={terminal}
+        index={index}
+        group={group}
+        dropPosition={sessionDrop?.id === terminal.id ? sessionDrop.position : undefined}
+        setDrop={setSessionDrop}
+        workspaceExpanded={workspaceExpanded}
+        focused={terminal.id === activeTerminalId}
+        inSplit={splitTerminalIds.has(terminal.id)}
+        onReorder={ids => onReorderSessions(scope, ids)}
+        onSelect={onTerminalSelect}
+      />
+    ))
+  }
+
   // The main checkout stays visible even when alone so single-worktree
   // workspaces still show their branch/path row; the empty hint covers
   // non-git workspaces instead of hiding the whole section.
   if (worktrees.length === 0 && pendingCreations.length === 0 && preservedBranches.length === 0 && terminals.length > 0) {
-    return (
-      <div>
-        {terminals.map((terminal) => (
-          <TerminalRow
-            key={terminal.id}
-            terminal={terminal}
-            workspaceExpanded={workspaceExpanded}
-            focused={terminal.id === activeTerminalId}
-            inSplit={splitTerminalIds.has(terminal.id)}
-            onDragStart={onTerminalDragStart}
-            onSelect={onTerminalSelect}
-          />
-        ))}
-      </div>
-    )
+    return <div>{renderSessions(terminals)}</div>
   }
   if (worktrees.length === 0 && pendingCreations.length === 0 && preservedBranches.length === 0) {
     if (worktrees === EMPTY_WORKTREE_LIST && listedPath !== workspacePath) {
@@ -417,17 +479,7 @@ function WorktreeSubList({
             </ThemedTooltip>
             {expanded && groupTerminals.length > 0 && (
               <div id={terminalsId} className={styles.terminalGroup}>
-                {groupTerminals.map((terminal) => (
-                  <TerminalRow
-                    key={terminal.id}
-                    terminal={terminal}
-                    workspaceExpanded={workspaceExpanded}
-                    focused={terminal.id === activeTerminalId}
-                    inSplit={splitTerminalIds.has(terminal.id)}
-                    onDragStart={onTerminalDragStart}
-                    onSelect={onTerminalSelect}
-                  />
-                ))}
+                {renderSessions(groupTerminals, worktree)}
               </div>
             )}
           </div>
@@ -744,14 +796,11 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     selectWorkspaceTerminal(terminal)
   }, [closeOverlay])
 
-  const handleTerminalPreviewDragStart = useCallback(
-    (terminal: Terminal, event: React.DragEvent<HTMLDivElement>) => {
-      event.stopPropagation()
-      setTerminalDragData(event.dataTransfer, terminal.id)
-      event.dataTransfer.setDragImage(event.currentTarget, 12, 12)
-    },
-    []
-  )
+  // Keep manual order above collapsible branches, separate from pane tabs and recent visits.
+  const [sessionOrders, setSessionOrders] = useState(() => new Map<string, string[]>())
+  const reorderSessions = (scope: string, ids: string[]) => {
+    setSessionOrders(current => new Map(current).set(scope, ids))
+  }
 
   const setDropIntentValue = useCallback((intent: WorkspaceDropIntent | null) => {
     dropIntentRef.current = intent
@@ -898,7 +947,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   }, [resetWorkspaceDrag])
 
   const handleWorkspaceListDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    if (!draggedWorkspaceIdRef.current) return
+    if (!draggedWorkspaceIdRef.current && !getActiveTerminalDragId()) return
     const rect = event.currentTarget.getBoundingClientRect()
     const edge = 28
     if (event.clientY < rect.top + edge) event.currentTarget.scrollTop -= 12
@@ -1108,7 +1157,8 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             isActiveWorkspace={isActive}
             onDeleteRequest={(worktree) => setWorktreeDeleteTarget({ workspace: ws, worktree })}
             onShipRequest={(worktree) => setShipTarget({ workspace: ws, worktree })}
-            onTerminalDragStart={handleTerminalPreviewDragStart}
+            sessionOrders={sessionOrders}
+            onReorderSessions={reorderSessions}
             onTerminalSelect={handleTerminalSelect}
           />
         </WorkspaceChildren>
