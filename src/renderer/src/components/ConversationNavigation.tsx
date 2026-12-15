@@ -1,7 +1,9 @@
-import { prefersReducedMotion } from '@/lib/motion-preference'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
+import { List } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { prefersReducedMotion } from '@/lib/motion-preference'
+import { ActionMenu } from './ui/ActionMenu'
 import type { ConversationItem } from '../../../shared/conversation-display'
 import type { HistoryNavigation } from './chat/VirtualHistory'
 import styles from './ConversationNavigation.module.css'
@@ -9,15 +11,18 @@ import styles from './ConversationNavigation.module.css'
 export type NavigationInput = Pick<ConversationItem, 'id' | 'turnId' | 'type' | 'text'> & { rowKey?: string }
 
 // Reading/navigation ownership: .agents/notes/terminal/terminal-scrollback-navigation.md
-export function ConversationNavigation({ items, scrollRef, navigationRef, following, onNavigate, inputByRow }: {
+export function ConversationNavigation({ items, scrollRef, navigationRef, following, onNavigate, inputByRow, turnOffset }: {
   items: NavigationInput[]; scrollRef: RefObject<HTMLDivElement>
   navigationRef: RefObject<HistoryNavigation>; onNavigate?(): void
   following: MutableRefObject<boolean>
+  /** Saved sessions use actual turn numbers and a right-hand index. */
+  turnOffset?: number
   /** Paged history virtualizes individual rows, so the preceding prompt can be unmounted. */
   inputByRow?: ReadonlyMap<string, NavigationInput>
 }) {
   const { t } = useTranslation('terminal')
   const inputs = useMemo(() => items.filter(item => item.type === 'userMessage'), [items])
+  const session = turnOffset !== undefined
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [current, setCurrent] = useState('')
   const [preview, setPreview] = useState<number | null>(null)
@@ -54,7 +59,9 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
       const input = above && (!key || above.closest<HTMLElement>('[data-history-key]')?.dataset.historyKey === key)
         ? inputs.find(input => input.id === above.dataset.userMessage)
         : owner ?? inputs.find(input => input.id === above?.dataset.userMessage) ?? inputs[0]
-      if (input) setCurrent(input.id)
+      const atEnd = scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 2
+      if (session && atEnd) setCurrent(inputs.at(-1)?.id ?? '')
+      else if (input) setCurrent(input.id)
       const first = messages.find(message => message.getBoundingClientRect().bottom > top)
       // Keep a visible message anchor; long answers use their measured turn row.
       const element = first && first.getBoundingClientRect().top < top + scroll.clientHeight ? first : row
@@ -104,32 +111,79 @@ export function ConversationNavigation({ items, scrollRef, navigationRef, follow
       scroll.removeEventListener('touchstart', stop); scroll.removeEventListener('pointerdown', stop)
       scroll.removeEventListener('keydown', keydown)
     }
-  }, [inputs, inputByRow, scrollRef, navigationRef, following])
+  }, [inputs, inputByRow, scrollRef, navigationRef, following, session])
   if (!inputs.length || size.height < 1) return null
   const choose = (input: NavigationInput) => {
     navigationRef.current?.locate(input.rowKey ?? input.turnId, input.id)
     onNavigate?.(); setCurrent(input.id); setPreview(null)
   }
-  const label = (index: number) => t('conversation.inputNumber', { number: index + 1 })
+  const title = t(session ? 'agentSession.turnNav' : 'conversation.inputNavigation')
+  const label = (index: number) => session ? t('agentSession.turnLabel', { count: turnOffset + index + 1 })
+    : t('conversation.inputNumber', { number: index + 1 })
   const input = preview === null ? undefined : inputs[preview]
   const popupHeight = Math.min(240, Math.max(32, size.height - 8))
   const railTop = rail.current?.offsetTop ?? 0
   const tickTop = preview === null ? size.height / 2 : railTop + preview * 18 - railScroll + 9
   const previewVisible = tickTop >= railTop && tickTop <= railTop + (rail.current?.clientHeight ?? 0)
   const top = Math.max(4, Math.min(tickTop - popupHeight / 2, size.height - popupHeight - 4))
-  return <nav ref={host} className={styles.root} aria-label={t('conversation.inputNavigation')} data-input-navigation data-input-count={inputs.length}
+  return <nav ref={host} className={styles.root} data-session-index={session || undefined} aria-label={title} data-input-navigation data-input-count={inputs.length}
     onMouseLeave={() => setPreview(null)} onKeyDown={event => {
       if (event.key === 'Escape') setPreview(null)
     }}>
+    {session && <ActionMenu label={title} triggerClassName={styles.indexButton} icon={<List size={15} />}>
+      <TurnIndex inputs={inputs} offset={turnOffset} current={current} choose={choose} />
+    </ActionMenu>}
     <ScrollArea axis="y" scrollbar="hidden" ref={rail} className={styles.rail} onScroll={event => setRailScroll(event.currentTarget.scrollTop)}>
       {inputs.map((input, index) => <button key={input.id} type="button" className={styles.tick}
-        aria-label={label(index)} aria-current={input.id === current ? 'step' : undefined}
+        data-nav={session ? input.id : undefined}
+        aria-label={session ? [label(index), input.text.slice(0, 100)].filter(Boolean).join(' · ') : label(index)}
+        aria-current={input.id === current ? 'step' : undefined}
+        tabIndex={session && (current ? current !== input.id : index !== 0) ? -1 : 0}
+        onKeyDown={event => {
+          if (!session || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return
+          const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1
+            : event.key === 'Home' ? 0 : event.key === 'End' ? inputs.length - 1 : null
+          if (next === null) return
+          event.preventDefault()
+          if (!inputs[next]) return
+          rail.current?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
+          choose(inputs[next])
+        }}
         onMouseEnter={() => setPreview(index)} onFocus={() => setPreview(index)} onBlur={() => setPreview(null)}
         onClick={() => choose(input)}><span /></button>)}
     </ScrollArea>
     {input && previewVisible && <ScrollArea className={styles.popup} style={{ top, maxHeight: popupHeight, width: Math.max(1, Math.min(300, size.width - 40)) }}
-      role="tooltip" aria-label={t('conversation.inputNavigation')}>
+      role="tooltip" aria-label={title}>
       <span className={styles.number}>{label(preview!)}</span><div className={styles.preview}>{input.text || t('conversation.inputAttachment')}</div>
     </ScrollArea>}
   </nav>
+}
+
+// Only construct the full outline on demand.
+function TurnIndex({ inputs, offset, current, choose }: {
+  inputs: NavigationInput[]; offset: number; current: string; choose: (input: NavigationInput) => void
+}) {
+  const { t } = useTranslation('terminal')
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const selected = list.current?.querySelector<HTMLButtonElement>('[aria-current]')
+    selected?.focus({ preventScroll: true })
+    selected?.scrollIntoView({ block: 'center' })
+  }, [])
+  return <div className={styles.index} ref={list} onKeyDown={event => {
+    const buttons = list.current?.querySelectorAll('button')
+    if (!buttons || !(event.target instanceof HTMLButtonElement)) return
+    const index = [...buttons].indexOf(event.target)
+    const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1
+      : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : null
+    if (next === null) return
+    event.preventDefault()
+    buttons[next]?.focus()
+  }}>
+    {inputs.map((input, i) => <Button key={input.id} variant="plain" title={input.text.slice(0, 500)} aria-current={input.id === current || undefined}
+      onClick={() => choose(input)}>
+      <span>{offset + i + 1}</span>
+      <span>{input.text.slice(0, 140) || t('conversation.inputAttachment')}</span>
+    </Button>)}
+  </div>
 }

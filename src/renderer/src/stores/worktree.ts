@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { RepoIdentity, WorktreeInfo, WorktreeStatus } from '../../../shared/ipc/worktree'
 
 interface WorktreeUiState {
-  expandedSessionId?: string | null
+  selectedSessionId?: string | null
 }
 
 /**

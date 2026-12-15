@@ -118,7 +118,8 @@ export function SidebarRecentSessions({
   const visited = useRecentSessions(s => s.visited)
   const pinned = useRecentSessions(s => s.pinned)
   const hidden = useRecentSessions(s => s.hidden)
-  const readingId = useWorkbenchNavigation(s => s.page === 'history' ? undefined : s.sessionReader?.session.id)
+  const history = useWorkbenchNavigation(s => s.page === 'history')
+  const readingId = useWorkbenchNavigation(s => s.sessionReader?.session.id)
   const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces])
   const knownTerminals = new Set(terminals.map(terminal => terminal.id))
   const query: RecentSessionQuery = {
@@ -189,7 +190,7 @@ export function SidebarRecentSessions({
 
   return <>
     <SidebarSessions.Provider value={{ live, watching, visible }}>{children}</SidebarSessions.Provider>
-    {rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
+    {!history && rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
         <button type="button" className={styles.all} data-session-history-entry=""

@@ -1,8 +1,6 @@
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { RecentSessionReader } from '../../../src/renderer/src/components/RecentSessionReader'
-import { useWorkbenchNavigation } from '../../../src/renderer/src/stores/workbench-navigation'
 import { SessionPanel } from '../../../src/renderer/src/components/SessionPanel'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
@@ -21,7 +19,8 @@ const sessions: AgentSessionSummary[] = Array.from({ length: params.has('empty')
   turnCount: 2, checkpointCount: 0, status: 'done',
   createdAt: '2026-10-16T00:00:00Z', updatedAt: '2026-10-16T00:00:00Z', archived: false,
 }))
-const listeners = new Set<() => void>()
+type SessionListener = Parameters<typeof window.electron.session.onEvent>[0]
+const listeners = new Set<SessionListener>()
 const pending: Array<(success: boolean) => void> = []
 let reads = 0
 let revision = 0
@@ -39,13 +38,13 @@ Object.assign(window.electron.session, {
     return structuredClone(page)
   },
   scanExternal: async () => { await firstScan; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
-  onEvent: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
+  onEvent: (listener: SessionListener) => { listeners.add(listener); return () => listeners.delete(listener) },
   get: (id: string) => {
     reads++
     return new Promise<AgentSessionDetail | null>((resolve) => {
       pending.push((success) => resolve(!success ? null : {
         ...sessions.find((session) => session.id === id)!, terminalIds: [],
-        turns: [{ id: 'turn', kind: 'done', prompt: 'Latest question', excerpt: 'Latest answer',
+        turns: [{ id: 'turn', kind: 'done', prompt: 'Latest question for ' + id, excerpt: 'Latest answer',
           startedAt: '2026-10-16T00:00:00Z', endedAt: '2026-10-16T00:00:01Z' }],
       }))
     })
@@ -59,15 +58,8 @@ useWorkspaceStore.setState({
 Object.assign(window, { sessionFixture: {
   reads: () => reads, pages: () => pages, releasePage: () => resumePage(), releaseScan: () => resumeScan(),
   resolve: (success = true) => { for (const resolve of pending.splice(0)) resolve(success) },
-  emit: () => { revision++; for (const listener of listeners) listener() },
+  emit: (sessionId = 'session-0') => { revision++; for (const listener of listeners) listener({ type: 'updated', sessionId }) },
 } })
 await initI18n()
 await changeLanguage('zh-CN')
-function Fixture() {
-  const reader = useWorkbenchNavigation(state => state.sessionReader)
-  return <>
-    <div hidden={!!reader}><div style={{ width: 380, height: '100vh', display: 'flex', flexDirection: 'column' }}><SessionPanel /></div></div>
-    {reader && <div style={{ height: '100vh' }}><RecentSessionReader destination={reader} /></div>}
-  </>
-}
-createRoot(document.getElementById('root')!).render(<Fixture />)
+createRoot(document.getElementById('root')!).render(<div style={{ height: '100vh' }}><SessionPanel /></div>)

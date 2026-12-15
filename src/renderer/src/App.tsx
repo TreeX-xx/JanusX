@@ -211,12 +211,6 @@ export default function App() {
     return result?.ok ?? false
   }
 
-  const reader = sessionReader && (
-    <Suspense fallback={<SessionListSkeleton />}>
-      <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
-    </Suspense>
-  )
-
   return (
     <JanusChatProvider>
     <div
@@ -284,19 +278,17 @@ export default function App() {
             <Panel visible={!detailOpen} />
           </div>
         </RightDockLayoutProvider>
-        {page === 'history' ? (
-          <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={!!(settings || runConfig)}>
-            <div className="history-layout" data-reading={!!sessionReader || undefined}>
-              <div className="history-list">
-                <Suspense fallback={<SessionListSkeleton />}>
-                  <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
-                    active={!settings && !runConfig} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
-                </Suspense>
-              </div>
-              {reader}
-            </div>
-          </section>
-        ) : reader && <div className="workbench-page">{reader}</div>}
+        {page === 'history' && <section className="workbench-page workbench-history"
+          aria-label={t('common:navigation.history')} hidden={detailOpen}>
+          <Suspense fallback={<SessionListSkeleton />}>
+            <SessionPanel key={historyAll ? 'all' : 'project'} initialScope={historyAll ? 'all' : 'project'} active={!detailOpen} />
+          </Suspense>
+        </section>}
+        {sessionReader && <div className="workbench-page">
+          <Suspense fallback={loading}>
+            <RecentSessionReader key={JSON.stringify([sessionReader.session.id, sessionReader.lastTurnOnly])} destination={sessionReader} />
+          </Suspense>
+        </div>}
         {runConfig && <div className="workbench-page workbench-run-config">
           <Suspense fallback={loading}>
             <ProjectLauncher key={JSON.stringify([runConfig.workspaceId, runConfig.projectPath])} {...runConfig} />

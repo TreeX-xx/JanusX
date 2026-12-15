@@ -3,7 +3,7 @@ import type { SettingsTab } from '@/components/AppSettingsModal'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 
 import type { LaunchConfig } from '@/types/project'
-import type { AgentSessionDetail, AgentSessionSummary } from '../../../shared/ipc/session'
+import type { AgentSessionSummary } from '../../../shared/ipc/session'
 
 export interface RunConfigDestination {
   workspaceId: string
@@ -29,7 +29,6 @@ type SessionEntry = LauncherRequest | { page: 'history' } | { page: 'workspace';
 interface SessionReaderDestination {
   session: AgentSessionSummary
   terminalId?: string
-  initialRead?: Promise<AgentSessionDetail | null>
   lastTurnOnly: boolean
 }
 
@@ -40,6 +39,7 @@ interface WorkbenchNavigation {
   runConfig: RunConfigDestination | null
   sessionReader: SessionReaderDestination | null
   historyOrigin: Pick<WorkbenchNavigation, 'sessionEntry' | 'settings' | 'runConfig' | 'sessionReader'> | null
+  returnToSessionList: (() => void) | null
   closeHistory: () => void
   historyAll: boolean
   openRunConfig: (target: RunConfigDestination) => void
@@ -75,6 +75,7 @@ export const useWorkbenchNavigation = create<WorkbenchNavigation>(set => ({
   openSessionReader: sessionReader => set({ sessionReader, settings: null, runConfig: null, sessionEntry: null }),
   closeSessionReader: () => set({ sessionReader: null }),
   historyOrigin: null,
+  returnToSessionList: null,
   openAllSessions: () => set(state => historyPage(state, true)),
   closeHistory: () => set(state => state.page === 'history' ? {
     page: 'workspace', sessionEntry: null, ...state.historyOrigin, historyOrigin: null, historyAll: false,

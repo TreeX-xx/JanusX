@@ -1194,7 +1194,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             aria-current={!settingsOpen && !runConfigOpen && page === 'history' ? 'page' : undefined}
             onPointerEnter={() => prepareSessionHistory()} onFocus={() => prepareSessionHistory()}
             onClick={() => {
-              if (page === 'history' && readerOpen) useWorkbenchNavigation.getState().closeSessionReader()
+              const { returnToSessionList, closeSessionReader } = useWorkbenchNavigation.getState()
+              if (page === 'history' && readerOpen) closeSessionReader()
+              else if (page === 'history' && returnToSessionList) returnToSessionList()
               else { prepareSessionHistory(); navigate('history') }
               closeOverlay?.()
             }}>

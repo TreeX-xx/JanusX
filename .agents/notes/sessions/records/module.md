@@ -5,7 +5,7 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-12-12T05:27:54.851Z",
+  "updated": "2026-12-15T16:46:16.124Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662",
   "moduleState": "implemented",
   "codeRefs": [
@@ -47,7 +47,7 @@
 
 ## Design
 
-[注册表](../../../../src/main/sessions/session-registry.ts)维护会话和终端绑定。[外部扫描](external-session-backfill.md)发现由 CLI 直接创建的历史，[转录内核](session-content-truth-kernel.md)解析回合和提供方身份。Hook 信号用于活动状态，原生转录提供正文。侧栏与历史页复用最近会话导航，详情采用[窗口化读取](session-windowed-reading.md)。
+[注册表](../../../../src/main/sessions/session-registry.ts)维护会话和终端绑定。[外部扫描](external-session-backfill.md)发现由 CLI 直接创建的历史，[转录内核](session-content-truth-kernel.md)解析回合和提供方身份。Hook 信号用于活动状态，原生转录提供正文。[会话历史](session-card-surface.md)按范围列出会话，选择一行即可[阅读对话](session-windowed-reading.md)。历史页通过单独的按钮回到终端。侧栏的最近会话仍可直接切换到已绑定的终端。
 
 历史和用量共用[数据位置](../../terminal/usage/requirements/usage-telemetry-single-source.md#历史数据位置)。添加来源不会改变 CLI 的写入目录。关闭扫描来源后，已导入记录仍保留，读取详情和续接各自检查原路径。
 

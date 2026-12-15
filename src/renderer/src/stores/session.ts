@@ -186,7 +186,6 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   },
 
   continueSession: async (sessionId, engine, mode) => {
-    set({ error: null })
     try {
       // External rows carry no workspace; the new terminal must show in the
       // workspace the user is looking at, so pass the active one as fallback.
@@ -199,9 +198,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       await get().fetchSessions(get().lastFilter ?? {}, { silent: true })
       return result
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      set({ error: message })
-      return { error: message }
+      // Continuation failures belong to the confirmation dialog, not list pagination.
+      return { error: err instanceof Error ? err.message : String(err) }
     }
   },
 

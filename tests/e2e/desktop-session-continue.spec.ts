@@ -29,6 +29,14 @@ type DesktopWindow = Window & { electron: DesktopAPI }
 type ElectronProcess = ReturnType<ElectronApplication['process']>
 
 const PROCESS_EXIT_TIMEOUT = 5_000
+async function openNewSessionDialog(page: Page) {
+  const reader = page.getByRole('region', { name: '会话阅读' })
+  const action = page.getByRole('button', { name: '在新会话中继续', exact: true })
+  await expect(reader.getByRole('button', { name: /^(回到终端|继续会话|在新会话中继续)$/ })).toBeVisible()
+  if (!await action.isVisible()) await reader.getByRole('button', { name: '更多操作', exact: true }).click()
+  await action.click()
+}
+
 const HANDOFF_MARKER = '继续任务'
 const PROVIDER_SESSION_ID = 'sess-ext-1'
 
@@ -312,15 +320,12 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     const historyRegion = page.getByRole('region', { name: '会话历史', exact: true })
     await expect(historyRegion).toBeVisible()
 
-    // Count live cards, since actions are only rendered for the expanded card.
     const sessionCards = historyRegion.locator('[data-session-id]')
     await expect(sessionCards).toHaveCount(3, { timeout: 10_000 })
-    // Collapsed cards mount prompt details only after expansion. Locate the
-    // exact minted identity rather than searching an unmounted prompt body.
     const internalCard = page.locator(`[data-session-id="${continued.sessionId}"]`)
-    await internalCard.getByRole('button', { name: '展开', exact: true }).click()
+    await internalCard.click()
     const xtermsBeforeUiContinue = await page.locator('.xterm-rows').count()
-    await internalCard.getByRole('button', { name: '在新会话中继续', exact: true }).click()
+    await openNewSessionDialog(page)
     await expect(page.getByRole('button', { name: '开始新会话', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '开始新会话', exact: true }).click()
     await expect(page.locator('.workbench-history')).toHaveCount(0)
@@ -341,15 +346,13 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     await page.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(sessionCards).toHaveCount(4, { timeout: 10_000 })
 
-    // AC-8 machine side: an external row keeps Resume and 在新会话中继续 side by
-    // side, and Resume re-enters the provider session id in a fresh terminal.
+    // Native resume re-enters the provider session id in a fresh terminal.
     const external = (await listLive(page)).find((row) => row.external === true)
     expect(external, 'boot backfill imports the fake transcript').toBeTruthy()
     expect(external?.providerSessionId).toBe(PROVIDER_SESSION_ID)
     const externalCard = page.locator(`[data-session-id="${external!.id}"]`)
-    const externalFold = externalCard.getByRole('button', { name: '展开', exact: true })
-    if ((await externalFold.count()) > 0) await externalFold.click()
-    const resumeButton = externalCard.getByRole('button', { name: '回到原会话', exact: true })
+    await externalCard.click()
+    const resumeButton = historyRegion.getByRole('button', { name: '继续会话', exact: true })
     await expect(resumeButton).toHaveCount(1, { timeout: 10_000 })
     await resumeButton.click()
     await expect
@@ -370,10 +373,10 @@ test('Continue in New Session mints one card, delivers one handoff, and fails wi
     const xtermsBeforeExtContinue = await page.locator('.xterm-rows').count()
     const rowsBeforeContinue = await listLive(page)
     await page.getByRole('button', { name: '会话历史', exact: true }).click()
-    if (await externalFold.count()) await externalFold.click()
-    await externalCard.getByRole('button', { name: '在新会话中继续', exact: true }).click()
+    await externalCard.click()
+    await openNewSessionDialog(page)
     await expect(page.getByRole('button', { name: '恢复对话', exact: true })).toBeVisible()
-    await expect(page.locator('div.fixed.inset-0').last()).not.toContainText('fix the login retry')
+    await expect(page.getByRole('dialog').last()).not.toContainText('fix the login retry')
     await page.getByRole('button', { name: '恢复对话', exact: true }).click()
     await expect
       .poll(async () => (await readFakeAgentState(binDir)).argvs.length, { timeout: 20_000 })
@@ -476,9 +479,7 @@ test('external Codex growth refreshes the open conversation without reopening or
     await expect.poll(async () => (await listLive(page)).find((row) => row.providerSessionId === 'external-live')).toBeTruthy()
     const source = (await listLive(page)).find((row) => row.providerSessionId === 'external-live')!
     const card = page.locator(`[data-session-id="${source.id}"]`)
-    await card.getByRole('button', { name: '展开', exact: true }).click()
-    await expect(card).toContainText('external initial answer')
-    await card.getByRole('button', { name: '查看详情', exact: true }).click()
+    await card.click()
     const dialog = page.getByRole('region', { name: '会话阅读' })
     await expect(dialog).toContainText('external initial answer')
 
@@ -489,7 +490,7 @@ test('external Codex growth refreshes the open conversation without reopening or
     await appendFile(transcript, JSON.stringify(assistant('external updated answer')) + '\n')
     await expect(dialog).toContainText('external updated answer', { timeout: 20_000 })
     await expect(dialog).toContainText('external follow-up question')
-    await expect(card).toContainText('2 轮次')
+    await expect(dialog).toContainText('共 2 轮')
     await page.keyboard.press('Escape')
     await expect(card).toContainText('external updated answer')
   } finally {
@@ -593,16 +594,13 @@ test('Claude, Codex and Opencode restore native history and track follow-up turn
         const sourceCard = page.locator(`[data-session-id="${source.id}"]`)
         await expect(sourceCard).toBeVisible()
         await expect(sourceCard).not.toContainText('还原点')
-        const fold = sourceCard.getByRole('button', { name: '展开', exact: true })
-        if (await fold.count()) await fold.click()
+        await sourceCard.click()
         if (mode === 'continue') {
-          await sourceCard.getByRole('button', { name: '在新会话中继续', exact: true }).click()
+          await openNewSessionDialog(page)
           await expect(page.getByRole('button', { name: '恢复对话', exact: true })).toBeVisible()
-          await expect(page.locator('div.fixed.inset-0').last()).not.toContainText('initial ' + engine + ' prompt')
+          await expect(page.getByRole('dialog').last()).not.toContainText('initial ' + engine + ' prompt')
           await page.getByRole('button', { name: '恢复对话', exact: true }).click()
         } else {
-          await expect(sourceCard.getByRole('button', { name: '回到原会话', exact: true })).toBeEnabled()
-          await sourceCard.getByRole('button', { name: '查看详情', exact: true }).click()
           const detailWindow = page.getByRole('region', { name: '会话阅读' })
           await expect(detailWindow).toContainText('initial ' + engine + ' prompt')
           await expect(detailWindow).not.toContainText('还原点')

@@ -32,7 +32,7 @@ function HistoryRowBody<T>({ cache, item, index, renderItem }: { cache: Map<stri
 const HistoryRow = memo(HistoryRowBody) as typeof HistoryRowBody
 
 export interface HistoryNavigation {
-  locate(key: string, messageId: string): void
+  locate(key: string, messageId: string, offset?: number): void
   cancel(): void
   isLocating(): boolean
 }
@@ -49,7 +49,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
   // Navigation contract: .agents/notes/terminal/terminal-scrollback-navigation.md
-  const [destination, setDestination] = useState<{ key: string; messageId: string } | null>(null)
+  const [destination, setDestination] = useState<{ key: string; messageId: string; offset: number } | null>(null)
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
@@ -76,11 +76,11 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   })
   const cancel = useCallback(() => { locating.current = false; setDestination(null) }, [])
   useImperativeHandle(navigationRef, () => ({
-    locate(key, messageId) {
+    locate(key, messageId, offset = 12) {
       if (!active || !items.some(item => itemKey(item) === key)) return
       following.current = false
       locating.current = true
-      setDestination({ key, messageId })
+      setDestination({ key, messageId, offset })
     }, cancel, isLocating: () => locating.current,
   }), [active, items, itemKey, following, cancel])
   useLayoutEffect(() => {
@@ -97,7 +97,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
         if (!locating.current) return
         const message = root.querySelector<HTMLElement>(`[data-user-message="${CSS.escape(destination.messageId)}"]`)
         if (!message) return
-        const delta = message.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12
+        const delta = message.getBoundingClientRect().top - scroll.getBoundingClientRect().top - destination.offset
         if (Math.abs(delta) > 1) scroll.scrollTop += delta
       })
     }

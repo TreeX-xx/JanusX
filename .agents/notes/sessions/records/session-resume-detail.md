@@ -48,7 +48,7 @@
       }
     }
   },
-  "updated": "2026-12-12T05:41:48.534Z",
+  "updated": "2026-12-15T16:46:16.124Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -88,7 +88,7 @@
 
 `src/shared/ipc/session.ts` 的恢复参数同时供 Copy、前端判断及主进程使用。Claude 使用 `--resume <id>`，Codex 使用 `resume <id>`，Opencode 使用 `--session <id>`。同引擎、已有提供方 ID 的 Continue 和显式 Resume 都在新终端继续同一个提供方对话，不自动发送首条 prompt 或交接。无 ID 的 Continue 明确说明并保留交接；切换引擎也属于交接。显式 Resume 拒绝引擎切换或缺少身份。
 
-三引擎内部和外部记录在卡片、详情窗口都有“回到原会话”。JanusX 归档影响检查点和列表状态，原 cwd 和提供方历史仍存在时，归档记录也能恢复。缺少 ID 时按钮禁用，历史在点击时校验，失效会显示错误。
+[历史页](session-card-surface.md)选择记录后先显示正文。当前注册表确认终端绑定时提供「回到终端」，可原生恢复的关闭记录提供「继续会话」。原目录和提供方历史仍在时，支持归档恢复的引擎也可继续归档记录。历史在点击时校验，失效会显示错误。未归档记录可在新会话中继续，此操作在已有主操作时放入更多菜单，否则直接显示在阅读区。
 
 `src/main/sessions/session-recovery.ts` 在建立新记录和 PTY 前校验 cwd。Claude/Codex 优先使用记录路径；无路径时只按精确 ID 搜索配置存储，最多遍历 10,000 项，不按目录或时间借用其他对话。文件必须存在、非空、可读、文件名匹配 ID 且位于原生存储布局。Codex 支持 sessions 和 archived_sessions。Claude 从 projects 祖先定位 CLAUDE_CONFIG_DIR；Codex 从 sessions/archived_sessions 定位原 CODEX_HOME。Hook 安装在选定配置目录，缓存按配置路径区分。Opencode 校验记录数据库等于活动存储（支持 XDG_DATA_HOME），要求 sqlite 精确 ID 探测为 present；absent/unknown 都报错，不悄悄打开新对话。
 

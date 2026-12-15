@@ -1,4 +1,4 @@
-import type { AgentSessionDetail, AgentSessionSummary } from '../../../shared/ipc/session'
+import type { AgentSessionSummary } from '../../../shared/ipc/session'
 import type { Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -68,8 +68,8 @@ export function selectWorkspaceTerminal(terminal: Terminal) {
   }
 }
 
-export function openWorkspaceSession(session: AgentSessionSummary, terminal?: Terminal, initialRead?: Promise<AgentSessionDetail | null>) {
+export function openWorkspaceSession(session: AgentSessionSummary, terminal?: Terminal) {
   if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
   if (terminal) selectWorkspaceTerminal(terminal)
-  else useWorkbenchNavigation.getState().openSessionReader({ session, lastTurnOnly: false, initialRead })
+  else useWorkbenchNavigation.getState().openSessionReader({ session, lastTurnOnly: false })
 }

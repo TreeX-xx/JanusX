@@ -59,7 +59,8 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
   const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
-  const backLabel = t(page === 'history' && detailOpen ? 'common:navigation.backToHistory' : 'common:navigation.back')
+  const listHidden = useWorkbenchNavigation(s => !!s.returnToSessionList)
+  const backLabel = t(page === 'history' && (detailOpen || listHidden) ? 'common:navigation.backToHistory' : 'common:navigation.back')
   const { openSettings, closeSettings, closeRunConfig, closeSessionReader } = useWorkbenchNavigation.getState()
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
@@ -229,6 +230,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
           if (state.sessionReader) closeSessionReader()
           else if (state.runConfig) closeRunConfig()
           else if (state.settings) closeSettings()
+          else if (state.returnToSessionList) state.returnToSessionList()
           else state.closeHistory()
         }}><ArrowLeft /></button>
           : page === 'workspace' && terminalPreset && <>

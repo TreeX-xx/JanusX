@@ -1,96 +1,108 @@
 import { Button, ScrollArea } from '@janusx/ui'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import type { DisplayTurn } from '@/lib/session-turn-merge'
+import { ConversationNavigation, type NavigationInput } from './ConversationNavigation'
 import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
-import styles from './SessionPanel.module.css'
+import styles from './RecentSessionReader.module.css'
 
+// Window-local bookmarks retain only coordinates, never transcripts.
 // Note: .agents/notes/sessions/records/session-windowed-reading.md
-export function SessionTurnHistory({ turns, skippedTurns, renderTurn, reader = false, children }: {
+type Bookmark = { id: string; number: number; offset: number }
+const positions = new Map<string, Bookmark>()
+
+export function SessionTurnHistory({ turns, skippedTurns, renderTurn, sessionId, loading, children }: {
   turns: DisplayTurn[]
   skippedTurns: number
   renderTurn: (turn: DisplayTurn, index: number) => ReactNode
-  reader?: boolean
+  sessionId?: string
+  loading: boolean
   children?: ReactNode
 }) {
   const { t } = useI18n('terminal')
-  const turnsPane = useRef<HTMLDivElement>(null)
-  const navPane = useRef<HTMLElement>(null)
+  const pane = useRef<HTMLDivElement>(null)
   const navigation = useRef<HistoryNavigation>(null)
-  const following = useRef(false)
-  const [activeTurnId, setActiveTurnId] = useState<string | null>(null)
-  const activeId = turns.some(turn => turn.id === activeTurnId) ? activeTurnId : turns[0]?.id
+  const following = useRef(true)
+  const restore = useRef(sessionId ? positions.get(sessionId) : undefined)
+  const [showLatest, setShowLatest] = useState(false)
+  const inputs = useMemo<NavigationInput[]>(() => turns.map(turn => ({
+    type: 'userMessage', id: turn.id, turnId: turn.id, text: turn.prompt || turn.excerpt || '',
+  })), [turns])
 
-  // Only measure mounted turns once per scroll frame. The navigation can also
-  // locate turns that the shared conversation virtualizer has not mounted yet.
-  useEffect(() => {
-    const pane = turnsPane.current
-    if (!pane) return
-    let frame = 0
-    const update = () => {
-      frame = 0
-      if (navigation.current?.isLocating()) return
-      if (pane.scrollTop > 0 && pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 1) {
-        setActiveTurnId(turns.at(-1)?.id ?? null)
+  useLayoutEffect(() => {
+    const scroll = pane.current
+    if (!scroll || !sessionId || !turns.length) return
+    const saved = restore.current
+    if (saved) {
+      // A transcript-only row id is relative to the current truncated window.
+      const target = (!saved.id.startsWith('transcript-') && turns.find(turn => turn.id === saved.id))
+        || turns[saved.number - skippedTurns - 1]
+      if (target) {
+        navigation.current?.locate(target.id, target.id, saved.offset)
+        restore.current = undefined
+      } else if (!loading) restore.current = undefined
+    }
+    return () => {
+      if (restore.current || !scroll.clientHeight) return
+      if (scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 2) {
+        positions.delete(sessionId)
         return
       }
-      const line = pane.getBoundingClientRect().top + 24
-      const row = Array.from(pane.querySelectorAll<HTMLElement>('[data-history-key]')).find(node => node.getBoundingClientRect().bottom > line)
-      if (row?.dataset.historyKey) setActiveTurnId(row.dataset.historyKey)
+      const top = scroll.getBoundingClientRect().top
+      const row = [...scroll.querySelectorAll<HTMLElement>('[data-user-message]')]
+        .find(item => item.getBoundingClientRect().bottom > top + 16)
+      const id = row?.dataset.userMessage
+      const index = turns.findIndex(turn => turn.id === id)
+      if (!row || !id || index < 0) return
+      positions.delete(sessionId)
+      positions.set(sessionId, { id, number: skippedTurns + index + 1, offset: row.getBoundingClientRect().top - top })
+      if (positions.size > 50) positions.delete(positions.keys().next().value!)
     }
-    const scroll = () => { if (!frame) frame = requestAnimationFrame(update) }
-    pane.addEventListener('scroll', scroll, { passive: true })
-    scroll()
-    return () => { pane.removeEventListener('scroll', scroll); cancelAnimationFrame(frame) }
-  }, [turns])
+  }, [sessionId, turns, skippedTurns, loading])
 
-  useEffect(() => {
-    if (activeId) navPane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeId])
-
-  const goToTurn = (id: string) => {
-    setActiveTurnId(id)
-    navigation.current?.locate(id, id)
+  const interrupt = () => {
+    restore.current = undefined
+    following.current = false
+    navigation.current?.cancel()
   }
-  const cancelJump = () => { if (navigation.current?.isLocating()) navigation.current.cancel() }
-
-  return <div className={styles.detailBody} data-reader={reader || undefined}>
-    {turns.length > (reader ? 1 : 0) && <ScrollArea as="nav" ref={navPane} className={styles.turnNav} aria-label={t('agentSession.turnNav')}>
-      <div className={styles.navCaption}>{t('agentSession.turnNav')}</div>
-      {turns.map((turn, index) => {
-        const number = skippedTurns + index + 1
-        const label = t('agentSession.turnLabel', { count: number })
-        const snippet = (turn.prompt || turn.excerpt || '').slice(0, 100)
-        return <Button variant="plain" key={turn.id} type="button" data-nav={turn.id}
-          aria-label={[label, snippet].filter(Boolean).join(' · ')} title={snippet || label}
-          aria-current={turn.id === activeId ? 'location' : undefined}
-          tabIndex={turn.id === activeId ? 0 : -1}
-          onKeyDown={event => {
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-            const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1
-              : event.key === 'Home' ? 0 : event.key === 'End' ? turns.length - 1 : null
-            if (next === null) return
-            event.preventDefault()
-            if (!turns[next]) return
-            goToTurn(turns[next].id)
-            navPane.current?.querySelector<HTMLButtonElement>(`[data-nav="${CSS.escape(turns[next].id)}"]`)?.focus({ preventScroll: true })
-          }}
-          onClick={() => goToTurn(turn.id)}>
-          <span>{number}</span><span>{snippet || label}</span>
-        </Button>
-      })}
-    </ScrollArea>}
-    <ScrollArea ref={turnsPane} className={styles.turnPane} tabIndex={0} role="region" aria-label={t('agentSession.viewDetail')}
-      onWheel={cancelJump} onTouchStart={cancelJump} onPointerDown={cancelJump} onKeyDown={event => {
-        if (reader && event.target === event.currentTarget && event.key === 'Home' && !event.shiftKey && turns.length) {
+  const latest = () => {
+    interrupt()
+    following.current = true
+    if (pane.current) pane.current.scrollTop = pane.current.scrollHeight
+    setShowLatest(false)
+  }
+  return <div className={styles.body}>
+    {turns.length > 1 && <ConversationNavigation items={inputs} turnOffset={skippedTurns}
+      scrollRef={pane} navigationRef={navigation} following={following} onNavigate={() => { restore.current = undefined }} />}
+    <ScrollArea ref={pane} className={styles.pane} tabIndex={0} role="region" aria-label={t('agentSession.viewDetail')}
+      onScroll={event => {
+        const el = event.currentTarget
+        const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+        // Lazy Markdown can resize several rows between scroll and ResizeObserver.
+        // Only a user gesture or a turn jump should stop following the tail.
+        if (gap < 2 && !navigation.current?.isLocating()) following.current = true
+        setShowLatest(!following.current && gap > 80)
+      }}
+      onWheel={interrupt} onTouchStart={interrupt} onPointerDown={interrupt}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || event.shiftKey || !turns.length) return
+        if (event.key === 'Home') {
           event.preventDefault()
-          goToTurn(turns[0].id)
-        } else cancelJump()
+          interrupt()
+          navigation.current?.locate(turns[0].id, turns[0].id)
+        } else if (event.key === 'End') {
+          event.preventDefault()
+          latest()
+        } else if (['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) interrupt()
       }}>
       {children}
       {turns.length > 0 && <VirtualHistory items={turns} itemKey={turnKey} renderItem={renderTurn}
-        scrollRef={turnsPane} following={following} navigationRef={navigation} />}
+        scrollRef={pane} following={following} navigationRef={navigation} />}
     </ScrollArea>
+    {showLatest && <Button variant="plain" type="button" className={styles.latest} onClick={latest}>
+      <ArrowDown size={14} />{t('conversation.historyLatest')}
+    </Button>}
   </div>
 }
 
