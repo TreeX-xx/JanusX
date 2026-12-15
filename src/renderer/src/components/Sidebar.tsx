@@ -1191,9 +1191,13 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         </ThemedTooltip>
         <ThemedTooltip label={t('common:navigation.history')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} data-session-history-entry="" aria-label={t('common:navigation.history')}
-            aria-current={!detailOpen && page === 'history' ? 'page' : undefined}
+            aria-current={!settingsOpen && !runConfigOpen && page === 'history' ? 'page' : undefined}
             onPointerEnter={() => prepareSessionHistory()} onFocus={() => prepareSessionHistory()}
-            onClick={() => { prepareSessionHistory(); navigate('history'); closeOverlay?.() }}>
+            onClick={() => {
+              if (page === 'history' && readerOpen) useWorkbenchNavigation.getState().closeSessionReader()
+              else { prepareSessionHistory(); navigate('history') }
+              closeOverlay?.()
+            }}>
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
         </ThemedTooltip>

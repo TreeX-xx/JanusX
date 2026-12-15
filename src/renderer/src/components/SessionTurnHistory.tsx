@@ -64,6 +64,17 @@ export function SessionTurnHistory({ turns, skippedTurns, renderTurn, reader = f
         return <Button variant="plain" key={turn.id} type="button" data-nav={turn.id}
           aria-label={[label, snippet].filter(Boolean).join(' · ')} title={snippet || label}
           aria-current={turn.id === activeId ? 'location' : undefined}
+          tabIndex={turn.id === activeId ? 0 : -1}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+            const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1
+              : event.key === 'Home' ? 0 : event.key === 'End' ? turns.length - 1 : null
+            if (next === null) return
+            event.preventDefault()
+            if (!turns[next]) return
+            goToTurn(turns[next].id)
+            navPane.current?.querySelector<HTMLButtonElement>(`[data-nav="${CSS.escape(turns[next].id)}"]`)?.focus({ preventScroll: true })
+          }}
           onClick={() => goToTurn(turn.id)}>
           <span>{number}</span><span>{snippet || label}</span>
         </Button>

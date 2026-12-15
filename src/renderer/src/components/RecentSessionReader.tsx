@@ -1,6 +1,7 @@
 import { Button } from '@janusx/ui'
-import { Play } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Play, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { activateWorkspaceScope } from '@/features/workspace/actions'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
@@ -29,6 +30,8 @@ export function RecentSessionReader({ destination }: { destination: Destination 
   const { session, terminalId, lastTurnOnly } = destination
   const { t, currentLanguage } = useI18n()
   const [content, setContent] = useState<{ detail: AgentSessionDetail | null; transcript: TranscriptDetail | null; reading: boolean; failed?: boolean }>()
+  const [expanded, setExpanded] = useState(false)
+  const [showInfo, setShowInfo] = useState(false)
   const [resuming, setResuming] = useState(false)
   const [resumeError, setResumeError] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -96,10 +99,22 @@ export function RecentSessionReader({ destination }: { destination: Destination 
   }, [content, lastTurnOnly, source.createdAt, source.updatedAt])
 
   const skippedTurns = Math.max(0, (content?.transcript?.totalTurns ?? source.turnCount) - turns.length)
-  const renderTurn = useCallback((turn: DisplayTurn) => <article className={styles.turn} data-user-message={turn.id}>
-    {turn.prompt && <div><strong>{t('common:recentSessions.you')}</strong><p className={styles.prompt}>{turn.prompt}</p></div>}
-    {turn.excerpt && <div><strong>{engine}</strong><SessionAnswer text={turn.excerpt} cwd={source.cwd} /></div>}
-  </article>, [t, engine, source.cwd])
+  const totalTurns = skippedTurns + turns.length
+  const renderTurn = useCallback((turn: DisplayTurn, index: number) => (
+    <article className={styles.turn} data-user-message={turn.id}>
+      {turn.prompt && <div className={styles.question}>
+        <div className={styles.speaker}>
+          <UserRound size={14} aria-hidden="true" />{t('common:recentSessions.you')}
+          <span>{t('terminal:agentSession.turnLabel', { count: skippedTurns + index + 1 })}</span>
+        </div>
+        <p className={styles.prompt}>{turn.prompt}</p>
+      </div>}
+      {turn.excerpt && <div className={styles.answer}>
+        <div className={styles.speaker}><TerminalPresetIcon preset={preset} />{engine}</div>
+        <SessionAnswer text={turn.excerpt} cwd={source.cwd} />
+      </div>}
+    </article>
+  ), [t, engine, preset, skippedTurns, source.cwd])
 
   async function resume() {
     if (!workspace || !canResume || resuming) return
@@ -133,38 +148,63 @@ export function RecentSessionReader({ destination }: { destination: Destination 
   const resumeButton = canResume && <button type="button" className={styles.resume} disabled={resuming} aria-busy={resuming}
     onClick={() => void resume()}><Play size={13} aria-hidden="true" />{t('common:recentSessions.resume')}</button>
 
+  const listLabel = t(expanded ? 'terminal:agentSession.showList' : 'terminal:agentSession.hideList')
+  const infoLabel = t('terminal:agentSession.sessionInfo')
+  const closeLabel = t('terminal:agentSession.closeDetail')
+  const context = [workspace?.name, source.branch].filter(Boolean).join(' · ')
+  const timestamp = Number.isFinite(updated.getTime()) && <time dateTime={source.updatedAt}>
+    {updated.toLocaleString(currentLanguage, { dateStyle: 'short', timeStyle: 'short' })}
+  </time>
   return (
-    <section className={styles.reader} aria-label={t('common:recentSessions.reader')}
+    <section className={styles.reader} data-reader-expanded={expanded || undefined} aria-label={t('common:recentSessions.reader')}
       onKeyDown={event => {
         if (event.key === 'Escape' && !continuing && !event.defaultPrevented) { event.preventDefault(); close() }
       }}>
       <div className={styles.content}>
         <header className={styles.header}>
-          <div className={styles.identity}>
-            <p className={styles.meta}>{[workspace?.name, source.branch, engine].filter(Boolean).join(' · ')}</p>
-            <h1 tabIndex={-1} ref={heading}><TerminalPresetIcon preset={preset} />{title}</h1>
-            <p className={styles.meta}>{[
-              live ? undefined : t('common:recentSessions.closed'),
-              Number.isFinite(updated.getTime()) ? updated.toLocaleString(currentLanguage, { dateStyle: 'short', timeStyle: 'short' }) : undefined,
-              t('common:recentSessions.readOnly'),
-            ].filter(Boolean).join(' · ')}</p>
+          <div className={styles.heading}>
+            <Button type="button" variant="plain" className={styles.toggleList} title={listLabel} aria-label={listLabel}
+              onClick={() => setExpanded(value => !value)}>
+              {expanded ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </Button>
+            <h1 tabIndex={-1} ref={heading}>
+              <TerminalPresetIcon preset={preset} /><span title={title}>{title}</span>
+            </h1>
+            {!empty && resumeButton}
+            <Button type="button" variant="plain" className={styles.close} title={closeLabel} aria-label={closeLabel} onClick={close}>
+              <X size={16} aria-hidden="true" />
+            </Button>
           </div>
-          {!empty && resumeButton}
+          <div className={styles.meta}>
+            <span>{engine}</span>
+            {!live && <span>{t(source.archived ? 'terminal:agentSession.archived' : 'common:recentSessions.closed')}</span>}
+            <span>{t('common:recentSessions.readOnly')}</span>
+            <span>{t('terminal:agentSession.detailHint', { count: totalTurns || source.turnCount })}</span>
+            {!showInfo && <span className={styles.context} title={context || source.cwd}>{context || source.cwd}</span>}
+            {lastTurnOnly && timestamp}
+            {!lastTurnOnly && <Button type="button" variant="plain" className={styles.infoToggle}
+              aria-expanded={showInfo} onClick={() => setShowInfo(value => !value)}>
+              {infoLabel}<ChevronDown size={13} aria-hidden="true" />
+            </Button>}
+          </div>
+          {showInfo && <div className={styles.info}>
+            <p>{context}{timestamp}</p>
+            <p className={styles.path}>{source.cwd}</p>
+            {source.archived && <p>{t('terminal:agentSession.archivedHint')}</p>}
+            <div>
+              {source.firstPrompt && <SessionCopyButton text={source.firstPrompt} label={t('terminal:agentSession.copyPrompt')} />}
+              {source.transcriptPath && <SessionCopyButton text={source.transcriptPath} label={t('terminal:agentSession.copyLogPath')} />}
+              {source.providerSessionId && <SessionCopyButton text={source.providerSessionId} label={t('terminal:agentSession.copySessionId')} />}
+              {resumeCommand && <SessionCopyButton text={resumeCommand} label={t('terminal:agentSession.resumeCopy')} />}
+              {!source.archived && <Button variant="plain" type="button" className={styles.resume} onClick={() => setContinuing(true)}>{t('terminal:agentSession.continue')}</Button>}
+            </div>
+          </div>}
         </header>
-        {!lastTurnOnly && <details className={styles.info}>
-          <summary>{t('terminal:agentSession.sessionInfo')}</summary>
-          <p>{source.cwd}</p>
-          {source.archived && <p>{t('terminal:agentSession.archivedHint')}</p>}
-          <div>
-            {source.firstPrompt && <SessionCopyButton text={source.firstPrompt} label={t('terminal:agentSession.copyPrompt')} />}
-            {source.transcriptPath && <SessionCopyButton text={source.transcriptPath} label={t('terminal:agentSession.copyLogPath')} />}
-            {source.providerSessionId && <SessionCopyButton text={source.providerSessionId} label={t('terminal:agentSession.copySessionId')} />}
-            {resumeCommand && <SessionCopyButton text={resumeCommand} label={t('terminal:agentSession.resumeCopy')} />}
-            {!source.archived && <Button variant="plain" type="button" className={styles.resume} onClick={() => setContinuing(true)}>{t('terminal:agentSession.continue')}</Button>}
-          </div>
-        </details>}
-        {continuing && <SessionContinueDialog session={source} onClose={() => setContinuing(false)}
-          onOpenTerminal={id => useWorkbenchNavigation.getState().navigate('workspace', id)} />}
+        {continuing && createPortal(
+          <SessionContinueDialog session={source} onClose={() => setContinuing(false)}
+            onOpenTerminal={id => useWorkbenchNavigation.getState().navigate('workspace', id)} />,
+          document.body,
+        )}
         {resumeError && <p className={styles.error} role="alert">{resumeError}</p>}
         {content?.failed && <Button variant="plain" type="button" className={styles.resume} onClick={() => setRevision(n => n + 1)}>{t('common:action.retry')}</Button>}
         {lastTurnOnly && <h2>{t('common:recentSessions.lastTurn')}</h2>}

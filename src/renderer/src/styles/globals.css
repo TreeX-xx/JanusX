@@ -964,8 +964,19 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
 .workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 3; }
-.workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
+.workbench-history { container: history / inline-size; padding: 12px 0 0; }
 .workbench-history > div { max-width: 920px; margin-inline: auto; }
+.history-layout { display: flex; height: 100%; }
+.history-list { flex: 1; min-width: 0; }
+.history-layout[data-reading] > .history-list { display: none; }
+/* Keep the list mounted at narrow widths so Back restores its scroll position. */
+@container history (min-width: 820px) {
+  .workbench-history > .history-layout[data-reading] { max-width: 1380px; padding-inline: 8px; }
+  .history-layout[data-reading]:not(:has([data-reader-expanded])) > .history-list {
+    display: block;
+    flex: 0 0 clamp(316px, 32cqi, 392px);
+  }
+}
 
 /* Picker menus are portalled outside the compact controls. */
 .workbench-option-list .jx-select-icon {

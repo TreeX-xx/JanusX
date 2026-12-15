@@ -6,7 +6,7 @@
   "lifecycle": "implemented",
   "created": "2026-09-29",
   "class": "bug-fix",
-  "updated": "2026-12-12T05:41:57.056Z",
+  "updated": "2026-12-15T15:20:55.669Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
@@ -25,12 +25,12 @@ Session cards need continuous open/close motion without making each toggle rende
 
 ## Decision
 
-The dock uses the shared tool palette and shell canvas. Each session owns a rounded, one-pixel border and has eight pixels of space to the next session. An expanded session has a lightly tinted surface and the same one-pixel border on all four sides. Prompt and recent-turn sheets use the theme’s existing surface mix. The skeleton rows follow the same geometry. Empty states use the shell text, icon, border and standard button tokens.
+The history list uses the shared tool palette and shell canvas. Each session owns a rounded, one-pixel border and has eight pixels of space to the next session. An expanded session has a lightly tinted surface and the same one-pixel border on all four sides. Prompt and recent-turn sheets use the theme’s existing surface mix. The skeleton rows follow the same geometry. Empty states use the shell text, icon, border and standard button tokens.
 
-The entire title and chevron form one keyboard-focusable disclosure. An adjacent View details button opens the reader directly for active and archived sessions. Resume and Continue remain in the expanded body with their existing availability rules. The current turn uses a rounded active fill, a uniform border and a semibold label in both the vertical and horizontal navigation. The sidebar marks the current history entry with a full-row fill. Keyboard focus outlines the whole control. The reading window groups metadata and copy actions under a disclosure and renders questions and answers using the conversation typography. Its turn navigation and keyboard behavior are documented in [windowed session reading](session-windowed-reading.md).
+The entire title and chevron form one keyboard-focusable disclosure. The adjacent View details button opens a saved conversation or focuses its live terminal. The selected card has an active fill and a Close details action, independent of the preview disclosure. Resume and Continue retain their availability rules. The sidebar keeps History selected while the list and reader share the page. The reader repeats the card’s icon, title, muted metadata and rounded border. A tinted question and a labeled answer separate the two speakers. The turn index uses a rounded active fill, a uniform border and a semibold label. Its turn navigation and keyboard behavior are documented in [windowed session reading](session-windowed-reading.md).
 
 ### Session list summary prioritizes title and freshness
-`SessionCard` renders a 13px provider-authored conversation title beside the engine icon, a secondary status and a persistent chevron. Missing titles fall back to the engine name. A muted one-line preview shows the latest discussion, independently of the first prompt; titles are no longer derived by cutting the first prompt. Search covers the title, recent discussion and original first prompt. The detail dialog shares the conversation title, while the original first prompt remains in expanded details. Provider sources, synchronization and cached injection repair belong to [transcript content truth](session-content-truth-kernel.md). An 11px inherited-font meta row carries engine, optional external-source text and turns, with relative time aligned right. The L2 region keeps cwd/branch and detailed prompt/turn content described in Session list surfaces; checkpoint counts remain absent. The header button links to its expandable body through aria-controls.
+`SessionCard` renders a 13px provider-authored conversation title beside the engine icon, a secondary status and a persistent chevron. Missing titles fall back to the engine name. A muted one-line preview shows the latest discussion, independently of the first prompt; titles are no longer derived by cutting the first prompt. Search covers the title, recent discussion and original first prompt. The reader shares the conversation title, while the original first prompt remains in expanded details. Provider sources, synchronization and cached injection repair belong to [transcript content truth](session-content-truth-kernel.md). An 11px inherited-font meta row carries engine, optional external-source text and turns, with relative time aligned right. The L2 region keeps cwd/branch and detailed prompt/turn content described in Session list surfaces; checkpoint counts remain absent. The header button links to its expandable body through aria-controls.
 
 ### Session card expansion and responsive toggles
 `SessionCard` in `src/renderer/src/components/SessionPanel.tsx` uses React memoization with stable parent callbacks; toggling changes props only for the cards opening and closing. Collapsed cards receive no changing live-event tick. The grid wrapper stays mounted, but its body mounts on first expansion and is retained thereafter for reversible exit motion. `.expand` in `SessionPanel.module.css` animates `0fr → 1fr` in 160 ms with `cubic-bezier(0.2, 0.8, 0.2, 1)`; opacity takes 120 ms and the -4 px translation and chevron take 160 ms. Closed bodies remain inert. Reduced motion disables these transitions.
@@ -55,7 +55,7 @@ Changing global shell-card would recolor the central paper workspace and unrelat
 
 ## Consequences
 
-Independent borders keep the full extent of each session visible while its contents expand or collapse. The title and read action share the header width. A narrow dock truncates long titles to one line, and the dialog exposes the title to assistive technology. All three workbench themes use the same semantic tokens for these surfaces.
+Independent borders keep the full extent of each session visible while its contents expand or collapse. The title and read action share the header width. The list truncates long titles to one line. The reader allows two lines and exposes the complete title on hover and to assistive technology. All three workbench themes use the same semantic tokens for these surfaces.
 
 Browsed cards keep their mounted preview and one successful request until they unmount. Background summary changes can still rerender cards. The first read of a session ledger transfers its saved turns through IPC. Subsequent reads, the transcript cache and the reader’s visible turn count are covered in [windowed session reading](session-windowed-reading.md).
 

@@ -118,7 +118,7 @@ export function SidebarRecentSessions({
   const visited = useRecentSessions(s => s.visited)
   const pinned = useRecentSessions(s => s.pinned)
   const hidden = useRecentSessions(s => s.hidden)
-  const readingId = useWorkbenchNavigation(s => s.sessionReader?.session.id)
+  const readingId = useWorkbenchNavigation(s => s.page === 'history' ? undefined : s.sessionReader?.session.id)
   const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces])
   const knownTerminals = new Set(terminals.map(terminal => terminal.id))
   const query: RecentSessionQuery = {
