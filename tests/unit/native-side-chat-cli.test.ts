@@ -47,7 +47,8 @@ it.skipIf(!binary)('forks and continues a Codex side thread through a real app-s
       const signal = new AbortController().signal
       await expect(side.ask('SIDE_FIRST', publish, signal)).resolves.toBe('OK')
       expect(publish).toHaveBeenCalledWith('OK')
-      await expect(side.ask('SIDE_NEXT', publish, signal)).resolves.toBe('OK')
+      await expect(side.ask('SIDE_NEXT', publish, signal, { settings: { model: 'gpt-5.4-mini', effort: 'high' } })).resolves.toBe('OK')
+      expect(fixture.responseRequests.at(-1)).toMatchObject({ model: 'gpt-5.4-mini', effort: 'high' })
       expect(fixture.responseRequests.at(-1)?.input).toContain('MAIN_HISTORY')
       expect(fixture.responseRequests.at(-1)?.input).toContain('SIDE_FIRST')
       expect(fixture.responseRequests.at(-1)?.input).toContain('SIDE_NEXT')
@@ -83,8 +84,9 @@ it.skipIf(!process.env.JANUSX_TEST_CLAUDE_BIN)('forks from the completed Claude 
       const publish = vi.fn()
       await expect(side.ask('CC_SIDE_FIRST', publish, signal)).resolves.toContain('CC_SIDE_FIRST')
       expect(publish).toHaveBeenCalled()
-      await expect(side.ask('CC_SIDE_NEXT', publish, signal)).resolves.toContain('CC_SIDE_NEXT')
+      await expect(side.ask('CC_SIDE_NEXT', publish, signal, { settings: { model: 'claude-opus-4-6', effort: 'high' } })).resolves.toContain('CC_SIDE_NEXT')
       const next = fixture.requests.findLast(request => request.marker === 'CC_SIDE_NEXT')
+      expect(next).toMatchObject({ model: 'claude-opus-4-6', effort: 'high' })
       expect(JSON.stringify(next?.messages)).toContain('CC_PARENT')
       expect(JSON.stringify(next?.messages)).toContain('CC_SIDE_FIRST')
       expect(next?.tools ?? []).toHaveLength(0)
@@ -104,6 +106,7 @@ it.skipIf(!process.env.JANUSX_TEST_OPENCODE_BIN)('forks OpenCode before the acti
   f.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ model: 'fixture/fixture', update: 'disable', share: 'disabled', snapshots: false,
     providers: { fixture: { package: '@ai-sdk/openai-compatible', settings: { baseURL: f.url, apiKey: 'fixture' }, models: {
       fixture: { limit: { context: 32000, output: 1000 }, capabilities: { input: ['text'], output: ['text'], tools: false } },
+      alternate: { limit: { context: 32000, output: 1000 }, capabilities: { input: ['text'], output: ['text'], tools: false } },
     } } } })
   try {
     await c.start({ command: process.env.JANUSX_TEST_OPENCODE_BIN!, args: [], cwd: f.cwd, env: f.env, assetsDir: join(f.root, 'assets') })
@@ -122,7 +125,9 @@ it.skipIf(!process.env.JANUSX_TEST_OPENCODE_BIN)('forks OpenCode before the acti
       const abort = new AbortController()
       await expect(side.ask('NATIVE_CANCEL', () => abort.abort(), abort.signal)).resolves.toContain('NATIVE_CANCEL')
       expect(abort.signal.aborted).toBe(true)
-      await expect(side.ask('NATIVE_FOLLOWUP', () => {}, signal)).resolves.toContain('First NATIVE_FOLLOWUP final')
+      await expect(side.ask('NATIVE_FOLLOWUP', () => {}, signal, { settings: { model: 'fixture/alternate', effort: 'default' } })).resolves.toContain('First NATIVE_FOLLOWUP final')
+      expect(f.requestBodies.at(-1)?.model).toBe('alternate')
+      expect(c.state.model).toBe('fixture/fixture')
       const input = JSON.stringify(f.requestBodies.at(-1)?.messages)
       expect(input).toContain('NATIVE_PARENT')
       expect(input).toContain('NATIVE_SIDE')

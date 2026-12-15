@@ -49,7 +49,7 @@ export function ComposerMenuPanel({ containerRef, trigger, label, path, back, hi
   useLayoutEffect(() => {
     const menu = panel.current
     const anchor = menu?.offsetParent
-    const viewport = anchor?.closest(`.${pane.conversation}, .janus-chat-main`)
+    const viewport = anchor?.closest(`.${pane.conversation}, .janus-chat-main, [data-side-chat-open]`)
     if (!menu || !anchor || !viewport) return
     const measure = () => {
       const top = Math.max(0, viewport.getBoundingClientRect().top)

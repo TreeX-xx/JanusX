@@ -8,6 +8,7 @@ import { LOCAL_ASSET_MAX_BYTES } from '../lib/local-asset-resolver'
 import styles from './ConversationInput.module.css'
 import imageStyles from './ConversationImages.module.css'
 import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
+import type { InputHistoryCursor } from '../stores/conversation-input-history'
 import { revealInputCaret } from '../lib/conversation-input'
 
 // Inline reference editing contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
@@ -27,6 +28,22 @@ export interface ConversationInputHandle {
   insertCapability(id: ConversationCapability, range: [number, number]): void
   captureInsertionRange(): () => [number, number]
   setDropPoint(x: number, y: number): void
+}
+
+export function moveInputHistory(event: KeyboardEvent, input: ConversationInputHandle | null, cursor: InputHistoryCursor,
+  draft: string, setDraft: (text: string) => void, history: () => string[], dismiss?: (text: string) => void): boolean {
+  if (!input || event.target !== input.element || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+    (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !input.isHistoryBoundary(event.key)) return false
+  const text = cursor.move(event.key, draft, input.selectionStart, input.selectionEnd, history())
+  if (text === undefined) return false
+  event.preventDefault(); event.stopPropagation(); setDraft(text); dismiss?.(text)
+  requestAnimationFrame(() => {
+    if (input.isConnected) {
+      const position = event.key === 'ArrowUp' ? 0 : text.length
+      input.setSelectionRange(position, position)
+    }
+  })
+  return true
 }
 
 // The editable DOM owns selection and native undo. Drafts serialize tokens, never HTML.
@@ -128,12 +145,12 @@ function select(root: HTMLElement, start: number, end: number) {
 }
 
 export const ConversationInput = forwardRef<ConversationInputHandle, {
-  value: string; references: ConversationReference[]; disabled: boolean; placeholder: string; label: string; title: string; className?: string
+  value: string; references: ConversationReference[]; disabled: boolean; placeholder: string; label: string; title: string; className?: string; role?: 'combobox' | 'textbox'
   workspacePath?: string
   engineShortcuts?: boolean
   capabilityShortcuts?: boolean
   onChange(value: string): void; onKeyDown(event: KeyboardEvent<HTMLDivElement>): void
-} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
+} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
   const { t } = useTranslation('terminal')
   const root = useRef<HTMLDivElement>(null)
   const caret = useRef<[number, number]>([value.length, value.length])
@@ -332,7 +349,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   })
   return <>
     <div {...aria} ref={root} className={`${styles.editor} ${className ?? ''}`} data-conversation-input contentEditable={!disabled} suppressContentEditableWarning
-      role="combobox" aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
+      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
       onInput={publish} onBlur={remember} onKeyUp={remember} onMouseUp={remember}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; publish() }}
       onKeyDown={event => {

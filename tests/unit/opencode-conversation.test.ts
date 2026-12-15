@@ -191,7 +191,8 @@ it('cuts the side branch before an active OpenCode prompt and addresses the chil
   const api = vi.fn(async (path: string, body?: unknown, method?: string) => {
     if (path === parent + messages) return { data: parentItems }
     if (path === parent + '/fork') return { data: { id: 'child' } }
-    if (path === child && !method) return { data: { id: 'child', permissions } }
+    if (path === child + '/model') return {}
+    if (path === child && !method) return { data: { id: 'child', permissions, model: { providerID: 'one', id: 'shared', variant: 'careful' } } }
     if (path === child + messages) return { data: stopped ? parentItems.slice(2) : [
       { id: 'delta', type: 'assistant', content: [{ type: 'text', text: 'side only' }] },
       { id: 'side-user', type: 'user' }, ...parentItems.slice(2),
@@ -208,7 +209,9 @@ it('cuts the side branch before an active OpenCode prompt and addresses the chil
   const side = await controller.openSideChat('session', stop.signal)
   try {
     const publish = vi.fn(() => stop.abort())
-    await expect(side.ask('Explain the prior turn', publish, stop.signal)).resolves.toBe('side only')
+    await expect(side.ask('Explain the prior turn', publish, stop.signal, { settings: { model: 'one/shared', effort: 'careful' } })).resolves.toBe('side only')
+    expect(api).toHaveBeenCalledWith(child + '/model', { model: { providerID: 'one', id: 'shared', variant: 'careful' } })
+    expect(controller.state.effort).toBe('default')
     expect(publish).toHaveBeenCalledWith('side only')
     expect(api).toHaveBeenCalledWith(parent + '/fork', { before: 'active-input' })
     expect(api).toHaveBeenCalledWith(child, { permissions }, 'PATCH')

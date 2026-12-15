@@ -8,13 +8,13 @@ import { CLAUDE_CLEAR_COMMANDS, parseConversationSlashCommand, type Conversation
 import styles from './AgentSessionPane.module.css'
 import { WorktreeSelect } from './WorktreeSelect'
 import { ConversationContext } from './ConversationContext'
-import { ConversationInput, type ConversationInputHandle } from './ConversationInput'
+import { ConversationInput, moveInputHistory, type ConversationInputHandle } from './ConversationInput'
 import { activeConversationReferences, type ConversationReference } from '../../../shared/conversation-context'
 import { insertConversationNewline } from '../lib/conversation-input'
 import { InputHistoryCursor, rememberConversationInput, mergeInputHistory, useConversationInputHistory, type InputHistoryEntry } from '../stores/conversation-input-history'
-import { EffortActivation, EffortGlyph, effortToneClass, effortVisualLevel } from './ReasoningEffort'
+import { EffortActivation, EffortGlyph, effortToneClass } from './ReasoningEffort'
 import { SpeedGlyph, SpeedTrace, speedLevel, type SpeedLevel } from './ResponseSpeed'
-import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice as Choice } from './ComposerOptions'
+import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, composerEfforts, composerModelProviders, composerModelChoices, matchesComposerChoice, type ComposerChoice as Choice } from './ComposerOptions'
 import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
@@ -148,12 +148,11 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     }) : []
   const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts)
   const query = panel ? search : slashPanel === 'commands' ? slash?.name ?? '' : slash?.query ?? ''
-  const groupedModels = snapshot?.engine === 'opencode' && snapshot.models.some(option => option.provider)
-  const modelProviders = groupedModels ? [...new Map(snapshot.models.flatMap(option => option.provider ? [[option.provider.id, option.provider] as const] : [])).values()] : []
+  const modelProviders = composerModelProviders(snapshot)
+  const groupedModels = modelProviders.length > 0
   const providerFilter = modelProviders.some(provider => provider.id === modelProvider) ? modelProvider : ''
   useEffect(() => { setModelProvider('') }, [terminalId, snapshot?.threadId, currentPanel])
-  const efforts = [...(model?.efforts ?? [])]
-  if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => (effortVisualLevel(a.effort) ?? -1) - (effortVisualLevel(b.effort) ?? -1))
+  const efforts = composerEfforts(snapshot, model)
   const initializing = !snapshot || snapshot.connection === 'starting'
   const effortLabel = snapshot?.effort && snapshot.effort !== 'default'
     ? t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })
@@ -279,24 +278,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         })
       },
     }] : []
-  // Preserve native identities while grouping only the OpenCode presentation.
-  // All engines retain the same option rows and keyboard navigation.
-  const orderedModels = groupedModels ? [...modelProviders.flatMap(provider => (snapshot?.models ?? []).filter(option => option.provider?.id === provider.id)), ...snapshot.models.filter(option => !option.provider)] : snapshot?.models ?? []
-  const modelNameCounts = new Map<string, number>()
-  if (currentPanel === 'model') for (const option of orderedModels) {
-    const key = JSON.stringify([option.provider?.id, option.displayName])
-    modelNameCounts.set(key, (modelNameCounts.get(key) ?? 0) + 1)
-  }
-  const choices: Choice[] = (currentPanel === 'model' ? orderedModels.filter(option => !groupedModels || !providerFilter || option.provider?.id === providerFilter).map<Choice>(option => {
-    const repeatedName = (modelNameCounts.get(JSON.stringify([option.provider?.id, option.displayName])) ?? 0) > 1
-    return {
-      id: option.model, label: option.displayName, provider: groupedModels ? option.provider : undefined,
-      title: option.description && option.description !== option.model ? `${option.model}\n${option.description}` : option.model,
-      description: repeatedName ? option.model : '',
-      selected: option.model === snapshot?.model, disabled: !canConfigure,
-      run: () => void selectSettings(option.model, option.efforts.some(value => value.effort === snapshot?.effort) ? snapshot!.effort : option.defaultEffort),
-    }
-  }) : currentPanel === 'effort' ? efforts.map<Choice>(option => ({
+  const choices: Choice[] = (currentPanel === 'model' ? composerModelChoices(snapshot?.models ?? [], modelProviders, providerFilter,
+    snapshot?.model ?? null, snapshot?.effort ?? null, canConfigure, selectSettings) : currentPanel === 'effort' ? efforts.map<Choice>(option => ({
     id: option.effort, label: option.effort === 'default' ? t('conversation.defaultEffort') : t(`conversation.efforts.${option.effort}`, { defaultValue: option.effort }), description: '',
     selected: option.effort === snapshot?.effort, disabled: !canConfigure,
     run: () => void selectSettings(model!.model, option.effort),
@@ -307,7 +290,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     run: () => void selectSpeed(option.tier),
   })) : [...commands, ...nativeChoices, ...terminalChoice]).filter(option => currentPanel === 'commands' && !panel
     ? option.label.toLowerCase().startsWith('/' + query.toLowerCase())
-    : `${option.id} ${option.label} ${option.title ?? option.description} ${option.provider?.name ?? ''} ${option.provider?.id === 'opencode' ? 'zen' : ''}`.toLowerCase().includes(query.toLowerCase()))
+    : matchesComposerChoice(option, query))
   const activeChoice = choices[Math.min(active, choices.length - 1)]
   const selectedIndex = currentPanel === 'commands' && slash?.name
     ? choices.findIndex(option => option.label === '/' + slash.name && !option.id.startsWith('terminal:'))
@@ -353,17 +336,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       return
     }
     if (!currentPanel && event.target === inputRef.current?.element && shortcuts.keyDown(event)) return
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !currentPanel && event.target === inputRef.current?.element && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-      const input = inputRef.current!
-      const text = input.isHistoryBoundary(event.key)
-        ? historyCursor.current.move(event.key, draft, input.selectionStart, input.selectionEnd, mergeInputHistory(localHistory ?? [], nativeHistory))
-        : undefined
-      if (text !== undefined) {
-        event.preventDefault(); event.stopPropagation(); setDraft(text); setDismissed(text)
-        requestAnimationFrame(() => { if (input.isConnected) { const position = event.key === 'ArrowUp' ? 0 : text.length; input.setSelectionRange(position, position) } })
-        return
-      }
-    }
+    if (!currentPanel && moveInputHistory(event, inputRef.current, historyCursor.current, draft, setDraft,
+      () => mergeInputHistory(localHistory ?? [], nativeHistory), setDismissed)) return
     if (event.key === 'Escape' && currentPanel) { event.preventDefault(); event.stopPropagation(); if (!panel && currentPanel !== 'commands') { setDraft('/'); inputRef.current?.focus() } else close(true); return }
     const nextIndex = currentPanel ? composerOptionIndex(event.key, active, choices.length, currentPanel === 'effort') : undefined
     if (nextIndex !== undefined) {
@@ -396,7 +370,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       hint={currentPanel !== 'effort' ? {label:t('conversation.compactCommandKeys'),title:t('conversation.commandKeys')} : undefined}
       search={currentPanel === 'model' || panel === 'commands' ? {value:query,onChange:value=>panel?setSearch(value):setDraft('/model '+value),label:t('conversation.searchOptions'),placeholder:t(groupedModels && currentPanel === 'model'?'conversation.searchModels':'conversation.searchOptions')} : undefined}
       emptyMessage={currentPanel === 'model' && !snapshot?.modelsLoading && !snapshot?.modelsError
-        ? t(orderedModels.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')
+        ? t(snapshot?.models.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')
         : undefined}
       providers={currentPanel === 'model' && groupedModels ? {label:t('conversation.modelProvider'),allLabel:t('conversation.allProviders'),value:providerFilter,options:modelProviders,onChange:setModelProvider} : undefined}
       footer={currentPanel === 'commands' ? snapshot?.capabilities.commands && <>

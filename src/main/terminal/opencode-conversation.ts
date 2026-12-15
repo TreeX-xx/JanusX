@@ -214,8 +214,18 @@ export class OpenCodeConversation extends NativeConversation {
     let first = true
     return {
       dispose,
-      ask: async (text, publish, turnSignal) => {
+      ask: async (text, publish, turnSignal, { settings } = {}) => {
         turnSignal.throwIfAborted()
+        if (settings) {
+          const ref = this.modelRefs.get(settings.model)
+          if (!ref) throw new NativeSideTurnError('OpenCode side model is unavailable.')
+          const effort = settings.effort ?? 'default'
+          await this.api(`${path}/model`, { model: { ...ref, ...(effort === 'default' ? {} : { variant: effort }) } })
+          const { data } = await this.api(path)
+          if (data?.id !== child.id || data.model?.providerID !== ref.providerID || data.model.id !== ref.id || (data.model.variant ?? 'default') !== effort)
+            throw new NativeSideTurnError('OpenCode did not confirm side chat settings.')
+          if (turnSignal.aborted) return ''
+        }
         const prompt = await this.api(`${path}/prompt`, { text: first ? sideChatPolicy + '\n\n' + text : text })
         const id = prompt.data?.id
         if (typeof id !== 'string') throw new Error('OpenCode did not confirm admission of the side question.')

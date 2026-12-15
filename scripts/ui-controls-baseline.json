@@ -49,7 +49,7 @@
   "src/renderer/src/components/ConversationPlanPanel.tsx": {"button":1},
   "src/renderer/src/components/ConversationPrompt.tsx": {"button":1},
   "src/renderer/src/components/ConversationQuestions.tsx": {"input":1,"button":2},
-  "src/renderer/src/components/ConversationSideChat.tsx": {"button":8,"textarea":1},
+  "src/renderer/src/components/ConversationSideChat.tsx": {"button":8},
   "src/renderer/src/components/ConversationStartupPanel.tsx": {"input":1,"button":6},
   "src/renderer/src/components/DesktopToastApp.tsx": {"button":2},
   "src/renderer/src/components/FileExplorerTool.tsx": {"input":1,"button":2},

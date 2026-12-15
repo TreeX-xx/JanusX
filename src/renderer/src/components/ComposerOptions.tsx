@@ -1,3 +1,4 @@
+import type { ConversationModelOption, ConversationSnapshot } from '../../../shared/conversation-display'
 import { ScrollArea } from '@janusx/ui'
 import { Fragment, forwardRef, useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Search, type LucideIcon } from 'lucide-react'
@@ -20,6 +21,44 @@ export interface ComposerChoice {
   selected?: boolean
   disabled?: boolean
   run(): void
+}
+
+export function composerModelProviders(snapshot: ConversationSnapshot | null) {
+  if (snapshot?.engine !== 'opencode') return []
+  return [...new Map(snapshot.models.flatMap(row => row.provider ? [[row.provider.id, row.provider] as const] : [])).values()]
+}
+
+export function composerEfforts(snapshot: ConversationSnapshot | null, model?: ConversationModelOption) {
+  const efforts = [...(model?.efforts ?? [])]
+  if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => (effortVisualLevel(a.effort) ?? -1) - (effortVisualLevel(b.effort) ?? -1))
+  return efforts
+}
+
+export function composerModelChoices(models: ConversationModelOption[], modelProviders: { id: string; name: string }[], providerFilter: string,
+  model: string | null, effort: string | null, canConfigure: boolean, selectSettings: (model: string, effort: string | null) => void): ComposerChoice[] {
+  const groupedModels = modelProviders.length > 0
+  // Preserve native identities while grouping only the OpenCode presentation.
+  // All engines retain the same option rows and keyboard navigation.
+  const orderedModels = groupedModels ? [...modelProviders.flatMap(provider => models.filter(option => option.provider?.id === provider.id)), ...models.filter(option => !option.provider)] : models
+  const modelNameCounts = new Map<string, number>()
+  for (const option of orderedModels) {
+    const key = JSON.stringify([option.provider?.id, option.displayName])
+    modelNameCounts.set(key, (modelNameCounts.get(key) ?? 0) + 1)
+  }
+  return orderedModels.filter(option => !groupedModels || !providerFilter || option.provider?.id === providerFilter).map<ComposerChoice>(option => {
+    const repeatedName = (modelNameCounts.get(JSON.stringify([option.provider?.id, option.displayName])) ?? 0) > 1
+    return {
+      id: option.model, label: option.displayName, provider: groupedModels ? option.provider : undefined,
+      title: option.description && option.description !== option.model ? `${option.model}\n${option.description}` : option.model,
+      description: repeatedName ? option.model : '',
+      selected: option.model === model, disabled: !canConfigure,
+      run: () => void selectSettings(option.model, option.efforts.some(value => value.effort === effort) ? effort : option.defaultEffort),
+    }
+  })
+}
+
+export function matchesComposerChoice(option: ComposerChoice, query: string) {
+  return `${option.id} ${option.label} ${option.title ?? option.description} ${option.provider?.name ?? ''} ${option.provider?.id === 'opencode' ? 'zen' : ''}`.toLowerCase().includes(query.toLowerCase())
 }
 
 export const ComposerOptionTrigger = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function ComposerOptionTrigger({ className = '', children, ...props }, ref) {

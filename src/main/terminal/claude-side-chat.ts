@@ -58,7 +58,8 @@ export async function openClaudeSideChat(
   let childId: string | undefined
   return {
     async dispose() {},
-    async ask(text, publish, turnSignal) {
+    async ask(text, publish, turnSignal, options) {
+      const { model, effort } = options?.settings ?? parent
       const id = childId ?? randomUUID()
       const resume = childId ? ['--resume', childId] : boundary
         ? ['--resume', parent.threadId!, '--resume-session-at', boundary, '--fork-session', '--session-id', id]
@@ -69,8 +70,8 @@ export async function openClaudeSideChat(
       await runSideChatProcess(binary, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
         '--include-partial-messages', '--tools', '', '--strict-mcp-config', '--disable-slash-commands',
         '--settings', settings, '--append-system-prompt', sideChatPolicy,
-        ...(parent.model ? ['--model', parent.model] : []),
-        ...(parent.effort && parent.effort !== 'default' ? ['--effort', parent.effort] : []), ...resume], cwd, env, turnSignal, frame => {
+        ...(model ? ['--model', model] : []),
+        ...(effort && effort !== 'default' ? ['--effort', effort] : []), ...resume], cwd, env, turnSignal, frame => {
         if (frame.type === 'system' && frame.subtype === 'init') {
           if (frame.session_id !== id) throw new Error('Claude did not confirm an independent side session.')
           verified = true
