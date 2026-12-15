@@ -7,7 +7,7 @@
   "created": "2026-10-03",
   "class": "architecture",
   "tags": ["blueprint","note","architecture"],
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:24:58.731Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/17bbe20e-f05c-470c-aee1-3f92a86369ab"
 }
 ---
@@ -30,7 +30,7 @@
 
 文档以扁平文件保存，项目、模块和交付专题通过明确关系组织。产品面与远程协作作为有实际代码入口的模块，记忆规划、蓝图交付和性能专题继续承担阶段目标与验收来源。历史决策保留原父关系，跨域阅读从模块侧补充 related-to，不复制正文或建立第二份索引。已有 Task 的原文、契约与验收条款保留；模块或专题正文更新会产生新的来源摘要，不能通过回写历史 baseline 或 receipt 消除正常的过期提示。
 
-混合文档按事实职责拆分：[DSH 接入决策](../../terminal/dsh-terminal-integration.md)保留原 UUID 与已落地边界，[后续信号需求](../../terminal/requirements/dsh-telemetry-completion.md)保存未完成能力。旧布局草稿迁入扁平目录时保留身份与草稿状态，修复实际相对链接和代码反向引用。历史全文由固定 Git 提交、原路径与 blob 摘要定位，新增整理不在 frontmatter 中重复嵌入整篇副本。
+混合文档按事实职责拆分：[DSH 接入决策](../../terminal/cli/dsh-terminal-integration.md)保留原 UUID 与已落地边界，[后续信号需求](../../terminal/cli/requirements/dsh-telemetry-completion.md)保存未完成能力。旧布局草稿迁入扁平目录时保留身份与草稿状态，修复实际相对链接和代码反向引用。历史全文由固定 Git 提交、原路径与 blob 摘要定位，新增整理不在 frontmatter 中重复嵌入整篇副本。
 
 ## Alternatives considered
 

@@ -229,6 +229,7 @@ describe('provider question protocols', () => {
     const call = vi.spyOn(wire, 'call').mockResolvedValue({})
     await c.command({ type: 'mode', mode: 'conversation' })
     const questions = [{ header: 'Confirm', question: 'Proceed?', options: [{ label: 'Yes', description: 'Proceed' }, { label: 'No', description: 'Stop' }], multiSelect: false }]
+    wire.receive({ type: 'turn.start', data: { turnId: 't' } })
     wire.receive({ type: 'tool.start', data: { toolUseId: 'tool', turnId: 't', tool: 'AskUserQuestion' } })
     wire.receive({ type: 'question', data: { id: 'question:tool', toolUseId: 'tool', turnId: 't', questions } })
     await c.command({ type: 'answer', requestId: 'question:tool', version: 1, controlEpoch: c.state.controlEpoch, answer: { answers: [{ id: '0', selected: ['1'] }] } })
@@ -236,6 +237,9 @@ describe('provider question protocols', () => {
     expect(c.state.questions![0].status).toBe('submitting')
     const input = { questions: [{ question: 'Proceed?', header: 'Confirm', multiSelect: false, options: questions[0].options }], answers: { 'Proceed?': 'No' } }
     const json = vi.spyOn(wire, 'json').mockImplementation(() => {})
+    await wire.permission({ session_id: 'other', tool_name: 'AskUserQuestion', tool_input: input }, {})
+    expect(json).toHaveBeenLastCalledWith({}, {})
+    expect(wire.questionReplies.size).toBe(1)
     await wire.permission({ session_id: 's', tool_name: 'AskUserQuestion', tool_input: input }, {})
     expect(json).toHaveBeenLastCalledWith({}, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput: input } } })
     expect(wire.questionReplies.size).toBe(0)
@@ -246,6 +250,18 @@ describe('provider question protocols', () => {
     wire.receive({ type: 'tool.error', data: { toolUseId: 'tool', text: 'Native rejected the answer' } })
     expect(c.state.questions![0].status).toBe('unknown')
     expect(c.state.needsTerminal).toBe(true)
+    await expect(c.command({ type: 'answer', requestId: 'question:tool', version: 1, controlEpoch: c.state.controlEpoch,
+      answer: { answers: [{ id: '0', selected: ['1'] }] } })).rejects.toThrow('already answered')
+    wire.receive({ type: 'question.resolved', data: { id: 'question:tool' } })
+    expect(c.state.questions).toEqual([])
+    expect(c.state.needsTerminal).toBe(false)
+    wire.receive({ type: 'tool.start', data: { toolUseId: 'aborted', turnId: 't', tool: 'AskUserQuestion' } })
+    wire.receive({ type: 'question', data: { id: 'question:aborted', toolUseId: 'aborted', turnId: 't', questions } })
+    await c.command({ type: 'answer', requestId: 'question:aborted', version: c.state.questions![0].version, controlEpoch: c.state.controlEpoch,
+      answer: { answers: [{ id: '0', selected: ['1'] }] } })
+    wire.receive({ type: 'question.resolved', data: { id: 'question:aborted' } })
+    await wire.permission({ session_id: 's', tool_name: 'AskUserQuestion', tool_input: input }, {})
+    expect(json).toHaveBeenLastCalledWith({}, {})
   })
   it('returns Codex request IDs and native answer labels; native resolution invalidates stale replies', async () => {
     const { controller: c, wire, emit } = codexFixture('s')

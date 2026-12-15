@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronUp, History, LoaderCircle } from 'lucide-react'
 import type { ConversationEngine } from '../../../shared/conversation-display'
 import type { ConversationHistoryPage, ConversationHistoryRequest, ConversationHistoryText } from '../../../shared/conversation-history'
-import { VirtualHistory, type HistoryDisclosureStates } from './chat/VirtualHistory'
+import { VirtualHistory, type HistoryDisclosureStates, type HistoryNavigation } from './chat/VirtualHistory'
+import { ConversationNavigation, type NavigationInput } from './ConversationNavigation'
 import { MarkdownContent } from './chat/ChatContent'
 import { conversationHistoryRows, type HistoryRow } from '../lib/conversation-history-rows'
 import { ConversationHistoryRow } from './ConversationHistoryRow'
@@ -32,6 +33,7 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
   const [pages, setPages] = useState<Page[]>([]), [loading, setLoading] = useState(false), [error, setError] = useState('')
   const [selected, setSelected] = useState(bookmark.item), [body, setBody] = useState<ConversationHistoryText>()
   const scroll = useRef<HTMLDivElement>(null), following = useRef(false), locked = useRef(false), generation = useRef(0)
+  const navigationRef = useRef<HistoryNavigation>(null)
   const anchor = useRef<ReadingAnchor>(), [pinned, setPinned] = useState<string>()
   const retry = useRef<() => void>(() => {})
   const items = useMemo(() => {
@@ -45,6 +47,16 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
   const plansByTurn = useMemo(() => new Map(pages.flatMap(page => page.value.plans ?? []).map(plan => [plan.turnId, plan])), [pages])
   const { positions, disclosures } = bookmark
   const { rows, rowForItem } = useMemo(() => conversationHistoryRows(items, engine, disclosures), [items, engine, disclosures])
+  const { inputs, inputByRow } = useMemo(() => {
+    const inputs: NavigationInput[] = [], inputByRow = new Map<string, NavigationInput>()
+    for (const row of rows) {
+      const item = row.items[0]
+      if (item.type === 'userMessage') inputs.push({ ...item, rowKey: row.key })
+      const prompt = inputs.at(-1)
+      if (prompt) inputByRow.set(row.key, prompt)
+    }
+    return { inputs, inputByRow }
+  }, [rows])
   useEffect(() => {
     if (pages.length) for (const id of positions.keys()) if (!rowForItem.has(id)) positions.delete(id)
   }, [pages, rowForItem, positions])
@@ -76,6 +88,7 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
     if (locked.current) return
     const cursor = direction === 'older' ? pages[0]?.value.olderCursor : direction === 'newer' ? pages.at(-1)?.value.newerCursor : bookmark.cursor
     if (direction !== 'initial' && !cursor) return
+    navigationRef.current?.cancel()
     locked.current = true; setLoading(true); setError('')
     const epoch = generation.current
     retry.current = () => { void load(direction) }
@@ -120,8 +133,11 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
     const epoch = ++generation.current
     locked.current = false
     scroll.current?.focus({ preventScroll: true })
-    if (bookmark.item) void loadText(bookmark.item, bookmark.textOffset, bookmark.textVersion)
-    else void load('initial')
+    queueMicrotask(() => {
+      if (generation.current !== epoch) return
+      if (bookmark.item) void loadText(bookmark.item, bookmark.textOffset, bookmark.textVersion)
+      else void load('initial')
+    })
     return () => { generation.current = epoch + 1; locked.current = false }
     // Bookmark is an entry position, not a reason to restart an active reader.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,19 +202,21 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
       <ScrollArea className={turnStyles.scroll} ref={scroll} role="region" aria-label={t(selected ? 'conversation.fullContent' : 'conversation.fullHistory')} tabIndex={0} onScroll={() => {
         remember()
         const host = scroll.current
-        if (!host || loading || error || selected || anchor.current) return
+        if (!host || loading || error || selected || anchor.current || navigationRef.current?.isLocating()) return
         if (host.scrollTop < 100 && older) void load('older')
         else if (host.scrollHeight - host.scrollTop - host.clientHeight < 100 && newer) void load('newer')
       }}><div className={turnStyles.content}>
         {selected ? body && <pre className={styles.text} data-history-text-offset={body.offset} data-side-item={selected.id} data-side-turn={selected.turnId} data-side-source="message">{body.text}</pre> : <>
           <div className={styles.boundary}>{older ? <button type="button" disabled={loading} onClick={() => void load('older')}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button> : pages.length > 0 && t('conversation.historyBeginning')}</div>
           {pages.length > 0 && <HistoryTextPositions.Provider value={positions}>
-            <VirtualHistory items={rows} itemKey={row => row.key} renderItem={render} scrollRef={scroll} following={following}
+            <VirtualHistory navigationRef={navigationRef} items={rows} itemKey={row => row.key} renderItem={render} scrollRef={scroll} following={following}
               pinnedKey={pinned ? rowForItem.get(pinned) : undefined} disclosureStates={disclosures} />
           </HistoryTextPositions.Provider>}
           <div className={styles.boundary}>{newer && <button type="button" disabled={loading} onClick={() => void load('newer')}><ChevronDown size={14} aria-hidden="true" />{t('conversation.loadNewer')}</button>}</div>
         </>}
       </div></ScrollArea>
+      {!selected && !loading && !pinned && <ConversationNavigation items={inputs} inputByRow={inputByRow}
+        scrollRef={scroll} navigationRef={navigationRef} following={following} />}
       {!selected && selectedTurn && selectedChanges && <ConversationFileChangesPanel key={selectedTurn} panel={filePanel} turnId={selectedTurn}
         files={selectedChanges.files} incomplete={selectedChanges.incomplete || partialTurn(selectedTurn)}
         openFile={openFile} />}

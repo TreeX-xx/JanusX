@@ -6,18 +6,11 @@
   "lifecycle": "implemented",
   "created": "2026-09-22",
   "class": "bug-fix",
-  "relations": [
-    {
-      "type": "related-to",
-      "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/d216f355-f951-4f60-b209-7bb98b08dcbf"
-    }
-  ],
+  "relations": [],
   "extensions": {
     "r5Migration": {
       "sourceHash": "e3e1dd9b36ebd019b2dc918f6978100fb1fcab30cf9f52d135328e50c98c1802",
-      "repairs": [
-        "relations[0].reason"
-      ],
+      "repairs": ["relations[0].reason"],
       "originalRelations": [
         {
           "type": "related-to",
@@ -32,9 +25,7 @@
       "originalBodyHash": "66b4461799b4bdd982abf0fdbbd9c34728789af1fd7e9816b2ff4f7f86dca404",
       "category": "formal",
       "reason": "Retains the source decision in implemented lifecycle; body documents Session change events on conversation writes. No age-based archival.",
-      "edits": [
-        "Removed redundant Agent Note title prefix"
-      ],
+      "edits": ["Removed redundant Agent Note title prefix"],
       "baseline": {
         "revision": "d59d9a8808cf2e3a2f02520144d8371a20ebdf56",
         "path": ".agents/notes/implemented/bug-fix/2026-09-22-session-change-events.md",
@@ -43,28 +34,25 @@
       }
     }
   },
-  "updated": "2026-10-21T15:37:53.642Z",
+  "updated": "2026-12-12T05:32:43.864Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Session change events on conversation writes
+# 会话写入与变更事件
 
 ## Problem
 
-`AgentSessionRegistry` in `src/main/sessions/session-registry.ts` persists card-visible fields on every conversation step but emits `session:event` only on session create, turn end, and archive. Prompt text, checkpoint count, provider linkage, and branch land silently, so the panel refreshes at turn end at the earliest and stays static mid-turn or when turn-end hooks never fire.
+卡片摘要和回合内容更新频率不同。只在终端状态变化时刷新会使已打开的详情显示旧正文。
 
 ## Decision
 
-`notePrompt`, `noteCheckpoint`, and `noteBranch` emit the change event alongside the persist, matching the existing create and turn-end emissions. `noteProviderSession` emits only when a card-visible field actually changes, because every hook payload carrying a session id lands there and unconditional emission refetches and reorders the panel per tool call. Repeat provider values now return before the persist, which also stops idle card-order churn from unchanged hook traffic.
+[会话注册表](../../../../src/main/sessions/session-registry.ts)在记录变化后通知订阅者。详情按会话身份重新读取，列表按可见范围合并刷新，具体调度见[会话侧栏](session-open-stall.md)。
 
 ## Alternatives considered
 
-- Emit on every provider call like the other writers — strongest case is uniform code with zero branching. The driver that rules it out is volume: hook payloads arrive per tool call, and each emission triggers a full list refetch plus re-sort in the panel.
-- Debounce events in the main handler instead — strongest case is one gate for all writers. The driver that rules it out is scope: a timer in the registry delays the already-rare submit and checkpoint events to protect against one hot path better fixed at the source.
-- Do nothing / rely on turn-end refresh — no churn. The cost is the reported symptom: a chatting user sees a static panel until a turn completes, if it ever emits.
+轮询全部历史增加空闲读取，把所有正文塞进列表事件又会重复传输长会话。
 
 ## Consequences
 
-- **Gains**: the card title, checkpoint count, provider linkage, and branch refresh on submit, checkpoint creation, and turn start through the existing `session:event` subscription with no renderer change.
-- **Costs and limits**: unchanged provider calls no longer bump `updatedAt`, so eviction order under the session cap tracks real activity rather than hook traffic; an open card timeline still loads once per expand and does not live-append mid-turn. Verification is machine evidence on touched paths: `tsc --noEmit` is clean and `tests/unit/agent-session-registry.test.ts` passes 12/12, including the new emission test.
+事件用于触发读取，原始内容仍以会话记录和转录为准。外部 CLI 文件变化由[外部扫描](external-session-backfill.md)补充。

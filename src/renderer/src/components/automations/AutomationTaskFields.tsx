@@ -1,29 +1,19 @@
-import type { AutomationInput } from '../../../../shared/automations'
+import { automationTargets, type AutomationInput } from '../../../../shared/automations'
 import { useI18n } from '@/i18n/useI18n'
 
 type Task = AutomationInput['tasks'][number]
-export function AutomationTaskFields({ input, index, workspaces, providers, baseline, taskName, update, changeTask, setBaseline }: {
+export function AutomationTaskFields({ input, index, providers, taskName, update, changeTask }: {
   input: AutomationInput
   index: number
-  workspaces: Array<{ id: string; name: string }>
   providers: Array<{ id: string; name: string; models: string[] }>
-  baseline: string
   taskName(task: Task): string
   update(patch: Partial<AutomationInput>): void
   changeTask(index: number, patch: Partial<Task>): void
-  setBaseline(value: string): void
 }) {
   const { t } = useI18n('common'), task = input.tasks[index]
   return <div className="automation-task-body">
     {task.kind === 'notification' && <label>{t('automations.notificationMessage')}<textarea value={task.message ?? ''} onChange={event => changeTask(index, { message: event.target.value })} /></label>}
-    {task.kind === 'git' && <>
-      <p className="automation-task-description">{t('automations.gitHint')}</p>
-      <label>{t('automations.project')}<select value={input.workspaceId} onChange={event => update({ workspaceId: event.target.value })}>
-        <option value="">{t('automations.selectProject')}</option>{workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
-      </select></label>
-      <label>{t('automations.branch')}<input value={input.branch} onChange={event => update({ branch: event.target.value })} /></label>
-      <details className="automation-advanced"><summary>{t('automations.advanced')}</summary><label>{t('automations.baseline')}<input value={baseline} aria-describedby="automation-baseline-hint" onChange={event => setBaseline(event.target.value)} /></label><p id="automation-baseline-hint" className="automation-field-hint">{t('automations.baselineHint')}</p></details>
-    </>}
+    {(task.kind === 'git' || task.kind === 'snapshot') && <p className="automation-task-description">{t(automationTargets(input).some(target => target.source === 'folder') ? 'automations.captureHint' : 'automations.gitHint')}</p>}
     {task.kind.startsWith('agent.') && <>
       <label>{t('automations.executor')}<select value={task.kind} onChange={event => changeTask(index, { kind: event.target.value as Task['kind'] })}><option value="agent.internal">{t('automations.internal')}</option><option value="agent.cli">Codex CLI</option></select></label>
       <label>{t('automations.instructions')}<textarea placeholder={t('automations.instructionsHint')} value={task.prompt ?? ''} onChange={event => changeTask(index, { prompt: event.target.value })} /></label>

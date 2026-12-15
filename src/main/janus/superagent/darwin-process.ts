@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md — a native stop receipt includes process-group exit.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — a native stop receipt includes process-group exit.
 import { runChecked } from '../../platform/process-host/node'
 import { setTimeout as delay } from 'node:timers/promises'
 

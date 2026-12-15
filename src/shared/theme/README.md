@@ -1,6 +1,6 @@
 # 主题系统
 
-主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.agents/notes/workbench/theme-system.md)。
+主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.agents/notes/workbench/appearance/theme-system.md)。
 
 ## 工作台交互配色
 

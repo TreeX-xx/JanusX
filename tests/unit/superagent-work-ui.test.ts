@@ -154,6 +154,12 @@ it('renders global queue positions and priority controls with durable pause, res
     expect(await page.getByRole('spinbutton').count()).toBe(0)
     expect(await page.locator('article[data-work-group="queued"]').count()).toBe(1) // The other two are in different workspaces.
     expect(await card.getByText('Waiting 2 min', { exact: true }).count()).toBe(1)
+    await page.evaluate(() => {
+      const w = window as any
+      w.queueRow.waitReason = 'checkpoint'
+      w.listeners.schedule({ workspaceId: 'workspace' })
+    })
+    await card.getByText('Checking the handoff checkout', { exact: true }).waitFor()
     await card.getByRole('combobox', { name: 'Queue priority' }).selectOption('high')
     await card.getByText('Global queue #1', { exact: true }).waitFor()
     expect(await page.evaluate(() => (window as any).calls.find((row: any) => row[0] === 'queue')[1])).toEqual({ workspaceId: 'workspace', workId: 'work-2', expectedVersion: 7, action: 'priority', priority: 'high' })
@@ -248,7 +254,7 @@ it('shows real branch metadata, current task summaries and native duration witho
     await expect.poll(() => clock.getAttribute('aria-label')).toBe('本轮总耗时：00:42')
     await page.evaluate(() => { const w = window as any, row = w.residents.find((r: any) => r.workId === 'work-1'); row.phase = 'starting'; row.conversation.items = []; w.listeners.worker(row) })
     await expect.poll(() => clock.count()).toBe(0)
-    await page.evaluate(() => (window as any).switchWorkspace('empty'))
+    await page.evaluate(() => (window as any).replaceWorkspace('empty'))
     await page.locator('[data-worker-empty]').waitFor()
     expect(await page.locator('[data-presentation=status]').count()).toBe(0)
     expect(/\p{Extended_Pictographic}/u.test(await page.locator('[data-worker-empty]').innerText())).toBe(false)
@@ -451,6 +457,8 @@ beforeAll(async () => {
     import settings from './src/renderer/src/i18n/locales/en/settings.json'; import zhSettings from './src/renderer/src/i18n/locales/zh-CN/settings.json'
     import './src/renderer/src/styles/themes.generated.css'
     import {SuperAgentWork,SuperAgentWorkHeader,SuperAgentWorkProvider,SuperAgentDecisions,SuperAgentWorkflowPlans} from './src/renderer/src/components/janus/SuperAgentWork'
+    import {usePluginSnapshot} from './src/renderer/src/extensions/plugin-snapshot'
+    usePluginSnapshot.setState({plugins:[{manifest:{id:'official.superagent'},source:{kind:'official'},enabled:true,state:'active',projectScope:'all'}]})
     import {WorkerReportMessage,SuperAgentReportFallback} from './src/renderer/src/components/janus/WorkerReportCard'
     import {WorkerQuestionCard} from './src/renderer/src/components/janus/WorkerQuestionCard'
     window.mountQuestion=()=>{document.getElementById('root').style.display='none';const target=document.createElement('div');target.id='question-fixture';target.style.cssText='max-width:600px;padding:20px;margin:auto';document.body.append(target);createRoot(target).render(<WorkerQuestionCard title='Input navigation' report={{id:'question-report',workId:'work-1',workspaceId:'workspace',resourceId:'report-body',summary:'Which input markers should be centered?',kind:'question'}} conversationId='chat' refresh={async()=>{window.calls.push(['refresh'])}}/>)}
@@ -465,6 +473,7 @@ beforeAll(async () => {
           const [policy,codex,claude,idle,queue] = await Promise.all([api.workerPolicy(),api.workerDefaults('codex'),api.workerDefaults('claude'),api.workerIdleTimeoutMinutes(),api.schedule('workspace')])
           return {...policy, profiles:{codex,claude}, idle, capacity:queue.maxConcurrentWorkers}
         }
+        case 'workflowx.status': return 'enabled'
         case 'settings.models': return (await api.workerModels(value)).map(row => row.model)
         case 'settings.model': return api.updateWorkerDefaults(value)
         case 'settings.save': return api.updateWorkerPolicy(value)
@@ -498,8 +507,8 @@ beforeAll(async () => {
       workerModels:async backend=>{window.calls.push(['worker-models',backend]);if(window.catalogError)throw new Error('offline');return (backend==='codex'?['native','alternate','codex-model']:['opus']).map(model=>({model,displayName:model,efforts:[],defaultEffort:null}))},
       workerDefaults:async backend=>{if(window.deferDefaults)await(window.defaultsGate??=new Promise(resolve=>window.resolveDefaults=resolve));const active=window.defaultSettings||{terminal:'codex',model:null,effort:null};return !backend||backend===active.terminal?active:window.defaultProfiles?.[backend]||{terminal:backend,model:null,effort:null}},
       workerIdleTimeoutMinutes:async()=>window.idleMinutes??30,
-      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude']},
-      updateWorkerPolicy:async value=>{window.workerPolicy=value;return value},
+      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude'],workflowx:false},
+      updateWorkerPolicy:async value=>{window.workerPolicy={...window.workerPolicy,...value};return value},
       updateWorkerIdleTimeoutMinutes:async value=>{if(window.idleError)throw new Error(window.idleError);window.idleMinutes=value;return value},
       updateWorkerDefaults:async value=>{window.calls.push(['defaults',value]);if(window.settingsError)throw new Error(window.settingsError);window.defaultSettings=value;(window.defaultProfiles||={})[value.terminal]=value;return value},
       workerSettings:async identity=>window.workerChoices?.[identity.executionId]||{selection:{terminal:'codex',model:null,effort:null},inherited:true,pending:false},
@@ -545,7 +554,8 @@ beforeAll(async () => {
     window.changeLanguage=language=>i18n.changeLanguage(language)
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{janus,terminal,settings},'zh-CN':{janus:zhJanus,terminal:zhTerminal,settings:zhSettings}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<App/>))
   ` }, bundle: true, write: false, outfile: 'superagent-ui.js', loader: { '.svg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'isolated-workspace', setup(builder) {
-    builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {useSyncExternalStore} from 'react';let state={activeWorkspaceId:'workspace',workspaces:[{id:'workspace',name:'Fixture project'}]};const listeners=new Set();window.switchWorkspace=id=>{state={...state,activeWorkspaceId:id};listeners.forEach(fn=>fn())};export const useWorkspaceStore=selector=>selector(useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>state))", loader: 'ts' }))
+    builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
+    builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {useSyncExternalStore} from 'react';let state={activeWorkspaceId:'workspace',workspaces:[{id:'workspace',name:'Fixture project',path:'/fixture'}]};const listeners=new Set();window.replaceWorkspace=id=>{state={activeWorkspaceId:id,workspaces:[{id,name:id,path:'/'+id}]};listeners.forEach(fn=>fn())};export const findTerminalInState=()=>undefined;export const useWorkspaceStore=selector=>selector(useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>state))", loader: 'ts' }))
     builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' }))
   } }] })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
@@ -611,20 +621,32 @@ it('validates capacity only in Settings, retains rejected edits, and recovers fr
     await page.route('http://127.0.0.1/', route => route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}))
     await page.goto('http://127.0.0.1/'); await page.addStyleTag({content:css}); await page.addScriptTag({content:script})
     await page.evaluate(() => (window as any).mountWorkerDefaults())
-    const panel=page.locator('#worker-defaults'), input=panel.getByRole('spinbutton',{name:'Concurrency limit'}), save=panel.getByRole('button',{name:'Save',exact:true})
+    const panel=page.locator('#worker-defaults'), input=panel.getByRole('spinbutton',{name:'Concurrency limit'}), retry=panel.getByRole('button',{name:'Retry',exact:true})
     await expect.poll(() => input.inputValue()).toBe('3')
     for(const invalid of ['0','-1','1.5','']) {
-      await input.fill(invalid); expect(await save.isDisabled()).toBe(true)
+      await input.fill(invalid)
       expect(await input.getAttribute('aria-invalid')).toBe('true')
     }
     expect(await page.evaluate(() => (window as any).calls.filter((row:any[]) => row[0]==='capacity'))).toEqual([])
     await page.evaluate(() => {const w=window as any; w.capacityWrite=w.electron.superAgent.configureCapacity; w.electron.superAgent.configureCapacity=async()=>{throw Error('Capacity write rejected')}})
-    await input.fill('5'); await save.click(); await panel.getByRole('alert').filter({hasText:'Capacity write rejected'}).waitFor()
+    await input.fill('5'); await panel.getByRole('alert').filter({hasText:'Capacity write rejected'}).waitFor()
     expect(await input.inputValue()).toBe('5')
     expect(await page.evaluate(() => (window as any).capacity)).toBe(3)
     await page.evaluate(() => {const w=window as any;w.electron.superAgent.configureCapacity=w.capacityWrite})
-    await save.click(); await page.waitForFunction(() => (window as any).capacity===5)
-    expect(await save.isDisabled()).toBe(true)
+    await retry.click(); await page.waitForFunction(() => (window as any).capacity===5)
+    expect(await retry.count()).toBe(0)
+    await page.evaluate(() => {
+      const w = window as any
+      w.electron.superAgent.configureCapacity = async (value: number) => {
+        if (value === 6) await new Promise<void>(resolve => { w.finishCapacityWrite = resolve })
+        return w.capacityWrite(value)
+      }
+    })
+    await input.fill('6')
+    await page.waitForFunction(() => typeof (window as any).finishCapacityWrite === 'function')
+    await input.fill('7')
+    await page.evaluate(() => (window as any).finishCapacityWrite())
+    await page.waitForFunction(() => (window as any).capacity === 7)
     await mkdir(`${settingsArtifacts}/capacity`,{recursive:true})
     for(const theme of ['dark','white','planche']) {
       await page.evaluate(theme => {document.documentElement.dataset.theme=theme},theme)
@@ -632,10 +654,10 @@ it('validates capacity only in Settings, retains rejected edits, and recovers fr
     }
     await page.evaluate(() => {const w=window as any;w.closeWorkerDefaults();w.capacityRead=w.electron.superAgent.schedule;w.electron.superAgent.schedule=async()=>{throw Error('Capacity read failed')};w.mountWorkerDefaults()})
     await panel.getByRole('alert').filter({hasText:'Capacity read failed'}).waitFor()
-    expect(await input.count()).toBe(0); expect(await save.count()).toBe(0)
+    expect(await input.count()).toBe(0); expect(await retry.count()).toBe(0)
     await page.evaluate(() => {const w=window as any;w.electron.superAgent.schedule=w.capacityRead})
     await panel.getByRole('button',{name:'Reload'}).click()
-    await expect.poll(() => input.inputValue()).toBe('5')
+    await expect.poll(() => input.inputValue()).toBe('7')
     await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
     const chinese=page.locator('#worker-defaults')
     await chinese.getByRole('spinbutton',{name:'并发上限'}).waitFor()
@@ -655,7 +677,7 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
       const w = window as any; w.deferDefaults = true; w.defaultSettings = { terminal: 'codex', model: 'native', effort: 'medium' }; w.mountWorkerDefaults()
     })
     const panel = page.locator('#worker-defaults'), model = panel.locator('#worker-model-codex')
-    await panel.getByRole('status').filter({ hasText: 'Loading settings' }).waitFor(); expect(await model.count()).toBe(0)
+    await panel.getByRole('status').filter({ hasText: 'Loading…' }).waitFor(); expect(await model.count()).toBe(0)
     await page.waitForFunction(() => typeof (window as any).resolveDefaults === 'function')
     await page.evaluate(() => { const w = window as any; w.deferDefaults = false; w.resolveDefaults() })
     await page.waitForFunction(() => document.getElementById('worker-model-codex')?.textContent?.includes('native'))
@@ -664,23 +686,21 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
     const idle = panel.getByRole('spinbutton', { name: 'Idle auto-close time', exact: true })
     expect(await idle.isDisabled()).toBe(false)
     await idle.fill('0')
-    expect(await panel.getByRole('button', { name: 'Save', exact: true }).isDisabled()).toBe(true)
+    expect(await panel.getByRole('button', { name: 'Save', exact: true }).count()).toBe(0)
     await panel.getByRole('alert').getByText('Enter a whole number of minutes between 1 and 10080.', { exact: false }).waitFor()
     await model.click(); await page.getByRole('option', { name: 'codex-model', exact: true }).click()
-    await idle.fill('60')
     await page.evaluate(() => { (window as any).idleError = 'Idle setting write failed' })
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    await idle.fill('60')
     await panel.getByRole('alert').getByText('Idle setting write failed', { exact: false }).waitFor()
     expect(await idle.inputValue()).toBe('60')
     await page.evaluate(() => { (window as any).idleError = null })
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    await panel.getByRole('button', { name: 'Retry', exact: true }).click()
     await page.waitForFunction(() => (window as any).idleMinutes === 60)
     expect(await page.evaluate(() => (window as any).settingsCalls.filter((s: string) => s === 'settings.model'))).toHaveLength(1)
     await model.click(); await page.getByRole('option', { name: 'alternate', exact: true }).click()
     await panel.locator('#worker-effort-codex').click()
     await page.getByRole('listbox').getByRole('option', { name: 'High', exact: true }).click()
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.waitForFunction(() => (window as any).defaultSettings.model === 'alternate')
+    await page.waitForFunction(() => (window as any).defaultSettings.effort === 'high')
     expect(await page.evaluate(() => (window as any).defaultSettings)).toEqual({ terminal: 'codex', model: 'alternate', effort: 'high' })
     for (const theme of ['dark', 'white', 'planche']) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
@@ -690,11 +710,10 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
     await panel.getByRole('button', { name: 'Restore native defaults', exact: true }).click()
     expect(await model.innerText()).toContain('Native default')
     expect(await idle.inputValue()).toBe('30')
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForFunction(() => (window as any).defaultSettings.model === null)
     expect(await page.evaluate(() => (window as any).defaultSettings)).toEqual({ terminal: 'codex', model: null, effort: null })
     await page.evaluate(() => { (window as any).settingsError = 'Disk unavailable' })
-    await model.click(); await page.getByRole('option', { name: 'native', exact: true }).click(); await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    await model.click(); await page.getByRole('option', { name: 'native', exact: true }).click()
     await panel.getByRole('alert').getByText('Disk unavailable', { exact: false }).waitFor()
     await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
     await panel.getByRole('button', { name: '恢复原生默认', exact: true }).waitFor()
@@ -794,7 +813,6 @@ it('shares bilingual ultra and max labels across defaults and native catalog con
     await defaults.locator('#worker-effort-codex').getByText('Ultra', { exact: true }).waitFor()
     await defaults.locator('#worker-effort-codex').click()
     await page.getByRole('option', { name: 'Maximum (max)', exact: true }).click()
-    await defaults.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForFunction(() => (window as any).defaultSettings.effort === 'max')
     await card.getByRole('button', { name: /^Model settings:/ }).click()
     const controls = page.getByRole('dialog')
@@ -856,6 +874,40 @@ it('uses neutral native approval cards and loaded Codex icons in all three theme
   } finally { await page.close() }
 })
 
+it('shows Claude binary permissions in both languages, targeting only the selected live request', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('[data-work-id="work-0"]').first().waitFor()
+    await page.evaluate(() => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation.engine = 'claude'
+      worker.conversation.approvals = [
+        { id: 'write-1', kind: 'file', description: 'Edit login.ts' },
+        { id: 'test-2', kind: 'command', description: 'npm test' },
+      ]
+      w.listeners.worker(worker)
+    })
+    const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
+    await panel.getByText('Claude Code approval request', { exact: true }).first().waitFor()
+    await panel.getByRole('button', { name: 'Decline', exact: true }).first().click()
+    await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
+    await panel.getByText('Claude Code 请求批准', { exact: true }).first().waitFor()
+    await panel.getByRole('button', { name: '允许一次', exact: true }).last().click()
+    expect(await page.evaluate(() => (window as any).calls.filter(([kind]: string[]) => kind === 'control').map(([, value]: any[]) => value))).toEqual([
+      { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'write-1', decision: 'decline' },
+      { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'test-2', decision: 'accept' },
+    ])
+    await page.evaluate(() => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation.connection = 'disconnected'
+      w.listeners.worker(worker)
+    })
+    await expect.poll(() => panel.getByRole('button', { name: '允许一次', exact: true }).first().isDisabled()).toBe(true)
+  } finally { await page.close() }
+})
+
 it('localizes command and turn permission choices without changing the native response', async () => {
   const page = await browser.newPage()
   try {
@@ -874,6 +926,7 @@ it('localizes command and turn permission choices without changing the native re
       w.listeners.worker(worker)
     })
     const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
+    await panel.getByText('Codex 请求批准', { exact: true }).first().waitFor()
     for (const label of ['允许一次', '本会话允许', '拒绝并停止本轮', '允许本轮权限']) {
       await panel.getByRole('button', { name: label, exact: true }).waitFor()
     }
@@ -1364,7 +1417,7 @@ it('clears a refresh failure after recovery without hiding an action failure', a
   } finally { await page.close() }
 })
 
-it('ignores an older failed refresh after a newer success and after a workspace switch', async () => {
+it('ignores an older failed refresh after a newer success and after removing its workspace', async () => {
   const page = await browser.newPage()
   try {
     await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
@@ -1384,7 +1437,7 @@ it('ignores an older failed refresh after a newer success and after a workspace 
     await page.evaluate(async () => { (window as any).rejectRead(new Error('Stale read failed')); await new Promise(resolve => setTimeout(resolve, 0)) })
     expect(await page.getByRole('alert').count()).toBe(0)
     await deferRead()
-    await page.evaluate(() => (window as any).switchWorkspace('another-workspace'))
+    await page.evaluate(() => (window as any).replaceWorkspace('another-workspace'))
     await page.getByRole('article').first().waitFor({ state: 'hidden' })
     await page.evaluate(async () => { (window as any).rejectRead(new Error('Previous workspace failed')); await new Promise(resolve => setTimeout(resolve, 0)) })
     expect(await page.getByRole('alert').count()).toBe(0)
@@ -1497,7 +1550,6 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
     const settings = page.locator('#worker-defaults')
     await expect.poll(() => settings.getByRole('spinbutton', { name: 'Concurrency limit' }).inputValue()).toBe('3')
     await settings.getByRole('spinbutton', { name: 'Concurrency limit' }).fill('4')
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForFunction(() => (window as any).capacity === 4)
     await page.evaluate(() => (window as any).closeWorkerDefaults())
     await page.getByText('3 / 4 active', {exact:true}).waitFor()
@@ -1539,7 +1591,7 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
       const w = window as any; w.current.stopConfirmed = true; w.listeners.record({ workspaceId: 'workspace' })
     })
     await page.getByRole('article', { name: 'Feature 0' }).waitFor({ state: 'hidden' })
-    await page.evaluate(() => (window as any).switchWorkspace('another-workspace'))
+    await page.evaluate(() => (window as any).replaceWorkspace('another-workspace'))
     await page.getByText('Persisted Worker result', { exact: true }).waitFor({ state: 'hidden' })
     await page.evaluate(() => (window as any).publish())
     expect(await page.getByRole('button', { name: 'Stop Worker', exact: true }).count()).toBe(0)
@@ -1580,16 +1632,17 @@ it('selects Claude and Codex defaults independently without changing live Worker
     await page.getByRole('option', { name: 'opus', exact: true }).click()
     await codex.getByRole('combobox', { name: 'Default model', exact: true }).click()
     await page.getByRole('option', { name: 'codex-model', exact: true }).click()
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    const workflow = panel.getByRole('checkbox', { name: 'Use WorkflowX by default for Workers' })
+    expect(await workflow.isChecked()).toBe(false)
+    await workflow.check()
+    await page.waitForFunction(() => (window as any).workerPolicy?.workflowx === true)
     await page.waitForFunction(() => (window as any).defaultProfiles?.claude.model === 'opus' && (window as any).defaultProfiles?.codex.model === 'codex-model')
     expect(await codex.getByRole('button', { name: 'Default', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await claude.getByRole('checkbox').uncheck()
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForFunction(() => (window as any).workerPolicy.enabled.length === 1)
     expect(await claude.getByRole('combobox', { name: 'Default model', exact: true }).isDisabled()).toBe(true)
     expect(await codex.getByRole('checkbox').isDisabled()).toBe(true)
     await claude.getByRole('button', { name: 'Set as default', exact: true }).click()
-    await panel.getByRole('button', { name: 'Save', exact: true }).click()
     await page.waitForFunction(() => (window as any).workerPolicy.defaultBackend === 'claude' && (window as any).workerPolicy.enabled.includes('claude'))
     expect(await claude.getByRole('combobox', { name: 'Default model', exact: true }).innerText()).toContain('opus')
     expect(await page.evaluate(() => (window as any).calls.filter((row: any[]) => row[0] === 'unexpected-llm-models'))).toEqual([])

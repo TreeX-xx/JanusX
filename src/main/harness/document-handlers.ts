@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 // Shared desktop/Linux document operations; transactions run beside the source.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { gunzipSync } from 'node:zlib'
+import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { acquireLock, releaseLock, SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { NativePluginService } from '../../src/main/plugins/native-service'
 import { NativeServiceError, type JsonValue } from '../../packages/plugin-sdk/src'
@@ -40,6 +42,8 @@ async function fixture() {
           exited: listener => { child.on('exit', listener); return () => { child.off('exit', listener) } }, terminate: () => { child.kill() } }
       }, stopped: code => failures.push(code),
       async host(method, value, signal) {
+        if (method === 'workflowx.status') return 'available'
+        if (method === 'workflowx.open') return null
         if (method === 'models.select') return { providerId: 'fixture', modelId: 'fixture', contextWindow: 262144, maxOutputTokens: 8192 }
         if (method === 'models.generate') return { text: JSON.stringify({ summary: 'Clarify design', operations: [{ operationId: 'clarify', type: 'update-node',
           nodeId: noteId, reason: 'User approved clarification', evidenceRefs: [], dependsOn: [], risk: 'low', after: { sections: { Design: proposedDesign } } }] }) }
@@ -70,6 +74,36 @@ async function fixture() {
     propose: (design: string) => { proposedDesign = design },
     agent: (reply: NonNullable<typeof agentReply>) => { agentReply = reply } }
 }
+
+it('opens the WorkflowX marketplace from standalone Blueprint settings without a project or model', async () => {
+  const f = await fixture()
+  expect(await f.call('workflowx.status', null, null)).toBe('available')
+  expect(await f.call('workflowx.open', null, null)).toBeNull()
+  expect(f.requests()).toBe(0)
+  const manifest = JSON.parse(await readFile('plugins/blueprint/manifest.json', 'utf8'))
+  expect(manifest.native.mcp).toBeUndefined()
+  expect(manifest.native.methods.filter((method: string) => method.startsWith('mcp.'))).toEqual([])
+})
+
+it('displays a Note updated by WorkflowX under its original Blueprint identity', async () => {
+  const f = await fixture()
+  const entry = join(f.directory, 'workflowx.cjs')
+  await writeFile(entry, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+  const signal = AbortSignal.timeout(10_000)
+  const workflow = await openWorkflowChat({ command: process.execPath, args: [entry], env: { WORKFLOWX_WORKSPACE_ROOT: f.root } }, signal, async () => {})
+  try {
+    const uri = 'note://' + f.repoId + '/' + f.noteId
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await workflow.tools.find(tool => tool.name === name)!.execute({ name, id: name, arguments: args }, signal)
+      expect(result.isError, result.content).not.toBe(true)
+      return JSON.parse(result.content)
+    }
+    const { expectedHash } = await call('workflowx_note_read', { uri })
+    await call('workflowx_note_write', { reason: 'Name the project module', operations: [{ type: 'update', uri, expectedHash, title: 'Shared engineering module' }] })
+    await f.call('notes.rescan')
+    expect((await f.call('blueprint.graph')).blueprint.nodes[f.noteId].title).toBe('Shared engineering module')
+  } finally { await workflow.close() }
+})
 
 it('accepts host-stamped workspaces added after native startup', async () => {
   const f = await fixture()

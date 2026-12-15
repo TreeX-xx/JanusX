@@ -6,17 +6,13 @@
   "lifecycle": "implemented",
   "created": "2026-10-10",
   "class": "bug-fix",
-  "tags": [
-    "motion",
-    "right-dock",
-    "rail"
-  ],
-  "updated": "2026-11-28T06:12:06Z",
+  "tags": ["motion","right-dock","rail"],
+  "updated": "2026-12-12T05:41:57.056Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
 
-# Right rail toggle motion and empty-state collapse
+# 右栏开关动效与空状态收起
 
 ## Current design
 The separate panel toggle has been removed together with the top tool tabs. Tool icons now own collapse/expand and show interactive cards while collapsed; [Right dock](./right-dock.md) owns that behavior. The old toggle-specific RAIL_TOGGLE_MOTION_MS coupling and railToggle styles no longer exist. useAnimatedOpen now owns the card's 320ms exit lifecycle, keeping visible content alive but immediately inert. The floating card retains its 240ms opacity / 320ms transform reveal and clicking a preview morphs it into a docked panel while reserving grid width over 240ms, with reduced-motion overrides. Tool entries stay fixed without a toggle mount lifecycle.

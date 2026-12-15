@@ -5,9 +5,9 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-11-12",
-  "updated": "2026-11-18T08:48:15Z",
+  "updated": "2026-12-12T05:24:58.732Z",
   "class": "architecture",
-  "tags": ["macos", "compatibility", "distribution"],
+  "tags": ["macos","compatibility","distribution"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/8bda71ec-1f76-4d89-aabc-f193b2579438"},
@@ -16,9 +16,21 @@
   ],
   "codeRefs": [
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/index.ts","role":"entry"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/windows/register-window-ipc.ts","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/janus-runner/cli-resolver.ts","role":"implementation"},
-    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/terminal/claude-conversation.ts","role":"implementation"},
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/windows/register-window-ipc.ts",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/janus-runner/cli-resolver.ts",
+      "role": "implementation"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/main/terminal/claude-conversation.ts",
+      "role": "implementation"
+    },
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"scripts/probe-macos-compatibility.mjs","role":"test"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/unit/window-ipc-lifecycle.test.ts","role":"test"},
     {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"tests/e2e/desktop-window-reopen.spec.ts","role":"test"},
@@ -40,9 +52,9 @@ JanusX 已有 Electron、POSIX 子进程、平台数据目录及 macOS 窗口生
 
 初次审查于 2026-11-12 在 Windows 主机进行，基线为 `5b142293507d7133f06a645655537e07beaf0f07`。2026-11-14 核对 JanusX `0.9.9`、HEAD `453e0872d12e1597a340c113d526c73940302d40` 的工作区，保留已有改动。按用户要求先修复窗口 MAC-01／02，再修 CLI 链路 MAC-03、MAC-04 入口降级、MAC-09 和 MAC-14；宿主与模拟验收通过。managed Worker 能力门仍保留，没有启动 Mac 应用、执行 Mach-O 或构建 Mac 安装包。
 
-[OfficeCLI 内置决策](./officecli-bundled.md)维护已完成的 arm64/x64 路径、平台哈希、执行权限准备、签名排除及 Windows-hosted 验证证据。[发布解耦设计](./release-delivery-design.md)维护通用构建与发布阶段；本文拥有 Mac 兼容性问题、复现边界和建议实施顺序。
+[OfficeCLI 内置决策](../workbench/files/officecli-bundled.md)维护已完成的 arm64/x64 路径、平台哈希、执行权限准备、签名排除及 Windows-hosted 验证证据。[发布解耦设计](./release/release-delivery-design.md)维护通用构建与发布阶段；本文拥有 Mac 兼容性问题、复现边界和建议实施顺序。
 
-[终端安装、启动与会话读取专项](../terminal/macos-cli-sessions.md)维护五类 CLI 的环境、固定私有安装目标、安装后核验、运行时恢复、DSH profile 与 POSIX 包定位，以及最新回归、真实 npm／Electron PTY 和两架构模拟证据。默认历史可处理 POSIX 路径，Pi 自定义目录和大小写 scope 的已确认源码缺口已在 P4 修复；真实提供方数据和 APFS 仍待测试，读取、启动和原生续接分别验收。
+[终端安装、启动与会话读取专项](../terminal/cli/macos-cli-sessions.md)维护五类 CLI 的环境、固定私有安装目标、安装后核验、运行时恢复、DSH profile 与 POSIX 包定位，以及最新回归、真实 npm／Electron PTY 和两架构模拟证据。默认历史可处理 POSIX 路径，Pi 自定义目录和大小写 scope 的已确认源码缺口已在 P4 修复；真实提供方数据和 APFS 仍待测试，读取、启动和原生续接分别验收。
 
 架构和分阶段证据见[跨平台运行时边界](./platform-runtime-boundaries.md)：根据 Orca 固定源码分析，把环境、命令执行、PTY 与路径身份收口，并用导入门禁防止业务分支继续扩散。P0—P5 已实施，P6/P7 的可用宿主验证与原生未测项分别记录，不据此扩大 Mac 支持声明。
 
@@ -102,7 +114,7 @@ Electron 测试在独立 Windows profile 中临时拦截该测试进程的 `app.
 | MAC-04 / 高，入口已降级 | Mac 新建 Claude 默认走普通 TUI，平台能力判断不再自动开启 Windows 专属双形态 | 前端 supportsConversation 传入平台，后端同样校验；ClaudeConversation 的原平台门保留 | Mac 入口降级回归通过；Claude 双形态桥、登录／信任流程和真实 TUI 仍待 Mac 验收 |
 | MAC-05 / 中 | Mac 版即使成功安装，也不能沿用当前应用内自动更新 | [更新守卫](../../../src/main/updater/guards.ts)对非 Windows 返回 `non-windows-p0`，主动禁用更新 | 补 Mac 更新能力、附件和渠道验证；属于现有产品边界，未实施 |
 | MAC-06 / 中 | 生成 Mac 包后，没有等价的包运行及发布验收入口 | [verify](../../../.github/workflows/verify.yml)与 [release-win](../../../.github/workflows/release-win.yml)使用 Windows runner；[包运行检查](../../../scripts/check-packaged-runtime.mjs)硬编码 `win-unpacked`、`JanusX.exe`、`7za.exe`；[发布脚本](../../../scripts/publish-win.mjs)面向 Windows 附件。`package:mac` 已有本地产包入口，不等于 Mac 验收流程已完成 | 在 Mac 上增加实际安装包检查与按需构建入口，复用通用输入规则；未实施 |
-| MAC-13 / 高 | 受管 Worker 的平台能力按架构和引擎开放 | Apple Silicon 的 Codex 0.169.0 和 Claude Code 2.1.327 已实测会话、MCP 报告、审批、续接和进程组收尾。 | Apple Silicon 上通过 LaunchServices 启动本地 .app，验证无插件历史读取。Intel 两种驱动与生产签名发行包待验收。平台结果与复验命令见[迁移计划](../agent/superagent-plugin-migration.md)。 |
+| MAC-13 / 高 | 受管 Worker 的平台能力按架构和引擎开放 | Apple Silicon 的 Codex 0.169.0 和 Claude Code 2.1.327 已实测会话、MCP 报告、审批、续接和进程组收尾。 | Apple Silicon 上通过 LaunchServices 启动本地 .app，验证无插件历史读取。Intel 两种驱动与生产签名发行包待验收。平台结果与复验命令见[迁移计划](../agent/superagent/superagent-plugin-migration.md)。 |
 | MAC-14 / 高，源码已修 | Pi/DSH 扩展定位解析真实命令和包身份，兼容 POSIX 全局布局、链接与提升依赖 | DSH 必需组件缺失时在创建桥前报错；安装补齐 TUI、pnpm 与精确版本 profile 核验 | 两架构文件夹具通过；DSH/Pi Mac 原生扩展握手与联网初始化未验证，详见专项 |
 | MAC-15 / 中，源码已修 | Pi 自定义会话目录与启动同源 | provider-paths 统一参数、环境、项目与全局 settings 优先级；扫描已注册工作区及历史保存的 store，配置错误有诊断 | P4 目录／启动／历史夹具通过；真实 Mac Pi 与自定义目录未运行 |
 | MAC-16 / 中，源码已修 | POSIX 路径不再无条件转小写 | 路径身份区分 Windows 与 POSIX，比较 key 不改写实际读写路径；冲突会话单独保留并禁止歧义继续 | 大小写、Unicode、旧记录及冲突夹具通过；大小写敏感 APFS 实机未运行 |
@@ -143,7 +155,7 @@ MAC-12 / 低：红黄绿按钮已按平台调整位置与顺序，但 [WindowCon
 | MAC-01 重复注册 | 执行真实 `registerWindowIpc` 函数；IPC 替身记录 channel，重复 `handle` 按 Electron 契约抛错；连续调用两次 | 第二次抛出 `Duplicate IPC handler: getMaximized` |
 | MAC-02 Dock 恢复 | 从 `src/main/index.ts` 的 AST 提取真实 `activate` 回调；主窗口缺失，分别令全部窗口数为 0 和 1，后者表示尚存的隐藏窗口 | 全部窗口为 0 时调用 `createWindow` 一次；隐藏窗口为 1 时调用零次 |
 
-其他确认项来自源码与配置阅读，不标记为实机复现。Mac 构建、Mach-O 执行、POSIX 权限生效、Office 预览、安装升级及 Gatekeeper 验证均为 `not-run`。前一轮 OfficeCLI 的 123 项 Windows-hosted 测试与实际资源下载超时由其[原 Note](./officecli-bundled.md)维护，不挪作本次 Mac 全功能通过证据。
+其他确认项来自源码与配置阅读，不标记为实机复现。Mac 构建、Mach-O 执行、POSIX 权限生效、Office 预览、安装升级及 Gatekeeper 验证均为 `not-run`。前一轮 OfficeCLI 的 123 项 Windows-hosted 测试与实际资源下载超时由其[原 Note](../workbench/files/officecli-bundled.md)维护，不挪作本次 Mac 全功能通过证据。
 
 ## 建议实施顺序与验收
 

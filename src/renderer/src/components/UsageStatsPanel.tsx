@@ -1,6 +1,6 @@
 import { HistorySourcesButton } from './HistorySourcesButton'
 import { Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
-// Note: persistent native-session usage — see .agents/notes/terminal/requirements/usage-telemetry-single-source.md
+// Note: persistent native-session usage — see .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { loadUsageLedger } from '@/services/usage'
@@ -33,15 +33,16 @@ import { ThemedTooltip } from './ui/ThemedTooltip'
 const RANGES: UsageRange[] = ['today', 'week', 'month', 'custom']
 const RANGE_KEYS = { today: 'rangeToday', week: 'rangeWeek', month: 'rangeMonth', custom: 'rangeCustom' } as const
 const DAY_MS = 86_400_000
+const emptyLedger: UsageLedgerPage = { records: [], sessions: [] }
 
 type TypeFilter = 'all' | ExternalCliToolId
 
 export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
   const { t, currentLanguage } = useI18n('settings')
-  const [ledger, setLedger] = useState<UsageLedgerPage>({ records: [], sessions: [] })
   const [refreshing, setRefreshing] = useState(false)
   /** Aggregates of the last data that answered a query key, shown while a new key loads. */
-  const [settled, setSettled] = useState<{ key: string; view: ReturnType<typeof aggregateUsageStats>; records: UsageLedgerPage['records'] } | null>(null)
+  const [settled, setSettled] = useState<{ key: string; view: ReturnType<typeof aggregateUsageStats>; ledger: UsageLedgerPage } | null>(null)
+  const ledger = settled?.ledger ?? emptyLedger
   const [loadError, setLoadError] = useState(false)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -52,6 +53,9 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
   const definition = getThemeDefinition(theme)
   const [range, setRange] = useState<UsageRange>('today')
   const [activeType, setActiveType] = useState<TypeFilter>('all')
+  const [hasLegacyJanus, setHasLegacyJanus] = useState(false)
+  const usageEngines: readonly ExternalCliToolId[] = hasLegacyJanus || activeType === 'janus'
+    ? [...EXTERNAL_CLI_TOOL_ORDER, 'janus'] : EXTERNAL_CLI_TOOL_ORDER
   const [iconFailed, setIconFailed] = useState<Partial<Record<ExternalCliToolId, boolean>>>({})
   const [startInput, setStartInput] = useState(() => toDateInputValue(Date.now() - 6 * DAY_MS))
   const [endInput, setEndInput] = useState(() => toDateInputValue(Date.now()))
@@ -85,23 +89,17 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
     const engine = activeType === 'all' ? undefined : activeType
     void loadUsageLedger({ start, end, engine }).then(result => {
       if (cancelled) return
-      setLedger(result)
+      if (!engine) setHasLegacyJanus(result.records.some(record => record.engine === 'janus'))
       // Snapshot the aggregates this data answers, so a later filter change
       // can keep showing them until its own data lands.
-      setSettled({ key, view: aggregateUsageStats(result.records, range, now, engine, customRange), records: result.records })
+      setSettled({ key, view: aggregateUsageStats(result.records, range, now, engine, customRange), ledger: result })
       setLoadError(Boolean(result.warning))
     }).catch(() => { if (!cancelled) setLoadError(true) })
       .finally(() => { if (!cancelled) setRefreshing(false) })
     return () => { cancelled = true }
   }, [start, end, activeType, invalidRange, now, range, customRange])
-  const liveView = aggregateUsageStats(ledger.records, range, now, activeType === 'all' ? undefined : activeType, customRange)
-  // Stale-while-revalidate: the aggregates are derived per filter, so keeping
-  // the records is not enough — recomputing them against the new engine/range
-  // would flash zeros before the query lands. Until data for the current key
-  // arrives (including on error), the last settled view stays on screen.
-  const view = settled?.key === JSON.stringify([start, range === 'custom' ? end : range, activeType, invalidRange])
-    ? liveView
-    : settled?.view ?? liveView
+  // The query result and its totals change together. Keep the last settled filters on screen until their replacement arrives.
+  const view = settled?.view ?? aggregateUsageStats([], range, now, activeType === 'all' ? undefined : activeType, customRange)
   const cache = cacheSplitFor(view.cacheReadTokens, view.inputTokens, view.cacheWriteTokens, view.cacheKnown)
   const count = view.series.reduce((sum, bucket) => sum + bucket.records, 0)
   const writeReports = view.series.reduce((sum, bucket) => sum + bucket.writeReports, 0)
@@ -126,7 +124,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
     return mode === 'hour' ? t('settings:usageStats.customHourly') : mode === 'week' ? t('settings:usageStats.customWeekly') : t('settings:usageStats.customDaily')
   }, [range, normalized, t])
   return (
-    <section className={styles.panel} data-theme-base={definition.base} aria-label={t('settings:usageStats.title')}>
+    <section className={styles.panel} data-jx-settings-layout={embedded ? 'wide' : undefined} data-theme-base={definition.base} aria-label={t('settings:usageStats.title')}>
       <div className={styles.head}>
         <div className={styles.headInfo}>
           {!embedded && <h3 className={styles.title}>{t('settings:usageStats.title')}</h3>}
@@ -162,7 +160,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
         )}
         <div className={styles.tabRow} data-usage-engine role="group" aria-label={t('settings:usageStats.terminalType')}>
           <SettingsButton variant="tab" type="button" className={`${styles.tab} ${activeType === 'all' ? styles.tabActive : ''}`} aria-pressed={activeType === 'all'} onClick={() => setActiveType('all')}>{t('settings:usageStats.typeAll')}</SettingsButton>
-          {EXTERNAL_CLI_TOOL_ORDER.map((toolId) => {
+          {usageEngines.map((toolId) => {
             const meta = EXTERNAL_CLI_TOOL_META[toolId]
             return <SettingsButton variant="tab" key={toolId} type="button" className={`${styles.tab} ${toolId === activeType ? styles.tabActive : ''}`} aria-pressed={toolId === activeType} onClick={() => setActiveType(toolId)}>
               {iconFailed[toolId] ? <span className={llmStyles.terminalTabMonogram}>{meta.monogram}</span>
@@ -179,7 +177,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
           <ThemedTooltip label={`${t('settings:usageStats.tokenComposition')} · ${t('settings:usageStats.freshInput')} ${view.inputTokens.toLocaleString()}`}>
             <strong tabIndex={0} data-testid="usage-total">{unavailableEngine ? '–' : formatCount(view.totalTokens)}<small>tokens</small></strong>
           </ThemedTooltip>
-          <UsageCostPanel records={settled?.records ?? ledger.records} start={view.rangeStart} end={view.rangeEnd} engine={view.rows.length === 1 ? view.rows[0].preset : undefined} />
+          <UsageCostPanel records={ledger.records} start={view.rangeStart} end={view.rangeEnd} engine={view.rows.length === 1 ? view.rows[0].preset : undefined} />
         </div>
         {([
           ['cacheRead', view.cacheReadTokens, view.cacheReported, !view.cacheKnown],
@@ -212,7 +210,7 @@ export function UsageStatsPanel({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className={`${styles.trendSection}${refreshing ? ' ' + styles.dimmed : ''}`}>
         <UsageBars key={(settled?.key ?? '') + (view.series[0]?.interval?.end ?? '')} series={view.series} range={view.range} now={view.rangeEnd} />
-        {activeType === 'janus' ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
+        {activeType === 'janus' && isEmpty ? <p className={styles.hint}>{t('settings:usageStats.ledgerUnavailable')}</p>
           : missingAgy ? <p className={styles.hint}>{t('settings:usageStats.noAgyHistory')}</p>
           : missingDsh ? <p className={styles.hint}>{t('settings:usageStats.noDshHistory')}</p>
           : (activeType === 'all' || activeType === 'codex' || activeType === 'opencode') && <p className={styles.hint}>{t('settings:usageStats.ledgerBaseline')}</p>}

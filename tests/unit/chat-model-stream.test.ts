@@ -2,8 +2,45 @@ import { describe, expect, it } from 'vitest'
 import { jsonSchema } from 'ai-chat'
 import { withAiSdkV1StreamCompatibility } from '../../packages/llm-core/dist/utils/stream-compat'
 import { streamChatModel } from '../../src/main/llm/chat-model-stream'
+import { runChatTurn, type ChatTurnPorts } from '@janus-agent/janus-agent'
+import { z } from 'zod'
+import { attachOnDemandTools } from '../../src/main/llm/on-demand-tools'
 
 describe('reasoning-capable chat model transport', () => {
+  it('repairs a streamed guess of a hidden tool as a lookup and discards its original arguments', async () => {
+    const views: string[][] = [], executed: unknown[] = []
+    const model = withAiSdkV1StreamCompatibility({
+      specificationVersion: 'v3', provider: 'test', modelId: 'test',
+      doStream: async (options: any) => {
+        views.push(options.tools.map((tool: { name: string }) => tool.name))
+        const turn = views.length, input = JSON.stringify({ text: turn === 1 ? 'discard' : 'confirmed' })
+        return { stream: new ReadableStream({ start(controller) {
+          controller.enqueue({ type: 'stream-start', warnings: [] })
+          if (turn <= 2) {
+            controller.enqueue({ type: 'tool-input-start', id: 'c' + turn, toolName: 'browser_fill' })
+            controller.enqueue({ type: 'tool-input-delta', id: 'c' + turn, delta: input })
+            controller.enqueue({ type: 'tool-call', toolCallId: 'c' + turn, toolName: 'browser_fill', input })
+          } else controller.enqueue({ type: 'text-delta', id: 't', delta: 'Finished.' })
+          controller.enqueue({ type: 'finish', finishReason: { unified: turn <= 2 ? 'tool-calls' : 'stop' } })
+          controller.close()
+        } }) }
+      },
+    } as any)
+    const ports: ChatTurnPorts = {
+      model: { resolve: async () => ({ model, modelId: 'fixture' }), getMaxTurns: () => 4 },
+      sessions: { getSession: () => null },
+      tools: { registry: { list: () => [] }, executeFunctionCall: async () => { throw new Error('unexpected workspace call') } },
+      localTools: [{ name: 'browser_fill', description: 'Fill', parameters: z.object({ text: z.string() }), executionMode: 'sequential',
+        execute: async call => { executed.push(call.arguments); return { content: 'ok' } } }],
+      streamTextFn: streamChatModel,
+    }
+    attachOnDemandTools(ports, 'Continue')
+    const result = await runChatTurn({ requestId: 'sdk', providerId: 'fixture', messages: [{ role: 'user', content: 'Continue' }] }, ports)
+    expect(result.text).toBe('Finished.')
+    expect(views[0]).not.toContain('browser_fill')
+    expect(views[1]).toEqual([...views[0], 'browser_fill'])
+    expect(executed).toEqual([{ text: 'confirmed' }])
+  })
   it('passes real provider chunks through compatibility and SDK without losing order or tool arguments', async () => {
     let received: any
     const source = {

@@ -31,7 +31,7 @@
     var message = '终端显示脚本失败：' + String(text).slice(0, 180) + '。请确认已安装最新版；重复同步不能修复脚本兼容问题。';
     document.getElementById('loading').hidden = false;
     document.getElementById('loading').textContent = message;
-    window.AndroidTerminal.failed(message);
+    if (window.AndroidTerminal) window.AndroidTerminal.failed(message);
   }
   window.addEventListener('error', function (event) {
     // Resource errors (e.g. an icon) are not JavaScript parse/runtime errors.

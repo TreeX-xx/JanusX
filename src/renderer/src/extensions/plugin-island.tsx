@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md — bounded text only, no HTML/URLs or plugin DOM.
+// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded text only, no HTML/URLs or plugin DOM.
 import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
 import type { IslandNotification } from '@/components/janus/islandNotifications'
 

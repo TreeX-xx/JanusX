@@ -8,7 +8,7 @@ import './blueprint.css'
 import './blueprint-refinement.css'
 import './module-browsing.css'
 import './module-groups.css'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -21,7 +21,7 @@ import {
 import type { Blueprint } from '../shared/janus/types'
 import type { BlueprintNodeData } from '../shared/card'
 import { deriveBlueprintFlow } from './graph/canvas-layout'
-import { projectArchitecture } from './graph/architecture-view'
+import { projectArchitecture, type ArchitectureProjection } from './graph/architecture-view'
 import { moduleTrail, projectModuleBrowse, UNASSIGNED_SCOPE } from './graph/module-browsing'
 import type { GraphViewport, NavigationEntry } from './graph/navigation-history'
 import '@xyflow/react/dist/style.css'
@@ -31,6 +31,8 @@ const edgeTypes = { blueprintAdaptive: BlueprintAdaptiveEdge, blueprintHierarchy
 
 export function Graph({
   blueprint,
+  projection: sharedProjection,
+  indexing = false,
   navigation,
   navigationKey,
   select,
@@ -47,6 +49,8 @@ export function Graph({
   reviews,
 }: {
   blueprint: Blueprint
+  projection?: ArchitectureProjection
+  indexing?: boolean
   navigation: NavigationEntry
   navigationKey: number
   select(id: string): void
@@ -63,6 +67,7 @@ export function Graph({
   reviews?: Record<string, CardReview>
 }) {
   const scope = navigation.scopeId
+  const cancelFit = useRef<() => void>()
   const currentNavigation = useRef(navigation)
   currentNavigation.current = navigation
   const container = useRef<HTMLDivElement>(null),
@@ -82,7 +87,7 @@ export function Graph({
     window.addEventListener('click', dismiss); window.addEventListener('contextmenu', dismiss); window.addEventListener('resize', dismiss)
     return () => { window.removeEventListener('click', dismiss); window.removeEventListener('contextmenu', dismiss); window.removeEventListener('resize', dismiss) }
   }, [contextMenu])
-  const projection = useMemo(() => projectArchitecture(blueprint), [blueprint])
+  const projection = useMemo(() => sharedProjection ?? projectArchitecture(blueprint), [sharedProjection, blueprint])
   const browse = useMemo(() => projectModuleBrowse(blueprint, projection, scope), [blueprint, projection, scope])
   const source = browse.graph
   const modules = useMemo(() => new Set(projection.graph.nodeIds), [projection])
@@ -102,13 +107,10 @@ export function Graph({
         Boolean(query || matches && matches.length !== blueprint.nodeIds.length),
         collapsed,
       )
-      // Same entry classes stay on existing DOM during refresh/selection. A new
-      // module mounts its nodes together; CSS reveals them in the original order.
+      // Reveal a measured graph together. Refreshing review state keeps the existing elements.
       return {
-        nodes: result.nodes.map((node, index) => ({ ...node, className: `bp-flow-node--enter bp-flow-node--enter-${Math.min(index, 8)}`,
-          style: { ...node.style, '--bp-entry-index': Math.min(index, 8) } as CSSProperties })),
-        edges: result.edges.map(edge => ({ ...edge, className: `${edge.className ?? ''} bp-flow-edge--enter`,
-          style: { ...edge.style, '--bp-edge-entry-index': Math.min(Math.max(0, result.nodes.findIndex(node => node.id === edge.target)), 8) } as CSSProperties })),
+        nodes: result.nodes.map(node => ({ ...node, className: 'bp-flow-node--enter' })),
+        edges: result.edges.map(edge => ({ ...edge, className: (edge.className ?? '') + ' bp-flow-edge--enter' })),
       }
     },
     [source, collapsed, query, matches, blueprint.nodeIds.length],
@@ -125,22 +127,25 @@ export function Graph({
     if (!container.current) return
     let timer: ReturnType<typeof setTimeout>, frame = 0
     let width = container.current.clientWidth, height = container.current.clientHeight
+    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(frame) }
+    cancelFit.current = cancel
     const settle = (restore: boolean) => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        let attempts = 0
-        const fit = () => {
-          const instance = canvas.current
-          if (!instance || !container.current?.clientWidth || !container.current.clientHeight || instance.getNodes().some(node => !node.measured?.width)) {
-            if (++attempts < 12) frame = requestAnimationFrame(fit)
-            return
-          }
-          const viewport = restore ? currentNavigation.current.viewport : undefined
-          if (viewport) void instance.setViewport(viewport)
-          else void instance.fitView({ padding: 0.2, maxZoom: modules.size ? 1 : 4 })
+      cancel()
+      let attempts = 0
+      const fit = () => {
+        const instance = canvas.current
+        if (!instance || !container.current?.clientWidth || !container.current.clientHeight || instance.getNodes().some(node => !node.measured?.width)) {
+          if (++attempts < 12) frame = requestAnimationFrame(fit)
+          return
         }
-        frame = requestAnimationFrame(() => { frame = requestAnimationFrame(fit) })
-      }, 220)
+        const viewport = restore ? currentNavigation.current.viewport : undefined
+        if (viewport) void instance.setViewport(viewport)
+        else void instance.fitView({ padding: 0.2, maxZoom: modules.size ? 1 : 4 })
+      }
+      // Home and navigation can fit as soon as React Flow measures the cards.
+      // Only a resizing side panel needs to wait for its transition to settle.
+      if (restore) frame = requestAnimationFrame(fit)
+      else timer = setTimeout(() => { frame = requestAnimationFrame(fit) }, 220)
     }
     const observer = new ResizeObserver(() => {
       const next = container.current
@@ -157,8 +162,8 @@ export function Graph({
     if (!viewport || !actual || Math.abs(viewport.x - actual.x) > 0.01 || Math.abs(viewport.y - actual.y) > 0.01 || Math.abs(viewport.zoom - actual.zoom) > 0.0001) settle(true)
     return () => {
       observer.disconnect()
-      clearTimeout(timer)
-      cancelAnimationFrame(frame)
+      cancelFit.current = undefined
+      cancel()
     }
   }, [scope, navigationKey, visibleIds, ready, modules.size])
 
@@ -186,8 +191,8 @@ export function Graph({
           showOverview={!browse.homeModuleId} canGoBack={canGoBack} onBack={() => back?.()} onScope={id => enter(id, id ?? blueprint.rootNodeId)}
           searching={Boolean(query) || Boolean(matches && matches.length !== blueprint.nodeIds.length)} matches={matches ?? []}
           unassigned={browse.unassigned} onReveal={select} hasModules={modules.size > 0} />
-        <div ref={container} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {modules.size > 0 && browse.scopeId && source.nodeIds.length === 1 && <p className="bp-browser-empty">{bt('browse.emptyModule')}</p>}
+        <div ref={container} className="bp-graph-viewport" style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        {modules.size > 0 && browse.scopeId && source.nodeIds.length === 1 && <p className="bp-browser-empty">{bt(indexing ? 'workspace.indexing' : 'browse.emptyModule')}</p>}
         <ReactFlow<Node<BlueprintNodeData>>
           nodes={nodes.map((node) => ({ ...node, selected: node.id === navigation.nodeId }))}
           edges={flow.edges}
@@ -209,6 +214,7 @@ export function Graph({
             if (!first || event.timeStamp - first.time >= 1000 || Math.hypot(event.clientX - first.x, event.clientY - first.y) >= 8) return
             event.preventDefault(); event.stopPropagation(); activate(first.id)
           }}
+          onMoveStart={event => { if (event) cancelFit.current?.() }}
           onMove={event => { if (event) firstClick.current = undefined }}
           onNodeDragStart={() => { firstClick.current = undefined }}
           onMoveEnd={(_event, viewport) => remember(viewport)}
@@ -226,6 +232,8 @@ export function Graph({
           proOptions={{ hideAttribution: true }}
           style={{ background: 'transparent' }}
           defaultViewport={navigation.viewport}
+          fitView={!navigation.viewport}
+          fitViewOptions={{ padding: 0.2, maxZoom: modules.size ? 1 : 4 }}
           colorMode={theme === 'light' ? 'light' : 'dark'}
           minZoom={0.05}
           maxZoom={4}
@@ -240,7 +248,8 @@ export function Graph({
             style={{ background: 'var(--shell-card)' }} />}
         </ReactFlow>
         <div className="bp-canvas-legend" aria-hidden="true">
-          <span><i className="ld" style={{ background: 'var(--shell-accent)' }} />{bt('review.pendingLegend')}</span>
+          {source.nodeIds.some(id => reviews?.[id]?.unread) && <span><i className="bp-update-mark" />{bt('attention.updated')}</span>}
+          <span><i className="ld" style={{ background: 'var(--status-warning)' }} />{bt('review.pendingLegend')}</span>
           {(!modules.size && Object.values(blueprint.nodes).some(node => !node.note && !node.sourceUri) ? ['planning', 'in-progress', 'done', 'archived'] as const : []).map(status => <span key={status}><i className="ld" style={{ background: getBlueprintStatusVisual(status).color }} />{bt(getBlueprintStatusVisual(status).labelKey)}</span>)}
           <span><i style={{ color: 'var(--shell-muted)' }}>━</i>{bt('legend.parent')}</span>
           {!modules.size && [{ type: 'dependsOn', dash: '5 4' }, { type: 'implements', dash: '2 3' }, { type: 'relatedTo', dash: '5 5' }].map(relation => <span key={relation.type}><svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" strokeWidth="1.5" strokeDasharray={relation.dash} style={{ stroke: 'var(--shell-muted)' }} /></svg>{bt('maintenance.relationType.' + relation.type)}</span>)}

@@ -30,7 +30,7 @@
   /* Body padding, published as vars so the sticky footers inside each panel can
      bleed to the content edge without hard-coding a number that drifts. */
   --so-body-pad-x: clamp(20px, 4cqi, 44px);
-  --so-body-pad-y: 24px;
+  --so-body-pad-y: var(--jx-settings-body-bottom);
 }
 
 .sidebar {
@@ -173,6 +173,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--shell-canvas);
 }
@@ -183,24 +184,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: min(100%, 1100px);
-  margin-inline: auto;
-  padding: 4px var(--so-body-pad-x) 0;
+  padding: var(--jx-settings-page-top) var(--jx-settings-page-inset) 0;
 }
 
 .title {
   min-width: 0;
   margin: 0;
   color: var(--shell-text);
-  font-size: 23px;
-  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 630;
+  letter-spacing: -.025em;
 }
 
 .body {
+  min-width: 0;
   min-height: 0;
-  width: min(100%, 1100px);
-  margin-inline: auto;
-  padding: 22px var(--so-body-pad-x) var(--so-body-pad-y);
+}
+
+@container settings-content (max-width: 800px) {
+  .title { font-size: 24px; }
 }
 
 .mobileCategories { display: none; }
@@ -232,15 +235,14 @@
   min-width: 0;
 }
 
-.environmentSection { padding: 0 var(--jx-settings-inset); border: 1px solid var(--shell-border); border-radius: var(--jx-settings-radius); background: var(--jx-settings-surface); }
-.environmentSection > summary { padding: 12px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
-.environmentSection[open] > summary { margin-bottom: 12px; }
-.environmentSection > summary:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
 
 .generalRowWide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .generalRowWide:last-child { border-bottom: 0; padding-bottom: 0; }
 .generalRowWide:first-of-type { padding-top: 0; }
-.themeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.themeRow { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); }
+@container general-settings (max-width: 580px) {
+  .themeRow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
 @container general-settings (max-width: 420px) {
   .generalRow, .generalRow[data-jx-row] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
@@ -265,8 +267,8 @@
   width: 100%;
 }
 
-.generalSelect {
-  width: 100%;
+.generalRow[data-jx-row]:has(.generalSelect) {
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
 }
 
 /* Terminal settings cards and controls */
@@ -678,10 +680,14 @@
 }
 .body.pluginBody {
   display: flex;
-  min-height: 0;
-  padding: 0;
   overflow: hidden;
 }
+
+.pluginBody :global([data-plugin-view]) > [role='alert'] {
+  margin: var(--jx-settings-body-top) var(--jx-settings-page-inset) 0;
+}
+
+.pluginBody :global([data-plugin-view]) > button { margin-inline-end: var(--jx-settings-page-inset); }
 
 .generalRow.generalToggleRow[data-jx-row] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .remoteActions { display: flex; align-items: center; gap: 10px; }
@@ -697,3 +703,5 @@
 .shortcutName > svg { flex: none; color: var(--shell-muted); }
 .shortcutName > span { overflow-wrap: anywhere; }
 .shortcutActions { flex: none; gap: 2px; }
+
+.pluginManagerBody { grid-row: 1 / -1; --jx-settings-body-top: var(--jx-settings-page-top); }

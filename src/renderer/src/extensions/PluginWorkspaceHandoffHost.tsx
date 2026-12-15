@@ -20,12 +20,15 @@ function currentProject(projectId: string, root: string) {
   return state.activeWorkspaceId === projectId && path && canonical(path) === canonical(root)
 }
 
+const conversationPlugins = new Set(['official.figma', 'official.mermaid', 'official.notion'])
+
 function currentCodex(draft: Draft) {
-  if (draft.pluginId !== 'official.figma') return
+  if (!conversationPlugins.has(draft.pluginId)) return
   const state = useWorkspaceStore.getState()
-  const row = state.terminals.find(terminal => terminal.id === state.activeTerminalId)
-  return row?.preset === 'codex' && row.conversationEnabled && row.pid &&
-    row.exitCode == null && row.workspaceId === draft.projectId && canonical(row.cwd) === canonical(draft.root) ? row : undefined
+  const candidates = state.terminals.filter(terminal => terminal.preset === 'codex' && terminal.conversationEnabled && terminal.pid
+    && terminal.exitCode == null && terminal.workspaceId === draft.projectId && canonical(terminal.cwd) === canonical(draft.root))
+  return candidates.find(terminal => terminal.id === state.activeTerminalId)
+    ?? (!state.activeTerminalId && candidates.length === 1 ? candidates[0] : undefined)
 }
 
 /** All terminal creation stays behind an editable host dialog and a fresh user click. */
@@ -56,7 +59,7 @@ export function PluginWorkspaceHandoffHost() {
       const value = packet as unknown as Draft
       const row = currentCodex(value)
       setTarget(row && { id: row.id, pid: row.pid, name: row.name })
-      if (value.pluginId === 'official.figma') setPreset(row ? 'current' : 'codex')
+      if (conversationPlugins.has(value.pluginId)) setPreset(row ? 'current' : 'codex')
       else setPreset(previous => previous === 'current' ? 'codex' : previous)
       setDraft(value); setText(value.text); setError('')
     }
@@ -99,11 +102,11 @@ export function PluginWorkspaceHandoffHost() {
             pending.current = false; setDraft(undefined)
             return
           }
-          const figmaConversation = draft.pluginId === 'official.figma' && preset === 'codex' &&
+          const conversation = conversationPlugins.has(draft.pluginId) && preset === 'codex' &&
             executionCapability('conversation', preset, draft.root).status === 'available'
           // Bracketed paste keeps multiline text from becoming individual submissions. No shell preset or Enter is sent.
           const result = await launchTerminalPreset({ preset, workspaceId: draft.projectId, workspacePath: draft.root,
-            ...(figmaConversation ? { initialView: 'conversation', initialInput: input } : { initialInput: `\x1b[200~${input}\x1b[201~` }) })
+            ...(conversation ? { initialView: 'conversation', initialInput: input } : { initialInput: `\x1b[200~${input}\x1b[201~` }) })
           if (!result?.ok || !result.prefilled) throw new Error(t('plugins:handoffLaunchFailed'))
           pending.current = false; setDraft(undefined)
         } catch (cause) { setError(cause instanceof Error ? cause.message : t('plugins:handoffLaunchFailed')) }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md - the host validates each workspace context.
+// Note: .agents/notes/plugins/plugin-contract-v1.md - the host validates each workspace context.
 import { randomUUID } from 'node:crypto'
 import { readMarkdownView } from '@janus-agent/harness-core'
 import { join, resolve } from 'node:path'
@@ -18,7 +18,6 @@ import { noteRepairInputSchema } from '../shared/note-repair'
 import { ReviewWorkspaceTracker } from './blueprint/review/workspace-tracker'
 import { nativeMaintenance } from './janus/maintenance/native-service'
 import { nativeRepairRequest, runNativeRepair } from './blueprint/review/native-repair'
-import { callNoteMcp } from './blueprint/mcp/native-runtime'
 import { WorkspaceBlueprintService } from './notes/workspace-blueprint'
 import { BlueprintDiscussion, discussionRequest } from './blueprint/discussion'
 import { migrateLegacyData } from './legacy-data'
@@ -101,7 +100,7 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
     return job
   }
   // Note: each actual worktree owns its maintenance state and immutable root binding;
-  // see .agents/notes/planning/blueprint-official-plugin.md#worktree-显示切换.
+  // see .agents/notes/blueprint/blueprint-official-plugin.md#worktree-显示切换.
   const maintenance = new Map<string, ReturnType<typeof nativeMaintenance>>()
   const maintenanceFor = (project: z.infer<typeof nativeProjectSchema>) => {
     const checkout = project.id + '\0' + key(project.root)
@@ -128,7 +127,7 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
       // Application configuration has no file target and can be read from the settings view.
       switch (method) {
         case 'migration.status': return json(migration)
-        case 'mcp.status': case 'mcp.change': case 'mcp.probe': case 'mcp.guide': return json(await callNoteMcp(host, method, input, scopeSignal))
+        case 'workflowx.status': case 'workflowx.open': return host.call(method, null, scopeSignal)
         case 'settings.read': return json(await review.settings.read())
         case 'settings.snapshot': return json(await review.settings.snapshot())
         case 'settings.update': {
@@ -163,10 +162,13 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
         case 'legacy.preview': return json(await legacy.preview(root, z.string().min(1).max(128).parse(input), owner().identity, scopeSignal))
         case 'legacy.apply': return json(await legacy.apply(root, id.parse(input), owner().identity, scopeSignal))
         case 'workspace.activate': {
-          if ((await workspace.status(root)).state !== 'ok') return null
+          const status = await workspace.status(root)
           scopeSignal.throwIfAborted()
-          if (owner().watched.has(root)) return null
-          owner().watched.add(root); tracker.track(root, true); watched.add(root); await syncWatchers(); return null
+          if (status.state === 'ok' && !owner().watched.has(root)) {
+            owner().watched.add(root); tracker.track(root, true); watched.add(root)
+            await syncWatchers()
+          }
+          return input === 'status' ? json(status) : null
         }
         case 'workspace.release': owner().watched.delete(root); await releaseRoot(root); return null
         case 'workspace.status': return json(await workspace.status(root))
@@ -178,8 +180,15 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
         case 'workspace.init-undo': return json(await workspace.undo(root, id.parse(input), owner().identity))
         case 'blueprint.graph': return json(await notes.projectView(root))
         case 'blueprint.graph-open': {
+          if (input === 'home') {
+            // A noncanonical or changing directory falls through to the authoritative status and index.
+            const view = await notes.readHome(root, scopeSignal).catch(() => null)
+            scopeSignal.throwIfAborted()
+            return view ? graphs.encoded(key(root), owner().identity, view, scopeSignal) : null
+          }
           const graph = await notes.projectView(root)
           scopeSignal.throwIfAborted()
+          if (input === 'gzip') return graphs.encoded(key(root), owner().identity, graph, scopeSignal)
           return graphs.open(key(root), owner().identity, graph)
         }
         case 'blueprint.graph-part': {

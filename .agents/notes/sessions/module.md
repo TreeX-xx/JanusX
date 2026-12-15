@@ -6,11 +6,7 @@
   "lifecycle": "accepted",
   "created": "2026-09-26",
   "class": "architecture",
-  "tags": [
-    "session",
-    "workspace",
-    "worktree"
-  ],
+  "tags": ["session","workspace","worktree"],
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b2e7f160-2d77-4cc4-8828-b9cf3e5d931a",
   "codeRefs": [
     {
@@ -19,49 +15,28 @@
       "symbol": "AgentSessionRegistry",
       "role": "entry"
     },
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/ipc/session-handlers.ts",
-      "role": "implementation"
-    }
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/ipc/session-handlers.ts","role":"implementation"}
   ],
-  "interfaces": [
-    {
-      "name": "AgentSessionRegistry",
-      "direction": "provides"
-    }
-  ],
-  "relations": [
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/d9f1d453-d9cc-5fba-8655-6ac51f3cb75c"},
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/22f762b8-1b14-522d-a971-b11e2dfc9af6"},
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/70beb72a-424d-5e96-a0d0-8e1a29635220"},
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/640a69dd-bbea-4606-b51a-f9b545de37a5"},
-    {"type": "related-to", "target": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/97a21dee-2b5e-4cf8-8298-28263eeb02bb"}
-  ],
-  "updated": "2026-11-30T05:30:18Z",
+  "interfaces": [{"name":"AgentSessionRegistry","direction":"provides"}],
+  "relations": [],
+  "updated": "2026-12-12T05:27:54.851Z",
   "moduleState": "partial"
 }
 ---
 
-# 会话与工作区
+# 会话历史与续接
 
 ## Responsibility
 
-在工作区与 worktree 范围内组织会话、恢复点和连续对话。会话与终端的绑定、检查点关联以及项目线程各有独立身份；PTY 进程和正式 Task 验收由其他模块负责。
+维护工作区中的会话身份、终端绑定、对话记录与历史恢复。工作区和工作树提供目录，终端负责运行进程。
 
 ## Design
 
-工作区导入使用共享弹窗动效与主题化紧凑布局，三来源通过分段控件切换；SSH 高级参数按需展开，连接后在同一弹窗选择目录。成功导入与取消后恢复侧栏入口焦点，具体交互与验证归 [Local / WSL / SSH 导入](workspace-runtime-import.md)。
+[会话注册表](../../../src/main/sessions/session-registry.ts)把终端实例与稳定会话关联，原生线程 ID 和转录位置用于识别提供方的历史。同目录下可以同时有多个会话，不能据此互换记录。关闭终端后，历史仍可独立浏览。
 
-[会话记录与续接](records/module.md)维护 AgentSessionRegistry、外部转录、回合时间线及续接；[会话检查点](checkpoints/module.md)复用共享快照引擎，维护会话范围、保留期和显式恢复；[项目对话与任务线程](threads/module.md)维护对话激活及 run 关联上下文；[工作树隔离与切换](worktrees/module.md)维护 Git 生命周期和活动目录作用范围。
+[会话记录](records/module.md)负责外部发现、正文、最近会话、归档和续接。[项目与 Task 线程](threads/module.md)管理 Janus 对话绑定和既有运行历史。切换[工作树](../workspace/worktrees/module.md)只改变当前操作范围。
 
-[Local / WSL / SSH 工作区导入与操作](workspace-runtime-import.md)处于实施中：三来源共用导入与资源身份，文件编辑预览、终端、Git、蓝图、会话管理同属首版范围。Linux 服务持有远端 PTY，退出桌面只断开连接；Git/worktree 在目标执行，根外目录通过 Git 登记校验。蓝图文档事务与提供方历史解析在目标复用既有 Node 模块，会话按来源隔离，恢复前检查原历史、cwd 和 CLI。真实 WSL/SSH 服务验证和 Windows Electron 导入、预览、退出重开流程均已通过；远端 Hook、维护 Agent、真实提供方账号恢复、交互认证与完整预览对照尚未完成，完整首版未宣告交付，实测范围见该篇。
-
-远端新建 Agent 支持终端内按需安装，使用目标系统 npm 的全局位置；原生续接复用相同目标 CLI 解析器，尊重登录 PATH，不再优先注入 JanusX 私有 CLI／Node 目录。缺少兼容 Node/npm 时在目标终端手动准备，文档后端内部运行时与 CLI 安装分离。安装流程不迁移本地凭据，也不等同于提供方登录或真实历史续接验收。
-
-终端以稳定 sessionId 关联会话和检查点，线程以项目/viewRef 或 Task run 维持连续性，工作树为这些入口提供有效目录。各子模块通过现有服务与 IPC 协作，不建立另一个会话或执行事实索引。右坞会话入口默认可用，不受旧实验开关控制。
-
-[工作区、会话与恢复总需求](requirements/workspace-session-checkpoint-continue.md)、[窗口化呈现与恢复需求](requirements/session-mgmt-orca-restore.md)、[会话内容真值](requirements/session-content-truth.md)、[还原点可靠性](requirements/restore-point-reliability.md)（排期滞后）和[初始实现决策](workspace-sessions-v1.md)横跨子模块，仍归本层。分组、工作区、工作树和最近会话共用[侧栏操作菜单](workspace-row-actions-menu.md)，按钮支持[悬停与键盘焦点](workspace-row-hover-reveal.md)。共享弹窗动效和关闭热区已归回工作台，具体搬迁记录见[职责目录整理](../blueprint/module-responsibilities.md)。
+续接原生会话、把上下文交给新会话、还原文件是不同操作。[文件检查点已退役](checkpoints/module.md)。查看回合改动不会创建可恢复的快照。
 
 ## Acceptance criteria
 

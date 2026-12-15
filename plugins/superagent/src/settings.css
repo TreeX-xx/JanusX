@@ -7,9 +7,7 @@
 .worker-settings-host, .worker-settings-host * { box-sizing: border-box; }
 body[data-view="settings"] { margin: 0; }
 .worker-settings-host {
-  --so-body-pad-y: 24px;
   height: 100vh;
-  padding: 22px clamp(20px, 4vw, 44px) var(--so-body-pad-y);
 }
 .worker-profile { display: grid; min-width: 0; gap: 8px; }
 .engine-identity, .engine-enable, .profile-select {

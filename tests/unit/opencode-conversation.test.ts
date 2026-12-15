@@ -162,6 +162,20 @@ describe('OpenCode session settings', () => {
   })
 })
 
+it('keeps OpenCode permission choices usable and clears terminal fallback on native readback', async () => {
+  const { controller, wire } = await setup()
+  try {
+    const permission = { id: 'permission', sessionID: 'session', action: 'read', save: 'unsupported rule list' }
+    wire.syncInteractions([permission], [{ id: 'native', sessionID: 'session' }])
+    expect(controller.state.needsTerminal).toBe(true)
+    expect(controller.state.questions?.[0].questions[0].options.map(option => option.id)).toEqual(['once', 'reject'])
+    await controller.command({ type: 'mode', mode: 'terminal' })
+    wire.syncInteractions([], [])
+    await controller.command({ type: 'mode', mode: 'conversation' })
+    expect(controller.snapshot()).toMatchObject({ questions: [], needsTerminal: false })
+  } finally { await controller.dispose() }
+})
+
 it('cuts the side branch before an active OpenCode prompt and addresses the child only', async () => {
   const { controller, wire } = await setup()
   const permissions = [{ action: '*', resource: '*', effect: 'deny' }]
@@ -177,7 +191,8 @@ it('cuts the side branch before an active OpenCode prompt and addresses the chil
   const api = vi.fn(async (path: string, body?: unknown, method?: string) => {
     if (path === parent + messages) return { data: parentItems }
     if (path === parent + '/fork') return { data: { id: 'child' } }
-    if (path === child && !method) return { data: { id: 'child', permissions } }
+    if (path === child + '/model') return {}
+    if (path === child && !method) return { data: { id: 'child', permissions, model: { providerID: 'one', id: 'shared', variant: 'careful' } } }
     if (path === child + messages) return { data: stopped ? parentItems.slice(2) : [
       { id: 'delta', type: 'assistant', content: [{ type: 'text', text: 'side only' }] },
       { id: 'side-user', type: 'user' }, ...parentItems.slice(2),
@@ -194,7 +209,9 @@ it('cuts the side branch before an active OpenCode prompt and addresses the chil
   const side = await controller.openSideChat('session', stop.signal)
   try {
     const publish = vi.fn(() => stop.abort())
-    await expect(side.ask('Explain the prior turn', publish, stop.signal)).resolves.toBe('side only')
+    await expect(side.ask('Explain the prior turn', publish, stop.signal, { settings: { model: 'one/shared', effort: 'careful' } })).resolves.toBe('side only')
+    expect(api).toHaveBeenCalledWith(child + '/model', { model: { providerID: 'one', id: 'shared', variant: 'careful' } })
+    expect(controller.state.effort).toBe('default')
     expect(publish).toHaveBeenCalledWith('side only')
     expect(api).toHaveBeenCalledWith(parent + '/fork', { before: 'active-input' })
     expect(api).toHaveBeenCalledWith(child, { permissions }, 'PATCH')

@@ -1,3 +1,4 @@
+import { localExecutionPlatform } from '@/lib/execution-capabilities'
 import { SettingsRow, SettingsSection } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { UI_ZOOM_LEVELS, type AppearancePreferences } from '../../../shared/ipc/theme'
@@ -23,8 +24,8 @@ export function AppearanceSettings() {
   const save = async (patch: Partial<AppearancePreferences>, section: 'display' | 'janus' = 'display') => {
     setError(null)
     setSaving(true)
-    try { await savePreferences(patch) }
-    catch { setError(section) }
+    try { await savePreferences(patch); return true }
+    catch { setError(section); return false }
     finally { setSaving(false) }
   }
   const bases = preferences.followSystemTheme ? ['light', 'dark'] as const : [undefined]
@@ -33,13 +34,21 @@ export function AppearanceSettings() {
       <SettingsRow className={styles.generalRow}>
         <div className={styles.generalLabelCol}>
           <h4 className={styles.generalLabel}>{t('general.uiZoom.label')}</h4>
-          <div className={styles.generalHelp}>{t('general.uiZoom.help', { modifier: window.electron?.platform === 'darwin' ? '⌘' : 'Ctrl' })}</div>
+          <div className={styles.generalHelp}>{t('general.uiZoom.help', { modifier: localExecutionPlatform() === 'darwin' ? '⌘' : 'Ctrl' })}</div>
         </div>
         <div className={styles.generalControlCol}>
           <Select value={String(preferences.uiZoom)} ariaLabel={t('general.uiZoom.label')} className={styles.generalSelect} disabled={disabled}
             options={UI_ZOOM_LEVELS.map(value => ({ value: String(value), label: value === 100 ? t('general.uiZoom.default') : `${value}%` }))}
             onChange={value => void save({ uiZoom: Number(value) as AppearancePreferences['uiZoom'] })} />
         </div>
+      </SettingsRow>
+      <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
+        <div className={styles.generalLabelCol}>
+          <label className={styles.generalLabel} htmlFor="memory-saver">{t('general.memorySaver.label')}</label>
+          <div className={styles.generalHelp} id="memory-saver-help">{t('general.memorySaver.help')}</div>
+        </div>
+        <SettingsCheckbox id="memory-saver" role="switch" aria-describedby="memory-saver-help" disabled={disabled}
+          checked={preferences.memorySaver} onChange={() => void save({ memorySaver: !preferences.memorySaver })} />
       </SettingsRow>
       <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
         <div className={styles.generalLabelCol}>
@@ -66,7 +75,7 @@ export function AppearanceSettings() {
       })}
       {error === 'display' && <div className={styles.generalHelp} role="alert">{t('general.preferenceSaveError')}</div>}
     </SettingsSection>
-    <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => void save(patch, 'janus')} />
+    <JanusAppearanceSettings preferences={preferences} disabled={disabled} error={error === 'janus'} onChange={patch => save(patch, 'janus')} />
     <SidebarToolsSettings />
     <SettingsSection heading={t('general.section.workspaceAppearance')}>
       <WorkspaceBackgroundSettings />

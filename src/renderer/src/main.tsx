@@ -154,7 +154,7 @@ const renderRoot = () => {
 if (isDesktopToast) {
   renderRoot()
 } else {
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   // Every opaque app surface must use its persisted theme on first render.
   const themeReady = useThemeStore.getState().load()
   void Promise.all([i18nReady, themeReady]).then(renderRoot)

@@ -19,7 +19,7 @@ export function SpeedGlyph({ tier, phase }: { tier: SpeedLevel; phase: SpeedPhas
   </span>
 }
 
-// Composer speed feedback follows .agents/notes/workbench/terminal-dialog-dual-mode.md.
+// Composer speed feedback follows .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
 export function SpeedTrace({ tier, phase, onFinish }: { tier: SpeedLevel; phase: SpeedPhase; onFinish(): void }) {
   const outbound = useRef<SVGRectElement>(null)
   useLayoutEffect(() => {

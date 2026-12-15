@@ -1,0 +1,22 @@
+/* The desktop pane and its settings WebContentsView have the same viewport width. */
+:root {
+  --jx-settings-page-inset: max(clamp(20px, 4%, 44px), calc((100% - 1024px) / 2));
+  --jx-settings-page-top: clamp(20px, 3.4%, 44px);
+  --jx-settings-body-top: clamp(24px, 3%, 38px);
+  --jx-settings-body-bottom: 24px;
+}
+
+/* Only the outer scroll owner supplies page margins. Older plugin bundles
+   already mark this element, even when they also give it local padding. */
+[data-jx-settings-scroll]:not([data-jx-settings-scroll] *) {
+  box-sizing: border-box;
+  padding: var(--jx-settings-body-top) var(--jx-settings-page-inset) var(--jx-settings-body-bottom);
+}
+
+/* HTML-only settings pages can use the same form column as @janusx/ui. */
+[data-jx-settings-scroll] > [data-jx-settings-layout='form'] {
+  max-inline-size: var(--jx-settings-form-width, 736px);
+  margin-inline: 0;
+}
+
+[data-jx-settings-scroll='viewport'] { height: 100vh; overflow: auto; }

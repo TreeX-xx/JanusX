@@ -10,6 +10,7 @@ import { identity } from '../janus/superagent/schema'
 import { SuperAgentPersistence } from '../janus/superagent/persistence'
 import { SuperAgentService } from '../janus/superagent/service'
 import { SuperAgentHistory } from '../janus/superagent/history'
+import { WorkerInbox } from '../janus/superagent/worker-inbox'
 import { SuperAgentStore } from '../janus/superagent/store'
 import { SuperAgentEnvironmentStore } from '../janus/superagent/environment-store'
 import { SuperAgentEnvironments } from '../janus/superagent/environments'
@@ -22,10 +23,15 @@ import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
 import type { NativePluginService } from '../plugins/native-service'
 import { SuperAgentRemoval, type ChooseRemoval } from '../janus/superagent/removal'
 import { WorkerModelCatalog } from '../janus/superagent/worker-model-catalog'
+import { WorkerPreviewBridge } from '../janus/superagent/worker-preview'
+import { routeWorkspace } from '../janus/superagent/workspace-directory'
+import { listSidebarWorkspaces } from '../workspace/runtime'
+import { DESIGN_CHANNELS, type WorkerPreviewEvent } from '../../shared/ipc/design'
 
-// Note: .agents/notes/agent/superagent-plugin-migration.md — construct orchestration on first use.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — construct orchestration on first use.
 
 interface SuperAgentHandlerOptions {
+  workflowxEnabled?(): boolean
   activation?(workspaceId?: string): NativePluginService | undefined
   getAllowedWindows(): readonly BrowserWindow[]
   resolveWorkspaceRoot(workspaceId: string): Promise<string | undefined>
@@ -33,7 +39,7 @@ interface SuperAgentHandlerOptions {
   workerSettings?: WorkerSettingsEngines
 }
 
-function createService(options: SuperAgentHandlerOptions, settings: WorkerSettingsEngines): SuperAgentService {
+function createService(options: SuperAgentHandlerOptions, settings: WorkerSettingsEngines, onPreview: (event: WorkerPreviewEvent) => void): SuperAgentService {
   const directory = join(app.getPath('userData'), 'janusx', 'superagent')
   const store = new SuperAgentStore(new SuperAgentPersistence(directory))
   const environments = new SuperAgentEnvironments(new SuperAgentEnvironmentStore(directory), store, options.resolveWorkspaceRoot, options.getOccupiedPaths)
@@ -48,9 +54,13 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
     try { await access(mcpEntry) } catch { throw new Error('The packaged Worker MCP entry is missing: ' + mcpEntry) }
     return { backend: selected, command: binary.path, env: managedCliEnv(), mcpCommand: process.execPath, mcpEntry }
   }
-  const workers = new SuperAgentWorkers(store, environments, directory, resolveLaunch, settings.create, undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
+  const workerPreviews = new WorkerPreviewBridge(store, environments, onPreview)
+  const workers = new SuperAgentWorkers(store, environments, directory, resolveLaunch,
+    (id, publish, backend) => workerPreviews.attach(id, settings.create(id, publish, backend)),
+    undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
   const service = new DesktopSuperAgentService(store, options.resolveWorkspaceRoot, environments, workers)
   service.workerPolicy = settings.defaults
+  service.workerPreviews = workerPreviews
   service.requireBackend = async backend => { await resolveLaunch(backend) }
   return service
 }
@@ -88,14 +98,16 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     }
   }
   const available = (workspaceId?: string) => !closed && !draining && !stopError && Boolean(injected || options.activation?.(workspaceId))
+  const directory = async () => (await listSidebarWorkspaces()).filter(row => available(row.id)).map(({ id, name, path }) => ({ id, name, path }))
   const getService = (scope?: unknown) => {
     if (closed) throw new Error('SuperAgent is shutting down')
     const workspaceId = typeof scope === 'string' ? scope : scope && typeof scope === 'object' && 'workspaceId' in scope && typeof scope.workspaceId === 'string' ? scope.workspaceId : undefined
     const activation = options.activation?.(workspaceId)
     if (!available(workspaceId)) throw new Error('SuperAgent is unavailable')
     if (service) return service
-    const current = injected ?? createService(options, settings ??= new WorkerSettingsEngines(defaults()))
+    const current = injected ?? createService(options, settings ??= new WorkerSettingsEngines(defaults()), preview => publish(DESIGN_CHANNELS.workerPreview, preview))
     if (activation && current instanceof DesktopSuperAgentService) {
+      current.workspaceDirectory = directory
       current.activation = activation
       removal = new SuperAgentRemoval(current, activation)
       current.removal = removal
@@ -127,10 +139,22 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     }
   }
   ipcMain.handle(SUPERAGENT_CHANNELS.available, (event, workspaceId?: string) => { authorize(event); return superAgentAvailable(event.sender.id, workspaceId) })
+  ipcMain.handle(SUPERAGENT_CHANNELS.routeWorkspace, (event, request: unknown) => {
+    authorize(event)
+    if (!available()) throw new Error('SuperAgent is unavailable')
+    return routeWorkspace(request, directory, options.activation?.()?.signal)
+  })
   const configureDefaults = () => {
     if (!available()) throw new Error('SuperAgent is unavailable')
     removal?.assertAccepting()
     return defaults()
+  }
+  const updatePolicy = (value: unknown) => {
+    const store = configureDefaults()
+    if (value && typeof value === 'object' && 'workflowx' in value && value.workflowx === true && !options.workflowxEnabled?.()) {
+      throw new Error('Enable the WorkflowX plugin first.')
+    }
+    return store.updatePolicy(value)
   }
   const modelCatalog = new WorkerModelCatalog()
   ipcMain.handle(SUPERAGENT_CHANNELS.workerModels, async (event, backend: unknown) => { authorize(event); return modelCatalog.get(backend) })
@@ -146,7 +170,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   }
   ipcMain.handle(SUPERAGENT_CHANNELS.workerDefaults, async (event, backend) => { authorize(event); return defaults().get(backend) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerPolicy, async event => { authorize(event); return defaults().policy() })
-  ipcMain.handle(SUPERAGENT_CHANNELS.updateWorkerPolicy, async (event, value) => { authorize(event); return configureDefaults().updatePolicy(value) })
+  ipcMain.handle(SUPERAGENT_CHANNELS.updateWorkerPolicy, async (event, value) => { authorize(event); return updatePolicy(value) })
   ipcMain.handle(SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, async (event, minutes: unknown) => { authorize(event); return configureDefaults().updateIdleMinutes(minutes) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes, async event => { authorize(event); return defaults().getIdleMinutes() })
   ipcMain.handle(SUPERAGENT_CHANNELS.updateWorkerDefaults, async (event, value: unknown) => { authorize(event); return configureDefaults().update(value) })
@@ -164,6 +188,24 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   })
   ipcMain.handle(SUPERAGENT_CHANNELS.readResource, async (event, workspaceId: unknown, resourceId: unknown) => {
     authorize(event); return getHistory().readResource(workspaceId, resourceId)
+  })
+  let inbox: WorkerInbox | undefined
+  const inboxScope = async (event: IpcMainInvokeEvent, workspace: unknown) => {
+    authorize(event)
+    const id = identity.parse(workspace)
+    const root = await options.resolveWorkspaceRoot(id)
+    if (!root || !available(id)) throw new Error('SuperAgent inbox unavailable for this workspace')
+    inbox ??= new WorkerInbox(injected?.store.directory ?? join(app.getPath('userData'), 'janusx', 'superagent'),
+      scope => getHistory().snapshot(scope), () => service ?? injected)
+    return { inbox, id, root }
+  }
+  ipcMain.handle(SUPERAGENT_CHANNELS.inbox, async (event, workspace: unknown) => {
+    const { inbox, id, root } = await inboxScope(event, workspace)
+    return inbox.list(id, root)
+  })
+  ipcMain.handle(SUPERAGENT_CHANNELS.acknowledgeInbox, async (event, workspace: unknown, ack: unknown) => {
+    const { inbox, id } = await inboxScope(event, workspace)
+    if (await inbox.acknowledge(id, ack)) publish(SUPERAGENT_CHANNELS.inboxChanged, { workspaceId: id })
   })
   ipcMain.handle(SUPERAGENT_CHANNELS.environments, async (event, workspaceId: unknown) => {
     authorize(event); return getService(workspaceId).environmentSnapshot(workspaceId)
@@ -200,9 +242,9 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       if (method === 'superagent.settings.read') {
         const [policy, codex, claude, idle, ledger] = await Promise.all([defaults().policy(), defaults().get('codex'), defaults().get('claude'),
           defaults().getIdleMinutes(), getService(workspace).scheduler?.ledger.snapshot()])
-        return { ...policy, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
+        return { ...policy, workflowx: policy.workflowx ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
       }
-      if (method === 'superagent.settings.save') return { ...await configureDefaults().updatePolicy(value.input) }
+      if (method === 'superagent.settings.save') return { ...await updatePolicy(value.input) }
       if (method === 'superagent.settings.model') return { ...await configureDefaults().update(value.input) }
       if (method === 'superagent.settings.models') return (await modelCatalog.get(value.input)).map(row => row.model)
       if (method === 'superagent.settings.capacity') return admit(workspace).configureCapacity(value.input)

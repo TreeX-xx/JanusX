@@ -687,28 +687,19 @@
 }
 
 .blueprint-canvas-loading {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), color-mix(in srgb, var(--surface-tint) 7.5%, transparent), color-mix(in srgb, var(--surface-tint) 2.5%, transparent)) 12% 18% / 40% 8px no-repeat,
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-tint) 2%, transparent), color-mix(in srgb, var(--surface-tint) 5.5%, transparent), color-mix(in srgb, var(--surface-tint) 2%, transparent)) 12% 30% / 58% 7px no-repeat,
-    color-mix(in srgb, var(--surface-tint) 1.2%, transparent);
-  animation: blueprint-canvas-loading-pulse 900ms ease-in-out infinite alternate;
+  flex: 1;
+  margin-top: 44px;
+  background: radial-gradient(var(--shell-border-soft) .8px, transparent 1px) 0 0 / 24px 24px;
 }
 
 .bp-flow-node--enter .bp-node-card {
   /* Release the composited text layer after entry so selection/zoom stays sharp.
      Note: .agents/notes/blueprint/navigation/requirements/module-browsing.md */
-  animation: blueprint-node-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: blueprint-node-enter 120ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-/* A branch edge is revealed with its child node, never ahead of it. */
 .bp-flow-edge--enter {
-  animation: blueprint-edge-enter 140ms ease-out both;
-  /* Note: --bp-edge-entry-index is capped at 8 in JS so large graphs stay readable. */
-  animation-delay: calc(320ms + var(--bp-edge-entry-index, 0) * 70ms + 170ms);
+  animation: blueprint-edge-enter 140ms ease-out backwards;
 }
 
 /* Hierarchy parent links render as vertical S-curves; relation links stay faint. */
@@ -742,44 +733,13 @@
   pointer-events: none;
 }
 
-.bp-flow-node--enter-1 .bp-node-card { animation-delay: 16ms; }
-.bp-flow-node--enter-2 .bp-node-card { animation-delay: 32ms; }
-.bp-flow-node--enter-3 .bp-node-card { animation-delay: 48ms; }
-.bp-flow-node--enter-4 .bp-node-card { animation-delay: 64ms; }
-.bp-flow-node--enter-5 .bp-node-card { animation-delay: 80ms; }
-.bp-flow-node--enter-6 .bp-node-card { animation-delay: 96ms; }
-.bp-flow-node--enter-7 .bp-node-card { animation-delay: 112ms; }
-.bp-flow-node--enter-8 .bp-node-card { animation-delay: 128ms; }
-
-/* The workbench canvas is itself revealed by a 260ms rise animation (plus
-   its 60ms card stagger).  Delay node entry until that reveal has completed;
-   otherwise the nodes animate behind an invisible parent on the first lazy
-   open and appear to pop in all at once. */
-.blueprint-view--workbench .bp-flow-node--enter-0 .bp-node-card { animation-delay: 320ms; }
-.blueprint-view--workbench .bp-flow-node--enter-1 .bp-node-card { animation-delay: 336ms; }
-.blueprint-view--workbench .bp-flow-node--enter-2 .bp-node-card { animation-delay: 352ms; }
-.blueprint-view--workbench .bp-flow-node--enter-3 .bp-node-card { animation-delay: 368ms; }
-.blueprint-view--workbench .bp-flow-node--enter-4 .bp-node-card { animation-delay: 384ms; }
-.blueprint-view--workbench .bp-flow-node--enter-5 .bp-node-card { animation-delay: 400ms; }
-.blueprint-view--workbench .bp-flow-node--enter-6 .bp-node-card { animation-delay: 416ms; }
-.blueprint-view--workbench .bp-flow-node--enter-7 .bp-node-card { animation-delay: 432ms; }
-.blueprint-view--workbench .bp-flow-node--enter-8 .bp-node-card { animation-delay: 448ms; }
-.blueprint-view--workbench .bp-flow-node--enter .bp-node-card {
-  animation-delay: calc(320ms + var(--bp-entry-index, 0) * 70ms);
-}
-
 @keyframes blueprint-node-enter {
-  from { opacity: 0; transform: translateZ(-32px) scale(0.97); }
+  from { opacity: .94; transform: translateY(2px); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes blueprint-edge-enter {
   from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes blueprint-canvas-loading-pulse {
-  from { opacity: 0.55; }
   to { opacity: 1; }
 }
 
@@ -832,8 +792,8 @@
 }
 
 .bp-node-card--selected {
-  border-color: var(--janus-order, var(--primary));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent), 0 2px 12px color-mix(in srgb, var(--primary) 25%, transparent);
+  border-color: var(--interaction-accent);
+  box-shadow: 0 0 0 1px var(--interaction-accent);
 }
 
 .bp-node-card--matched {
@@ -914,17 +874,45 @@
   height: 12px;
 }
 
-.bp-node-card__actions {
-  display: flex;
+/* Note: content updates stay distinct from review actions at both zoom levels.
+   See .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+.bp-node-card__updated,
+.bp-update-mark {
+  --bp-update-tone: color-mix(in oklab, var(--status-success) 54%, var(--status-info));
+}
+
+.bp-node-card__updated {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
+  padding-inline: 4px;
+  color: color-mix(in oklab, var(--bp-update-tone) 62%, var(--shell-text));
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.bp-update-mark {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--status-success), var(--status-info));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bp-update-tone) 14%, transparent);
+}
+
+.bp-node-card--minimal .bp-update-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
 }
 
 .bp-node-card__header {
   display: flex;
   align-items: center;
+  min-height: 18px;
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -1062,26 +1050,35 @@
   line-height: 1.35;
 }
 
-.bp-node-detail__summary {
+.bp-node-detail__summary,
+.bp-node-detail__tags {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 20px;
+  color: var(--shell-muted);
+  font-size: 11px;
 }
 
-.bp-node-detail__summary span {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 7px;
-  border-radius: 999px;
-  color: var(--shell-muted);
-  font-size: 10px;
-  line-height: 1.35;
-  background: color-mix(in srgb, var(--surface-tint) 4.5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 5.5%, transparent);
+.bp-node-detail__summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
 }
+
+.bp-node-detail__summary > span + span::before {
+  content: '';
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .65;
+  margin-right: 3px;
+}
+
+.bp-node-detail__tags { flex-wrap: wrap; gap: 2px 10px; }
 
 /* —— 面板共用关闭按钮 —— */
 .bp-panel-close {
@@ -1113,9 +1110,9 @@
 }
 
 .bp-node-detail__heading {
+  width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
-  padding-right: 34px;
 }
 
 /* Note: only content scrolls; the close control stays on the panel edge — see .agents/notes/blueprint/documents/module.md */
@@ -1723,16 +1720,6 @@
   pointer-events: none;
 }
 
-/* Hold the cards invisible for one frame so lazy-loaded workbenches always
-   start their entrance animation from the defined keyframe, rather than
-   painting the final state on the first open. */
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-topbar,
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-card,
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-detail-slot[data-open='true'] {
-  opacity: 0;
-  animation: none;
-}
-
 .blueprint-workbench-topbar {
   min-height: 44px;
   flex-wrap: wrap;
@@ -2034,11 +2021,6 @@
 .blueprint-btn--primary-ghost:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-}
-
-.blueprint-workbench-shell:not([data-reveal-ready='true']) .blueprint-workbench-toolbar {
-  opacity: 0;
-  animation: none;
 }
 
 @container (max-width: 560px) {
@@ -2426,16 +2408,6 @@
   }
 }
 
-.bp-maintenance-controls {
-  flex: 0 0 auto;
-  min-height: 0;
-  max-height: 38%;
-  padding: 10px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
-  font-size: 11px;
-  color: var(--shell-text);
-  overflow-wrap: anywhere;
-}
 .bp-maintenance-controls small { display: block; color: var(--shell-muted); font-size: 10px; line-height: 1.5; }
 .bp-maintenance-context { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .bp-maintenance-context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2451,12 +2423,6 @@
 .bp-maintenance-settings textarea { resize: vertical; min-height: 52px; max-height: 130px; }
 .bp-maintenance-workspace-picker > label { display: block; margin: 7px 0; }
 .bp-maintenance-controls input[type='checkbox'] { accent-color: var(--primary); margin-right: 6px; }
-.bp-maintenance-controls button {
-  font: inherit; color: var(--shell-text); background: var(--shell-chrome-raised); border: 1px solid var(--shell-border);
-  border-radius: 4px; padding: 6px 8px; margin: 4px 5px 4px 0; cursor: pointer;
-}
-.bp-maintenance-controls button:hover:not(:disabled) { border-color: var(--primary); color: var(--shell-accent); }
-.bp-maintenance-controls button:disabled { opacity: .45; cursor: default; }
 .bp-maintenance-controls [role='alert'] { color: var(--status-danger); white-space: pre-wrap; }
 .bp-maintenance-approval { padding: 10px 0; border-top: 1px solid var(--shell-border); }
 .bp-maintenance-approval-group, .bp-maintenance-audits article { padding: 8px 0; border-bottom: 1px solid var(--shell-border); }
@@ -3490,8 +3456,8 @@
 }
 
 [data-theme='planche'] .bp-node-card--selected {
-  border-color: var(--shell-accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shell-accent) 60%, transparent);
+  border-color: var(--interaction-accent);
+  box-shadow: 0 0 0 1px var(--interaction-accent);
 }
 
 [data-theme='planche'] .bp-node-card--matched {
@@ -3748,11 +3714,6 @@
   box-shadow: none;
 }
 
-[data-theme='planche'] .blueprint-canvas-loading {
-  background: var(--paper-deep, var(--shell-hover));
-  animation: none;
-}
-
 [data-theme='planche'] .blueprint-view__loading-state {
   background: var(--paper, var(--shell-canvas));
   background-color: var(--paper, var(--shell-canvas));
@@ -3814,12 +3775,6 @@
 
 [data-theme='planche'] .bp-node-detail__title {
   color: var(--ink, var(--shell-text));
-}
-
-[data-theme='planche'] .bp-node-detail__summary span {
-  background: var(--paper-deep, var(--shell-hover));
-  border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-  color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
 }
 
 [data-theme='planche'] .bp-panel-close {
@@ -4244,11 +4199,6 @@
 }
 
 /* ── 维护面板（右列对话 + 控件）：纸面全收敛 ── */
-[data-theme='planche'] .bp-maintenance-controls {
-  border-bottom: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
-  color: var(--ink, var(--shell-text));
-}
-
 [data-theme='planche'] .bp-maintenance-controls small,
 [data-theme='planche'] .bp-maintenance-context > span {
   color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
@@ -4294,16 +4244,10 @@
   color: var(--ink-faint, color-mix(in srgb, var(--shell-text) 38%, transparent));
 }
 
-[data-theme='planche'] .bp-maintenance-controls button,
 [data-theme='planche'] .bp-maintenance-compose button {
   background: transparent;
   border: 1px solid var(--line-soft, color-mix(in srgb, var(--shell-text) 22%, transparent));
   color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
-}
-
-[data-theme='planche'] .bp-maintenance-controls button:hover:not(:disabled) {
-  border-color: var(--planche-red, var(--shell-accent));
-  color: var(--planche-red, var(--shell-accent));
 }
 
 [data-theme='planche'] .bp-maintenance-compose .bp-maintenance-compose__proposal {

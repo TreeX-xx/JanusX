@@ -82,6 +82,7 @@ describe('SuperAgent native worker permissions', () => {
       expect(launched.params.approvalPolicy.granular.mcp_elicitations).toBe(true)
       expect(launched.params.approvalsReviewer).toBe('user')
       expect(launched.params.developerInstructions).toContain('including its entire .agents directory, is writable')
+      expect(launched.params.developerInstructions).not.toMatch(/maintain relevant repository notes/i)
       expect(launched.contextOutputBytes).toBe(2800); expect(native).toEqual(before)
     } finally { await fixture.dispose() }
   })

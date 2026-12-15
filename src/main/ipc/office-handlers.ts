@@ -1,4 +1,4 @@
-// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/desktop/officecli-bundled.md
+// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/workbench/files/officecli-bundled.md
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { extname } from 'node:path'
 import {

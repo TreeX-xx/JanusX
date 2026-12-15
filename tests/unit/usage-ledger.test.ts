@@ -25,6 +25,21 @@ beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), 'janusx-usage-
 afterEach(async () => { for (const value of openLedgers.splice(0)) value.close(); await rm(directory, { recursive: true, force: true }) })
 
 describe('persistent native usage accounting', () => {
+  it('groups the complete ledger by local day, engine and cursor without returning raw rows', () => {
+    const midnight = new Date(2025, 2, 9).getTime()
+    const next = new Date(2025, 2, 10).getTime()
+    const daily = { start: midnight + 1, end: next, groupBy: 'local-day' as const, limit: 1 }
+    const observation = { ...events(next + 1), events: [midnight, midnight + 1, next - 1, next, next + 1].map((at, i) => ({ ...counts(i + 1), at, id: `day-${i}` })) }
+    ledger.record(observation)
+    const page = ledger.list(daily)
+    expect(page).toMatchObject({ dailyTotals: [{ at: midnight, totalTokens: 5 }, { at: next, totalTokens: 4 }], records: [], nextOffset: undefined })
+    ledger.record({ ...observation, engine: 'pi' })
+    expect(ledger.list({ ...daily, throughId: page.throughId }).dailyTotals).toEqual(page.dailyTotals)
+    expect(ledger.list({ ...daily, engine: 'claude' }).dailyTotals).toEqual(page.dailyTotals)
+    expect(ledger.list(daily).dailyTotals).toEqual([{ at: midnight, totalTokens: 10 }, { at: next, totalTokens: 8 }])
+    expect(ledger.list({ ...daily, engine: 'agy' }).dailyTotals).toEqual([])
+  })
+
   it('deduplicates a copied source and continues a moved history only with matching native events', () => {
     ledger.record(events(2000))
     ledger.record({ ...events(3000), namespace: '/backup' })

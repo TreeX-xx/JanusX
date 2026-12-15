@@ -48,12 +48,12 @@
       }
     }
   },
-  "updated": "2026-11-30T17:29:39Z",
+  "updated": "2026-12-12T05:41:45.804Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# External session backfill from provider transcript stores
+# 外部 CLI 会话发现与转录回填
 
 ## Problem
 

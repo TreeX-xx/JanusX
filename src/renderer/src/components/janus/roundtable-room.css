@@ -26,7 +26,7 @@
 .rt-phase, .rt-agenda small, .rt-room select, .rt-composer select, .rt-outcome, .rt-user-turn, .rt-host-record, .rt-source, .rt-paper > header small, .rt-workspaces { font-size: 12px; color: var(--shell-muted); }
 .rt-phase { display: flex; align-items: center; gap: 8px; }
 .rt-phase i, .rt-live i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--shell-muted); }
-.rt-phase i[data-phase="awaiting-user"] { background: #aa9978; }
+.rt-phase i[data-phase="awaiting-user"] { background: var(--roundtable-seat); }
 .rt-meeting-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 14px; }
 .rt-workspaces { display: flex; align-items: baseline; gap: 5px; max-width: 100%; min-width: 0; line-height: 1.5; }
 .rt-workspaces > span { flex: none; }
@@ -80,7 +80,7 @@
 .rt-host-question strong { font-size: 12px; }
 .rt-host-question p { margin-top: 3px; }
 .rt-host-question .janus-companion { width: 38px; height: 38px; }
-.rt-composer.janus-chat-input-wrapper { flex: none; display: block; box-sizing: border-box; margin: 8px 18px 15px; padding: 9px 12px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--conversation-composer-background, var(--shell-hover)); }
+.rt-composer.janus-chat-input-wrapper { flex: none; display: block; box-sizing: border-box; margin: 8px 18px 15px; padding: 9px 12px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--workbench-composer, var(--shell-hover)); }
 .rt-composer:focus-within { border-color: var(--shell-muted); }
 .rt-composer .janus-chat-input { box-sizing: border-box; display: block; resize: none; width: 100%; min-height: 42px; max-height: 96px; padding: 1px 0; border: 0; outline: 0; background: transparent; color: var(--shell-text); font: inherit; font-size: 14px; line-height: 1.5; }
 .rt-composer-bar { order: 1; display: flex; align-items: center; gap: 8px; color: var(--shell-muted); font-size: 11px; }
@@ -88,7 +88,7 @@
 .rt-send { display: flex; align-items: center; gap: 6px; color: var(--shell-text); margin-left: auto; font-size: 11px; }
 .rt-send i { display: grid; place-items: center; width: 28px; height: 26px; border-radius: 7px; background: var(--shell-hover); }
 .rt-minutes-panel {
-  --paper-tint: #c4ac82;
+  --paper-tint: var(--roundtable-seat-active);
   position: fixed; z-index: 10052; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
   container: rt-minutes / inline-size; font-size: 14px; -webkit-app-region: no-drag;
   border: 1px solid color-mix(in srgb, var(--island-panel-border) 82%, var(--paper-tint));

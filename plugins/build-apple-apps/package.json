@@ -1,0 +1,9 @@
+{
+  "name": "@janusx/build-apple-apps-plugin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/plugins/build-workspace-view.mjs"
+  }
+}

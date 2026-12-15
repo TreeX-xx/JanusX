@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/git-workbench.md
+// Note: .agents/notes/workspace/git-workbench.md
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'

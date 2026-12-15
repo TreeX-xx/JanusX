@@ -5,8 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../../src/shared/ipc/superagent'
 import { SuperAgentService } from '../../src/main/janus/superagent/service'
 import { registerSuperAgentHandlers } from '../../src/main/ipc/superagent-handlers'
-import { WorkerSettingsStore, type WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
-import { createWork, otherWorkspace, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
+import { WorkerSettingsStore, WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
+import { createWork, otherWorkspace, recordExecution, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
 const mocks = vi.hoisted(() => ({ handle: vi.fn(), invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), expose: vi.fn() }))
 vi.mock('electron', () => ({
@@ -48,18 +48,31 @@ describe('SuperAgent host admission and IPC', () => {
     expect((await fixture.store.snapshot(scope)).inputs).toEqual([])
   })
 
-  function register(workerSettings?: WorkerSettingsEngines) {
+  function register(workerSettings?: WorkerSettingsEngines, workflowxEnabled = () => false) {
     const frame = {}
     const send = vi.fn()
     const contents = { id: 10, mainFrame: frame, isDestroyed: () => false, send }
     const window = { isDestroyed: () => false, webContents: contents }
     const closedWindow = { isDestroyed: () => true, webContents: { ...contents, id: 11, send: vi.fn() } }
-    const options = { getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
-    registerSuperAgentHandlers(options, service)
+    const options = { workflowxEnabled, getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
+    const host = registerSuperAgentHandlers(options, service)
     const handlers = new Map(mocks.handle.mock.calls.map(([channel, callback]) => [channel, callback]))
     const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent
-    return { handlers, event, send, closedWindow }
+    return { handlers, event, send, closedWindow, host }
   }
+
+  it('checks the current WorkflowX plugin state before enabling the Worker default', async () => {
+    let enabled = false
+    const { host } = register(new WorkerSettingsEngines(new WorkerSettingsStore(fixture.root)), () => enabled)
+    const save = (workflowx: boolean) => host.pluginCall('superagent.settings.save', {
+      workspaceId: null, input: { defaultBackend: 'codex', enabled: ['codex'], workflowx },
+    })
+    await expect(save(true)).rejects.toThrow('Enable the WorkflowX plugin first')
+    enabled = true
+    await expect(save(true)).resolves.toMatchObject({ workflowx: true })
+    enabled = false
+    await expect(save(false)).resolves.toMatchObject({ workflowx: false })
+  })
 
   it('reads and invalidates only the requested project library through authorized IPC', async () => {
     const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
@@ -96,6 +109,7 @@ describe('SuperAgent host admission and IPC', () => {
   it('permits only allowed main frames and broadcasts minimal changes after saving', async () => {
     const { handlers, event, send, closedWindow } = register()
     const submit = handlers.get(SUPERAGENT_CHANNELS.submitInput)!
+    expect(() => handlers.get(SUPERAGENT_CHANNELS.routeWorkspace)!({ ...event, senderFrame: {} }, {})).toThrow('main frames')
     await expect(submit({ ...event, sender: { id: 99 } }, submission())).rejects.toThrow('main frames')
     await expect(submit({ ...event, senderFrame: {} }, submission())).rejects.toThrow('main frames')
     expect(send).not.toHaveBeenCalled()
@@ -107,15 +121,36 @@ describe('SuperAgent host admission and IPC', () => {
     await submit(event, input)
     expect(send).toHaveBeenCalledTimes(1)
     expect([...handlers.keys()]).toEqual([
-      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.workerModels,
+      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.routeWorkspace, SUPERAGENT_CHANNELS.workerModels,
       SUPERAGENT_CHANNELS.workerDefaults, SUPERAGENT_CHANNELS.workerPolicy, SUPERAGENT_CHANNELS.updateWorkerPolicy, SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.updateWorkerDefaults, SUPERAGENT_CHANNELS.workerSettings,
       SUPERAGENT_CHANNELS.configureWorker, SUPERAGENT_CHANNELS.refreshWorkerModels,
       SUPERAGENT_CHANNELS.submitInput, SUPERAGENT_CHANNELS.snapshot, SUPERAGENT_CHANNELS.workDetail, SUPERAGENT_CHANNELS.readResource,
+      SUPERAGENT_CHANNELS.inbox, SUPERAGENT_CHANNELS.acknowledgeInbox,
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
       SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
       SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow, SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
     ])
+  })
+
+  it('authorizes inbox reads and receipts without admitting work or accepting foreign identities', async () => {
+    const { handlers, event, send } = register()
+    const list = handlers.get(SUPERAGENT_CHANNELS.inbox), ack = handlers.get(SUPERAGENT_CHANNELS.acknowledgeInbox)
+    const work = await createWork(fixture.store), execution = await recordExecution(fixture.store, work.id)
+    await fixture.store.recordReport(scope, { reportId: randomUUID(), executionId: execution.id, kind: 'ready', summary: 'Finished', text: 'Full text' })
+    for (const handler of [list, ack]) {
+      await expect(handler({ ...event, senderFrame: {} }, scope)).rejects.toThrow('main frames')
+      await expect(handler(event, 'missing')).rejects.toThrow('unavailable')
+    }
+    const [item] = await list(event, scope)
+    const confirm = { received: [], read: [item.id] }
+    await expect(ack(event, scope, { ...confirm, readAt: 0 })).rejects.toThrow()
+    await ack(event, otherWorkspace.workspaceId, confirm)
+    expect((await list(event, scope))[0].readAt).toBeUndefined()
+    await ack(event, scope, confirm)
+    await ack(event, scope, confirm)
+    expect(send).toHaveBeenCalledExactlyOnceWith(SUPERAGENT_CHANNELS.inboxChanged, { workspaceId: scope })
+    expect((await list(event, scope))[0].readAt).toEqual(expect.any(Number))
   })
 
   it('enforces workspace scoping through IPC even when the foreign workspace is registered', async () => {
@@ -203,6 +238,8 @@ describe('SuperAgent preload contract', () => {
     const input = submission()
     await api.submitInput(input)
     await api.snapshot(workspace.workspaceId)
+    await api.inbox(workspace.workspaceId)
+    await api.acknowledgeInbox(workspace.workspaceId, { received: ['one'], read: [] })
     await api.workDetail(workspace.workspaceId, 'work')
     await api.readResource(workspace.workspaceId, 'resource')
     await api.environments(workspace.workspaceId)
@@ -210,6 +247,7 @@ describe('SuperAgent preload contract', () => {
     await api.decideEnvironmentOperation(decision)
     expect(mocks.invoke.mock.calls).toEqual([
       [SUPERAGENT_CHANNELS.submitInput, input], [SUPERAGENT_CHANNELS.snapshot, workspace.workspaceId],
+      [SUPERAGENT_CHANNELS.inbox, workspace.workspaceId], [SUPERAGENT_CHANNELS.acknowledgeInbox, workspace.workspaceId, { received: ['one'], read: [] }],
       [SUPERAGENT_CHANNELS.workDetail, workspace.workspaceId, 'work'], [SUPERAGENT_CHANNELS.readResource, workspace.workspaceId, 'resource'],
       [SUPERAGENT_CHANNELS.environments, workspace.workspaceId], [SUPERAGENT_CHANNELS.decideEnvironmentOperation, decision],
     ])

@@ -2,11 +2,11 @@ import { localHistorySources, readHistorySourceSettings } from '../sessions/hist
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   SESSION_CHANNELS,
-  RECENT_SESSION_COUNT,
   RECENT_SESSION_LOOKUP_LIMIT,
   type RecentSessionQuery,
   type SessionContinueInput,
   type SessionFilter,
+  type SessionHistoryRequest,
   type ShellRestoreManifest,
 } from '../../shared/ipc/session'
 import { agentSessionRegistry } from '../sessions/session-registry'
@@ -65,11 +65,16 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     return agentSessionRegistry.listSessions(filter)
   })
 
+  ipcMain.handle(SESSION_CHANNELS.historyPage, async (_event, request: SessionHistoryRequest) => {
+    await agentSessionRegistry.load()
+    return agentSessionRegistry.historyPage(request)
+  })
+
   const ids = (value: unknown, limit = RECENT_SESSION_LOOKUP_LIMIT) => Array.isArray(value)
     ? value.slice(0, limit).filter((id): id is string => typeof id === 'string' && id.length <= 256)
     : []
   ipcMain.handle(SESSION_CHANNELS.refreshLiveTitles, async (_event, terminalIds: unknown) => {
-    await liveTitles.refresh(ids(terminalIds, RECENT_SESSION_COUNT), await readHistorySourceSettings())
+    await liveTitles.refresh(ids(terminalIds), await readHistorySourceSettings())
   })
   ipcMain.handle(SESSION_CHANNELS.recent, async (_event, query?: Partial<RecentSessionQuery>) => {
     await agentSessionRegistry.load().catch(() => undefined)
@@ -91,6 +96,7 @@ export function registerSessionHandlers(getMainWindow: () => BrowserWindow | nul
     return continueAgentSession(input.sessionId, {
       engine: input.engine,
       mode: input.mode,
+      initialView: input.initialView,
       workspaceId: input.workspaceId,
     })
   })

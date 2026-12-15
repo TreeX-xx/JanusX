@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 import { StringDecoder } from 'node:string_decoder'
 import type { TerminalCreateRequest } from '../../shared/ipc/terminal'
 import type { RuntimeTerminal, ExternalWorkspaceRuntime } from '../../shared/workspace-runtime'

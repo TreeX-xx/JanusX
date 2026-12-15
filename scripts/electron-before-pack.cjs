@@ -13,7 +13,7 @@
 //
 // This also skips electron-builder's dependency install/rebuild pass. In v26,
 // npmRebuild: false would prevent this hook from running.
-// Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 
 async function beforeBuild() {
   return false

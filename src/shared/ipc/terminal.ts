@@ -21,6 +21,7 @@ export const TERMINAL_INVOKE_CHANNELS = {
 } as const
 
 export const TERMINAL_SEND_CHANNELS = {
+  conversationInterest: 'terminal:conversation-interest',
   input: 'terminal:input',
   resize: 'terminal:resize',
   submitLine: 'terminal:submit-line',
@@ -187,7 +188,7 @@ export interface TerminalAPI {
   inputHistory?(id: string): Promise<Array<{ text: string; time: number }>>
   conversation(id: string): Promise<ConversationSnapshot | null>
   conversationCommand(id: string, command: DesktopConversationCommand): Promise<ConversationSnapshot>
-  onConversation(callback: (snapshot: ConversationSnapshot) => void): () => void
+  onConversation(callback: (snapshot: ConversationSnapshot) => void, terminalId?: string): () => void
   warmup(request?: TerminalWarmupRequest): Promise<{ ok: true }>
   create(request: TerminalCreateRequest): Promise<TerminalCreateResult>
   replay(id: string): Promise<TerminalReplayResult>
@@ -195,7 +196,7 @@ export interface TerminalAPI {
   input(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   submitLine(id: string, text: string): void
-  onData(callback: (event: TerminalDataEvent) => void): () => void
+  onData(callback: (event: TerminalDataEvent) => void, terminalId?: string): () => void
   onExit(callback: (event: TerminalExitEvent) => void): () => void
   onFocus(callback: (event: TerminalFocusEvent) => void): () => void
   onCreated(callback: (event: TerminalCreatedEvent) => void): () => void

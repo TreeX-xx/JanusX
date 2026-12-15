@@ -1,5 +1,36 @@
 import { expect, test } from '@playwright/test'
 
+test('pins a repository independently, keeps its draft on sidebar navigation and scopes equal issue numbers', async ({ page }) => {
+  await page.goto('/repository.html')
+  const picker = page.getByRole('combobox', { name: 'Repository workspace' })
+  await expect(picker).toHaveText('team/Alpha')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(page.getByText('Follow active workspace')).toHaveCount(0)
+  await page.getByText('Alpha issue 1', { exact: true }).click()
+  await picker.click()
+  await page.getByRole('option', { name: 'Beta', exact: true }).click()
+  await expect(picker).toHaveText('team/Beta')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await page.getByText('Beta issue 1', { exact: true }).click()
+  expect(await page.evaluate(() => (window as any).repositoryFixture.activeWorkspace())).toBe('repo-0')
+  const draft = page.getByRole('textbox', { name: 'Write a comment…' })
+  await draft.fill('Only on Beta')
+  for (const name of ['Beta', 'Alpha']) await page.getByRole('button', { name: name + ', drag to reorder or group', exact: true }).click()
+  await expect(draft).toHaveValue('Only on Beta')
+  await page.getByRole('button', { name: 'Post comment' }).click()
+  await expect(page.getByText('Only on Beta', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).repositoryFixture.writeTargets)).toEqual([{ workspacePath: 'C:/fixtures/Beta', repositoryKey: 'github:team/Beta' }])
+  await picker.click()
+  await page.getByRole('option', { name: 'Follow active workspace' }).click()
+  await expect(page.getByRole('heading', { name: 'Alpha issue 1' })).toBeVisible()
+  await expect(page.getByText('Only on Beta', { exact: true })).toHaveCount(0)
+  await picker.click()
+  await page.getByRole('option', { name: 'Beta', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Beta issue 1' })).toBeVisible()
+  await page.evaluate(() => (window as any).repositoryFixture.removeWorkspace('repo-1'))
+  await expect(page.getByRole('heading', { name: 'Alpha issue 1' })).toBeVisible()
+})
+
 test('reuses tab pages, details and images without repeating authorization or reads', async ({ page }) => {
   await page.route('https://images.example.test/badge.svg', route => route.fulfill({ status: 404 }))
   await page.goto('/repository.html?overview&images')
@@ -174,6 +205,7 @@ test('keeps sign-in in the workspace menu and opens the right repository panel a
 
 test('offers sign-in in the right panel only when the user chooses it', async ({ page }) => {
   await page.goto('/repository.html?login&gitlab')
+  await page.getByRole('button', { name: 'Expand right tool panel' }).click()
   await page.getByRole('button', { name: /^Open repository issues and reviews/ }).click()
   const panel = page.locator('#right-tool-panel-repository')
   const signIn = panel.getByRole('button', { name: 'Sign in to your repository', exact: true })

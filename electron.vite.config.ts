@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { transformWithEsbuild } from 'vite'
 import { build as bundleBackend } from 'esbuild'
-import { designReactAssets } from './scripts/design-react-assets'
 import { pdfAssets } from './scripts/pdf-assets'
 import { workbenchGlass } from './scripts/workbench-glass'
 
@@ -32,7 +31,7 @@ export default defineConfig(async ({ command }) => {
   return {
     main: {
       define: remoteDefine,
-      plugins: [designReactAssets(__dirname), workbenchGlass(__dirname), { name: 'workspace-linux-backend', async buildStart() {
+      plugins: [workbenchGlass(__dirname), { name: 'workspace-linux-backend', async buildStart() {
         const result = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/workspace/backend-entry.ts')],
           bundle: true, platform: 'node', format: 'cjs', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))
@@ -50,13 +49,12 @@ export default defineConfig(async ({ command }) => {
       } }, externalizeDepsPlugin({
         exclude: ['@janusx/llm-core', '@janusx/llm-core/mac-system-proxy', '@janusx/llm-core/model-registry', '@janusx/plugin-sdk', '@janusx/note-tools', 'proxy-chain']
       })],
-      resolve: { alias: { '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts') } },
+      resolve: { alias: { '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts'), '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts') } },
       build: {
         rollupOptions: {
           external: ['original-fs'],
           input: {
             index: resolve(__dirname, 'src/main/index.ts'),
-            'note-mcp': resolve(__dirname, 'src/main/plugins/note-mcp-launcher.ts'),
             'plugin-mcp': resolve(__dirname, 'src/main/plugins/plugin-mcp-entry.ts'),
             'office-mcp': resolve(__dirname, 'src/main/office/office-mcp.ts'),
             'worker-mcp': resolve(__dirname, 'src/main/janus/superagent/worker-mcp.ts'),
@@ -102,7 +100,7 @@ export default defineConfig(async ({ command }) => {
       },
       resolve: {
         alias: {
-          '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts'),
+          '@janusx/plugin-sdk/remote-notifications': resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts'), '@janusx/plugin-sdk/native': resolve(__dirname, 'packages/plugin-sdk/src/native.ts'), '@janusx/plugin-sdk': resolve(__dirname, 'packages/plugin-sdk/src/index.ts'),
           '@': resolve(__dirname, 'src/renderer/src')
         }
       },

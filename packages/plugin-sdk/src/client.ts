@@ -8,7 +8,7 @@ export function createPluginClient(port: MessagePort, contextRevision: number): 
   let closed = false
   const prefix = crypto.randomUUID()
   const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void; cleanup(): void }>()
-  const subscriptions = new Map<string, (payload: any) => void>()
+  const subscriptions = new Map<string, (payload: unknown) => void>()
   const early = new Map<string, unknown[]>()
   const contextListeners = new Set<(event: PluginContextEvent) => void>()
   const contextSubscriptions = new Set<string>()
@@ -74,7 +74,7 @@ export function createPluginClient(port: MessagePort, contextRevision: number): 
   }
   port.onmessageerror = close
   port.start()
-  const subscribe = (id: string, listener: (payload: any) => void, options?: PluginCallOptions) => {
+  const subscribe = <T>(id: string, listener: (payload: T) => void, options?: PluginCallOptions) => {
     let disposed = false
     const unsubscribe = () => {
       if (disposed) return
@@ -83,8 +83,8 @@ export function createPluginClient(port: MessagePort, contextRevision: number): 
       send({ protocol: 1, type: 'unsubscribe', subscriptionId: id })
     }
     if (options?.signal?.aborted) { unsubscribe(); return unsubscribe }
-    subscriptions.set(id, listener)
-    for (const payload of early.get(id) ?? []) listener(payload)
+    subscriptions.set(id, listener as (payload: unknown) => void)
+    for (const payload of early.get(id) ?? []) listener(payload as T)
     early.delete(id)
     options?.signal?.addEventListener('abort', unsubscribe, { once: true })
     return unsubscribe
@@ -167,7 +167,12 @@ export function createPluginClient(port: MessagePort, contextRevision: number): 
 }
 
 /** Connect to the native carrier's transferred port (or a parent shell). Standalone previews have no bridge. */
-export function connectPlugin(): Promise<PluginApi> {
+export async function connectPlugin(): Promise<PluginApi> {
+  return (await connectPluginWithInfo()).api
+}
+
+/** Return the context already read by the handshake. Subsequent app.getInfo calls still read live state. */
+export function connectPluginWithInfo(): Promise<{ api: PluginApi; info: Awaited<ReturnType<PluginApi['app']['getInfo']>> }> {
   return new Promise((resolve, reject) => {
     if (window.parent === window && window.location.protocol !== 'janusx-plugin:') { reject(new PluginError('CONTEXT_UNAVAILABLE', 'This page is not hosted by JanusX.')); return }
     const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new PluginError('TIMEOUT', 'Plugin handshake timed out.')) }, 10_000)
@@ -177,7 +182,7 @@ export function connectPlugin(): Promise<PluginApi> {
       clearTimeout(timer); window.removeEventListener('message', receive)
       const client = createPluginClient(event.ports[0], event.data.contextRevision)
       window.addEventListener('pagehide', client.close, { once: true })
-      void client.api.app.getInfo().then(() => resolve(client.api), cause => { client.close(); reject(cause) })
+      void client.api.app.getInfo().then(info => resolve({ api: client.api, info }), cause => { client.close(); reject(cause) })
     }
     window.addEventListener('message', receive)
   })

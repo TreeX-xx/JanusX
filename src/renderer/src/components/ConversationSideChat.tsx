@@ -5,8 +5,12 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, Quote, Square, X } from 'lucide-react'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
-import { askSideChat, editSideChat, openSideChat, sameSideChatOwner, stopSideChat, useSideChats, type SideChatOwner, type SideChatSource } from '../stores/conversation-side-chat'
-import type { ConversationInputHandle } from './ConversationInput'
+import { askSideChat, editSideChat, openSideChat, sameSideChatOwner, sideChatContextId, stopSideChat, useSideChats, type SideChatOwner, type SideChatSource } from '../stores/conversation-side-chat'
+import { ConversationInput, moveInputHistory, type ConversationInputHandle } from './ConversationInput'
+import { ConversationContext } from './ConversationContext'
+import { useConversationContext } from '../stores/conversation-context'
+import { InputHistoryCursor } from '../stores/conversation-input-history'
+import { SideChatControls, type SideChatPanel } from './SideChatControls'
 import { useAnimatedOpen } from './shared/CardFrame'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { recentSideChatSource, selectedSideChatSource } from './side-chat-selection'
@@ -35,14 +39,24 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
   const panelMotion = useAnimatedOpen(open, 180)
   const [candidate, setCandidate] = useState<ReturnType<typeof selectedSideChatSource>>()
   const [returnError, setReturnError] = useState(false)
-  const editor = useRef<HTMLTextAreaElement>(null)
+  const editor = useRef<ConversationInputHandle>(null)
+  const historyCursor = useRef(new InputHistoryCursor())
+  const contextId = sideChatContextId(owner.terminalId)
+  const references = useConversationContext(state => state.entries[contextId]) ?? []
+  const [importing, setImporting] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
+  const [panel, setPanel] = useState<SideChatPanel>(null)
+  const setDraft = (draft: string) => editSideChat(owner, { draft })
   const history = useRef<HTMLDivElement>(null)
   const launcher = useRef<HTMLButtonElement>(null)
   const caret = useRef<{ start: number; end: number; value: string }>()
   const follow = useRef(true)
   const busy = !!chat?.abort
   const last = chat?.turns.at(-1)
-  const model = chat?.turns[0]?.model ?? (snapshot.model || t(`provider.${snapshot.engine}`))
+  const selection = chat?.settings ?? {
+    model: last?.model ?? (snapshot.model || t(`provider.${snapshot.engine}`)),
+    effort: last ? last.effort : snapshot.effort,
+  }
   const canAsk = Boolean(owner.threadId && snapshot.connection === 'ready' && window.electron.terminal.sideChat && window.electron.terminal.onSideChat)
 
   useEffect(() => {
@@ -68,7 +82,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
   }, [main, visible])
   useEffect(() => {
     if (!open || !focused) return
-    const frame = requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
+    const frame = requestAnimationFrame(() => editor.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [open, focused])
   useLayoutEffect(() => {
@@ -81,9 +95,10 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     }
     openSideChat(owner, source ?? (!chat ? recentSideChatSource(snapshot.items, { user: t('conversation.historyUser'), agent: t('conversation.historyAgent') }) : undefined))
     setCandidate(undefined); setReturnError(false)
-    requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => editor.current?.focus())
   }
   const close = (returned = false) => {
+    setPanel(null); setContextOpen(false)
     editSideChat(owner, { open: false }); setReturnError(false); setCandidate(undefined)
     const saved = caret.current
     caret.current = undefined
@@ -96,9 +111,10 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     })
   }
   const send = (retry = false) => {
-    if (!canAsk || busy) return
+    if (!canAsk || busy || importing || panel) return
     follow.current = true
-    askSideChat(owner, model, retry)
+    historyCursor.current.reset()
+    askSideChat(owner, selection, snapshot.engine, retry)
     editor.current?.focus()
   }
   const bringBack = (button: HTMLButtonElement, answer: string) => {
@@ -146,14 +162,26 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
         <form className={styles.composer} onSubmit={e => { e.preventDefault(); send() }}>
           {chat.source && <div className={styles.pendingSource}><Source source={chat.source} />
             <button className={styles.icon} type="button" title={t('sideChat.removeSource')} aria-label={t('sideChat.removeSource')} onClick={() => editSideChat(owner, { source: undefined })}><X size={13} /></button></div>}
-          <textarea ref={editor} rows={2} maxLength={32000} aria-label={t('sideChat.input')} placeholder={t('sideChat.input')} value={chat.draft}
-            onChange={e => editSideChat(owner, { draft: e.target.value })} onKeyDown={e => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); send() }
-            }} />
-          <div className={styles.controls}>
-            <span title={model}>{model}</span>
-            {busy ? <button type="button" className={styles.send} aria-label={t('sideChat.stop')} title={t('sideChat.stop')} onClick={() => stopSideChat(owner)}><Square size={12} fill="currentColor" /></button>
-              : <button type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
+          <ConversationContext inputRef={editor} terminalId={contextId} workspacePath={workspacePath} references={references}
+            draft={chat.draft} setDraft={setDraft} disabled={!open || busy} onImporting={setImporting}
+            open={contextOpen} onOpenChange={setContextOpen} pickerActive={!!panel}>
+            {(addControl, mentionMenu) => <>
+              {mentionMenu}
+              <ConversationInput ref={editor} role="textbox" label={t('sideChat.input')} placeholder={t('sideChat.input')} title={t('conversation.inputHint')}
+                value={chat.draft} disabled={false} references={references} workspacePath={workspacePath}
+                onChange={setDraft} onKeyDown={e => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                  if (moveInputHistory(e, editor.current, historyCursor.current, chat.draft, setDraft, () => chat.turns.map(turn => turn.question))) return
+                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); send() }
+                }} />
+              <div className={styles.controls}>
+                {addControl}
+                <SideChatControls snapshot={snapshot} selection={selection} panel={panel} setPanel={setPanel} disabled={!canAsk || busy}
+                  onSelect={settings => { editSideChat(owner, { settings }); editor.current?.focus() }} />
+                {busy ? <button type="button" className={styles.send} aria-label={t('sideChat.stop')} title={t('sideChat.stop')} onClick={() => stopSideChat(owner)}><Square size={12} fill="currentColor" /></button>
+                  : <button type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
+            </>}
+          </ConversationContext>
         </form>
       </footer>
     </aside>}

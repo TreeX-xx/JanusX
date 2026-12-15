@@ -1,7 +1,7 @@
 # 可选远端验证：仅在维护者手动触发时运行完整 verify 链。
 # PR 和分支 push 均不自动运行；日常验证在本地完成并记录结果。
-# Note: reproducible inputs and clean-checkout tests — see .agents/notes/desktop/reproducible-verification.md
-# Note: development promotion — see .agents/notes/desktop/development-branch.md
+# Note: reproducible inputs and clean-checkout tests — see .agents/notes/desktop/release/reproducible-verification.md
+# Note: development promotion — see .agents/notes/desktop/release/development-branch.md
 name: verify
 
 on:
@@ -63,6 +63,12 @@ jobs:
       - name: Plugin SDK and platform
         working-directory: JanusX
         run: npm run plugins:check:platform
+
+      - name: Feature controls, workspace and settings layouts
+        working-directory: JanusX
+        run: |
+          npm run ui:check:controls
+          npm run ui:check:surfaces
 
       - name: Official plugin distribution
         working-directory: JanusX

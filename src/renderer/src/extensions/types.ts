@@ -1,4 +1,4 @@
-// Note: trusted contribution API; isolated packages use authorized shells — see .agents/notes/workbench/requirements/plugin-architecture-forms.md
+// Note: trusted contribution API; isolated packages use authorized shells — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
 import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { PluginCommand, PluginMenu, PluginKeybinding } from '@janusx/plugin-sdk'
@@ -14,6 +14,8 @@ export interface ExtensionViewProps {
   active: boolean
   workspaceId: string | null
   workspacePath: string | null
+  /** Close this host container when its plugin frame requests dismissal. */
+  onClose?: () => void
 }
 
 export interface ExtensionView {

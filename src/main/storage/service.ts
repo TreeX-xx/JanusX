@@ -1,5 +1,5 @@
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 import { app } from 'electron'
 import { workspaceIo, configureWorkspaceStorage, configureWorkspaceStorageEvents } from '@janus-agent/agent-core'
 import { WorkspaceStateStore } from './workspace-state'

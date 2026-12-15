@@ -1637,8 +1637,3 @@ body.is-running[data-theme='planche'] {
   box-shadow: 3px 3px 0 var(--line, var(--shell-text));
   color: var(--ink, var(--shell-text));
 }
-
-/* Markdown 表格斑马纹：05 用 rgba(255,255,255,.025)，纸面上等于没有 */
-[data-theme='planche'] .janus-island-shell[data-stage='expanded'] .janus-chat-message-content .md-tr:nth-child(even) td {
-  background: var(--paper-deep, var(--shell-hover));
-}

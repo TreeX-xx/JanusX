@@ -1,4 +1,4 @@
-// Note: time-bucket composition — see .agents/notes/terminal/requirements/usage-stats-custom-range-detail.md
+// Note: time-bucket composition — see .agents/notes/terminal/usage/requirements/usage-stats-custom-range-detail.md
 import { useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { formatUsageCount, type TimeBucket, type UsageRange } from '@/lib/usage-stats'

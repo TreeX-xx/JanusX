@@ -7,6 +7,7 @@
  * 扩展新主题：复制 PLANCHE_THEME_DEFINITION 改值 + registry.defineTheme()，详见 README。
  */
 import type { AppTheme, BuiltInThemeId } from '../ipc/theme'
+import { outfitTokens } from './janus-artwork'
 import type { SemanticToken } from './tokens'
 
 export type ThemeBase = 'dark' | 'light'
@@ -63,6 +64,18 @@ export interface ThemeDefinition {
 
 // Shared visual roles follow the active palette; masks retain their alpha geometry.
 const SHARED_UI_TOKENS = {
+  ...outfitTokens,
+  'session-preview-muted': '#c5c5c5',
+  'session-preview-border': '#535353',
+  'session-preview-background': '#292929',
+  'session-preview-shadow': 'rgb(0 0 0 / 22%)',
+  'session-preview-text': '#f5f5f5',
+  'review-marker': '#e88a4c',
+  'review-slip-text': '#332219',
+  'review-slip-background': '#f5a16c',
+  'vendor-icon-background': '#f5f5f5',
+  'roundtable-seat': '#aa9978',
+  'roundtable-seat-active': '#c4ac82',
   'workbench-input-surface': 'linear-gradient(145deg, color-mix(in srgb, var(--surface-tint) 2.5%, transparent), transparent 56%), var(--workbench-composer, var(--shell-card))',
   'workbench-input-shadow': 'inset 0 1px color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 3px 12px color-mix(in srgb, var(--shadow-color) 11%, transparent)',
   'island-panel-background': 'var(--shell-canvas)',
@@ -110,6 +123,9 @@ const SHARED_UI_TOKENS = {
   'effort-max-color': '#e9b65c',
   'effort-max-glow': '#e9b65c',
   'effort-max-highlight': '#ffe6a3',
+  'effort-persistent-color': '#ff947a',
+  'effort-persistent-glow': '#ff8566',
+  'effort-persistent-highlight': '#ffdfbc',
   'effort-ultra-color': '#ee8dbf',
   'effort-ultra-glow': '#ee8dbf',
   'effort-ultra-highlight': '#ffd0e7',
@@ -395,6 +411,9 @@ const PLANCHE_TOKENS = {
   'effort-max-color': '#8a590d',
   'effort-max-glow': '#8a590d',
   'effort-max-highlight': '#e9b65c',
+  'effort-persistent-color': '#b13f24',
+  'effort-persistent-glow': '#d65332',
+  'effort-persistent-highlight': '#ffb079',
   'effort-ultra-color': '#b02f6b',
   'effort-ultra-glow': '#b02f6b',
   'effort-ultra-highlight': '#ee8dbf',
@@ -612,6 +631,9 @@ const WHITE_TOKENS = {
   'effort-max-color': '#8a590d',
   'effort-max-glow': '#8a590d',
   'effort-max-highlight': '#e9b65c',
+  'effort-persistent-color': '#b13f24',
+  'effort-persistent-glow': '#d65332',
+  'effort-persistent-highlight': '#ffb079',
   'effort-ultra-color': '#b02f6b',
   'effort-ultra-glow': '#b02f6b',
   'effort-ultra-highlight': '#ee8dbf',

@@ -28,6 +28,8 @@ tasks.register('buildTerminalAssets', Exec) {
     inputs.dir rootProject.file('terminal')
     inputs.file rootProject.file('../../scripts/android-lab/build-terminal.mjs')
     inputs.dir rootProject.file('../../node_modules/@xterm/xterm')
+    inputs.files(['superagent-wordmark.svg', 'wordmarks/janusx-accent.svg', 'icons/claude.svg'].collect { rootProject.file('../../src/renderer/src/assets/' + it) })
+    inputs.file rootProject.file('../../package-lock.json')
     outputs.dir layout.buildDirectory.dir('generated/terminalAssets')
 }
 tasks.named('preBuild').configure { dependsOn 'buildTerminalAssets' }

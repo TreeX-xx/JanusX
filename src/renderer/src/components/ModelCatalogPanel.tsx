@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/settings-layout.md
+// Note: .agents/notes/workbench/appearance/settings-layout.md
 import { Button as SettingsButton, Input as SettingsInput, InputGroup } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Boxes, Check, ChevronRight, Coins, Copy, Cpu, RefreshCw, Search, X } from 'lucide-react'
@@ -92,7 +92,7 @@ export function ModelCatalogPanel() {
   }
 
   return (
-    <section className={styles.root} aria-busy={loading || refreshing}>
+    <section className={styles.root} data-jx-settings-layout="wide" aria-busy={loading || refreshing}>
       <div className={styles.toolbar}>
         <InputGroup className={styles.searchField}>
           <Search className={styles.searchIcon} size={15} aria-hidden="true" />

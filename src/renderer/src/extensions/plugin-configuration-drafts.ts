@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — drafts survive scope and settings navigation.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — drafts survive scope and settings navigation.
 import type { PluginSettingValue } from '@janusx/plugin-sdk'
 import type { PluginConfigurationState } from '../../../shared/ipc/plugins'
 

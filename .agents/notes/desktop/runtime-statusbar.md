@@ -26,11 +26,11 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:45.803Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a4dc304-70dd-49e4-b46a-ee2fc0fbc83e"
 }
 ---
-# Application runtime status bar
+# 应用运行状态栏
 
 
 ## Problem
@@ -39,7 +39,7 @@ Running state has no stable address. Terminal, model, context, cost, subagent, a
 
 ## Decision
 
-The existing bottom bar serves as the application running-state layer rather than any single terminal accessory. It stays lightweight at chrome height, shows focused-terminal plus aggregate summaries under an explicit scope, and opens a monitoring drawer for full telemetry detail on demand. The drawer renders one card per terminal and its height follows a drag handle, owned by [runtime drawer cards and drag height](../workbench/runtime-drawer-cards-resize.md). The island keeps task posture while the bar keeps telemetry; panes keep execution while the drawer keeps observation. The bar never grows into an operations console.
+The existing bottom bar serves as the application running-state layer rather than any single terminal accessory. It stays lightweight at chrome height, shows focused-terminal plus aggregate summaries under an explicit scope, and opens a monitoring drawer for full telemetry detail on demand. The drawer renders one card per terminal and its height follows a drag handle, owned by [runtime drawer cards and drag height](../workspace/projects/runtime-drawer-cards-resize.md). The island keeps task posture while the bar keeps telemetry; panes keep execution while the drawer keeps observation. The bar never grows into an operations console.
 
 ## Alternatives considered
 

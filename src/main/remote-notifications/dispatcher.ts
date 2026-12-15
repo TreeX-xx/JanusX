@@ -4,7 +4,7 @@ import {
 } from '../../shared/notifications'
 import { configService } from '../config/service'
 import { RemoteDeliveryStore } from './delivery-store'
-import { FeishuRemoteNotificationProvider } from './providers/feishu-provider'
+import type { NativePluginService } from '../plugins/native-service'
 import type {
   RemoteNotificationDispatchOptions,
   RemoteNotificationEvent,
@@ -14,21 +14,18 @@ import type {
 } from './types'
 
 export class RemoteNotificationDispatcher {
-  private readonly providers: Record<RemoteProviderId, RemoteNotificationProvider>
-
   constructor(
     private readonly store = new RemoteDeliveryStore(),
-    providers?: Partial<Record<RemoteProviderId, RemoteNotificationProvider>>,
-  ) {
-    this.providers = {
-      feishu: providers?.feishu ?? new FeishuRemoteNotificationProvider(),
-    }
-  }
+    private readonly providers: Partial<Record<RemoteProviderId, RemoteNotificationProvider>> = {},
+    private readonly resolveProvider = (_projectId?: string) => this.providers.feishu,
+  ) {}
 
   async dispatch(
     event: RemoteNotificationEvent,
     options: RemoteNotificationDispatchOptions = {},
   ): Promise<RemoteSendResult[]> {
+    const provider = this.resolveProvider(event.workspaceId)
+    if (!provider) return []
     const settings = normalizeRemoteNotificationSettings(
       options.settings ?? (await configService.getRemoteNotificationSettings()),
     )
@@ -38,7 +35,6 @@ export class RemoteNotificationDispatcher {
     const results: RemoteSendResult[] = []
     const providerConfig = settings.providers.feishu
     if (providerConfig.enabled) {
-      const provider = this.providers.feishu
       const ttlMs = settings.dedupeWindowSeconds * 1000
       const timeoutMs = settings.timeoutSeconds * 1000
 
@@ -66,26 +62,6 @@ export class RemoteNotificationDispatcher {
     }
 
     return results
-  }
-
-  async testFeishu(settings?: RemoteNotificationSettings): Promise<RemoteSendResult> {
-    const resolved = normalizeRemoteNotificationSettings(
-      settings ?? (await configService.getRemoteNotificationSettings()),
-    )
-    const provider = this.providers.feishu
-
-    try {
-      await provider.test(resolved.providers.feishu, {
-        timeoutMs: resolved.timeoutSeconds * 1000,
-      })
-      return { providerId: provider.id, ok: true }
-    } catch (error) {
-      return {
-        providerId: provider.id,
-        ok: false,
-        reason: error instanceof Error ? error.message : String(error),
-      }
-    }
   }
 
   clearDedupe(): void {
@@ -120,4 +96,17 @@ function getElapsedSeconds(startedAt?: string, endedAt?: string): number | null 
   return Math.max(0, Math.floor((resolvedEnd - start) / 1000))
 }
 
-export const remoteNotificationDispatcher = new RemoteNotificationDispatcher()
+let activePlugin: (projectId?: string) => NativePluginService | undefined = () => undefined
+export function connectRemoteNotifications(resolve: typeof activePlugin) { activePlugin = resolve }
+
+export const remoteNotificationDispatcher = new RemoteNotificationDispatcher(undefined, {}, projectId => {
+  const service = activePlugin(projectId)
+  if (!service) return undefined
+  return {
+    id: 'feishu',
+    async send(event, _config, options) {
+      const input = JSON.parse(JSON.stringify({ event, timeoutMs: options.timeoutMs }))
+      await service.call('host.notify', input, service.signal, 2 * options.timeoutMs + 5000)
+    },
+  }
+})

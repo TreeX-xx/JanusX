@@ -1,22 +1,26 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
+import { SessionSnippet } from './SessionExcerpt'
 import { HistorySourcesButton } from './HistorySourcesButton'
-import { ModalCloseButton } from './ModalCloseButton'
-import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { SessionContinueDialog } from './SessionContinueDialog'
+import { SessionCopyButton } from './SessionCopyButton'
+import { memo, useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown } from 'lucide-react'
+import { BookOpen, ChevronDown } from 'lucide-react'
 import { useSessionStore, type AgentSessionDetail, type AgentSessionSummary } from '@/stores/session'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useI18n } from '@/i18n/useI18n'
+import type { SupportedLanguage } from '@/i18n/config'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
-import { buildContinueResumeArgs, buildProviderResumeCommand, canOfferSessionResume, isNativeResumeEngine, type TranscriptDetail } from '../../../shared/ipc/session'
+import { buildProviderResumeCommand, canOfferSessionResume } from '../../../shared/ipc/session'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
-import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
 import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
 import styles from './SessionPanel.module.css'
-import { WorkspaceTransition } from './shared/WorkspaceTransition'
+import { SessionEmptyState, SessionListSkeleton, SessionTurnsEmpty } from './SessionHistoryState'
 
 type Scope = 'workspace' | 'project' | 'all' | 'archived'
 
@@ -24,9 +28,6 @@ type Scope = 'workspace' | 'project' | 'all' | 'archived'
 const PROMPT_CLAMP_LINES = 4
 /** Prompts above this budget get the expand-to-full affordance. */
 const PROMPT_CLAMP_CHARS = 160
-/** Mount one page, then append only when the reader scrolls near the bottom.
- * See .agents/notes/sessions/records/session-open-stall.md */
-const CARD_CHUNK = 20
 const CARD_LOAD_THRESHOLD_PX = 120
 
 const SCOPE_KEYS = {
@@ -36,7 +37,12 @@ const SCOPE_KEYS = {
   archived: 'terminal:agentSession.scopeArchived',
 } as const
 
-function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) => string): string {
+const shortDates = {
+  'zh-CN': new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }),
+  en: new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }),
+}
+
+function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) => string, language: SupportedLanguage): string {
   const d = new Date(iso)
   const now = new Date()
   const diffMin = Math.floor((now.getTime() - d.getTime()) / 60000)
@@ -44,22 +50,9 @@ function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) =
   if (diffMin < 60) return t('terminal:time.minutesAgo', { count: diffMin })
   const diffHour = Math.floor(diffMin / 60)
   if (diffHour < 24) return t('terminal:time.hoursAgo', { count: diffHour })
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return Number.isFinite(d.getTime()) ? shortDates[language].format(d) : ''
 }
 
-// Note: 会话表面混色档位只服务详情窗（turn 卡）；右栏列表面板的
-// 地走 --shell-canvas 令牌、卡/内卡走 A 方案高保真逐值，在 SessionPanel.module.css — 见
-// .agents/notes/workbench/session-card-surface.md
-//
-// 为什么不能直接用 --shell-card / --shell-chrome：planche 的 --shell-void /
-// --shell-canvas / --shell-pane / --shell-chrome / --shell-card 全是 #EFE4C5，纸面里
-// 没有更深的台阶，拿它们当卡片底色等于和底色同值；写死 rgba(0,0,0,.28) / rgba(255,255,255,.03)
-// 落在纸面上分别是冷灰油渍和几乎透明的亮斑，两个主题都只能各对一半。朝文字色混出
-// 两档在两主题都能拉出可见台阶：planche 得到偏暖的深纸色，dark 得到
-// 逐级浮起的卡片。板面之间的分界交给发丝线，不靠更深的底色。
-const SURFACE_CARD = 'color-mix(in srgb, var(--shell-chrome) 94%, var(--shell-text))'
-const SURFACE_INSET = 'color-mix(in srgb, var(--shell-chrome) 90%, var(--shell-text))'
-const CARD_BORDER = '1px solid var(--shell-border)'
 const CARD_BORDER_SOFT = '1px solid var(--shell-border-soft)'
 
 // Note: transcript-only session reading and native continuation — see
@@ -70,31 +63,6 @@ function buildResumeCommand(session: AgentSessionSummary): string | null {
   return buildProviderResumeCommand(session.engine, session.providerSessionId, session.transcriptPath)
 }
 
-function CopyButton({ text, label, grow }: { text: string; label?: string; grow?: boolean }) {
-  const { t } = useI18n('terminal')
-  const [copied, setCopied] = useState(false)
-  const timer = useMemo(() => ({ id: null as ReturnType<typeof setTimeout> | null }), [])
-  useEffect(() => () => {
-    if (timer.id) clearTimeout(timer.id)
-  }, [timer])
-  return (
-    <button
-      onClick={(event) => {
-        event.stopPropagation()
-        void navigator.clipboard?.writeText(text).catch(() => undefined).then(() => {
-          setCopied(true)
-          if (timer.id) clearTimeout(timer.id)
-          timer.id = setTimeout(() => setCopied(false), 1200)
-        })
-      }}
-      className={`rounded cursor-pointer ${styles.cardAction}`}
-      style={{ height: grow ? 24 : 20, padding: '0 8px', fontSize: grow ? 10.5 : 10, border: '1px solid var(--shell-border)', background: 'transparent', color: 'var(--shell-muted)', fontFamily: "'SF Mono', monospace", flexShrink: 0, flex: grow ? 1 : undefined }}
-    >
-      {copied ? t('terminal:agentSession.copied') : (label ?? t('terminal:agentSession.copy'))}
-    </button>
-  )
-}
-
 export function SessionPanel({ active = true, initialScope = 'workspace', onOpenTerminal }: {
   active?: boolean
   initialScope?: 'workspace' | 'all'
@@ -103,10 +71,14 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
   const loading = useSessionStore((s) => s.loading)
+  const loadingMore = useSessionStore(s => s.loadingMore)
+  const total = useSessionStore(s => s.total)
+  const counts = useSessionStore(s => s.counts)
+  const lastFilter = useSessionStore(s => s.lastFilter)
+  const fetchNextPage = useSessionStore(s => s.fetchNextPage)
   const error = useSessionStore((s) => s.error)
   const scopeKey = useSessionStore((s) => s.scopeKey)
   const fetchSessions = useSessionStore((s) => s.fetchSessions)
-  const continueSession = useSessionStore((s) => s.continueSession)
   const subscribeToEvents = useSessionStore((s) => s.subscribeToEvents)
   const clearWorkspaceScope = useSessionStore((s) => s.clearWorkspaceScope)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
@@ -119,62 +91,114 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   const activeWorktree = worktrees.find((w) => w.path === scopePath) ?? null
   const setUiForPath = useWorktreeStore((s) => s.setUiForPath)
   // Single card expansion subscribes to uiByPath so toggles re-render.
-  const expandedId = useWorktreeStore((s) =>
+  const pathExpandedId = useWorktreeStore((s) =>
     scopePath ? (s.uiByPath[scopePath]?.expandedSessionId ?? null) : null,
   )
+  const [globalExpandedId, setGlobalExpandedId] = useState<string | null>(null)
+  const expandedId = scopePath ? pathExpandedId : globalExpandedId
   const [scope, setScope] = useState<Scope>(initialScope)
   const expectedScopeKey = scope === 'all' || scope === 'archived' ? scope
     : scopePath ? `cwd:${scopePath}` : activeWorkspaceId ? `ws:${activeWorkspaceId}` : null
   const [continueTarget, setContinueTarget] = useState<AgentSessionSummary | null>(null)
   const [sourceError, setSourceError] = useState('')
+  const [sourcesChecked, setSourcesChecked] = useState(false)
   // Hooks can bind identity after the dialog opens. Explain the live record,
   // rather than keeping a stale no-id snapshot while main will resume it.
   const continueSource = continueTarget
     ? sessions.find((session) => session.id === continueTarget.id) ?? continueTarget : null
-  const [detailTarget, setDetailTarget] = useState<AgentSessionSummary | null>(null)
-  const handleReadDetail = useCallback((session: AgentSessionSummary) => {
-    if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
-    setDetailTarget(session)
+  const detailButton = useRef<HTMLButtonElement | null>(null)
+  const reader = useWorkbenchNavigation(state => state.sessionReader)
+  useLayoutEffect(() => {
+    if (!reader && detailButton.current) {
+      detailButton.current.focus({ preventScroll: true })
+      detailButton.current = null
+    }
+  }, [reader])
+
+  const handleReadDetail = useCallback(async (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => {
+    const navigation = useWorkbenchNavigation.getState()
+    const candidates = () => {
+      const current = useWorkspaceStore.getState()
+      return current.activeWorkspaceId === session.workspaceId ? current.terminals : current.terminalSnapshots[session.workspaceId]?.terminals ?? []
+    }
+    detailButton.current = button
+    const terminals = candidates()
+    if (!session.archived && terminals.length) {
+      const result = await window.electron.session.recent({
+        workspaceIds: [session.workspaceId], terminalIds: terminals.map(item => item.id),
+        historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [],
+      }).catch(() => null)
+      if (!button.isConnected || detailButton.current !== button || navigation !== useWorkbenchNavigation.getState()) return
+      const matches = candidates().filter(item => result?.bindings[item.id] === session.id)
+      const terminal = matches.find(item => item.id === useWorkspaceStore.getState().activeTerminalId) ?? matches.at(-1)
+      openWorkspaceSession(session, terminal, preview)
+      return
+    }
+    openWorkspaceSession(session, undefined, preview)
   }, [])
   const [query, setQuery] = useState('')
-  const [allCounts, setAllCounts] = useState<{ all: number; archived: number } | null>(null)
+  const search = query.trim().toLowerCase()
+  const filter = useMemo(() => ({
+    ...(scope === 'all' ? {} : scope === 'archived' ? { archivedOnly: true }
+      : scopePath ? { cwd: scopePath } : { workspaceId: activeWorkspaceId ?? undefined }),
+    ...(search ? { search } : {}),
+  }), [scope, scopePath, activeWorkspaceId, search])
+  const listRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const current = scopeKey === expectedScopeKey && (lastFilter?.search ?? '') === search
+  const checkingSources = !sourcesChecked && counts?.all === 0 && counts.archived === 0 && !error
+  const pending = expectedScopeKey !== null && (!current || loading || checkingSources)
+  const visible = current && expectedScopeKey !== null ? sessions : []
+
   // Note: open-card live refresh follows the same session:event — debounced
   // so session update bursts reload the timeline once — see
   // .agents/notes/sessions/records/session-timeline-v5.md
   const [timelineTick, setTimelineTick] = useState(0)
 
-  useEffect(() => {
+  // Read a fresh or cached first page before paint when the selected scope changes.
+  // See .agents/notes/sessions/records/session-open-stall.md
+  useLayoutEffect(() => {
     if (!active) return
     setContinueTarget(null)
-    if (scope !== 'all' && scope !== 'archived' && !activeWorkspaceId && !scopePath) {
-      clearWorkspaceScope()
-      return
-    }
-    // Project scope follows the workspace until the project model lands (P2).
-    const filter = scope === 'all' ? {} : scope === 'archived' ? { includeArchived: true }
-      : scopePath ? { cwd: scopePath } : { workspaceId: activeWorkspaceId ?? undefined }
-    void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS })
-    // Catch events missed while inactive even when this activation used cache.
-    // Cancel on the next switch, so quick visits do not queue extra IPC reads.
+    if (listRef.current) listRef.current.scrollTop = 0
+    if (expectedScopeKey === null) { clearWorkspaceScope(); return }
+    void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS, firstPage: true })
     const timer = setTimeout(() => {
       void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS })
     }, EXTERNAL_SESSION_SYNC_MS)
     return () => clearTimeout(timer)
-  }, [active, fetchSessions, clearWorkspaceScope, activeWorkspaceId, scopePath, scope])
+  }, [active, fetchSessions, clearWorkspaceScope, expectedScopeKey, filter])
 
   const activeRef = useRef(active)
   useEffect(() => { activeRef.current = active }, [active])
-  useEffect(() => startExternalSessionSync(
-    async () => {
+  useEffect(() => {
+    let mounted = true
+    let first = true
+    const stop = startExternalSessionSync(async () => {
       try {
         const scan = await window.electron.session.scanExternal()
+        if (!mounted) return
         setSourceError(scan.remote?.errors.join('\n') ?? '')
-      } catch (error) { setSourceError(String(error)) }
-    }, { isActive: () => activeRef.current },
-  ), [])
+        const store = useSessionStore.getState()
+        if (first && activeRef.current && store.lastFilter && store.counts?.all === 0 && !store.counts.archived
+          && (scan.imported || scan.updated || scan.remote?.imported)) {
+          await store.fetchSessions(store.lastFilter, { silent: true })
+        }
+      } catch (error) {
+        if (mounted) setSourceError(String(error))
+      } finally {
+        if (mounted && first) setSourcesChecked(true)
+        first = false
+      }
+    }, { isActive: () => activeRef.current })
+    return () => { mounted = false; stop() }
+  }, [])
 
   const handleToggle = useCallback((sessionId: string) => {
-    if (!scopePath) return
+    if (!scopePath) {
+      setGlobalExpandedId(id => id === sessionId ? null : sessionId)
+      return
+    }
     const current = useWorktreeStore.getState().uiByPath[scopePath]?.expandedSessionId ?? null
     setUiForPath(scopePath, { expandedSessionId: current === sessionId ? null : sessionId })
   }, [scopePath, setUiForPath])
@@ -194,55 +218,12 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
     }
   }, [active])
 
-  const visible = useMemo(() => {
-    const scoped = scope === 'archived' ? sessions.filter((s) => s.archived) : sessions.filter((s) => !s.archived)
-    const q = query.trim().toLowerCase()
-    if (!q) return scoped
-    return scoped.filter((s) =>
-      [s.title, s.conversationPreview, s.firstPrompt].some(text => (text ?? '').toLowerCase().includes(q))
-      || s.engine.toLowerCase().includes(q)
-      || s.cwd.toLowerCase().includes(q)
-      || (s.branch ?? '').toLowerCase().includes(q),
-    )
-  }, [sessions, scope, query])
-
-  // Search still covers every summary, but only one page mounts initially.
-  // Background refreshes retain the reader's loaded pages and scroll position.
-  // See .agents/notes/sessions/records/session-open-stall.md
-  const listRef = useRef<HTMLDivElement>(null)
-  const [shownCount, setShownCount] = useState(CARD_CHUNK)
-  useEffect(() => {
-    setShownCount(CARD_CHUNK)
-    if (listRef.current) listRef.current.scrollTop = 0
-  }, [scopeKey, scopePath, scope, query])
-  const shown = useMemo(() => visible.slice(0, shownCount), [visible, shownCount])
-
-  // An empty scope tab is ambiguous with no data at all: one unfiltered fetch
-  // reports the totals so the empty state names the other scopes. Runs only
-  // while the visible list stays empty.
-  useEffect(() => {
-    if (!active || loading || visible.length > 0) return
-    let alive = true
-    window.electron.session
-      .list({ includeArchived: true })
-      .catch(() => [])
-      .then((rows) => {
-        if (!alive) return
-        setAllCounts({
-          all: rows.filter((row) => !row.archived).length,
-          archived: rows.filter((row) => row.archived).length,
-        })
-      })
-    return () => {
-      alive = false
-    }
-  }, [active, loading, visible.length])
-
   return (
     <div className={`flex flex-col h-full overflow-hidden ${styles.panelGround}`}>
       <div className={styles.toolbar}>
         <div className={styles.searchRow}>
           <input
+            ref={searchRef}
             className={styles.searchInput}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -272,182 +253,46 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
         </div>
       </div>
 
-      <WorkspaceTransition blurContent
-        scopeKey={expectedScopeKey}
-        pending={loading || (scopeKey !== null && scopeKey !== expectedScopeKey)}
-        active={active}
-        name={scope === 'all' || scope === 'archived' ? undefined : activeWorkspace?.name}
-      >
-      <ScrollArea
-        ref={listRef}
-        className={`flex-1 flex flex-col ${styles.sessionList}`}
-        onScroll={(event) => {
-          const list = event.currentTarget
-          if (!active || shownCount >= visible.length || list.scrollTop <= 0) return
-          if (list.scrollHeight - list.scrollTop - list.clientHeight > CARD_LOAD_THRESHOLD_PX) return
-          // Use this render's page boundary so events in the same batch cannot
-          // queue multiple pages before the newly appended cards are laid out.
-          setShownCount(Math.min(shownCount + CARD_CHUNK, visible.length))
-        }}
-      >
-        {/* Loading banner only on a truly empty list: background refreshes
-            keep stale cards (stale-while-revalidate), so a banner above the
-            list would shift every card per session:event. */}
-        {loading && sessions.length === 0 && (
-          <div className="text-xs" style={{ color: 'var(--shell-dim)' }}>{t('terminal:agentSession.loading')}</div>
-        )}
-        {error && !continueSource && (
-          <div className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>
-        )}
-        {sourceError && <div role="alert" className="text-xs" style={{ color: 'var(--shell-diff-del)' }}>{sourceError}</div>}
-        {!loading && visible.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-xs" style={{ color: 'var(--shell-dim)', gap: 6 }}>
-            <span>{t('terminal:agentSession.empty')}</span>
-            {allCounts && (allCounts.all > 0 || allCounts.archived > 0) && (
-              <span style={{ fontFamily: "'SF Mono', monospace", fontSize: 10 }}>
-                {t('terminal:agentSession.scopeEmptyCounts', { all: allCounts.all, archived: allCounts.archived })}
-              </span>
-            )}
-          </div>
-        )}
-        {shown.map((session) => (
-          <SessionCard
-            key={session.id}
-            session={session}
-            expanded={expandedId === session.id}
-            timelineTick={expandedId === session.id ? timelineTick : 0}
-            onToggle={handleToggle}
-            onContinue={setContinueTarget}
-            onDetail={handleReadDetail}
-            onOpenTerminal={onOpenTerminal}
-          />
-        ))}
-      </ScrollArea>
-      </WorkspaceTransition>
-
-      {detailTarget && createPortal(
-        <SessionDetailWindow
-          session={sessions.find((session) => session.id === detailTarget.id) ?? detailTarget}
-          timelineTick={timelineTick}
-          onClose={() => setDetailTarget(null)}
-          onResume={() => {
-            // Re-enter the provider's own session id in a fresh terminal;
-            // failures surface on the panel error line.
-            const id = detailTarget.id
-            setDetailTarget(null)
-            void continueSession(id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) })
-          }}
-          onContinue={() => {
-            setDetailTarget(null)
-            setContinueTarget(detailTarget)
-          }}
-        />,
-        document.body,
-      )}
+      <div className={styles.historyBody} data-workspace-transition={pending ? 'waiting' : 'idle'} aria-busy={pending}>
+        <ScrollArea ref={listRef} className={styles.sessionList} data-refresh-content={active ? 'ready' : 'inactive'}
+          onScroll={event => {
+            const list = event.currentTarget
+            if (active && !pending && !error && list.scrollTop > 0
+              && list.scrollHeight - list.scrollTop - list.clientHeight <= CARD_LOAD_THRESHOLD_PX) void fetchNextPage()
+          }}>
+          {current && error && !continueSource && <div className={styles.listError} role="alert">{error}
+            <Button variant="plain" className={styles.sessionAction} onClick={() => void fetchSessions(filter)}>{t('common:action.retry')}</Button>
+          </div>}
+          {sourceError && <div role="alert" className={styles.listError}>{sourceError}</div>}
+          {pending ? <SessionListSkeleton /> : !visible.length && !error && !sourceError
+            ? <SessionEmptyState search={Boolean(search)} archived={scope === 'archived'} counts={counts}
+                onClear={() => { setQuery(''); searchRef.current?.focus() }}
+                onBrowse={archived => setScope(archived ? 'archived' : 'all')} />
+            : null}
+          {!pending && visible.map((session) => (
+            <SessionCard
+              key={session.id}
+              session={session}
+              expanded={expandedId === session.id}
+              timelineTick={expandedId === session.id ? timelineTick : 0}
+              onToggle={handleToggle}
+              onContinue={setContinueTarget}
+              onDetail={handleReadDetail}
+              onOpenTerminal={onOpenTerminal}
+            />
+          ))}
+          {!pending && visible.length > 0 && visible.length < total &&
+            <Button variant="plain" type="button" className={styles.moreSessions} disabled={loadingMore} onClick={() => void fetchNextPage()}>
+              {t(loadingMore ? 'agentSession.loading' : 'agentSession.loadMore')}
+            </Button>}
+        </ScrollArea>
+      </div>
 
       {continueSource && createPortal(
         <SessionContinueDialog key={continueSource.id} session={continueSource}
           onClose={() => setContinueTarget(null)} onOpenTerminal={onOpenTerminal} />,
         document.body,
       )}
-    </div>
-  )
-}
-
-function SessionContinueDialog({ session, onClose, onOpenTerminal }: {
-  session: AgentSessionSummary
-  onClose: () => void
-  onOpenTerminal?: (terminalId: string) => void
-}) {
-  const { t } = useI18n('terminal')
-  const [continuing, setContinuing] = useState(false)
-  const [error, setError] = useState('')
-  const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
-  const resumeArgs = buildContinueResumeArgs(session)
-  const bodyKey = resumeArgs ? 'terminal:agentSession.continueResumeBody'
-    : isNativeResumeEngine(session.engine) ? 'terminal:agentSession.continueHandoffBody' : 'terminal:agentSession.continueBody'
-  async function confirm() {
-    if (continuing || session.identityConflict) return
-    setContinuing(true)
-    setError('')
-    const result = await useSessionStore.getState().continueSession(session.id, undefined, 'continue')
-    if (!mounted.current) return
-    setContinuing(false)
-    if ('error' in result) setError(result.error)
-    else { onClose(); onOpenTerminal?.(result.terminalId) }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('terminal:agentSession.continueTitle')}
-        className="overflow-hidden"
-        style={{
-          width: 460,
-          background: 'var(--shell-chrome)',
-          border: '1px solid var(--shell-border)',
-          borderRadius: 8,
-          boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
-        }}
-      >
-        <SessionDialogHeader
-          heading={t('terminal:agentSession.continueTitle')}
-          onClose={onClose}
-        />
-        <div style={{ padding: 16, fontSize: 12, color: 'var(--shell-muted)', lineHeight: 1.6 }}>
-          {session.identityConflict
-            ? <div role="alert">{t('terminal:agentSession.continueIdentityConflict')}</div>
-            : t(bodyKey)}
-          {!session.identityConflict && !resumeArgs && <div
-            style={{
-              marginTop: 10,
-              padding: '8px 10px',
-              background: SURFACE_INSET,
-              border: '1px solid var(--shell-border-soft)',
-              borderRadius: 6,
-              color: 'var(--shell-text)',
-              whiteSpace: 'pre-wrap',
-              maxHeight: '35vh',
-              overflowY: 'auto',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            &ldquo;{session.firstPrompt || session.engine}&rdquo;
-          </div>}
-          {error && <div role="alert" style={{ color: 'var(--shell-diff-del)' }}>{error}</div>}
-        </div>
-        <div
-          className="flex justify-end"
-          style={{ padding: '12px 16px', borderTop: '1px solid var(--shell-border-soft)', gap: 8 }}
-        >
-          <button
-            onClick={onClose}
-            className="rounded cursor-pointer"
-            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--shell-border-soft)', background: SURFACE_INSET, color: 'var(--shell-muted)' }}
-          >
-            {t('common:action.cancel')}
-          </button>
-          <button
-            onClick={() => void confirm()}
-            disabled={continuing || session.identityConflict}
-            className={`rounded cursor-pointer ${styles.cardAction}`}
-            style={{ height: 28, padding: '0 16px', fontSize: 11, border: '1px solid var(--control-border)', background: 'transparent', color: 'var(--shell-text)' }}
-          >
-            {t(resumeArgs
-              ? 'terminal:agentSession.continueResumeStart'
-              : 'terminal:agentSession.continueStart')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -469,18 +314,6 @@ function baseNameOf(path: string): string {
   return path.split(/[/\\]/).filter(Boolean).at(-1) ?? path
 }
 
-/** In-app dialogs expose only the close operation they support. */
-function SessionDialogHeader({ heading, onClose }: { heading: ReactNode; onClose: () => void }) {
-  return (
-    <div className="flex shrink-0 items-center gap-3 px-3 select-none" style={{
-      height: 38, background: 'var(--shell-pane-chrome)', borderBottom: '1px solid var(--shell-border-soft)',
-    }}>
-      <div className="min-w-0 flex-1 truncate text-xs" style={{ color: 'var(--shell-muted)' }}>{heading}</div>
-      <ModalCloseButton onClose={onClose} />
-    </div>
-  )
-}
-
 const SessionCard = memo(function SessionCard({
   session,
   expanded,
@@ -496,11 +329,12 @@ const SessionCard = memo(function SessionCard({
   onToggle: (sessionId: string) => void
   onOpenTerminal?: (terminalId: string) => void
   onContinue: (session: AgentSessionSummary) => void
-  onDetail: (session: AgentSessionSummary) => void
+  onDetail: (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => void
 }) {
-  const { t } = useI18n('terminal')
+  const { t, currentLanguage } = useI18n('terminal')
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(true)
+  const bodyId = useId()
   const [resuming, setResuming] = useState(false)
   const [resending, setResending] = useState(false)
   // L2 first-prompt display cap (AC-10): clamped until the reader asks for full text.
@@ -557,73 +391,44 @@ const SessionCard = memo(function SessionCard({
   const iconPreset = sessionEnginePreset(session.engine)
 
   // Note: expand motion retains visited bodies and animates grid rows; the
-  // closed body is inert — see .agents/notes/workbench/session-card-surface.md
+  // closed body is inert — see .agents/notes/sessions/records/session-card-surface.md
   // Note: compact list identity and optional prompt preview — see
-  // .agents/notes/workbench/session-card-surface.md
+  // .agents/notes/sessions/records/session-card-surface.md
 
   return (
     <div
       className={styles.cardSurface}
       data-session-id={session.id}
       data-expanded={expanded}
-      style={{
-        opacity: session.archived ? 0.62 : 1,
-      }}
     >
-      <div
-        className={`flex items-center ${styles.cardHeader}`}
-        style={{ gap: 7, cursor: 'pointer' }}
-        onClick={() => onToggle(session.id)}
-      >
-        <TerminalPresetIcon preset={iconPreset} alt={session.engine} style={{ width: 14, height: 14, flexShrink: 0 }} />
-        <span
-          className="flex-1 min-w-0 overflow-hidden overflow-ellipsis whitespace-nowrap"
-          style={{ fontSize: 13, color: 'var(--shell-text)', fontWeight: 500 }}
-        >
-          {session.title || session.engine}
-        </span>
-        <span
-          style={{
-            fontFamily: "'SF Mono', monospace",
-            fontSize: 10,
-            color: 'var(--shell-dim)',
-            flexShrink: 0,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {session.archived ? t('terminal:agentSession.archived') : statusLabel(session.status, t)}
-        </span>
-        <ThemedTooltip label={expanded ? t('terminal:agentSession.collapse') : t('terminal:agentSession.expand')}>
-        <button
-          type="button"
-          className={styles.foldBtn}
-          data-open={expanded}
-          aria-expanded={expanded}
-          aria-label={expanded ? t('terminal:agentSession.collapse') : t('terminal:agentSession.expand')}
-          onClick={(event) => {
-            event.stopPropagation()
-            onToggle(session.id)
-          }}
-        >
-          <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
-        </button>
-        </ThemedTooltip>
+      <div className={styles.cardHeading}>
+        <Button variant="plain" type="button" className={styles.cardHeader} aria-expanded={expanded} aria-controls={bodyId}
+          aria-label={expanded ? t('agentSession.collapse') : t('agentSession.expand')}
+          aria-description={session.title || session.engine}
+          onClick={() => onToggle(session.id)}>
+          <TerminalPresetIcon preset={iconPreset} alt={session.engine} style={{ width: 16, height: 16, flexShrink: 0 }} />
+          <span className={styles.cardTitle}>{session.title || session.engine}</span>
+          <ChevronDown className={styles.foldIcon} size={14} aria-hidden="true" />
+        </Button>
+        <Button variant="plain" type="button" className={styles.readAction} aria-haspopup="dialog"
+          aria-description={session.title || session.engine}
+          onClick={event => void onDetail(session, event.currentTarget, previewRequest.current?.version === previewVersion ? previewRequest.current.promise : undefined)}>
+          <BookOpen size={14} strokeWidth={1.6} aria-hidden="true" /><span>{t('agentSession.viewDetail')}</span>
+        </Button>
       </div>
-
-      {session.conversationPreview && (
-        <div className={styles.promptPreview}>
-          {session.conversationPreview}
-        </div>
-      )}
+      {session.conversationPreview && <div className={styles.promptPreview}>
+        <SessionSnippet text={session.conversationPreview} />
+      </div>}
       <div className={styles.sessionMeta}>
         <span style={{ textTransform: 'capitalize' }}>{session.engine}</span>
-        {session.external === true && <span>{t('terminal:agentSession.external')}</span>}
-        {session.identityConflict && <span title={t('terminal:agentSession.identityConflictHint')}>{t('terminal:agentSession.identityConflict')}</span>}
-        <span>{t('terminal:agentSession.turns', { count: session.turnCount })}</span>
-        <span style={{ marginLeft: 'auto' }}>{formatDate(session.updatedAt, t)}</span>
+        {session.external && <span>{t('agentSession.external')}</span>}
+        {session.identityConflict && <span title={t('agentSession.identityConflictHint')}>{t('agentSession.identityConflict')}</span>}
+        <span>{t('agentSession.turns', { count: session.turnCount })}</span>
+        <span>{session.archived ? t('agentSession.archived') : statusLabel(session.status, t)}</span>
+        <time dateTime={session.updatedAt}>{formatDate(session.updatedAt, t, currentLanguage)}</time>
       </div>
 
-      <div className={styles.expand} data-open={expanded}>
+      <div id={bodyId} className={styles.expand} data-open={expanded}>
         <div className={styles.expandInner} {...(!expanded ? { inert: '' } : {})}>
           {(expanded || visited) && <div style={{ marginTop: 10, paddingTop: 10, borderTop: CARD_BORDER_SOFT }}>
             <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-muted)', lineHeight: 1.8 }}>
@@ -634,7 +439,7 @@ const SessionCard = memo(function SessionCard({
                 <div className="flex items-center" style={{ gap: 8, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 6 }}>
                   <span>{t('terminal:agentSession.firstPrompt')}</span>
                   <span style={{ marginLeft: 'auto' }}>
-                    <CopyButton text={session.firstPrompt} />
+                    <SessionCopyButton text={session.firstPrompt} />
                   </span>
                 </div>
                 <div
@@ -661,7 +466,7 @@ const SessionCard = memo(function SessionCard({
                       padding: 0,
                       border: 0,
                       background: 'transparent',
-                      color: 'var(--shell-accent)',
+                      color: 'var(--shell-text)',
                       fontSize: 10,
                       fontFamily: "'SF Mono', monospace",
                       cursor: 'pointer',
@@ -677,16 +482,16 @@ const SessionCard = memo(function SessionCard({
                 {t('terminal:agentSession.recentTurns')}
               </div>
               {!detail ? (
-                <div style={{ fontSize: 11, color: 'var(--shell-dim)', padding: '6px 0' }}>{detailLoading ? t('terminal:agentSession.loading') : t('terminal:agentSession.empty')}</div>
+                <div className={styles.inlineStatus}>{detailLoading ? <SessionListSkeleton compact /> : t('agentSession.unavailable')}</div>
               ) : recentTurns.length === 0 ? (
-                <div style={{ fontSize: 11, color: 'var(--shell-dim)', padding: '6px 0' }}>{t('terminal:agentSession.empty')}</div>
+                <SessionTurnsEmpty compact />
               ) : (
-                recentTurns.map((turn) => {
+                recentTurns.map((turn, index) => {
                   const question = turn.prompt
                   return (
                     <div key={turn.id} style={{ padding: '8px 0', borderTop: '1px solid var(--shell-border-soft)' }}>
                       <div className="flex items-center" style={{ gap: 6, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 4 }}>
-                        <span>turn · {formatDate(turn.startedAt, t)}</span>
+                        <span>{t('agentSession.turnLabel', { count: Math.max(0, session.turnCount - recentTurns.length) + index + 1 })} · {formatDate(turn.startedAt, t, currentLanguage)}</span>
                         <span style={{ color: turn.kind === 'done' ? 'var(--shell-muted)' : 'var(--shell-diff-del)', border: '1px solid var(--shell-border)', borderRadius: 3, padding: '0 5px' }}>
                           {turnKindLabel(turn.kind, t)}
                         </span>
@@ -697,8 +502,8 @@ const SessionCard = memo(function SessionCard({
                         </div>
                       )}
                       {turn.excerpt && (
-                        <div style={{ marginTop: 4, fontSize: 11.5, lineHeight: 1.6, color: 'var(--shell-muted)', wordBreak: 'break-all', whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {turn.excerpt}
+                        <div className={styles.answerSnippet}>
+                          <SessionSnippet text={turn.excerpt} />
                         </div>
                       )}
                     </div>
@@ -707,12 +512,6 @@ const SessionCard = memo(function SessionCard({
               )}
             </div>
             <div className={styles.sessionActions}>
-              <button
-                onClick={() => onDetail(session)}
-                className={`${styles.sessionAction} ${styles.detailAction}`}
-              >
-                {t('terminal:agentSession.viewDetail')}
-              </button>
               {session.archived && !canOfferSessionResume(session) ? null : (
                 <>
                   {canOfferSessionResume(session) && (
@@ -805,319 +604,3 @@ const SessionCard = memo(function SessionCard({
     </div>
   )
 })
-
-function SessionDetailWindow({
-  session,
-  timelineTick,
-  onClose,
-  onResume,
-  onContinue,
-}: {
-  session: AgentSessionSummary
-  timelineTick: number
-  onClose: () => void
-  /** Re-enter the provider's own session in a new terminal. */
-  onResume: () => void
-  onContinue: () => void
-}) {
-  const { t } = useI18n('terminal')
-  const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [transcript, setTranscript] = useState<TranscriptDetail | null>(null)
-  const [activeTurnId, setActiveTurnId] = useState<string | null>(null)
-  const turnRefs = useMemo(() => new Map<string, HTMLDivElement | null>(), [])
-  const turnsPaneRef = useRef<HTMLDivElement | null>(null)
-  const navPaneRef = useRef<HTMLDivElement | null>(null)
-  const jumpToTurn = useCallback((id: string) => {
-    setActiveTurnId(id)
-    turnRefs.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [turnRefs])
-  const resumeCommand = useMemo(() => buildResumeCommand(session), [session])
-  useEffect(() => {
-    let alive = true
-    // Reload live questions and excerpts on debounced session events.
-    setDetailLoading(true)
-    window.electron.session
-      .get(session.id)
-      .catch(() => null)
-      .then((fetched) => {
-        if (!alive) return
-        if (fetched) setDetail(fetched)
-        setDetailLoading(false)
-      })
-    return () => {
-      alive = false
-    }
-  }, [session.id, timelineTick])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  // Refresh provider prose alongside the ledger; keep the prior reading view
-  // while a background read is in flight, and discard superseded responses.
-  useEffect(() => {
-    let alive = true
-    window.electron.session
-      .getTranscript(session.id)
-      .catch(() => null)
-      .then((fetched) => {
-        if (!alive) return
-        setTranscript(fetched)
-      })
-    return () => {
-      alive = false
-    }
-  }, [session.id, timelineTick])
-
-  const displayTurns = useMemo(
-    () =>
-      mergeTranscriptTurns(detail?.turns ?? [], transcript?.turns ?? [], {
-        createdAt: detail?.createdAt ?? session.createdAt,
-        updatedAt: detail?.updatedAt ?? session.updatedAt,
-      }),
-    [detail, transcript, session.createdAt, session.updatedAt],
-  )
-
-  // Scroll-spy: the rail follows the turn under a reading line near the top
-  // of the pane. A zero-width line sits inside exactly one turn at a time, so
-  // the focus changes once per boundary crossing and never flickers between
-  // neighbors the way threshold-chasing observers do.
-  useEffect(() => {
-    const pane = turnsPaneRef.current
-    if (!pane) return
-    let raf = 0
-    const update = () => {
-      raf = 0
-      const line = pane.getBoundingClientRect().top + pane.clientHeight * 0.2
-      let current: string | null = null
-      for (const [key, el] of turnRefs) {
-        if (!el || !el.isConnected) {
-          turnRefs.delete(key)
-          continue
-        }
-        const box = el.getBoundingClientRect()
-        if (box.top <= line && box.bottom > line) {
-          current = key
-          break
-        }
-      }
-      if (current) setActiveTurnId((prev) => (prev === current ? prev : current))
-    }
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update)
-    }
-    pane.addEventListener('scroll', onScroll, { passive: true })
-    update()
-    return () => {
-      pane.removeEventListener('scroll', onScroll)
-      if (raf) cancelAnimationFrame(raf)
-    }
-  }, [displayTurns, turnRefs])
-
-  // Keep the active rail entry in view without stealing the reading scroll.
-  useEffect(() => {
-    if (!activeTurnId) return
-    navPaneRef.current
-      ?.querySelector(`[data-nav="${CSS.escape(activeTurnId)}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [activeTurnId])
-
-  const iconPreset = sessionEnginePreset(session.engine)
-
-  return (
-    <div
-      className="fixed inset-0 flex items-center justify-center"
-      style={{ background: 'var(--modal-backdrop)', zIndex: 1000 }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-label={session.title || session.engine}
-        className="overflow-hidden flex flex-col"
-        style={{
-          width: 1020,
-          maxWidth: 'calc(100vw - 40px)',
-          height: 660,
-          maxHeight: 'calc(100vh - 60px)',
-          background: 'var(--shell-chrome)',
-          border: '1px solid var(--shell-border)',
-          borderRadius: 8,
-          boxShadow: '0 24px 60px color-mix(in srgb, var(--shadow-color) 72%, transparent)',
-        }}
-      >
-        <SessionDialogHeader
-          heading={
-            <>
-              <TerminalPresetIcon preset={iconPreset} alt={session.engine} style={{ width: 12, height: 12, display: 'inline-block', verticalAlign: -1, marginRight: 6 }} />
-              {session.title || session.engine}
-            </>
-          }
-          onClose={onClose}
-        />
-        <div style={{ padding: '9px 16px', borderBottom: '1px solid var(--shell-border-soft)', flexShrink: 0 }}>
-          <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 10.5, color: 'var(--shell-muted)', lineHeight: 1.7 }}>
-            …/{baseNameOf(session.cwd)}{session.branch ? ` · ${session.branch}` : ''} · {session.engine} ·{' '}
-            {t('terminal:agentSession.turns', { count: session.turnCount })}
-          </div>
-          <div className="flex" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-            {session.firstPrompt && <CopyButton text={session.firstPrompt} label={t('terminal:agentSession.firstPrompt')} />}
-            {(detail?.transcriptPath ?? session.transcriptPath) && (
-              <CopyButton text={(detail?.transcriptPath ?? session.transcriptPath) as string} label={t('terminal:agentSession.copyLogPath')} />
-            )}
-            {(detail?.providerSessionId ?? session.providerSessionId) && (
-              <CopyButton text={(detail?.providerSessionId ?? session.providerSessionId) as string} label={t('terminal:agentSession.copySessionId')} />
-            )}
-            {canOfferSessionResume(session) && resumeCommand && (
-              <CopyButton text={resumeCommand} label={t('terminal:agentSession.resumeCopy')} />
-            )}
-          </div>
-        </div>
-        {session.external === true && !session.archived && (
-          <div style={{ margin: '10px 16px 0', padding: '8px 11px', border: '1px dashed var(--shell-accent-border)', borderRadius: 6, fontSize: 11, color: 'var(--shell-accent)', lineHeight: 1.6, flexShrink: 0 }}>
-            {t('terminal:agentSession.detailExternalBanner')}
-          </div>
-        )}
-        {session.archived && (
-          <div style={{ margin: '10px 16px 0', padding: '8px 11px', border: '1px dashed var(--shell-border)', borderRadius: 6, fontSize: 11, color: 'var(--shell-muted)', lineHeight: 1.6, flexShrink: 0 }}>
-            {t('terminal:agentSession.archivedHint')}
-          </div>
-        )}
-        <div className="flex" style={{ flex: 1, minHeight: 0 }}>
-          <ScrollArea ref={navPaneRef} style={{ width: 168, flexShrink: 0, borderRight: '1px solid var(--shell-border-soft)',padding: '10px 8px', background: SURFACE_INSET }}>
-            <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', padding: '0 6px 6px' }}>
-              {t('terminal:agentSession.turns', { count: displayTurns.length })}
-            </div>
-            {displayTurns.map((turn, index) => {
-              const label = (turn.prompt ?? turn.excerpt ?? '').replace(/\s+/g, ' ').trim().slice(0, 20) || `turn ${index + 1}`
-              const active = activeTurnId === turn.id
-              return (
-                <ThemedTooltip key={turn.id} label={turn.prompt ?? turn.excerpt ?? `turn ${index + 1}`}>
-                <button
-                  data-nav={turn.id}
-                  aria-current={active ? 'location' : undefined}
-                  onClick={() => jumpToTurn(turn.id)}
-                  className="cursor-pointer"
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 6, width: '100%',
-                    padding: '5px 6px', borderRadius: 4, border: 0, cursor: 'pointer',
-                    background: active ? 'var(--shell-active)' : 'transparent',
-                    color: active ? 'var(--shell-text)' : 'var(--shell-muted)',
-                    fontFamily: "'SF Mono', monospace", fontSize: 10, fontWeight: active ? 600 : 400, lineHeight: 1.5, textAlign: 'left',
-                  }}
-                >
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: turn.kind === 'done' ? 'transparent' : turn.kind === 'failed' ? 'var(--shell-diff-del)' : 'var(--shell-accent)' }} />
-                  <span style={{ color: 'var(--shell-dim)', flexShrink: 0 }}>{index + 1}</span>
-                  <span className="flex-1 min-w-0 overflow-hidden overflow-ellipsis whitespace-nowrap">{label}</span>
-                </button>
-                </ThemedTooltip>
-              )
-            })}
-          </ScrollArea>
-          <ScrollArea ref={turnsPaneRef} style={{ flex: 1, minWidth: 0,padding: '12px 16px' }}>
-            {!detail ? (
-              <div style={{ fontSize: 11, color: 'var(--shell-dim)' }}>{detailLoading ? t('terminal:agentSession.loading') : t('terminal:agentSession.empty')}</div>
-            ) : (
-              <>
-                {transcript?.truncated && (
-                  <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-dim)', padding: '2px 0 8px' }}>
-                    {t('terminal:agentSession.transcriptTruncated', { total: transcript.totalTurns, shown: transcript.turns.length })}
-                  </div>
-                )}
-                {displayTurns.map((turn, index) => {
-                  const question = turn.prompt
-                  return (
-                    <div
-                      key={turn.id}
-                      ref={(node) => { turnRefs.set(turn.id, node) }}
-                      style={{
-                        background: SURFACE_CARD,
-                        border: activeTurnId === turn.id ? '1px solid var(--shell-dim)' : CARD_BORDER,
-                        borderRadius: 8, padding: '11px 12px', marginBottom: 10,
-                      }}
-                    >
-                      {question && (
-                        <div style={{ marginBottom: 9 }}>
-                          <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 5 }}>
-                            turn {index + 1} · {formatDate(turn.startedAt, t)}
-                          </div>
-                          <div style={{ fontSize: 12.5, lineHeight: 1.65, color: 'var(--shell-text)', wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
-                            {question}
-                          </div>
-                        </div>
-                      )}
-                      <div className="flex items-center" style={{ gap: 6, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)' }}>
-                        <span>{session.engine}</span>
-                        <span style={{ color: turn.kind === 'done' ? 'var(--shell-muted)' : 'var(--shell-diff-del)', border: '1px solid var(--shell-border)', borderRadius: 3, padding: '0 5px' }}>
-                          {turnKindLabel(turn.kind, t)}
-                        </span>
-                        {!question && <span>turn {index + 1} · {formatDate(turn.startedAt, t)}</span>}
-                      </div>
-                      {turn.excerpt && (
-                        <div style={{ marginTop: 6, fontSize: 12.5, lineHeight: 1.65, color: 'var(--shell-text)', wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
-                          {turn.excerpt}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-                {displayTurns.length === 0 && (
-                  <div style={{ fontSize: 11, color: 'var(--shell-dim)', padding: '6px 0' }}>{t('terminal:agentSession.empty')}</div>
-                )}
-              </>
-            )}
-          </ScrollArea>
-        </div>
-        <div
-          className="flex items-center"
-          style={{ gap: 8, padding: '10px 14px', borderTop: '1px solid var(--shell-border-soft)', flexShrink: 0, flexWrap: 'wrap' }}
-        >
-          <span style={{ fontSize: 11, color: 'var(--shell-muted)', flex: 1 }}>
-            {t('terminal:agentSession.detailReadOnlyHint')}
-          </span>
-          <button
-            onClick={onClose}
-            className={styles.sessionAction}
-          >
-            {t('common:action.close')}
-          </button>
-          {session.archived && !canOfferSessionResume(session) ? null : (
-            <>
-              {canOfferSessionResume(session) && (
-                resumeCommand ? (
-                  <button
-                    onClick={onResume}
-                    className={`${styles.sessionAction} ${styles.resumeAction}`}
-                  >
-                    {t('terminal:agentSession.resume')}
-                  </button>
-                ) : (
-                  <ThemedTooltip label={t('terminal:agentSession.resumeUnavailable')}>
-                  <button
-                    disabled
-                    className={`${styles.sessionAction} ${styles.resumeAction}`}
-                  >
-                    {t('terminal:agentSession.resume')}
-                  </button>
-                  </ThemedTooltip>
-                )
-              )}
-              {!session.archived && <button
-                onClick={onContinue}
-                className={styles.sessionAction}
-              >
-                {t('terminal:agentSession.continue')}
-              </button>}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}

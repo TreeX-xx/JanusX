@@ -1,6 +1,6 @@
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node';
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,8 +8,7 @@ import { buildArtifactBundle } from '../../src/main/roundtable/artifact-bundle'
 import { adoptTask, readTaskDraft } from '../../src/main/harness/task-adoption'
 import { projectChatContext } from '../../src/main/harness/chat-context'
 import { BlueprintNoteService as HarnessNoteService } from '../../plugins/blueprint/src/main/notes/service'
-import { prepareTaskRun, startTaskRun } from '../../src/main/harness/execution-adapter'
-import { verifyTaskExecution } from '@janus-agent/janus-agent'
+import { dispatchRun, startRun, verifyTaskExecution } from '@janus-agent/janus-agent'
 import { collectTaskBaseline, readTaskResult, runGit } from '@janus-agent/harness-node'
 import type { RoundtableFact } from '../../src/shared/roundtable/events'
 import type { HarnessTaskContractInput } from '../../src/shared/ipc/harness'
@@ -22,7 +21,7 @@ afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { rec
 function git(root: string, ...args: string[]) { const result = runGit(root, args); if (!result.ok) throw new Error(result.error); return result.stdout.trim() }
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'roundtable-task-'))
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'roundtable-task-'))
   roots.push(root)
   await mkdir(join(root, '.agents', 'notes'), { recursive: true })
   await mkdir(join(root, 'src'))
@@ -50,7 +49,7 @@ async function fixture() {
 }
 
 describe('roundtable task adoption', () => {
-  it('adopts, runs a real command, restores formal coverage from a clone and rejects code drift', async () => {
+  it('adopts a Task for an external runner and restores its coverage from a clone until code drifts', async () => {
     const f = await fixture()
     expect((await collectTaskBaseline(f.root, f.uri)).ok).toBe(false)
     const accepted = await adoptTask(f.root, f.uri, f.draft.hash, f.contract)
@@ -58,9 +57,11 @@ describe('roundtable task adoption', () => {
     git(f.root, 'init'); git(f.root, 'config', 'core.autocrlf', 'false')
     git(f.root, 'config', 'user.name', 'test'); git(f.root, 'config', 'user.email', 'test@example.invalid')
     git(f.root, 'add', '.'); git(f.root, 'commit', '--no-gpg-sign', '-m', 'adopt task')
-    const prepared = await prepareTaskRun(f.root, { taskRef: f.uri, mode: 'xdo', closeout: 'commit-required' })
+    const baseline = await collectTaskBaseline(f.root, f.uri)
+    if (!baseline.ok) throw new Error('Accepted Task has no external execution baseline')
+    const prepared = await dispatchRun(f.root, { ...baseline.baseline, mode: 'xdo', closeout: 'commit-required' })
     expect(prepared.errors).toEqual([])
-    const started = await startTaskRun(f.root, prepared.data.runId, 'tester', { by: 'tester' })
+    const started = await startRun(f.root, prepared.data.runId, 'tester', { baselineValid: true, dependenciesReady: true, authorization: { by: 'tester' } })
     expect(started.errors).toEqual([])
     const result = await verifyTaskExecution(f.root, prepared.data.runId, started.run!.lease!.token, {
       command: async (step) => { execFileSync(step.program!, step.args!, { cwd: join(f.root, step.cwd), timeout: 5000 }); return { ok: true, exitCode: 0, summary: 'Checked actual value' } },
@@ -69,9 +70,10 @@ describe('roundtable task adoption', () => {
     expect(result.errors).toEqual([])
     expect(result.completed).toBe(true)
     git(f.root, 'add', '.agents/notes', '.agents/evidence'); git(f.root, 'commit', '--no-gpg-sign', '-m', 'complete task')
-    const clone = await mkdtemp(join(tmpdir(), 'roundtable-clone-')); roots.push(clone)
+    const clone = await mkdtemp(join(await realpath(tmpdir()), 'roundtable-clone-')); roots.push(clone)
     git(clone, 'clone', '--no-local', f.root, '.')
-    expect(await readTaskResult(clone, f.uri, { closeout: true })).toMatchObject({ execution: { state: 'done' }, validity: 'valid', closeout: { satisfied: true } })
+    const portable = await readTaskResult(clone, f.uri, { closeout: true })
+    expect(portable, JSON.stringify(portable.errors)).toMatchObject({ execution: { state: 'done' }, validity: 'valid', closeout: { satisfied: true } })
     expect((await new HarnessNoteService().projectView(clone)).blueprint.nodes[REQ].progress).toBe(100)
     await writeFile(join(clone, 'src', 'value.txt'), '0')
     expect((await readTaskResult(clone, f.uri)).validity).toBe('stale')

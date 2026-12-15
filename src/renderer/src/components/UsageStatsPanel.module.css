@@ -47,7 +47,7 @@
   composes: jx-settings-card from global;
   position: relative;
   display: grid;
-  grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(240px, 1.5fr) repeat(4, minmax(0, 1fr));
   padding: 8px var(--jx-settings-inset);
 }
 .metric { min-width: 0; padding: 0 12px; }
@@ -62,10 +62,10 @@
 
 .panel {
   --bar-tone: color-mix(in srgb, var(--usage-heatmap-high) 68%, var(--shell-text));
-  --part-input: #6883b2;
-  --part-read: #549b86;
-  --part-write: #bd9257;
-  --part-output: #9683b4;
+  --part-input: var(--usage-input);
+  --part-read: var(--usage-cache-read);
+  --part-write: var(--usage-cache-write);
+  --part-output: var(--usage-generated);
 }
 .trend .title, .heatmapSection .title, .breakdown .title { font-size: 15px; }
 .trendReading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; font-size: 12px; font-variant-numeric: tabular-nums; min-height: 18px; }
@@ -102,7 +102,7 @@
 .trendSection { border-bottom: 1px solid var(--shell-border-soft, var(--shell-border)); padding-bottom: 6px; }
 .breakdown { display: flex; flex-direction: column; gap: 0; padding: 0 0 8px; border-top: 1px solid var(--shell-border-soft, var(--shell-border)); }
 .breakdownHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 0 12px; }
-.modelTable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.modelTable { composes: neutral-text-selection from global; width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .modelTable th, .modelTable td { padding: 12px 10px; text-align: right; vertical-align: middle; }
 .modelTable th:first-child { padding-left: 0; text-align: left; }
 .modelTable th:last-child, .modelTable td:last-child { padding-right: 0; }
@@ -111,9 +111,10 @@
 .modelTable .modelIo { width: 80px; }
 .modelTable .rateColumn { width: 100px; }
 .modelRow { border-top: 1px solid var(--shell-border-soft, var(--shell-border)); }
-.modelRow:hover, .modelRow[data-expanded] { background: var(--shell-hover); }
+.modelRow:is(:hover, :focus-within) { background: var(--shell-hover); }
+.modelRow[data-expanded] { background: var(--shell-active); }
 .modelToggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; padding: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.modelToggle:focus-visible, .modelRate span:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; border-radius: 2px; }
+.modelTable :is(button, [tabindex]):focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 3px; border-radius: 2px; }
 .modelChevron { flex-shrink: 0; color: var(--shell-muted); }
 .modelToggle[aria-expanded='true'] .modelChevron { transform: rotate(90deg); }
 .modelInfo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -180,7 +181,7 @@ button.heatmapDay:hover { outline: 1px solid var(--shell-muted); outline-offset:
 .heatmapScale { display: inline-flex; align-items: center; gap: 4px; }
 .heatmapScale i { width: 10px; height: 10px; }
 
-.costInline { display: inline-flex; align-items: center; gap: 7px; color: var(--shell-muted); font-size: 10px; line-height: 20px; }
+.costInline { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; gap: 0 5px; color: var(--shell-muted); font-size: 10px; line-height: 20px; }
 .costInline strong { color: var(--shell-text); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .costInline button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--shell-dim); cursor: pointer; }
 .costInline button:hover { background: var(--shell-hover); color: var(--shell-text); }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 import { desktopWindowsVisible, electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

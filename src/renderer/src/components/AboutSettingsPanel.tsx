@@ -6,7 +6,7 @@ import { UpdaterSettings } from './UpdaterSettings'
 import appIcon from '../../../../resources/icon.png'
 import styles from './AboutSettingsPanel.module.css'
 
-// Note: product identity, updates and support share one page — see .agents/notes/workbench/settings-layout.md
+// Note: product identity, updates and support share one page — see .agents/notes/workbench/appearance/settings-layout.md
 export function AboutSettingsPanel() {
   const { t } = useI18n('settings')
   const [linkError, setLinkError] = useState(false)
@@ -49,6 +49,10 @@ export function AboutSettingsPanel() {
         </SettingsButton>
         {linkError && <p className={styles.error} role="alert">{t('settings:about.support.error')}</p>}
       </footer>
+      <details className={styles.trademarks}>
+        <summary>{t('settings:about.trademarks')}</summary>
+        <p className={styles.description}>{t('settings:about.trademarkNotice')}</p>
+      </details>
     </SettingsSurface>
   )
 }

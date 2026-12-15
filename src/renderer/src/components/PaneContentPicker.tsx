@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { Check, Globe } from 'lucide-react'
+import { Check, FileText, Globe } from 'lucide-react'
 import { useBrowserStore } from '@/stores/browser'
 import { useI18n } from '@/i18n/useI18n'
 import { extensionRegistry } from '@/extensions/registry'
 import { providerLabel } from '@/lib/terminal-labels'
 import type { PaneContent, WorkspacePaneLeaf } from '@/lib/workspace-pane'
 import type { Terminal } from '@/types'
+import { pluginViewIcons } from '@/extensions/plugin-icons'
 import { JanusIcon } from './ui/JanusIcon'
 import { MarkdownIcon } from './ui/MarkdownIcon'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './TerminalArea.module.css'
+
+const SuperAgentIcon = pluginViewIcons.get('official.superagent') ?? JanusIcon
 
 function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isActive: boolean }) {
   const surface = useBrowserStore((s) => s.surfaces[surfaceId])
@@ -24,8 +27,15 @@ function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isAct
   )
 }
 
-export function PaneContentLabel({ tab, terminal, isActive }: { tab: PaneContent; terminal?: Terminal; isActive: boolean }) {
+export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: { tab: PaneContent; terminal?: Terminal; isActive: boolean; toolTab?: boolean }) {
   const { t } = useI18n('terminal')
+  if (tab.type === 'file-preview') return <><FileText size={13} aria-hidden="true" /><span className="truncate">{t('editor:fileEditor.previewTab')}</span></>
+  if (toolTab && tab.type === 'browser') return <><Globe size={13} aria-hidden="true" /><span className="truncate">{t('common:toolGroup.browser')}</span></>
+  if (tab.type === 'extension') {
+    const view = extensionRegistry.getView(tab.viewId)
+    const Icon = view?.icon
+    return <>{Icon && <Icon size={13} aria-hidden="true" />}<span className="min-w-0 flex-1 truncate">{view?.title ?? tab.viewId}</span></>
+  }
   return <>
     {terminal && (
       <TerminalPresetIcon
@@ -44,11 +54,7 @@ export function PaneContentLabel({ tab, terminal, isActive }: { tab: PaneContent
         </span>
       </span>
     ) : tab.type === 'superagent' ? (
-      <span className="flex min-w-0 flex-1 items-center gap-1.5"><JanusIcon size={16} />Janus</span>
-    ) : tab.type === 'extension' ? (
-      <span className="min-w-0 flex-1 truncate">
-        {extensionRegistry.getView(tab.viewId)?.title ?? tab.viewId}
-      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5"><SuperAgentIcon size={16} /><span className="truncate">{toolTab ? 'SuperAgent' : 'Janus'}</span></span>
     ) : (
       <span className="min-w-0 flex-1 truncate" style={{ color: isActive ? 'var(--shell-text)' : 'inherit' }}>
         {terminal?.name || (terminal ? providerLabel(terminal.preset, t) : tab.type === 'terminal' ? tab.terminalId.slice(0, 8) : '')}
@@ -59,6 +65,7 @@ export function PaneContentLabel({ tab, terminal, isActive }: { tab: PaneContent
 
 export interface PaneContentPickerProps {
   leaf: WorkspacePaneLeaf
+  overflowIds?: string[]
   terminals: Map<string, Terminal>
   onSelectContent: (id: string) => void
   onReorderContent: (id: string, index: number) => void
@@ -66,7 +73,7 @@ export interface PaneContentPickerProps {
 
 const PANE_PICKER_DRAG = 'application/x-janusx-pane-picker'
 
-export function PaneContentPicker({ leaf, terminals, onSelectContent, onReorderContent, onClose }: PaneContentPickerProps & {
+export function PaneContentPicker({ leaf, terminals, overflowIds, onSelectContent, onReorderContent, onClose }: PaneContentPickerProps & {
   onClose: () => void
 }) {
   const { t } = useI18n('terminal')
@@ -75,6 +82,7 @@ export function PaneContentPicker({ leaf, terminals, onSelectContent, onReorderC
   return <div role="group" aria-label={t('terminal:tab.paneContents')} className={styles.contentChoices}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null) }}>
     {tabs.map((tab, index) => {
+      if (overflowIds && !overflowIds.includes(tab.id)) return null
       const selected = tab.id === (leaf.activeTabId ?? tabs[0]?.id)
       return <button key={tab.id} type="button" role="menuitemradio" aria-checked={selected}
         className={styles.paneMenuItem} draggable aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -113,7 +121,7 @@ export function PaneContentPicker({ leaf, terminals, onSelectContent, onReorderC
           if (next >= 0 && next < tabs.length) onReorderContent(tab.id, next)
         }}
         onClick={() => { onClose(); onSelectContent(tab.id) }}>
-        <PaneContentLabel tab={tab} terminal={tab.type === 'terminal' ? terminals.get(tab.terminalId) : undefined} isActive={selected} />
+        <PaneContentLabel tab={tab} terminal={tab.type === 'terminal' ? terminals.get(tab.terminalId) : undefined} isActive={selected} toolTab={!!overflowIds} />
         {selected && <Check size={13} aria-hidden="true" />}
       </button>
     })}

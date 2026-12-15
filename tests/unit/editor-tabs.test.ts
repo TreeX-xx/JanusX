@@ -14,7 +14,6 @@ describe('file editor tabs', () => {
       activeFileId: null,
       isVisible: false,
       isEmbedded: false,
-      embeddedWidth: 560,
     })
     vi.stubGlobal('window', {
       electron: {
@@ -74,18 +73,6 @@ describe('file editor tabs', () => {
       activeFileId: null,
       isVisible: false,
       isEmbedded: true,
-    })
-  })
-
-  it('preserves the embedded editor width while toggling its workspace placement', () => {
-    const editor = useEditorStore.getState()
-
-    editor.setEmbeddedWidth(640)
-    editor.setEmbedded(true)
-
-    expect(useEditorStore.getState()).toMatchObject({
-      isEmbedded: true,
-      embeddedWidth: 640,
     })
   })
 

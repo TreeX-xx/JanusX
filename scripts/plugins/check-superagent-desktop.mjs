@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent-plugin-migration.md — isolated test trust and real Electron activation.
+// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — isolated test trust and real Electron activation.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -62,7 +62,8 @@ try {
     await window.electron.system.setLanguage('en')
   })
   await page.reload()
-  await page.getByTitle('Settings', { exact: true }).click()
+  await page.waitForFunction(() => document.getElementById('root')?.childElementCount > 0)
+  await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-worker-settings')))
   await page.locator('[data-tab="agent"]').click()
   await expect(page.getByRole('region', { name: /Permission defaults|权限默认设置/i })).toBeVisible()
   await expect(page.locator('#worker-model-codex')).toHaveCount(0)
@@ -72,11 +73,12 @@ try {
   let settings = app.context().pages().find(p => p.url().includes('settings.html'))
   const scrollBody = settings.locator('[data-jx-settings-scroll]')
   await expect(scrollBody).toHaveCSS('overflow-y', 'auto')
-  expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('6px')
+  expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
   const claude = settings.getByRole('region', { name: 'Claude Code', exact: true })
   const codex = settings.getByRole('region', { name: 'Codex', exact: true })
   const save = settings.getByRole('button', { name: /^(Save|保存)$/ })
-  await expect(save).toBeDisabled()
+  await expect(save).toHaveCount(0)
+  await expect(settings.locator('#worker-workflowx')).toBeDisabled()
   await claude.getByRole('button', { name: /^(Set as default|设为默认)$/ }).click()
   await settings.locator('#worker-idle').fill('45')
   await settings.locator('#worker-capacity').fill('4')
@@ -85,7 +87,6 @@ try {
   await codex.getByRole('textbox').fill('fixture-model')
   await codex.getByRole('combobox', { name: /Reasoning effort|推理强度/ }).click()
   await settings.getByRole('option', { name: /^(High|高)$/ }).click()
-  await save.click()
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerPolicy())).toMatchObject({ defaultBackend: 'claude' })
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerDefaults('codex'))).toMatchObject({ model: 'fixture-model', effort: 'high' })
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerIdleTimeoutMinutes())).toBe(45)
@@ -99,7 +100,6 @@ try {
   await expect(settings.getByRole('region', { name: 'Claude Code' }).getByRole('button', { pressed: true })).toBeVisible()
   await settings.getByRole('button', { name: /Restore native defaults|恢复原生默认/ }).click()
   await settings.getByRole('region', { name: 'Codex' }).getByRole('button', { name: /^(Set as default|设为默认)$/ }).click()
-  await settings.getByRole('button', { name: /^(Save|保存)$/ }).click()
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerDefaults('codex'))).toMatchObject({ model: null, effort: null })
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerIdleTimeoutMinutes())).toBe(30)
   const input = { eventId: randomUUID(), workspaceId, conversationId: 'test-conversation', text: 'Saved by the signed-plugin fixture.' }
@@ -125,6 +125,7 @@ try {
   await expect.poll(available).toBe(false)
   expect((await read()).text).toBe(input.text)
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(stage, upgrade.basename + '.jxp'))
+  await request({ type: 'development', enabled: true })
   expect(await request({ type: 'importPackage' })).toMatchObject({ ok: true })
   expect((await request({ type: 'list' })).data.plugins[0]).toMatchObject({ previousVersion: version, enabled: false, manifest: { version: upgradeVersion } })
   expect(await request({ type: 'rollback', id })).toMatchObject({ ok: true })

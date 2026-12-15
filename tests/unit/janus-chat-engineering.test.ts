@@ -14,7 +14,7 @@ function baseConversation(overrides: Record<string, unknown> = {}) {
   }
 }
 
-// Note: verification follows the persisted chat contract — see .agents/notes/desktop/reproducible-verification.md
+// Note: verification follows the persisted chat contract — see .agents/notes/desktop/release/reproducible-verification.md
 describe('janus chat engineering persistence (S6-b)', () => {
   it('keeps engineering refs and the complete message history', () => {
     const messages = Array.from({ length: 210 }, (_, index) => ({

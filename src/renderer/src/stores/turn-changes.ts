@@ -15,7 +15,7 @@ interface TurnChangesStore {
 let subscribers = 0
 let unsubscribe: (() => void) | undefined
 
-// Note: one IPC subscription feeds latest state and nonempty history independently — see .agents/notes/terminal/terminal-right-island-turn-history.md
+// Note: one IPC subscription feeds latest state and nonempty history independently — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
 export const useTurnChangesStore = create<TurnChangesStore>((set) => ({
   changesByTerminal: {},
   historyByTerminal: {},

@@ -1,10 +1,18 @@
 // Note: .agents/notes/desktop/platform-runtime-boundaries.md
 // Node-only mechanism. Electron diagnostics and owned-tree stop are injected.
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { fork, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { createRequire } from 'node:module'
 import type { Options as ExecaOptions } from 'execa'
 import { resolveProcessSpawn } from './spawn-resolution'
+
+// Run an application-owned Node entry with a clean argument list and an IPC channel.
+export function forkNodeModule(script: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) {
+  return fork(script, args, {
+    cwd, silent: true, execArgv: [],
+    env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1' },
+  })
+}
 
 export type ProcessStatus = 'exited' | 'spawn-error' | 'timed-out' | 'cancelled' | 'output-limit' | 'exit-unconfirmed'
 export interface ProcessOutcome {

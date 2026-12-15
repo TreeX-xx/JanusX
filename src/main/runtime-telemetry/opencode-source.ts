@@ -6,7 +6,7 @@ import type { UsageEvent, UsageObservation, UsageSourceCheckpoint, UsageTokens }
 import { cumulativeUsage, usageTokens } from './history-usage'
 
 interface SessionRow { id: string; directory: string; time_updated: number; v2: number }
-interface MessageRow { id: string; time_updated: number; data: string }
+interface MessageRow { id: string; type?: string; time_updated: number; data: string }
 type Json = Record<string, unknown>
 function object(value: unknown): Json { return value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {} }
 function count(value: unknown): number | undefined { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined }
@@ -45,7 +45,7 @@ export class OpenCodeUsageSource {
       // Project only small accounting fields from potentially multi-MB messages.
       const fields = "json_object('tokens',json_extract(data,'$.tokens'),'modelID',json_extract(data,'$.modelID'),'model',json_extract(data,'$.model'),'time',json_extract(data,'$.time'))"
       const rows = this.database.prepare(session.v2
-        ? `SELECT id,time_updated,${fields} AS data FROM session_message WHERE session_id=? AND type IN ('assistant','compaction') AND json_valid(data) ORDER BY seq`
+        ? `SELECT id,type,time_updated,${fields} AS data FROM session_message WHERE session_id=? AND type IN ('assistant','compaction') AND json_valid(data) ORDER BY seq`
         : `SELECT id,time_updated,${fields} AS data FROM message WHERE session_id=? AND json_valid(data) AND json_extract(data,'$.role')='assistant' ORDER BY time_created,id`)
         .all(session.id) as unknown as MessageRow[]
       const events: UsageEvent[] = []
@@ -54,7 +54,7 @@ export class OpenCodeUsageSource {
       let issue: string | undefined
       for (const row of rows) {
         const message = object(JSON.parse(row.data))
-        const model = text(message.modelID) ?? text(object(message.model).id) ?? lastModel
+        const model = text(message.modelID) ?? text(object(message.model).id) ?? (row.type === 'compaction' ? lastModel : undefined)
         lastModel = model
         const time = object(message.time)
         // Counts change in place while streaming. Retry unfinished messages next pass.
@@ -85,6 +85,9 @@ export class OpenCodeUsageSource {
         const native = source ? usageTokens(source.tokens_input, source.tokens_output, source.tokens_cache_read, source.tokens_cache_write) : undefined
         const mixed = checkpoint && events.some(event => (event.at ?? 0) > checkpoint.updatedAt && event.model !== latest?.model)
         observation = { ...cumulativeUsage('opencode', this.path, session.id, native ?? totals, mixed ? undefined : latest?.model), collectedAt: now }
+        if (!issue) observation.pricingEvidence = events.map(({ at, id: _id, model, ...tokens }) => ({
+          at: at!, request: model ? { ...tokens, model } : undefined,
+        })).sort((a, b) => a.at - b.at)
         const info = statSync(this.path)
         observation.sourceIdentity = JSON.stringify([info.dev, info.ino, info.birthtimeMs])
       }

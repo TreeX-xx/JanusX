@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 import { createHash } from 'node:crypto'
 import type { ConversationItem } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult, ConversationHistoryItem } from '../../shared/conversation-history'

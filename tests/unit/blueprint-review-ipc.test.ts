@@ -29,7 +29,7 @@ it('returns the plugin-required error through the actual preload for read, write
   await expect(api.repairPrepare({} as never)).rejects.toThrow('BLUEPRINT_PLUGIN_REQUIRED')
   await expect(api.credentialGet()).rejects.toThrow('BLUEPRINT_PLUGIN_REQUIRED')
   await expect(api.credentialSet('new-value')).rejects.toThrow('BLUEPRINT_PLUGIN_REQUIRED')
-  await expect(api.mcpChange({} as never)).rejects.toThrow('BLUEPRINT_PLUGIN_REQUIRED')
+  expect(api).not.toHaveProperty('mcpChange')
 })
 
 it('allows legacy renderer subscriptions to dispose without opening a review runtime', () => {

@@ -8,6 +8,12 @@
   box-sizing: border-box; font: inherit; color: inherit; border: 1px solid var(--control-border);
   background: var(--tool-card); border-radius: 6px;
 }
+.automation-panel[data-island-companion='automations'] {
+  width: min(100%, 420px);
+  margin-left: auto;
+  top: var(--island-companion-offset, 0px);
+  height: calc(100% - var(--island-companion-offset, 0px));
+}
 .automation-panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 5px 10px; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
 .automation-panel button:hover:not(:disabled) { background: var(--shell-hover); border-color: var(--shell-border); }
 .automation-panel button:disabled { opacity: .4; cursor: default; }
@@ -186,3 +192,39 @@
 .automation-steps-editor > summary { cursor: pointer; color: var(--shell-muted); margin-bottom: 12px; font-size: 11px; }
 .automation-inline-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding-top: 16px; }
 .automation-inline-footer button { font-size: 11px; }
+
+.automation-targets-title, .automation-batch-summary strong, .automation-batch-summary > div {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.automation-targets-title { justify-content: space-between; }
+.automation-targets-title h3 { margin: 0; }
+.automation-target + .automation-target { border-top: 1px solid var(--shell-border-soft); margin-top: 8px; }
+.automation-target-fields { display: grid; align-items: end; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px; }
+.automation-target-fields .automation-project { width: 100%; height: 32px; min-width: 0; justify-content: space-between; font-size: 12px; color: var(--shell-text); }
+.automation-target-fields .automation-icon-button { margin-bottom: 3px; }
+.automation-target .automation-advanced { margin-top: 5px; padding-bottom: 0; }
+.automation-target .automation-advanced summary { overflow-wrap: anywhere; }
+.automation-target .automation-advanced input { margin: 4px 0; font-family: var(--font-mono); }
+.automation-panel .automation-agent-draft { background: var(--shell-hover); padding: 9px 12px; border-radius: 6px; line-height: 1.6; font-size: 11px; }
+.automation-batch { min-width: 0; }
+.automation-batch-summary { padding: 8px 6px 4px; color: var(--shell-muted); font-size: 11px; }
+.automation-batch + .automation-batch .automation-batch-summary { border-top: 1px solid var(--shell-border-soft); }
+.automation-status[data-state='incomplete'] { color: var(--status-warning); }
+.automation-run > span:first-of-type, .automation-report-heading strong, .automation-panel .automation-error { overflow-wrap: anywhere; }
+.automation-run svg { flex-shrink: 0; }
+.automation-history:has(.automation-batch-summary) .automation-runs { max-height: 260px; }
+@container (max-width: 340px) {
+  .automation-target-fields { grid-template-columns: minmax(0, 1fr) auto; gap: 0 4px; }
+  .automation-target-fields label:nth-child(2) { grid-column: 1; }
+  .automation-target-fields .automation-icon-button { grid-area: 1 / 2; }
+}
+
+.automation-source { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 12px 0 4px; }
+.automation-panel .automation-source button { min-height: 26px; padding: 3px 7px; font-size: 11px; color: var(--shell-muted); }
+.automation-panel .automation-target .automation-source button[data-jx-control][aria-pressed='true'] { color: var(--shell-text); border-color: var(--shell-accent-border); background: var(--shell-hover); }
+.automation-target-fields[data-folder='true'] { grid-template-columns: minmax(0, 1fr) auto; }
+.automation-target-fields label { margin-top: 4px; }
+.automation-panel .automation-folder-path { font-size: 11px; color: var(--shell-muted); overflow-wrap: anywhere; margin-top: 5px; }
+.automation-folder-files { margin-top: 8px; color: var(--shell-muted); font-size: 11px; overflow-wrap: anywhere; }
+.automation-folder-files summary { cursor: pointer; }
+.automation-folder-files .automation-file-list { max-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; }

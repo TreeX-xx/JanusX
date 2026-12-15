@@ -9,7 +9,7 @@ import { Uri } from 'monaco-editor/esm/vs/editor/editor.main'
 import type { FindableEditor } from '@/lib/editor-find'
 import { defineJanusxThemes, getMonacoThemeName } from '@/lib/monaco-theme'
 import { useThemeDefinition, useThemeStore } from '@/stores/theme'
-import { configureMonacoRuntime } from '@/lib/monaco-runtime'
+import { configureMonacoRuntime, previewEditorLanguage } from '@/lib/monaco-runtime'
 import { useI18n } from '@/i18n/useI18n'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import { numberInlineDeletions } from '@/lib/monaco-diff-line-numbers'
@@ -40,7 +40,7 @@ interface MonacoViewerProps {
 }
 
 function LoadingIndicator() {
-  // Note: 加载态与容器走 definition.ts 令牌管道，不写字面量 — .agents/notes/workbench/preview-editor-display-style.md
+  // Note: 加载态与容器走 definition.ts 令牌管道，不写字面量 — .agents/notes/workbench/files/preview-editor-display-style.md
   return (
     <div className="flex items-center justify-center h-full w-full" style={{ background: 'var(--shell-canvas)' }}>
       <div className="flex items-center gap-2">
@@ -58,7 +58,7 @@ function LoadingIndicator() {
 }
 
 export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath, sourceRange }: MonacoViewerProps) {
-  // Note: one number per pane keeps the preview readable — see .agents/notes/terminal/monaco-diff-single-line-number.md
+  // Note: one number per pane keeps the preview readable — see .agents/notes/workbench/files/monaco-diff-single-line-number.md
   const { t } = useI18n('editor')
   const containerRef = useRef<HTMLDivElement>(null)
   const diffEditorRef = useRef<MonacoEditor.IStandaloneDiffEditor | null>(null)
@@ -109,6 +109,8 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   }, [])
 
   const appTheme = useThemeDefinition().id
+  const lightweight = useThemeStore(state => state.preferences.memorySaver)
+  const editorLanguage = previewEditorLanguage(language, lightweight)
   const monacoThemeName = getMonacoThemeName(appTheme)
 
   useEffect(() => {
@@ -240,7 +242,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   }, [content])
 
 
-  // Note: 排版与折叠对齐 opencode —— .agents/notes/workbench/preview-editor-display-style.md
+  // Note: 排版与折叠对齐 opencode —— .agents/notes/workbench/files/preview-editor-display-style.md
   const commonOptions = {
     fontSize: 13,
     fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Fira Code', monospace",
@@ -315,7 +317,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         {scrollbar => originalContent !== undefined ? (
           <DiffEditor
             height="100%"
-            language={language}
+            language={editorLanguage}
             original={originalContent}
             modified={content}
             originalModelPath={modelPath ? `${monacoFileUri(modelPath)}?janusx-original=git` : undefined}
@@ -329,7 +331,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
         ) : (
           <Editor
             height="100%"
-            language={language}
+            language={editorLanguage}
             value={content}
             path={modelPath ? monacoFileUri(modelPath) : undefined}
             onChange={handleChange}

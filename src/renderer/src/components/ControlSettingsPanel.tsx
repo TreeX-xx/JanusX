@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/browser-computer-use.md
+// Note: .agents/notes/workbench/browser/browser-computer-use.md
 import { useEffect, useState } from 'react'
 import { SettingsSurface, SettingsSection, SettingsRow, SettingsFooter, Input, Button, settingsStyles as styles } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'

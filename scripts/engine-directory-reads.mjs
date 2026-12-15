@@ -1,11 +1,11 @@
-// Note: .agents/notes/desktop/reproducible-verification.md
+// Note: .agents/notes/desktop/release/reproducible-verification.md
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Installed engine contracts and native directory readers are also used outside
 // the desktop bundle. Verify both sides of each edit and keep upstream archives intact.
-// Note: .agents/notes/terminal/ideas/agy-cli-integration.md
+// Note: .agents/notes/terminal/cli/agy-cli-integration.md
 const edits = [
   {
     // git check-ignore may exit before reading stdin for a non-Git workspace.
@@ -32,13 +32,6 @@ const edits = [
     upstream: 'e7c53ac2a88679ba04aa0904e847643bdeef631df8528e387c2b04b4cd469d8e',
     patched: '858f54bd58f7fb428d80ebf0c5225631d378bab013a916690ef4babfb33f0e5a',
     transform: source => source.replace("'dsh'].includes(engine)", "'dsh', 'agy'].includes(engine)"),
-  },
-  {
-    file: '@janus-agent/node-hosts/dist/workflowx-detection.js',
-    upstream: '47577b35db68d06b4431eb28db6db936450d3c2aa3a26149f4035b76a16bf07b',
-    patched: '00a632597307b3104b888b005a75bb808b8cc75e54ae34d8098446f9add87318',
-    transform: source => source.replace('import { open, opendir }', 'import { open, opendir, readdir }')
-      .replace('const dir = await opendir(path);', "const dir = process.platform === 'win32' ? await readdir(path, { withFileTypes: true }) : await opendir(path);"),
   },
   {
     file: '@janus-agent/agent-core/dist/main/agent/checkpoint/checkpoint-manager.js',

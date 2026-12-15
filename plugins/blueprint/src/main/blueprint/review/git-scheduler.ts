@@ -1,4 +1,4 @@
-// Note: checkpoints are separate from failed review jobs — see .agents/notes/blueprint/maintenance/note-content-review.md
+// Note: checkpoints are separate from failed review jobs — see .agents/notes/blueprint/review/note-content-review.md
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'

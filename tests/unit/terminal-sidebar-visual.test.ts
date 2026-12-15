@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Terminal } from '../../src/renderer/src/types'
+import { promptLabel, sidebarSessionLabel } from '../../src/renderer/src/lib/sidebar-session'
 import { getTerminalStatusVisual, summarizeTerminalActivity, terminalStatusRingClass } from '../../src/renderer/src/lib/terminal-sidebar-visual'
 import { DEFAULT_APP_THEME } from '../../src/shared/ipc/theme'
 import { defineTheme, getThemeDefinition, removeTheme } from '../../src/shared/theme/registry'
@@ -18,6 +19,23 @@ function terminal(id: string, status: Terminal['status']): Terminal {
 }
 
 describe('terminal sidebar visuals', () => {
+  it('prefers a named terminal, then a native title, then a local hint and finally the preset', () => {
+    const base = { name: 'codex', preset: 'codex' as const }
+    const session = { firstPrompt: '分析一个问题：\n请帮我看一下登录回调失败，先不改代码。', title: '授权窗口' }
+    expect(sidebarSessionLabel({ ...base, name: '窗口排查' }, 'Codex', session)).toBe('窗口排查')
+    expect(sidebarSessionLabel(base, 'Codex', session)).toBe('授权窗口')
+    expect(sidebarSessionLabel(base, 'Codex', { ...session, title: '  ' })).toBe('登录回调失败')
+    expect(sidebarSessionLabel(base, 'Codex')).toBe('Codex')
+    expect(sidebarSessionLabel({ name: 'bash', preset: 'shell' }, 'Shell', { firstPrompt: 'npm test' })).toBe('Shell')
+    expect(promptLabel('请求超时')).toBe('请求超时')
+    expect(promptLabel('Please help me fix Git Diff\nmore details')).toBe('fix Git Diff')
+    expect(promptLabel('一二三四五六七八九十甲乙丙丁')).toBe('一二三四五六七八九十甲乙…')
+    for (const firstPrompt of ['', '继续', '/new', '/clear', '/resume abc', '<environment_context>hidden',
+      '# AGENTS.md instructions for foo', 'Error: exception\n  at app', '```ts\nlet token = 2', 'const token = 2']) {
+      expect(sidebarSessionLabel(base, 'Codex', { firstPrompt })).toBe('Codex')
+    }
+  })
+
   it('summarizes total, running, attention, and error terminals for the workspace badge', () => {
     expect(summarizeTerminalActivity([
       terminal('one', 'running'),

@@ -16,7 +16,7 @@
       "commands.openView",
       "menus.toolbox"
     ],
-    "optional": []
+    "optional": ["views.settings.retain"]
   },
   "permissions": [
     {

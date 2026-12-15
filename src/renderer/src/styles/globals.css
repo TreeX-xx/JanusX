@@ -4,8 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+:root[data-memory-saver] { --janusx-lightweight: on; }
+
 /* Foreground loads, scoped to the content being replaced.
-   Note: .agents/notes/workbench/file-tree-reveal-race.md */
+   Note: .agents/notes/workbench/files/file-tree-reveal-race.md */
 @media (prefers-reduced-motion: no-preference) {
   [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
@@ -39,7 +41,7 @@ body {
   height: 100vh;
 }
 
-/* Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+/* Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
    Windows keeps the theme canvas until a surface needs alpha. AppKit also uses it for clear corners. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-sidebar-material]:has(.workbench-shell:is([data-platform='darwin'], [data-sidebar-glass], [data-conversation-glass])) {
@@ -49,12 +51,14 @@ body {
     --sidebar-text-shadow: color-mix(in srgb, var(--shell-canvas) var(--sidebar-transparency), transparent);
   }
   html[data-sidebar-material] .workspace-sidebar {
-    text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
     --shell-hover: color-mix(in srgb, var(--shell-text) 9%, transparent);
     --shell-active: color-mix(in srgb, var(--shell-text) 15%, transparent);
   }
-  html[data-sidebar-material] .workspace-sidebar button { text-shadow: inherit; }
-  html[data-sidebar-material] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
+  html[data-sidebar-material] [data-sidebar-glass] .workspace-sidebar {
+    text-shadow: 0 0 1px var(--sidebar-text-shadow), 0 1px 2px var(--sidebar-text-shadow);
+  }
+  html[data-sidebar-material] [data-sidebar-glass] .workspace-sidebar button { text-shadow: inherit; }
+  html[data-sidebar-material] [data-sidebar-glass] :is(.workspace-sidebar, .workbench-sidebar-trigger) svg {
     filter: drop-shadow(0 0 1px var(--sidebar-text-shadow));
   }
 }
@@ -64,13 +68,6 @@ html.toast-prepaint,
 html.toast-prepaint body,
 body.desktop-toast-body {
   background: transparent;
-}
-
-/* 文本选中颜色走主题 definition（::selection，见 themes.generated.css） */
-.neutral-text-selection::selection,
-.neutral-text-selection ::selection {
-  background: color-mix(in srgb, var(--shell-text) 22%, var(--bg-deep));
-  color: var(--shell-text);
 }
 
 :root {
@@ -537,7 +534,7 @@ textarea::placeholder {
   border: 1px solid var(--shell-border);
   border-radius: 8px;
   /* 实色卡片：去掉毛玻璃，半透底 + blur 在主窗口上就是灰色玻璃壳，与桌面 Toast 同口径
-     Note: solid card without backdrop-filter — see .agents/notes/desktop/desktop-toast.md
+     Note: solid card without backdrop-filter — see .agents/notes/workbench/island/desktop-toast.md
      颜色走主题统一令牌（默认 planche 纸面、dark 经典黑），禁止硬编码色。 */
   background: var(--shell-card);
   box-shadow: 0 16px 42px color-mix(in srgb, var(--shadow-color) 35%, transparent), inset 0 1px 0 var(--shell-border-soft);
@@ -739,10 +736,10 @@ textarea::placeholder {
   initial-value: 0;
 }
 
-/* Note: .agents/notes/terminal/terminal-sidebar-states.md
+/* Note: .agents/notes/workbench/terminal-sidebar-states.md
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
-  --workbench-expanded-width: clamp(216px, 18.75vw, 280px);
+  --workbench-expanded-width: round(nearest, clamp(216px, calc((100vw - 2 * var(--window-frame-inset)) * .1875), 280px), 1px);
   --sidebar-fold-motion: 260ms cubic-bezier(.35, .04, .18, 1);
   --workbench-page: var(--shell-canvas);
   --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
@@ -756,20 +753,23 @@ textarea::placeholder {
 .workbench-shell {
   --window-edge-width: 1px;
   --window-edge-radius: 0px;
-  padding: var(--window-edge-width);
+  --window-frame-inset: var(--window-edge-width);
+  padding: var(--window-frame-inset);
 }
 html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform='mac']) { --window-edge-radius: 12px; }
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
 }
-.workbench-shell:has(> .workbench-titlebar .window-controls[data-maximized='true']) { --window-edge-width: 0px; }
+/* Note: .agents/notes/desktop/window-controls.md */
+.workbench-shell:not([data-platform='darwin']):has(> .workbench-titlebar .window-controls[data-maximized='true']),
+.workbench-shell:has(> .workbench-titlebar .window-controls[data-fullscreen='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
 .workbench-shell > .workbench-titlebar::after {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
-  border: var(--window-edge-width) solid color-mix(in srgb, var(--shell-text) 42%, var(--shell-canvas));
+  border: var(--window-edge-width) solid color-mix(in srgb, var(--shell-text) 12%, var(--shell-canvas));
   border-radius: var(--window-edge-radius);
 }
 @media (forced-colors: active) {
@@ -796,7 +796,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   /* Paint the session tint once, behind the active pane and its titlebar.
-     See .agents/notes/workbench/standalone-editor-initial-theme.md. */
+     See .agents/notes/workbench/appearance/standalone-editor-initial-theme.md. */
   html[data-sidebar-material] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
@@ -823,7 +823,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   }
   html[data-sidebar-material] .workbench-shell[data-conversation-wallpaper][data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas])::after {
     mask-image: linear-gradient(to right, black var(--rail-overlap),
-      rgb(0 0 0 / calc(100% - var(--conversation-transparency))) var(--rail-overlap));
+      color-mix(in srgb, currentColor calc(100% - var(--conversation-transparency)), transparent) var(--rail-overlap));
   }
 }
 .workbench-shell[data-sidebar-folded] { --sidebar-fold-target: 1; }
@@ -834,6 +834,26 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-sidebar-slot, .workbench-location {
   --sidebar-live-width: calc(var(--workbench-expanded-width, 220px) * (1 - var(--sidebar-fold)) + var(--workbench-compact-width, 48px) * var(--sidebar-fold));
 }
+/* On an opaque canvas only the sidebar material edge needs to move. */
+.workbench-shell:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::after {
+  grid-column: 1 / -1;
+  inset: 0;
+  z-index: -2;
+  border: 0;
+  background: var(--workbench-page);
+  transition: none;
+}
+.workbench-shell:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::before {
+  clip-path: inset(0 var(--compact-rail-cover, 0px) 0 0);
+  transition: clip-path var(--sidebar-fold-motion);
+}
+/* Explicitly cancel any unfinished transition so it cannot hold an intermediate width. */
+.workbench-shell:not([data-sidebar-moving])::before,
+.workbench-shell:not([data-sidebar-moving])::after,
+.workbench-shell:not([data-sidebar-moving]) :is(.workbench-sidebar-slot, .workbench-location) {
+  transition: none;
+}
+.workbench-shell[data-sidebar-folded] { --compact-rail-cover: var(--workbench-compact-width, 48px); }
 .workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-location) {
   --sidebar-live-width: 0px;
   transition: none;
@@ -878,7 +898,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   inset: 8px auto 8px 8px;
   width: var(--workbench-expanded-width);
   border-radius: 10px;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 24%), 0 0 0 1px var(--shell-border);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--shadow-color) 24%, transparent), 0 0 0 1px var(--shell-border);
   transition: transform 180ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease-out;
 }
 .workbench-sidebar-slot > .workspace-sidebar[data-floating][inert] {
@@ -904,6 +924,9 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 }
 .workbench-title-action:hover { color: var(--shell-text); background: var(--shell-hover); }
 .workbench-title-action:focus-visible { outline: 1px solid currentColor; }
+.workbench-title-action[data-tools-toggle] { flex: none; width: 30px; height: 30px; }
+.workbench-title-action[data-tools-toggle][aria-expanded='true'] { background: var(--shell-active); color: var(--shell-text); }
+.workbench-title-action[data-tools-toggle]:disabled { opacity: .4; cursor: default; background: transparent; }
 .workbench-title-action svg { width: 15px; height: 15px; stroke-width: 1.55; }
 .workbench-panel-toggle {
   flex: none; width: 30px; height: 30px;
@@ -929,6 +952,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-titlebar:has(.window-controls[data-platform='mac']) .workbench-location { left: max(123px, calc(var(--sidebar-live-width) + 18px)); }
 @media (prefers-reduced-motion: reduce) {
   .workbench-panel-toggle-fill { transition: none; }
+  .workbench-shell::before,
   .workbench-shell::after,
   .workbench-shell :is(.workbench-sidebar-slot, .workbench-location, .workspace-sidebar, .workspace-sidebar__expanded, [data-sidebar-label], .workbench-panel-toggle) { transition: none !important; }
 }
@@ -939,7 +963,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-dock-slot { position: relative; z-index: 35; min-width: 0; min-height: 0; display: grid; }
 .workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
-.workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 4; }
+.workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 3; }
 .workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
 .workbench-history > div { max-width: 920px; margin-inline: auto; }
 

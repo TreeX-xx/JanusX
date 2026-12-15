@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useAppStore } from '@/stores/app'
 
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 // The native window stops at 1000px. Give its last 100px to the workspace.
 export const COMPACT_SIDEBAR_WIDTH = 48
+// Allow the 260ms CSS fold a few extra frames, then let the saved layout win
+// even if Chromium never completes the transition.
+const FOLD_DEADLINE_MS = 360
 const narrowQuery = '(width < 1100px)'
 const isNarrow = () => window.matchMedia(narrowQuery).matches
 const popupSelector = '[role="dialog"], [role="menu"], [role="listbox"]'
@@ -19,6 +22,7 @@ export function useWorkspaceSidebar() {
   const [overlay, setOverlay] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLElement>(null)
+  const foldTimer = useRef<number | undefined>(undefined)
   const insidePress = useRef<Event | null>(null)
   const floating = narrow && overlay
   const docked = !narrow && !collapsed
@@ -29,6 +33,15 @@ export function useWorkspaceSidebar() {
   useEffect(() => {
     if (!narrow) closeOverlay()
   }, [narrow, closeOverlay])
+
+  useEffect(() => {
+    if (narrow) return
+    const shell = panelRef.current?.closest('.workbench-shell')
+    return () => {
+      window.clearTimeout(foldTimer.current)
+      shell?.removeAttribute('data-sidebar-moving')
+    }
+  }, [narrow])
 
   useEffect(() => {
     if (!floating) return
@@ -55,6 +68,12 @@ export function useWorkspaceSidebar() {
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {
     // A key or click can arrive before the resize notification reaches React.
     if (!isNarrow()) {
+      const shell = panelRef.current?.closest('.workbench-shell')
+      if (shell) {
+        window.clearTimeout(foldTimer.current)
+        shell.setAttribute('data-sidebar-moving', '')
+        foldTimer.current = window.setTimeout(() => shell.removeAttribute('data-sidebar-moving'), FOLD_DEADLINE_MS)
+      }
       useAppStore.getState().toggleSidebar()
       return
     }

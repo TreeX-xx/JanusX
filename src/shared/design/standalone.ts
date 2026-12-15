@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/design-plugin-live-preview.md
+// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
 export const standalonePrefix = 'janusx-design:'
 export const isStandalone = (source: string) => source.startsWith(standalonePrefix)
 export const standaloneEntry = 'App.tsx'

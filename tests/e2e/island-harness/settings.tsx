@@ -6,7 +6,6 @@ import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { normalizeAppTheme } from '../../../src/shared/ipc/theme'
 import { DEFAULT_AGENT_NOTIFICATION_SETTINGS, normalizeAgentNotificationSettings } from '../../../src/shared/notifications'
-import type { AgentNotificationSettingsView } from '../../../src/shared/notifications'
 import type { UpdaterEvent, UpdaterState } from '../../../src/shared/ipc/updater'
 import { LLM_CONSUMERS, authTypeForProtocol, type AgentModelBinding, type LlmConfiguration, type LlmConsumer } from '../../../src/shared/llm-configuration'
 import type { NativeLoginState } from '../../../src/shared/native-login'
@@ -104,9 +103,9 @@ let theme = normalizeAppTheme(params.get('theme'))
 Object.assign(window.electron.system, { getLanguage: async () => language, setLanguage: async () => undefined })
 Object.assign(window.electron.theme, { get: async () => theme, update: async (id: string) => { theme = normalizeAppTheme(id); return theme } })
 let settings = structuredClone(DEFAULT_AGENT_NOTIFICATION_SETTINGS)
-const toView = (): AgentNotificationSettingsView => {
-  const { appSecret, ...feishu } = settings.remote.providers.feishu
-  return { ...settings, remote: { ...settings.remote, providers: { feishu: { ...feishu, appSecretConfigured: Boolean(appSecret) } } } }
+const toView = () => {
+  const { remote, ...desktop } = settings
+  return { ...desktop, hasRemoteConnection: Boolean(remote.providers.feishu.appId || remote.providers.feishu.webhookUrl) }
 }
 Object.assign(window.electron.notificationSettings, {
   get: async () => toView(),
@@ -115,8 +114,6 @@ Object.assign(window.electron.notificationSettings, {
     settings = normalizeAgentNotificationSettings(next)
     return toView()
   },
-  getFeishuControlStatus: async () => ({ state: 'disabled', enabled: false, configured: false, updatedAt: 0 }),
-  testFeishu: async () => ({ providerId: 'feishu', ok: true }),
 })
 await initI18n()
 await changeLanguage(language)

@@ -1,0 +1,4 @@
+.snippet { white-space: normal; overflow-wrap: anywhere; }
+.snippet strong { font-weight: 600; color: inherit; }
+.snippet code { color: var(--conversation-emphasis); font: 12px var(--font-mono); }
+.answer { min-width: 0; }

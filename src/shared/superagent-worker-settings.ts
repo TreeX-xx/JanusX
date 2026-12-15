@@ -8,16 +8,17 @@ export interface WorkerModelSettings {
 }
 
 export const DEFAULT_WORKER_MODEL_SETTINGS: WorkerModelSettings = { terminal: 'codex', model: null, effort: null }
-export interface WorkerPolicy { defaultBackend: WorkerBackend; enabled: WorkerBackend[] }
+export interface WorkerPolicy { defaultBackend: WorkerBackend; enabled: WorkerBackend[]; workflowx?: boolean }
 export const DEFAULT_WORKER_POLICY: WorkerPolicy = { defaultBackend: 'codex', enabled: ['codex', 'claude'] }
 export function parseWorkerPolicy(value: unknown): WorkerPolicy {
   if (!value || typeof value !== 'object') throw new Error('Invalid Worker policy')
   const row = value as WorkerPolicy
-  if (Object.keys(row).some(key => !['defaultBackend', 'enabled'].includes(key))
+  if (Object.keys(row).some(key => !['defaultBackend', 'enabled', 'workflowx'].includes(key))
+    || row.workflowx !== undefined && typeof row.workflowx !== 'boolean'
     || !['codex', 'claude'].includes(row.defaultBackend) || !Array.isArray(row.enabled)
     || !row.enabled.length || row.enabled.some(backend => !['codex', 'claude'].includes(backend))
     || new Set(row.enabled).size !== row.enabled.length || !row.enabled.includes(row.defaultBackend)) throw new Error('Default Worker must be enabled')
-  return { defaultBackend: row.defaultBackend, enabled: [...row.enabled] }
+  return { defaultBackend: row.defaultBackend, enabled: [...row.enabled], ...(row.workflowx !== undefined ? { workflowx: row.workflowx } : {}) }
 }
 export function parseWorkerModelSettings(value: unknown): WorkerModelSettings {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Worker settings')

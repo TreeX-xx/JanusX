@@ -48,6 +48,10 @@ describe('native session source accounting', () => {
     const turn = (model: string, at: number) => JSON.stringify({ type: 'turn_context', timestamp: new Date(at).toISOString(), payload: { model } })
     const original = [JSON.stringify({ type: 'session_meta', payload: { id: sessionId, cwd: 'C:/repo', marker: 'old' } }), turn('m1', Date.now() - 5000), tokenCount(50), ''].join('\n')
     await writeFile(file, original)
+    // APFS also backdates birthtime if mtime predates creation. Freeze the
+    // same mtime for BOTH observations while preserving the file's identity.
+    const frozen = new Date(Date.now() + 2000)
+    await utimes(file, frozen, frozen)
     const ledger = createLedger(() => join(context.homeDir, 'usage.sqlite'))
     const collect = async () => {
       const snapshot = await getRuntimeTelemetrySnapshot({ preset: 'codex', cwd: 'C:/repo', sessionId }, (engine, namespace, id) => ledger.sourceCheckpoint(engine, namespace, id))
@@ -55,7 +59,6 @@ describe('native session source accounting', () => {
     }
     await collect()
     await appendFile(file, turn('m1', Date.now()) + '\n' + tokenCount(60) + '\n')
-    const frozen = new Date('2026-10-13T00:00:00Z')
     await utimes(file, frozen, frozen)
     await collect()
     let page = ledger.list({ start: Date.now() - 60_000, end: Date.now() })

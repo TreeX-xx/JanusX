@@ -2,7 +2,6 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { AutomationPanel } from '../../../src/renderer/src/components/automations/AutomationPanel'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
-import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { receiveAutomationDraft, useAutomationsStore } from '../../../src/renderer/src/stores/automations'
 import { automationInputSchema, dailyReviewTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun, type AutomationsAPI } from '../../../src/shared/automations'
@@ -16,6 +15,7 @@ let groups: AutomationCard[] = []
 const listeners = new Set<() => void>()
 const removed = new Set<(id: string) => void>()
 const api: AutomationsAPI = {
+  branches: async () => ['main', 'dev'],
   listCards: async () => structuredClone(groups),
   saveCard: async (name, id, revision) => {
     const previous = groups.find(card => card.id === id)
@@ -46,6 +46,7 @@ const api: AutomationsAPI = {
       startedAt: new Date().toISOString(), cursor: { commit: '1'.repeat(40), epoch: 1, partialCount: 0, attention: false }, tasks: [] }
     runs.push(run); listeners.forEach(fn => fn()); return run
   },
+  retry: async (id, _batchId, key) => api.run(id, key),
   history: async id => structuredClone(runs.filter(run => run.definitionId === id)),
   cancel: async id => { runs = runs.map(run => run.id === id ? { ...run, state: 'cancelled', finishedAt: new Date().toISOString() } : run); listeners.forEach(fn => fn()) },
   remove: async (id, revision) => {
@@ -62,7 +63,6 @@ const api: AutomationsAPI = {
 Object.assign(window, { electron: { automations: api, llm: { getTerminalDefault: async () => ({ provider: { id: 'fixture-provider' }, modelId: 'fixture-model' }) } } })
 Object.assign(window, { automationFixture: { receiveDraft: receiveAutomationDraft } })
 useWorkspaceStore.setState({ activeWorkspaceId: 'project', workspaces: [{ id: 'project', name: 'Fixture project', path: '/fixture', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' }] })
-useRightToolStore.setState({ activeToolId: 'automations', openToolIds: ['automations'] })
 useAppStore.setState({ panelCollapsed: false })
 const params = new URLSearchParams(location.search)
 useThemeStore.getState().applyExternal(params.get('theme') === 'planche' ? 'planche' : 'dark')

@@ -1,4 +1,4 @@
-// Note: .agents/notes/knowledge/user-todo-janus.md
+// Note: .agents/notes/knowledge/memo/user-todo-janus.md
 import { annotationClearance, starPosition, clearConnection, type ConstellationPoint as Point, type ConstellationRect as Rect, type ConstellationSegment as Segment } from './constellationGeometry'
 
 export interface StarLayout { order: string[]; points: Record<string, Point> }

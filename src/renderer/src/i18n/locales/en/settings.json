@@ -169,8 +169,11 @@
       "preferences": "Language preferences",
       "display": "Display and theme",
       "workspaceAppearance": "Workspace appearance",
-      "environment": "Development environment",
       "application": "Application maintenance"
+    },
+    "memorySaver": {
+      "label": "Lightweight mode",
+      "help": "Save memory by releasing file caches and rendering fewer offscreen messages. Reduces motion and pauses JavaScript and TypeScript smart completion and live checks. Syntax highlighting stays on."
     },
     "autoSave": "Preferences are saved automatically",
     "language": {
@@ -225,7 +228,7 @@
       "blueprint": {
         "label": "Blueprint",
         "hint": "Show the blueprint workbench entry. Turning off hides the title-bar switcher and the workbench.",
-        "note": "Project documents must follow the Note format. Maintain them through WorkflowX or Note MCP."
+        "note": "Maintain project documents in WorkflowX Note format using Blueprint or the WorkflowX plugin."
       },
       "knowledge": {
         "label": "Knowledge",
@@ -269,6 +272,8 @@
   },
   "about": {
     "description": "Your AI coding assistants and workspaces, together.",
+    "trademarks": "Third-party trademarks",
+    "trademarkNotice": "“Official release by JanusX” identifies JanusX as the plugin publisher. Third-party names and logos identify supported products and services and belong to their respective owners. The label does not imply that those owners publish or endorse the plugin.",
     "support": {
       "title": "Enjoying JanusX?",
       "description": "If JanusX saves you time, a star on GitHub means a lot.",
@@ -650,10 +655,13 @@
   "usageStats": {
     "costTitle": "Estimated cost",
     "costCoverage": "{{percent}}% of tokens priced",
+    "costEligibleCoverage": "{{percent}}% of eligible tokens priced",
+    "costExcluded": "Excluded",
+    "costAutoReviewExcluded": "Codex auto-review is excluded from cost and coverage.",
     "costRefresh": "Update prices",
     "costRefreshing": "Updating…",
     "costLoading": "Loading prices",
-    "costUnavailable": "No matching model rates available",
+    "costUnavailable": "Insufficient usage or pricing details to estimate cost",
     "costError": "Price update failed; retry available",
     "heatmapTitle": "Token activity",
     "heatmapPeriod": "Past year · daily token usage",

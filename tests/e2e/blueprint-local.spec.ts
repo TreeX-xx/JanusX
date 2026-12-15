@@ -1,10 +1,8 @@
+import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
 import { test, expect, electron, type ElectronApplication } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { parseNote } from '@janus-agent/harness-core'
 import { prepareBlueprintDevelopment } from '../../scripts/plugins/blueprint-dev.mjs'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
@@ -24,7 +22,7 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
       await mkdir(join(root, '.agents/notes'), { recursive: true })
       await writeFile(join(root, '.agents/harness.json'), JSON.stringify({ schemaVersion: 1, repoId: randomUUID(), name: title, profile: SUPPORTED_HARNESS_PROFILE }))
       await writeFile(join(root, '.agents/notes/module.md'), `---\n${JSON.stringify({ schema: 'harness-note/2', id: randomUUID(), kind: 'module', lifecycle: 'accepted', created: '2026-10-27',
-        updated: '2026-10-27T00:00:00Z', role: 'project', moduleState: 'partial' })}\n---\n# ${title}\n\n## Responsibility\n\n${title} saved content.\n\n## Design\n\nIndependent workspace.\n\n**Review scope** uses *emphasis*, \`scope.name\` and [Design](#design).\n\n\`\`\`text\nplain block\n\`\`\`\n`)
+        updated: '2026-10-27T00:00:00Z', role: 'project', moduleState: 'partial' })}\n---\n# ${title}\n\n## Responsibility\n\n${title} saved content.\n\n## Design\n\nIndependent workspace.\n\n**Review scope** uses *emphasis*, \`scope.name\` and [Design](#design).\n\n\`\`\`text\nplain block\n\`\`\`\n\n- First item\n- Second item\n\n> Scope quote\n\n| Scope | State |\n| --- | ---: |\n| Project | Ready |\n`)
     }
     await createNotes(project, 'Main scope'); await createNotes(other, 'Other workspace')
     const git = (args: string[]) => execFileSync('git', args, { cwd: project, windowsHide: true, stdio: 'pipe' })
@@ -47,7 +45,25 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     }), { workspace, terminalId, processPlatformShell: process.platform === 'win32' ? 'powershell.exe' : '/bin/sh' })
     expect(await page.evaluate(({ id, projects }) => (window as any).electron.plugins.request({ type: 'enable', id, projects }),
       { id: build.id, projects: [workspace.id, otherWorkspace.id] })).toMatchObject({ ok: true })
-    await page.locator(`[data-workspace-blueprint="${workspace.id}"]`).click()
+    const blueprintEntry = page.locator(`[data-workspace-blueprint="${workspace.id}"]`)
+    const otherBlueprintEntry = page.locator(`[data-workspace-blueprint="${otherWorkspace.id}"]`)
+    await page.mouse.move(0, 0)
+    const idleBlueprintColor = await blueprintEntry.evaluate(element => getComputedStyle(element).color)
+    await page.getByRole('button', { name: 'Scope project, drag to reorder or group', exact: true }).hover()
+    await expect(blueprintEntry).not.toHaveCSS('color', idleBlueprintColor)
+    await expect(otherBlueprintEntry).toHaveCSS('color', idleBlueprintColor)
+    const projectName = page.getByRole('button', { name: 'Scope project, drag to reorder or group', exact: true }).getByText('Scope project', { exact: true })
+    await blueprintEntry.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Blueprint')
+    await projectName.hover({ position: { x: 5, y: 5 } })
+    await expect(page.getByRole('tooltip')).toHaveText('Scope project · Drag to reorder or group')
+    await blueprintEntry.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Blueprint')
+    await blueprintEntry.click()
+    const tools = page.locator('[data-pane-region="tools"]')
+    const blueprintTab = tools.getByRole('tab', { name: 'Blueprint', exact: true })
+    await expect(blueprintTab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-plugin-workbench]')).toHaveCount(0)
     await expect.poll(() => app!.context().pages().some(candidate => candidate.url().startsWith('janusx-plugin:'))).toBe(true)
     const plugin = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:'))!
     const loaded = async (title: string) => {
@@ -56,6 +72,10 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
       await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
     }
     await loaded('Main scope')
+    const readIssues = plugin.getByRole('button', { name: 'Note reading issues', exact: true })
+    await plugin.getByRole('button', { name: 'More', exact: true }).click()
+    await expect(readIssues).toHaveCount(0)
+    await plugin.keyboard.press('Escape')
     // Verify the same Note in two native windows, including live updates to the retained plugin page.
     await page.evaluate(project => (window as any).electron.window.openEditor({
       filePath: project + '/.agents/notes/module.md', workspacePath: project, floating: true,
@@ -67,6 +87,21 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(editorCode).toBeVisible()
     const themeDefault = await editorCode.evaluate(element => getComputedStyle(element).color)
     const reader = plugin.locator('.bp-note-reader .markdown-preview')
+    for (const [selector, properties] of [
+      ['h1', ['font-family', 'font-size', 'font-weight', 'line-height', 'border-bottom-width']],
+      ['h2', ['font-weight', 'margin-bottom', 'padding-bottom']],
+      ['p', ['font-family', 'font-size', 'line-height', 'margin-bottom']],
+      ['li', ['font-family', 'line-height', 'margin-bottom']],
+      ['blockquote', ['border-left-width', 'padding-left']],
+      ['th:last-child', ['font-size', 'padding-left', 'border-right-color', 'text-align']],
+      ['pre code', ['font-family', 'font-size', 'line-height', 'white-space']],
+    ] as const) {
+      const expected = await preview.locator(selector).first().evaluate((element, names) =>
+        names.map(name => getComputedStyle(element).getPropertyValue(name)), properties)
+      for (const [index, property] of properties.entries()) {
+        await expect(reader.locator(selector).first()).toHaveCSS(property, expected[index])
+      }
+    }
     const block = reader.locator('pre code')
     const blockColor = await block.evaluate(element => getComputedStyle(element).color)
     const checkAccent = async (color: string) => {
@@ -113,7 +148,7 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
       expect(await plugin.evaluate(() => ({ url: location.href, timeOrigin: performance.timeOrigin }))).toEqual(identity)
       expect(await plugin.evaluate(() => (window as any).scopeHeader === document.querySelector('.blueprint-workbench-topbar'))).toBe(true)
       expect(await plugin.evaluate(() => (window as any).scopeCard === document.querySelector('.blueprint-workbench-card--canvas'))).toBe(false)
-      await expect(page.locator('[data-plugin-workbench]')).toBeVisible()
+      await expect(blueprintTab).toHaveAttribute('aria-selected', 'true')
     }
     const worktree = async (branch: string) => {
       await plugin.getByRole('button', { name: 'Switch worktree', exact: true }).click()
@@ -128,16 +163,38 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await plugin.getByRole('button', { name: 'Janus chat', exact: true }).click()
     const draft = plugin.locator('.discussion textarea')
     await draft.fill('Feature branch draft')
+    await page.locator('[data-tools-toggle]').click()
+    await expect(tools).toHaveAttribute('aria-hidden', 'true')
+    const menuButton = page.locator('button[data-id="tool-menu"]')
+    await menuButton.click()
+    const menuEntry = page.getByRole('menuitem', { name: 'Blueprint', exact: true })
+    await expect(menuEntry).toContainText('Open')
+    await menuEntry.click()
+    await expect(blueprintTab).toHaveAttribute('aria-selected', 'true')
+    await expect(draft).toHaveValue('Feature branch draft')
+    await menuButton.click()
+    await page.getByRole('menuitem', { name: 'Open a Markdown document' }).click()
+    await expect(blueprintTab).toHaveAttribute('aria-selected', 'false')
+    await blueprintEntry.click()
+    await expect(blueprintTab).toHaveAttribute('aria-selected', 'true')
+    await expect(draft).toHaveValue('Feature branch draft')
     const terminal = page.locator(`[data-sidebar-terminal="${terminalId}"]`)
     const branchDisclosure = page.locator(`[data-branch-disclosure="${project}"]`)
     if (await branchDisclosure.getAttribute('aria-expanded') === 'false') await branchDisclosure.click()
     await terminal.click()
     await expect(terminal).toHaveAttribute('aria-current', 'true')
-    await expect(page.locator('[data-plugin-workbench]')).toHaveCount(0)
-    await page.locator(`[data-workspace-blueprint="${workspace.id}"]`).click()
-    await expect(plugin.getByRole('button', { name: 'Switch worktree', exact: true })).toContainText('blueprint-feature')
-    await expect(draft).toHaveValue('Feature branch draft')
-    await plugin.getByRole('button', { name: 'Node Detail', exact: true }).click()
+    await loaded('Main scope')
+    await expect(blueprintEntry).toHaveAttribute('aria-current', 'true')
+    await terminal.hover()
+    await expect(blueprintEntry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await blueprintEntry.hover()
+    await expect(blueprintEntry).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(page.getByRole('tooltip')).toHaveText('Blueprint')
+    await blueprintEntry.click()
+    await expect(blueprintTab).toHaveCount(1)
+    await expect(blueprintTab).toHaveAttribute('aria-selected', 'true')
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('main[data-workbench-covered]')).toHaveAttribute('data-workbench-covered', 'false')
     await worktree('blueprint-empty')
     await expect(plugin.getByRole('heading', { name: 'No Blueprint Notes detected', exact: true })).toBeVisible()
     await expect(plugin.getByRole('alert')).toHaveCount(0); await retained()
@@ -145,6 +202,23 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await settled(); await expect(plugin.locator('.blueprint-workspace-empty')).toHaveCSS('opacity', '1')
     await plugin.screenshot({ path: 'artifacts/plugins/blueprint-empty-worktree.png' })
     await worktree('blueprint-main'); await loaded('Main scope'); await retained()
+    await createNotes(empty, 'Recovered scope')
+    const identityFile = join(empty, '.agents/harness.json')
+    const savedIdentity = await readFile(identityFile)
+    await rm(identityFile)
+    await worktree('blueprint-empty')
+    await expect(plugin.getByRole('heading', { name: 'Blueprint Notes could not be read' })).toBeVisible()
+    await readIssues.click()
+    const issuePanel = plugin.getByRole('region', { name: 'Note reading issues' })
+    await expect(issuePanel).toContainText('project configuration')
+    await expect(issuePanel.getByText('NOT_READY', { exact: true }).first()).toBeHidden()
+    await issuePanel.locator('summary').filter({ hasText: 'Technical details' }).first().click()
+    await expect(issuePanel).toContainText('.agents/harness.json')
+    await plugin.keyboard.press('Escape')
+    await writeFile(identityFile, savedIdentity)
+    await plugin.getByRole('button', { name: 'Reload', exact: true }).click()
+    await loaded('Recovered scope')
+    await worktree('blueprint-main'); await loaded('Main scope')
     await page.locator(`[data-workspace-blueprint="${otherWorkspace.id}"]`).click()
     await loaded('Other workspace'); await retained()
     await page.locator(`[data-workspace-blueprint="${workspace.id}"]`).click()
@@ -152,6 +226,18 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(plugin.getByRole('alert')).toHaveCount(0)
     await settled()
     await plugin.screenshot({ path: 'artifacts/plugins/blueprint-retained-header.png' })
+    await page.evaluate(() => (window as any).electron.system.setLanguage('zh-CN'))
+    const chineseTab = tools.getByRole('tab', { name: '蓝图', exact: true })
+    await expect(chineseTab).toHaveAttribute('aria-selected', 'true')
+    await menuButton.click()
+    const chineseEntry = page.getByRole('menuitem', { name: '蓝图', exact: true })
+    await expect(chineseEntry).toContainText('已打开')
+    await chineseEntry.click()
+    await expect.poll(() => plugin.evaluate(() => performance.timeOrigin)).toBe(identity.timeOrigin)
+    await chineseTab.locator('[data-tab-close]').click({ delay: 1100 })
+    await expect.poll(() => plugin.isClosed()).toBe(true)
+    await expect(tools.getByRole('tab')).toHaveCount(1)
+    await expect(terminal).toHaveAttribute('aria-current', 'true')
   } finally {
     if (app) {
       const child = app.process(), timer = setTimeout(() => child.kill('SIGKILL'), 5000)
@@ -161,12 +247,12 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
   }
 })
 
-test('local signed build installs disabled, opens in the full desktop and serves MCP after the desktop exits', async ({}, testInfo) => {
+test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without WorkflowX', async ({}, testInfo) => {
   test.setTimeout(180_000)
   const cache = resolve('.cache')
   await mkdir(cache, { recursive: true })
   const directory = await mkdtemp(join(cache, 'blueprint-test-'))
-  let app: ElectronApplication | undefined, client: Client | undefined, transport: StdioClientTransport | undefined
+  let app: ElectronApplication | undefined
   try {
     execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { windowsHide: true, stdio: 'pipe' })
     const build = await prepareBlueprintDevelopment(process.cwd(), directory)
@@ -185,6 +271,7 @@ test('local signed build installs disabled, opens in the full desktop and serves
     execFileSync('git', ['worktree', 'add', '-b', 'blueprint-feature', feature], { cwd: project, windowsHide: true, stdio: 'pipe' })
     const featureNote = join(feature, '.agents/notes/module.md')
     await writeFile(featureNote, (await readFile(featureNote, 'utf8')).replace(/^# JanusX\s*$/m, '# Worktree fixture') + '\nWorktree-specific saved content.\n')
+    await writeFile(join(project, '.agents/notes/broken-fixture.md'), '---\n{"schema":"harness-note/2",oops}\n---\n')
     const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = createDesktopTestEnv(directory)
     app = await electron.launch({ args: [resolve('scripts/plugins/blueprint-dev-entry.mjs'), `--user-data-dir=${build.profile}`],
       env: { ...env, JANUSX_BLUEPRINT_LOCAL_DIRECTORY: directory } })
@@ -212,15 +299,16 @@ test('local signed build installs disabled, opens in the full desktop and serves
         return { canceled: !path, filePaths: path ? [path] : [] }
       }
     })
-    const importButton = page.getByRole('button', { name: 'Import plugin package', exact: true })
-    await importButton.click()
-    await expect(importButton).toBeEnabled()
+    await (await developerPackageButton(page)).click()
+    await expect(await developerPackageButton(page)).toBeEnabled()
+    await page.getByRole('tab', { name: /^Installed/ }).click()
     await expect(card).toContainText(build.version)
     const invalidPackage = join(directory, 'invalid.jxp')
     await writeFile(invalidPackage, 'invalid package')
     await app.evaluate((_electron, path) => { (globalThis as any).pluginImportPath = path }, invalidPackage)
-    await importButton.click()
+    await (await developerPackageButton(page)).click()
     await expect(page.getByRole('alert')).toContainText('incomplete, corrupt or unsupported')
+    await page.getByRole('tab', { name: /^Installed/ }).click()
     await expect(card).toContainText(build.version)
     expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'importPackage', path: 'C:/untrusted.jxp' }))).toMatchObject({ ok: false, code: 'INVALID_REQUEST' })
     await page.evaluate(() => (window as any).electron.plugins.request({ type: 'uninstall', id: 'official.blueprint' }))
@@ -228,12 +316,13 @@ test('local signed build installs disabled, opens in the full desktop and serves
     const standalonePackage = join(directory, 'blueprint.jxp')
     await cp(build.archive, standalonePackage)
     await app.evaluate((_electron, path) => { (globalThis as any).pluginImportPath = path }, standalonePackage)
-    await importButton.click()
+    await (await developerPackageButton(page)).click()
     await expect(page.getByRole('status')).toContainText('Plugin package installed')
+    await expect(page.getByRole('tab', { name: /^Installed/ })).toHaveAttribute('aria-selected', 'true')
     await expect(card).toContainText(build.version)
-    expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'list' }))).toMatchObject({ ok: true, data: { developmentMode: false, plugins: [{ enabled: false }] } })
-    await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
+    expect(await page.evaluate(() => (window as any).electron.plugins.request({ type: 'list' }))).toMatchObject({ ok: true, data: { developmentMode: true, plugins: [{ enabled: false }] } })
     const review = page.getByRole('region', { name: 'Review permissions' })
+    if (!await review.isVisible()) await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
     await page.locator('[data-tab="extension:official.blueprint/settings"]').click()
     const guest = async () => {
@@ -242,13 +331,21 @@ test('local signed build installs disabled, opens in the full desktop and serves
     }
     let plugin = await guest()
     await expect(plugin.getByRole('heading', { name: 'Blueprint settings', exact: true })).toBeVisible()
+    const title = (await page.locator('[data-workbench-settings] > section > header h2').boundingBox())!
+    const nativeView = (await page.locator('[data-plugin-settings-page] [data-plugin-native]').boundingBox())!
+    for (const target of ['.jx-settings-hint', 'fieldset h3', '[data-jx-settings-group]']) {
+      const element = (await plugin.locator(`.blueprint-settings ${target}`).first().boundingBox())!
+      expect(Math.abs(nativeView.x + element.x - title.x), target).toBeLessThanOrEqual(1)
+    }
     await plugin.getByLabel('Commits per check', { exact: true }).fill('9')
     await expect(plugin.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible()
     await page.locator('[data-settings-trigger]').click()
     await expect.poll(() => plugin.isClosed()).toBe(true)
     await page.locator('button[data-id="tool-menu"]').click()
     await expect(page.getByRole('menuitem', { name: '蓝图设置', exact: true })).toHaveCount(0)
-    await page.getByRole('menuitem', { name: '打开蓝图', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Blueprint', exact: true }).click()
+    const workbench = page.locator('[data-pane-region="tools"] [data-plugin-view="official.blueprint/blueprint"]')
+    await expect(page.getByRole('tab', { name: 'Blueprint', exact: true })).toHaveAttribute('aria-selected', 'true')
     plugin = await guest()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible({ timeout: 30_000 })
     await expect(plugin.locator('.markdown-preview')).toContainText('桌面工作区', { timeout: 30_000 })
@@ -257,7 +354,7 @@ test('local signed build installs disabled, opens in the full desktop and serves
     await expect(plugin.getByRole('heading', { name: 'Worktree fixture', level: 2, exact: true })).toBeVisible({ timeout: 30_000 })
     expect(plugin.isClosed()).toBe(false)
     await expect(plugin.locator('.markdown-preview')).toContainText('Worktree-specific saved content.')
-    await expect(page.locator('[data-plugin-workbench="extension:official.blueprint/blueprint"]')).toBeVisible()
+    await expect(workbench).toBeVisible()
     await plugin.getByRole('button', { name: 'Switch worktree', exact: true }).click()
     await plugin.getByRole('option', { name: /blueprint-main/ }).click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible({ timeout: 30_000 })
@@ -271,7 +368,7 @@ test('local signed build installs disabled, opens in the full desktop and serves
     await expect(relation.locator('.markdown-preview')).not.toBeEmpty()
     await plugin.getByRole('tab', { name: 'Body', exact: true }).click()
     await expect(plugin.locator('.bp-note-relations')).toHaveCount(0)
-    await expect(page.locator('[data-plugin-workbench="extension:official.blueprint/blueprint"]')).toBeVisible()
+    await expect(workbench).toBeVisible()
     await expect(page.locator('.plugin-workbench-header')).toHaveCount(0)
     await expect(plugin.locator('.blueprint-workbench-topbar')).toHaveCount(1)
     await expect(plugin.locator('.note-list')).toHaveCount(0)
@@ -286,19 +383,27 @@ test('local signed build installs disabled, opens in the full desktop and serves
         return control.top >= rect.top && control.bottom <= rect.bottom
       })
     })).toBe(true)
-    const workbench = page.locator('[data-plugin-workbench="extension:official.blueprint/blueprint"]')
     expect(await workbench.evaluate(element => {
       const rect = element.getBoundingClientRect()
       const sidebar = document.querySelector('.workspace-sidebar')!.getBoundingClientRect()
       return rect.left >= sidebar.right - 1 && rect.top > 0 && rect.width > 0
     })).toBe(true)
-    const diagnostics = plugin.getByRole('button', { name: /^Source diagnostics/ })
-    await expect(diagnostics).toBeVisible()
-    await expect(plugin.locator('.workspace-page > .diagnostics')).toHaveCount(0)
+    const diagnostics = plugin.getByRole('button', { name: 'Note reading issues' })
+    await expect(diagnostics).toBeHidden()
     const canvasTop = (await plugin.locator('.blueprint-workbench-body').boundingBox())!.y
+    await plugin.getByRole('button', { name: 'More', exact: true }).click()
     await diagnostics.click()
-    await expect(plugin.getByRole('region', { name: /^Source diagnostics/ })).toBeVisible()
+    const issuePanel = plugin.getByRole('region', { name: 'Note reading issues' })
+    await expect(issuePanel).toBeVisible()
+    await expect(issuePanel).toContainText('Some notes or connections may be missing')
+    const issue = issuePanel.getByText('.agents/notes/broken-fixture.md', { exact: true }).first()
+    await expect(issue).toBeHidden()
+    await issuePanel.locator('section').filter({ hasText: '.agents/notes/broken-fixture.md' }).locator('summary').click()
+    await expect(issue).toBeVisible()
     expect((await plugin.locator('.blueprint-workbench-body').boundingBox())!.y).toBe(canvasTop)
+    await plugin.keyboard.press('Escape')
+    await expect(issuePanel).toBeHidden()
+    await expect(diagnostics).toBeFocused()
     await plugin.keyboard.press('Escape')
     await plugin.getByRole('button', { name: 'Janus chat', exact: true }).click()
     await expect(plugin.locator('.discussion')).toBeVisible()
@@ -332,6 +437,9 @@ test('local signed build installs disabled, opens in the full desktop and serves
     const settingsGuest = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:') && candidate !== plugin)!
     await expect(settingsGuest.getByRole('heading', { name: 'Blueprint settings', exact: true })).toBeVisible()
     await expect(settingsGuest.getByLabel('Commits per check', { exact: true })).toHaveValue('9')
+    await settingsGuest.getByRole('button', { name: 'View WorkflowX in the marketplace' }).click()
+    await expect(page.getByRole('tab', { name: 'Discover plugins', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.workflowx')
     await page.locator('[data-settings-trigger]').click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible()
     await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
@@ -352,23 +460,10 @@ test('local signed build installs disabled, opens in the full desktop and serves
     await expect.poll(() => plugin.isClosed()).toBe(true)
     await expect(workbench).toHaveCount(0)
     await app.close(); app = undefined
-    // Use the generated launcher's compiled local trust and actual enabled registry.
-    client = new Client({ name: 'local-development-check', version: '1' })
-    transport = new StdioClientTransport({ command: process.execPath, args: [join(build.appDirectory, 'main/plugin-mcp.js'), build.id, 'note'], cwd: project,
-      env: { ...getDefaultEnvironment(), JANUSX_PLUGIN_HOME: join(build.profile, 'janusx/plugins') }, stderr: 'pipe' })
-    let stderr = ''
-    transport.stderr?.on('data', chunk => { stderr += String(chunk) })
-    try {
-      await client.connect(transport)
-      expect((await client.listTools()).tools.map(tool => tool.name)).toContain('note.read')
-      const source = JSON.parse(await readFile(resolve('.agents/harness.json'), 'utf8'))
-      const rootNote = parseNote(await readFile(join(project, '.agents/notes/module.md'), 'utf8'))
-      const result = await client.callTool({ name: 'note.read', arguments: { workspacePath: project, uri: `note://${source.repoId}/${rootNote.meta.id}` } })
-      expect(result.isError, stderr).not.toBe(true)
-      expect(JSON.stringify(result.content)).toContain('JanusX')
-    } catch (cause) { console.log('Local MCP stderr:', stderr); throw cause }
     const registry = JSON.parse(await readFile(join(build.profile, 'janusx/plugins/registry.json'), 'utf8'))
     expect(registry.plugins[0].enabled).toBe(true)
+    expect(registry.plugins[0].manifest.native.mcp).toBeUndefined()
+    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.workflowx')).toBe(false)
   } catch (cause) {
     if (app) {
       console.log('Blueprint host diagnostics:', await (await app.firstWindow()).evaluate(async () => {
@@ -392,8 +487,6 @@ test('local signed build installs disabled, opens in the full desktop and serves
     }
     throw cause
   } finally {
-    await client?.close().catch(() => {})
-    await transport?.close().catch(() => {})
     if (app) await app.close().catch(() => app!.process().kill())
     if (!resolve(directory).startsWith(cache + sep)) throw new Error('Local test cleanup escaped the cache directory.')
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import type { Plugin } from 'vite'
 
-// Note: .agents/notes/workbench/file-editor-experience.md — offline PDF resources.
+// Note: .agents/notes/workbench/files/file-editor-experience.md — offline PDF resources.
 export function pdfAssets(): Plugin {
   const root = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
   const files = new Map<string, string>()

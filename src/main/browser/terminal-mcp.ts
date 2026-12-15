@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Note: .agents/notes/desktop/browser-control.md
+// Note: .agents/notes/workbench/browser/browser-control.md
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'

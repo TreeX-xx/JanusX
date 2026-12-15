@@ -1,4 +1,4 @@
-.janus-snow {position:absolute;inset:0;pointer-events:none;}.janus-snow i {position:absolute;width:5%;aspect-ratio:1;border-radius:50%;background:#e5f0e4;opacity:0;left:15%;top:30%;}.janus-snow i:nth-child(2){left:77%;top:39%;}.janus-snow i:nth-child(3){left:66%;top:18%;}
+.janus-snow {position:absolute;inset:0;pointer-events:none;}.janus-snow i {position:absolute;width:5%;aspect-ratio:1;border-radius:50%;background:var(--janus-snow);opacity:0;left:15%;top:30%;}.janus-snow i:nth-child(2){left:77%;top:39%;}.janus-snow i:nth-child(3){left:66%;top:18%;}
 .janus-companion[data-behavior=request][data-outfit=original] { --look-x:-1px; --look-y: -.8px; }
 .janus-companion[data-behavior=request] .janus-kid-letter { translate:0 .45px; }
 .janus-companion[data-behavior=play][data-outfit=asuka] .janus-companion-lids i:last-child { scale:1 .52; }
@@ -24,7 +24,7 @@
 }
 @keyframes janus-pet-call {45% {translate:2px -2px;}}
 @keyframes janus-pet-note {45% {translate:2.3px -1.2px;rotate:3deg;}}
-@keyframes janus-pet-sync {0%,40% {fill:#899a7d;} 20%,63% {fill:#f0ffe5;} 100% {fill:#baffbf;}}
+@keyframes janus-pet-sync {0%,40% {fill:var(--janus-sync-idle);} 20%,63% {fill:var(--janus-sync-flash);} 100% {fill:var(--janus-sync-active);}}
 @keyframes janus-pet-peek {25%,48% {translate:-5% -3%;} 73% {translate:3% 0;}}
 @keyframes janus-pet-wink {0%,42%,77%,100% {scale:1;} 55%,66% {scale:1 .16;}}
 @keyframes janus-pet-shake {22% {rotate:-10deg;} 44% {rotate:8deg;} 67% {rotate:-4deg;}}

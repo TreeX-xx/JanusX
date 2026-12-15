@@ -1,0 +1,15 @@
+/* Note: .agents/notes/sessions/records/session-windowed-reading.md */
+.surface {
+  --session-preview-muted: var(--session-preview-muted);
+  box-sizing: border-box;
+  padding: 8px 11px;
+  border: 1px solid var(--session-preview-border);
+  border-radius: 8px;
+  background: var(--session-preview-background);
+  box-shadow: 0 4px 14px var(--session-preview-shadow);
+  color: var(--session-preview-text);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

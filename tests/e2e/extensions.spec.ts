@@ -38,11 +38,11 @@ for (const theme of ['planche', 'dark']) {
   })
 }
 
-test('opens registered workspace views from the existing menu and holds to close without disabling', async ({ page }) => {
+test('opens registered workspace views from the toolbox and holds to close without disabling', async ({ page }) => {
   await page.goto('/extensions.html')
   await openPinnedTool(page, 'Example inspector')
   await example(page, 'right').getByRole('button', { name: 'Open project view' }).click()
-  await page.getByRole('button', { name: 'New Terminal', exact: true }).click()
+  await page.locator('button[data-id="tool-menu"]').click()
   await page.getByRole('menuitem', { name: 'Example project', exact: true }).click()
   await expect(example(page, 'workspace', 'project')).toContainText('one · 0')
   const tab = page.locator('[data-tab-id*="/project:"]')
@@ -59,6 +59,7 @@ test('tool-menu extensions inherit hold-to-close and can reopen without reactiva
   await page.goto('/extensions.html')
   const tab = page.locator('[data-tab-id*="/overview:"]')
   const close = tab.locator('[data-tab-close]')
+  await expect(close).toBeVisible()
   await close.focus()
   await close.press('Enter')
   await expect(tab).toHaveCount(1)
@@ -67,7 +68,6 @@ test('tool-menu extensions inherit hold-to-close and can reopen without reactiva
   await page.locator('button[data-id="tool-menu"]').click()
   await page.getByRole('menuitem', { name: 'Example overview', exact: true }).click()
   await expect(tab).toHaveCount(1)
-  await tab.hover()
   await close.click({ delay: 1100 })
   await expect(tab).toHaveCount(0)
   expect((await state(page)).activations).toBe(1)

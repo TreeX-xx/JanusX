@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
+import { prepareSessionHistory } from '@/lib/preload-session-history'
+import { SessionSnippet } from './SessionExcerpt'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
@@ -65,6 +68,7 @@ function useRecentSummaries(queryKey: string, visible: boolean): RecentSessionRe
 }
 
 interface SidebarRecentSessionsProps {
+  children: ReactNode
   visible: boolean
   terminals: Terminal[]
   workspaces: Workspace[]
@@ -74,9 +78,41 @@ interface SidebarRecentSessionsProps {
   onCloseSidebar?: () => void
 }
 
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+const SidebarSessions = createContext<{
+  live: Map<string, AgentSessionSummary>
+  watching: Set<string>
+  visible: boolean
+} | null>(null)
+
+export function useSidebarSession(terminal: Terminal, expanded: boolean) {
+  const { live, watching, visible } = useContext(SidebarSessions)!
+  const { id, preset, cwd } = terminal
+  useLayoutEffect(() => {
+    if (!expanded || !hasLiveSessionTitle(preset) || cwd.startsWith('janusx-workspace://')) return
+    watching.add(id)
+    return () => { watching.delete(id) }
+  }, [expanded, watching, id, preset, cwd])
+  return { session: live.get(id), visible: visible && expanded }
+}
+
+export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
+  name: string; excerpt?: string; details: string; updatedAt?: string | number
+}) {
+  const { currentLanguage } = useI18n()
+  const time = updatedAt ? new Date(updatedAt) : undefined
+  return <div className={styles.preview}>
+    <strong>{name}</strong>
+    {excerpt && <span className={styles.excerpt}><SessionSnippet text={excerpt} /></span>}
+    <span className={styles.metadata}>{details}</span>
+    {time && Number.isFinite(time.getTime()) && <time className={styles.metadata} dateTime={time.toISOString()}>
+      {time.toLocaleString(currentLanguage, { dateStyle: 'short', timeStyle: 'short' })}
+    </time>}
+  </div>
+}
+
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 export function SidebarRecentSessions({
-  visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
+  children, visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {
   const { t } = useI18n()
   const visited = useRecentSessions(s => s.visited)
@@ -95,6 +131,16 @@ export function SidebarRecentSessions({
     hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
   }
   const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
+  const [watching] = useState(() => new Set<string>())
+  const live = useMemo(() => {
+    const byId = new Map(sessions.map(session => [session.id, session]))
+    const active = new Map<string, AgentSessionSummary>()
+    for (const [terminalId, sessionId] of Object.entries(bindings)) {
+      const session = byId.get(sessionId)
+      if (session) active.set(terminalId, session)
+    }
+    return active
+  }, [sessions, bindings])
   const rows = useMemo(() => {
     const byKey = new Map<RecentKey, RecentRow>()
     const canonical = (key: RecentKey) => boundRecentKey(key, bindings)
@@ -124,26 +170,31 @@ export function SidebarRecentSessions({
   const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
     terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))
   useEffect(() => {
-    if (!visible || titleTerminalIds === '[]') return
+    if (!visible) return
     const ids: string[] = JSON.parse(titleTerminalIds)
-    return startExternalSessionSync(() => window.electron.session.refreshLiveTitles(ids), { intervalMs: 2000 })
-  }, [visible, titleTerminalIds])
+    return startExternalSessionSync(async () => {
+      const active = sortedIds([...ids, ...watching])
+      if (active.length) await window.electron.session.refreshLiveTitles(active)
+    }, { intervalMs: 2000 })
+  }, [visible, titleTerminalIds, watching])
 
-  if (rows.length === 0) return null
-  const openReader = (row: RecentRow, lastTurnOnly: boolean) => {
+  const openLastTurn = (row: RecentRow) => {
     if (!row.session) return
     useRecentSessions.getState().visit(row.key, true)
     useWorkbenchNavigation.getState().openSessionReader({
-      session: row.session, terminalId: row.terminal?.id, lastTurnOnly,
+      session: row.session, terminalId: row.terminal?.id, lastTurnOnly: true,
     })
     onCloseSidebar?.()
   }
 
-  return (
-    <section className={styles.recent} aria-label={t('common:navigation.recent')}>
+  return <>
+    <SidebarSessions.Provider value={{ live, watching, visible }}>{children}</SidebarSessions.Provider>
+    {rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
-        <button type="button" className={styles.all} onClick={() => {
+        <button type="button" className={styles.all} data-session-history-entry=""
+          onPointerEnter={() => prepareSessionHistory(true)} onFocus={() => prepareSessionHistory(true)} onClick={() => {
+          prepareSessionHistory(true)
           useWorkbenchNavigation.getState().openAllSessions()
           onCloseSidebar?.()
         }}>
@@ -169,20 +220,16 @@ export function SidebarRecentSessions({
           const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
           return (
             <li key={key} className={styles.row} data-sidebar-action-row="" data-recent-session={key} data-current={current || undefined}>
-              <ThemedTooltip placement="left" variant="panel" disabled={!visible} label={
-                <div className={styles.preview}>
-                  <strong>{name}</strong>
-                  {excerpt && <span className={styles.excerpt}>{excerpt}</span>}
-                  <span className={styles.metadata}>{details}</span>
-                </div>
+              <ThemedTooltip variant="sessionPreview" disabled={!visible} label={
+                <SidebarSessionPreview name={name} excerpt={excerpt} details={details} />
               }>
                 <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
                   aria-description={[excerpt, details].filter(Boolean).join('\n')}
                   onClick={() => {
-                    if (terminal) {
-                      useRecentSessions.getState().visit(key, true)
-                      onSelectTerminal(terminal)
-                    } else openReader(row, false)
+                    if (session) {
+                      openWorkspaceSession(session, terminal)
+                      onCloseSidebar?.()
+                    } else if (terminal) onSelectTerminal(terminal)
                   }}>
                   <span className={styles.typeIcon}><TerminalPresetIcon preset={preset} /></span>
                   <span className={styles.name}>{name}</span>
@@ -190,7 +237,7 @@ export function SidebarRecentSessions({
               </ThemedTooltip>
               <div className={styles.menu}>
                 <SidebarActionMenu label={t('common:recentSessions.actions', { name })}>
-                  {session && <button type="button" onClick={() => openReader(row, true)}>{t('common:recentSessions.lastTurn')}</button>}
+                  {session && <button type="button" onClick={() => openLastTurn(row)}>{t('common:recentSessions.lastTurn')}</button>}
                   <button type="button" disabled={!isPinned && pinned.length >= RECENT_SESSION_COUNT}
                     onClick={() => useRecentSessions.getState().togglePin(key)}>
                     {t(isPinned ? 'common:recentSessions.unpin' : 'common:recentSessions.pin')}
@@ -202,6 +249,6 @@ export function SidebarRecentSessions({
           )
         })}
       </ul>
-    </section>
-  )
+    </section>}
+  </>
 }

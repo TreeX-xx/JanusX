@@ -1,8 +1,8 @@
-// Note: .agents/notes/workbench/plugin-contract-v1.md
+// Note: .agents/notes/plugins/plugin-contract-v1.md
 import { Button } from '@janusx/ui'
 import { ArrowLeft, ArrowUpRight, Download, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import semver from 'semver'
+import { hasPluginUpdate } from './catalog-update'
 import type { InstalledPlugin, PluginCatalogEntry, PluginDistributionSnapshot } from '../../../../shared/ipc/plugins'
 import { openExtensionView } from '@/extensions/workbench'
 import { useExtensionViews } from '@/extensions/react'
@@ -10,12 +10,15 @@ import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'
 import blueprintPreview from '../../../../../docs/assets/readme/blueprint-workbench.png'
 import { PluginIcon } from './PluginIcon'
+import { PluginSource } from './PluginSource'
 import styles from './PluginSettingsPanel.module.css'
 
 const usageKeys: Record<string, string> = {
   'official.blueprint': 'usageBlueprint', 'official.cpa': 'usageCpa',
   'official.personal-profile': 'usagePersonalProfile',
+  'official.mermaid': 'usageMermaid', 'official.notion': 'usageNotion',
   'official.docker': 'usageDocker', 'official.superagent': 'usageSuperAgent',
+  'official.feishu': 'usageFeishu', 'official.feishu-docs': 'usageFeishuDocs', 'official.build-apple-apps': 'usageAppleApps',
 }
 
 interface DetailProps {
@@ -49,24 +52,24 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
   }, [busy, children, installed])
   const project = useWorkspaceStore(state => state.activeWorkspaceId)
   const views = useExtensionViews().filter(view => view.extensionId === entry.id && (view.scope === 'application' || project))
-  const launch = views.find(view => view.location === 'workbench' || view.location === 'workspace') ?? views.find(view => view.location === 'settings')
-  const update = installed?.source.kind === 'official' && semver.gt(entry.version, installed.manifest.version)
+  const launch = views.find(view => view.location === 'workbench' || view.location === 'workspace') ?? views.find(view => view.location === 'right') ?? views.find(view => view.location === 'settings')
+  const update = hasPluginUpdate(installed, entry)
   const usage = usageKeys[entry.id]
   const smallPackage = entry.bytes < 1_000_000
   const size = new Intl.NumberFormat(currentLanguage, {
     maximumFractionDigits: 1, style: 'unit', unit: smallPackage ? 'kilobyte' : 'megabyte',
   }).format(entry.bytes / (smallPackage ? 1000 : 1_000_000))
 
-  return <section className={styles.catalogDetail} aria-labelledby="catalog-detail-title" data-catalog-detail={entry.id}>
+  return <section className={styles.catalogDetail} aria-label={entry.name} data-catalog-detail={entry.id}>
     <button ref={back} type="button" className={styles.backLink} onClick={onBack}><ArrowLeft aria-hidden="true" size={14} />{t('plugins:catalogCollection')}</button>
-    <div className={styles.detailTitle}><PluginIcon id={entry.id} name={entry.name} /><div>
-      <span className={styles.publisher}><ShieldCheck aria-hidden="true" size={13} />{entry.publisher} · {t('plugins:official')}</span>
+    {!children && <><div className={styles.detailTitle}><PluginIcon id={entry.id} name={entry.name} /><div>
+      <span className={styles.publisher}><PluginSource source={{ kind: 'official', publisher: entry.publisher }} badge /></span>
       <h3 id="catalog-detail-title">{entry.name}</h3>
     </div></div>
-    <p className={styles.description}>{description}</p>
+    <p className={styles.description}>{description}</p></>}
     {children || <div ref={actions} className={styles.actions}>
-      {(!installed || update) && <Button variant={installed ? 'secondary' : 'primary'} disabled={busy || !canInstall || !entry.compatible || Boolean(installed?.enabled)} onClick={onInstall}>
-        <Download aria-hidden="true" size={14} />{t(update ? 'plugins:update' : 'plugins:install')}
+      {(!installed || update) && <Button variant={installed ? 'secondary' : 'primary'} disabled={busy || !canInstall || !entry.compatible} onClick={onInstall}>
+        <Download aria-hidden="true" size={14} />{update ? t('plugins:updateTo', { version: entry.version }) : t('plugins:install')}
       </Button>}
       {installed && !installed.enabled && <Button variant="primary" disabled={busy || installed.source.kind !== 'official' && !developmentMode}
         onClick={() => onAuthorize(installed)}><ShieldCheck aria-hidden="true" size={14} />{t('plugins:authorize')}</Button>}
@@ -78,15 +81,23 @@ export function PluginCatalogDetail({ entry, description, installed, operation, 
     {operation && <div role="status"><label>{t(operation.phase === 'downloading' ? 'plugins:downloading' : 'plugins:installing')} · {operation.percent}%
       <progress value={operation.percent} max={100} /></label>{operation.phase === 'downloading' && <Button onClick={onCancel}>{t('plugins:cancel')}</Button>}</div>}
     {!entry.compatible && <p role="status">{t('plugins:incompatible')}</p>}
-    {update && installed.enabled && <p role="status">{t('plugins:stopBeforeUpdate')}</p>}
-    {usage && <section className={styles.usage}><h4>{t('plugins:tryPlugin')}</h4><p>{t('plugins:' + usage)}</p>
-      {entry.id === 'official.blueprint' && <img width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
-    </section>}
-    <dl className={styles.releaseInfo}>
+    {entry.id === 'official.build-apple-apps' && <p>{t('plugins:appleSimulatorRequirements')}</p>}
+    {!children && <div className={styles.foldList}>
+    {usage && <details className={styles.usage}><summary>{t('plugins:tryPlugin')}</summary><p>{t('plugins:' + usage)}</p>
+      {entry.id === 'official.blueprint' && <img loading="lazy" width={1760} height={940} src={blueprintPreview} alt={t('plugins:blueprintPreview')} />}
+    </details>}
+    <details><summary>{t('plugins:releaseDetails')}</summary><dl className={styles.releaseInfo}>
+      <div><dt>{t('plugins:publisher')}</dt><dd>{entry.publisher}</dd></div>
+      {entry.id === 'official.notion' && <>
+        <div><dt>{t('plugins:serviceProvider')}</dt><dd>Notion Labs, Inc.</dd></div>
+        <div><dt>{t('plugins:connectionMethod')}</dt><dd>Notion MCP · OAuth</dd></div>
+      </>}
+      {entry.id === 'official.mermaid' && <div><dt>{t('plugins:diagramEngine')}</dt><dd>{t('plugins:localMermaid')}</dd></div>}
       <div><dt>{t('plugins:releaseVersion')}</dt><dd>v{entry.version}</dd></div>
       <div><dt>{t('plugins:packageSize')}</dt><dd>{size}</dd></div>
       {installed && <div><dt>{t('plugins:installed')}</dt><dd>v{installed.manifest.version} · {t(`plugins:state.${installed.state}`)}</dd></div>}
     </dl>
-    {installed && !children && <button type="button" className={styles.removeLink} disabled={busy} onClick={() => onUninstall(entry.id)}>{t('plugins:uninstall')}</button>}
+    {installed && <button type="button" className={styles.removeLink} disabled={busy} onClick={() => onUninstall(entry.id)}>{t('plugins:uninstall')}</button>}
+    </details></div>}
   </section>
 }

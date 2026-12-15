@@ -1,8 +1,8 @@
 .janus-companion:not([data-outfit="original"]) {
-  --kid-outline: light-dark(#46556c, #53637c);
-  --kid-silver: light-dark(#93b4c9, #b7d8e5);
-  --pilot-edge: light-dark(#622e35, #783b3e);
-  --pilot-hair-edge: light-dark(#814738, #804d3a);
+  --kid-outline: light-dark(var(--janus-kid-light-edge), var(--janus-kid-dark-edge));
+  --kid-silver: light-dark(var(--janus-kid-light-silver), var(--janus-kid-dark-silver));
+  --pilot-edge: light-dark(var(--janus-pilot-light-edge), var(--janus-pilot-dark-edge));
+  --pilot-hair-edge: light-dark(var(--janus-pilot-light-hair), var(--janus-pilot-dark-hair));
 }
 .janus-companion:not([data-outfit="original"]) svg {
   overflow: visible;
@@ -27,14 +27,14 @@
 }
 [data-presence="active"] .janus-companion[data-outfit="kid"] .janus-outfit-front-surface {
   d: path("M4.8 11.4 L33.8 10.3 Q35.5 10.25 36.9 10.2 L37 10.2 Q38.5 10.15 38.6 11.6 L39.4 33.3 Q39.5 34.8 38 34.9 L5.8 36.2 Q4.3 36.3 4.2 34.7 L3.2 13.1 Q3.1 11.5 4.8 11.4 Z");
-  fill: #faf4e4; stroke: #394771; stroke-width: 1.3;
+  fill: var(--janus-kid-paper); stroke: var(--janus-kid-ink); stroke-width: 1.3;
 }
 [data-presence="active"] .janus-companion[data-outfit="asuka"] .janus-outfit-front-surface {
   d: path("M7.7 10.7 L27 9.6 Q30.3 10.75 33.6 11.9 L38.5 18 Q38.6 20.5 38.7 22.6 L39.3 29.8 Q36.4 32.65 33.6 35.5 L11.2 36.1 Q7.7 33.2 4.2 30.3 L3.2 16.9 Q5.45 13.8 7.7 10.7 Z");
-  fill: #bd3d35; stroke: #512936; stroke-width: 1.35;
+  fill: var(--janus-pilot-armor); stroke: var(--janus-pilot-armor-edge); stroke-width: 1.35;
 }
-[data-presence="active"] .janus-companion[data-outfit="kid"] .janus-companion-lids { color: #283861; }
-[data-presence="active"] .janus-companion[data-outfit="asuka"] .janus-companion-lids { color: #c0f39c; }
+[data-presence="active"] .janus-companion[data-outfit="kid"] .janus-companion-lids { color: var(--janus-kid-eyes); }
+[data-presence="active"] .janus-companion[data-outfit="asuka"] .janus-companion-lids { color: var(--janus-pilot-eyes); }
 [data-presence="active"] .janus-companion[data-outfit="asuka"]:not([data-pose="done"]) .janus-companion-lids i {
   width: 9.8%; height: 15.2%; border-radius: 0;
   clip-path: polygon(0 17%, 18% 0, 100% 0, 100% 83%, 82% 100%, 0 100%);
@@ -45,15 +45,15 @@
 .janus-kid-hat { transform-origin: 11px 12px; }
 .janus-kid-cape { transform-origin: 8px 27px; }
 .janus-pilot-clip { transform-origin: 10px 12px; }
-.janus-pilot-lamp { --lamp: #869187; }
-[data-presence="active"] .janus-pilot-lamp { --lamp: #c0ffc7; }
+.janus-pilot-lamp { --lamp: var(--janus-pilot-off); }
+[data-presence="active"] .janus-pilot-lamp { --lamp: var(--janus-pilot-on); }
 [data-presence="active"] .janus-companion[data-outfit="asuka"] { --gaze-y: -2.5px; }
 @media (prefers-reduced-motion: no-preference) {
   .janus-companion:not([data-outfit="original"]) { --travel: cubic-bezier(.3,0,.2,1); }
   .janus-companion:not([data-outfit="original"]) .janus-outfit-front-surface { transition: d 340ms var(--travel), fill 260ms ease, stroke 260ms ease; }
   [data-presence="quiet"] .janus-outfit-front-surface { transition-delay: 60ms; }
-  .janus-outfit-rear { transition: transform 260ms var(--travel), opacity 170ms ease 70ms, translate 170ms ease; }
-  [data-presence="active"] .janus-outfit-rear { transition: transform 470ms var(--travel) 60ms, opacity 190ms ease 60ms, translate 170ms ease; }
+  .janus-outfit-rear { transition: transform 260ms var(--travel), opacity 170ms ease 70ms, translate var(--janus-rear-travel, 170ms ease); }
+  [data-presence="active"] .janus-outfit-rear { transition: transform 470ms var(--travel) 60ms, opacity 190ms ease 60ms, translate var(--janus-rear-travel, 170ms ease); }
   .janus-outfit-front-detail { transition: opacity 190ms ease, transform 270ms var(--travel); }
   [data-presence="active"] .janus-outfit-front-detail { transition-delay: 55ms; }
   .janus-pilot-armor-left, .janus-pilot-armor-right { transition: transform 300ms var(--travel); }
@@ -78,5 +78,5 @@
     0%, 27%, 88%, 100% { opacity: 0; transform: scale(.4); }
     53% { opacity: 1; transform: scale(1.3); }
   }
-  @keyframes janus-outfit-signal { 0% { fill: #68766e; } 42% { fill: #f1fff0; } 100% { fill: var(--lamp); } }
+  @keyframes janus-outfit-signal { 0% { fill: var(--janus-signal-low); } 42% { fill: var(--janus-signal-high); } 100% { fill: var(--lamp); } }
 }

@@ -1,21 +1,21 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 
-// Note: .agents/notes/workbench/file-tree-reveal-race.md
+// Note: .agents/notes/workbench/files/file-tree-reveal-race.md
 export function useSessionEntryMotion() {
   const root = useRef<HTMLDivElement>(null)
   const playing = useRef<Animation | null>(null)
   const entry = useWorkbenchNavigation(s => s.sessionEntry)
 
   useLayoutEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const cancel = () => {
       playing.current?.cancel()
       playing.current = null
     }
-    motion.addEventListener('change', cancel)
+    const unsubscribe = subscribeReducedMotion(cancel)
     return () => {
-      motion.removeEventListener('change', cancel)
+      unsubscribe()
       cancel()
     }
   }, [])
@@ -23,9 +23,9 @@ export function useSessionEntryMotion() {
   useLayoutEffect(() => {
     const previous = playing.current
     let content: HTMLElement | null = null
-    if (entry && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (entry && entry.page !== 'compose' && !prefersReducedMotion()) {
       const selector = entry.page === 'workspace' ? `[data-session-terminal="${CSS.escape(entry.terminalId)}"]`
-        : entry.page === 'compose' ? '[data-session-launcher]' : '.workbench-history:not([hidden])'
+        : '.workbench-history:not([hidden])'
       const host = root.current?.querySelector<HTMLElement>(selector)
       content = host?.hasAttribute('data-refresh-content') ? host
         : host?.querySelector<HTMLElement>('[data-refresh-content]:not([data-refresh-content="inactive"])') ?? null

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 export { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 
-// Note: .agents/notes/desktop/reproducible-verification.md
+// Note: .agents/notes/desktop/release/reproducible-verification.md
 export function desktopWindowsVisible(): boolean {
   const { headless } = test.info().project.use
   return headless === false || (headless === undefined && process.env.CI === 'true')

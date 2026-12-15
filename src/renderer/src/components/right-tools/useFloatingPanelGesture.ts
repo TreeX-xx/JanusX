@@ -21,19 +21,19 @@ function clamp(value: number, min: number, max: number) {
 
 function adjust(panel: HTMLElement, start: ReturnType<typeof measure>, action: Action, dx: number, dy: number) {
   const { right, top, width, height, availableWidth, availableHeight } = start
-  const set = (name: string, value: number) => panel.style.setProperty('--float-' + name, Math.round(value) + 'px')
+  const set = (name: string, value: number) => panel.style.setProperty(name, Math.round(value) + 'px')
   if (action === 'move') {
-    set('right', clamp(right - dx, margin, availableWidth - width - margin))
-    set('top', clamp(top + dy, margin, availableHeight - height - margin))
+    set('--float-right', clamp(right - dx, margin, availableWidth - width - margin))
+    set('--float-top', clamp(top + dy, margin, availableHeight - height - margin))
     return
   }
   if (action !== 'height' && dx) {
-    set('right', right)
-    set('width', clamp(width - dx, 320, availableWidth - right - margin))
+    set('--float-right', right)
+    set('--float-width', clamp(width - dx, 320, availableWidth - right - margin))
   }
   if (action !== 'width' && dy) {
-    set('top', top)
-    set('height', clamp(height + dy, 200, availableHeight - top - margin))
+    set('--float-top', top)
+    set('--float-height', clamp(height + dy, 200, availableHeight - top - margin))
   }
 }
 

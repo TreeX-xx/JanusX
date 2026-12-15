@@ -37,7 +37,7 @@ export async function readTaskDraft(root: string, uri: string): Promise<HarnessT
   })
 }
 
-// Note: explicit adoption fills the executable contract - see .agents/notes/agent/task-contract-adoption.md
+// Note: explicit adoption fills the executable contract - see .agents/notes/agent/harness/task-contract-adoption.md
 export function acceptedTaskMarkdown(note: ParsedNote, uri: string, repoId: string, input: HarnessTaskContractInput, index: NoteIndex): string {
   if (note.meta.execution) fail('BUSY', 'A task with execution cannot be adopted again')
   if (!['draft', 'proposed'].includes(note.meta.lifecycle)) fail('NOT_READY', 'Only draft or proposed tasks can be adopted')

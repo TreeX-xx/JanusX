@@ -3,8 +3,18 @@ export interface NativeSideChatOwner {
   threadId: string
 }
 
+export interface SideChatSettings {
+  model: string
+  effort: string | null
+}
+
+export interface SideChatOptions {
+  settings?: SideChatSettings
+  imagePaths?: string[]
+}
+
 export type NativeSideChatCommand =
-  | { type: 'ask'; owner: NativeSideChatOwner; requestId: string; text: string }
+  | ({ type: 'ask'; owner: NativeSideChatOwner; requestId: string; text: string } & SideChatOptions)
   | { type: 'stop'; owner: NativeSideChatOwner; requestId: string }
   | { type: 'dispose'; owner: NativeSideChatOwner }
 

@@ -34,6 +34,10 @@
   background: var(--pane-surface, var(--shell-canvas));
 }
 
+/* A frame captures the release in its own document when a tab is dropped over its page. */
+[data-tab-drag-pending] .pane iframe,
+body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
+
 .pane:has([data-session-canvas='conversation']) { --pane-surface: var(--workspace-layer, var(--shell-canvas)); }
 .pane:has([data-session-canvas='terminal']) { --pane-surface: var(--workspace-layer, var(--terminal-background)); }
 
@@ -97,7 +101,21 @@
 .headingButton:hover .headingMore, .headingButton:focus-visible .headingMore { opacity: 1; }
 .headingAccessory { flex: none; }
 
-.controls [data-superagent-toolbar] {
+.companionSwitch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--shell-border-soft);
+  color: var(--shell-text);
+  font-size: 12px;
+}
+.companionSwitch button { padding: 3px 8px; border-radius: 6px; }
+.companionSwitch button:hover { background: var(--shell-hover); }
+:global([data-companion-compact="true"] [data-companion-return]) { display: none; }
+
+.headingAccessory [data-superagent-toolbar] {
   padding-inline-end: 8px;
   margin-inline-end: 4px;
   border-inline-end: 1px solid var(--shell-border);
@@ -177,6 +195,36 @@
   user-select: none;
   touch-action: none;
   transition: color 140ms ease, background-color 140ms ease;
+}
+
+/* Note: .agents/notes/workbench/global-tool-layout.md */
+[data-tool-pane] { container: tool-pane / inline-size; }
+[data-tool-pane] > .header { height: 34px; padding: 2px 5px; }
+[data-tool-pane] .strip { height: 28px; }
+[data-tool-pane] .tab[role="tab"] {
+  flex: 0 0 auto;
+  max-width: min(148px, 100%);
+  height: 28px;
+  padding: 0 7px;
+  font-family: inherit;
+  white-space: nowrap;
+}
+[data-tool-pane] .tab svg { flex-shrink: 0; }
+[data-tool-pane] .tab[data-active='true'] [data-tab-close] { opacity: 0.65; }
+[data-tool-pane] [data-tab-close]:focus-visible {
+  outline: 1px solid var(--shell-muted);
+  outline-offset: -1px;
+}
+[data-tool-pane] .controls { height: 28px; padding-left: 2px; }
+
+@media (hover: none) {
+  [data-tool-pane] .tab [data-tab-close] { opacity: 0.65; }
+}
+
+@container tool-pane (max-width: 380px) {
+  [data-tool-pane] > .header:has([data-superagent-toolbar]) { flex-wrap: wrap; height: auto; }
+  .headingAccessory:has([data-superagent-toolbar]) { order: 1; flex-basis: 100%; }
+  .headingAccessory [data-superagent-toolbar] { justify-content: flex-end; border: 0; margin: 0; }
 }
 
 .tab:hover:not([data-active='true']) {

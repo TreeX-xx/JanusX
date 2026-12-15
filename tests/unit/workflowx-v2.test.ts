@@ -39,6 +39,25 @@ async function fixture() {
   return { root, service: new HarnessNoteService() }
 }
 
+it('opens the same home scope from source bytes, refreshes edited bodies and rejects ambiguous identities outside it', async () => {
+  const { root, service } = await fixture()
+  const signal = new AbortController().signal
+  const home = await service.readHome(root, signal)
+  const full = (await service.projectView(root)).blueprint
+  const homeIds = (graph: typeof full) => projectModuleBrowse(graph, projectArchitecture(graph), null).graph.nodeIds
+  expect(homeIds(home!.blueprint)).toEqual(homeIds(full))
+  expect(Object.keys(home!.sources).sort()).toEqual([id(1), id(2), id(3)])
+  const child = home!.sources[id(2)]
+  const changed = child.raw.replace('Maintained source 2.', 'Edited source 2.')
+  await writeFile(join(root, child.relPath), changed)
+  const reopened = await service.readHome(root, signal)
+  expect(reopened!.sources[id(2)].raw).toBe(changed)
+  expect(reopened!.sources[id(2)].sha256).not.toBe(child.sha256)
+  const deep = join(root, '.agents/notes/child/parser/deep.md')
+  await writeFile(deep, (await readFile(deep, 'utf8')).replace(id(7), id(2)))
+  expect(await service.readHome(root, signal)).toBeNull()
+})
+
 it('browses immediate module ownership without changing the source, and shares wiki ancestry', async () => {
   const { root, service } = await fixture()
   const source = (await service.projectView(root)).blueprint, before = structuredClone(source)

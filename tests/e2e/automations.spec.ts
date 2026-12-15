@@ -144,3 +144,62 @@ for (const theme of ['dark', 'planche']) for (const width of [300, 420]) test(`t
   expect(await overflow()).toBe(false)
   await page.screenshot({ path: test.info().outputPath(`editor-${theme}-${width}.png`) })
 })
+
+for (const width of [300, 420]) test(`review targets and Agent drafts fit ${width}px and require confirmation`, async ({ page }) => {
+  await page.goto(`/automations.html?lang=en&width=${width}`)
+  const input = { ...dailyReviewTemplate('project'), name: 'Review branches', providerId: 'a', modelId: 'b', additionalTargets: [{ workspaceId: 'project', branch: 'dev' }] }
+  await page.evaluate(input => {
+    const host = window as unknown as { automationFixture: { receiveDraft(draft: AutomationDraft): void } }
+    host.automationFixture.receiveDraft({ input, fromAgent: true })
+  }, input)
+  await expect(page.locator('.automation-agent-draft')).toContainText('Unsaved')
+  await expect(page.locator('.automation-target')).toHaveCount(2)
+  expect(await page.evaluate(() => window.electron.automations.list())).toEqual([])
+  const save = page.getByRole('button', { name: 'Save task', exact: true })
+  await page.getByRole('button', { name: 'Add target' }).click()
+  await expect(save).toBeDisabled()
+  const branch = page.locator('.automation-target').last().locator('input').first()
+  await branch.fill('main')
+  await expect(page.getByRole('alert')).toContainText('duplicate')
+  await expect(save).toBeDisabled()
+  await branch.fill('feature/more')
+  await expect(save).toBeEnabled()
+  await page.getByRole('button', { name: 'Remove target 2' }).click()
+  const panel = page.locator('.automation-panel')
+  expect(await panel.evaluate(node => [...node.querySelectorAll('.automation-scroll,.automation-target,.automation-editor')].every(element => element.scrollWidth <= element.clientWidth + 1))).toBe(true)
+  await panel.screenshot({ path: test.info().outputPath('review-targets.png') })
+  await save.click()
+  await expect(page.locator('.automation-task-excerpt')).toContainText('Targets · 2')
+  expect(await page.evaluate(() => window.electron.automations.list())).toMatchObject([{ enabled: false, additionalTargets: [{ workspaceId: 'project', branch: 'feature/more' }] }])
+})
+
+for (const width of [300, 420]) test(`folder reviews can register a local workspace and mix branches at ${width}px`, async ({ page }) => {
+  await page.goto(`/automations.html?lang=en&width=${width}`)
+  await createCard(page)
+  await page.getByRole('button', { name: 'Add task', exact: true }).click()
+  await page.getByRole('button', { name: 'Folder review', exact: true }).click()
+  const panel = page.locator('.automation-panel'), rows = panel.locator('.automation-target')
+  await expect(rows.first().getByRole('button', { name: 'Folder', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows.first().locator('input')).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Add whitespace check' })).toBeDisabled()
+  await page.evaluate(() => {
+    Object.assign(window.electron, {
+      dialog: { openDirectory: async () => ({ filePaths: ['/fixture/Reports'], canceled: false }) },
+      workspace: { create: async (data: object) => ({ ...data, id: 'reports', clis: [], layout: { mode: 'tabs', positions: [] } }) },
+    })
+  })
+  await rows.first().getByRole('combobox', { name: 'Project' }).click()
+  await page.getByRole('option', { name: /Add local folder/ }).click()
+  await expect(rows.first()).toContainText('/fixture/Reports')
+  await panel.getByRole('button', { name: 'Add target' }).click()
+  await expect(rows).toHaveCount(2)
+  await rows.last().getByRole('button', { name: 'Git branch' }).click()
+  await expect(rows.last().locator('input').first()).toHaveValue('main')
+  await expect(rows.first().locator('input')).toHaveCount(0)
+  await rows.first().scrollIntoViewIfNeeded()
+  expect(await panel.evaluate(node => [...node.querySelectorAll('.automation-scroll,.automation-target,.automation-editor')].every(element => element.scrollWidth <= element.clientWidth + 1))).toBe(true)
+  await panel.screenshot({ path: test.info().outputPath('folder-targets.png') })
+  await panel.getByRole('button', { name: 'Save task', exact: true }).click()
+  await expect(panel.locator('.automation-editor')).toHaveCount(0)
+  expect(await page.evaluate(() => window.electron.automations.list())).toMatchObject([{ source: 'folder', workspaceId: 'reports', branch: '', enabled: false, additionalTargets: [{ workspaceId: 'project', branch: 'main' }] }])
+})

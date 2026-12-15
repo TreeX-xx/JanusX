@@ -8,21 +8,29 @@ import { CLAUDE_CLEAR_COMMANDS, parseConversationSlashCommand, type Conversation
 import styles from './AgentSessionPane.module.css'
 import { WorktreeSelect } from './WorktreeSelect'
 import { ConversationContext } from './ConversationContext'
-import { ConversationInput, type ConversationInputHandle } from './ConversationInput'
+import { ConversationInput, moveInputHistory, type ConversationInputHandle } from './ConversationInput'
 import { activeConversationReferences, type ConversationReference } from '../../../shared/conversation-context'
 import { insertConversationNewline } from '../lib/conversation-input'
 import { InputHistoryCursor, rememberConversationInput, mergeInputHistory, useConversationInputHistory, type InputHistoryEntry } from '../stores/conversation-input-history'
 import { EffortActivation, EffortGlyph, effortToneClass } from './ReasoningEffort'
 import { SpeedGlyph, SpeedTrace, speedLevel, type SpeedLevel } from './ResponseSpeed'
-import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice as Choice } from './ComposerOptions'
+import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, composerEfforts, composerModelProviders, composerModelChoices, matchesComposerChoice, type ComposerChoice as Choice } from './ComposerOptions'
 import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
+import { Button } from '@janusx/ui'
+import { useWorkerShortcuts, type PluginShortcut } from './janus/useWorkerShortcuts'
+import { openAutomationShortcut } from '@/stores/automations'
+import { automationShortcut, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
+import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
+import { openTerminalDesign } from '@/design/open-preview'
+import { openExtensionView } from '@/extensions/workbench'
+import { useExtensionViews } from '@/extensions/react'
+import { DESIGN_VIEW } from '../../../shared/design/plugin'
 
-// Interaction contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Interaction contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 type Panel = 'commands' | 'model' | 'effort' | 'speed'
 type SpeedFeedback = { tier: SpeedLevel; phase: 'pending' | 'accepted' | 'confirmed' }
-const effortOrder = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 
 export function AgentComposer({ terminalId, historyScope, workspacePath, references, snapshot, visible, setDraft, inputRef, canSend, hasOutgoing, busy, switching, send, action, changeMode }: {
   terminalId: string
@@ -37,14 +45,15 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   hasOutgoing: boolean
   busy: boolean
   switching: boolean
-  send(delivery?: 'queue' | 'steer'): Promise<void>
+  send(delivery?: 'queue' | 'steer', figma?: FigmaCapabilityContext): Promise<void>
   action(command: ConversationCommand): Promise<boolean>
   changeMode(mode: 'terminal' | 'conversation'): Promise<void>
 }) {
   const { t } = useTranslation('terminal')
   const draft = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.conversationDraft ?? '')
   const projectId = useWorkspaceStore(state => findTerminalInState(state, terminalId)?.workspaceId)
-  const figma = useCodexFigma(terminalId, snapshot, draft, visible, canSend, send)
+  const toolViews = useExtensionViews()
+  const figma = useCodexFigma(terminalId, snapshot, draft, visible, canSend, context => send(undefined, context), projectId, workspacePath)
   const activeReferences = activeConversationReferences(draft, references)
   const hasDraft = Boolean(draft.trim() || activeReferences.length)
   const localHistory = useConversationInputHistory(state => state.entries[historyScope])
@@ -59,10 +68,12 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }, [terminalId, historyScope, snapshot?.mode, snapshot?.threadId])
   const [importing, setImporting] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
+  const [automationError, setAutomationError] = useState(false)
+  const [designError, setDesignError] = useState(false)
+  useEffect(() => { setDesignError(false); setAutomationError(false) }, [draft, terminalId])
   const [panel, setPanel] = useState<Panel | null>(null)
   const [search, setSearch] = useState('')
   const [modelProvider, setModelProvider] = useState('')
-  const [pickerHeight, setPickerHeight] = useState<number>()
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [selectionFailed, setSelectionFailed] = useState(false)
@@ -71,7 +82,6 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const speedRequest = useRef<SpeedFeedback | null>(null)
   const [acceptedCommand, setAcceptedCommand] = useState<string | null>(null)
   useEffect(() => { setAcceptedCommand(null) }, [terminalId, snapshot?.threadId])
-  const root = useRef<HTMLFormElement>(null)
   const picker = useRef<HTMLDivElement>(null)
   const submitButton = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -130,22 +140,19 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   }, [panel, hasSpeedMenu])
   const slashPanel: Panel = snapshot?.capabilities.settings && slash?.name === 'model' ? 'model' : snapshot?.capabilities.settings && slash?.name === 'effort' ? 'effort' : 'commands'
   const currentPanel = contextOpen ? null : (panel === 'speed' && !hasSpeedMenu ? null : panel) ?? (slash && dismissed !== draft ? slashPanel : null)
-  useLayoutEffect(() => {
-    const composer = root.current, body = composer?.closest(`.${styles.conversation}`)
-    if (!currentPanel || !composer || !body) return
-    const measure = () => setPickerHeight(Math.min(360, Math.max(0, composer.getBoundingClientRect().top - body.getBoundingClientRect().top - 12)))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(body); observer.observe(composer)
-    return () => observer.disconnect()
-  }, [currentPanel])
+  const pluginShortcuts: PluginShortcut[] = projectId && snapshot?.engine === 'codex'
+    ? (['notion', 'mermaid'] as const).flatMap(id => {
+      const viewId = id === 'notion' ? 'extension:official.notion/pages' : 'extension:official.mermaid/diagram'
+      const view = toolViews.find(item => item.id === viewId)
+      return view ? [{ kind: 'plugin' as const, id, label: view.title, open: () => openExtensionView(viewId) }] : []
+    }) : []
+  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts)
   const query = panel ? search : slashPanel === 'commands' ? slash?.name ?? '' : slash?.query ?? ''
-  const groupedModels = snapshot?.engine === 'opencode' && snapshot.models.some(option => option.provider)
-  const modelProviders = groupedModels ? [...new Map(snapshot.models.flatMap(option => option.provider ? [[option.provider.id, option.provider] as const] : [])).values()] : []
+  const modelProviders = composerModelProviders(snapshot)
+  const groupedModels = modelProviders.length > 0
   const providerFilter = modelProviders.some(provider => provider.id === modelProvider) ? modelProvider : ''
   useEffect(() => { setModelProvider('') }, [terminalId, snapshot?.threadId, currentPanel])
-  const efforts = [...(model?.efforts ?? [])]
-  if (snapshot?.engine !== 'opencode') efforts.sort((a, b) => effortOrder.indexOf(a.effort) - effortOrder.indexOf(b.effort))
+  const efforts = composerEfforts(snapshot, model)
   const initializing = !snapshot || snapshot.connection === 'starting'
   const effortLabel = snapshot?.effort && snapshot.effort !== 'default'
     ? t(`conversation.efforts.${snapshot.effort}`, { defaultValue: snapshot.effort })
@@ -271,24 +278,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         })
       },
     }] : []
-  // Preserve native identities while grouping only the OpenCode presentation.
-  // All engines retain the same option rows and keyboard navigation.
-  const orderedModels = groupedModels ? [...modelProviders.flatMap(provider => (snapshot?.models ?? []).filter(option => option.provider?.id === provider.id)), ...snapshot.models.filter(option => !option.provider)] : snapshot?.models ?? []
-  const modelNameCounts = new Map<string, number>()
-  if (currentPanel === 'model') for (const option of orderedModels) {
-    const key = JSON.stringify([option.provider?.id, option.displayName])
-    modelNameCounts.set(key, (modelNameCounts.get(key) ?? 0) + 1)
-  }
-  const choices: Choice[] = (currentPanel === 'model' ? orderedModels.filter(option => !groupedModels || !providerFilter || option.provider?.id === providerFilter).map<Choice>(option => {
-    const repeatedName = (modelNameCounts.get(JSON.stringify([option.provider?.id, option.displayName])) ?? 0) > 1
-    return {
-      id: option.model, label: option.displayName, provider: groupedModels ? option.provider : undefined,
-      title: option.description && option.description !== option.model ? `${option.model}\n${option.description}` : option.model,
-      description: repeatedName ? option.model : '',
-      selected: option.model === snapshot?.model, disabled: !canConfigure,
-      run: () => void selectSettings(option.model, option.efforts.some(value => value.effort === snapshot?.effort) ? snapshot!.effort : option.defaultEffort),
-    }
-  }) : currentPanel === 'effort' ? efforts.map<Choice>(option => ({
+  const choices: Choice[] = (currentPanel === 'model' ? composerModelChoices(snapshot?.models ?? [], modelProviders, providerFilter,
+    snapshot?.model ?? null, snapshot?.effort ?? null, canConfigure, selectSettings) : currentPanel === 'effort' ? efforts.map<Choice>(option => ({
     id: option.effort, label: option.effort === 'default' ? t('conversation.defaultEffort') : t(`conversation.efforts.${option.effort}`, { defaultValue: option.effort }), description: '',
     selected: option.effort === snapshot?.effort, disabled: !canConfigure,
     run: () => void selectSettings(model!.model, option.effort),
@@ -299,7 +290,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     run: () => void selectSpeed(option.tier),
   })) : [...commands, ...nativeChoices, ...terminalChoice]).filter(option => currentPanel === 'commands' && !panel
     ? option.label.toLowerCase().startsWith('/' + query.toLowerCase())
-    : `${option.id} ${option.label} ${option.title ?? option.description} ${option.provider?.name ?? ''} ${option.provider?.id === 'opencode' ? 'zen' : ''}`.toLowerCase().includes(query.toLowerCase()))
+    : matchesComposerChoice(option, query))
   const activeChoice = choices[Math.min(active, choices.length - 1)]
   const selectedIndex = currentPanel === 'commands' && slash?.name
     ? choices.findIndex(option => option.label === '/' + slash.name && !option.id.startsWith('terminal:'))
@@ -315,7 +306,28 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         setDraft(activeChoice.completion ?? activeChoice.label + ' '); return
       }
       if (activeChoice && !activeChoice.disabled) activeChoice.run()
-    } else if (!importing) { setAcceptedCommand(null); void figma.submit() }
+    } else if (!importing) {
+      setAcceptedCommand(null)
+      const automation = automationShortcut(draft)
+      if (automation !== undefined) {
+        if (activeReferences.length) { setAutomationError(true); return }
+        if (canSend && openAutomationShortcut(automation)) setDraft('')
+        return
+      }
+      const capabilities = selectedConversationCapabilities(draft)
+      if (capabilities.includes('design') && !toolViews.some(view => view.id === DESIGN_VIEW)) {
+        setDesignError(true)
+        return
+      }
+      const preview = capabilities.length === 1 && capabilities[0] === 'design' && !activeReferences.length
+        ? designViewRequest(plainCapabilityText(draft)) : undefined
+      if (preview && canSend) {
+        if (openTerminalDesign(terminalId, preview.source)) setDraft('')
+        else setDesignError(true)
+        return
+      }
+      void figma.submit()
+    }
   }
   const keyboard = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLDivElement>) => {
     if (insertConversationNewline(event, text => { setDraft(text); setPanel(null); setDismissed(null) })) return
@@ -323,17 +335,9 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       if (event.key === 'Enter' && event.currentTarget.tagName === 'INPUT') event.preventDefault()
       return
     }
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !currentPanel && event.target === inputRef.current?.element && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-      const input = inputRef.current!
-      const text = input.isHistoryBoundary(event.key)
-        ? historyCursor.current.move(event.key, draft, input.selectionStart, input.selectionEnd, mergeInputHistory(localHistory ?? [], nativeHistory))
-        : undefined
-      if (text !== undefined) {
-        event.preventDefault(); event.stopPropagation(); setDraft(text); setDismissed(text)
-        requestAnimationFrame(() => { if (input.isConnected) { const position = event.key === 'ArrowUp' ? 0 : text.length; input.setSelectionRange(position, position) } })
-        return
-      }
-    }
+    if (!currentPanel && event.target === inputRef.current?.element && shortcuts.keyDown(event)) return
+    if (!currentPanel && moveInputHistory(event, inputRef.current, historyCursor.current, draft, setDraft,
+      () => mergeInputHistory(localHistory ?? [], nativeHistory), setDismissed)) return
     if (event.key === 'Escape' && currentPanel) { event.preventDefault(); event.stopPropagation(); if (!panel && currentPanel !== 'commands') { setDraft('/'); inputRef.current?.focus() } else close(true); return }
     const nextIndex = currentPanel ? composerOptionIndex(event.key, active, choices.length, currentPanel === 'effort') : undefined
     if (nextIndex !== undefined) {
@@ -350,28 +354,31 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     }
   }
 
-  return <form ref={root} className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
+  return <form className={styles.composer} onSubmit={event => { event.preventDefault(); submit() }}>
+    {shortcuts.control}
     {figma.notice}
+    {automationError && <p role="alert" className={styles.pickerMessage}>{t('common:automations.attachmentConflict')}</p>}
+    {designError && <p role="alert" className={styles.pickerMessage}>{t('conversation.capabilities.designUnavailable')}</p>}
     {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}
     {showSpeed && <span className="sr-only" role="status">{speedPhase && t(speedPending ? 'conversation.speedChanging' : 'conversation.speedChanged', { speed: t(`conversation.speed.${speedIcon}`) })}</span>}
     {effortFeedback.id > 0 && <EffortActivation key={effortFeedback.id} effort={effortFeedback.effort} suppressed={Boolean(currentPanel || speedFeedback)}
       label={effortFeedback.effort && effortFeedback.effort !== 'default' ? t(`conversation.efforts.${effortFeedback.effort}`, { defaultValue: effortFeedback.effort }) : t('conversation.defaultEffort')}
       status={t('conversation.effortActivated')} />}
-    {currentPanel && <ComposerOptions id={listId} kind={currentPanel} title={t(`conversation.picker.${currentPanel}`)} options={choices} active={active} onActiveChange={setActive} onKeyDown={keyboard}
-      maxHeight={pickerHeight} containerRef={picker} searchRef={searchRef} listRef={optionList} focusList={panel === 'effort' || panel === 'speed'}
+    {currentPanel && <ComposerOptions id={listId} kind={currentPanel} trigger={!panel ? '/' : undefined} title={t(`conversation.picker.${currentPanel}`)} options={choices} active={active} onActiveChange={setActive} onKeyDown={keyboard}
+      containerRef={picker} searchRef={searchRef} listRef={optionList} focusList={panel === 'effort' || panel === 'speed'}
       back={!panel && currentPanel !== 'commands' ? {label:t('conversation.picker.commands'),run:()=>{setDraft('/');inputRef.current?.focus()}} : undefined}
       hint={currentPanel !== 'effort' ? {label:t('conversation.compactCommandKeys'),title:t('conversation.commandKeys')} : undefined}
       search={currentPanel === 'model' || panel === 'commands' ? {value:query,onChange:value=>panel?setSearch(value):setDraft('/model '+value),label:t('conversation.searchOptions'),placeholder:t(groupedModels && currentPanel === 'model'?'conversation.searchModels':'conversation.searchOptions')} : undefined}
       emptyMessage={currentPanel === 'model' && !snapshot?.modelsLoading && !snapshot?.modelsError
-        ? t(orderedModels.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')
+        ? t(snapshot?.models.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')
         : undefined}
       providers={currentPanel === 'model' && groupedModels ? {label:t('conversation.modelProvider'),allLabel:t('conversation.allProviders'),value:providerFilter,options:modelProviders,onChange:setModelProvider} : undefined}
-      footer={currentPanel !== 'commands' && <><span title={t(snapshot?.engine === 'claude'?'conversation.claudeSessionSettings':'conversation.nextTurnSettings')}>{t('conversation.nextTurnShort')}</span>{currentPanel === 'effort' && <span>{t('conversation.effortKeys')}</span>}
-        {currentPanel === 'model' && snapshot?.engine === 'opencode' && <button className={styles.modelRefresh} type="button" disabled={!available || snapshot.modelsLoading} title={t('conversation.refreshModels')} onClick={()=>void action({type:'models',controlEpoch:snapshot.controlEpoch})}><RefreshCw size={12} aria-hidden="true" />{t('conversation.refreshModels')}</button>}</>}>
-      {currentPanel === 'commands' && snapshot?.capabilities.commands && <div className={styles.pickerMessage}>
-        {snapshot.commandsLoading ? <span role="status">{t('conversation.catalog.loading')}</span> : <button type="button" disabled={!available} onClick={() => void action({ type: 'commands', controlEpoch: snapshot.controlEpoch })}><RefreshCw size={12} aria-hidden="true" /> {t('conversation.catalog.refresh')}</button>}
+      footer={currentPanel === 'commands' ? snapshot?.capabilities.commands && <>
+        {snapshot.commandsLoading ? <span role="status">{t('conversation.catalog.loading')}</span>
+          : <button className={styles.pickerRefresh} type="button" disabled={!available} onClick={() => void action({ type: 'commands', controlEpoch: snapshot.controlEpoch })}><RefreshCw size={12} aria-hidden="true" />{t('conversation.catalog.refresh')}</button>}
         {snapshot.commandsError && <span role="alert">{t('conversation.catalog.failed')}</span>}
-      </div>}
+      </> : <><span title={t(snapshot?.engine === 'claude'?'conversation.claudeSessionSettings':'conversation.nextTurnSettings')}>{t('conversation.nextTurnShort')}</span>{currentPanel === 'effort' && <span>{t('conversation.effortKeys')}</span>}
+        {currentPanel === 'model' && snapshot?.engine === 'opencode' && <button className={styles.pickerRefresh} type="button" disabled={!available || snapshot.modelsLoading} title={t('conversation.refreshModels')} onClick={()=>void action({type:'models',controlEpoch:snapshot.controlEpoch})}><RefreshCw size={12} aria-hidden="true" />{t('conversation.refreshModels')}</button>}</>}>
       {currentPanel !== 'commands' && snapshot?.modelsLoading && <p className={styles.pickerMessage} role="status">{t('conversation.modelsLoading')}</p>}
       {currentPanel !== 'commands' && snapshot?.modelsError && <div className={styles.pickerMessage} role="alert">{t('conversation.modelsFailed')}<button type="button" disabled={!available} onClick={() => snapshot && void action({ type: 'models', controlEpoch: snapshot.controlEpoch })}>{t('conversation.retryModels')}</button></div>}
       {unsupportedArguments && <p className={styles.pickerMessage} role="status">{t('conversation.commandArgumentsUnsupported')}</p>}
@@ -381,11 +388,18 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     </ComposerOptions>}
     {acceptedCommand && !draft && !snapshot?.turnId && <p className={styles.pickerMessage} role="status">{t('conversation.catalog.accepted', { command: acceptedCommand })}</p>}
     {snapshot?.engine === 'codex' && <CodexQuotaNotice id={terminalId} />}
-    <ConversationContext inputRef={inputRef} terminalId={terminalId} workspacePath={workspacePath} references={references} draft={draft} setDraft={setDraft} disabled={busy || switching} onImporting={setImporting} open={contextOpen} onOpenChange={changeContextOpen} pickerActive={Boolean(currentPanel)}>
-    {addControl => <>
-    <ConversationInput ref={inputRef} references={references} value={draft} disabled={switching} workspacePath={workspacePath} onChange={text => { setDraft(text); setContextOpen(false); setPanel(null); setDismissed(null) }}
+    <ConversationContext inputRef={inputRef} terminalId={terminalId} workspacePath={workspacePath} references={references} draft={draft} setDraft={setDraft} disabled={!visible || busy || switching} onImporting={setImporting} open={contextOpen} onOpenChange={changeContextOpen} pickerActive={Boolean(currentPanel || shortcuts.open)}
+      extraMenu={close => <>
+        {toolViews.some(view => view.id === DESIGN_VIEW) && <button className={styles.commandOption} type="button" onClick={() => { setDesignError(!openTerminalDesign(terminalId)); close() }}>{t('conversation.capabilities.openPreview')}</button>}
+        {pluginShortcuts.map(item => <Button key={item.id} variant="plain" className={styles.commandOption} onClick={() => { item.open(); close() }}>{item.label}</Button>)}
+        {projectId && toolViews.some(view => view.id === 'extension:official.figma/design') && <button className={styles.commandOption} type="button" onClick={() => { openExtensionView('extension:official.figma/design'); close() }}>{t('conversation.capabilities.figma')}</button>}
+      </>}>
+    {(addControl, mentionMenu) => <>
+    {mentionMenu}
+    <ConversationInput ref={inputRef} references={references} value={draft} disabled={switching} workspacePath={workspacePath} capabilityShortcuts onChange={text => { setDraft(text); setContextOpen(false); setPanel(null); setDismissed(null) }}
       aria-autocomplete="list" aria-expanded={Boolean(currentPanel && !panel)} aria-controls={currentPanel && !panel ? listId : undefined}
       aria-activedescendant={currentPanel && !panel && activeChoice ? `${listId}-${Math.min(active, choices.length - 1)}` : undefined}
+      {...shortcuts.inputAria}
       label={t('conversation.prompt', { agent: snapshot ? t(`provider.${snapshot.engine}`) : '' })} placeholder={t('conversation.placeholder')} title={t('conversation.inputHint')} onKeyDown={keyboard} />
     <div className={styles.composerActions}>
       {addControl}

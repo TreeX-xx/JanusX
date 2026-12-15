@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "official.mermaid",
+  "name": "Mermaid",
+  "description": "离线编辑与预览 Mermaid 图表，将图表源码带入会话。",
+  "version": "0.1.0",
+  "engines": { "pluginApi": "^1.0.0" },
+  "capabilities": {
+    "required": ["views.workspace", "commands.openView", "menus.toolbox", "context.project", "workspace.handoff",
+      "documents.viewers", "documents.readText", "documents.applyEdit", "documents.draft"],
+    "optional": []
+  },
+  "permissions": [
+    { "name": "workspace.context.read" }, { "name": "ui.views.open" }, { "name": "ui.workspace" },
+    { "name": "documents.read" }, { "name": "documents.edit" }, { "name": "documents.draft" }
+  ],
+  "contributes": {
+    "views": [
+      { "id": "diagram", "title": "Mermaid", "entry": "dist/diagram.html", "location": "workspace", "scope": "project", "instancePolicy": "single", "icon": "file" }
+    ],
+    "viewers": [{ "id": "mermaid", "title": "Mermaid", "view": "diagram", "extensions": [".mmd", ".mermaid"] }],
+    "commands": [{ "id": "open", "title": "Mermaid", "action": { "type": "openView", "view": "diagram" } }],
+    "menus": [{ "location": "toolbox", "command": "open", "when": "projectOpen" }]
+  }
+}

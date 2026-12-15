@@ -1,6 +1,6 @@
 import { APP_REPOSITORY_URL, UPDATER_RELEASES_URL } from '../../../shared/ipc/updater'
 import { EXPERIMENTAL_ENABLED_ALL } from '../../../shared/ipc/experimental'
-import { DEFAULT_APPEARANCE, readAppearance, type AppearancePreferences, type AppearanceSnapshot } from '../../../shared/ipc/theme'
+import { readAppearance, type AppearancePreferences, type AppearanceSnapshot } from '../../../shared/ipc/theme'
 import type { ExternalCliToolId } from '../../../shared/ipc/external-cli'
 
 export function installElectronApiFallback(): void {
@@ -9,16 +9,19 @@ export function installElectronApiFallback(): void {
   const appearanceKey = 'janusx-preview-appearance'
   const languageKey = 'janusx-preview-language'
   const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
-  function storedAppearance(): AppearancePreferences | null {
+  function storedAppearance(): Partial<AppearancePreferences> | null {
     try {
       const raw = localStorage.getItem(appearanceKey)
-      return raw === null ? null : readAppearance(JSON.parse(raw))
+      const saved = raw === null ? null : JSON.parse(raw)
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null
     } catch { return null }
   }
   async function appearance(): Promise<AppearanceSnapshot> {
-    const saved = storedAppearance() ?? { ...DEFAULT_APPEARANCE, theme: await window.electron.theme.get() }
+    const raw = storedAppearance() ?? { theme: await window.electron.theme.get() }
+    const memorySaverFollowsSystem = typeof raw.memorySaver !== 'boolean'
+    const saved = readAppearance(raw, !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     document.documentElement.style.zoom = saved.uiZoom === 100 ? '' : String(saved.uiZoom / 100)
-    return { ...saved, systemDark: saved.followSystemTheme && Boolean(colorScheme?.matches) }
+    return { ...saved, memorySaverFollowsSystem, systemDark: saved.followSystemTheme && Boolean(colorScheme?.matches) }
   }
   window.electron = {
     blueprintReview: {
@@ -43,9 +46,6 @@ export function installElectronApiFallback(): void {
       credentialStatus: () => Promise.resolve(false),
       credentialGet: () => Promise.reject(new Error('Electron review API is unavailable')),
       credentialSet: () => Promise.reject(new Error('Electron review API is unavailable')),
-      mcpStatus: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
-      mcpChange: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
-      mcpProbe: () => Promise.reject(new Error('Electron Note MCP API is unavailable')),
     },
     platform: inferPlatform(),
     workspace: {
@@ -73,9 +73,12 @@ export function installElectronApiFallback(): void {
       openPreviewLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer') },
       updateHtmlPreview: unavailable,
       closeHtmlPreview: unavailable,
+      openVideoPreview: unavailable,
+      closeVideoPreview: unavailable,
       read: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       save: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       readBinary: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
+      readStl: () => Promise.resolve({ error: 'read-failed' }),
       stat: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       reveal: () => Promise.resolve({ success: false, error: 'Electron file API is unavailable' }),
     },
@@ -234,42 +237,24 @@ export function installElectronApiFallback(): void {
       shareExport: () => unavailableJanus(),
       shareImportPreview: () => unavailableJanus(),
       shareImportApply: () => unavailableJanus(),
-      runPrepare: () => unavailableJanus(),
-      runStart: () => unavailableJanus(),
       runStatus: () => unavailableJanus(),
       runList: () => unavailableJanus(),
-      runCancel: () => unavailableJanus(),
       runCloseout: () => unavailableJanus(),
-      runHandoff: () => unavailableJanus(),
       runHandoffRead: () => unavailableJanus(),
-      runTakeover: () => unavailableJanus(),
       runThreads: () => unavailableJanus(),
       runThread: () => unavailableJanus(),
       runTranscript: () => unavailableJanus(),
-      runThreadClose: () => unavailableJanus(),
-      runReview: () => unavailableJanus(),
-      runFinish: () => unavailableJanus(),
-      runRepair: () => unavailableJanus(),
       noteChatChanges: async () => [],
       undoPreview: () => unavailableJanus(),
       undoApply: () => unavailableJanus(),
       migratePreview: () => unavailableJanus(),
       migrateApply: () => unavailableJanus(),
-      runExecute: () => unavailableJanus(),
-      runPause: () => unavailableJanus(),
-      runResume: () => unavailableJanus(),
-      runRebaseline: () => unavailableJanus(),
-      runAbort: () => unavailableJanus(),
       onChanged: () => () => {},
     },
     office: {
       detect: unavailable, listFiles: unavailable, startPreview: unavailable, stopPreview: unavailable,
       reloadPreview: unavailable, buildPrompt: unavailable,
       onFilesChanged: () => () => {}, onWatchEvicted: () => () => {},
-    },
-    workflowx: {
-      detect: (workspaceId: string | null) => Promise.resolve({ workspaceId, status: 'uncertain' as const, sources: [], checkedAt: Date.now(), unavailable: true }),
-      openRepository: () => Promise.resolve(false),
     },
     externalCli: {
       detect: () => Promise.resolve({ toolId: 'claude' as const, installed: false, runnable: false, hint: 'Electron API is unavailable' }),
@@ -317,6 +302,7 @@ export function installElectronApiFallback(): void {
     },
     session: {
       list: () => Promise.resolve([]),
+      historyPage: async () => ({ sessions: [], total: 0, counts: { all: 0, archived: 0 }, offset: 0, revision: 0 }),
       recent: () => Promise.resolve({ sessions: [], bindings: {} }),
       refreshLiveTitles: async () => {},
       get: () => Promise.resolve(null),
@@ -376,8 +362,6 @@ export function installElectronApiFallback(): void {
     notificationSettings: {
       get: unavailable,
       update: unavailable,
-      testFeishu: unavailable,
-      getFeishuControlStatus: unavailable,
     },
     agentSettings: {      get: () => Promise.resolve({ approvalMode: 'per-action' as const, agentMaxSteps: 40, safeCompileAutoAllow: true }),
       update: (settings: { approvalMode?: unknown; agentMaxSteps?: unknown; safeCompileAutoAllow?: unknown }) => {
@@ -398,12 +382,12 @@ export function installElectronApiFallback(): void {
       update: (settings) => Promise.resolve({ ...EXPERIMENTAL_ENABLED_ALL, ...settings }),
     },
     theme: {
-      get: async () => storedAppearance()?.theme ?? DEFAULT_APPEARANCE.theme,
+      get: async () => readAppearance(storedAppearance() ?? {}).theme,
       getPreferences: appearance,
       updatePreferences: async patch => {
         const current = await appearance()
         const theme = patch.theme === undefined ? current.theme : await window.electron.theme.update(patch.theme)
-        localStorage.setItem(appearanceKey, JSON.stringify(readAppearance({ ...current, ...patch, theme })))
+        localStorage.setItem(appearanceKey, JSON.stringify({ ...storedAppearance(), ...patch, theme }))
         return appearance()
       },
       onPreferencesChanged: callback => {
@@ -484,6 +468,9 @@ export function installElectronApiFallback(): void {
       onFocusChanged: () => () => {},
       getMaximized: () => Promise.resolve(false),
       onMaximizedChanged: () => () => {},
+      getFullScreen: () => Promise.resolve(false),
+      onFullScreenChanged: () => () => {},
+      setFullScreen: unavailable,
       minimize: unavailable,
       maximize: unavailable,
       close: unavailable,

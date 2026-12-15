@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/requirements/element-picker-ai-edit.md
+// Note: .agents/notes/workbench/browser/requirements/element-picker-ai-edit.md
 import {
   app,
   ipcMain,

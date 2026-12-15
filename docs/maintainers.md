@@ -94,13 +94,17 @@ npm run publish:win
 3. 在插件仓库创建公开 Release，标签用 `<插件>-v<版本>`，并上传这一个 `.jxp`。例如圆桌 `0.2.1` 使用 `roundtable-v0.2.1` 和 `official.roundtable-0.2.1.jxp`。已发布版本的附件按原字节保留。
 4. 对同一个插件选择 `catalog` 再运行工作流。它从公开下载地址验签和核对包内容，再将该条目合入现有目录并触发 Pages 构建。独立发布与每日续签串行更新目录。目录操作失败时可在该插件仍为相同源码版本时重试。
 
-目标桌面尚未公开时，可先将兼容版本的签名包上传到插件仓库的预发布 Release。将插件源码、固定构建提交和已验收的文件摘要合入 main，运行 **Sign reviewed plugin candidates**。从 Actions 下载签名包，按插件和版本分别上传并回读验签。当前市场目录在兼容桌面版公开后再更新。[候选版本记录](../.agents/notes/planning/workflowx-plugin.md)
+目标桌面尚未公开时，可先将兼容版本的签名包上传到插件仓库的预发布 Release。将插件源码、固定构建提交和已验收的文件摘要合入 main，运行 **Sign reviewed plugin candidates**。从 Actions 下载签名包，按插件和版本分别上传并回读验签。当前市场目录在兼容桌面版公开后再更新。[候选版本记录](../.agents/notes/plugins/workflowx-plugin.md)
 
 旧桌面 Release 上的自包含签名包在插件仓库按原字节归档。新桌面优先读取归档地址，找不到同版本附件时使用签名目录记录的原地址。较早的桌面版本按签名目录里的地址下载。新签名包的下载地址直接指向插件仓库。
 
 ### macOS 官方插件打包
 
-在已安装项目依赖的 Mac 上运行 `npm run plugins:package:mac`，构建 Blueprint、CPA、Docker 和 SuperAgent，生成四份自包含的 `.jxp` 和对应的 `.release.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。测试包默认声明 Apple Silicon 和 Intel 两种架构，输出的 `trust.json` 提供隔离测试宿主所需的公钥和 native 白名单。正式宿主使用仓库内预置的发布公钥。
+在已安装依赖的 Mac 上运行 `npm run plugins:package:mac`，为官方插件生成独立的 `.jxp`、对应的 `.release.json` 和隔离测试宿主使用的 `trust.json`。每次输出到 `artifacts/plugins/macos/test-*`，可追加 `-- <输出根目录>`。Build Apple Apps 仅声明 `darwin-arm64`。正式宿主使用预置的发布公钥。
+
+本地开发入口为 `npm run dev:feishu`、`npm run dev:feishu-docs` 和 `npm run dev:build-apple-apps`。它们在独立 profile 中加载测试签名包。Apple Silicon 上可用 `node scripts/plugins/check-feishu-docs-apple-desktop.mjs <测试包目录>` 验证后两个插件的桌面安装、项目入口、摘要预览和 Swift 构建。模拟器预览另需安装 iOS 运行时。
+
+从 0.9.13 起，桌面构建只包含插件宿主和官方市场公钥。设计插件独立构建、签名和发布，最低宿主版本为 0.9.13。Mac、Windows 和 Linux 打包均检查最终产物，`.jxp` 和 `bundled-plugins` 会使构建失败。
 
 正式签名前递增已发行插件各自的 manifest、package 和 lock 版本，并更新 release.json 的下载地址与平台，设置 `JANUSX_PLUGIN_KEY_ID` 与 `JANUSX_PLUGIN_SIGNING_KEY`，运行 `npm run plugins:package:mac -- --release-tag <新版本标签>`。正式包保留原平台声明，并默认加入构建机 Node.js 的 Mac 架构。可用 `--arch arm64` 或 `--arch x64` 指定已验收的目标，两种架构都验收后可传入两次。命令只生成本地文件，附件上传和目录签名另走正式发布流程。
 
@@ -114,4 +118,4 @@ macOS 先行发布时，可将该 Release 保持为公开稳定版，同时保�
 
 `verify.yml` 和 `release-win.yml` 固定使用上游 `TreeX-xx/janus-agentX`，验证还固定使用 `TreeX-xx/WorkFlowX`，避免 Fork 在自己的账号下查找缺失的依赖仓库。升级 sibling 时检查提交在远端可读取，并同步两个工作流的 agentX pin、构建顺序和开发说明。修改 `package.json` 的 `verify` 检查链时，同步 `verify.yml` 的拆分步骤。
 
-`verify` 仅保留手动触发入口和完整检查，PR 与分支 push 均不自动运行。日常合并依据本地验证记录；远端验证用于维护者主动选择的补验。GitHub 实际保护设置见本页的审核与分支保护约定。统一构建输入、正式构建收据和更多平台属于[后续设计](../.agents/notes/desktop/release-delivery-design.md)，当前 tag 对齐检查不等于已经证明开发机二进制的完整构建来源。
+`verify` 仅保留手动触发入口和完整检查，PR 与分支 push 均不自动运行。日常合并依据本地验证记录；远端验证用于维护者主动选择的补验。GitHub 实际保护设置见本页的审核与分支保护约定。统一构建输入、正式构建收据和更多平台属于[后续设计](../.agents/notes/desktop/release/release-delivery-design.md)，当前 tag 对齐检查不等于已经证明开发机二进制的完整构建来源。

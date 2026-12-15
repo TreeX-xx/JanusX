@@ -1,9 +1,8 @@
-import { AuxiliaryPanelButtons } from '@/components/right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, ToolAreaToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
-import { getAuxiliaryWorkspaceLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
-import { useAuxiliaryPanelsStore } from '../../../src/renderer/src/stores/auxiliary-panels'
+import { getWorkspaceDockLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
+import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { useEditorStore } from '../../../src/renderer/src/stores/editor'
-import { FileEditor } from '../../../src/renderer/src/components/FileEditor'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import dockStyles from '../../../src/renderer/src/components/right-tools/RightDock.module.css'
@@ -14,11 +13,18 @@ import { TitlebarToolGroup } from '../../../src/renderer/src/components/Titlebar
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
+import { extensionRegistry, openExtensionView } from '../../../src/renderer/src/extensions'
 import { useDraftCardStore } from '../../../src/renderer/src/stores/draft-card'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { BrowserBounds, BrowserSurfaceState } from '../../../src/shared/ipc/browser'
+import { openBesideSuperAgent } from '@/lib/superagent-navigation'
+import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
+import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
+import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
+import { openSuperAgent } from '@/lib/superagent-navigation'
+import type { InstalledPlugin } from '@janusx/plugin-sdk'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/styles/theme-hovers.css'
@@ -62,6 +68,27 @@ workspace.openMarkdownInWorkspace()
 const draft = useDraftCardStore.getState().addDraft('A')
 useDraftCardStore.getState().updateDraft('A', draft, { content: 'Document from project A', title: 'Project A notes' })
 useGlobalToolsStore.getState().attachBrowser('browser')
+const withCompanion = new URLSearchParams(location.search).has('companion')
+if (withCompanion) {
+  usePluginSnapshot.setState({ plugins: [{
+    manifest: { id: 'official.superagent' }, source: { kind: 'official' }, projectScope: 'all', enabled: true, state: 'ready',
+  } as InstalledPlugin] })
+  extensionRegistry.register({ id: 'official.design', views: [{
+    id: 'preview', title: 'Design', location: 'workspace', scope: 'application', component: () => <input aria-label="Design preview draft" />,
+  }] })
+  extensionRegistry.register({ id: 'official.figma', views: [{
+    id: 'design', title: 'Figma', location: 'workspace', scope: 'project', component: () => <input aria-label="Figma preview draft" />,
+  }] })
+  useGlobalToolsStore.getState().setProjectRatio(.30)
+  openSuperAgent()
+}
+if (new URLSearchParams(location.search).has('overflow')) {
+  const titles = ['Component design library', 'Plugin configuration editor', 'Container management']
+  extensionRegistry.register({ id: 'fixture.tools', views: titles.map((title, index) => ({
+    id: `view-${index}`, title, location: 'workspace', scope: 'application', component: () => <p>{title}</p>,
+  })) })
+  titles.forEach((_, index) => openExtensionView(`extension:fixture.tools/view-${index}`))
+}
 const renderWork: number[] = []
 Object.assign(window.electron.file, {
   read: async () => ({ content: '# File preview\n\nKeep this draft and its selected mode.' }),
@@ -71,6 +98,7 @@ function MeasuredTerminalArea() {
   return <Profiler id="terminal-area" onRender={(_id, _phase, duration) => { renderWork.push(duration) }}><TerminalArea /></Profiler>
 }
 Object.assign(window, { toolsFixture: {
+  openPreview: (view: 'design' | 'figma') => openBesideSuperAgent(view === 'design' ? 'extension:official.design/preview' : 'extension:official.figma/design', 'A'),
   resizeTools: (ratio: number) => useGlobalToolsStore.getState().setProjectRatio(ratio),
   resetRenderWork: () => { renderWork.length = 0 },
   renderWork: () => renderWork,
@@ -80,10 +108,13 @@ Object.assign(window, { toolsFixture: {
   clearBounds: () => { bounds.length = 0 },
   switch: (id: string | null) => workspace.setActiveWorkspace(id),
   selectTerminal: (id: string) => workspace.setActiveTerminal(id),
-  openEditor: () => useEditorStore.getState().openFile('C:/A/preview.md', 'C:/A'),
+  openEditor: (name = 'preview.md') => {
+    const scope = 'C:/' + useWorkspaceStore.getState().activeWorkspaceId
+    return useEditorStore.getState().openFile(scope + '/' + name, scope)
+  },
   editorState: () => {
     const editor = useEditorStore.getState()
-    return { files: editor.openFiles, activeFileId: editor.activeFileId, visible: editor.isVisible, width: editor.embeddedWidth }
+    return { files: editor.openFiles, activeFileId: editor.activeFileId }
   },
 } })
 const withDock = new URLSearchParams(location.search).has('dock')
@@ -97,47 +128,39 @@ function WorkspaceWithDock() {
   const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const projectId = useWorkspaceStore(s => s.activeWorkspaceId)
-  const { paneTree: toolsTree, collapsed } = useGlobalToolsStore()
-  const { priority, editorCompact } = useAuxiliaryPanelsStore()
-  const { openFiles, isVisible, embeddedWidth, isEmbedded } = useEditorStore()
+  useLayoutEffect(connectEditorToolPane, [])
+  useLayoutEffect(() => { useEditorStore.getState().switchScope(projectId ? 'C:/' + projectId : null) }, [projectId])
   useEffect(() => {
     const resize = () => setWidth(window.innerWidth)
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
-  const { rightDockLayout: layout, editorWidth, editorVisible } = getAuxiliaryWorkspaceLayout({
+  const layout = getWorkspaceDockLayout({
     availableWidth: width, panelCollapsed, pinned, inspectorWidth, hasActiveTool: !!activeToolId,
     hasProject: projectId !== null || projectTree !== null, projectTree,
-    toolsRequested: toolsTree !== null && !collapsed, editorRequested: isEmbedded && isVisible,
-    editorWidth: embeddedWidth, editorWasCompact: editorCompact, priority,
   })
-  useLayoutEffect(() => {
-    useAuxiliaryPanelsStore.setState({ editorCompact: isEmbedded && isVisible && !editorVisible })
-  }, [isEmbedded, isVisible, editorVisible])
   return <div data-testid="combined-workspace" className={dockStyles.workbenchGrid} data-resizing={resizing}
-    style={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: `minmax(320px, 1fr) ${editorWidth}px ${layout.dockWidth}px` }}>
+    style={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: `minmax(320px, 1fr) ${layout.dockWidth}px` }}>
     <div style={{ minWidth: 0, minHeight: 0 }}><TerminalArea auxiliaryControls /></div>
-    <section aria-label="Embedded file editor" aria-hidden={!editorVisible} {...(!editorVisible ? { inert: '' } : {})}
-      style={{ minWidth: 0, overflow: 'hidden' }}>
-      {isEmbedded && openFiles.length > 0 && <FileEditor active={editorVisible} />}
-    </section>
     <RightDock effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth}
       forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={setResizing} />
   </div>
 }
 await initI18n()
 await changeLanguage(language)
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+const workbench =
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
       <nav style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24, padding: 12 }}>
         {['A', 'B', 'Empty'].map((id) => <button key={id} onClick={() => workspace.setActiveWorkspace(id)}>Project {id}</button>)}
         <button onClick={() => workspace.setActiveWorkspace(null)}>No project</button>
         <TitlebarToolGroup sidebar={withDock} />
-        {withDock && <AuxiliaryPanelButtons />}
+        {withDock && <><ToolAreaToggle /><AuxiliaryPanelButtons /></>}
         {withDock && <button onClick={() => useAppStore.getState().togglePanel()}>Toggle right workspace</button>}
       </nav>
       {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}
     </div>
-  </React.StrictMode>,
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>{withCompanion
+    ? <JanusChatProvider><SuperAgentWorkbenchProvider>{workbench}</SuperAgentWorkbenchProvider></JanusChatProvider>
+    : workbench}</React.StrictMode>,
 )

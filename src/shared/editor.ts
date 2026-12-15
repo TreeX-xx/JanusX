@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/unified-file-window.md
+// Note: .agents/notes/workbench/files/unified-file-window.md
 /** Full-file ceilings, measured in UTF-8 bytes rather than JavaScript characters. */
 export const MAX_EDITOR_TEXT_BYTES = 32 * 1024 * 1024
 export const MAX_HTML_PREVIEW_BYTES = 64 * 1024 * 1024
@@ -7,8 +7,13 @@ export function editorTextByteLimit(filePath: string): number {
   return /\.html?$/i.test(filePath) ? MAX_HTML_PREVIEW_BYTES : MAX_EDITOR_TEXT_BYTES
 }
 
-export type FileViewType = 'code' | 'markdown' | 'html' | 'image' | 'pdf' | 'binary'
+export type FileViewType = 'code' | 'markdown' | 'html' | 'image' | 'pdf' | 'stl' | 'video' | 'binary'
+
+export function isTextFileView(viewType: FileViewType): boolean {
+  return viewType === 'code' || viewType === 'markdown' || viewType === 'html'
+}
 export interface FileViewState {
+  videoTime?: number
   pdfPage?: number
   pdfScale?: string
   /** Qualified plugin viewer ID, or builtin; independent of the default preference. */

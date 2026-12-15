@@ -5,7 +5,7 @@ import { CONVERSATION_ATTACHMENT_CHUNK_BYTES, CONVERSATION_NATIVE_IMAGE_BUDGET, 
   conversationReferenceFileKind, supportsNativeConversationImage, type ConversationReference } from '../../shared/conversation-context'
 import type { ConversationAttachmentImport } from '../../shared/ipc/workspace'
 
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 interface PendingImport {
   owner: number
   reference: ConversationReference

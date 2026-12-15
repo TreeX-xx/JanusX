@@ -169,8 +169,11 @@
       "preferences": "语言偏好",
       "display": "显示与主题",
       "workspaceAppearance": "工作区外观",
-      "environment": "开发环境",
       "application": "应用维护"
+    },
+    "memorySaver": {
+      "label": "轻量模式",
+      "help": "减少动效、释放文件缓存，并减少屏幕外消息的渲染以节省内存。JavaScript 和 TypeScript 保留语法高亮，暂停智能补全和实时检查。"
     },
     "autoSave": "偏好修改后自动保存",
     "language": {
@@ -225,7 +228,7 @@
       "blueprint": {
         "label": "蓝图",
         "hint": "显示蓝图工作台入口。关闭后标题栏切换器与工作台同时隐藏。",
-        "note": "项目文档需符合 Note 格式，可通过 WorkflowX 或 Note MCP 维护。"
+        "note": "项目文档采用 WorkflowX Note 格式，可在蓝图中维护，也可使用 WorkflowX 插件。"
       },
       "knowledge": {
         "label": "知识库",
@@ -269,6 +272,8 @@
   },
   "about": {
     "description": "统一管理你的 AI 编程助手与工作区。",
+    "trademarks": "第三方商标声明",
+    "trademarkNotice": "“JanusX 官方发布”表示插件由 JanusX 发布。第三方名称和标识用于说明插件支持的产品或服务，相关权利归各自权利人所有。此标识不代表第三方参与发布或认可该插件。",
     "support": {
       "title": "喜欢 JanusX？点个赞",
       "description": "如果它帮你省下了一些时间，欢迎在 GitHub 点亮一颗 Star。",
@@ -650,10 +655,13 @@
   "usageStats": {
     "costTitle": "预估费用",
     "costCoverage": "已计价 {{percent}}% tokens",
+    "costEligibleCoverage": "应计用量覆盖 {{percent}}%",
+    "costExcluded": "不计价",
+    "costAutoReviewExcluded": "codex-auto-review 不计入费用及计价覆盖率。",
     "costRefresh": "更新价格",
     "costRefreshing": "更新中…",
     "costLoading": "正在读取价格",
-    "costUnavailable": "暂无可匹配的模型报价",
+    "costUnavailable": "现有用量和报价不足以估算费用",
     "costError": "价格更新失败，可重试",
     "heatmapTitle": "用量热力图",
     "heatmapPeriod": "最近一年 · 每日 token 用量",

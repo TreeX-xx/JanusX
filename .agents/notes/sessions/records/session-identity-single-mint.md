@@ -11,12 +11,12 @@
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/3a976752-d637-40c7-9fa3-bce52ac5dc15"},
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/c23ebb35-2d89-4c56-8dee-03bb7e277a22"}
   ],
-  "updated": "2026-10-10T17:16:02.539Z",
+  "updated": "2026-12-12T05:41:48.534Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/0cb931e1-e33c-4e38-a9d9-9d652796d935"
 }
 ---
 
-# Session rows are minted once per terminal, and a handoff is not delivered until it is seen
+# 终端与会话的唯一绑定
 
 ## Problem
 

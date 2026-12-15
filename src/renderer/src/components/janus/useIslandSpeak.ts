@@ -8,6 +8,7 @@ export interface IslandSpeakControls {
   silence: () => void
   setPaused: (paused: boolean) => void
   markRead: (key: string) => void
+  syncWorkerInbox: (items: Map<string, boolean>) => void
   clear: (readOnly?: boolean) => void
   removeAutomation: (id: string) => void
 }
@@ -35,7 +36,8 @@ export function useIslandSpeak(): IslandSpeakControls {
   const silence = useCallback(() => { queue.silence(); refresh() }, [queue, refresh])
   const setPaused = useCallback((paused: boolean) => { queue.setPaused(paused, Date.now()); refresh() }, [queue, refresh])
   const markRead = useCallback((key: string) => { queue.markRead(key); refresh() }, [queue, refresh])
+  const syncWorkerInbox = useCallback((items: Map<string, boolean>) => { queue.syncWorkerInbox(items); refresh() }, [queue, refresh])
   const clear = useCallback((readOnly = false) => { queue.clear(readOnly); refresh() }, [queue, refresh])
   const removeAutomation = useCallback((id: string) => { queue.removeAutomation(id); refresh() }, [queue, refresh])
-  return { snapshot, enqueue, dismiss, silence, setPaused, markRead, clear, removeAutomation }
+  return { snapshot, enqueue, dismiss, silence, setPaused, markRead, clear, removeAutomation, syncWorkerInbox }
 }

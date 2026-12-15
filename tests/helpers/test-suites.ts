@@ -1,4 +1,4 @@
-// Note: fast feedback and complete acceptance — see .agents/notes/desktop/reproducible-verification.md
+// Note: fast feedback and complete acceptance — see .agents/notes/desktop/release/reproducible-verification.md
 // All new tests enter the unit project unless explicitly assigned here.
 export const browserTestFiles = [
   'tests/unit/conversation-topics-ui.test.ts',
@@ -15,6 +15,7 @@ export const browserTestFiles = [
   'tests/unit/personal-memory-correction-ui.test.ts',
   'tests/unit/personal-profile-editor-ui.test.ts',
   'tests/unit/plugin-workspace-handoff-ui.test.ts',
+  'tests/unit/notion-workspace-ui.test.ts',
   'tests/unit/updater/ui.test.ts',
   'tests/unit/usage-stats-loading.test.ts',
 ]
@@ -52,8 +53,6 @@ export const integrationTestFiles = [
   'tests/unit/electron-build-isolation.test.ts',
   'tests/unit/git-service.test.ts',
   'tests/unit/git-history-service.test.ts',
-  'tests/unit/harness-desktop-executor.test.ts',
-  'tests/unit/harness-independent-review.test.ts',
   'tests/unit/harness-service.test.ts',
   'tests/unit/note-repair.test.ts',
   'tests/unit/prepare-package.test.ts',

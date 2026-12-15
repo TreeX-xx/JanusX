@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { nativeEditingKeys } from '../helpers/native-editing-keys'
 import type { NativeSideChatCommand, NativeSideChatResult, NativeSideChatUpdate } from '../../src/shared/conversation-side-chat'
 
 async function setup(page: Page, query = '') {
@@ -83,7 +84,9 @@ for (const engine of ['codex', 'claude', 'opencode', 'pi', 'dsh']) {
     await expect(side.locator('pre')).toContainText('Review the index.')
     await page.evaluate(() => (window as any).codexFixture.delta(' New delta.'))
     await expect(side.locator('pre')).not.toContainText('New delta')
-    await expect(side).toContainText(engine === 'claude' ? 'claude-sonnet-4-6' : engine === 'opencode' ? 'fixture/fast' : 'fixture-fast')
+    const model = engine === 'claude' ? 'claude-sonnet-4-6' : engine === 'opencode' ? 'fixture/fast' : 'fixture-fast'
+    await expect(side.getByTitle(model, { exact: true })).toBeVisible()
+    await expect(side.getByRole('button', { name: 'Choose model' })).toHaveCount(['pi', 'dsh'].includes(engine) ? 0 : 1)
     const pane = await page.locator('[data-agent-session]').boundingBox()
     expect((await side.boundingBox())!.width).toBeLessThan(pane!.width / 2)
   })
@@ -164,7 +167,7 @@ test('keeps an unanswered draft while the native conversation is unavailable and
   })
   await side.getByRole('button', { name: 'Close side chat' }).click()
   await page.getByRole('button', { name: 'Side chat', exact: true }).click()
-  await expect(side.getByRole('textbox')).toHaveValue('Keep my question')
+  await expect(side.getByRole('textbox')).toHaveText('Keep my question')
   await side.getByRole('button', { name: 'Send side question' }).click()
   await page.evaluate(() => (window as any).sideFixture.emit('error', { error: 'offline' }))
   await expect(side.getByRole('alert')).toContainText('offline')
@@ -191,7 +194,7 @@ test('quotes code and a file patch, keeping the original file path and text afte
   await page.getByRole('button', { name: 'Ask in side chat' }).click()
   await side.getByRole('textbox').fill('Why did this change?')
   await page.getByRole('button', { name: 'Remount' }).click()
-  await expect(side.getByRole('textbox')).toHaveValue('Why did this change?')
+  await expect(side.getByRole('textbox')).toHaveText('Why did this change?')
   await side.getByRole('button', { name: 'Send side question' }).click()
   await expect.poll(() => page.evaluate(() => (window as any).sideFixture.requests[0]?.text)).toBe('Quoted diff (src/count.ts):\n+const count = 2\n\nQuestion:\nWhy did this change?')
 })
@@ -245,3 +248,106 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     await expect(panel).toBeHidden()
   })
 }
+
+test('side editor keeps multiline drafts, dropped references and input history separate from the main editor', async ({ page }) => {
+  await setup(page, '&fileTreeDrag')
+  const main = page.getByRole('combobox', { name: 'Message Codex' })
+  await main.fill('Unsaved main draft')
+  await page.getByRole('button', { name: 'Side chat', exact: true }).click()
+  const side = page.getByRole('complementary', { name: 'Side chat' })
+  const editor = side.getByRole('textbox')
+  await editor.fill('First')
+  await editor.press('Control+j')
+  await editor.pressSequentially('Second')
+  await editor.press('Shift+Enter')
+  await editor.pressSequentially('Third')
+  await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(side.locator('article')).toHaveCount(0)
+  const targetPosition = await editor.evaluate(el => {
+    const range = document.createRange()
+    range.setStart(el.lastChild!.firstChild!, 5)
+    range.collapse(true)
+    const caret = range.getBoundingClientRect(), box = el.getBoundingClientRect()
+    return { x: caret.left - box.left + 1, y: caret.top - box.top + caret.height / 2 }
+  })
+  await page.locator('[data-file-path="src/from tree.ts"]').dragTo(editor, { targetPosition })
+  await expect(editor.locator('[data-reference-id]')).toHaveText('from tree.ts')
+  await page.getByRole('button', { name: 'Remount' }).click()
+  await expect(editor.locator('[data-reference-id]')).toHaveText('from tree.ts')
+  await editor.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).sideFixture.requests[0]?.text)).toContain('First\nSecond\nThirdfile: "C:/tree-workspace/src/from tree.ts"')
+  await side.getByRole('button', { name: 'Stop side response' }).click()
+  await editor.fill('Next')
+  await editor.press('ArrowUp')
+  await expect(editor).toContainText('from tree.ts')
+  await editor.press(nativeEditingKeys.end)
+  await editor.press('ArrowDown')
+  await expect(editor).toHaveText('Next')
+  await expect(main).toHaveText('Unsaved main draft')
+  await expect(main.locator('[data-reference-id]')).toHaveCount(0)
+})
+
+for (const [engine, label, model, effortLabel, effort] of [
+  ['codex', 'Fixture Deep', 'fixture-deep', 'Extra high', 'xhigh'],
+  ['claude', 'Opus', 'claude-opus-4-6', 'High', 'high'],
+  ['opencode', 'Deep', 'fixture/deep', 'careful', 'careful'],
+]) {
+  test(`${engine} changes the side model and effort on a follow-up without changing the parent`, async ({ page }) => {
+    await setup(page, '&engine=' + engine)
+    await page.getByRole('button', { name: 'Side chat', exact: true }).click()
+    const side = page.getByRole('complementary', { name: 'Side chat' })
+    const editor = side.getByRole('textbox')
+    await editor.fill('First')
+    await editor.press('Enter')
+    const chooseModel = side.getByRole('button', { name: 'Choose model' })
+    const chooseEffort = side.getByRole('button', { name: 'Choose reasoning effort' })
+    await expect(chooseModel).toBeDisabled()
+    await page.evaluate(() => {
+      const f = (window as any).sideFixture
+      f.emit('delta', { delta: 'First answer' })
+      f.emit('done', {})
+    })
+    await chooseModel.click()
+    await side.getByRole('combobox').fill(label)
+    await side.getByRole('combobox').press('Enter')
+    await expect(chooseModel).toHaveText(label)
+    if (engine === 'codex') await expect(chooseEffort).toHaveText('High')
+    await chooseEffort.click()
+    await side.getByRole('option', { name: effortLabel, exact: true }).click()
+    await expect(editor).toBeFocused()
+    await editor.fill('Again')
+    await editor.press('Enter')
+    await expect.poll(() => page.evaluate(() => (window as any).sideFixture.requests[1]?.settings)).toEqual({ model, effort })
+    await expect(side.getByText('First answer')).toBeVisible()
+    expect(await page.evaluate(() => (window as any).codexFixture.calls.commands)).toEqual([])
+    await page.evaluate(() => (window as any).sideFixture.emit('error', { error: 'retry this' }))
+    await side.getByRole('button', { name: 'Retry' }).click()
+    await expect.poll(() => page.evaluate(() => (window as any).sideFixture.requests[2]?.settings)).toEqual({ model, effort })
+  })
+}
+
+test('side chat inserts @ references and pasted images, and retains them on retry', async ({ page }) => {
+  await setup(page)
+  await page.getByRole('button', { name: 'Side chat', exact: true }).click()
+  const side = page.getByRole('complementary', { name: 'Side chat' })
+  const editor = side.getByRole('textbox')
+  await editor.fill('Check @src/app')
+  await expect(side.getByRole('button', { name: 'app.ts' })).toBeVisible()
+  await editor.press('Enter')
+  await expect(editor.locator('[data-reference-id]')).toHaveText('app.ts')
+  await editor.evaluate(element => {
+    const data = new DataTransfer()
+    data.items.add(new File(['fixture'], 'example.png', { type: 'image/png' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(editor.locator('[data-reference-id]')).toHaveCount(2)
+  await editor.press('Enter')
+  const requests = () => page.evaluate(() => (window as any).sideFixture.requests)
+  await expect.poll(async () => (await requests())[0]?.imagePaths).toEqual(['C:/attachments/example.png'])
+  expect((await requests())[0].text).toContain('file: "C:/fixture/src/app.ts"')
+  await page.evaluate(() => (window as any).sideFixture.emit('error', { error: 'retry' }))
+  await editor.fill('New draft')
+  await side.getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(async () => (await requests())[1]?.imagePaths).toEqual(['C:/attachments/example.png'])
+  await expect(editor).toHaveText('New draft')
+})

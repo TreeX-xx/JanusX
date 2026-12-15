@@ -197,6 +197,23 @@ describe('P4 read-only document viewers', () => {
     snapshot.developmentMode = false
     expect(documentViewerCandidates(snapshot, 'a', 'a.txt')).toEqual([])
   })
+  it('offers the official Mermaid viewer on matching files with development mode off', async () => {
+    const f = await fixture()
+    const snapshot = f.service.snapshot()
+    const record = snapshot.plugins[0]
+    record.manifest = parsePluginManifest(await readFile('plugins/mermaid/manifest.json', 'utf8'))
+    snapshot.developmentMode = false
+    expect(documentViewerCandidates(snapshot, 'a', 'docs/flow.mmd')).toEqual([])
+    record.source.kind = 'official'
+    for (const path of ['docs/flow.mmd', 'sequence.MERMAID']) {
+      expect(documentViewerCandidates(snapshot, 'a', path)).toMatchObject([{ key: 'official.mermaid/mermaid' }])
+    }
+    expect(documentViewerCandidates(snapshot, 'a', 'docs/README.md')).toEqual([])
+    record.manifest = parsePluginManifest(await readFile('plugins/notion/manifest.json', 'utf8'))
+    expect(documentViewerCandidates(snapshot, 'a', 'flow.mmd')).toMatchObject([{ key: 'official.notion/publish' }])
+    expect(() => validatePluginCall(record.manifest, 'documents.readText', {})).not.toThrow()
+    expect(() => validatePluginCall(record.manifest, 'documents.updateDraft', { text: 'x', expectedRevision: 0 })).toThrow()
+  })
   it('persists and resets defaults by file type, handles corrupt data and reports storage failure', () => {
     const data = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) })

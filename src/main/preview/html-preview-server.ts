@@ -2,10 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { extname, isAbsolute, relative, resolve, sep, posix } from 'node:path'
-import type { HtmlPreviewRequest, HtmlPreviewLease } from '../../shared/ipc/workspace'
+import type { FilePreviewLease, HtmlPreviewRequest, HtmlPreviewLease } from '../../shared/ipc/workspace'
 import { resolveRuntimeResource, runtimeRequest } from '../workspace/runtime'
 import type { ExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { MAX_HTML_PREVIEW_BYTES as MAX_BYTES } from '../../shared/editor'
+import { openLocalWebm, openWebm, serveWebm, type WebmSource } from './webm'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
@@ -20,6 +21,7 @@ const MIME: Record<string, string> = {
 export type LocalModuleReader = (root: string, parts: string[], observe: (file: string) => void) => Promise<string | Buffer | { location: string }>
 
 interface Entry { modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
+interface VideoEntry { owner: number; video: WebmSource; controller: AbortController }
 
 function isInside(root: string, file: string): boolean {
   const path = relative(root, file)
@@ -32,9 +34,9 @@ export class OutsidePreviewWorkspace extends Error {
   constructor() { super('Preview document is outside the workspace') }
 }
 
-/** A capability serves one resource root for the lifetime of its owner. */
+/** A lease authorizes one HTML resource root or one video, never both. */
 export class HtmlPreviewServer {
-  private entries = new Map<string, Entry>()
+  private entries = new Map<string, Entry | VideoEntry>()
   private server: Server | null = null
   private starting: Promise<string> | null = null
   private origin = ''
@@ -63,6 +65,18 @@ export class HtmlPreviewServer {
     if (typeof request?.content !== 'string') throw new Error('Invalid HTML preview request')
     if (Buffer.byteLength(request.content) > MAX_BYTES) throw new Error('HTML preview exceeds 64 MiB')
     return this.openDocument(owner, request, request.content)
+  }
+
+  async openVideo(owner: number, path: string): Promise<FilePreviewLease> {
+    const origin = await this.start()
+    const video = await openWebm(path)
+    if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) {
+      if (!Buffer.isBuffer(video.data)) await video.data.close()
+      throw new Error('Too many previews')
+    }
+    const id = randomBytes(24).toString('hex')
+    this.entries.set(id, { owner, video, controller: new AbortController() })
+    return { id, url: `${origin}/${id}/video.webm` }
   }
 
   /** A browser tab reads the file again on navigation and reload. */
@@ -98,21 +112,27 @@ export class HtmlPreviewServer {
 
   update(owner: number, id: string, content: string): void {
     const entry = this.entries.get(id)
-    if (!entry || entry.owner !== owner) throw new Error('HTML preview is unavailable')
+    if (!entry || entry.owner !== owner || 'video' in entry) throw new Error('HTML preview is unavailable')
     if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_BYTES) throw new Error('Invalid HTML preview content')
     entry.content = content
   }
 
   release(owner: number, id: string): void {
-    if (this.entries.get(id)?.owner === owner) this.entries.delete(id)
+    const entry = this.entries.get(id)
+    if (!entry || entry.owner !== owner) return
+    this.entries.delete(id)
+    if ('video' in entry) {
+      entry.controller.abort()
+      if (!Buffer.isBuffer(entry.video.data)) void entry.video.data.close().catch(() => {})
+    }
   }
 
   releaseOwner(owner: number): void {
-    for (const [id, entry] of this.entries) if (entry.owner === owner) this.entries.delete(id)
+    for (const [id, entry] of this.entries) if (entry.owner === owner) this.release(owner, id)
   }
 
   async dispose(): Promise<void> {
-    this.entries.clear()
+    for (const [id, entry] of this.entries) this.release(entry.owner, id)
     const server = this.server
     this.server = null
     this.starting = null
@@ -139,6 +159,11 @@ export class HtmlPreviewServer {
         }
         response.writeHead(404).end(); return
       }
+      if ('video' in entry) {
+        if (segments.length !== 1 || segments[0] !== 'video.webm') { response.writeHead(403).end(); return }
+        await serveWebm(request, response, entry.video, entry.controller.signal)
+        return
+      }
       const parts = segments.map(segment => decodeURIComponent(segment))
       if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) { response.writeHead(403).end(); return }
       if (url.pathname.endsWith('/')) parts.push('index.html')
@@ -155,6 +180,17 @@ export class HtmlPreviewServer {
       if (!entry.runtime && !isInside(entry.root, file)) { response.writeHead(403).end(); return }
       const mime = MIME[extname(file).toLowerCase()]
       if (!mime) { response.writeHead(415).end(); return }
+      if (!entry.runtime && mime === 'video/webm') {
+        const video = await openLocalWebm(file)
+        try {
+          if (video.size > MAX_BYTES) { response.writeHead(413).end(); return }
+          if (this.entries.get(id) === entry) entry.onRead?.(file)
+          await serveWebm(request, response, video)
+        } finally {
+          await video.data.close()
+        }
+        return
+      }
       let body: Buffer
       if (entry.runtime) {
         const path = posix.relative(entry.root, file)
@@ -168,6 +204,10 @@ export class HtmlPreviewServer {
       }
       if (body.length > MAX_BYTES) { response.writeHead(413).end(); return }
       if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
+      if (mime === 'video/webm') {
+        await serveWebm(request, response, { data: body, size: body.length })
+        return
+      }
       response.writeHead(200, {
         'Content-Type': mime, 'Content-Length': body.length, 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',

@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { constants } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type {
@@ -9,7 +10,7 @@ import type {
 } from '../../shared/ipc/external-cli'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 
-// Note: 各终端 model 键的按格式精简投影（owned-key 合并＋备份＋重读校验）——见 .agents/notes/terminal/terminal-tabs-per-format-projectors.md
+// Note: 各终端 model 键的按格式精简投影（owned-key 合并＋备份＋重读校验）——见 .agents/notes/terminal/cli/terminal-tabs-per-format-projectors.md
 
 /** 精简版仅管理 model 键的终端；janus 为内部绑定，claude 走既有凭证三元组，均不在此列。 */
 export const MODEL_TERMINAL_IDS: readonly TerminalModelToolId[] = ['codex', 'opencode', 'pi']
@@ -349,9 +350,15 @@ export class TerminalProjectors {
   private async snapshotLive(configPath: string): Promise<string> {
     const dir = this.backupDirFor(configPath)
     await mkdir(dir, { recursive: true })
-    const backupPath = join(dir, `${backupPrefix(basename(configPath))}${Date.now()}`)
-    await copyFile(configPath, backupPath)
-    const entries = (await readdir(dir)).filter((name) => name.startsWith(backupPrefix(basename(configPath)))).sort()
+    const prefix = backupPrefix(basename(configPath))
+    const entries = (await readdir(dir)).filter(name => name.startsWith(prefix)).sort()
+    // A fast series of edits can share one millisecond. Preserve the previous backup and sort order.
+    const last = Number(entries.at(-1)?.slice(prefix.length))
+    const stamp = Number.isSafeInteger(last) ? Math.max(Date.now(), last + 1) : Date.now()
+    const name = prefix + stamp
+    const backupPath = join(dir, name)
+    await copyFile(configPath, backupPath, constants.COPYFILE_EXCL)
+    entries.push(name)
     const overflow = entries.slice(0, Math.max(0, entries.length - BACKUP_KEEP_COUNT))
     await Promise.all(overflow.map((name) => rm(join(dir, name), { force: true })))
     return backupPath

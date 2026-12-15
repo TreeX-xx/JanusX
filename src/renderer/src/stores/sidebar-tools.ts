@@ -26,7 +26,8 @@ export const useSidebarTools = create<SidebarToolPreferences>()(persist(set => (
   partialize: ({ pinned }) => ({ pinned }),
   merge: (saved, current) => {
     const ids = (saved as Partial<SidebarToolPreferences> | null)?.pinned
-    return { ...current, pinned: Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === 'string'))] : [] }
+    return { ...current, pinned: Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === 'string').map(id =>
+      id === 'menu:janusx.automations/toolbox/panel' ? 'menu:official.automations/toolbox/open' : id))] : [] }
   },
 }))
 

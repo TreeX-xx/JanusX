@@ -1,9 +1,9 @@
 // Note: offline worktree discovery plus login-free repo avatars — see
-// .agents/notes/sessions/worktrees/worktree-sidebar-scoping.md
+// .agents/notes/workspace/worktrees/worktree-sidebar-scoping.md
 // Note: background creation, scoped deletion, and branch review — see
-// .agents/notes/sessions/worktrees/worktree-create-delete.md
+// .agents/notes/workspace/worktrees/worktree-create-delete.md
 // Note: creation metadata plus local Ship diff/merge/abort — see
-// .agents/notes/sessions/worktrees/worktree-create-delete.md
+// .agents/notes/workspace/worktrees/worktree-create-delete.md
 import type { ChildProcess } from 'node:child_process'
 import { runChecked, spawnProcess as spawn, stopOwnedProcess } from '../platform/process-host'
 import { runtimePathKey } from '../../shared/runtime/path-identity'

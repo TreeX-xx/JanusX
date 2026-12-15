@@ -16,7 +16,7 @@ interface BackgroundCliInstallProps {
   onOpenTerminal?: (tool: ExternalCliToolId) => Promise<boolean>
 }
 
-// Note: .agents/notes/terminal/cc-switch-multi-terminal.md
+// Note: .agents/notes/terminal/cli/cc-switch-multi-terminal.md
 export function BackgroundCliInstall({ host, onOpenTerminal }: BackgroundCliInstallProps) {
   const active = useLocalCliInstall(state => state.activeTool)
   const completed = useLocalCliInstall(state => state.completed)

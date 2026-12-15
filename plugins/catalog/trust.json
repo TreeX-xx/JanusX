@@ -11,6 +11,11 @@
     "official.cpa": [
       "janusx-blueprint-20261026"
     ],
+    "official.feishu": ["janusx-blueprint-20261026"],
+    "official.feishu-docs": ["janusx-blueprint-20261026"],
+    "official.build-apple-apps": ["janusx-blueprint-20261026"],
+    "official.design": ["janusx-blueprint-20261026"],
+    "official.notion": ["janusx-blueprint-20261026"],
     "official.figma": ["janusx-blueprint-20261026"],
     "official.docker": [
       "janusx-blueprint-20261026"

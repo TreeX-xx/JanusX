@@ -158,7 +158,7 @@ describe('plugin-owned workbench frame', () => {
       { id: 'a', name: 'a' }, { id: 'b', name: 'b' }, { id: 'new-project', name: 'new-project' },
     ] } })
     expect(await f.call(f.mount, 'views.requestFrame', { action: 'selectProject', projectId: 'b' })).toMatchObject({ ok: true, result: { requested: true } })
-    expect(f.deps.workbenchAction).toHaveBeenLastCalledWith(expect.objectContaining({ pluginId: f.manifest.id, viewId: 'desk', currentProjectId: 'a', root: f.root, projectId: 'b' }))
+    expect(f.deps.workbenchAction).toHaveBeenLastCalledWith(f.mount.instanceId, expect.objectContaining({ pluginId: f.manifest.id, viewId: 'desk', currentProjectId: 'a', root: f.root, projectId: 'b' }))
     expect(await f.call(f.mount, 'views.requestFrame', { action: 'close' })).toMatchObject({ ok: true })
     const page = await f.service.mount(f.manifest.id, 'details', 'a', f.root)
     f.service.bind(page.instanceId, page.binding)
@@ -190,7 +190,7 @@ describe('plugin-owned workbench frame', () => {
       .toMatchObject({ ok: false, error: { code: 'CONTEXT_UNAVAILABLE' } })
     expect(f.deps.workbenchAction).not.toHaveBeenCalled()
     expect(await f.call(f.mount, 'views.requestFrame', { action: 'selectWorktree', worktreeId: id(f.rootB) })).toMatchObject({ ok: true })
-    expect(f.deps.workbenchAction).toHaveBeenLastCalledWith(expect.objectContaining({ currentProjectId: 'a', root: f.root, scopePath: f.rootB }))
+    expect(f.deps.workbenchAction).toHaveBeenLastCalledWith(f.mount.instanceId, expect.objectContaining({ currentProjectId: 'a', root: f.root, scopePath: f.rootB }))
     await f.service.setContext('a', f.rootB, 'en', { id: 'dark', tokens: {} })
     await expect(f.call(f.mount, 'views.getFrame')).rejects.toThrow('Plugin instance is unavailable')
     const switched = await f.service.mount(f.manifest.id, 'desk', 'a', f.rootB)

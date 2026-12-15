@@ -6,7 +6,7 @@ import type { EditorDelivery, EditorOpenRequest, EditorOpenResult } from '../../
 import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
 import type { EditorWindowManager } from './editor-window'
 
-// Note: whole-session handoff and host-following opens ? .agents/notes/workbench/unified-file-window.md
+// Note: whole-session handoff and host-following opens ? .agents/notes/workbench/files/unified-file-window.md
 export class EditorRouting {
   private embeddedHost: WebContents | null = null
   private readyWaiters = new Set<() => void>()

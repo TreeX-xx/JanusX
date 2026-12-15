@@ -6,7 +6,7 @@ import { useExperimentalStore } from './experimental'
 
 export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/${string}` | null
 
-// Note: .agents/notes/terminal/terminal-sidebar-states.md
+// Note: .agents/notes/workbench/terminal-sidebar-states.md
 interface SidebarPreferences {
   sidebarCollapsed: boolean
   sidebarTransparency: number

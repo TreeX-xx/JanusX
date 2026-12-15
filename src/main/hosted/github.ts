@@ -1,5 +1,5 @@
 // Note: hosted platform abstraction with GitHub over gh CLI — see
-// .agents/notes/remote/hosted-github-reviews.md
+// .agents/notes/plugins/repository/hosted-github-reviews.md
 import type {
   FailedCheckLog,
   HostedCapability,

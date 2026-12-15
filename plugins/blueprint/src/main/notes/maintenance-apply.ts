@@ -1,4 +1,4 @@
-// Note: maintenance proposals land on project graphs here — see .agents/notes/agent/maintenance-harness-apply-s6.md
+// Note: maintenance proposals land on project graphs here — see .agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md
 /**
  * @file Maintenance -> harness apply wiring (S6-c slice 2b)
  * @description Consumes the pure translator from maintenance-bridge and lands

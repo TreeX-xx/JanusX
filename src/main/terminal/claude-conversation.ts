@@ -5,6 +5,7 @@ import { confirmDarwinGroupExit, darwinGroupLeader } from '../janus/superagent/d
 import { captureWindowsProcessTree, terminateWindowsProcessTree, verifyWindowsProcessTree, type WindowsProcessTree } from '@janus-agent/janus-agent/superagent/native/windows-process-tree'
 import { ManagedInputDeferred } from './codex-conversation'
 import { ConversationCatalog } from './conversation-catalog'
+import { trimConversationWindow } from './conversation-display-window'
 import { ConversationSession, conversationState } from './conversation-session'
 import { runChecked } from '../platform/process-host'
 import { isDeepStrictEqual } from 'node:util'
@@ -20,13 +21,30 @@ import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion }
 import modSource from './claude-mod.js?raw'
 import { readClaudeCatalog } from './claude-models'
 import { acceptClaudeWorkspaceTrust, claudeTrustDirectory } from './claude-trust'
+import { readTranscriptSnapshot } from '../sessions/transcript-snapshot'
 
 type Json = Record<string, any> // Native versioned Mods/daemon boundary; normalized before IPC.
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const MAX_TEXT = 32000
 const caps = { submit: true, cancel: true, settings: true, approvals: true, liveText: true, liveInput: true }
+const workflowNoteWrite = 'mcp__workflowx__workflowx_note_write'
+const workflowNoteInit = 'mcp__workflowx__workflowx_note_init'
+const permissionFields = new Map([
+  ['Bash', 'command'], ['Read', 'file_path'], ['Write', 'file_path'], ['Edit', 'file_path'],
+  ['WebSearch', 'query'], ['WebFetch', 'url'],
+  [workflowNoteWrite, 'reason'], [workflowNoteInit, 'previewId'],
+])
+type ClaudeTool = { turnId: string; name: string; permissionTarget?: string; settled?: boolean; taskId?: string; active: boolean }
 type ManagedHooks = { onProcessTree(tree: WindowsProcessTree): Promise<void>; onEvent(event: Json): void }
-type LaunchOptions = { managed?: ManagedHooks; command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; pathDir?: string; assetsDir: string }
+type LaunchOptions = {
+  managed?: ManagedHooks; command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; pathDir?: string; assetsDir: string
+  foreground?: boolean; resumeSessionId?: string; resumeTranscriptPath?: string
+}
+
+// Note: .agents/notes/terminal/cli/macos-cli-sessions.md
+export function claudeSessionUpdateEnv(platform = localPlatform()): NodeJS.ProcessEnv {
+  return platform === 'darwin' ? { DISABLE_AUTOUPDATER: '1' } : {}
+}
 
 export function resolveClaudeBinary(command: string): string {
   if (localPlatform() !== 'win32' || extname(command).toLowerCase() === '.exe') return command
@@ -58,15 +76,21 @@ export class ClaudeConversation {
   private heartbeat?: ReturnType<typeof setInterval>
   private pending = new Map<string, { command: Json; resolve(value: Json): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
   private questionWaiters = new Map<string, () => void>()
-  private tools = new Map<string, { turnId: string; name: string; taskId?: string; active: boolean }>()
+  private tools = new Map<string, ClaudeTool>()
+  // Only unfinished native requests can block the composer. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+  private nativeToolRequests = new Set<string>()
+  private nativeRequestTurn?: string
+  private nativeSettingsPending = false
   private finishedTasks = new Map<string, string>()
   private catalogSettings = ''
   private catalogAbort = new AbortController()
   private loadingModels?: Promise<void>
-  private approvals = new Map<string, { response: ServerResponse; toolId: string; timer: ReturnType<typeof setTimeout> }>()
+  private approvals = new Map<string, { response: ServerResponse; toolId: string; timer: ReturnType<typeof setTimeout>; exactId: boolean }>()
   private resumedFrom?: string
   resumedHistorySource(): string | undefined { return this.resumedFrom }
   private managed?: ManagedHooks
+  private foreground = false
+  private expectedSessionId?: string
   private ownedTree?: WindowsProcessTree
   private dispatchUnknown = false
   private lastTurnInputs: string[] = []
@@ -121,6 +145,8 @@ export class ClaudeConversation {
   async start(options: LaunchOptions): Promise<{ command: string; args: string[] }> {
     if (this.startup || this.disposed) throw new Error('Claude session already started or closed')
     this.managed = options.managed
+    this.foreground = options.foreground === true
+    this.expectedSessionId = options.resumeSessionId
     this.startup = this.launch(options)
     try { return await this.startup } catch (error) {
       await this.dispose()
@@ -131,10 +157,11 @@ export class ClaudeConversation {
     const platform = localPlatform()
     if (platform !== 'win32' && platform !== 'darwin') throw new Error('Claude conversation mode is unavailable on this platform.')
     // Keep native startup, catalog discovery and trust confirmation on the same
-    // on-disk path. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+    // on-disk path. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
     this.cwd = claudeTrustDirectory(options.cwd)
     this.session.configureImages(join(options.assetsDir, 'images'), this.cwd)
-    this.binary = resolveClaudeBinary(options.command); this.env = { ...options.env }
+    this.binary = resolveClaudeBinary(options.command)
+    this.env = { ...options.env, ...claudeSessionUpdateEnv(platform) }
     const pathKey = Object.keys(this.env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
     if (options.pathDir) this.env[pathKey] = `${options.pathDir}${delimiter}${this.env[pathKey] ?? ''}`
     this.configDir = this.env.CLAUDE_CONFIG_DIR || join(this.env.USERPROFILE || this.env.HOME || homedir(), '.claude')
@@ -177,7 +204,15 @@ export class ClaudeConversation {
     this.catalogSettings = join(this.directory, 'catalog-settings.json')
     await writeFile(this.catalogSettings, JSON.stringify({ ...settings, disableAllHooks: true }), { mode: 0o600 })
     if (this.disposed) throw new Error('Claude launch cancelled')
-    const dispatchArgs = [...args, '--settings', settingsPath, '--plugin-dir', plugin, '--bg']
+    const bridgeArgs = ['--settings', settingsPath, '--plugin-dir', plugin]
+    // A background resume with new launch settings can fork the saved job.
+    // Keep the provider ID by loading the bridge in the actual resumed TUI.
+    if (this.foreground) {
+      if (options.resumeTranscriptPath && options.resumeSessionId) void this.loadResumedHistory(options.resumeTranscriptPath, options.resumeSessionId)
+      this.syncTerminalRequest()
+      return { command: this.binary, args: [...bridgeArgs, ...args] }
+    }
+    const dispatchArgs = [...args, ...bridgeArgs, '--bg']
     let dispatch
     let restoreTerminalAfterTrust = false
     for (;;) {
@@ -229,7 +264,7 @@ export class ClaudeConversation {
     if (this.disposed) throw new Error('Claude launch cancelled')
     if (localPlatform() === 'darwin') {
       this.ownedTree = await darwinGroupLeader(job.pid)
-      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/terminal-dialog-dual-mode.md.
+      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
       this.workerSessionId = job.sessionId
     }
     if (this.managed) {
@@ -238,10 +273,30 @@ export class ClaudeConversation {
     }
     this.state.connection = 'ready'; this.bind(this.state.threadId); this.changed()
     void this.loadModels()
+    this.monitorBridge()
+    return { command: this.binary, args: ['attach', this.short] }
+  }
+  private monitorBridge(): void {
     this.heartbeat = setInterval(() => {
       if (Date.now() - this.lastSeen > 6000 && this.state.connection === 'ready') this.fail('Claude event bridge disconnected. Commands will not be resent; use the terminal.')
     }, 1000)
-    return { command: this.binary, args: ['attach', this.short] }
+  }
+  private async loadResumedHistory(path: string, sessionId: string): Promise<void> {
+    // Start the fixed-size transcript read before spawning the TUI. A large
+    // history should neither delay the pane nor include a newly submitted turn.
+    const history = await readTranscriptSnapshot(path, 'claude')
+    if (!history || this.disposed || this.broken || (this.state.threadId && this.state.threadId !== sessionId)) return
+    const items: ConversationItem[] = []
+    for (const [index, turn] of history.turns.entries()) {
+      const turnId = `history:${index}`
+      for (const [type, text] of [['userMessage', turn.prompt], ['agentMessage', turn.excerpt]] as const) {
+        if (text) items.push({ id: turnId + ':' + type, type, turnId,
+          text: text.slice(0, MAX_TEXT), truncated: text.length > MAX_TEXT, status: 'completed' })
+      }
+    }
+    this.state.truncated ||= history.truncated || items.length + this.state.items.length > 500
+    this.state.items = [...items, ...this.state.items].slice(-500)
+    this.changed()
   }
   /** Native queue acceptance is delivery, never proof that a supplement was incorporated. */
   openSideChat(threadId: string, signal: AbortSignal) {
@@ -251,13 +306,22 @@ export class ClaudeConversation {
   }
 
   async managedInput(text: string, expectedTurnId: string | null): Promise<{ turnId: string }> {
-    if (!this.managed || this.disposed || this.broken || this.state.connection !== 'ready') throw new Error('Claude worker is unavailable')
-    if (this.state.turnId !== expectedTurnId) throw new ManagedInputDeferred('turn-changed')
-    if (this.state.approvals.length || hasBlockingQuestions(this.state) || this.state.needsTerminal) throw new ManagedInputDeferred('waiting')
     if (!text.trim()) throw new Error('Worker input is empty')
-    const before = this.sequence
-    const ack = await this.reply({ op: 'reply', short: this.short, text, nextTurn: !expectedTurnId })
-    if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+    const startupDeadline = Date.now() + 10_000
+    let before: number
+    for (;;) {
+      if (!this.managed || this.disposed || this.broken || this.state.connection !== 'ready') throw new Error('Claude worker is unavailable')
+      if (this.state.turnId !== expectedTurnId) throw new ManagedInputDeferred('turn-changed')
+      if (this.state.approvals.length || hasBlockingQuestions(this.state) || this.state.needsTerminal) throw new ManagedInputDeferred('waiting')
+      before = this.sequence
+      const ack = await this.reply({ op: 'reply', short: this.short, text, nextTurn: !expectedTurnId })
+      if (ack.ok) break
+      // The bridge can be ready before the daemon accepts its first turn. Only this explicit negative receipt is retryable.
+      if (expectedTurnId || ack.ok !== false || ack.error !== 'the session is still starting' || Date.now() >= startupDeadline) {
+        throw new Error(String(ack.error ?? 'Claude refused submission'))
+      }
+      await pause(150)
+    }
     if (expectedTurnId) return { turnId: expectedTurnId }
     const deadline = Date.now() + 10000
     while (!this.disposed && !this.broken && Date.now() < deadline) {
@@ -306,7 +370,7 @@ export class ClaudeConversation {
     })()
   }
   private json(response: ServerResponse, value: unknown, code = 200): void {
-    if (!response.writableEnded) response.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+    if (!response.destroyed && !response.writableEnded) response.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
   }
   private async http(request: IncomingMessage, response: ServerResponse): Promise<void> {
     try {
@@ -324,10 +388,14 @@ export class ClaudeConversation {
           (body.sessionId !== this.state.threadId && (body.previousSessionId !== this.state.threadId || (!this.changingSession && this.state.mode !== 'terminal')))) {
           this.json(response, {}, 409); return
         }
+        // First identity and readiness belong to the authenticated exchange.
+        if (this.foreground && !this.state.threadId) { this.json(response, {}); return }
         if (body.sessionId !== this.state.threadId) {
           this.session.resetThread(); this.tools.clear(); this.finishedTasks.clear(); this.questionReplies.clear()
+          this.nativeToolRequests.clear(); this.nativeRequestTurn = undefined; this.nativeSettingsPending = false
           this.state.backgroundTasks = 0; this.state.settingsOverride = false
           this.state.threadId = body.sessionId; this.sequence = body.seq; this.lastTurn = undefined; this.lastTurnSequence = 0
+          this.syncTerminalRequest()
           for (const id of this.approvals.keys()) this.finishApproval(id, {})
           this.bind(body.sessionId); this.changed()
         }
@@ -355,7 +423,18 @@ export class ClaudeConversation {
         if (this.state.mode === 'terminal' || (question && question.status !== 'pending')) finish()
         return
       }
-      if (request.url !== '/exchange' || body.terminalId !== this.id || typeof body.sessionId !== 'string') { this.json(response, {}, 400); return }
+      if (request.url !== '/exchange' || body.terminalId !== this.id || typeof body.sessionId !== 'string' || !body.sessionId) { this.json(response, {}, 400); return }
+      if (this.broken) { this.json(response, {}, 409); return }
+      if (this.foreground && !this.state.threadId) {
+        if (this.expectedSessionId && this.expectedSessionId !== body.sessionId) {
+          this.broken = true; this.fail('Claude opened a different session. Check the native terminal.'); this.json(response, {}, 409); return
+        }
+        this.state.threadId = body.sessionId; this.state.connection = 'ready'
+        this.syncTerminalRequest()
+        this.bind(body.sessionId)
+        this.monitorBridge()
+        void this.loadModels()
+      }
       if (this.state.threadId && body.sessionId !== this.state.threadId) { this.broken = true; this.fail('Claude session changed. Open a new conversation to bind it safely.'); this.json(response, {}, 409); return }
       this.state.threadId = body.sessionId; this.lastSeen = Date.now()
       if (body.overflow) { this.broken = true; this.fail('Claude event buffer overflowed; use the terminal.'); this.json(response, {}, 409); return }
@@ -380,7 +459,7 @@ export class ClaudeConversation {
     let item = this.state.items.find(value => value.id === id)
     if (!item) {
       item = { id, turnId, type, text: '', status: 'inProgress', receivedAt: Date.now() }; this.state.items.push(item)
-      if (this.state.items.length > 500) { this.state.items.shift(); this.state.truncated = true }
+      trimConversationWindow(this.state)
     }
     return item
   }
@@ -402,17 +481,25 @@ export class ClaudeConversation {
     if (event.type === 'question' && Array.isArray(e.questions)) {
       const questions: ConversationQuestion[] = e.questions.map((q: Json, index: number) => ({ id: String(index), header: q.header, text: q.question,
         options: q.options.map((option: Json, n: number) => ({ id: String(n), label: option.label, description: option.description })), multiple: q.multiSelect === true, allowText: true }))
-      this.state.needsTerminal = false
+      this.nativeToolRequests.delete(e.toolUseId)
       this.session.questions.ask({ id: e.id, itemId: `tool:${e.toolUseId}`, turnId: e.turnId, questions, cancelable: true }, async answer => {
         const answers = Object.fromEntries(questions.map(question => [question.text, answer.cancelled ? '' : questionAnswerValues(question, answer.answers.find(row => row.id === question.id)!).join(', ')]))
         if (!answer.cancelled) this.questionReplies.set(e.toolUseId, { questions: e.questions, answers })
         await this.call({ type: 'answer', requestId: e.id, answer: answer.cancelled ? { cancelled: true } : { answers } })
       }, 'event')
-    } else if (event.type === 'question.resolved') this.session.questions.resolve(e.id)
+    } else if (event.type === 'question.resolved') {
+      this.session.questions.resolve(e.id)
+      if (typeof e.id === 'string' && e.id.startsWith('question:')) {
+        const toolId = e.id.slice('question:'.length)
+        this.nativeToolRequests.delete(toolId)
+        this.questionReplies.delete(toolId)
+      }
+    }
     else if (event.type === 'question.native') {
       this.session.questions.resolve(`question:${e.toolUseId}`)
       this.questionReplies.delete(e.toolUseId)
-      this.state.needsTerminal = true
+      const tool = this.tools.get(e.toolUseId)
+      if (tool && !tool.settled && tool.turnId === this.state.turnId) this.nativeToolRequests.add(e.toolUseId)
     }
     else if (event.type === 'session.start') { this.state.capabilities.questions = true; this.state.model = typeof e.model === 'string' ? e.model : e.model?.model ?? null; this.state.ultracode = undefined }
     else if (event.type === 'settings') {
@@ -423,12 +510,13 @@ export class ClaudeConversation {
       this.state.ultracode = typeof e.enabled === 'boolean' && typeof e.available === 'boolean' && typeof e.model === 'string'
         ? { enabled: e.enabled, available: e.available, model: e.model } : undefined
     }
-    else if (event.type === 'native.settings') { this.state.needsTerminal = Boolean(e.pending); this.state.ultracode = undefined }
+    else if (event.type === 'native.settings') { this.nativeSettingsPending = Boolean(e.pending); this.state.ultracode = undefined }
     else if (event.type === 'turn.start') {
       this.state.turnStartedAt = Date.now(); this.state.turnId = e.turnId; this.lastTurn = e.turnId
       this.lastTurnSequence = event.seq
       this.lastTurnInputs = (Array.isArray(e.inputs) && e.inputs.length ? e.inputs : [e.text]).filter((text: unknown) => typeof text === 'string')
-      this.state.needsTerminal = false
+      for (const id of this.nativeToolRequests) if (this.tools.get(id)?.turnId !== e.turnId) this.nativeToolRequests.delete(id)
+      if (this.nativeRequestTurn !== e.turnId) this.nativeRequestTurn = undefined
       if (e.model && !this.state.settingsOverride) this.state.model = typeof e.model === 'string' ? e.model : e.model.model ?? this.state.model
       if (!e.isMeta && e.text) {
         const inputs = Array.isArray(e.inputs) && e.inputs.length ? e.inputs.slice(-100) : [e.text]
@@ -463,7 +551,8 @@ export class ClaudeConversation {
       for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage' && item.id.startsWith(prefix) && item.status === 'inProgress') item.status = 'completed'
     } else if (event.type === 'tool.start') {
       if (typeof e.toolUseId !== 'string' || typeof e.turnId !== 'string') return
-      this.tools.set(e.toolUseId, { turnId: e.turnId, name: e.tool, active: true })
+      this.tools.set(e.toolUseId, { turnId: e.turnId, name: e.tool, active: true,
+        permissionTarget: e.tool === 'Bash' ? e.command : permissionFields.get(e.tool) === 'file_path' ? e.path : e.permissionTarget })
       if (this.tools.size > 1000) for (const [id, tool] of this.tools) {
         if (!tool.active) this.tools.delete(id)
         if (this.tools.size <= 1000) break
@@ -472,11 +561,13 @@ export class ClaudeConversation {
       item.activity = String(e.command ? `${e.tool} · ${e.command}` : e.activity ?? e.tool).replace(/\s+/g, ' ').slice(0, 240)
       item.text = String(e.command ?? e.tool).slice(0, MAX_TEXT)
       if (typeof e.path === 'string') item.files = [{ path: e.path, diff: e.old !== undefined ? `- ${e.old}\n+ ${e.text ?? ''}` : String(e.text ?? '') }]
-      if (['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'].includes(e.tool)) this.state.needsTerminal = true
+      if (e.turnId === this.state.turnId && (e.tool === 'ExitPlanMode' || e.tool === 'EnterPlanMode')) this.nativeToolRequests.add(e.toolUseId)
     } else if (event.type === 'tool.complete' || event.type === 'tool.error') {
       const tool = this.tools.get(e.toolUseId)
       if (!tool) return
       tool.taskId = e.taskId; tool.active = (Boolean(e.taskId) && !this.finishedTasks.has(e.taskId)) || (event.type === 'tool.error' && tool.name === 'Bash')
+      tool.settled = true
+      this.nativeToolRequests.delete(e.toolUseId)
       const item = this.state.items.find(value => value.id === `tool:${e.toolUseId}`)
       const finished = this.finishedTasks.get(e.taskId)
       if (item) {
@@ -487,9 +578,12 @@ export class ClaudeConversation {
       if (item) this.session.discoverImages(item.id)
       this.expireToolApproval(e.toolUseId)
       this.questionReplies.delete(e.toolUseId)
-      if (event.type === 'tool.error') this.session.questions.uncertain(`question:${e.toolUseId}`, String(e.text ?? 'Native question failed'))
-      else this.session.questions.resolve(`question:${e.toolUseId}`)
-      if (['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'].includes(tool.name)) this.state.needsTerminal = event.type === 'tool.error'
+      const questionId = `question:${e.toolUseId}`
+      const question = this.state.questions?.find(row => row.id === questionId)
+      // A failed tool does not confirm that Claude consumed a submitted answer.
+      if (question && question.status !== 'pending' && (event.type === 'tool.error' || e.failed || e.denied)) {
+        this.session.questions.uncertain(questionId, 'Claude did not confirm the answer.')
+      } else this.session.questions.resolve(questionId)
     } else if (event.type === 'task.complete') {
       if (typeof e.taskId !== 'string' || !['completed', 'failed', 'killed', 'missing'].includes(e.status)) return
       this.finishedTasks.set(e.taskId, e.status)
@@ -509,22 +603,32 @@ export class ClaudeConversation {
           const durationMs = Math.max(0, Date.now() - this.state.turnStartedAt)
           for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage') item.durationMs = durationMs
         }
-        this.state.turnStartedAt = undefined; this.state.turnId = null; this.state.needsTerminal = false
+        this.state.turnStartedAt = undefined; this.state.turnId = null
       }
+      if (this.nativeRequestTurn === e.turnId) this.nativeRequestTurn = undefined
       for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage' && item.status === 'inProgress') item.status = e.reason === 'aborted' ? 'interrupted' : e.reason === 'error' ? 'failed' : 'completed'
       for (const item of this.state.items) if (item.turnId === e.turnId) this.session.discoverImages(item.id)
-      for (const [id, tool] of this.tools) if (tool.turnId === e.turnId) { this.expireToolApproval(id); this.questionReplies.delete(id) }
+      for (const [id, tool] of this.tools) if (tool.turnId === e.turnId) {
+        this.nativeToolRequests.delete(id); this.expireToolApproval(id); this.questionReplies.delete(id)
+      }
       if (e.reason === 'error') this.state.error = 'Claude turn failed. See the native terminal for details.'
     }
+    this.syncTerminalRequest()
     this.managed?.onEvent(event)
     this.state.backgroundTasks = [...this.tools.values()].filter(value => value.active).length
     this.changed(false)
   }
   private questionReplies = new Map<string, { questions: Json[]; answers: Record<string, string> }>()
+  private syncTerminalRequest(): void {
+    this.state.needsTerminal = (this.foreground && !this.state.threadId) || this.nativeSettingsPending ||
+      this.nativeToolRequests.size > 0 || this.nativeRequestTurn !== undefined ||
+      !!this.state.questions?.some(request => request.status === 'unknown')
+  }
   private async permission(body: Json, response: ServerResponse): Promise<void> {
+    let turnId = this.state.turnId
     if (!this.state.threadId || body.session_id !== this.state.threadId) { this.json(response, {}); return }
     if (body.tool_name === 'AskUserQuestion') {
-      const matches = [...this.questionReplies].filter(([id, reply]) => this.tools.get(id)?.active &&
+      const matches = [...this.questionReplies].filter(([id, reply]) => turnId && this.tools.get(id)?.turnId === turnId &&
         (!body.tool_use_id || body.tool_use_id === id) && isDeepStrictEqual(body.tool_input?.questions, reply.questions) && isDeepStrictEqual(body.tool_input?.answers, reply.answers))
       if (matches.length === 1) {
         const [id, reply] = matches[0]
@@ -533,29 +637,69 @@ export class ClaudeConversation {
         return
       }
     }
-    // Wait for the sequenced observer to reach tool.start. Only unique, supported
-    // native calls are represented here; all other dialogs remain native.
-    let matches: Array<[string, { turnId: string; name: string; active: boolean }]> = []
-    for (let i = 0; i < 5; i++) {
-      matches = [...this.tools].filter(([id, tool]) => {
-        const item = this.state.items.find(value => value.id === `tool:${id}`)
-        return tool.active && tool.name === body.tool_name && (tool.name === 'Bash' ? item?.text === body.tool_input?.command : item?.files?.[0]?.path === body.tool_input?.file_path)
-      })
-      if (matches.length) break
-      await pause(100)
+    const { tool_name: name, tool_use_id: nativeId } = body
+    if (typeof name !== 'string' || !name) { this.json(response, {}); return }
+    const field = permissionFields.get(name)
+    const exactId = typeof nativeId === 'string'
+    const target = (field && body.tool_input?.[field]) ?? (name === workflowNoteInit ? 'preview' : undefined)
+    const epoch = this.state.controlEpoch
+    const early = !turnId
+    const matchesInput = ([id, tool]: [string, ClaudeTool]) => exactId ? id === nativeId
+      : !field || (typeof target === 'string' && target === tool.permissionTarget)
+    // A callback received between turns can precede the new Mods batch. Only a newly
+    // observed call can claim it, and a matching call from the last turn makes it ambiguous.
+    if (early && [...this.tools].some(entry => entry[1].turnId === this.lastTurn && entry[1].name === name && matchesInput(entry))) {
+      this.json(response, {}); return
     }
-    if (!['Bash', 'Write', 'Edit'].includes(body.tool_name) || matches.length !== 1 || this.disposed) {
-      if (!this.disposed) { this.state.needsTerminal = true; this.changed() }
+    let seen: Array<[string, ClaudeTool]> = []
+    let matches: Array<[string, ClaudeTool]> = []
+    for (let i = 0; i < 5; i++) {
+      if (this.disposed || this.broken || this.state.threadId !== body.session_id || (turnId && turnId !== this.state.turnId)) {
+        this.json(response, {}); return
+      }
+      turnId ??= this.state.turnId
+      seen = [...this.tools].filter(([, tool]) => tool.turnId === turnId && tool.name === name)
+      matches = seen.filter(entry => !entry[1].settled && matchesInput(entry))
+      if (matches.length || (exactId && seen.some(([id]) => id === nativeId))) break
+      if (i < 4) await pause(100)
+    }
+    if (response.destroyed) return
+    if (!turnId || (early && !matches.length)) { this.json(response, {}); return }
+    const waiting = matches.length ? matches : seen.filter(([id, tool]) => !tool.settled && (!exactId || id === nativeId))
+    if (!waiting.length && seen.some(([id]) => !exactId || id === nativeId)) { this.json(response, {}); return }
+    if (!field || typeof target !== 'string' || matches.length !== 1 || matches[0][1].permissionTarget !== target || this.state.mode !== 'conversation' ||
+      this.state.connection !== 'ready' || this.state.controlEpoch !== epoch) {
+      if (waiting.length) for (const [id] of waiting) this.nativeToolRequests.add(id)
+      else this.nativeRequestTurn = turnId
+      this.syncTerminalRequest()
+      if (matches.length > 1) {
+        for (const [id, pending] of this.approvals) {
+          if (!pending.exactId && matches.some(([toolId]) => pending.toolId === toolId)) this.handOffApproval(id)
+        }
+      }
+      this.changed()
       this.json(response, {}); return
     }
     const [toolId] = matches[0]
+    if (this.nativeToolRequests.has(toolId) ||
+      [...this.approvals.values()].some(pending => pending.toolId === toolId)) { this.json(response, {}); return }
     const id = randomUUID()
-    const timer = setTimeout(() => this.finishApproval(id, {}), 290000)
-    this.approvals.set(id, { response, toolId, timer })
-    response.on('close', () => this.finishApproval(id, {}))
-    this.state.approvals.push({ id, itemId: `tool:${toolId}`, kind: body.tool_name === 'Bash' ? 'command' : 'file',
-      description: String(body.tool_input?.command ?? body.tool_input?.file_path ?? body.tool_name).slice(0, 8000) })
+    const timer = setTimeout(() => this.handOffApproval(id), 290000)
+    this.approvals.set(id, { response, toolId, timer, exactId })
+    response.on('close', () => this.handOffApproval(id))
+    const noteOperation = name === workflowNoteWrite || name === workflowNoteInit
+    const description = noteOperation ? name + '\n' + JSON.stringify(body.tool_input) : target
+    this.state.approvals.push({ id, itemId: `tool:${toolId}`, kind: name === 'Write' || name === 'Edit' || noteOperation ? 'file' : 'command',
+      toolName: name === 'WebSearch' || name === 'WebFetch' || name === 'Read' || noteOperation ? name : undefined, description: description.slice(0, 8000) })
     this.changed()
+  }
+  private handOffApproval(id: string): void {
+    const pending = this.approvals.get(id)
+    if (!pending) return
+    const tool = this.tools.get(pending.toolId)
+    if (tool && !tool.settled && tool.turnId === this.state.turnId) this.nativeToolRequests.add(pending.toolId)
+    this.syncTerminalRequest()
+    this.finishApproval(id, {})
   }
   private finishApproval(id: string, result: Json): void {
     const pending = this.approvals.get(id)
@@ -597,8 +741,9 @@ export class ClaudeConversation {
       this.changed(); return this.snapshot()
     }
     if (command.type === 'mode') {
-      if (this.startup && this.state.connection === 'starting' && command.mode !== this.state.mode) throw new Error('Complete startup before switching views')
+      if (!this.foreground && this.startup && this.state.connection === 'starting' && command.mode !== this.state.mode) throw new Error('Complete startup before switching views')
       this.session.mode(command, this.disposed)
+      if (command.mode === 'terminal') for (const id of this.approvals.keys()) this.handOffApproval(id)
       if (this.server && this.state.connection === 'ready' && !this.broken) await this.call({ type: 'display-mode', mode: command.mode })
       return this.snapshot()
     }
@@ -639,8 +784,12 @@ export class ClaudeConversation {
         const echo = liveInput ? undefined : { text: command.text, afterSequence: this.sequence, observed: false }
         this.pendingDialogEcho = echo
         try {
-          const ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput })
-          if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+          if (this.foreground) {
+            await this.call({ type: 'send', text: command.text })
+          } else {
+            const ack = await this.reply({ op: 'reply', short: this.short, text: command.text, nextTurn: !liveInput })
+            if (!ack.ok) throw new Error(String(ack.error ?? 'Claude refused submission'))
+          }
           // The native queue accepts live input before the user message is echoed.
           if (!echo) return
           for (let i = 0; i < 100 && !echo.observed && !this.disposed && !this.broken; i++) await pause(100)
@@ -680,8 +829,18 @@ export class ClaudeConversation {
       } finally { this.state.submitting = false; this.changed() }
     } else if (command.type === 'approve') {
       const id = String(command.requestId)
-      if (!this.approvals.has(id)) throw new Error('Approval expired; check current execution state')
       if (!['accept', 'decline'].includes(command.decision)) throw new Error('Invalid approval decision')
+      const pending = this.approvals.get(id)
+      const tool = pending && this.tools.get(pending.toolId)
+      if (!pending || !tool || tool.settled || this.state.turnId !== tool.turnId || pending.response.destroyed) {
+        this.handOffApproval(id)
+        throw new Error('Approval expired; check current execution state')
+      }
+      if (!pending.exactId && [...this.tools.values()].some(other => other !== tool && !other.settled &&
+        other.turnId === tool.turnId && other.name === tool.name && other.permissionTarget === tool.permissionTarget)) {
+        this.handOffApproval(id)
+        throw new Error('Claude has multiple matching requests. Respond in the terminal.')
+      }
       this.finishApproval(id, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: command.decision === 'accept' ? { behavior: 'allow' } : { behavior: 'deny', message: 'User declined in JanusX' } } })
     } else throw new Error('Change Claude model and effort in the native terminal')
     return this.snapshot()

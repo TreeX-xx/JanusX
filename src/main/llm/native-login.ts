@@ -9,7 +9,7 @@ import { resolveCLIPath } from '../janus-runner/cli-resolver'
 import { localRuntimeContext } from '../platform/runtime-context'
 import { providerPathContext, resolveProviderPaths, providerLaunchPaths } from '../external-cli/provider-paths'
 
-// Design and renderer compatibility evidence: .agents/notes/terminal/native-login-first.md
+// Design and renderer compatibility evidence: .agents/notes/agent/models/native-login-first.md
 // Presence-only probe: parse the credentials file just enough to confirm it is
 // a non-empty JSON object, then discard everything. Contents never leave this
 // function — no token management, no cross-IPC bytes. Path drift is corrected

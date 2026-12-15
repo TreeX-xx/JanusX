@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/docker-management-entry.md — opt-in managed runtime, data survives uninstall.
+// Note: .agents/notes/plugins/integrations/docker-management-entry.md — opt-in managed runtime, data survives uninstall.
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

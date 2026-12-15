@@ -5,7 +5,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   align-content: center;
   align-items: end;
-  gap: 2px var(--jx-settings-inset);
+  gap: 2px 16px;
 }
 
 .productIcon {
@@ -31,6 +31,10 @@
 }
 
 .identity .description { align-self: start; }
+
+.trademarks { color: var(--shell-muted); font-size: 12px; }
+.trademarks summary { cursor: pointer; width: fit-content; }
+.trademarks[open] summary { margin-bottom: 6px; color: var(--shell-text); }
 
 .updaterContent {
   display: flex;
@@ -81,7 +85,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px var(--jx-settings-inset);
+  gap: 12px 16px;
   padding: 10px var(--jx-settings-inset);
 }
 

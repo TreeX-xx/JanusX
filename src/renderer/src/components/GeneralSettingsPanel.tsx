@@ -4,7 +4,6 @@ import { useI18n } from '@/i18n/useI18n'
 import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '@/i18n/config'
 import { Select } from './ui/Select'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
-import { WorkflowXStatus } from './janus/WorkflowXMonitor'
 import { AppearanceSettings } from './AppearanceSettings'
 import { changeLanguage } from '@/i18n'
 import { useLanguagePreference } from '@/i18n/LanguageDetector'
@@ -15,7 +14,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
 import { MobileRemoteControl } from './MobileRemoteControl'
 
-// Note: .agents/notes/desktop/workspace-state-storage.md
+// Note: .agents/notes/workspace/workspace-state-storage.md
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
   const { t } = useI18n('settings')
   const languagePreference = useLanguagePreference()
@@ -58,7 +57,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   }
 
   if (view === 'appearance') return (
-    <SettingsSurface layout="wide" className={styles.generalPanel}>
+    <SettingsSurface layout="form" className={styles.generalPanel}>
       <AppearanceSettings />
       <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>
@@ -115,12 +114,6 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
         </SettingsRow>
       </SettingsSection>
 
-      <details className={styles.environmentSection}>
-        <summary>{t('settings:general.section.environment')}</summary>
-        <div className={`${styles.generalRow} ${styles.generalRowWide}`}>
-          <WorkflowXStatus surface="settings" />
-        </div>
-      </details>
       <p className={styles.generalHelp}>{t('settings:general.autoSave')}</p>
     </SettingsSurface>
   )

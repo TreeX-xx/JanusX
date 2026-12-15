@@ -1,3 +1,4 @@
+import { localExecutionPlatform } from '@/lib/execution-capabilities'
 import { BUILT_IN_THEME_IDS, DEFAULT_APP_THEME, normalizeAppTheme, type AppTheme } from '../../../shared/ipc/theme'
 import { getThemeDefinition, subscribeThemeRegistry } from '../../../shared/theme/registry'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
@@ -7,7 +8,12 @@ export type { AppTheme }
 export { normalizeAppTheme }
 const ownedTokens = new Set<string>()
 let selectedTheme: AppTheme = DEFAULT_APP_THEME
-useBrowserOcclusionStore.subscribe(() => applyThemeToDocument(selectedTheme))
+// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+useBrowserOcclusionStore.subscribe((state, previous) => {
+  if ((state.count > 0) !== (previous.count > 0) && getThemeDefinition(selectedTheme).pluginBase) {
+    applyThemeToDocument(selectedTheme)
+  }
+})
 subscribeThemeRegistry(() => applyThemeToDocument(selectedTheme))
 useConversationPreferences.subscribe((state, previous) => {
   if (state.emphasisColors !== previous.emphasisColors) applyConversationEmphasis()
@@ -44,7 +50,7 @@ export function applyThemeToDocument(theme: AppTheme, syncNative = false): void 
   if (!protectedSurface || !resolved.pluginBase) for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--${key}`, value); ownedTokens.add(key)
   }
-  if (root.dataset.sidebarMaterial === 'native' && window.electron?.platform === 'darwin' &&
+  if (root.dataset.sidebarMaterial === 'native' && localExecutionPlatform() === 'darwin' &&
       (changed || syncNative || root.style.colorScheme !== resolved.base)) {
     window.electron.theme.setSidebarAppearance(resolved.base)
   }

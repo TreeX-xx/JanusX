@@ -8,7 +8,7 @@ import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-core'
 import type { ReviewContext, ReviewSourceSnapshot } from '../../plugins/blueprint/src/shared/blueprint-review'
 
 const roots: string[] = []
-const context: ReviewContext = { repoId: '11111111-1111-4111-8111-111111111111', workspacePath: 'C:/fixture', branch: 'refs/heads/main' }
+const context: ReviewContext = { repoId: '11111111-1111-4111-8111-111111111111', workspacePath: join(tmpdir(), 'fixture'), branch: 'refs/heads/main' }
 const id = '22222222-2222-4222-8222-222222222222'
 const hash = (text: string) => text.repeat(64)
 async function fixture() {
@@ -131,7 +131,7 @@ describe('local Note reading', () => {
     await service.read(context); f.snapshot.notes[0].hash = hash('b')
     const branch = { ...context, branch: 'refs/heads/feature' }
     expect((await service.read(branch)).entries[0].unread).toBe(false)
-    expect((await service.read({ ...context, workspacePath: 'C:/second' })).entries[0].unread).toBe(false)
+    expect((await service.read({ ...context, workspacePath: join(tmpdir(), 'second') })).entries[0].unread).toBe(false)
     expect((await service.read(context)).entries[0].unread).toBe(true)
   })
   it('expires undo and never masks corrupt persistence as an empty baseline', async () => {

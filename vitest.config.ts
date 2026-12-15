@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { browserTestFiles, integrationTestFiles } from './tests/helpers/test-suites'
 
-// Note: canonical temp paths and test groups — see .agents/notes/desktop/reproducible-verification.md
+// Note: canonical temp paths and test groups — see .agents/notes/desktop/release/reproducible-verification.md
 // https://github.com/libuv/libuv/issues/5010: watcher events expand 8.3 names,
 // but affected libuv versions compare them against the unexpanded directory.
 // Set these before workers start so real filesystem tests use long paths too.
@@ -27,6 +27,7 @@ export default defineConfig({
       })),
       { find: '@janusx/llm-core/mac-system-proxy', replacement: resolve(__dirname, 'packages/llm-core/src/utils/mac-system-proxy.ts') },
       { find: '@janusx/llm-core/model-registry', replacement: resolve(__dirname, 'packages/llm-core/src/registry/model-registry.ts') },
+      { find: '@janusx/plugin-sdk/remote-notifications', replacement: resolve(__dirname, 'packages/plugin-sdk/src/remote-notifications.ts') },
       { find: '@janusx/plugin-sdk/native', replacement: resolve(__dirname, 'packages/plugin-sdk/src/native.ts') },
       { find: '@janusx/plugin-sdk', replacement: resolve(__dirname, 'packages/plugin-sdk/src/index.ts') },
       { find: '@', replacement: resolve(__dirname, 'src/renderer/src') },

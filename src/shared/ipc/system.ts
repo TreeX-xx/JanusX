@@ -8,6 +8,8 @@ export const SYSTEM_CHANNELS = {
   openDirectory: 'dialog:openDirectory', saveFile: 'dialog:saveFile', showMessageBox: 'dialog:showMessageBox',
   getFocused: 'window:get-focused', focusChanged: 'window:focus-changed',
   getMaximized: 'window:get-maximized', maximizedChanged: 'window:maximized-changed',
+  getFullScreen: 'window:get-full-screen', fullScreenChanged: 'window:full-screen-changed',
+  setFullScreen: 'window:set-full-screen',
   minimize: 'window:minimize', maximize: 'window:maximize', close: 'window:close',
   dragMainResize: 'window:drag-main-resize',
   openEditor: 'editor-window:open', refreshEditor: 'editor-window:refresh', editorReady: 'editor-window:ready', editorReceived: 'editor-window:received', editorHostReady: 'editor-window:host-ready', embedEditor: 'editor-window:embed', editorEmbedded: 'editor-window:embedded',
@@ -71,6 +73,9 @@ export interface WindowAPI {
   onFocusChanged(callback: (focused: boolean) => void): () => void
   getMaximized(): Promise<boolean>
   onMaximizedChanged(callback: (maximized: boolean) => void): () => void
+  getFullScreen(): Promise<boolean>
+  onFullScreenChanged(callback: (fullScreen: boolean) => void): () => void
+  setFullScreen(fullScreen: boolean): Promise<void>
   minimize(): Promise<void>; maximize(): Promise<void>; close(): Promise<void>
   dragMainResize?(gesture: WindowResizeGesture): void
   openEditor(payload: EditorOpenRequest): Promise<EditorOpenResult>

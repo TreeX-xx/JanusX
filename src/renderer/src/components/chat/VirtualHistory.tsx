@@ -1,5 +1,6 @@
 import { createContext, memo, useCallback, useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, type MutableRefObject, type Ref } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { useThemeStore } from '@/stores/theme'
 
 // Shared viewport/disclosure lifetime: .agents/notes/workbench/long-session-performance.md
 export const DisclosureState = createContext<Map<string, boolean> | null>(null)
@@ -51,7 +52,8 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   const [destination, setDestination] = useState<{ key: string; messageId: string } | null>(null)
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)
-  const virtual = virtualize && items.length > 20
+  const memorySaver = useThemeStore(s => s.preferences.memorySaver)
+  const virtual = virtualize && items.length > (memorySaver ? 6 : 20)
   const getKey = useCallback((index: number) => itemKey(items[index]), [items, itemKey])
   const pinned = pinnedKey ? items.findIndex(item => itemKey(item) === pinnedKey) : -1
   const target = destination ? items.findIndex(item => itemKey(item) === destination.key) : -1
@@ -65,7 +67,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     // Measure normal-flow rows too. The first virtual range must use their real
     // heights or it can discard the preview the reader is still looking at.
     count: virtualize ? count : 0, getScrollElement: () => scrollRef.current,
-    estimateSize: () => 360, getItemKey: getKey, overscan: 2, scrollMargin: margin,
+    estimateSize: () => 360, getItemKey: getKey, overscan: memorySaver ? 1 : 2, scrollMargin: margin,
     // The transcript owns bottom-following, including the normal-flow tail.
     // Use key-based anchoring for prepended history while reading older rows.
     anchorTo: virtual && !following.current ? 'end' : 'start', followOnAppend: false, rangeExtractor,

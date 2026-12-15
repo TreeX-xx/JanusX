@@ -89,6 +89,33 @@ for (const { language, earlierTurns } of [{ language: 'json', earlierTurns: 0 },
   })
 }
 
+test('memory saver sheds offscreen turns and keeps the current edit and latest reply', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  await page.getByRole('combobox', { name: 'Message Codex' }).waitFor()
+  await page.evaluate(() => (window as any).codexFixture.longHistory(16))
+  const history = page.getByRole('region', { name: 'Conversation history', exact: true })
+  const turns = history.locator('[data-history-key]')
+  await expect(turns).toHaveCount(16)
+  const list = turns.first().locator('..')
+  await scroll(list, 'middle')
+  const reading = await anchor(list)
+  await page.evaluate(() => (window as any).codexFixture.setMemorySaver(true))
+  await expect.poll(() => turns.count()).toBeLessThan(12)
+  await expect.poll(async () => (await anchor(list)).key).toBe(reading.key)
+  expect(Math.abs((await anchor(list)).offset - reading.offset)).toBeLessThan(3)
+  await expect(history.locator('[data-live-tail]')).toContainText('Result 15')
+  await scroll(history.locator('[data-virtual-history]'), 'top')
+  const first = history.locator('[data-history-key="long-0"]')
+  await first.getByRole('button', { name: 'Edit message', exact: true }).click()
+  const editor = first.getByRole('textbox', { name: 'Edit message text', exact: true })
+  await editor.fill('Keep this draft')
+  await scroll(history.locator('[data-virtual-history]'), 'bottom')
+  await expect(editor).toHaveValue('Keep this draft')
+  await page.evaluate(() => (window as any).codexFixture.setMemorySaver(false))
+  await expect(turns).toHaveCount(16)
+  await expect(editor).toHaveValue('Keep this draft')
+})
+
 test('terminal history bounds mounted work, restores disclosures and holds the reader during updates', async ({ page }, info) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   await page.getByRole('combobox', { name: 'Message Codex' }).waitFor()

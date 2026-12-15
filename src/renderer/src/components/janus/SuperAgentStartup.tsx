@@ -1,4 +1,6 @@
-// Note: .agents/notes/agent/superagent-interface.md — presentation only, never starts execution.
+// Note: .agents/notes/agent/superagent/superagent-interface.md — presentation only, never starts execution.
+import { useReducedMotion } from '@/lib/motion-preference'
+import { useThemeStore } from '@/stores/theme'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,17 +19,15 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
   const visibleMs = useRef(0)
   const animationMs = useRef(0)
   const [settled, setSettled] = useState(false)
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const reduced = useReducedMotion()
+  const lightweight = useThemeStore(state => state.preferences.memorySaver)
   const [pageVisible, setPageVisible] = useState(() => !document.hidden)
   const running = active && pageVisible
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReduced(media.matches)
     const visibility = () => setPageVisible(!document.hidden)
-    media.addEventListener('change', update)
     document.addEventListener('visibilitychange', visibility)
-    return () => { media.removeEventListener('change', update); document.removeEventListener('visibilitychange', visibility) }
+    return () => document.removeEventListener('visibilitychange', visibility)
   }, [])
 
   useEffect(() => {
@@ -116,10 +116,10 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
     paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-plugin-theme', 'style'] })
     if (!reduced && !settled) frame = requestAnimationFrame(draw)
     return () => { cancelAnimationFrame(frame); observer.disconnect(); paletteObserver.disconnect() }
-  }, [running, reduced, settled])
+  }, [running, reduced, lightweight, settled])
 
   return <ScrollArea className={styles.startup} data-superagent-startup="" data-settled={settled} data-active={running} aria-busy={!ready}>
-    <canvas ref={canvas} className={styles.field} aria-hidden="true" />
+    {!lightweight && <canvas ref={canvas} className={styles.field} aria-hidden="true" />}
     <div className={styles.identity}>
       <div className={styles.overline}>{t('startup.eyebrow')}</div>
       <h1 ref={lockup} className={styles.name} aria-label="JanusX">

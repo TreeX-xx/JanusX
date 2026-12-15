@@ -1,4 +1,5 @@
-// Note: .agents/notes/workbench/ideas/janus-functional-character.md
+import { localPlatform } from '../platform/local-platform'
+// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
 import { BrowserWindow, ipcMain, Menu, screen, type Point } from 'electron'
 import { join } from 'node:path'
 import { PET, type PetAction, type PetCommand, type PetLayout, type PetPanel, type PetState } from '../../shared/ipc/janus-pet'
@@ -40,7 +41,7 @@ export function registerJanusPet(getHost: () => BrowserWindow | null, showHost: 
     const y = clamp(anchor.y - (above ? panelHeight : 0), area.y, bottom - height)
     layout = { left: anchor.x - x, top: anchor.y - y, size, above }
     win.setBounds({ x, y, width, height })
-    if (process.platform !== 'darwin') {
+    if (localPlatform() !== 'darwin') {
       // Linux does not forward mouse moves from an ignored window. Use a native
       // region so clicks in the empty corners always reach the application below.
       const regions: Electron.Rectangle[] = [{ x: layout.left, y: layout.top, width: size, height: size }]
@@ -97,7 +98,7 @@ export function registerJanusPet(getHost: () => BrowserWindow | null, showHost: 
     place()
   })
   ipcMain.on(PET.hit, (event, interactive) => {
-    if (process.platform === 'darwin' && win && event.sender === win.webContents) win.setIgnoreMouseEvents(!interactive, { forward: true })
+    if (localPlatform() === 'darwin' && win && event.sender === win.webContents) win.setIgnoreMouseEvents(!interactive, { forward: true })
   })
   ipcMain.on(PET.move, (event, x, y, save) => {
     if (!win || event.sender !== win.webContents || !Number.isFinite(x) || !Number.isFinite(y)) return

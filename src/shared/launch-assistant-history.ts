@@ -1,4 +1,4 @@
-// Note: display history is scoped to a checkout and never replays config changes — see .agents/notes/agent/requirements/chat-work-timeline.md
+// Note: display history is scoped to a checkout and never replays config changes — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
 import { normalizeChatTimeline, type ChatTimelineSnapshot } from './chat-timeline'
 
 export interface LaunchAssistantMessage { role: 'user' | 'assistant'; content: string; timeline?: ChatTimelineSnapshot }

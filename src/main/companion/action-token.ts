@@ -12,6 +12,7 @@ export interface CompanionActionClaims {
   chatId: string
   threadId?: string
   terminalId?: string
+  approvalId?: string
   workspaceId?: string
   engine?: 'claude' | 'codex' | 'opencode'
   action: TokenAction
@@ -65,6 +66,7 @@ export class CompanionActionTokens {
         && (claims.terminalId ?? '') === (expected.terminalId ?? '')
         && (claims.workspaceId ?? '') === (expected.workspaceId ?? '')
         && (claims.engine ?? '') === (expected.engine ?? '')
+        && claims.approvalId === expected.approvalId
         && claims.action === expected.action
         && teamClaimsMatch(claims, expected)
       return matches ? { ok: true, claims } : { ok: false, reason: 'token-scope-mismatch' }

@@ -37,6 +37,8 @@ beforeAll(async () => {
     import {useGlobalToolsStore} from './src/renderer/src/stores/global-tools'
     import {getLeafPanes} from './src/renderer/src/lib/workspace-pane'
     import {useWorkspaceStore} from './src/renderer/src/stores/workspace'
+    import {extensionRegistry} from './src/renderer/src/extensions/registry'
+    import {useSuperAgentDesignTarget,useDesignSessions} from './src/renderer/src/design/session-state'
     import './src/renderer/src/styles/themes.generated.css'
     import './src/renderer/src/styles/globals.css'
     import './src/renderer/src/components/janus/janus-island.css'
@@ -47,11 +49,22 @@ beforeAll(async () => {
       manifest:{id:'official.superagent'},source:{kind:'official'},enabled:state==='active',state,projectScope:'all',
     }]})
     window.pluginState(ordinaryProfile?'missing':'active')
+    window.limitPluginProjects=projects=>usePluginSnapshot.setState(state=>({plugins:state.plugins.map(plugin=>({...plugin,projectScope:undefined,projects}))}))
     window.activeCheckout=()=>useWorktreeStore.getState().activePaths.preview
+    window.setSidebarProjects=(workspaces,activeWorkspaceId)=>useWorkspaceStore.setState({workspaces,activeWorkspaceId})
+    window.focusSidebar=id=>useWorkspaceStore.getState().setActiveWorkspace(id)
+    window.sidebarFocus=()=>useWorkspaceStore.getState().activeWorkspaceId
     window.openSuperAgent=openSuperAgent
     window.hasAgentPane=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).some(p=>p.tabs.some(t=>t.type==='superagent'))
     const noEvents=()=>()=>{}
-    window.fixtureHost={available:async()=>true,onChanged:noEvents,onEnvironmentsChanged:noEvents,onWorkerChanged:noEvents,onScheduleChanged:noEvents,
+    const workChanges=new Set()
+    window.publishWorkChange=workspaceId=>workChanges.forEach(fn=>fn({workspaceId,kind:'report'}))
+    window.previewSource=()=>Object.values(useDesignSessions.getState().sessions).at(-1)?.source
+    window.workerDesignTarget=()=>useSuperAgentDesignTarget.getState().target
+    window.previewToolPanes=()=>getLeafPanes(useGlobalToolsStore.getState().paneTree).map(pane=>pane.activeTabId)
+    window.installDesignView=()=>extensionRegistry.register({id:'official.design',views:[{id:'preview',title:'Design',location:'workspace',scope:'application',component:()=>null}]})
+    window.electron.design={...window.electron.design,onWorkerPreview:callback=>{window.emitWorkerPreview=callback;return()=>{delete window.emitWorkerPreview}}}
+    window.fixtureHost={available:async()=>true,onChanged:fn=>{workChanges.add(fn);return()=>workChanges.delete(fn)},onEnvironmentsChanged:noEvents,onWorkerChanged:noEvents,onScheduleChanged:noEvents,
       snapshot:async()=>({works:[],reports:[],inputs:[]}),workers:async()=>[],environments:async()=>({operations:[],environments:[]}),schedule:async()=>({entries:[],occupied:0,maxConcurrentWorkers:2})}
     if (!ordinaryProfile) window.electron.superAgent=window.fixtureHost
     window.setProjectPane=type=>{
@@ -120,7 +133,7 @@ beforeAll(async () => {
         <div ref={setToolbarHost} style={{height:30,flexShrink:0,display:'flex',justifyContent:'flex-end'}}><RightDockToggle/></div><div style={{flex:1,minHeight:0}}><SuperAgentWorkspace visible={visible} focused={visible} toolbarHost={toolbarHost}/></div>
       </div><FixtureDock/></div></SuperAgentWorkbenchProvider>}
     i18n.use(initReactI18next).init({lng:'en',fallbackLng:'en',resources:{en:{janus,common,settings,terminal},'zh-CN':{janus:zhJanus,common:zhCommon,settings:zhSettings,terminal:zhTerminal}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<JanusChatProvider><App/></JanusChatProvider>))
-  ` }, bundle: true, write: false, outfile: 'topics-ui.js', loader: { '.svg': 'dataurl', '.png': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'fixture-i18n', setup(builder) {
+  ` }, bundle: true, write: false, outfile: 'topics-ui.js', loader: { '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'fixture-i18n', setup(builder) {
     builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
     builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' }))
   } }] })
@@ -160,7 +173,7 @@ it('centers the new conversation with its composer and retains drafts across the
     const input = page.locator('.janus-chat-input:visible')
     await welcome.waitFor()
     expect(await welcome.getAttribute('data-brand')).toBe('janusx')
-    expect(await welcome.locator('[data-welcome-workspace]').textContent()).toBe('No workspace selected')
+    expect(await welcome.locator('[data-welcome-workspace]').textContent()).toBe('No workspaces available')
     await input.fill('Keep the welcome draft')
     await input.evaluate(el => { (window as any).welcomeInput = el })
     await mkdir(`${artifactRoot}/welcome`, { recursive: true })
@@ -179,17 +192,19 @@ it('centers the new conversation with its composer and retains drafts across the
     }
     await page.evaluate(() => (window as any).previewChinese())
     expect(await welcome.locator('[data-active=true] h2').textContent()).toBe('想从哪里开始？')
-    expect(await welcome.locator('[data-welcome-workspace]').textContent()).toBe('尚未选择工作区')
+    expect(await welcome.locator('[data-welcome-workspace]').textContent()).toBe('暂无可用工作区')
     await page.setViewportSize({ width: 1100, height: 850 })
-    await input.press('Enter')
-    await page.waitForFunction(() => (window as any).requests.length === 1)
-    expect(await welcome.count()).toBe(0)
-    expect(await input.evaluate(el => el === (window as any).welcomeInput)).toBe(true)
     await page.evaluate(() => (window as any).previewWorkers())
     await expect.poll(() => welcome.locator('[data-welcome-workspace]').textContent()).toContain('JanusX')
     expect(await welcome.locator('[data-welcome-workspace]').getAttribute('title')).toBe('/fixture')
     await expect.poll(() => welcome.locator('[data-active=true]').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
     await page.screenshot({ path: `${artifactRoot}/welcome/janusx-zh-workspace.png` })
+    expect(await input.textContent()).toBe('Keep the welcome draft')
+    await input.press('Enter')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    await page.evaluate(() => (window as any).focusSidebar(null))
+    expect(await welcome.count()).toBe(0)
+    expect(await input.evaluate(el => el === (window as any).welcomeInput)).toBe(true)
   } finally { await page.close() }
 })
 
@@ -250,6 +265,10 @@ it('keeps output tools compact and preserves workflow folds and Worker highlight
     await work.waitFor(); expect(await work.getAttribute('aria-expanded')).toBe('false')
     expect(await work.innerText()).toContain('path, query')
     expect(await work.locator('.conversation-work-verb').innerText()).toBe('Search')
+    const running = page.locator('[data-conversation-running]')
+    await expect.poll(() => running.innerText()).toContain('Running search_files')
+    expect(await work.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('[data-conversation-running]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+    expect(await page.locator('.janus-runtime-activity').count()).toBe(0)
     await work.click(); await card.waitFor()
     expect(await card.locator('.janus-tool-card-body').count()).toBe(0)
     expect(await card.evaluate(el => getComputedStyle(el).borderLeftWidth)).toBe('0px')
@@ -262,8 +281,11 @@ it('keeps output tools compact and preserves workflow folds and Worker highlight
       await expect.poll(() => card.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.screenshot({path:`${artifactRoot}/stream/superagent-${theme}.png`})
     }
-    await page.evaluate(() => { const w=window as any;w.tool(0,{type:'tool_execution_end',callId:'inspect-stream',toolName:'search_files',status:'completed'});w.finish(0) })
+    await page.evaluate(() => (window as any).tool(0, { type: 'tool_execution_end', callId: 'inspect-stream', toolName: 'search_files', status: 'completed' }))
+    await expect.poll(() => running.locator('span').nth(1).textContent()).toBe('Running')
+    await page.evaluate(() => (window as any).finish(0))
     await expect.poll(() => page.locator('.janus-chat-message.streaming').count()).toBe(0)
+    expect(await running.count()).toBe(0)
     expect(await page.locator('.conversation-work-toggle').getAttribute('aria-expanded')).toBe('true')
     expect(await page.locator('.janus-tool-card-body').isVisible()).toBe(true)
   } finally { await page.close() }
@@ -766,6 +788,7 @@ it('links exact input/reply rounds to Workers and folds history without changing
     await expect.poll(() => replies.count()).toBe(2)
     expect(await replies.first().getAttribute('open')).toBeNull(); expect(await replies.last().getAttribute('open')).not.toBeNull()
     await card.waitFor()
+    await page.locator('[data-worker-slot]').evaluate(async slot => { await Promise.all(slot.getAnimations().map(animation => animation.finished)) })
     const beforeHighlight = await users.first().boundingBox()
     await users.first().hover(); await expect.poll(() => card.getAttribute('data-cross-highlight')).toBe('true')
     expect(await users.first().boundingBox()).toEqual(beforeHighlight)
@@ -864,6 +887,13 @@ it('waits for request registration before steering input sent during startup', a
     await send(page, 'Start'); await send(page, 'Correction during startup')
     await page.waitForFunction(() => (window as any).saved.conversations.some((c: any) => c.topic?.inputs.length === 2))
     expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+    const topic = page.locator('[data-topic-state="running"]')
+    const running = topic.locator('[data-conversation-running]')
+    await running.waitFor()
+    expect(await running.textContent()).toMatch(/Running.*\d+:\d{2}/)
+    expect(await topic.locator('header [role="status"], .janus-chat-turn-status, .janus-chat-loading').count()).toBe(0)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await running.locator('span').first().evaluate(el => getComputedStyle(el).animationName)).toBe('none')
     await page.evaluate(() => (window as any).releaseModel())
     await page.waitForFunction(() => (window as any).steerCalls.length === 1)
     const { requests, steerCalls } = await page.evaluate(() => ({ requests: (window as any).requests, steerCalls: (window as any).steerCalls }))
@@ -1173,6 +1203,78 @@ it('centers empty saved work inside its pane and returns to the current draft', 
     expect(await draft.textContent()).toBe('Keep this history draft')
   } finally { await page.close() }
 })
+
+it('reveals Workers smoothly and shows loading only until the first snapshot settles', async () => {
+  const page = await open('worker-rail')
+  try {
+    await page.evaluate(() => {
+      const fixture = window as any
+      fixture.previewWorkers()
+      const api = fixture.electron.superAgent, detail = api.workDetail
+      const availability = new Promise(resolve => { fixture.releaseWorkerAvailability = resolve })
+      const records = new Promise(resolve => { fixture.releaseWorkerRecords = resolve })
+      api.available = () => availability
+      api.workDetail = async (...args: unknown[]) => { fixture.workerReads = (fixture.workerReads ?? 0) + 1; await records; return detail(...args) }
+    })
+    const toggle = page.locator('#superagent-workers-toggle')
+    const panel = page.locator('#superagent-workers')
+    const slot = page.locator('[data-worker-slot]')
+    const input = page.locator('[data-superagent-design] .janus-chat-input')
+    await input.fill('Keep my draft')
+    const opening = await toggle.evaluate(async button => {
+      const chat = document.querySelector('[data-superagent-design]')!
+      const panel = document.getElementById('superagent-workers')!
+      const initialWidth = chat.getBoundingClientRect().width
+      const widths = []
+      const started = performance.now()
+      ;(button as HTMLButtonElement).click()
+      while (performance.now() - started < 350) {
+        await new Promise(requestAnimationFrame)
+        widths.push({ chat: chat.getBoundingClientRect().width, panel: panel.getBoundingClientRect().width })
+      }
+      return { initialWidth, widths }
+    })
+    const finalWidth = opening.widths.at(-1)!.chat
+    expect(opening.widths.some(frame => frame.chat < opening.initialWidth - 1 && frame.chat > finalWidth + 1)).toBe(true)
+    expect(new Set(opening.widths.map(frame => frame.panel)).size).toBe(1)
+    const loading = panel.locator('[data-worker-loading]')
+    await loading.getByRole('status', { name: 'Loading…' }).waitFor()
+    expect(await panel.locator('[data-worker-empty]').count()).toBe(0)
+    await page.evaluate(() => (window as any).releaseWorkerAvailability(true))
+    await page.waitForFunction(() => (window as any).workerReads === 1)
+    expect(await loading.isVisible()).toBe(true)
+    await mkdir(`${artifactRoot}/worker-panel`, { recursive: true })
+    await panel.screenshot({ path: `${artifactRoot}/worker-panel/loading.png` })
+    await page.evaluate(() => (window as any).releaseWorkerRecords())
+    const worker = panel.locator('[data-presentation="status"][data-work-id="W-01"]')
+    const disclosure = worker.locator('[data-worker-header] button').first()
+    await disclosure.click()
+    expect(await loading.count()).toBe(0)
+
+    await disclosure.focus()
+    await toggle.evaluate(el => (el as HTMLButtonElement).click())
+    expect(await slot.evaluate(el => (el as HTMLElement).inert)).toBe(true)
+    expect(await toggle.evaluate(el => el === document.activeElement)).toBe(true)
+    await toggle.evaluate(el => (el as HTMLButtonElement).click())
+    expect(await slot.evaluate(el => (el as HTMLElement).inert)).toBe(false)
+    expect(await disclosure.getAttribute('aria-expanded')).toBe('true')
+    expect(await page.evaluate(() => (window as any).workerReads)).toBe(1)
+
+    await toggle.click()
+    await panel.waitFor({ state: 'hidden' })
+    await page.setViewportSize({ width: 390, height: 850 })
+    await expect.poll(() => page.locator('[data-worker-layout]').getAttribute('data-compact')).toBe('true')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await toggle.press('Enter')
+    await worker.waitFor()
+    expect(await input.isVisible()).toBe(false)
+    expect(await slot.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s')
+    expect(await disclosure.getAttribute('aria-expanded')).toBe('true')
+    await toggle.press('Space')
+    await panel.waitFor({ state: 'hidden' })
+    expect(await input.textContent()).toBe('Keep my draft')
+  } finally { await page.close() }
+}, 15000)
 
 it('keeps Saved work and Workers aligned in the pane toolbar across width and view changes', async () => {
   const page = await open('worker-rail')
@@ -1501,6 +1603,155 @@ it('ignores duplicate sends and keeps newer edits while an availability check is
     await page.evaluate(() => (window as any).finishCheck(true))
     expect(await input.textContent()).toBe('Revised instructions')
     expect(await page.evaluate(() => [(window as any).checks, (window as any).requests.length])).toEqual([1, 0])
+  } finally { await page.close() }
+})
+
+it('keeps one conversation across sidebar switches, scopes execution and preserves ambiguous input', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const host = window as any
+      host.setSidebarProjects([{ id: 'a', name: 'Alpha', path: '/fixture/alpha' }, { id: 'b', name: 'Beta', path: '/fixture/beta' }], 'a')
+      host.electron.agentRuntime.createSession = async () => ({ id: 'fixture-session', status: 'running' })
+      const gate = new Promise<void>(resolve => { host.releaseWorkspaceRoute = resolve })
+      host.electron.superAgent.routeWorkspace = async (request: { text: string; focusedId: string }) => {
+        host.workspaceRoutes ??= []
+        host.workspaceRoutes.push(request)
+        if (request.text === 'Fix Beta') { await gate; return { kind: 'workspace', workspaceId: 'b' } }
+        if (request.text === 'Summarize both') return { kind: 'global' }
+        return { kind: 'clarify' }
+      }
+    })
+    const input = page.locator('.janus-chat-input:visible')
+    await expect.poll(() => page.locator('[data-welcome-workspace]').textContent()).toBe('All workspaces')
+    expect(await page.locator('[data-welcome-workspace]').innerText()).not.toMatch(/Alpha|Beta/)
+    await page.evaluate(() => (window as any).startupLanguage('zh-CN'))
+    await page.locator('[data-welcome-workspace]').filter({ hasText: '全部工作区' }).waitFor()
+    await mkdir(`${artifactRoot}/superagent-multiworkspace`, { recursive: true })
+    await page.screenshot({ path: `${artifactRoot}/superagent-multiworkspace/welcome.png` })
+    await page.evaluate(() => (window as any).startupLanguage('en'))
+    await input.fill('Fix Beta')
+    await page.evaluate(() => (window as any).focusSidebar('b'))
+    await page.evaluate(() => (window as any).focusSidebar('a'))
+    expect(await input.textContent()).toBe('Fix Beta')
+    await input.press('Enter')
+    await page.getByText('Identifying the workspace…').waitFor()
+    await page.evaluate(() => { (window as any).focusSidebar('b'); (window as any).releaseWorkspaceRoute() })
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    expect(await page.evaluate(() => {
+      const { workspaceId, workspaceResources } = (window as any).requests[0]
+      return [workspaceId, workspaceResources.map((row: { workspaceId: string }) => row.workspaceId)]
+    })).toEqual(['b', ['b']])
+    await page.evaluate(() => { (window as any).finish(0); (window as any).focusSidebar('a') })
+    await send(page, 'Summarize both')
+    await page.waitForFunction(() => (window as any).requests.length === 2)
+    expect(await page.evaluate(() => {
+      const host = window as any
+      return [host.workspaceRoutes.map((row: { focusedId: string }) => row.focusedId), host.requests[1].workspaceId ?? null,
+        host.requests[1].workspaceResources, host.registry.topicConversations.map((row: any) => row.topic.workspaceId)]
+    })).toEqual([['a', 'a'], null, [], ['b', null]])
+    await page.evaluate(() => (window as any).finish(1))
+    await send(page, 'Fix it')
+    const question = page.getByRole('alert').filter({ hasText: 'Which workspace' })
+    await question.waitFor()
+    expect(await question.innerText()).not.toMatch(/Alpha|Beta|\/fixture/)
+    expect(await input.textContent()).toBe('Fix it')
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(2)
+    await page.evaluate(() => (window as any).limitPluginProjects(['a']))
+    await send(page, 'Fix Beta')
+    await page.getByRole('alert').filter({ hasText: 'no longer available' }).first().waitFor()
+    expect(await input.textContent()).toBe('Fix Beta')
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(2)
+  } finally { await page.close() }
+})
+
+it('shows work from all authorized projects and targets equal local ids without switching the sidebar', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const host = window as any
+      host.previewWorkers('Alpha')
+      const work = (workspaceId: string) => ({ ...host.previewWork, workspaceId, title: 'Shared work', updatedAt: workspaceId === 'b' ? 2 : 1, goal: 'Goal of ' + workspaceId })
+      const projects = ['a', 'b'].map((id, i) => ({ id, name: i ? 'Beta' : 'Alpha', path: '/' + id }))
+      projects.push({ id: 'empty', name: 'Silent workspace', path: '/empty' })
+      Object.assign(host.electron.superAgent, {
+        workerPolicy: async () => ({ enabled: ['codex'], defaultBackend: 'codex' }),
+        snapshot: async (id: string) => ({ works: id === 'empty' ? [] : [work(id)], reports: [], executions: [], inputs: [] }),
+        workers: async (id: string) => id === 'empty' ? [] : [{ ...host.previewWorker, workspaceId: id, executionId: 'run-' + id }],
+        schedule: async (id: string) => ({ workspaceId: id, maxConcurrentWorkers: 2, occupied: 2,
+          entries: id === 'empty' ? [] : [{ workspaceId: id, workId: 'W-01', status: 'running', occupiesSlot: true }] }),
+        workDetail: async (id: string) => ({ work: work(id), inputs: [], reports: [], executions: [], deliveries: [], resources: [] }),
+        continueWorker: async (target: unknown) => { host.directTarget = target },
+        controlWork: async (target: unknown) => { host.stopTarget = target },
+      })
+      host.setSidebarProjects(projects, 'a')
+    })
+    const input = page.locator('.janus-chat-input:visible')
+    await input.fill('@Shared')
+    await page.getByRole('option').filter({ hasText: 'Beta' }).click()
+    await send(page, 'Continue in Beta')
+    await page.waitForFunction(() => (window as any).directTarget)
+    expect(await page.evaluate(() => (window as any).directTarget)).toMatchObject({ workspaceId: 'b', workId: 'W-01', text: 'Continue in Beta' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.locator('#superagent-workers-toggle').click()
+    const panel = page.locator('#superagent-workers')
+    const cards = panel.locator('[data-presentation="status"][data-work-id="W-01"]')
+    await expect.poll(() => cards.count()).toBe(2)
+    expect(await panel.locator('[data-worker-panel-heading]').innerText()).toContain('2 / 2 active')
+    expect(await panel.getByRole('combobox', { name: 'Worker workspace' }).count()).toBe(0)
+    expect(await panel.innerText()).not.toContain('Silent workspace')
+    const betaCard = cards.and(panel.locator('[data-workspace-id="b"]'))
+    expect(await betaCard.innerText()).toContain('Beta')
+    await page.evaluate(() => (window as any).startupLanguage('zh-CN'))
+    await mkdir(`${artifactRoot}/superagent-multiworkspace`, { recursive: true })
+    await page.screenshot({ path: `${artifactRoot}/superagent-multiworkspace/workers.png`, animations: 'disabled' })
+    await page.evaluate(() => (window as any).startupLanguage('en'))
+    await betaCard.getByRole('button', { expanded: false }).first().click()
+    await betaCard.getByRole('button', { name: 'Stop Worker', exact: true }).click()
+    expect(await page.evaluate(() => (window as any).stopTarget)).toMatchObject({ workspaceId: 'b', workId: 'W-01', action: 'stop' })
+    await page.evaluate(() => (window as any).focusSidebar('empty'))
+    expect(await cards.count()).toBe(2)
+    await page.getByRole('button', { name: 'Saved work', exact: true }).click()
+    const history = page.getByRole('region', { name: 'Saved work' })
+    const rows = history.locator('div[data-workspace-id]')
+    await expect.poll(() => rows.count()).toBe(2)
+    expect(await rows.first().getAttribute('data-workspace-id')).toBe('b')
+    await rows.first().getByRole('button').click()
+    await history.getByText('Goal of b', { exact: true }).waitFor()
+    expect(await history.innerText()).not.toMatch(/Silent workspace|Goal of a/)
+    await page.evaluate(() => (window as any).limitPluginProjects(['a', 'empty']))
+    await expect.poll(() => rows.count()).toBe(1)
+    expect(await rows.first().getAttribute('data-workspace-id')).toBe('a')
+    await history.getByRole('button', { name: 'Back to chat' }).click()
+    await expect.poll(() => cards.count()).toBe(1)
+    expect(await page.evaluate(() => [(window as any).sidebarFocus(), (window as any).requests.length])).toEqual(['empty', 0])
+  } finally { await page.close() }
+})
+
+it('delivers reports with equal project-local IDs once each in the shared conversation', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const host = window as any, api = host.fixtureHost
+      const conversationId = host.registry.getController().conversationId
+      const report = { id: 'same-report', workId: 'same-work', kind: 'progress', resourceId: 'same-resource', receivedAt: 1 }
+      api.snapshot = async (id: string) => ({ works: [{ id: report.workId, workspaceId: id, title: id, closedAt: null, latestReportId: report.id, sourceInputId: 'input' }],
+        reports: [report], inputs: [{ id: 'input', conversationId }] })
+      host.reportReads = []
+      api.readResource = async (id: string) => { host.reportReads.push(id); return { text: 'Result from ' + id } }
+      host.setSidebarProjects(['Alpha', 'Beta'].map(id => ({ id, name: id, path: '/' + id })), 'Alpha')
+    })
+    await page.locator('[data-welcome-workspace]').filter({ hasText: 'All workspaces' }).waitFor()
+    await page.evaluate(() => { const host = window as any; host.publishWorkChange('Alpha'); host.publishWorkChange('Beta') })
+    const reports = page.locator('[data-worker-report]')
+    await expect.poll(() => reports.count()).toBe(2)
+    await page.evaluate(() => { const host = window as any; host.publishWorkChange('Alpha'); host.publishWorkChange('Beta'); host.publishWorkChange('Outside') })
+    const messages = await page.evaluate(() => (window as any).registry.getController().messages.map((row: any) =>
+      ({ id: row.id, workspaceId: row.workspaceId, reportId: row.workerReportId })))
+    expect(new Set(messages.map((row: { id: string }) => row.id)).size).toBe(2)
+    expect(messages.map((row: { workspaceId: string; reportId: string }) => [row.workspaceId, row.reportId]).sort()).toEqual([['Alpha', 'same-report'], ['Beta', 'same-report']])
+    expect(await page.evaluate(() => (window as any).reportReads.sort())).toEqual(['Alpha', 'Beta'])
+    expect(await page.evaluate(() => (window as any).sidebarFocus())).toBe('Alpha')
   } finally { await page.close() }
 })
 
@@ -1864,6 +2115,7 @@ it('matches question typography, sends Enter answers and keeps multiline, IME an
     await send(page, 'First topic'); await page.waitForFunction(() => (window as any).requests.length === 1)
     await page.evaluate(() => (window as any).question(0))
     await page.getByRole('radio', { name: 'Refine Improve the layout' }).check()
+    expect(await page.locator('[data-conversation-running]').count()).toBe(0)
     const custom = page.locator('.janus-question-custom')
     const draft = page.locator('.janus-chat-input:visible')
     await draft.fill('Keep the main draft')
@@ -1903,6 +2155,40 @@ it('matches question typography, sends Enter answers and keeps multiline, IME an
     await page.screenshot({ path: `${artifactRoot}/superagent-topics/question.png`, fullPage: true })
   } finally { await page.close() }
 }, 15000)
+
+it('pages long histories without hiding an interrupted input or replaying it', async () => {
+  const page = await open()
+  try {
+    await send(page, 'Still needs attention')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    const saved = await page.evaluate(() => {
+      const snapshot = (window as any).saved
+      const original = snapshot.conversations.find((c: any) => c.topic)
+      for (let i = 0; i < 104; i++) {
+        snapshot.conversations.push({
+          ...original, id: 'settled-' + i, topic: { ...original.topic, inputs: [], state: 'ready' },
+          messages: [{ id: 'history-' + i, role: 'user', content: 'History item ' + i, timestamp: i + 1 }],
+        })
+      }
+      return snapshot
+    })
+    await page.reload()
+    await page.evaluate(snapshot => { (window as any).preloaded = snapshot }, saved)
+    await page.addStyleTag({ content: css })
+    await page.addScriptTag({ content: script })
+    await page.locator('[data-topic-state="paused"]').waitFor()
+    expect(await page.locator('[data-topic-id]').count()).toBe(41)
+    expect(await page.locator('[data-topic-id="settled-103"]').count()).toBe(1)
+    const earlier = page.getByRole('button', { name: 'Show earlier messages' })
+    await earlier.click()
+    await page.locator('[data-topic-id="settled-24"]').waitFor()
+    await earlier.click()
+    await page.locator('[data-topic-id="settled-0"]').waitFor()
+    expect(await earlier.count()).toBe(0)
+    expect(await page.locator('[data-topic-id]').count()).toBe(105)
+    expect(await page.evaluate(() => (window as any).requests)).toHaveLength(0)
+  } finally { await page.close() }
+}, 20000)
 
 it('restores unfinished topics without starting a stream and supports reduced motion', async () => {
   const page = await open()
@@ -2008,6 +2294,66 @@ it('keeps local Worker panel hover and keyboard feedback consistent across theme
   } finally { await page.close() }
 })
 
+it('carries a Design tag to the coordinator and opens only the preview for that submission', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      (window as any).previewWorkers()
+      ;(window as any).installDesignView()
+      const fixture = window as any
+      fixture.electron.superAgent.workerPolicy = async () => ({ enabled: ['codex'], defaultBackend: 'codex' })
+      fixture.electron.superAgent.snapshot = async () => ({ works: [fixture.previewWork], executions: [], reports: [], inputs: [] })
+      fixture.electron.superAgent.continueWorker = async (input: unknown) => { fixture.directPreviewInput = input; return {} }
+      const tools = document.createElement('div')
+      tools.id = 'global-tools-region'
+      tools.style.width = '850px'
+      document.body.append(tools)
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    await composer.fill('Move the login button up #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.locator('[data-capability="design"]').waitFor()
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+    await composer.press('Enter')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    const content = await page.evaluate(() => (window as any).requests[0].messages.at(-1).content as string)
+    expect(content).toContain('Move the login button up')
+    expect(content).toContain('janus_worker.report_work')
+    const requestId = /janusx-preview:([\da-f-]+):/.exec(content)![1]
+    await page.evaluate(async id => {
+      const fixture = window as any
+      const event = { workspaceId: 'preview', workId: 'W-01', worktree: '/fixture/login-worktree', title: '查看高保真手机前端图',
+        branch: 'feat/login', source: 'Login.tsx' }
+      fixture.emitWorkerPreview({ ...event, requestId: crypto.randomUUID() })
+      if (fixture.workerDesignTarget()) throw new Error('Unrelated preview opened')
+      fixture.emitWorkerPreview({ ...event, requestId: id })
+    }, requestId)
+    await page.waitForFunction(() => (window as any).workerDesignTarget()?.worktree === '/fixture/login-worktree')
+    expect(await page.evaluate(() => (window as any).previewToolPanes())).toEqual(['superagent', expect.stringContaining('official.design')])
+    await page.locator('#superagent-workers-toggle').click()
+    const card = page.locator('#superagent-workers article[data-work-id="W-01"]')
+    await card.locator('[data-worker-header] button[aria-expanded]').first().click()
+    const preview = card.getByRole('button', { name: 'View preview · 高保真手机前端图' })
+    await preview.waitFor()
+    const previewBox = (await preview.boundingBox())!
+    const toolBox = (await card.getByRole('button', { name: 'Latest dispatched prompt' }).boundingBox())!
+    expect(toolBox.y).toBeGreaterThanOrEqual(previewBox.y + previewBox.height)
+    await page.locator('#superagent-workers-toggle').click()
+    await composer.fill('@Refine')
+    await page.getByRole('option', { name: /Refine conversation layout/ }).waitFor()
+    await composer.press('Enter')
+    await composer.fill('Check the revised layout #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.press('Enter')
+    await page.waitForFunction(() => !!(window as any).directPreviewInput)
+    expect(await page.evaluate(() => (window as any).directPreviewInput)).toEqual(expect.objectContaining({
+      workId: 'W-01', text: expect.stringContaining('JANUSX_DESIGN_CLIENT'),
+    }))
+  } finally { await page.close() }
+})
+
 it('uses a project workflow in the shared composer with inline engines and keeps a conflicting direct Worker draft intact', async () => {
   const page = await open()
   try {
@@ -2110,3 +2456,81 @@ it('saves a one-off plan through the composer and edits current rules from a pin
     expect(await page.evaluate(() => (window as any).requests[1].projectWorkflow)).toEqual({ workspaceId: 'preview', action: 'edit', id, name: 'Current rules', version: 3 })
   } finally { await page.close() }
 }, 30000)
+
+it('opens a named design in SuperAgent without starting work and offers separate actions for ambiguous names', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      w.installDesignView()
+      w.electron.superAgent.snapshot = async () => ({ works: [], reports: [], inputs: [], executions: [], deliveries: [] })
+      w.electron.design.list = async () => []
+      w.electron.design.sources = async () => ['design/iphone-workbench/Workbench.tsx', 'design/Desktop.tsx']
+      w.electron.llm.chat = async (request: any) => {
+        const { entries, description } = JSON.parse(request.messages.at(-1).content)
+        if (description !== '高保真手机前端图') throw new Error('Unexpected description')
+        return JSON.stringify(entries.filter((entry: any[]) => entry[2].includes('iphone')).map((entry: any[]) => entry[0]))
+      }
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    const send = async (name: string) => {
+      await composer.fill('打开 ' + name + ' #design')
+      await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+      await composer.press('Enter')
+      await composer.locator('[data-capability="design"]').waitFor()
+      await composer.press('Enter')
+    }
+    await send('高保真手机前端图')
+    const action = page.locator('.janus-chat-transcript-content').getByRole('button', { name: 'View preview · Workbench.tsx' })
+    await action.waitFor()
+    expect(await page.evaluate(() => (window as any).workerDesignTarget())).toMatchObject({ worktree: '/fixture', title: 'Workbench.tsx' })
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('design/iphone-workbench/Workbench.tsx')
+    expect(await action.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el.parentElement!).color)).toBe(true)
+    expect(await action.evaluate(el => el.closest('[data-work-id]') === null)).toBe(true)
+    await page.evaluate(() => {
+      (window as any).electron.design.list = async () => ['a', 'b'].map(dir => ({ name: '同名很长的设计稿'.repeat(6), source: dir + '/View.tsx' }))
+    })
+    await page.setViewportSize({ width: 540, height: 760 })
+    await send('同名很长的设计稿')
+    const buttons = page.getByRole('button', { name: /View preview · 同名/ })
+    await buttons.nth(1).waitFor()
+    const first = await buttons.first().boundingBox(), second = await buttons.nth(1).boundingBox()
+    expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
+    await buttons.nth(1).click()
+    await page.locator('.janus-chat-transcript-content').getByRole('button', { name: /View preview · 同名/ }).waitFor()
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('b/View.tsx')
+    expect(await page.evaluate(() => (window as any).requests.length)).toBe(0)
+  } finally { await page.close() }
+})
+
+it('reopens a named artifact from a prior Worker report in the originating checkout', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      w.installDesignView()
+      const conversationId = w.registry.getController().conversationId
+      const work = { ...w.previewWork, title: '查看高保真手机前端图', latestReportId: 'report' }
+      w.electron.superAgent.snapshot = async () => ({
+        works: [work], inputs: [{ id: work.sourceInputId, conversationId }], deliveries: [],
+        executions: [{ id: 'run', workId: work.id, cwd: '/other/checkout' }],
+        reports: [{ id: 'report', workId: work.id, executionId: 'run', resourceId: 'report-body' }],
+      })
+      w.electron.superAgent.readResource = async () => ({ text: JSON.stringify({ schema: 'janus-worker-report/1', kind: 'ready',
+        summary: 'Preview ready', report: { completed: [], checks: [{ method: 'Design client', status: 'passed', result: 'Accepted', evidence: [] }], limitations: [], questions: [], details: '',
+          artifacts: [{ label: 'iPhone 工作台', reference: 'janusx-preview:' + crypto.randomUUID() + ':design/iphone-workbench/Workbench.tsx' }] } }) })
+      w.electron.design.list = async () => []
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    await composer.fill('打开 高保真手机前端图 #design')
+    await page.getByRole('option', { name: /Design preview.*Use the current work/ }).waitFor()
+    await composer.press('Enter')
+    await composer.locator('[data-capability="design"]').waitFor()
+    await composer.press('Enter')
+    await page.locator('[data-conversation-previews]').getByRole('button', { name: 'View preview · iPhone 工作台' }).waitFor()
+    expect(await page.evaluate(() => (window as any).workerDesignTarget())).toMatchObject({ worktree: '/other/checkout', workId: 'W-01' })
+    expect(await page.evaluate(() => (window as any).requests)).toEqual([])
+  } finally { await page.close() }
+})

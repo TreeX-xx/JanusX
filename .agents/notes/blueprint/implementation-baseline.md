@@ -5,14 +5,16 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-10",
-  "updated": "2026-10-10T11:40:50Z",
+  "updated": "2026-12-12T05:24:58.731Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd"
 }
 ---
 
 # 蓝图重构：实现与验收基线
 
-本篇维护[交付计划](evolution-roadmap.md)的实现边界和实际验证结果。按主 Agent 串行 xdo 执行，未创建 Task，未修改用户的真实模型选择、自动审核开关或终端全局配置。工作区原有未提交变更保持保留。
+本篇保留蓝图拆分时期的验收边界。当前实现见[蓝图入口](module.md)。
+
+以下记录为原蓝图 MCP 的历史验收。0.9.13 配套的蓝图 1.0.12 使用 WorkflowX 插件作为外部入口，当前支持范围与验证见[蓝图与 WorkflowX](note-mcp.md)。
 
 ## 当前代码边界
 

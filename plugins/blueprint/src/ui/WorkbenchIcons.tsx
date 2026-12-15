@@ -11,6 +11,7 @@ export const Folder = icon('M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0
 export const MessageSquare = icon('M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z')
 export const Filter = icon('M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6m8 4v6')
 export const Search = icon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6')
+export const FileCode = icon('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M10 12l-2.5 2.5L10 17m4-5 2.5 2.5L14 17')
 export const FileText = icon('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8M8 17h8M8 9h2')
 
 export const X = icon('M18 6 6 18M6 6l12 12')

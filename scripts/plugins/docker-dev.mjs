@@ -1,4 +1,4 @@
-// Note: manual local DOCKER use — .agents/notes/workbench/docker-management-entry.md
+// Note: manual local DOCKER use — .agents/notes/plugins/integrations/docker-management-entry.md
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

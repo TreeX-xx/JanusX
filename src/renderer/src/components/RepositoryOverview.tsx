@@ -12,7 +12,7 @@ import { useHostedResource } from './useHostedResource'
 
 export const repositoryScrollBlocks = {
   pre: ({ children }) => <ScrollArea as="pre" axis="x">{children}</ScrollArea>,
-  table: ({ children }) => <ScrollArea axis="x"><table>{children}</table></ScrollArea>,
+  table: ({ children }) => <ScrollArea axis="x" className="markdown-preview"><table>{children}</table></ScrollArea>,
 } satisfies Components
 
 export function RepositoryOverview({ target, refreshKey }: { target: HostedTarget; refreshKey: number }) {

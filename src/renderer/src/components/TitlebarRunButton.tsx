@@ -11,7 +11,7 @@ import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import styles from './TitlebarRunButton.module.css'
 
-// Note: .agents/notes/workbench/run-orb-budding.md — one launcher, per-workspace run indicators.
+// Note: .agents/notes/workspace/projects/run-orb-budding.md — one launcher, per-workspace run indicators.
 export function TitlebarRunButton() {
   const { t } = useI18n()
   const workspace = useWorkspaceStore(s => s.workspaces.find(w => w.id === s.activeWorkspaceId))

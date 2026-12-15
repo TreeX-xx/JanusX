@@ -1,7 +1,7 @@
-// Note: P0 产物格式为 image/text 预览；新增格式只改本文件映射 — see .agents/notes/workbench/product-workspace.md
+// Note: P0 产物格式为 image/text 预览；新增格式只改本文件映射 — see .agents/notes/workbench/files/product-workspace.md
 // Note: 产物工作区 canonical kind mapping; Office rendering itself is served by
 // iOfficeAI/OfficeCLI (Apache-2.0, github.com/iOfficeAI/OfficeCLI) via the office watch pool.
-// See .agents/notes/workbench/product-workspace.md
+// See .agents/notes/workbench/files/product-workspace.md
 import { OFFICE_EXTENSIONS } from './office'
 
 export const PRODUCT_MARKDOWN_EXTENSIONS = ['.md', '.markdown'] as const

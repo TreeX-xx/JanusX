@@ -4,7 +4,7 @@
 // lands in app.asar and app.asar.unpacked: electron-builder's own binaries,
 // `electron`'s dist and the test toolchain were 612 MiB of a 301 MiB installer's
 // 870 MiB payload.
-// Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 //
 // Usage:
 //   npm run exclusions:sync                  # rewrite the marked block in electron-builder.yml
@@ -132,7 +132,7 @@ if (process.argv.includes('--print')) {
 for (const [name, reason] of [
   ['monaco-editor', 'bundled into out/renderer'],
   ['electron', 'resolves to the Electron built-in module at runtime'],
-  ['typescript', 'declared by the MCP and Lark SDKs, never required at runtime'],
+  ['typescript', 'declared by the MCP SDK, never required at runtime'],
 ]) {
   if (existsSync(join(root, 'node_modules', name, 'package.json')) && closureTopLevel.has(name)) {
     console.log(`note: ${name} is in the production closure and stays excluded — ${reason}`)

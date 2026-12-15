@@ -27,6 +27,8 @@ export const FILE_CHANNELS = {
   read: 'file:read',
   save: 'file:save',
   readBinary: 'file:readBinary',
+  readStl: 'file:readStl',
+  openVideoPreview: 'file:video-preview:open', closeVideoPreview: 'file:video-preview:close',
   stat: 'file:stat',
   openHtmlPreview: 'file:html-preview:open', updateHtmlPreview: 'file:html-preview:update', closeHtmlPreview: 'file:html-preview:close',
   openPreviewLink: 'file:preview:open-link',
@@ -124,6 +126,14 @@ export interface FileBinaryResult {
   error?: string
 }
 
+export const MAX_LOCAL_STL_BYTES = 64 * 1024 * 1024
+// The external Linux workspace host limits fs.binary to 32 MiB.
+export const MAX_REMOTE_BINARY_BYTES = 32 * 1024 * 1024
+export const MAX_REMOTE_STL_BYTES = MAX_REMOTE_BINARY_BYTES
+export type StlReadResult = { bytes: ArrayBuffer }
+  | { error: 'too-large'; maxBytes: number }
+  | { error: 'read-failed' }
+
 export interface FileStatResult {
   size?: number
   mtime?: number
@@ -161,7 +171,8 @@ export interface FileTreeAPI {
 }
 
 export interface HtmlPreviewRequest { workspacePath: string; documentPath: string; content: string }
-export interface HtmlPreviewLease { id: string; url: string }
+export interface FilePreviewLease { id: string; url: string }
+export type HtmlPreviewLease = FilePreviewLease
 
 export const CONVERSATION_ATTACHMENT_CHUNK_BYTES = 1024 * 1024
 
@@ -178,8 +189,11 @@ export interface FileAPI {
   openHtmlPreview(request: HtmlPreviewRequest): Promise<HtmlPreviewLease>
   updateHtmlPreview(id: string, content: string): Promise<void>
   closeHtmlPreview(id: string): Promise<void>
+  openVideoPreview(filePath: string): Promise<FilePreviewLease>
+  closeVideoPreview(id: string): Promise<void>
   read(filePath: string): Promise<FileReadResult>
   save(filePath: string, content: string, expectedVersion?: string): Promise<FileSaveResult>
   readBinary(filePath: string): Promise<FileBinaryResult>
+  readStl(filePath: string): Promise<StlReadResult>
   stat(filePath: string): Promise<FileStatResult>
 }

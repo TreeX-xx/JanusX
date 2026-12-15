@@ -7,10 +7,12 @@ import type {
   LanguageModelV1,
   EmbeddingModelV1
 } from '../../core/types'
+import type { GoogleVertexProviderSettings } from '@ai-sdk/google-vertex'
 import { AuthType } from '../../core/types'
 import { validateVertexAISettings } from '../../utils/validation'
 import { ModelCreationError, wrapError } from '../../utils/errors'
-import { HttpsProxyAgent } from 'https-proxy-agent'
+import { EnvHttpProxyAgent, ProxyAgent } from 'undici'
+import { macProxyEnvironment } from '../../utils/mac-system-proxy'
 import { getProxyManager } from '../../utils/proxy'
 import { withAiSdkV1StreamCompatibility } from '../../utils/stream-compat'
 
@@ -53,6 +55,7 @@ export class VertexAIAdapter implements ProviderExtension {
   readonly id = 'vertex-ai'
   readonly name = 'Vertex AI'
   readonly authType = AuthType.VERTEX_AI
+  private systemProxy?: { key: string; dispatcher: EnvHttpProxyAgent }
 
   readonly capabilities: ProviderCapabilities = {
     chat: true,
@@ -72,45 +75,33 @@ export class VertexAIAdapter implements ProviderExtension {
       const { createVertex } = await import('@ai-sdk/google-vertex')
       const vertexConfig = settings.vertexAI!
 
-      // 获取代理 Agent（优先使用配置的代理，其次使用全局代理管理器）
-      const proxyAgent = this.getProxyAgent(vertexConfig.proxy)
-
-      const vertexOptions: any = {
+      const transport = this.transportOptions(vertexConfig.proxy)
+      const vertexOptions: GoogleVertexProviderSettings = {
         project: vertexConfig.projectId,
         location: vertexConfig.region,
+        ...transport,
       }
 
-      // 构建代理配置
-      const proxyAgentOptions = proxyAgent ? {
-        clientOptions: {
-          transporterOptions: {
-            agent: proxyAgent,
-          }
-        }
-      } : {}
-
-      if (vertexConfig.useADC) {
-        vertexOptions.googleAuthOptions = proxyAgentOptions
-      } else if (vertexConfig.clientEmail && vertexConfig.privateKey) {
+      if (!vertexConfig.useADC && vertexConfig.clientEmail && vertexConfig.privateKey) {
         vertexOptions.googleAuthOptions = {
-          ...proxyAgentOptions,
+          ...transport.googleAuthOptions,
           credentials: {
             client_email: vertexConfig.clientEmail,
             private_key: normalizePrivateKey(vertexConfig.privateKey),
           }
         }
-      } else if (vertexConfig.serviceAccountJSON) {
+      } else if (!vertexConfig.useADC && vertexConfig.serviceAccountJSON) {
         const keyData = JSON.parse(vertexConfig.serviceAccountJSON)
         vertexOptions.googleAuthOptions = {
-          ...proxyAgentOptions,
+          ...transport.googleAuthOptions,
           credentials: {
             client_email: keyData.client_email,
             private_key: normalizePrivateKey(keyData.private_key),
           }
         }
-      } else if (vertexConfig.serviceAccountPath) {
+      } else if (!vertexConfig.useADC && vertexConfig.serviceAccountPath) {
         vertexOptions.googleAuthOptions = {
-          ...proxyAgentOptions,
+          ...transport.googleAuthOptions,
           keyFilename: vertexConfig.serviceAccountPath,
         }
       }
@@ -138,26 +129,16 @@ export class VertexAIAdapter implements ProviderExtension {
       const { createVertex } = await import('@ai-sdk/google-vertex')
       const vertexConfig = _settings.vertexAI!
 
-      // 获取代理 Agent（优先使用配置的代理，其次使用全局代理管理器）
-      const proxyAgent = this.getProxyAgent(vertexConfig.proxy)
-
-      const vertexOptions: any = {
+      const transport = this.transportOptions(vertexConfig.proxy)
+      const vertexOptions: GoogleVertexProviderSettings = {
         project: vertexConfig.projectId,
         location: vertexConfig.region,
+        ...transport,
       }
-
-      // 构建代理配置
-      const proxyAgentOptions = proxyAgent ? {
-        clientOptions: {
-          transporterOptions: {
-            agent: proxyAgent,
-          }
-        }
-      } : {}
 
       if (vertexConfig.clientEmail && vertexConfig.privateKey) {
         vertexOptions.googleAuthOptions = {
-          ...proxyAgentOptions,
+          ...transport.googleAuthOptions,
           credentials: {
             client_email: vertexConfig.clientEmail,
             private_key: normalizePrivateKey(vertexConfig.privateKey),
@@ -166,7 +147,7 @@ export class VertexAIAdapter implements ProviderExtension {
       } else if (vertexConfig.serviceAccountJSON) {
         const keyData = JSON.parse(vertexConfig.serviceAccountJSON)
         vertexOptions.googleAuthOptions = {
-          ...proxyAgentOptions,
+          ...transport.googleAuthOptions,
           credentials: {
             client_email: keyData.client_email,
             private_key: normalizePrivateKey(keyData.private_key),
@@ -238,24 +219,45 @@ export class VertexAIAdapter implements ProviderExtension {
   }
 
   async dispose(): Promise<void> {
+    await this.systemProxy?.dispatcher.close()
+    this.systemProxy = undefined
   }
 
-  /**
-   * 获取代理 Agent
-   * 优先使用配置的代理，其次使用全局代理管理器
-   */
-  private getProxyAgent(configProxy?: string): HttpsProxyAgent<string> | undefined {
-    // 如果配置了代理，直接使用
-    if (configProxy) {
-      return new HttpsProxyAgent(configProxy)
+  private transportOptions(configProxy?: string): Pick<GoogleVertexProviderSettings, 'fetch' | 'googleAuthOptions'> {
+    const proxy = configProxy?.trim()
+    if (proxy || process.platform === 'darwin') {
+      const dispatcher = proxy ? new ProxyAgent(proxy) : undefined
+      const routedFetch: typeof fetch = (input, init) => {
+        const route = dispatcher ?? this.macProxyDispatcher()
+        // Node's fetch supports the workspace's Undici 7 dispatcher at runtime.
+        const options = route ? { ...init, dispatcher: route } as unknown as RequestInit : init
+        return fetch(input, options)
+      }
+      return {
+        fetch: routedFetch,
+        googleAuthOptions: { clientOptions: { transporterOptions: { fetchImplementation: routedFetch } } },
+      }
     }
 
-    // 否则尝试从全局代理管理器获取
-    try {
-      const proxyManager = getProxyManager()
-      return proxyManager.getAgent()
-    } catch {
-      return undefined
+    const agent = getProxyManager().getAgent()
+    return agent ? { googleAuthOptions: { clientOptions: { transporterOptions: { agent } } } } : {}
+  }
+
+  private macProxyDispatcher(): EnvHttpProxyAgent | undefined {
+    const env = macProxyEnvironment(process.env)
+    // An explicit environment proxy already has a dispatcher from ProxyManager.
+    const settings = env === process.env ? undefined : {
+      httpProxy: env.HTTP_PROXY,
+      httpsProxy: env.HTTPS_PROXY,
+      noProxy: env.NO_PROXY,
     }
+    const key = settings && JSON.stringify(settings)
+    if (key !== this.systemProxy?.key) {
+      const previous = this.systemProxy
+      this.systemProxy = settings && key ? { key, dispatcher: new EnvHttpProxyAgent(settings) } : undefined
+      // Let streams on the prior route finish when the system proxy changes.
+      void previous?.dispatcher.close().catch(() => undefined)
+    }
+    return this.systemProxy?.dispatcher
   }
 }

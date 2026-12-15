@@ -6,6 +6,18 @@
 [data-jx-scrollbar="hidden"]::-webkit-scrollbar { display: none; }
 [data-jx-scrollbar-measure] { position: absolute; visibility: hidden; pointer-events: none; }
 
+/* Public inherited defaults for native viewports and Monaco. */
+:where(:root) {
+  --jx-scrollbar-size: 12px;
+  --jx-scrollbar-inset: 4px;
+  --jx-scrollbar-track: transparent;
+  /* Resolve color fallbacks on the scroll owner so nested accent scopes are respected. */
+  --jx-scrollbar-thumb: initial;
+  --jx-scrollbar-engaged: initial;
+  --jx-scrollbar-hover: initial;
+  --jx-scrollbar-active: initial;
+}
+
 /* Native viewports and opt-in Monaco editors share thumb geometry and states. */
 @media (forced-colors: none) {
   :where(:not([data-jx-scrollbar="custom"], [data-jx-scrollbar="custom"] *)),

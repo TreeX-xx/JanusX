@@ -15,6 +15,23 @@
     "unlock": "打开 PDF",
     "loading": "正在加载 PDF…"
   },
+  "video": {
+    "loading": "正在加载视频…",
+    "readError": "无法读取视频文件。",
+    "invalid": "无法播放此 WebM 视频，文件可能已损坏或编码不受支持。",
+    "tooLarge": "远程 WebM 视频超过 {{limit}} MiB 的预览上限。",
+    "retry": "重试"
+  },
+  "stl": {
+    "loading": "正在加载 3D 模型…",
+    "model": "STL 模型",
+    "reset": "重置视角",
+    "retry": "重试",
+    "readError": "无法读取 STL 文件。",
+    "invalid": "STL 文件已损坏或没有可显示的几何形状。",
+    "graphicsError": "无法渲染 3D 模型。此预览需要 WebGL 2。",
+    "tooLarge": "此 STL 超出 {{limit}} MiB 的预览上限。"
+  },
   "fileTree": {
     "searchPlaceholder": "搜索文件...",
     "ariaContent": "文件浏览器内容",
@@ -163,6 +180,8 @@
     "send": "发送"
   },
   "fileEditor": {
+    "previewTab": "文件预览",
+    "emptyPreview": "从文件树或终端打开文件，即可在这里查看。",
     "unsavedTitle": "是否保存更改？",
     "unsavedDescription": "以下文件包含未保存的修改，关闭后将丢失。",
     "cancelClose": "取消",

@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronDown, ClipboardList, Network } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
-import type { ReportTarget } from './SuperAgentPresentation'
+import { scopedWorkKey, type ReportTarget } from './SuperAgentPresentation'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
 import { getContextPopoverPosition } from '../context-popover-position'
 import { WorkerElapsed } from './WorkerMetadata'
@@ -13,13 +13,13 @@ import styles from './WorkerDockRail.module.css'
 import layout from './SuperAgentWorkspace.module.css'
 
 export interface WorkerDockEntry {
-  id: string; title: string; status: string; running: boolean; attention: boolean; decision: boolean; unread: boolean
+  id: string; workspaceId: string; workspaceLabel?: string; title: string; status: string; running: boolean; attention: boolean; decision: boolean; unread: boolean
   worker?: SuperAgentWorkerSnapshot; branch?: string; report?: ReportTarget
 }
 
 export interface WorkerRailFocus {
   origin: HTMLElement | null
-  decision: { id: string; element: HTMLElement } | null
+  decision: { id: string; workspaceId: string; element: HTMLElement } | null
 }
 
 export function WorkerDockRail({ toolbarHost, focus, entries, expanded, compact, emptyMessage, onToggle, reveal, openReport }: {
@@ -45,10 +45,11 @@ export function WorkerDockRail({ toolbarHost, focus, entries, expanded, compact,
   const show = (from: 'toolbar' | 'panel') => { rememberOrigin(document.activeElement); setPreviewFrom(from) }
   useLayoutEffect(() => {
     const target = focus.decision
-    if (!target || entries.some(row => row.id === target.id && row.decision)) return
+    if (!target || entries.some(row => row.workspaceId === target.workspaceId && row.id === target.id && row.decision)) return
     focus.decision = null
     const active = document.activeElement
-    if (active !== document.body && active?.closest<HTMLElement>('[data-presentation="decisions"]')?.dataset.workId !== target.id) return
+    const decision = active?.closest<HTMLElement>('[data-presentation="decisions"]')?.dataset
+    if (active !== document.body && (decision?.workspaceId !== target.workspaceId || decision?.workId !== target.id)) return
     const element = target.element.isConnected && target.element.checkVisibility() && !target.element.closest('[inert]') ? target.element : anchor.current
     element?.focus({ preventScroll: true })
   }, [entries, focus, toolbarHost])
@@ -101,12 +102,12 @@ export function WorkerDockRail({ toolbarHost, focus, entries, expanded, compact,
   const preview = previewFrom && <ScrollArea as="section" ref={popup} role="region" aria-label={t('superagent.workerPreview')} className={styles.peek}>
     <header><strong>{t('superagent.workers')}</strong><span>{summary}</span></header>
     {[...entries].sort((a, b) => Number(b.attention) - Number(a.attention)).map(row =>
-      <div className={styles.row} key={row.id} data-rail-work-id={row.id} data-unread={row.unread}>
-        <button type="button" className={styles.task} onClick={() => {
-          focus.decision = row.decision && anchor.current ? { id: row.id, element: focus.origin ?? anchor.current } : null
+      <div className={styles.row} key={scopedWorkKey(row.workspaceId, row.id)} data-rail-work-id={row.id} data-workspace-id={row.workspaceId} data-unread={row.unread}>
+        <button type="button" className={styles.task} title={row.workspaceLabel} onClick={() => {
+          focus.decision = row.decision && anchor.current ? { id: row.id, workspaceId: row.workspaceId, element: focus.origin ?? anchor.current } : null
           hide(); reveal(row)
         }}>
-          <strong>{row.title}</strong>
+          <strong>{row.title}{row.workspaceLabel && ' · ' + row.workspaceLabel}</strong>
           <span>{row.status}<WorkerElapsed worker={row.worker} /></span>
           {row.branch && <small>{row.branch}</small>}
         </button>

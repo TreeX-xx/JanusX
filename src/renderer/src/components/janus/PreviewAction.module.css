@@ -1,0 +1,6 @@
+.row { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; min-width:0; padding:8px 12px; border-top:1px solid var(--shell-border); }
+.label { flex:1 1 8em; min-width:0; font-size:12px; color:var(--shell-text); overflow-wrap:anywhere; }
+.label small { display:block; color:var(--shell-muted); }
+.row button.action { display:inline-flex; align-items:center; gap:6px; min-height:30px; max-width:100%; padding:4px 9px; border:1px solid currentColor; border-radius:6px; background:transparent; font:inherit; font-size:12px; cursor:pointer; color:var(--design-import-mark); }
+.row button.action:hover { background:color-mix(in srgb,var(--design-import-mark) 10%,transparent); }
+.row button.action:focus-visible { outline:2px solid var(--interaction-accent); outline-offset:2px; }

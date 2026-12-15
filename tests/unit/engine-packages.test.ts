@@ -3,6 +3,7 @@ import { join, dirname, resolve, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
+import { runJanusAgentLoop, toolResultToModelValue, type ToolResult } from '@janus-agent/agent-core'
 import { verifyEnginePackages } from '../../scripts/verify-engine-packages.mjs'
 
 it('rejects modified artifacts and installed bytes while requiring no sibling source checkout', async () => {
@@ -26,4 +27,25 @@ it('rejects modified artifacts and installed bytes while requiring no sibling so
     if (dirname(resolve(root)) !== resolve(tmpdir()) || !basename(root).startsWith('janus-engine-test-')) throw new Error('Unsafe fixture cleanup')
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('loads ordered tool execution and bounded external results from the pinned desktop engine', async () => {
+  let state = 'old'
+  const calls = ['change', 'inspect'].map((name, index) => ({ id: String(index), name, arguments: {} }))
+  const history = await runJanusAgentLoop([{ role: 'user', content: 'change and inspect' }], {
+    maxTurns: 1,
+    tools: [
+      { name: 'change', executionMode: 'sequential', execute: async () => { state = 'new'; return { content: 'changed' } } },
+      { name: 'inspect', executionMode: 'parallel', execute: async () => ({ content: state }) },
+    ],
+    stream: async () => ({ message: { role: 'assistant', content: '', toolCalls: calls }, toolCalls: calls }),
+  })
+  expect(history.filter(message => message.role === 'tool').map(message => [message.toolCallId, message.content]))
+    .toEqual([['0', 'changed'], ['1', 'new']])
+  const output = { content: [{ type: 'text', text: 'x'.repeat(65536) }] }
+  const projected = toolResultToModelValue({ toolName: 'mcp.demo.lookup', status: 'completed', output } as ToolResult)
+  expect(typeof projected).toBe('string')
+  expect(Buffer.byteLength(String(projected))).toBeLessThanOrEqual(50 * 1024)
+  expect(projected).toContain('Output truncated')
+  expect(output.content[0].text).toHaveLength(65536)
 })

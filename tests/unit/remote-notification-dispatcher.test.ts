@@ -51,7 +51,6 @@ function createProvider(send = vi.fn()): RemoteNotificationProvider {
   return {
     id: 'feishu',
     send,
-    test: vi.fn(),
   }
 }
 

@@ -14,6 +14,8 @@ import { isEnvironmentInjectionText } from './transcript-kernel'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import { sameRuntimePath, withinRuntimePath } from '../../shared/runtime/path-identity'
 import { RECENT_SESSION_COUNT } from '../../shared/ipc/session'
+import { selectSessionHistory } from '../../shared/session-history'
+import type { ConversationSnapshot } from '../../shared/conversation-display'
 import type { CodexHistoryPrefix } from './codex-rollout'
 import type {
   AgentSessionDetail,
@@ -23,6 +25,7 @@ import type {
   RecentSessionQuery,
   RecentSessionResult,
   SessionFilter,
+  SessionHistoryRequest,
   SessionTurnRecord,
   ShellRestoreManifest,
   TranscriptTurn,
@@ -84,10 +87,16 @@ export class AgentSessionRegistry {
   private readonly terminalToSession = new Map<string, string>()
   private readonly pendingTurnStart = new Map<string, string>()
   private readonly pendingTurnPrompt = new Map<string, string>()
+  // A native thread switch can reuse a live ledger row. Keep the previous
+  // thread's history intact, but never use it to label the new sidebar row.
+  private readonly livePrompts = new WeakMap<AgentSessionRecord, {
+    first: string; latest: string; pendingNew?: 'command' | 'selection'; messageId?: string; file?: string
+  }>()
   private readonly writeQueue = new SerialQueue()
   private changeListener?: (sessionId?: string) => void
   private loadTask: Promise<void> | null = null
   private loadOk = false
+  private historyRevision = 0
   // Bulk-import suppression: scans import hundreds of rows; each row must
   // not emit its own session:event or the panel refetches per row, and must
   // not persist on its own either — a per-row persist stringifies the whole
@@ -124,6 +133,7 @@ export class AgentSessionRegistry {
   }
 
   private notify(sessionId?: string): void {
+    this.historyRevision++
     if (this.batchDepth > 0) {
       this.batchDirty = true
       return
@@ -456,10 +466,56 @@ export class AgentSessionRegistry {
     this.persist()
   }
 
+  // Managed conversation input does not go through terminal submitLine. Observe
+  // native user echoes only, without creating a turn or persisting a second copy.
+  noteSidebarSnapshot(terminalId: string, snapshot: Pick<ConversationSnapshot, 'threadId' | 'items' | 'truncated'>,
+    pendingNew = false): void {
+    const record = this.recordForTerminal(terminalId)
+    if (!record || !snapshot.threadId || snapshot.threadId !== record.providerSessionId) return
+    const current = this.livePrompts.get(record)
+    if (pendingNew) {
+      if (current?.pendingNew !== 'selection') {
+        this.livePrompts.set(record, { first: '', latest: '', pendingNew: 'selection' })
+        this.emitChange(record.id)
+      }
+      return
+    }
+    if (current?.pendingNew === 'command') return
+    if (current?.pendingNew === 'selection') {
+      // OpenCode can also confirm a return to the original selection.
+      this.livePrompts.delete(record)
+      this.emitChange(record.id)
+    }
+    let file: string | undefined
+    for (let index = snapshot.items.length - 1; index >= 0; index--) {
+      const item = snapshot.items[index]
+      if (item.type === 'fileChange' && item.status === 'completed') file ??= item.files?.at(-1)?.path
+      if (item.type !== 'userMessage') continue
+      if ((item.id === current?.messageId && current.file === file) || isStaleFirstPrompt(item.text)) return
+      const first = current?.pendingNew ? record.firstPrompt : current?.first ?? record.firstPrompt
+      const initial = !first && !snapshot.truncated
+        ? snapshot.items.find(entry => entry.type === 'userMessage' && !isStaleFirstPrompt(entry.text))?.text
+        : first
+      this.livePrompts.set(record, {
+        first: initial?.slice(0, 160) ?? '', latest: item.text.slice(0, 500), messageId: item.id, file,
+      })
+      this.emitChange(record.id)
+      return
+    }
+  }
+
   notePrompt(terminalId: string, prompt: string): void {
     const record = this.recordForTerminal(terminalId)
     if (!record || !prompt.trim()) return
     if (!record.firstPrompt) record.firstPrompt = prompt
+    const live = this.livePrompts.get(record)
+    if (/^\/(new|clear)$/i.test(prompt.trim())) {
+      this.livePrompts.set(record, { first: '', latest: '', pendingNew: 'command' })
+    } else if (live && !isEnvironmentInjectionText(prompt) && !prompt.trim().startsWith('/')) {
+      live.first ||= prompt.slice(0, 160)
+      live.latest = prompt.slice(0, 500)
+      delete live.file
+    }
     record.lastPrompt = prompt
     record.status = 'active'
     this.pendingTurnStart.set(record.id, new Date().toISOString())
@@ -528,6 +584,9 @@ export class AgentSessionRegistry {
       return
     }
     if (providerSessionId && record.providerSessionId !== providerSessionId) {
+      const pending = this.livePrompts.get(record)
+      if (pending?.pendingNew) this.livePrompts.set(record, { first: pending.first, latest: pending.latest })
+      else if (record.providerSessionId) this.livePrompts.set(record, { first: '', latest: '' })
       if (record.providerSessionId) {
         delete record.title
         delete record.codexHistoryPrefix
@@ -1036,6 +1095,7 @@ export class AgentSessionRegistry {
       chosen.set(record.id, record)
       return [[terminalId, record.id] as const]
     }))
+    const active = new Set(bindings.values())
     const historicalIds = new Set(query.historicalTerminalIds)
     const historical = new Map<string, AgentSessionRecord | null>()
     if (historicalIds.size > 0) {
@@ -1065,22 +1125,30 @@ export class AgentSessionRegistry {
     for (const record of latest) chosen.set(record.id, record)
     const sessions = Array.from(chosen.values(), record => {
       const summary = toSummary(record)
-      return { ...summary, firstPrompt: summary.firstPrompt?.slice(0, 160) ?? '' }
+      if (active.has(record.id)) {
+        const live = this.livePrompts.get(record)
+        const pending = this.pendingTurnPrompt.get(record.id)
+        if (live) {
+          if (live.pendingNew) delete summary.title
+          if (live.file) summary.recentFile = live.file.slice(0, 500)
+          summary.firstPrompt = live.first
+          summary.conversationPreview = live.latest || undefined
+        } else if (pending && !isEnvironmentInjectionText(pending)) {
+          summary.conversationPreview = pending.slice(0, 500)
+        }
+      }
+      summary.firstPrompt = isStaleFirstPrompt(summary.firstPrompt) ? '' : summary.firstPrompt.slice(0, 160)
+      return summary
     })
     return { sessions, bindings: Object.fromEntries(bindings) }
   }
 
   listSessions(filter?: SessionFilter): AgentSessionSummary[] {
-    return Array.from(this.sessions.values())
-      .filter((record) => {
-        if (!filter?.includeArchived && record.archived) return false
-        if (filter?.workspaceId && record.workspaceId !== filter.workspaceId) return false
-        if (filter?.cwd && !matchesCwdScope(record.cwd, filter.cwd)) return false
-        if (filter?.engine && record.engine !== filter.engine) return false
-        return true
-      })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((record) => toSummary(record))
+    return this.historyPage({ filter: filter ?? {}, limit: this.sessions.size }).sessions
+  }
+
+  historyPage(request: SessionHistoryRequest) {
+    return selectSessionHistory(this.sessions.values(), request, this.historyRevision, toSummary)
   }
 
   recordForTerminal(terminalId: string): AgentSessionRecord | null {
@@ -1107,7 +1175,7 @@ function toSummary(record: AgentSessionRecord): AgentSessionSummary {
   const recent = turns.at(-1)
   const conversationPreview = [recent?.prompt, recent?.excerpt]
     .filter((text): text is string => typeof text === 'string' && Boolean(text.trim()) && !isEnvironmentInjectionText(text))
-    .map(text => text.trim().replace(/\s+/g, ' ')).join(' · ').slice(0, 500)
+    .map(text => text.trim().slice(0, 500)).join('\n\n·\n\n').slice(0, 500)
   return {
     id: record.id,
     workspaceId: record.workspaceId,
@@ -1129,16 +1197,6 @@ function toSummary(record: AgentSessionRecord): AgentSessionSummary {
     archived: record.archived,
     ...(record.external === true ? { external: true } : {}),
   }
-}
-
-/**
- * Exact match still wins; external sessions may live under a child path of a
- * workspace scope, so fall back to a path-boundary prefix after normalizing
- * separators, trailing slashes, and case. No substring fallback: a sibling
- * directory sharing a name prefix must never leak into the scope.
- */
-function matchesCwdScope(recordCwd: string, scopeCwd: string): boolean {
-  return withinRuntimePath(recordCwd, scopeCwd)
 }
 
 function toStatus(record: AgentSessionRecord): AgentSessionStatus {

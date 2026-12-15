@@ -16,33 +16,63 @@ export interface OutgoingMessage {
   dispatch?: { turnId: string | null; pastTurns: Set<string>; previousEchoes: Set<string> }
   error?: string
 }
+export const needsOutboxUpdates = (items: OutgoingMessage[]): boolean =>
+  items.some(item => item.status === 'queued' || item.status === 'sending' || item.status === 'accepted')
 const empty: OutgoingMessage[] = []
 export const useConversationOutbox = create<{ entries: Record<string, OutgoingMessage[]> }>(() => ({ entries: {} }))
 export const conversationOutbox = (id: string) => useConversationOutbox.getState().entries[id] ?? empty
+// A dormant pane must not keep the transcript alive just to order deliveries.
+const observed = new Map<string, { revision: number; snapshot: WeakRef<ConversationSnapshot> }>()
 const snapshots = new Map<string, ConversationSnapshot>()
 const inFlight = new Set<string>()
-const runtimes = new Map<string, number | undefined>()
+const runtimes = new Map<string, { pid?: number }>()
 export function bindConversationOutbox(id: string, pid: number | undefined): void {
-  if (runtimes.has(id) && runtimes.get(id) !== pid) {
+  const previous = runtimes.get(id)
+  if (previous && previous.pid === pid) return
+  if (previous) {
+    observed.delete(id)
     snapshots.delete(id)
     inFlight.delete(id)
     update(id, conversationOutbox(id).map(item => ({ ...item, status: 'failed', dispatch: undefined, error: 'Conversation restarted. Check the terminal before sending again.' })))
   }
-  runtimes.set(id, pid)
+  runtimes.set(id, { pid })
 }
-function update(id: string, entries: OutgoingMessage[]) {
-  useConversationOutbox.setState(state => ({ entries: { ...state.entries, [id]: entries } }))
+export function discardConversationOutbox(id: string): void {
+  runtimes.delete(id)
+  observed.delete(id)
+  snapshots.delete(id)
+  inFlight.delete(id)
+  if (useConversationOutbox.getState().entries[id]) update(id, [])
 }
 
-// Delivery and reconnect behavior: .agents/notes/workbench/terminal-dialog-dual-mode.md
+function update(id: string, entries: OutgoingMessage[]) {
+  useConversationOutbox.setState(state => {
+    const next = { ...state.entries }
+    if (entries.length) next[id] = entries
+    else delete next[id]
+    return { entries: next }
+  })
+}
+
+// Delivery and reconnect behavior: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 /** Runtime-only outbox survives pane remounts; never persist or retry uncertain deliveries. */
 export function enqueueConversationMessage(snapshot: ConversationSnapshot, text: string, delivery?: 'queue' | 'steer', imagePaths?: string[], references?: ConversationReference[], draftText?: string): boolean {
   if (!text.trim() || text.length > 32000 || parseConversationSlashCommand(text, snapshot.commands) || conversationOutbox(snapshot.id).length >= 100) return false
+  if (!runtimes.has(snapshot.id)) bindConversationOutbox(snapshot.id, undefined)
   update(snapshot.id, [...conversationOutbox(snapshot.id), {
     id: crypto.randomUUID(), text, references, draftText, delivery, imagePaths, expectedTurnId: delivery === 'steer' ? snapshot.turnId ?? undefined : undefined, threadId: snapshot.threadId, controlEpoch: snapshot.controlEpoch, status: 'queued',
   }])
-  const latest = snapshots.get(snapshot.id)
-  observeConversationOutbox(latest && latest.revision > snapshot.revision ? latest : snapshot)
+  const last = observed.get(snapshot.id)
+  if (last && last.revision > snapshot.revision) {
+    const latest = snapshots.get(snapshot.id) ?? last.snapshot.deref()
+    if (latest) observeConversationOutbox(latest)
+    else {
+      const runtime = runtimes.get(snapshot.id)
+      void window.electron.terminal.conversation(snapshot.id).then(current => {
+        if (runtimes.get(snapshot.id) === runtime && current) observeConversationOutbox(current)
+      }).catch(() => { /* The next native revision reconciles the queued message. */ })
+    }
+  } else observeConversationOutbox(snapshot)
   return true
 }
 
@@ -53,11 +83,11 @@ export function removeOutgoingMessage(id: string, messageId: string): void {
 }
 
 export function observeConversationOutbox(snapshot: ConversationSnapshot): void {
-  const previous = snapshots.get(snapshot.id)
+  const previous = observed.get(snapshot.id)
   if (previous && previous.revision > snapshot.revision) return
-  snapshots.set(snapshot.id, snapshot)
+  observed.set(snapshot.id, { revision: snapshot.revision, snapshot: new WeakRef(snapshot) })
   const entries = conversationOutbox(snapshot.id)
-  if (!entries.length) return
+  if (!entries.length) { snapshots.delete(snapshot.id); return }
   const unsuccessful = new Set(snapshot.unsuccessfulTurns?.threadId === snapshot.threadId ? snapshot.unsuccessfulTurns.ids : [])
   // Codex also restores turnError items when it replays native history.
   for (const native of snapshot.items) if (native.type === 'turnError' && native.status === 'failed') unsuccessful.add(native.turnId)
@@ -91,7 +121,9 @@ export function observeConversationOutbox(snapshot: ConversationSnapshot): void 
     return [item]
   })
   if (next.length !== entries.length || next.some((item, index) => item !== entries[index])) update(snapshot.id, next)
-  if (!next.length || inFlight.has(snapshot.id)) return
+  if (!needsOutboxUpdates(next)) { snapshots.delete(snapshot.id); return }
+  snapshots.set(snapshot.id, snapshot)
+  if (inFlight.has(snapshot.id)) return
   const first = next.find(item => item.status === 'queued' && item.delivery === 'steer') ?? next.find(item => item.status === 'queued')
   if (!first) return
   // Different live inputs may be accepted before the native queue consumes them.

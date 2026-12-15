@@ -18,11 +18,13 @@ const treeExclusions = [
   '  - !apps{,/**/*}',
   '  - !scripts/android-lab{,/**/*}',
   '  - !scripts/remote-lab{,/**/*}',
+  '  - !scripts/plugins{,/**/*}',
   '  - !design{,/**/*}',
   '  - !_design{,/**/*}',
   '  - !vendor/janus-agent{,/**/*}',
   '  - !docs{,/**/*}',
   '  - !packages{,/**/*}',
+  '  - !packages/plugin-sdk/template{,/**/*}',
   '  - !plugins{,/**/*}',
   '  - !release{,/**/*}',
   '  - !src{,/**/*}',
@@ -141,13 +143,13 @@ describe('package output contract', () => {
     }
     try {
       write('electron-builder.yml', filesYaml(['  - **/*', '  - package.json', ...treeExclusions]))
-      write('package.json', JSON.stringify({ main: 'out/main/index.js', bin: { mcp: 'out/main/note-mcp.js' }, dependencies: { ai: '3.4.33', '@janusx/llm-core': 'file:packages/llm-core' } }))
+      write('package.json', JSON.stringify({ main: 'out/main/index.js', bin: { mcp: 'out/main/plugin-mcp.js' }, dependencies: { ai: '3.4.33', '@janusx/llm-core': 'file:packages/llm-core' } }))
       write('packages/llm-core/package.json', JSON.stringify({ peerDependencies: { ai: '3.4.33' }, devDependencies: { ai: '3.4.33' } }))
       write('tsconfig.json', '{}')
-      for (const path of ['out/main/index.js', 'out/main/note-mcp.js', 'out/preload/index.cjs', 'out/renderer/index.html']) write(path, '')
+      for (const path of ['out/main/index.js', 'out/main/plugin-mcp.js', 'out/preload/index.cjs', 'out/renderer/index.html']) write(path, '')
       expect(() => checkPackageBoundary(root)).not.toThrow()
-      rmSync(join(root, 'out/main/note-mcp.js'))
-      expect(() => checkPackageBoundary(root)).toThrow('out/main/note-mcp.js')
+      rmSync(join(root, 'out/main/plugin-mcp.js'))
+      expect(() => checkPackageBoundary(root)).toThrow('out/main/plugin-mcp.js')
     } finally { rmSync(root, { recursive: true, force: true }) }
   })
 })

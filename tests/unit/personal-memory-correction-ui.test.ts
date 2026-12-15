@@ -4,7 +4,7 @@ import { build } from 'esbuild'
 
 let browser: Browser
 let script: string
-// Note: commit fixture activation transitions before asserting refresh — see .agents/notes/desktop/reproducible-verification.md
+// Note: commit fixture activation transitions before asserting refresh — see .agents/notes/desktop/release/reproducible-verification.md
 beforeAll(async () => {
   browser = await chromium.launch({ headless: true })
   const result = await build({

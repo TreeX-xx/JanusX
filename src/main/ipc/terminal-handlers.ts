@@ -3,10 +3,20 @@ import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
 import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
 import { DESIGN_CHANNELS, type DesignRequest } from '../../shared/ipc/design'
-import { isProjectPage, localPageUrl } from '../../shared/design/targets'
-import { designSource } from '../design/preview'
+import type { ResolveWorkspaceRoot } from '../office/office-workspace-guard'
+import { designWorktree, projectDesignSource } from '../design/project'
+import { listDesigns, saveDesign } from '../design/library'
+import { designPageServices } from '../design/pages'
+import { previewSources } from '../design/preview-sources'
+import { designAvailable, designAsset, designVersion } from '../design/plugin'
+import { isStandalone } from '../../shared/design/standalone'
+import { resolveIndependent } from '../design/files'
+import { beginDesignTurn, endDesignTurn } from '../design/history'
+import { libraryAction } from '../design/library-actions'
+import { designCommand, isLibraryCommand } from '../design/commands'
+import { designClientPath } from '../design/client-path'
+import { runCanvasCommand } from '../design/canvas'
 import { terminalManager } from '../terminal/manager'
 import { AgyConversation } from '../terminal/agy-conversation'
 import { readNativeInputHistory } from '../terminal/input-history'
@@ -14,7 +24,7 @@ import { CODEX_INPUT_CONFIG, DesktopCodexConversation } from '../terminal/codex-
 import type { QuotaReadReason } from '../../shared/codex-quota'
 import { openCodexSideChat } from '../terminal/codex-side-chat'
 import { NativeSideChats, validateSideChatCommand } from '../terminal/native-side-chat'
-import { ClaudeConversation } from '../terminal/claude-conversation'
+import { ClaudeConversation, claudeSessionUpdateEnv } from '../terminal/claude-conversation'
 import { PiConversation, DshConversation } from '../terminal/extension-conversation'
 import { OpenCodeConversation } from '../terminal/opencode-conversation'
 import { supportsConversation } from '../../shared/conversation-display'
@@ -31,7 +41,7 @@ import { requestWorkspaceMaintenance } from '../storage/service'
 import type { CheckpointEngine } from '@janus-agent/agent-core'
 import { agentSessionRegistry, type AgentSessionRecord } from '../sessions/session-registry'
 import { buildContinueHandoff } from '../sessions/continue-handoff'
-import { deliverHandoff, type HandoffTransport } from '../sessions/handoff-delivery'
+import { deliverHandoff, deliverConversationHandoff, type HandoffTransport } from '../sessions/handoff-delivery'
 import { prepareSessionRecovery, type SessionRecoveryEnvironment } from '../sessions/session-recovery'
 import { isTerminalPreset, resolveTerminalLaunchProgram } from '../../shared/terminalLaunch'
 import { resolveCLIPath } from '../janus-runner/cli-resolver'
@@ -63,6 +73,8 @@ import { appShutdown } from '../shutdown/AppShutdown'
 import { officecliManager } from '../office/officecli-manager'
 import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
+import { projectWorkflowLaunch, workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
+import { codexWorkflowCliArgs } from '../plugins/codex-session-mcp'
 import {
   TERMINAL_EVENT_CHANNELS,
   TERMINAL_INVOKE_CHANNELS,
@@ -74,7 +86,7 @@ import {
   type TerminalWarmupRequest,
 } from '../../shared/ipc/terminal'
 import { AGENT_CHANNELS } from '../../shared/ipc/janus-runner'
-import { buildContinueResumeArgs, buildProviderResumeArgs, isNativeResumeEngine } from '../../shared/ipc/session'
+import { buildContinueResumeArgs, buildProviderResumeArgs, isNativeResumeEngine, type SessionContinueInput } from '../../shared/ipc/session'
 import { companionSessionState } from '../companion/session-state'
 import { rollbackTerminalCreation } from '../companion/terminal-creation-rollback'
 import { terminalContextCoordinator } from '../runtime-telemetry/coordinator'
@@ -121,12 +133,12 @@ function configuredClaudeCommand(command: string): string {
   return command
 }
 
-export type ContinueSessionOptions = {
-  engine?: string
-  /** Native engines keep the original conversation; otherwise Continue sends a handoff. */
-  mode?: 'resume' | 'continue'
-  /** Target workspace for the new terminal when the source row carries none (external rows). */
-  workspaceId?: string
+export type ContinueSessionOptions = Omit<SessionContinueInput, 'sessionId'>
+
+/** Only session:continue resolves these arguments and paths from the original record. */
+interface SessionContinuation {
+  initialView?: SessionContinueInput['initialView']
+  resume?: { args: string[]; id: string; transcriptPath?: string; environment?: SessionRecoveryEnvironment }
 }
 
 let continueSessionImpl:
@@ -163,11 +175,14 @@ function clearHandoffDeliveryForTerminal(terminalId: string): void {
  * write is a real signal instead of the silent best-effort `terminalManager.write`.
  */
 function buildHandoffTransport(terminalId: string): HandoffTransport {
+  const owner = conversations.get(terminalId)
+  const epoch = owner?.state.controlEpoch
   return {
     isAlive: () => Boolean(terminalManager.getInstance(terminalId)),
     write: (data) => {
       const instance = terminalManager.getInstance(terminalId)
-      if (!instance) return false
+      if (!instance || conversations.get(terminalId) !== owner ||
+          (owner && (owner.state.mode !== 'terminal' || owner.state.controlEpoch !== epoch))) return false
       try {
         instance.pty.write(data)
         return true
@@ -192,6 +207,13 @@ function buildHandoffTransport(terminalId: string): HandoffTransport {
   }
 }
 
+function deliverSessionHandoff(terminalId: string, handoff: string) {
+  const conversation = conversations.get(terminalId)
+  return conversation?.state.mode === 'conversation'
+    ? deliverConversationHandoff(conversation, handoff, () => conversations.get(terminalId) === conversation)
+    : deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+}
+
 /**
  * Redeliver a focused handoff that landed nowhere or whose delivery could not
  * be confirmed. The card keeps the text until a delivery is confirmed, so this
@@ -206,12 +228,14 @@ export async function resendSessionHandoff(
   if (!handoff) throw new Error('Session has no pending handoff to resend')
   const terminalId = record.terminalIds.at(-1)
   if (!terminalId) throw new Error('Session has no terminal to deliver into')
+  if (handoffDeliveries.has(sessionId)) throw new Error('Session handoff is already being delivered')
 
   const delivery: { cancelled: boolean } = { cancelled: false }
   handoffDeliveries.set(sessionId, delivery)
-  const result = await deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+  const result = await deliverSessionHandoff(terminalId, handoff).finally(() => {
+    if (handoffDeliveries.get(sessionId) === delivery) handoffDeliveries.delete(sessionId)
+  })
   if (delivery.cancelled) return { delivered: false, verdict: 'failed' }
-  handoffDeliveries.delete(sessionId)
 
   if (result.verdict === 'delivered') {
     agentSessionRegistry.notePrompt(terminalId, handoff)
@@ -350,7 +374,16 @@ function resolveOfficecliLaunchAssets(): {
   }
 }
 
-export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null): void {
+export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot): void {
+  // The controller still owns history, pending requests and native PTY replies.
+  // Note: .agents/notes/workbench/long-session-performance.md
+  const conversationInterest = new WeakMap<Electron.WebContents, Set<string | null>>()
+  ipcMain.on(TERMINAL_SEND_CHANNELS.conversationInterest, (event, ids: unknown) => {
+    const sender = event.sender
+    if (sender !== getMainWindow()?.webContents || event.senderFrame !== sender.mainFrame || !Array.isArray(ids)) return
+    if (!conversationInterest.has(sender)) sender.once('render-process-gone', () => conversationInterest.delete(sender))
+    conversationInterest.set(sender, new Set(ids.filter((id): id is string | null => id === null || typeof id === 'string')))
+  })
   getHostWindow = getMainWindow
   const hookDiagnostics = new AgentHookDiagnostics()
   const turnChangeTracker = new TerminalTurnChangeTracker(event => {
@@ -422,6 +455,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       })
     },
     onTurnEnded: (terminalId) => {
+      endDesignTurn(terminalId)
       turnSentinel.endTurn(terminalId)
       terminalStates.get(terminalId)?.codexSignals?.endTurn()
     },
@@ -429,6 +463,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const state = terminalStates.get(terminal.terminalId)
       const event = payload.event.toLowerCase()
       const startsTurn = semantic.type === 'turn-start'
+      if (startsTurn && !semantic.resume) beginDesignTurn(terminal.terminalId, getRawString(payload.raw, ['prompt', 'user_prompt']))
       const completesTurn = semantic.type === 'session-close' && semantic.interruptedTurn === true || semantic.type === 'turn-end' && semantic.kind !== 'failed'
       const failsTurn = semantic.type === 'turn-end' && semantic.kind === 'failed'
       const needsApproval = semantic.type === 'waiting-user' && semantic.kind === 'approval'
@@ -502,16 +537,56 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
-    openDesign: async (id, token, source) => {
+    // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+    onDesign: async (id, token, command) => {
       const state = terminalStates.get(id)
-      if (!state || state.designToken !== token || state.userKillRequested) return false
-      const selected = source === null ? null : isProjectPage(source) ? localPageUrl(source).href : await designSource(await realpath(state.cwd), source)
+      if (!state || state.designToken !== token) return false
+      const active = () => terminalStates.get(id) === state && !state.userKillRequested && designAvailable(state.workspaceId)
+      if (!active()) return false
+      const scope = { workspaceId: state.workspaceId, worktree: state.cwd }
+      const root = await designWorktree(workspaceRoot, scope)
+      if (!active()) return false
+      if (command.action === 'capabilities') {
+        const updated = !!designAsset('runtime/agent.mjs', false)
+        return { desktop: app.getVersion(), plugin: designVersion(scope.workspaceId), protocol: 2,
+          commands: [...designCommand.optionsMap.keys()].filter(action => updated ||
+            ['open','save','list','sources','services','capabilities','history','archive','checkpoint','restore','diff','relink','assets','import','fork','bundle','create','independent'].includes(String(action))),
+          updatePlugin: !updated, scope: 'worktree' }
+      }
+      if (isLibraryCommand(command)) {
+        const result = await libraryAction(root,scope.workspaceId,command,active)
+        if (!active()) return false
+        if (['archive','create','fork','relink'].includes(command.action) || (command.action === 'pages' && command.change) || (command.action === 'independent' && command.operation === 'create')) {
+          const independent = command.action === 'independent' || ('source' in command && isStandalone(command.source))
+          sendToRenderer(getMainWindow(), DESIGN_CHANNELS.libraryChanged, independent ? undefined : scope)
+        }
+        return result
+      }
+      switch (command.action) {
+        case 'open': {
+          const source = command.source === null ? null : isStandalone(command.source)
+            ? (await resolveIndependent(root,command.source)).source : await projectDesignSource(root, command.source)
+          const window = getMainWindow()
+          if (!active() || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+          window.webContents.send(DESIGN_CHANNELS.requested, { ...scope, terminalId: id, source } satisfies DesignRequest)
+          return true
+        }
+        case 'save': {
+          const entry = await saveDesign(root, command.source, command.name, active)
+          sendToRenderer(getMainWindow(), DESIGN_CHANNELS.libraryChanged, scope)
+          return entry
+        }
+      }
+      if (command.action === 'list' || command.action === 'sources' || command.action === 'services') {
+        const data = command.action === 'list' ? await listDesigns(root)
+          : command.action === 'sources' ? await previewSources(root)
+          : await designPageServices(scope.workspaceId, root)
+        return active() ? data : false
+      }
       const window = getMainWindow()
-      if (terminalStates.get(id) !== state || state.userKillRequested || !window || window.isDestroyed() || window.webContents.isDestroyed()) return false
-      window.webContents.send(DESIGN_CHANNELS.requested, {
-        terminalId: id, workspaceId: state.workspaceId, worktree: state.cwd, source: selected,
-      } satisfies DesignRequest)
-      return true
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return false
+      const data = await runCanvasCommand(window, root, { ...scope, terminalId: id }, command, active)
+      return active() ? data : false
     },
     onPayload: (payload) => {
       ingestHookPayload(payload)
@@ -659,8 +734,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     try { return await pending } finally { remoteCreations.delete(config.id) }
   }
 
-  const createTerminalLifecycle = async (config: TerminalCreateRequest, recoveryEnv?: SessionRecoveryEnvironment) => {
-    if (config.conversationEnabled && (!supportsConversation(config.preset ?? '', localSystem().platform) || parseRuntimeResource(config.cwd) || config.extraArgs?.length || recoveryEnv)) {
+  const createTerminalLifecycle = async (config: TerminalCreateRequest, continuation?: SessionContinuation) => {
+    if (config.conversationEnabled && (!supportsConversation(config.preset ?? '', localSystem().platform) || parseRuntimeResource(config.cwd) || config.extraArgs?.length)) {
       throw new Error('Dual mode requires a new local supported agent session')
     }
     if (parseRuntimeResource(config.cwd)) return createRemoteLifecycle(config)
@@ -671,6 +746,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     const workspaceId = typeof config.workspaceId === 'string' ? config.workspaceId : ''
     const engine: CheckpointEngine =
       isTerminalPreset(preset) && preset !== 'shell' ? preset : 'shell'
+    const resume = continuation?.resume
+    const recoveryEnv = resume?.environment
+    const initialView = continuation?.initialView ?? config.initialView
+    const managedContinuation = (continuation?.initialView === 'conversation' || continuation?.initialView === 'terminal')
+      && supportsConversation(engine, localSystem().platform)
     const launchHookManager = hookConfigManager
 
     // AC6: per-id creation lock. Concurrent terminal:create with the same id
@@ -821,6 +901,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       ])
 
       designToken = hookEnvBase?.JANUSX_HOOK_DESIGN_TOKEN
+      if (hookEnvBase && designToken) {
+        hookEnvBase.JANUSX_DESIGN_CLIENT = designClientPath()
+      }
       const launchProgramError = resolvedProgram && 'error' in resolvedProgram ? resolvedProgram.error : undefined
       const launchProgramResolved = resolvedProgram && 'command' in resolvedProgram ? resolvedProgram : undefined
 
@@ -852,15 +935,23 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const launchEnv = {
         ...runtimeContext.env,
         ...hookEnv,
+        ...(engine === 'claude' ? claudeSessionUpdateEnv() : {}),
         ...(recoveryEnv?.claudeConfigDir ? { CLAUDE_CONFIG_DIR: recoveryEnv.claudeConfigDir } : {}),
         ...(recoveryEnv?.codexHome ? { CODEX_HOME: recoveryEnv.codexHome } : {}),
       }
+      const workflow = engine === 'claude' || engine === 'codex' ? await workflowMcp(workspaceId) : undefined
       const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: programArgs }))
       Object.assign(launchEnv, providerLaunch.env)
+      if (workflow && launchProgramResolved) {
+        providerLaunch.args = engine === 'codex'
+          ? await codexWorkflowCliArgs(workflow, launchProgramResolved.command, providerLaunch.args, cwd, launchEnv)
+          : [...workflowCliArgs(engine, projectWorkflowLaunch(workflow, cwd, { readOnly: providerLaunch.args.some((arg, i, args) =>
+            arg === '--permission-mode=plan' || arg === '--permission-mode' && args[i + 1] === 'plan') })), ...providerLaunch.args]
+      }
       let runtimeProgram = launchProgramResolved?.command
-      let runtimeArgs = providerLaunch.args
+      let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]
       const runtimeStartedAt = performance.now()
-      if (config.conversationEnabled || engine === 'agy') {
+      if (config.conversationEnabled || managedContinuation || engine === 'agy') {
         if (!runtimeProgram || (!hookEnvBase && engine !== 'agy') || (engine === 'claude' && !hookLaunchArgs.includes('--settings')) || (engine === 'codex' && !hookLaunchArgs.includes('--no-daemon')) || (engine === 'pi' && !hookLaunchArgs.includes('--extension'))) throw new Error('Dual mode requires working isolated launch hooks')
         if (!supportsConversation(engine, runtimeContext.identity.platform ?? 'unknown')) throw new Error('Conversation mode is unavailable for this engine on this platform. Open a terminal session instead.')
         const adapter = { claude: ClaudeConversation, codex: DesktopCodexConversation, pi: PiConversation, opencode: OpenCodeConversation, dsh: DshConversation, agy: AgyConversation }[engine]
@@ -873,8 +964,15 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
               logTerminalDiagnostic('terminal conversation ready', { id, engine, totalMs: Math.round(performance.now() - launchStartedAt) })
             }
             void nativeSideChats.reconcile(managed, snapshot.threadId).catch(error => console.error('[terminal] side chat cleanup failed:', error))
-            if (conversations.get(id) === managed) observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
-            sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.conversation, snapshot)
+            if (conversations.get(id) === managed) {
+              agentSessionRegistry.noteSidebarSnapshot(id, snapshot, managed instanceof OpenCodeConversation && managed.awaitingNativeSelection)
+              observePetRequests(snapshot, workspaceId, (preset || engine) + ' · ' + basename(cwd))
+            }
+            const window = getMainWindow()
+            const interest = window && conversationInterest.get(window.webContents)
+            if (interest?.has(id) || interest?.has(null)) {
+              sendToRenderer(window, TERMINAL_EVENT_CHANNELS.conversation, snapshot)
+            }
           },
           (threadId, transcriptPath) => {
             nativeBinding = { providerSessionId: threadId, transcriptPath }
@@ -898,10 +996,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           }
         }
         conversations.set(id, conversation)
-        if (config.initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
-        const managedLaunch = { command: runtimeProgram, args: runtimeArgs, cwd,
+        if (initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
+        const managedLaunch = { command: runtimeProgram, args: providerLaunch.args, cwd,
           env: { ...process.env, ...launchEnv }, pathDir: office.pathDir, assetsDir: resolve(app.getPath('userData'), 'janusx', 'conversations') }
-        const remote = await managed.start(managedLaunch)
+        // Codex and OpenCode own a server and select the history on its client.
+        // The other adapters run the original CLI with its provider resume arguments.
+        const remote = await managed.start({
+          ...managedLaunch,
+          args: managed instanceof DesktopCodexConversation || managed instanceof OpenCodeConversation ? providerLaunch.args : runtimeArgs,
+          resumeSessionId: resume?.id,
+          resumeTranscriptPath: resume?.transcriptPath,
+          foreground: managedContinuation,
+        })
         if (!(managed instanceof AgyConversation)) nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
           ? openCodexSideChat({ ...managedLaunch,
             env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))),
@@ -1031,7 +1137,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         args,
         providerStorePath: instance.config.providerStorePath,
       })
-      if (nativeBinding) agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
+      if (nativeBinding) {
+        agentSessionRegistry.noteProviderSession(id, nativeBinding.providerSessionId, nativeBinding.transcriptPath)
+        if (conversation) agentSessionRegistry.noteSidebarSnapshot(id, conversation.state)
+      }
     }
 
     // AC5/AC6: capture the pid of the pty we are about to register callbacks
@@ -1218,23 +1327,19 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       throw error
     }
   }
-  // Provider-native resume shared by internal and external Claude/Codex/Opencode.
-  // See .agents/notes/sessions/records/session-resume-detail.md
-  // rows with a resumable id: the recorded engine preset starts in the recorded
-  // cwd with the resume argv appended, so hook wiring follows the engine and
-  // turns track live from the resume point. A failed spawn archives the new
-  // row instead of leaving a ghost card.
+  // History supplies the provider identity and recovery environment. The desktop
+  // supplies the preferred view. See .agents/notes/sessions/records/session-resume-detail.md.
   const spawnResumeTerminal = async (
     source: AgentSessionRecord,
     resumeArgs: string[],
     shell: string,
-    workspaceIdFallback?: string,
+    opts?: ContinueSessionOptions,
   ): Promise<{ sessionId: string; terminalId: string }> => {
     const prepared = isNativeResumeEngine(source.engine) ? await prepareSessionRecovery(source) : undefined
     const preset = isTerminalPreset(source.engine) ? source.engine : undefined
     // External rows carry no workspace of their own; without a fallback the
     // created terminal lands in an empty workspace snapshot and never shows.
-    const workspaceId = source.workspaceId || workspaceIdFallback || ''
+    const workspaceId = source.workspaceId || opts?.workspaceId || ''
     const terminalId = randomUUID()
     const record = agentSessionRegistry.createSession({
       terminalId,
@@ -1258,8 +1363,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         preset,
         // 普通终端沿用记录里的启动行：continue 不会把旧终端换成当前默认 shell。
         ...(preset === 'shell' ? { shellCommand: shell } : {}),
-        extraArgs: resumeArgs,
-      }, prepared?.environment)
+      }, { initialView: opts?.initialView, resume: { args: resumeArgs, id: source.providerSessionId!.trim(),
+        transcriptPath: prepared?.transcriptPath ?? source.transcriptPath, environment: prepared?.environment } })
     } catch (err) {
       agentSessionRegistry.discardTerminal(terminalId)
       throw err
@@ -1299,11 +1404,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       if (!resumeArgs) {
         throw new Error(`Native resume is unavailable for this ${source.engine} session; its original history identity is missing`)
       }
-      return spawnResumeTerminal(source, resumeArgs, source.shell ?? getDefaultShellCommand(), opts?.workspaceId)
+      return spawnResumeTerminal(source, resumeArgs, source.shell ?? getDefaultShellCommand(), opts)
     }
     const nativeResumeArgs = buildContinueResumeArgs(source, opts?.engine)
     if (nativeResumeArgs) {
-      return spawnResumeTerminal(source, nativeResumeArgs, source.shell ?? getDefaultShellCommand(), opts?.workspaceId)
+      return spawnResumeTerminal(source, nativeResumeArgs, source.shell ?? getDefaultShellCommand(), opts)
     }
     const engine = (opts?.engine ?? source.engine) as CheckpointEngine
     // External rows carry no shell capture: their terminals were never ours.
@@ -1339,7 +1444,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         preset,
         command: source.command,
         args: source.args,
-      })
+      }, { initialView: opts?.initialView })
     } catch (err) {
       agentSessionRegistry.discardTerminal(terminalId)
       throw err
@@ -1350,7 +1455,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     handoffDeliveries.set(record.id, delivery)
     // Fire and forget: the panel reads the verdict off the record, and a dead
     // terminal at any point leaves the handoff there for manual resend.
-    void deliverHandoff({ transport: buildHandoffTransport(terminalId), handoff })
+    void deliverSessionHandoff(terminalId, handoff)
       .then(({ verdict, reason }) => {
         if (delivery.cancelled) return
         handoffDeliveries.delete(record.id)

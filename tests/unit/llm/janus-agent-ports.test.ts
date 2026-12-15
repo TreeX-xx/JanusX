@@ -376,3 +376,83 @@ describe('question port', () => {
     expect(ports.question).toBeUndefined()
   })
 })
+
+vi.mock('../../../src/main/automations/host', () => ({ automationService: vi.fn() }))
+describe('on-demand tool schemas in the installed chat loop', () => {
+  async function run(batches: string[][], opts: { query?: string; coordinator?: boolean; eager?: boolean; deny?: boolean } = {}) {
+    const { attachOnDemandTools } = await import('../../../src/main/llm/on-demand-tools')
+    const { attachReminderChatTools } = await import('../../../src/main/automations/reminder-chat-tools')
+    const { attachReviewChatTools } = await import('../../../src/main/automations/review-chat-tools')
+    const { z } = await import('zod')
+    const views: string[][] = [], tokens: number[] = [], receipts: string[] = []
+    const execute = vi.fn(async () => ({ content: 'handled' }))
+    const signal = new AbortController().signal
+    const ports = buildJanusChatTurnPorts(baseDeps({
+      knowledgeSearch: undefined, captureObservation: undefined,
+      streamTextFn: async options => {
+        const actual = options.tools as Record<string, { description: string }>
+        views.push(Object.keys(actual))
+        receipts.push(JSON.stringify(options.messages))
+        if (opts.coordinator) expect(actual.tool_search?.description ?? '').not.toContain('browser_fill')
+        const batch = batches.shift()
+        return { textStream: (async function* () {})(), fullStream: (async function* () {
+          if (batch) for (const [index, command] of batch.entries()) {
+            const [name, query] = command.split(':')
+            yield { type: 'tool-call', toolCallId: views.length + '-' + index, toolName: name, args: query ? { query } : {} }
+          }
+          else yield { type: 'text-delta', textDelta: 'Done.' }
+          yield { type: 'finish', finishReason: batch ? 'tool-calls' : 'stop' }
+        })() }
+      },
+    }))
+    ports.prepareContext = async (context, settings) => { tokens.push(settings.toolTokens!); return context }
+    ports.localTools = ['work_route', 'browser_fill', 'browser_click'].map(name => ({
+      name, description: 'Use ' + name, parameters: z.object({}), executionMode: 'sequential', execute,
+      ...(name === 'work_route' ? { coordinatorAccess: 'coordinate' as const } : {}),
+    }))
+    attachReminderChatTools(ports, signal, vi.fn())
+    attachReviewChatTools(ports, { signal, providerId: 'p', modelId: 'm', projects: async () => [], onDraft: vi.fn() })
+    const query = opts.query ?? 'Inspect the current task'
+    if (!opts.eager) attachOnDemandTools(ports, query)
+    const result = await runChatTurn({
+      requestId: 'lazy-tools', providerId: 'p', messages: [{ role: 'user', content: query }],
+      agentMode: opts.coordinator ? 'superagent' : 'ordinary',
+      toolGate: async call => opts.deny && call.name === 'browser_fill' ? { block: true, reason: 'Denied' } : undefined,
+    }, ports)
+    expect(result.text).toBe('Done.')
+    return { views, tokens, execute, receipts }
+  }
+
+  it('reduces the first request budget, appends matches only on the next step and preserves previous schemas', async () => {
+    const baseline = await run([], { eager: true })
+    const { views, tokens, execute, receipts } = await run([['tool_search:browser_fill', 'browser_fill'], ['browser_fill'], ['tool_search:提醒']])
+    expect(tokens[0]).toBeLessThan(baseline.tokens[0] / 2)
+    expect(tokens[1]).toBeGreaterThan(tokens[0])
+    expect(tokens[2]).toBe(tokens[1])
+    expect(views[0]).toContain('work_route')
+    expect(views[0]).not.toContain('automation_review')
+    expect(views[1]).toEqual([...views[0], 'browser_fill'])
+    expect(views[3]).toEqual([...views[1], 'automation_reminder'])
+    expect(receipts[1]).toContain('No action taken')
+    expect(execute).toHaveBeenCalledTimes(1)
+    console.info('Schema token estimate for identical tool fixture', { eager: baseline.tokens[0], onDemand: tokens[0] })
+  })
+
+  it('directly guessed tools only disclose their schema and still require authorization on retry', async () => {
+    const { views, execute, receipts } = await run([['browser_fill'], ['browser_fill']], { deny: true })
+    expect(views[0]).not.toContain('browser_fill')
+    expect(views[1]).toContain('browser_fill')
+    expect(receipts[2]).toContain('Denied')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('keeps explicit automation requests one step away and isolates coordinator and subsequent turn scopes', async () => {
+    const direct = await run([], { query: '#自动化 每天审查文档' })
+    expect(direct.views[0]).toEqual(expect.arrayContaining(['automation_review', 'automation_reminder']))
+    const scoped = await run([['tool_search:browser_fill']], { coordinator: true })
+    expect(scoped.views[1]).toEqual(scoped.views[0])
+    expect(scoped.views[0]).not.toContain('browser_fill')
+    expect(scoped.views[0]).not.toContain('automation_review')
+    expect(scoped.views[0]).toContain('work_route')
+  })
+})

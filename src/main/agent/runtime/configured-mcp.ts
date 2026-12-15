@@ -1,18 +1,34 @@
 import { connectConfiguredMcp, type McpToolManager } from '@janus-agent/node-hosts'
 import { assertApplicationRunning } from '../../shutdown/quit-state'
 import { workspaceAgentRuntime } from './shell-runtime'
+import { mcpCatalog } from './mcp-catalog'
 
 // Note: configured servers belong to the shared tool registry, not a particular window.
 // .agents/notes/workbench/long-session-performance.md
 let connection: Promise<McpToolManager> | undefined
 
-export async function ensureAgentMcp(signal?: AbortSignal): Promise<void> {
-  assertApplicationRunning()
-  signal?.throwIfAborted()
-  const ready = connection ??= connectConfiguredMcp(workspaceAgentRuntime.registry).catch(error => {
-    connection = undefined
+function connect(previous?: McpToolManager) {
+  const start = () => connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, { defer: true, catalogCache: mcpCatalog })
+  const ready = (previous ? previous.close().then(start) : start()).catch(error => {
+    if (connection === ready) connection = undefined
     throw error
   })
+  connection = ready
+  return ready
+}
+
+export async function ensureAgentMcp(signal?: AbortSignal, allowlist?: string[]): Promise<void> {
+  assertApplicationRunning()
+  signal?.throwIfAborted()
+  const current = connection
+  const ready = current ? current.then(async manager => {
+    const changed = manager.isCurrent && !await manager.isCurrent()
+    if (connection !== current) {
+      if (!connection) throw new Error('MCP manager closed')
+      return connection
+    }
+    return changed ? connect(manager) : manager
+  }) : connect()
   if (signal) {
     // Cancelling one conversation releases its turn while other callers keep connecting.
     await new Promise<void>((resolve, reject) => {
@@ -23,9 +39,13 @@ export async function ensureAgentMcp(signal?: AbortSignal): Promise<void> {
   } else {
     await ready
   }
+  signal?.throwIfAborted()
+  if (allowlist?.some(name => /^mcp[._-]/i.test(name))) await (await ready).prepareAllowlist(allowlist, signal)
   assertApplicationRunning()
 }
 
 export async function closeAgentMcp(): Promise<void> {
-  await (await connection)?.close()
+  const pending = connection
+  connection = undefined
+  await (await pending)?.close()
 }

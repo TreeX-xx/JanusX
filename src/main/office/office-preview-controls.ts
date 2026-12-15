@@ -1,5 +1,5 @@
 // Note: preview-only controls; document content is never rewritten on disk.
-// .agents/notes/workbench/unified-file-window.md
+// .agents/notes/workbench/files/unified-file-window.md
 export const OFFICE_PREVIEW_CONTROLS = String.raw`
 <script>
 (() => {

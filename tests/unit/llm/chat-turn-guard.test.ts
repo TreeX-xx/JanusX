@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { gunzipSync } from 'node:zlib'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
 import type { KnowledgeContextResult } from '../../../src/shared/knowledge'
 
 const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, scheduleImmediate, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
@@ -73,6 +78,61 @@ function immediateStream(text: string) {
 }
 
 describe('chat turn guard (S6-a)', () => {
+  it('reads the installed workflow before an ordinary project edit and keeps analysis read-only', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'janus-chat-workflow-')), workspace = join(root, 'counter.js')
+    const server = join(root, 'rules.cjs'), workspaceId = 'workflow-project', agentSessionId = 'session'
+    const signal = { workspaceId, workspacePath: root, agentSessionId, workspaceName: 'Fixture' }
+    const reply = vi.fn()
+    try {
+      await writeFile(server, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      await writeFile(workspace, 'module.exports = 0')
+      configureWorkflowMcp(async id => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
+      getSession.mockReturnValue({ id: agentSessionId, status: 'running', approvalMode: 'auto-run', workspace: { workspaceId, workspaceRoot: root } })
+      listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
+      executeFunctionCall.mockImplementation(async ({ call }) => {
+        expect(call.toolName).toBe('workspace.edit')
+        const { oldText, newText } = call.input.replacements[0]
+        await writeFile(workspace, (await readFile(workspace, 'utf8')).replace(oldText, newText))
+        return { toolName: 'workspace.edit', status: 'completed', output: { path: 'counter.js' } }
+      })
+      immediateStream('Done.')
+      const step = (name: string, args: object) => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+        yield { type: 'tool-call', toolCallId: name, toolName: name, args }; yield { type: 'finish', finishReason: 'tool-calls' }
+      })() })
+      streamText.mockImplementationOnce(async options => {
+        expect(options.tools).toHaveProperty('workflowx_read')
+        expect(options.tools).toHaveProperty('workflowx_note_write')
+        expect(JSON.stringify(options.messages)).toContain('defaults to xdo')
+        return step('workflowx_read', { resource: 'xdo' })
+      }).mockImplementationOnce(async options => {
+        expect(JSON.stringify(options.messages)).toContain('No Task is required or created')
+        return step('workspace_edit', { path: 'counter.js', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: '0', newText: '1' }] })
+      })
+      const base = { providerId: 'p', sourceTag: 'janus-chat' as const, domain: 'project' as const, workspaceId, workspaceResources: [signal] }
+      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-edit', messages: [{ role: 'user', content: 'Fix counter.js so it returns one.' }] })
+      expect(reply.mock.calls.filter(([channel]) => channel === 'llm:chat:error')).toEqual([])
+      expect(executeFunctionCall).toHaveBeenCalled()
+      expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
+      expect((await readdir(root)).sort()).toEqual(['counter.js', 'rules.cjs'])
+      immediateStream('Read-only analysis.')
+      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-analysis', messages: [{ role: 'user', content: 'Analysis only. Inspect counter.js.' }] })
+      expect(streamText.mock.calls.at(-1)![0].tools).not.toHaveProperty('workspace_edit')
+      expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
+    } finally { configureWorkflowMcp(async () => undefined); await rm(root, { recursive: true, force: true }) }
+  })
+  it('answers ordinary conceptual questions with no schema, handshake or engineering reminder', async () => {
+    immediateStream('TCP gives applications an ordered byte stream.')
+    const reply = vi.fn(), prepare = vi.fn()
+    await handleChatStream({ reply } as never, { requestId: 'harness-tcp', conversationId: 'tcp', providerId: 'p',
+      sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: '请用一句话解释 TCP。' }] }, prepare)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(streamText).toHaveBeenCalledTimes(1)
+    const options = streamText.mock.calls[0][0]
+    expect(Object.keys(options.tools ?? {})).toEqual([])
+    expect(JSON.stringify(options.messages)).not.toMatch(/todo_write|ask_user|workflow_execute/)
+    expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
+  })
+
   it('streams a terminal side question without agent tools, workflow routing or memory', async () => {
     streamText.mockResolvedValue({ fullStream: (async function* () {
       yield { type: 'text-delta', textDelta: 'Side answer' }
@@ -135,7 +195,7 @@ describe('chat turn guard (S6-a)', () => {
     try {
       await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
         requestId: `mode-${agentMode}`, conversationId: `mode-${agentMode}`, providerId: 'p', agentMode,
-        sourceTag: 'janus-chat', domain: 'project', messages: userMessages, memoMessageId: 'mode-input',
+        sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: 'Create a memo' }], memoMessageId: 'mode-input',
       })
     } finally { unbind() }
     const tools = Object.keys(streamText.mock.calls[0][0].tools ?? {})
@@ -180,7 +240,9 @@ describe('chat turn guard (S6-a)', () => {
       messages: [{ role: 'user', content: '/xflow delegate this and edit README.md' }],
     })
     const options = streamText.mock.calls[0][0]
-    expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['workspace_read', 'memo_read', 'automation_reminder']))
+    expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['workspace_read', 'memo_read', 'tool_search']))
+    expect(options.tools.tool_search.description).toContain('automation_reminder')
+    expect(options.tools.tool_search.description).not.toMatch(/workspace_edit|memo_create|memo_edit|automation_run|workflow_execute/)
     for (const name of ['workspace_edit', 'memo_create', 'memo_edit', 'automation_run', 'workflow_execute']) expect(options.tools).not.toHaveProperty(name)
     expect(executeFunctionCall).toHaveBeenCalledTimes(1)
     expect(executeFunctionCall).toHaveBeenCalledWith(expect.objectContaining({ call: expect.objectContaining({ toolName: 'workspace.read' }) }), expect.any(String), expect.any(AbortSignal))
@@ -251,15 +313,57 @@ describe('chat turn guard (S6-a)', () => {
     expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
   })
 
-  it('switches WorkflowX mode without resolving a provider or starting a model stream', async () => {
-    vi.mocked(llmService.getLanguageModel).mockClear()
-    streamText.mockClear()
+  it.each(['/xdo', '/xdel', '/xflow'])('sends %s to the model as ordinary user text', async command => {
+    immediateStream('Model reply')
     const reply = vi.fn()
-    await handleChatStream({ reply } as never, { requestId: 'mode-switch', providerId: '', sourceTag: 'janus-chat', messages: [{ role: 'user', content: '/xflow' }] })
-    expect(llmService.getLanguageModel).not.toHaveBeenCalled()
-    expect(streamText).not.toHaveBeenCalled()
-    expect(reply).toHaveBeenCalledWith('llm:chat:delta', expect.objectContaining({ delta: 'WorkflowX: xflow' }))
-    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'mode-switch' })
+    await handleChatStream({ reply }, { requestId: command, providerId: 'p', sourceTag: 'janus-chat',
+      messages: [{ role: 'user', content: command }] })
+    expect(streamText.mock.calls[0][0].messages).toContainEqual({ role: 'user', content: command })
+    expect(reply).toHaveBeenCalledWith('llm:chat:delta', expect.objectContaining({ delta: 'Model reply' }))
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: command })
+  })
+
+  it('returns the ordinary edit result without enforcing WorkflowX closeout', async () => {
+    const workspaceId = 'edit-workspace', workspacePath = '/edit', agentSessionId = 'edit-session'
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
+    listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
+    executeFunctionCall.mockResolvedValue({ toolName: 'workspace.edit', status: 'completed', output: { path: 'README.md' } })
+    immediateStream('Edited the README.')
+    streamText.mockImplementationOnce(async () => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+      yield { type: 'tool-call', toolCallId: 'edit', toolName: 'workspace_edit',
+        args: { path: 'README.md', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: 'old', newText: 'new' }] } }
+      yield { type: 'finish', finishReason: 'tool-calls' }
+    })() }))
+    const reply = vi.fn()
+    await handleChatStream({ reply }, { requestId: 'plain-edit', providerId: 'p', sourceTag: 'janus-chat',
+      workspaceResources: [{ workspaceId, workspacePath, agentSessionId, workspaceName: 'Edit' }],
+      messages: [{ role: 'user', content: 'Edit README.md.' }] })
+    expect(executeFunctionCall).toHaveBeenCalledWith(expect.objectContaining({ call: expect.objectContaining({ toolName: 'workspace.edit' }) }), expect.any(String), expect.any(AbortSignal))
+    const response = reply.mock.calls.filter(([channel]) => channel === 'llm:chat:delta').map(([, data]) => data.delta).join('')
+    expect(response).toBe('Edited the README.')
+  })
+
+  it.each(['ordinary', 'superagent'] as const)('does not activate WorkflowX from an old %s conversation', async agentMode => {
+    const workspaceId = 'legacy-workspace', workspacePath = '/legacy', agentSessionId = 'legacy-session'
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
+    listTools.mockReturnValue([{ name: 'workspace.edit', description: 'Edit a file', actionRisk: 'edit',
+      inputSchema: { type: 'object', properties: {} } }])
+    const frame = {}, reply = vi.fn()
+    const unbind = bindSuperAgentService(() => { throw new Error('No dispatch requested') }, () => true)
+    immediateStream('Model reply')
+    try {
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } }, {
+        requestId: 'history-' + agentMode, providerId: 'p', sourceTag: 'janus-chat', agentMode,
+        workspaceResources: [{ workspaceId, workspaceName: 'Legacy', workspacePath, agentSessionId }],
+        messages: [{ role: 'user', content: '/xflow' }, { role: 'assistant', content: 'WorkflowX: xflow' }, { role: 'user', content: '帮我检查并修复代码' }],
+      })
+    } finally { unbind() }
+    const options = streamText.mock.calls[0][0]
+    expect(options.tools ?? {}).not.toHaveProperty('workflow_execute')
+    if (agentMode === 'ordinary') expect(options.tools).toHaveProperty('workspace_edit')
+    const system = options.messages.filter((message: { role: string }) => message.role === 'system')
+    expect(JSON.stringify(system)).not.toMatch(/WorkflowX|workflow_execute|xdo:/i)
+    expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'history-' + agentMode })
   })
   it.each(['maintenanceTaskId', 'noteRepairId'] as const)('rejects retired %s before model access and releases the conversation', async field => {
     vi.mocked(llmService.getLanguageModel).mockClear()
@@ -311,8 +415,8 @@ describe('chat turn guard (S6-a)', () => {
     let ready!: () => void
     const prepareTools = vi.fn(() => new Promise<void>(resolve => { ready = resolve }))
     const reply = vi.fn()
-    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', messages: userMessages }, prepareTools)
-    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal))
+    const running = handleChatStream({ reply } as never, { requestId: 'first-tools', providerId: 'p', sourceTag: 'janus-chat', messages: [{ role: 'user', content: 'Read README.md' }] }, prepareTools)
+    expect(prepareTools).toHaveBeenCalledWith(expect.any(AbortSignal), undefined)
     expect(streamText).not.toHaveBeenCalled()
     ready()
     await running

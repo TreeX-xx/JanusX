@@ -1,15 +1,16 @@
 import { ScrollArea } from '@janusx/ui'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
-import { revealSuperAgent } from '@/lib/superagent-navigation'
+import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigation'
+import { AUTOMATIONS_VIEW } from '@/lib/workspace-pane'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2, Workflow } from 'lucide-react'
+import { ChevronRight, Clock3, Folder, Pencil, Play, Plus, Power, Trash2 } from 'lucide-react'
 import { JanusEye } from '../janus/JanusEye'
+import { AutomationIcon } from '../ui/AutomationIcon'
 import { PromptDialog } from '../common/PromptDialog'
 import { AutomationTaskEditor } from './AutomationTaskEditor'
 import { AutomationTaskHistory } from './AutomationTaskHistory'
 import { isReminder, reminderTemplate, type AutomationCard, type AutomationDefinition, type AutomationRun } from '../../../../shared/automations'
-import { useRightToolStore } from '@/stores/right-tools'
 import { receiveAutomationRemoval, useAutomationsStore } from '@/stores/automations'
 import { useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
@@ -19,14 +20,13 @@ type DeleteTarget = { kind: 'card' | 'task'; id: string; revision: number; name:
 export function AutomationPanel() {
   const { t } = useI18n(['common', 'janus']), api = window.electron.automations
   const draft = useAutomationsStore(state => state.draft), setDraft = useAutomationsStore(state => state.setDraft), draftSequence = useAutomationsStore(state => state.draftSequence)
-  const focus = useRightToolStore(state => state.focusRequest)
+  const focus = useAutomationsStore(state => state.focusedRun)
   const superAgentOpen = useHasOpenSuperAgent()
   const islandLinked = useIslandStore(state => state.automationLocked)
   const eyeLabel = t(superAgentOpen ? 'janus:superagent.open' : 'automations.openIsland')
-  // Note: .agents/notes/workbench/ideas/automation-platform.md — the eye explicitly opens chat.
+  // Note: .agents/notes/plugins/automations/automation-platform.md — the eye explicitly opens chat.
   const openAutomationChat = () => {
-    useRightToolStore.getState().openTool('automations')
-    if (revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
+    if (superAgentOpen && openBesideSuperAgent(AUTOMATIONS_VIEW, null) && revealSuperAgent()) useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     else useIslandStore.getState().openChat('', 'automations')
   }
   const [cards, setCards] = useState<AutomationCard[]>([]), [tasks, setTasks] = useState<AutomationDefinition[]>([])
@@ -53,9 +53,9 @@ export function AutomationPanel() {
     return () => { sequence.current++; unsubscribe?.() }
   }, [api, refresh])
   useEffect(() => {
-    if (focus?.toolId !== 'automations') return
-    setSelected(focus.itemId); setRunId(focus.runId ?? null); setDraft(null)
-    useRightToolStore.getState().consumeFocus(focus.sequence)
+    if (!focus || useAutomationsStore.getState().focusedRun !== focus) return
+    setSelected(focus.definitionId); setRunId(focus.id); setDraft(null)
+    useAutomationsStore.setState({ focusedRun: null })
   }, [focus, setDraft])
   useEffect(() => {
     if (selected) panelRef.current?.querySelector(`[data-task-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -116,7 +116,7 @@ export function AutomationPanel() {
       {error && !deleteTarget && !cardPrompt && <p role="alert" className="automation-error">{error}</p>}
       {!api && <p role="status" className="automation-muted">{t('automations.unavailable')}</p>}
       {draft && !cards.some(card => card.id === draftCardId) && <article className="automation-card automation-draft-card">{editor}</article>}
-      {api && !cards.length && !draft && <div className="automation-empty"><Workflow size={28} strokeWidth={1.25} /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
+      {api && !cards.length && !draft && <div className="automation-empty"><AutomationIcon size={28} strokeWidth={1.25} aria-hidden="true" /><h3>{t('automations.emptyTitle')}</h3><p>{t('automations.empty')}</p></div>}
       <div className="automation-list">{cards.map(card => {
         const children = tasks.filter(task => task.cardId === card.id), containsDraft = draftCardId === card.id
         const open = !closedCards.includes(card.id) || containsDraft || children.some(task => task.id === selected)
@@ -128,14 +128,17 @@ export function AutomationPanel() {
             {!children.length && !containsDraft && <p className="automation-card-empty">{t('automations.emptyCard')}</p>}
             {children.map(task => <article className={`automation-task-card${selected === task.id ? ' selected' : ''}`} key={task.id} data-task-id={task.id}>
               {draft?.id === task.id ? editor : <><div className="automation-task-card-heading"><button className="automation-task-title" aria-expanded={selected === task.id} onClick={() => { setSelected(selected === task.id ? null : task.id); setRunId(null) }}><span>{task.name}</span><ChevronRight size={13} /></button><span className="automation-status" data-state={task.enabled ? 'enabled' : 'disabled'}>{t(task.enabled ? 'automations.enabled' : 'automations.disabled')}</span></div>
-                <p className="automation-task-description automation-task-excerpt">{isReminder(task) ? task.tasks[0].message : t('automations.stepCount', { count: task.tasks.length })}</p>
+                <p className="automation-task-description automation-task-excerpt">{isReminder(task) ? task.tasks[0].message : [t('automations.targetCount', { count: 1 + (task.additionalTargets?.length ?? 0) }), t('automations.stepCount', { count: task.tasks.length })].join(' · ')}</p>
                 <span className="automation-schedule" title={task.timezone}><Clock3 size={12} />{scheduleLabel(task)}</span>
                 <div className="automation-task-card-actions"><button className="automation-text-button" disabled={busy} onClick={() => editTask(task)}><Pencil size={12} />{t('automations.editTask')}</button>
                   <button className="automation-icon-button" role="switch" aria-checked={task.enabled} aria-label={t('automations.taskEnabled', { name: task.name })} title={t(task.enabled ? 'automations.disable' : 'automations.enableTask')} disabled={busy} onClick={() => void action(async () => { const { id, revision, root: _root, createdAt: _created, nextRunAt: _next, ...input } = task; await api!.save({ ...input, enabled: !task.enabled }, id, revision); await refresh() })}><Power size={13} /></button>
                   <button className="automation-icon-button automation-delete" disabled={busy} aria-label={t('automations.deleteTask')} title={t('automations.deleteTask')} onClick={() => void action(() => prepareDelete('task', task))}><Trash2 size={13} /></button>
                   <button className="automation-text-button" disabled={busy} onClick={() => void action(async () => { const run = await api!.run(task.id, crypto.randomUUID()); setSelected(task.id); setRunId(run.id); await refresh() })}><Play size={12} />{t('automations.run')}</button></div>
                 {task.nextRunAt && <small className="automation-next">{t('automations.next')} · {new Date(task.nextRunAt).toLocaleString()}</small>}
-                {selected === task.id && <AutomationTaskHistory runs={runs.filter(run => run.definitionId === task.id)} runId={runId} setRunId={setRunId} busy={busy} cancel={id => void action(() => api!.cancel(id))} />}
+                {selected === task.id && <AutomationTaskHistory revision={task.revision} retry={batchId => void action(async () => {
+                  const run = await api!.retry(task.id, batchId, crypto.randomUUID())
+                  setRunId(run.id); await refresh()
+                })} runs={runs.filter(run => run.definitionId === task.id)} runId={runId} setRunId={setRunId} busy={busy} cancel={id => void action(() => api!.cancel(id))} />}
               </>}
             </article>)}
             {containsDraft && !draft?.id && editor}

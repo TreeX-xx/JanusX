@@ -1,4 +1,4 @@
-// Note: model detail and display precision — see .agents/notes/terminal/requirements/usage-stats-custom-range-detail.md
+// Note: model detail and display precision — see .agents/notes/terminal/usage/requirements/usage-stats-custom-range-detail.md
 import { Fragment, useId, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'

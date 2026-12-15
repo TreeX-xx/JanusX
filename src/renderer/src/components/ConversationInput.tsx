@@ -2,13 +2,16 @@ import { openFileForReading } from '@/lib/file-utils'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type AriaAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { referenceToken, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
+import { capabilityToken, displayCapabilityText, type ConversationCapability } from '../../../shared/conversation-capabilities'
 import { loadLocalAssetDataUrl } from './viewers/local-asset'
 import { LOCAL_ASSET_MAX_BYTES } from '../lib/local-asset-resolver'
 import styles from './ConversationInput.module.css'
 import imageStyles from './ConversationImages.module.css'
 import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
+import type { InputHistoryCursor } from '../stores/conversation-input-history'
+import { revealInputCaret } from '../lib/conversation-input'
 
-// Inline reference editing contract: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Inline reference editing contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 
 export interface ConversationInputHandle {
   element: HTMLDivElement | null
@@ -22,8 +25,25 @@ export interface ConversationInputHandle {
   isHistoryBoundary(key: 'ArrowUp' | 'ArrowDown'): boolean
   insertReferences(refs: ConversationReference[], range?: [number, number]): void
   insertEngine(backend: 'codex' | 'claude', range: [number, number]): void
+  insertCapability(id: ConversationCapability, range: [number, number]): void
   captureInsertionRange(): () => [number, number]
   setDropPoint(x: number, y: number): void
+}
+
+export function moveInputHistory(event: KeyboardEvent, input: ConversationInputHandle | null, cursor: InputHistoryCursor,
+  draft: string, setDraft: (text: string) => void, history: () => string[], dismiss?: (text: string) => void): boolean {
+  if (!input || event.target !== input.element || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+    (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !input.isHistoryBoundary(event.key)) return false
+  const text = cursor.move(event.key, draft, input.selectionStart, input.selectionEnd, history())
+  if (text === undefined) return false
+  event.preventDefault(); event.stopPropagation(); setDraft(text); dismiss?.(text)
+  requestAnimationFrame(() => {
+    if (input.isConnected) {
+      const position = event.key === 'ArrowUp' ? 0 : text.length
+      input.setSelectionRange(position, position)
+    }
+  })
+  return true
 }
 
 // The editable DOM owns selection and native undo. Drafts serialize tokens, never HTML.
@@ -47,12 +67,14 @@ function offsets(root: HTMLElement, savedRange?: Range): [number, number] | null
   prefix.setEnd(range.endContainer, range.endOffset)
   return [start, read(prefix.cloneContents()).length]
 }
-function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boolean {
+function caretRange(root: HTMLElement): Range | undefined {
   const selection = window.getSelection()
-  if (!selection?.rangeCount || !selection.isCollapsed) return false
-  const caret = selection.getRangeAt(0).cloneRange()
-  if (!root.contains(caret.startContainer)) return false
-  if (!read(root)) return true
+  if (!selection?.rangeCount || !selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  if (root.contains(range.startContainer)) return range
+}
+function caretRects(range: Range): DOMRect[] {
+  const caret = range.cloneRange()
   let rects = Array.from(caret.getClientRects())
   if (!rects.length && caret.startContainer.nodeType === Node.ELEMENT_NODE) {
     const child = caret.startContainer.childNodes[caret.startOffset]
@@ -64,6 +86,28 @@ function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boo
       }
     }
   }
+  return rects
+}
+function revealCaret(root: HTMLElement): void {
+  if (root.scrollHeight <= root.clientHeight) return
+  const range = caretRange(root)
+  if (!range) return
+  let caret = caretRects(range).at(-1)
+  if (!caret && range.startContainer instanceof Text && range.startOffset < range.startContainer.length) {
+    // A pasted line feed can start a paragraph without its own collapsed rect.
+    const line = range.cloneRange()
+    line.setEnd(range.startContainer, range.startOffset + 1)
+    caret = line.getClientRects()[0]
+  }
+  if (!caret) return
+  const contentTop = root.getBoundingClientRect().top + root.clientTop - root.scrollTop
+  revealInputCaret(root, caret, contentTop)
+}
+function isHistoryBoundary(root: HTMLElement, key: 'ArrowUp' | 'ArrowDown'): boolean {
+  const range = caretRange(root)
+  if (!range) return false
+  if (!read(root)) return true
+  const rects = caretRects(range)
   // If the browser cannot locate the caret, leave its editing keys alone.
   if (!rects.length) return false
   const contents = document.createRange(); contents.selectNodeContents(root)
@@ -101,11 +145,12 @@ function select(root: HTMLElement, start: number, end: number) {
 }
 
 export const ConversationInput = forwardRef<ConversationInputHandle, {
-  value: string; references: ConversationReference[]; disabled: boolean; placeholder: string; label: string; title: string; className?: string
+  value: string; references: ConversationReference[]; disabled: boolean; placeholder: string; label: string; title: string; className?: string; role?: 'combobox' | 'textbox'
   workspacePath?: string
   engineShortcuts?: boolean
+  capabilityShortcuts?: boolean
   onChange(value: string): void; onKeyDown(event: KeyboardEvent<HTMLDivElement>): void
-} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, workspacePath, engineShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
+} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
   const { t } = useTranslation('terminal')
   const root = useRef<HTMLDivElement>(null)
   const caret = useRef<[number, number]>([value.length, value.length])
@@ -126,9 +171,12 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   const remember = () => { if (root.current) caret.current = offsets(root.current) ?? caret.current }
   const fragment = (text: string, refs = latest.current.references) => {
     const result = document.createElement('div')
-    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\])/g)) {
+    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma|automations)\]\])/g)) {
       const backend = engineShortcuts ? /^\[\[engine:(codex|claude)\]\]$/.exec(part)?.[1] as 'codex' | 'claude' | undefined : undefined
-      const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const } : refs.find(item => referenceToken(item) === part)
+      const capability = capabilityShortcuts && /^\[\[capability:(design|figma|automations)\]\]$/.exec(part)?.[1]
+      const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const }
+        : capability ? { id: part, name: '#' + t(`conversation.capabilities.${capability}`), path: capability, kind: 'capability' as const }
+          : refs.find(item => referenceToken(item) === part)
       if (!reference) { result.append(document.createTextNode(part)); continue }
       const chip = document.createElement('span')
       chip.contentEditable = 'false'; chip.draggable = true; chip.className = styles.reference
@@ -140,6 +188,7 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         if (backend === 'codex') icon.style.filter = 'var(--sidebar-codex-filter)'
         chip.append(icon)
       }
+      if (capability) chip.dataset.capability = capability
       if (reference.kind === 'element' && reference.screenshotPath || reference.kind === 'image' && (reference.size === undefined || reference.size <= LOCAL_ASSET_MAX_BYTES)) {
         const image = document.createElement('img'); image.alt = reference.name; image.hidden = true
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.dataset.preview = reference.id
@@ -234,6 +283,12 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
       insert(token, latest.current.references, range)
       if (root.current) { select(root.current, range[0] + token.length, range[0] + token.length); remember() }
     },
+    insertCapability(id, range) {
+      if (!capabilityShortcuts) return
+      const token = capabilityToken(id) + ' '
+      insert(token, latest.current.references, range)
+      if (root.current) { select(root.current, range[0] + token.length, range[0] + token.length); remember() }
+    },
     captureInsertionRange() {
       const editor = root.current!
       remember()
@@ -294,14 +349,16 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   })
   return <>
     <div {...aria} ref={root} className={`${styles.editor} ${className ?? ''}`} data-conversation-input contentEditable={!disabled} suppressContentEditableWarning
-      role="combobox" aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
+      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
       onInput={publish} onBlur={remember} onKeyUp={remember} onMouseUp={remember}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; publish() }}
       onKeyDown={event => {
         if (!disabled && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && (event.key === 'Enter' && event.shiftKey || event.key.toLowerCase() === 'j' && event.ctrlKey && !event.altKey && !event.metaKey)) {
           event.preventDefault(); event.stopPropagation()
           // Native paragraphs create a visible empty line and preserve undo/caret.
-          document.execCommand('insertParagraph'); publish(); return
+          document.execCommand('insertParagraph'); publish()
+          revealCaret(event.currentTarget)
+          return
         }
         onKeyDown(event)
       }}
@@ -310,18 +367,19 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
         event.preventDefault(); remember()
         const internal = event.clipboardData.getData('application/x-janusx-reference-text')
         const known = internal && [...internal.matchAll(/\[\[ref:[^\]]+\]\]/g)].every(([token]) => latest.current.references.some(r => referenceToken(r) === token))
-        insert(known ? internal : event.clipboardData.getData('text/plain'))
+        insert(known ? internal : displayCapabilityText(event.clipboardData.getData('text/plain')))
+        revealCaret(event.currentTarget)
       }}
       onCopy={event => {
         const selection = window.getSelection(); if (!selection?.rangeCount) return
         const text = read(selection.getRangeAt(0).cloneContents())
-        event.preventDefault(); event.clipboardData.setData('text/plain', conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r)))))
+        event.preventDefault(); event.clipboardData.setData('text/plain', displayCapabilityText(conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r))))))
         event.clipboardData.setData('application/x-janusx-reference-text', text)
       }}
       onCut={event => {
         const selection = window.getSelection(); if (!selection?.rangeCount || disabled) return
         const text = read(selection.getRangeAt(0).cloneContents())
-        event.preventDefault(); event.clipboardData.setData('text/plain', conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r)))))
+        event.preventDefault(); event.clipboardData.setData('text/plain', displayCapabilityText(conversationPrompt(text, latest.current.references.filter(r => text.includes(referenceToken(r))))))
         event.clipboardData.setData('application/x-janusx-reference-text', text)
         remember(); insert('')
       }}

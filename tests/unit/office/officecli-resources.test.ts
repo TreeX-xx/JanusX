@@ -25,7 +25,7 @@ describe('OfficeCLI resource preparation', () => {
     expect(resource.sha256).toBe(expectedBundledOfficecliSha256(arch, 'darwin'))
     expect(resource.binary).toBe(resolveBundledOfficecliBinary({ resourcesPath: join(root, 'resources'), platform: 'darwin', arch, env: {} }))
     const config = parse(await readFile('electron-builder.yml', 'utf8'))
-    const packaged = config.mac.extraResources[0]
+    const packaged = config.mac.extraResources.find((entry: { from: string }) => entry.from.startsWith('resources/officecli/'))
     expect(join(root, packaged.from.replace('${arch}', arch))).toBe(resource.binary)
     const appResources = join(root, 'JanusX.app', 'Contents', 'Resources')
     expect(join(appResources, packaged.to.replace('${arch}', arch))).toBe(resolveBundledOfficecliBinary({ resourcesPath: appResources, platform: 'darwin', arch, env: {} }))
@@ -92,11 +92,12 @@ describe('OfficeCLI resource preparation', () => {
 
   it('checks the builder target rather than the build host architecture', async () => {
     const projectDir = await temp()
-    await expect(beforePack({ electronPlatformName: 'darwin', arch: Arch.arm64, packager: { projectDir } }))
+    const packager = { projectDir, config: { afterPack: './scripts/check-packaged-plugins.cjs', files: [{ filter: ['**/*'] }] } }
+    await expect(beforePack({ electronPlatformName: 'darwin', arch: Arch.arm64, packager }))
       .rejects.toThrow('--platform darwin --arch arm64')
-    await expect(beforePack({ electronPlatformName: 'win32', arch: Arch.x64, packager: { projectDir } }))
+    await expect(beforePack({ electronPlatformName: 'win32', arch: Arch.x64, packager }))
       .rejects.toThrow('--platform win32 --arch x64')
-    await expect(beforePack({ electronPlatformName: 'darwin', arch: Arch.universal, packager: { projectDir } }))
+    await expect(beforePack({ electronPlatformName: 'darwin', arch: Arch.universal, packager }))
       .rejects.toThrow('unsupported on darwin/universal')
   })
 })

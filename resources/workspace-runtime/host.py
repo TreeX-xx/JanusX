@@ -3,7 +3,7 @@
 
 The daemon owns PTYs independently of the SSH/WSL transport. Disconnecting a
 client never sends a signal to those processes. Only terminal.end does that.
-See .agents/notes/sessions/workspace-runtime-import.md.
+See .agents/notes/workspace/workspace-runtime-import.md.
 """
 import base64
 import collections

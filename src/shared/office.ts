@@ -54,7 +54,7 @@ export interface OfficeFileEntry {
   size: number
   // Note: widened for 产物工作区 so the artifact index can also track previewable
   // local files (md/html); preview leases remain Office-only via the workspace guard.
-  // See .agents/notes/workbench/product-workspace.md
+  // See .agents/notes/workbench/files/product-workspace.md
   ext: string
 }
 

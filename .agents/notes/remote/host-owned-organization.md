@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "draft",
   "created": "2026-10-12",
-  "updated": "2026-10-12T02:07:42Z",
+  "updated": "2026-12-12T05:24:58.733Z",
   "class": "architecture",
   "tags": ["remote","identity","organization","invitation","github","google"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/b653bb34-279f-45db-92d1-313d1c6bcdf5",
@@ -20,9 +20,9 @@
 
 ## Intent
 
-第一版远程底座已要求支持 GitHub 和 Google 登录，详见[公网 Web 终端需求](./requirements/public-web-terminal-foundation.md)。用户提出后续组织加入流程：创建者分享二维码，成员扫码申请，组织拥有者审批，再按拥有者、管理员、成员分配权限。本文分析该流程与主机维护组织的候选实现，完整组织管理仍不进入第一版交付；功能可行性不代表公网链路已验证。
+第一版远程底座已要求支持 GitHub 和 Google 登录，详见[公网 Web 终端需求](./mobile/requirements/public-web-terminal-foundation.md)。用户提出后续组织加入流程：创建者分享二维码，成员扫码申请，组织拥有者审批，再按拥有者、管理员、成员分配权限。本文分析该流程与主机维护组织的候选实现，完整组织管理仍不进入第一版交付；功能可行性不代表公网链路已验证。
 
-架构职责分开：第三方身份服务确认用户，组织主机保存成员和权限，外部通道辅助发现和连接信令，业务通过[WebRTC 直连基座](./public-relay-design.md)传输。开发者不自建、运维动态服务器，也不承担业务中转，并进一步追求分发后不持续运营任何身份或信令项目。主机身份适配及公共消息网络的新候选由连接基座维护，具体接入仍待验证，不把开发者名下托管项目当作零运营方案。
+架构职责分开：第三方身份服务确认用户，组织主机保存成员和权限，外部通道辅助发现和连接信令，业务通过[WebRTC 直连基座](./mobile/public-relay-design.md)传输。开发者不自建、运维动态服务器，也不承担业务中转，并进一步追求分发后不持续运营任何身份或信令项目。主机身份适配及公共消息网络的新候选由连接基座维护，具体接入仍待验证，不把开发者名下托管项目当作零运营方案。
 
 ## Identity boundary
 
@@ -30,7 +30,7 @@ GitHub 与 Google 是用户选择的登录提供方，具体授权路线尚未�
 
 身份以身份签发者和稳定用户标识识别。相同邮箱的 GitHub 和 Google 登录不得自动合并；若托管认证服务支持账号关联，必须确认其关联策略，后续关联应证明对两个账号的控制。成员身份与设备身份分开，同一成员换设备需要重新绑定，不应自动新增组织成员。
 
-2026-10-12 UTC 静态核对 [GitHub OAuth 官方流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)：浏览器 Web application flow 的令牌交换仍列出必填 client_secret，即使使用 PKCE 也不能把该密钥放入网页或桌面包。官方另明确 Device flow 不需要 client_secret，可评估由桌面应用或主机执行；其浏览器引导、申请者设备绑定和限流仍需验证。托管认证服务也可承担密钥保管和令牌交换，但不再作为必需架构前提。具体双提供方及跨端登录尚未联调，详见[零运营候选分析](./public-relay-design.md#distribution-without-developer-operated-services)。
+2026-10-12 UTC 静态核对 [GitHub OAuth 官方流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)：浏览器 Web application flow 的令牌交换仍列出必填 client_secret，即使使用 PKCE 也不能把该密钥放入网页或桌面包。官方另明确 Device flow 不需要 client_secret，可评估由桌面应用或主机执行；其浏览器引导、申请者设备绑定和限流仍需验证。托管认证服务也可承担密钥保管和令牌交换，但不再作为必需架构前提。具体双提供方及跨端登录尚未联调，详见[零运营候选分析](./mobile/public-relay-design.md#distribution-without-developer-operated-services)。
 
 ## Proposed join flow
 

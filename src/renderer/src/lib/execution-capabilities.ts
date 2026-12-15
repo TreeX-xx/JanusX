@@ -5,6 +5,7 @@ import { parseRuntimeResource } from '../../../shared/workspace-runtime'
 import { createShellProfileSeed } from '../../../shared/shellProfiles'
 
 export function localExecutionPlatform() {
+  if (typeof window === 'undefined') return null
   const platform = window.electron?.platform
   return platform === 'win32' || platform === 'darwin' || platform === 'linux' ? platform : null
 }

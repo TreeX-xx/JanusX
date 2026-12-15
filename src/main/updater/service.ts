@@ -1,4 +1,4 @@
-// Note: Win nsis auto-update via GitHub Releases — see .agents/notes/desktop/app-auto-update-win.md
+// Note: Win nsis auto-update via GitHub Releases — see .agents/notes/desktop/release/app-auto-update-win.md
 import { app, type BrowserWindow } from 'electron'
 import log from 'electron-log'
 import type { autoUpdater as AutoUpdater } from 'electron-updater'

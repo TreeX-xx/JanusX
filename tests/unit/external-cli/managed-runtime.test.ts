@@ -42,7 +42,11 @@ describe('managed CLI runtime', () => {
     const original = { Path: 'system-path', EXAMPLE: 'preserved' }
     const child = managedCliEnv(original)
     expect(original).toEqual({ Path: 'system-path', EXAMPLE: 'preserved' })
-    expect(child).toEqual(original)
+    // The macOS launcher may append public CLI directories and system proxy settings.
+    expect(child).toMatchObject(original)
+    const directories = [child.PATH, child.Path].flatMap(value => value?.split(delimiter) ?? [])
+    expect(directories).not.toContain(paths.bin)
+    expect(directories).not.toContain(paths.toolsBin)
   })
 
   it('preserves an incomplete runtime if a repair download fails', async () => {

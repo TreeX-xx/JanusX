@@ -8,7 +8,7 @@ export interface ConversationChangedFile {
   countsKnown: boolean
 }
 
-// Note: turn-local receipts, not working-tree diff — .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: turn-local receipts, not working-tree diff — .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 export function conversationFileChanges(items: ConversationItem[]) {
   const turns = new Map<string, { files: ConversationChangedFile[]; incomplete: boolean }>()
   for (const item of items) {

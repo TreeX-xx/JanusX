@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workspace-data-lifecycle-plan.md
+// Note: .agents/notes/workspace/workspace-data-lifecycle-plan.md
 // P6 fault injection uses disposable directories and separate Node processes.
 import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'

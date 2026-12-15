@@ -10,28 +10,11 @@
 
 .janus-island-shell[data-stage='expanded'][data-roundtable] .janus-chat-view .janus-chat--docked[data-conversation-style] { padding: 0; }
 
-.rt-entry,
 .rt-seated-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-}
-
-.rt-entry {
-  padding: 2px 8px 2px 4px;
-  min-height: 28px;
-  border: 1px solid var(--shell-border);
-  border-radius: 999px;
-  color: var(--shell-text);
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.rt-entry:is(:hover, :focus-visible) {
-  background: var(--shell-hover);
-  border-color: var(--shell-muted);
 }
 
 .rt-table-mark {
@@ -41,7 +24,6 @@
   flex: none;
   width: 22px;
   height: 22px;
-  color: var(--shell-text);
 }
 
 .rt-table-mark::before {
@@ -52,6 +34,8 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--table-ink) 36%, transparent);
 }
+
+.rt-seated-label .rt-table-mark { color: var(--shell-text); }
 
 .rt-table-mark i {
   --angle: 0deg;
@@ -103,8 +87,8 @@
     to { transform: translateX(-100%); opacity: 0; }
   }
   @keyframes rt-release-space {
-    0%, 12% { padding-inline-start: calc(var(--rt-sidebar-width) + var(--rt-fold-inset, 0px)); }
-    to { padding-inline-start: var(--rt-fold-inset, 0px); }
+    0%, 12% { padding-inline-start: var(--rt-sidebar-width); }
+    to { padding-inline-start: 0px; }
   }
   @keyframes rt-fold-edge {
     0%, 12% { translate: var(--rt-sidebar-width); }

@@ -1,11 +1,22 @@
 .panel {
+  --action-padding-inline: 8px;
   position: fixed;
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   width: 236px;
   gap: 4px;
+}
+.sidebarPanel {
+  composes: panel;
+  composes: surface from './SidebarFlyout.module.css';
+  --action-hover: var(--popover-hover);
+}
+.dropdownPanel {
+  composes: panel;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   padding: 6px;
   border: 1px solid var(--shell-border);
   border-radius: 10px;
@@ -20,13 +31,18 @@
   width: 100%;
   min-height: 30px;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 5px var(--action-padding-inline);
   border: 0;
   border-radius: 4px;
   background: transparent;
   text-align: start;
 }
-.panel button:hover:not(:disabled), .panel button:focus-visible { background: var(--shell-hover); outline: none; }
+/* Keep the label on the same inset as a preview title, with room for its hover fill. */
+.sidebarPanel > button:not([role='combobox']) {
+  width: auto;
+  margin-inline: calc(-1 * var(--action-padding-inline));
+}
+.panel button:hover:not(:disabled), .panel button:focus-visible { background: var(--action-hover, var(--shell-hover)); outline: none; }
 .panel button[aria-pressed='true'] { background: var(--shell-active); color: var(--shell-text); }
 .panel button:disabled { opacity: .4; }
 .panel button[data-danger] { color: var(--shell-diff-del); }

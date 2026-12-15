@@ -53,7 +53,16 @@ async function settings(page: Page) {
 async function importDirectory(app: ElectronApplication, page: Page, source: string, copied = false) {
   await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, source)
   await page.getByRole('tab', { name: 'Developer', exact: true }).click()
+  const development = page.getByRole('checkbox', { name: 'Enable local development mode', exact: true })
+  const wasEnabled = await development.isChecked()
+  if (!wasEnabled) await development.check()
+  await page.getByText('Add a local plugin', { exact: true }).click()
   await page.getByRole('button', { name: copied ? 'Install directory copy' : 'Link development directory', exact: true }).click()
+  if (!wasEnabled) {
+    await page.getByRole('tab', { name: 'Developer', exact: true }).click()
+    await development.uncheck()
+    await page.getByRole('tab', { name: /^Installed/ }).click()
+  }
 }
 async function rawCall(frame: Frame | Page, method: string, params: unknown) {
   return frame.evaluate(({ method, params }) => new Promise(resolve => {
@@ -90,7 +99,7 @@ async function close(app: ElectronApplication | undefined) {
 async function enableFixture(app: ElectronApplication, page: Page, source: string, workspaceId: string, id = pluginId) {
   await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, source)
   await page.evaluate(async ({ pluginId, workspaceId }) => {
-    for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspaceId] }]) {
+    for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspaceId] }]) {
       const result = await (window as any).electron.plugins.request(input); if (!result.ok) throw new Error(result.code)
     }
   }, { pluginId: id, workspaceId })
@@ -232,6 +241,7 @@ test('installed settings pages follow activation, modal bounds, nested covers an
     await page.locator('[data-tab="general"]').click()
     await expect.poll(() => frame.isClosed()).toBe(true)
     await page.locator('[data-tab="plugins"]').click()
+    await openManagement(page.locator(`[data-plugin-id="${id}"]`))
     await page.locator(`[data-plugin-id="${id}"]`).getByRole('button', { name: 'Fixture settings', exact: true }).click()
     await expect(navigation).toHaveAttribute('aria-current', 'page')
     frame = await guest(app, '/dist/settings.html')
@@ -277,6 +287,7 @@ test('P7 palette-only plugins require review, persist selection, shield settings
     const card = page.locator(`[data-plugin-id="${id}"]`)
     await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     const review = page.getByRole('region', { name: 'Review permissions' })
+    await review.locator('[data-plugin-themes] > summary').click()
     await expect(review.locator('[data-plugin-themes]')).toContainText('Ocean')
     await expect(review.locator('[data-plugin-themes]')).toContainText('No CSS or scripts')
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
@@ -326,6 +337,7 @@ test('P7 windows preserve isolated bridges, restore geometry, shield host dialog
     const card = page.locator(`[data-plugin-id="${manifest.id}"]`)
     await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     const review = page.getByRole('region', { name: 'Review permissions' })
+    await review.locator('[data-plugin-windows] > summary').click()
     await expect(review.locator('[data-plugin-windows]')).toContainText('Project utility')
     await expect(review.locator('[data-plugin-windows]')).toContainText('not unsaved content')
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
@@ -381,6 +393,7 @@ test('P6 document contexts review fixed files, share page and Agent reads, repor
     const card = page.locator(`[data-plugin-id="${manifest.id}"]`)
     await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     const review = page.getByRole('region', { name: 'Review permissions' })
+    await review.locator('[data-plugin-contexts] > summary').click()
     await expect(review.locator('[data-plugin-contexts]')).toContainText('README.md')
     await expect(review.locator('[data-plugin-contexts]')).toContainText('unsaved editor drafts are excluded')
     await review.locator('[data-plugin-contexts]').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'artifacts/plugin-context-ui.png' })
@@ -404,7 +417,7 @@ test('P6 document contexts review fixed files, share page and Agent reads, repor
     const changed = await rawCall(details, 'context.read', request)
     expect(changed.result.text).toBe('Updated saved context'); expect(changed.result.documentVersion).not.toBe(ui.result.documentVersion)
     expect(await rawCall(details, 'context.read', { ...request, path: '../secret.md' })).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } })
-    await settings(page); await card.getByRole('button', { name: 'Disable', exact: true }).click()
+    await settings(page); await openManagement(card); await card.getByRole('button', { name: 'Disable', exact: true }).click()
     const revoked = await page.evaluate(async ({ sessionId, request }) => {
       const api = (window as any).electron.agentRuntime
       return { catalog: await api.executeTool({ sessionId, call: { toolName: 'plugin.contexts', input: {} } }), read: await api.executeTool({ sessionId, call: { toolName: 'plugin.read-context', input: request } }) }
@@ -427,6 +440,7 @@ test('P6 workflows review the full sequence, share UI and Agent execution, track
     const card = page.locator(`[data-plugin-id="${manifest.id}"]`)
     await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     const review = page.getByRole('region', { name: 'Review permissions' })
+    await review.locator('[data-plugin-workflows] > summary').click()
     await expect(review.locator('[data-plugin-workflows]')).toContainText('completed effects are not undone')
     await expect(review.locator('[data-plugin-workflows]')).toContainText('inputFromTask')
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
@@ -486,6 +500,7 @@ test('P6 skills show reviewed inert guidance, load through real Agent tools and 
     const card = page.locator(`[data-plugin-id="${manifest.id}"]`)
     await card.getByRole('button', { name: 'Review permissions', exact: true }).click()
     const review = page.getByRole('region', { name: 'Review permissions' })
+    await review.locator('[data-plugin-skills] > summary').click()
     await expect(review.locator('[data-plugin-skills]')).toContainText(manifest.contributes.skills[0].instructions)
     await expect(review).toContainText('cannot erase content already read')
     await review.getByRole('button', { name: 'Grant and enable', exact: true }).click()
@@ -1631,7 +1646,7 @@ test('a runaway plugin renderer can be removed while the host remains responsive
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, f.source)
     await page.evaluate(async ({ pluginId, workspace }) => {
       const api = (window as any).electron.plugins
-      for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
+      for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
         const result = await api.request(input); if (!result.ok) throw new Error(result.code)
       }
     }, { pluginId, workspace })
@@ -1646,6 +1661,7 @@ test('a runaway plugin renderer can be removed while the host remains responsive
     })
     expect(process.plugin).not.toBe(process.host)
     await settings(page)
+    await openManagement(page.locator(`[data-plugin-id="${pluginId}"]`))
     await page.locator(`[data-plugin-id="${pluginId}"]`).getByRole('button', { name: 'Disable', exact: true }).click()
     await expect(page.locator('[data-plugin-native]')).toHaveCount(0)
     await expect.poll(() => app!.evaluate(({ app }, pid) => app.getAppMetrics().some(metric => metric.pid === pid), process.plugin), { timeout: 15_000 }).toBe(false)
@@ -1715,7 +1731,7 @@ test('three native page handshake timeouts automatically disable the faulty plug
     await page.reload(); await page.getByText('Timeout project', { exact: true }).filter({ visible: true }).first().click()
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }) }, f.source)
     await page.evaluate(async ({ pluginId, workspace }) => {
-      for (const input of [{ type: 'import', kind: 'linked' }, { type: 'development', enabled: true }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
+      for (const input of [{ type: 'development', enabled: true }, { type: 'import', kind: 'linked' }, { type: 'enable', id: pluginId, projects: [workspace.id] }]) {
         const result = await (window as any).electron.plugins.request(input); if (!result.ok) throw new Error(result.code)
       }
     }, { pluginId, workspace })

@@ -118,7 +118,7 @@
   color: var(--shell-muted);
   background: color-mix(in srgb, var(--shell-text) 8%, transparent);
 }
-.vendorIcon:has(img) { background: #f5f5f5; }
+.vendorIcon:has(img) { background: var(--vendor-icon-background); }
 .vendorIcon img { width: 17px; height: 17px; object-fit: contain; }
 .chevron { justify-self: center; color: var(--shell-muted); transition: transform 0.15s ease; }
 [aria-expanded='true'] > .chevron { transform: rotate(90deg); }

@@ -51,6 +51,18 @@ it('loads workspace data using the profile volume’s case rules', async () => {
   else expect(reopened.id).not.toBe(item.id)
 })
 
+it('counts design history blobs while refusing unknown private folders', async () => {
+  const { id } = await registered()
+  const folder = await store.withDesignDirectory(cwd,true,async directory => directory)
+  const before = await store.measure(id)
+  const history = join(folder,'history','a'.repeat(64))
+  await mkdir(history,{recursive:true})
+  await writeFile(join(history,'index.json'),'{}')
+  expect(await store.measure(id)).toBe(before + 2)
+  await mkdir(join(history,'unknown'))
+  await expect(store.measure(id)).rejects.toThrow('Unknown private directory')
+})
+
 it('rejects a linked profile ancestor when reading existing workspace data', async () => {
   const { id } = await registered()
   const alternateCase = join(base, 'Profile')
@@ -274,4 +286,18 @@ it.each(['logs', 'checkpoints'] as const)('yields large %s cleanup batches to fo
   const cleanup = store.cleanup(id, category).then(() => { events.push('cleanup') })
   const foreground = workspaceIo.run(join(base, 'another'), async () => { events.push('foreground') })
   await Promise.all([cleanup, foreground]); expect(events).toEqual(['foreground', 'cleanup'])
+})
+
+it('moves only a re-registered independent design history with the same directory identity', async () => {
+  const key = 'a'.repeat(64)
+  const old = await store.withDesignDirectory(cwd, true, async path => path)
+  await mkdir(join(old,'history',key), { recursive:true })
+  await writeFile(join(old,'history',key,'index.json'), 'saved')
+  await writeFile(join(old,'unrelated.json'), 'untouched')
+  const moved = join(base,'relocated')
+  await rename(cwd,moved)
+  const folder = await store.withDesignDirectory(moved, true, async path => path, key)
+  expect(await readFile(join(folder,'history',key,'index.json'),'utf8')).toBe('saved')
+  expect(await readFile(join(old,'unrelated.json'),'utf8')).toBe('untouched')
+  await gone(join(folder,'unrelated.json'))
 })

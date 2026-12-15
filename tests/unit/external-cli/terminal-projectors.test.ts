@@ -160,8 +160,13 @@ describe('TerminalProjectors file round-trips', () => {
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'config.toml'), 'model = "v0"\n', 'utf8')
     const projector = new TerminalProjectors(home)
-    for (let index = 1; index <= 12; index += 1) {
-      await projector.apply('codex', `v${index}`)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    try {
+      for (let index = 1; index <= 12; index += 1) {
+        await projector.apply('codex', `v${index}`)
+      }
+    } finally {
+      clock.mockRestore()
     }
     const backups = (await readdir(dir)).filter((name) => name.startsWith('config.toml.janusx-bak-'))
     expect(backups).toHaveLength(10)

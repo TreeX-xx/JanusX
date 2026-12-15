@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

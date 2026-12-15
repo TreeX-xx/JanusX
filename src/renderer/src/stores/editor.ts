@@ -1,10 +1,11 @@
 import type { EditorDelivery, EditorSession, FileViewState } from '../../../shared/editor'
+import { isTextFileView } from '../../../shared/editor'
 import { create } from 'zustand'
-import { useAuxiliaryPanelsStore } from './auxiliary-panels'
 import type { OpenFile, FileViewType } from '@/types'
 import type { PluginDraft } from '@janusx/plugin-sdk'
 import { getFileViewType, getFileName } from '@/lib/file-utils'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'
+import { useThemeStore } from './theme'
 
 type LoadedFileSnapshot = Pick<
   OpenFile,
@@ -21,6 +22,14 @@ let cachedBytes = 0
 const pendingFileLoads = new Map<string, Promise<LoadedFileSnapshot>>()
 // Open and reload can overlap for the same tab; only the latest read may apply.
 const fileReadRequests = new WeakMap<OpenFile, Promise<LoadedFileSnapshot>>()
+
+// Note: .agents/notes/workbench/long-session-performance.md
+useThemeStore.subscribe((state, previous) => {
+  if (state.preferences.memorySaver && !previous.preferences.memorySaver) {
+    loadedFileCache.clear()
+    cachedBytes = 0
+  }
+})
 
 function removeCachedFile(id: string): LoadedFileSnapshot | undefined {
   const cached = loadedFileCache.get(id)
@@ -39,6 +48,7 @@ function getCachedFile(id: string): LoadedFileSnapshot | undefined {
 }
 
 function cacheFileSnapshot(id: string, snapshot: LoadedFileSnapshot): void {
+  if (useThemeStore.getState().preferences.memorySaver) return
   removeCachedFile(id)
   const bytes = 2 * (snapshot.content.length + (snapshot.base64?.length ?? 0) + id.length) + 512
   if (bytes > MAX_CACHED_FILE_BYTES) return
@@ -128,7 +138,7 @@ async function loadFileSnapshot(absolutePath: string, viewType: FileViewType): P
       }
     }
 
-    if (viewType === 'binary') {
+    if (viewType === 'binary' || viewType === 'stl' || viewType === 'video') {
       const result = await window.electron.file.stat(absolutePath)
       const error = readResultError(result)
       if (error) throw new Error(error)
@@ -212,7 +222,7 @@ interface EditorStore {
   activeFileId: string | null
   isVisible: boolean
   isEmbedded: boolean
-  embeddedWidth: number
+  openSequence: number
 
   openFile: (absolutePath: string, workspacePath: string) => Promise<void>
   closeFile: (id: string) => void
@@ -231,7 +241,6 @@ interface EditorStore {
   showPanel: () => void
   togglePanel: () => void
   setEmbedded: (embedded: boolean) => void
-  setEmbeddedWidth: (width: number) => void
 }
 
 function replaceLoadedFile(state: EditorStore, target: OpenFile, patch: Partial<OpenFile>) {
@@ -267,11 +276,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   acceptDelivery: async (payload) => {
     if (!payload.filePath || !payload.workspacePath) throw new Error('Missing editor scope')
     if (payload.session && (!payload.session.files.length || payload.session.files.some(file => file.isLoading))) throw new Error('Editor session is still loading')
-    useAuxiliaryPanelsStore.getState().activate('editor')
     get().switchScope(payload.workspacePath)
     if (payload.session) {
       const files = payload.session.files
-      set({ openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
+      set({ openSequence: get().openSequence + 1, openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
     } else {
       await get().openFile(payload.filePath, payload.workspacePath)
       if (payload.intent === 'edit-preview') get().updateViewState(getEditorFileId(payload.filePath), {
@@ -286,15 +294,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   activeFileId: null,
   isVisible: false,
   isEmbedded: true,
-  embeddedWidth: 560,
+  openSequence: 0,
 
   openFile: async (absolutePath, workspacePath) => {
-    useAuxiliaryPanelsStore.getState().activate('editor')
     get().switchScope(workspacePath)
     const id = getEditorFileId(absolutePath)
     const existing = get().openFiles.find(f => f.id === id)
     if (existing) {
-      set({ activeFileId: id, isVisible: true })
+      set({ activeFileId: id, isVisible: true, openSequence: get().openSequence + 1 })
       return
     }
 
@@ -312,6 +319,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
 
     set(s => ({
+      openSequence: s.openSequence + 1,
       openFiles: [...s.openFiles, newFile],
       activeFileId: id,
       isVisible: true,
@@ -360,7 +368,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   updateContent: (id, content) => {
     set(s => ({
       openFiles: s.openFiles.map(f =>
-        f.id === id && f.content !== content ? { ...f, content, isDirty: true, draftRevision: (f.draftRevision ?? 0) + 1 } : f
+        f.id === id && isTextFileView(f.viewType) && f.content !== content ? { ...f, content, isDirty: true, draftRevision: (f.draftRevision ?? 0) + 1 } : f
       ),
     }))
   },
@@ -392,7 +400,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   saveFile: async (id) => {
     const file = get().openFiles.find(f => f.id === id)
-    if (!file || ['pdf', 'image', 'binary'].includes(file.viewType)) return false
+    if (!file || !isTextFileView(file.viewType)) return false
     try {
       const result = file.saveVersion
         ? await window.electron.file.save(file.absolutePath, file.content, file.saveVersion)
@@ -486,10 +494,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
   hidePanel: () => set({ isVisible: false }),
   showPanel: () => {
-    useAuxiliaryPanelsStore.getState().activate('editor')
-    set(s => ({ isVisible: s.openFiles.length > 0 }))
+    set(s => ({ isVisible: s.openFiles.length > 0, openSequence: s.openSequence + 1 }))
   },
   togglePanel: () => get().isVisible ? get().hidePanel() : get().showPanel(),
   setEmbedded: (isEmbedded) => set({ isEmbedded }),
-  setEmbeddedWidth: (embeddedWidth) => set({ embeddedWidth }),
 }))

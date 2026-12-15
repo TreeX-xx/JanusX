@@ -127,8 +127,8 @@ describe('planche theme contract', () => {
     // Git's shared neutral controls are exercised in git-workbench.spec.ts.
     expect(gitPanel).not.toContain('currentTarget.style.background')
     const sidebar = read('components/Sidebar.tsx')
-    expect(sidebar).toContain('tbtn-ghost')
-    expect(sidebar).toContain('tbtn-danger')
+    expect(sidebar).toContain('<SidebarActionMenu')
+    expect(sidebar).toContain('data-danger')
     expect(sidebar).not.toContain('currentTarget.style.background')
     // M3：预览器文字走令牌，分栏条/脚本钮 hover 走 CSS 类
     for (const viewer of [
@@ -156,7 +156,6 @@ describe('planche theme contract', () => {
     expect(read('components/viewers/MarkdownViewer.tsx')).toContain('viewer-divider')
     expect(read('components/viewers/HtmlViewer.tsx')).toContain('viewer-divider')
     expect(read('components/StandaloneFileEditor.tsx')).toContain('filetab-close')
-    expect(read('components/viewers/markdown-preview.css')).toContain('var(--shell-accent-soft)')
     expect(hovers).toContain('.viewer-divider:hover')
     expect(hovers).toContain('.filetab-close:hover')
     // 展开态黑块 + 蓝图画布：纸底与卡片收敛
@@ -227,37 +226,22 @@ describe('planche theme contract', () => {
     for (const hex of ['#d4d4d4', '#ddd', '#e06c75', '#4ec9b0']) {
       expect(session, hex).not.toContain(`'${hex}'`)
     }
-    expect(session).toContain('var(--shell-diff-del)')
-    // 会话表面（列表卡片、详情 turn 卡片、轮次导航、输入框）
-    // Session surfaces use theme tokens; modal scrims remain independent.
-    // plankhe 的 --shell-void/canvas/pane/chrome/card 全是 #EFE4C5，纸面里没有更深的
-    // 台阶：写死 rgba(0,0,0,.2x) 是冷灰油渍，写死 rgba(255,255,255,.0x) 等于没画，
-    // 硬编码的 #8ab4ff 蓝在朱红纸面上完全跑调。三条都不许回来。
-    expect(session).toContain(
-      "const SURFACE_CARD = 'color-mix(in srgb, var(--shell-chrome) 94%, var(--shell-text))'",
-    )
-    expect(session).toContain(
-      "const SURFACE_INSET = 'color-mix(in srgb, var(--shell-chrome) 90%, var(--shell-text))'",
-    )
-    expect(session.match(/background: SURFACE_CARD/g) ?? []).toHaveLength(1)
-    // 内容卡（首轮提示/最近轮次）走 module .sheet 浅纸面，不占 SURFACE_INSET 名额
-    expect(session.match(/background: SURFACE_INSET/g) ?? []).toHaveLength(3)
-    // 会话面板三阶：地吃 --shell-canvas（planche=软件纸面底色，dark=v6 画布），
-    // 内卡沿用外卡色相，轻微提亮并通过细边框分层
+    expect(read('components/SessionContinueDialog.tsx')).toContain('var(--shell-diff-del)')
+    // Card edges and selected surfaces stay legible on both paper and dark themes.
     const sessionMod = read('components/SessionPanel.module.css')
     expect(sessionMod).toContain('background: var(--shell-canvas)')
     expect(sessionMod).not.toContain('#E8E6E2')
-    expect(sessionMod).toContain('--session-card-surface: var(--shell-canvas)')
+    expect(sessionMod).toContain('--session-card-surface: var(--shell-card)')
+    expect(sessionMod).toMatch(/--session-card-surface:.*var\(--tool-card\).*var\(--shell-active\)/)
+    expect(sessionMod).toMatch(/\.cardSurface \{[^}]*border: 1px solid var\(--shell-border\)/s)
     expect(sessionMod).toContain('background: var(--session-card-surface)')
     expect(sessionMod).toContain('color-mix(in srgb, var(--session-card-surface) var(--session-sheet-base-weight), var(--shell-text))')
     expect(sessionMod).not.toContain(":global([data-theme='dark']) .sheet")
     expect(getThemeDefinition('planche').tokens['session-sheet-base-weight']).toBe('84%')
     expect(getThemeDefinition('dark').tokens['session-sheet-base-weight']).toBe('96%')
-    // 折叠控件为无边框 chevron 按钮（token 化，不吃填充；hover/聚焦走强调色）
-    expect(sessionMod).toContain('.foldBtn')
-    expect(sessionMod).toMatch(/\.foldBtn \{[^}]*border: none/s)
+    expect(sessionMod).toContain(".cardHeader[aria-expanded='true'] .foldIcon")
+    expect(sessionMod).toContain('.cardHeader:focus-visible')
     expect(sessionMod).toContain('var(--shell-accent-border)')
-    expect(session.match(/CARD_BORDER,/g) ?? []).toHaveLength(1)
     expect(session).not.toMatch(/background: 'rgba\(255,\s*255,\s*255/)
     expect(session).not.toMatch(/background: 'rgba\(0,\s*0,\s*0,\s*0\.[1-5]\d\)'/)
     expect(session).not.toMatch(/(solid|dashed) rgba\(255,\s*255,\s*255/)
@@ -373,10 +357,13 @@ describe('planche theme contract', () => {
     expect(select).toContain("[data-jx-control='select']")
     expect(select).toContain('[data-jx-listbox]')
     expect(select).toContain('var(--popover-background')
-    expect(select).not.toMatch(/linear-gradient|--planche-red|--janus-order,/)
+    expect(select).not.toMatch(/--planche-red|--janus-order,/)
+    for (const gradient of select.matchAll(/linear-gradient[^;]+/g)) {
+      expect(gradient[0]).toContain('var(--surface-tint)')
+    }
     // 模型菜单 / 作者行纸面化
-    const picker = read('components/ComposerOptions.module.css')
-    expect(picker).toMatch(/\.emptyMessage\s*\{[^}]*color:\s*var\(--shell-muted\)/)
+    const picker = read('components/ComposerSuggestions.module.css')
+    expect(picker).toMatch(/\.message\s*\{[^}]*color:\s*var\(--shell-muted\)/)
     expect(read('components/AgentSessionPane.module.css')).toMatch(/\.commandPanel\s*\{[^}]*background:\s*var\(--shell-chrome-raised\)/)
     const chat = read('components/janus/styles/03-janus-chat-core.css')
     expect(chat).toMatch(/\.janus-chat-message-author\s*\{\s*color:\s*var\(--shell-muted\)/)
@@ -389,14 +376,16 @@ describe('planche theme contract', () => {
     // Workspace menus use the shared popover palette rather than theme-id branches.
     const sidebar = read('components/Sidebar.tsx')
     expect(sidebar).not.toContain('plancheMenu')
-    expect(sidebar).toContain("background: 'var(--popover-background)'")
-    expect(sidebar).toContain("border: '1px solid var(--control-border)'")
-    expect(sidebar).toContain('separatorClassName')
-    expect(sidebar).toContain('bg-[var(--shell-border)]')
-    expect(sidebar).not.toContain('rgba(25,25,25,0.98)')
-    expect(sidebar).not.toContain("'1px solid rgba(255,255,255,0.09)'")
-    expect(sidebar).toContain('hover:bg-[var(--popover-hover)]')
-    expect(sidebar).toContain("boxShadow: 'var(--popover-shadow)'")
+    expect(sidebar).toContain('<SidebarActionMenu')
+    expect(read('components/SidebarActionMenu.tsx')).toContain('<ActionMenu')
+    const menu = read('components/ui/ActionMenu.module.css')
+    expect(menu).toContain('background: var(--popover-background)')
+    expect(menu).toContain('border: 1px solid var(--shell-border)')
+    expect(menu).toMatch(/\.panel hr [^}]*background: var\(--shell-border\)/)
+    expect(menu).toContain('--action-hover: var(--popover-hover)')
+    expect(menu).toContain('box-shadow: var(--popover-shadow)')
+    expect(menu).toContain('[data-danger]')
+    expect(menu).not.toMatch(/rgba\(|#[a-f0-9]{6}/i)
     expect(sidebar).not.toContain('onMouseEnter={(event) => {')
   })
 

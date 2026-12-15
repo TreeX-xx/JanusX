@@ -23,12 +23,12 @@
       }
     }
   },
-  "updated": "2026-10-08T02:54:24.778Z",
+  "updated": "2026-12-12T05:41:45.803Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/c1c04881-a2fb-430f-bc26-528027d0e5cf"
 }
 ---
 
-# Personal memory and habit persona
+# 个人记忆与习惯画像需求
 
 ## Expected behavior
 

@@ -6,19 +6,11 @@ import { configService } from '../config/service'
 import { BROWSER_CLIENTS, CONTROL_CHANNELS } from '../../shared/ipc/control'
 import { browserTerminalClients } from '../browser/terminal-service'
 import { controlStatus, stopBrowserControl, checkComputerRuntime } from '../browser/control-service'
-import { remoteNotificationDispatcher } from '../remote-notifications/dispatcher'
-import { redactErrorText } from '../remote-notifications/secret-redaction'
 import type { KnowledgeSettings } from '../../shared/knowledge-settings'
 import { updateProfileSettings } from '../personal-profile/settings'
 import { activeProfilePlugin, callProfile } from '../personal-profile/port'
 import { KNOWLEDGE_CHANNELS } from '../../shared/ipc/knowledge'
-import {
-  normalizeRemoteNotificationSettings,
-  toAgentNotificationSettingsView,
-  type AgentNotificationSettings,
-  type RemoteNotificationSettings,
-  type RemoteSendResult,
-} from '../../shared/notifications'
+import type { AgentNotificationSettings } from '../../shared/notifications'
 import { AGENT_SETTINGS_CHANNELS, NOTIFICATION_SETTINGS_CHANNELS } from '../../shared/ipc/settings'
 import { EXPERIMENTAL_CHANNELS, type ExperimentalFeatures } from '../../shared/ipc/experimental'
 
@@ -73,45 +65,14 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
   }))
 
   ipcMain.handle(NOTIFICATION_SETTINGS_CHANNELS.get, async () => {
-    return toAgentNotificationSettingsView(await configService.getNotificationSettings())
+    const { remote, ...desktop } = await configService.getNotificationSettings()
+    const channel = remote.providers.feishu
+    return { ...desktop, hasRemoteConnection: !!(channel.appId || channel.webhookUrl) }
   })
-
-  ipcMain.handle(
-    NOTIFICATION_SETTINGS_CHANNELS.update,
-    async (_event, settings: Partial<AgentNotificationSettings>) => {
-      const updated = await configService.updateNotificationSettings(settings ?? {})
-      const { feishuInboundRuntime } = await import('../remote-notifications/feishu-inbound/runtime')
-      await feishuInboundRuntime.reconfigure(updated.remote)
-      return toAgentNotificationSettingsView(updated)
-    },
-  )
-
-  ipcMain.handle(
-    NOTIFICATION_SETTINGS_CHANNELS.testFeishu,
-    async (_event, settings?: RemoteNotificationSettings) => {
-      const stored = await configService.getRemoteNotificationSettings()
-      const supplied = settings?.providers.feishu
-      const resolved = normalizeRemoteNotificationSettings({
-        ...stored,
-        ...settings,
-        providers: {
-          feishu: {
-            ...stored.providers.feishu,
-            ...supplied,
-            appSecret: supplied?.appSecret.trim() || stored.providers.feishu.appSecret,
-          },
-        },
-      })
-      return sanitizeSendResult(
-        await remoteNotificationDispatcher.testFeishu(resolved),
-        [resolved.providers.feishu.appSecret, resolved.providers.feishu.appId],
-      )
-    },
-  )
-
-  ipcMain.handle(NOTIFICATION_SETTINGS_CHANNELS.feishuControlStatus, async () => {
-    const { feishuInboundRuntime } = await import('../remote-notifications/feishu-inbound/runtime')
-    return feishuInboundRuntime.getControlStatus()
+  ipcMain.handle(NOTIFICATION_SETTINGS_CHANNELS.update, async (_event, settings: Partial<AgentNotificationSettings>) => {
+    const { remote: _ignored, ...patch } = settings ?? {}
+    const { remote: _remote, ...desktop } = await configService.updateNotificationSettings(patch)
+    return desktop
   })
 
   ipcMain.handle(KNOWLEDGE_CHANNELS.getPersonalSettings, () => configService.getPersonalMemorySettings())
@@ -149,9 +110,4 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
       return next
     },
   )
-}
-
-function sanitizeSendResult(result: RemoteSendResult, secrets: string[]): RemoteSendResult {
-  if (!result.reason) return result
-  return { ...result, reason: redactErrorText(result.reason, secrets, 300) }
 }

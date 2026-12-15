@@ -82,9 +82,7 @@ export function RightDock({
   const returnFocus = useRef<HTMLElement | null>(null)
   const companionToolId = useIslandStore(state => state.companionToolId)
   const panelRef = useRef<HTMLDivElement>(null)
-  const pairedAutomation = useIslandStore(state => state.companionToolId === 'automations' && state.stage === 'expanded')
-  const adjustable = floating && !(pairedAutomation && activeToolId === 'automations')
-  const gesture = useFloatingPanelGesture(panelRef, adjustable && panelVisible, activeToolId)
+  const gesture = useFloatingPanelGesture(panelRef, floating && panelVisible, activeToolId)
   const minimum = INSPECTOR_MIN_WIDTH
   const maximum = Math.max(minimum, effectiveMaxWidth)
   const renderedPanelWidth = floating ? minimum : clampInspectorWidth(inspectorWidth ?? minimum, maximum)
@@ -232,7 +230,7 @@ export function RightDock({
         if (!event.currentTarget.contains(event.target as Node)) insideEvents.current.add(event.nativeEvent)
       }} aria-label={t('common:rightDock.dockAria')}>
       <div ref={panelRef} className={styles.panel} id="right-tool-panel" {...gesture.panelEvents}
-        data-adjustable={adjustable || undefined}
+        data-adjustable={floating || undefined}
         style={{ '--right-tool-content-width': renderedPanelWidth + 'px' } as CSSProperties}
         data-visible={panelVisible} data-preview={floating} data-transient={floating} data-tool={activeToolId}
         data-resizing={resizing} aria-hidden={!panelVisible} {...(!panelVisible ? { inert: '' } : {})}
@@ -240,12 +238,12 @@ export function RightDock({
         <header className={styles.header} hidden={!motion.rendered}
           onPointerDown={event => {
             const target = event.target as Element
-            if (!adjustable || target.closest('button')) return
+            if (!floating || target.closest('button')) return
             const tools = target.closest('[data-jx-scroll-area]')
             if (tools && tools.scrollWidth > tools.clientWidth) return
             gesture.begin(event, 'move')
           }}>
-          {adjustable && <button type="button" className={styles.moveGrip} aria-label={t('common:rightDock.moveFloat')}
+          {floating && <button type="button" className={styles.moveGrip} aria-label={t('common:rightDock.moveFloat')}
             title={t('common:rightDock.moveFloat')} onPointerDown={event => gesture.begin(event, 'move')}
             onKeyDown={event => gesture.keyDown(event, 'move')}><GripVertical size={14} aria-hidden="true" /></button>}
           <RightToolRail openToolIds={openToolIds} activeToolId={activeToolId} visible={panelVisible} onToggleTool={selectTool} />
@@ -276,7 +274,7 @@ export function RightDock({
           onLostPointerCapture={handlePointerEnd}
           onKeyDown={handleResizeKeyDown}
         />
-        {adjustable && <>
+        {floating && <>
           <div className={styles.floatLeft} aria-hidden="true" onPointerDown={event => gesture.begin(event, 'width')} />
           <div className={styles.floatBottom} aria-hidden="true" onPointerDown={event => gesture.begin(event, 'height')} />
           <button type="button" className={styles.floatCorner} aria-label={t('common:rightDock.resizeFloat')}

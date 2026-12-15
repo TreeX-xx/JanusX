@@ -87,22 +87,25 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(prompt).toBeFocused()
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
-    const toolbox = page.locator('.workspace-sidebar [data-id="tool-menu"]:visible')
-    await expect(page.locator('.workbench-titlebar [data-tools-toggle]')).toHaveCount(0)
+    const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const run = (await page.locator('.workbench-titlebar [data-id="run-project"]').boundingBox())!
+    const visibility = (await toggle.boundingBox())!
+    const sidebar = (await page.locator('.workbench-dock-trigger').boundingBox())!
+    expect(run.x + run.width).toBeLessThanOrEqual(visibility.x)
+    expect(visibility.x + visibility.width).toBeLessThanOrEqual(sidebar.x)
     await expect(workerToggle).toHaveAccessibleName('Hide Workers')
     await expect(workerToggle).toHaveCount(1)
     await workerToggle.click()
     await expect(surface).toBeVisible()
     await expect(workers).not.toBeVisible()
     await openWorkers(page)
-    await toolbox.click()
-    await page.getByRole('menuitem', { name: 'Collapse tools', exact: true }).click()
+    await toggle.click()
     await expect(surface).not.toBeVisible()
     await expect(workerToggle).toBeHidden()
     await expect(workers).toBeHidden()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
-    await toolbox.click()
-    await page.getByRole('menuitem', { name: 'Super Agent', exact: true }).click()
+    await toggle.click()
     await expect(surface).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
@@ -121,16 +124,36 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
     const mountedSurface = await surface.elementHandle()
     const tools = page.locator('[data-pane-region="tools"]')
-    await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).click()
+    const launcher = page.getByRole('button', { name: 'Choose a tool to open', exact: true })
+    for (const name of ['Open the workspace browser', 'Design']) {
+      await launcher.click()
+      await page.getByRole('menuitem', { name, exact: true }).click()
+    }
+    const strip = tools.locator('[data-tab-strip]')
+    const divider = page.getByRole('separator', { name: 'Resize project and tools' })
+    await divider.press('End')
+    const fullyVisible = () => strip.evaluate(el => [...el.querySelectorAll('[data-tab-id]')].every(tab => {
+      const rect = tab.getBoundingClientRect()
+      const viewport = el.getBoundingClientRect()
+      return rect.width > 0 && rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1
+    }))
+    for (const name of ['Browser', 'Design', 'SuperAgent']) {
+      const tab = strip.getByRole('tab', { name, exact: true })
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await expect.poll(fullyVisible).toBe(true)
+    }
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
+    await page.screenshot({ animations: 'disabled', path: test.info().outputPath('three-open-tools.png') })
+    await divider.press('Home')
+    await launcher.click()
     await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
     await expect(workers).toBeHidden()
-    const markdown = tools.locator('[data-tab-id="markdown:global-markdown"], [data-pane-drag-handle="markdown:global-markdown"]')
+    const markdown = tools.locator('[data-tab-id="markdown:global-markdown"]')
     await expect(markdown).toBeVisible()
-    if (await markdown.getAttribute('data-pane-drag-handle')) {
-      await markdown.click()
-      await page.getByRole('menuitemradio', { name: 'Janus', exact: true }).click()
-    }
-    const janus = tools.locator('[data-tab-id="superagent"], [data-pane-drag-handle="superagent"]')
+    const janus = tools.getByRole('tab', { name: 'SuperAgent', exact: true })
+    await janus.click()
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     const source = (await janus.boundingBox())!
     const destination = (await tools.locator('[data-pane-id]').boundingBox())!
     const startX = source.x + source.width / 3
@@ -146,8 +169,8 @@ test('Island starts the shared workspace in the light theme without starting wor
     }
     const panes = tools.locator('[data-pane-id]')
     await expect(panes).toHaveCount(2)
-    await expect(panes.first().locator('[data-pane-drag-handle="markdown:global-markdown"]')).toBeVisible()
-    await expect(panes.last().locator('[data-pane-drag-handle="superagent"]')).toBeVisible()
+    await expect(panes.first().locator('[data-tab-id="markdown:global-markdown"]')).toBeVisible()
+    await expect(panes.last().locator('[data-tab-id="superagent"]')).toBeVisible()
     await expect(panes.last().locator('[data-superagent-toolbar] #superagent-workers-toggle')).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     expect(await mountedSurface?.evaluate(element => element.isConnected)).toBe(true)

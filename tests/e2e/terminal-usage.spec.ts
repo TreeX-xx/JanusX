@@ -224,6 +224,38 @@ test('subscription quota shows both windows, keeps the tightest on narrow screen
   await expect(indicator).toHaveCount(0)
 })
 
+test('switching Codex tabs keeps shared pushes without rereading or borrowing an unverified quota', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'))
+  await page.goto('/pane-tabs.html?single&usage&quota&navigation')
+  const button = page.getByRole('button', { name: /Quota left/ })
+  const select = (id: string) => page.locator(`[data-tab-id="terminal:${id}"]`).click()
+  const reads = () => page.evaluate(() => (window as any).quotaFixture.reads)
+  await expect(button).toHaveAccessibleName(/72%/)
+  await select('b')
+  await expect(button).toHaveAccessibleName(/72%/)
+  await page.evaluate(() => {
+    const quota = (window as any).quotaFixture
+    for (const id of ['a', 'b']) quota.publish(id, 41)
+  })
+  await expect(button).toHaveAccessibleName(/59%/)
+  await select('a')
+  await expect(button).toHaveAccessibleName(/59%/)
+  await button.hover()
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await select('b')
+  await expect(button).toHaveAccessibleName(/59%/)
+  expect(await reads()).toEqual(['visible', 'visible'])
+  await select('c')
+  await expect(button).toHaveCount(0)
+  await page.evaluate(() => (window as any).quotaFixture.signIn(false))
+  await select('a')
+  await expect(button).toHaveCount(0)
+  expect(await reads()).toEqual(['visible', 'visible', 'visible', 'visible'])
+})
+
 test('footer detail panels share a surface and switch on hover or keyboard focus', async ({ page }) => {
   await page.goto('/pane-tabs.html?single&usage&quota')
   const button = page.getByRole('button', { name: /Quota left/ })

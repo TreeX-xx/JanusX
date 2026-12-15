@@ -1,5 +1,5 @@
-// Note: pane tree focus with island as sole subagent surface — see .agents/notes/terminal/pane-tree-subagent.md
-// Note: extension views use the same pane lifecycle — see .agents/notes/workbench/requirements/plugin-architecture-forms.md
+// Note: pane tree focus with island as sole subagent surface — see .agents/notes/workbench/island/pane-tree-subagent.md
+// Note: extension views use the same pane lifecycle — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId, ExtensionViewScope } from '@/extensions/types'
 
@@ -44,7 +44,8 @@ export type ExtensionPaneContent = {
 }
 
 export type SuperAgentPaneContent = { type: 'superagent'; id: 'superagent' }
-export type PaneContent = TerminalPaneContent | BrowserPaneContent | MarkdownPaneContent | ExtensionPaneContent | SuperAgentPaneContent
+export const FILE_PREVIEW_TAB = { type: 'file-preview', id: 'file-preview' } as const
+export type PaneContent = typeof FILE_PREVIEW_TAB | TerminalPaneContent | BrowserPaneContent | MarkdownPaneContent | ExtensionPaneContent | SuperAgentPaneContent
 
 export type WorkspacePaneLeaf = {
   type: 'leaf'
@@ -87,10 +88,12 @@ export function createMarkdownPaneContent(panelId: string): MarkdownPaneContent 
   return { type: 'markdown', id: `markdown:${panelId}`, panelId }
 }
 
-// The Figma tool follows the selected project without occupying its terminal layout.
-// See .agents/notes/workbench/service-integrations.md.
+// Note: .agents/notes/blueprint/navigation/module.md — Blueprint follows the selected project in the shared tool area.
+export const WORKSPACE_BLUEPRINT = 'extension:official.blueprint/blueprint'
+export const AUTOMATIONS_VIEW = 'extension:official.automations/panel'
+
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
-  return scope === 'application' || viewId === 'extension:official.figma/design'
+  return scope === 'application' || viewId === WORKSPACE_BLUEPRINT || viewId === 'extension:official.figma/design'
 }
 
 export function createExtensionPaneContent(viewId: ExtensionViewId, projectId: string | null, instanceKey?: string): ExtensionPaneContent | null {
@@ -156,6 +159,13 @@ export function getLeafPanes(node: WorkspacePaneNode | null): WorkspacePaneLeaf[
 
 export function activePaneTab(leaf: WorkspacePaneLeaf) {
   return leaf.activeTabId ? leaf.tabs.find(tab => tab.id === leaf.activeTabId) : leaf.tabs[0]
+}
+
+export function hasSelectedExtension(tree: WorkspacePaneNode | null, viewId: ExtensionViewId): boolean {
+  return getLeafPanes(tree).some(leaf => {
+    const tab = activePaneTab(leaf)
+    return tab?.type === 'extension' && tab.viewId === viewId
+  })
 }
 
 export function getVisibleSplitTerminalIds(tree: WorkspacePaneNode | null): ReadonlySet<string> {

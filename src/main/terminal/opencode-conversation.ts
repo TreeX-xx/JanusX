@@ -22,7 +22,7 @@ import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './n
 type Json = Record<string, any> // Native API boundary; validate actual responses rather than CLI versions.
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-// Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
 // JanusX owns the outer tabs. Restoring shared native tabs mixes other panes'
 // sessions into this one; override only the launched TUI, never its saved state.
 export function openCodeTerminalConfig(content?: string): string {
@@ -57,6 +57,8 @@ export class OpenCodeConversation extends NativeConversation {
   private nativeSelectionRevision = 0
   private nativeSelectionsPending = 0
   private nativeSelectionUncertain = false
+  /** The native home screen may still expose the previous thread id and messages. */
+  get awaitingNativeSelection(): boolean { return this.nativeSelectionUncertain }
   private interactionRevision = 0
   constructor(id: string, publish: (snapshot: ConversationSnapshot) => void, bind?: (id: string) => void) {
     super(id, 'opencode', publish, bind)
@@ -67,12 +69,12 @@ export class OpenCodeConversation extends NativeConversation {
     this.state.capabilities.commands = true
     this.state.capabilities.questions = true
   }
-  start(options: NativeLaunch): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
+  start(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
     if (this.startup || this.disposed) throw new Error('OpenCode session already started')
     this.startup = this.launch(options)
     return this.startup
   }
-  private async launch(options: NativeLaunch): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
+  private async launch(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
     const terminalConfig = openCodeTerminalConfig(options.env.OPENCODE_CLI_CONFIG_CONTENT)
     this.session.configureImages(join(options.assetsDir, 'images'), options.cwd)
     this.directory = options.cwd
@@ -90,12 +92,16 @@ export class OpenCodeConversation extends NativeConversation {
     this.child.on('exit', () => this.fail('OpenCode server exited; create a new terminal.'))
     for (let i = 0; i < 200 && !this.endpoint && this.child.exitCode === null && !this.disposed; i++) await delay(50)
     if (!this.endpoint || this.disposed) throw new Error(`OpenCode server did not start: ${log}`)
-    const info = await this.api('/api/session', { location: { directory: options.cwd } })
-    if (typeof info?.data?.id !== 'string') throw new Error('OpenCode returned an invalid session')
-    this.receive({ type: 'session', sessionId: info.data.id })
-    this.updateSettings(info.data.model)
+    if (options.resumeSessionId) {
+      await this.confirmNativeSelection(options.resumeSessionId, this.nativeSelectionRevision)
+    } else {
+      const info = await this.api('/api/session', { location: { directory: options.cwd } })
+      if (typeof info?.data?.id !== 'string') throw new Error('OpenCode returned an invalid session')
+      this.receive({ type: 'session', sessionId: info.data.id })
+      this.updateSettings(info.data.model)
+    }
     void this.loadModels()
-    // Note: .agents/notes/workbench/terminal-dialog-dual-mode.md
+    // Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
     // History reads may be previews. Only successful create/view operations
     // establish selection; read back identity before handing control to dialog.
     this.proxy = createServer((request, response) => {
@@ -164,7 +170,7 @@ export class OpenCodeConversation extends NativeConversation {
     this.proxy.on('error', error => this.fail(error.message))
     const proxyAddress = this.proxy.address() as { port: number }
     this.polling = this.poll()
-    return { command: binary, args: ['--server', `http://127.0.0.1:${proxyAddress.port}`, '--session', info.data.id, options.cwd],
+    return { command: binary, args: ['--server', `http://127.0.0.1:${proxyAddress.port}`, '--session', this.state.threadId!, options.cwd],
       env: { OPENCODE_SERVER_PASSWORD: this.password, OPENCODE_CLI_CONFIG_CONTENT: terminalConfig } }
   }
   private async api(path: string, body?: unknown, method?: string): Promise<Json> {
@@ -208,8 +214,18 @@ export class OpenCodeConversation extends NativeConversation {
     let first = true
     return {
       dispose,
-      ask: async (text, publish, turnSignal) => {
+      ask: async (text, publish, turnSignal, { settings } = {}) => {
         turnSignal.throwIfAborted()
+        if (settings) {
+          const ref = this.modelRefs.get(settings.model)
+          if (!ref) throw new NativeSideTurnError('OpenCode side model is unavailable.')
+          const effort = settings.effort ?? 'default'
+          await this.api(`${path}/model`, { model: { ...ref, ...(effort === 'default' ? {} : { variant: effort }) } })
+          const { data } = await this.api(path)
+          if (data?.id !== child.id || data.model?.providerID !== ref.providerID || data.model.id !== ref.id || (data.model.variant ?? 'default') !== effort)
+            throw new NativeSideTurnError('OpenCode did not confirm side chat settings.')
+          if (turnSignal.aborted) return ''
+        }
         const prompt = await this.api(`${path}/prompt`, { text: first ? sideChatPolicy + '\n\n' + text : text })
         const id = prompt.data?.id
         if (typeof id !== 'string') throw new Error('OpenCode did not confirm admission of the side question.')
@@ -254,7 +270,8 @@ export class OpenCodeConversation extends NativeConversation {
       if (typeof permission.id !== 'string' || permission.sessionID !== sessionId || typeof permission.action !== 'string') { unsupported = true; continue }
       const id = `permission:${permission.id}`
       pending.add(id)
-      const options = [{ id: 'once', label: 'Allow once' }, ...(permission.save?.length ? [{ id: 'always', label: `Always allow: ${permission.save.join(', ')}` }] : []), { id: 'reject', label: 'Reject' }]
+      const canSave = Array.isArray(permission.save) && permission.save.length > 0 && permission.save.every(pattern => typeof pattern === 'string')
+      const options = [{ id: 'once', label: 'Allow once' }, ...(canSave ? [{ id: 'always', label: `Always allow: ${permission.save.join(', ')}` }] : []), { id: 'reject', label: 'Reject' }]
       this.session.questions.ask({ id, itemId: permission.source?.id, cancelable: false, questions: [{ id: 'decision', header: 'Permission', text: permission.message ?? permission.action,
         detail: Array.isArray(permission.resources) ? permission.resources.join('\n') : undefined, options }] }, async answer => {
         this.interactionRevision++
@@ -277,7 +294,7 @@ export class OpenCodeConversation extends NativeConversation {
       })
     }
     for (const request of this.state.questions ?? []) if (!pending.has(String(request.id))) this.session.questions.resolve(request.id)
-    this.receive({ type: 'attention', pending: unsupported || !!this.state.questions?.some(request => request.status === 'unknown') })
+    this.receive({ type: 'attention', pending: unsupported })
   }
   private pauseNativeSelection(error: string): void {
     if (this.disposed) return

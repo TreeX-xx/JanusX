@@ -15,7 +15,7 @@
   color: var(--shell-text);
 }
 .answer header, .retry { display: flex; align-items: center; gap: 7px; }
-.answer header > i { width: 6px; height: 6px; border-radius: 50%; background: #e88a4c; }
+.answer header > i { width: 6px; height: 6px; border-radius: 50%; background: var(--review-marker); }
 .answer header > span { color: var(--shell-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .answer header > button { margin-inline-start: auto; }
 .answer button { display: inline-flex; align-items: center; color: var(--shell-muted); padding: 3px; border-radius: 4px; }
@@ -34,8 +34,8 @@
   text-align: center;
   font: 600 12px/16px var(--font-mono, monospace);
   border-radius: 5px;
-  color: #332219;
-  background: #f5a16c;
+  color: var(--review-slip-text);
+  background: var(--review-slip-background);
 }
 @media (prefers-reduced-motion: no-preference) {
   .answer { transition: opacity 150ms, transform 160ms ease-out; }

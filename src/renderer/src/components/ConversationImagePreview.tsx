@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import styles from './ConversationImages.module.css'
 
 interface ImagePreviewRequest {
@@ -41,6 +42,7 @@ function ConversationImagePreview({ src, alt, restoreFocus, onClose }: ImagePrev
   const dialog = useRef<HTMLDialogElement>(null)
   const [original, setOriginal] = useState(false)
 
+  useBrowserOcclusion(true)
   useLayoutEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [])

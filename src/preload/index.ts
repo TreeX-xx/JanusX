@@ -6,6 +6,7 @@ import { AUTOMATIONS_CHANNELS as automationChannels } from '../shared/ipc/automa
 import type { AutomationsAPI } from '../shared/automations'
 
 const automationsAPI: AutomationsAPI = {
+  branches: id => ipcRenderer.invoke(automationChannels.branches, id),
   listCards: () => ipcRenderer.invoke(automationChannels.listCards),
   saveCard: (...args) => ipcRenderer.invoke(automationChannels.saveCard, ...args),
   removeCard: (...args) => ipcRenderer.invoke(automationChannels.removeCard, ...args),
@@ -13,6 +14,7 @@ const automationsAPI: AutomationsAPI = {
   save: (...args) => ipcRenderer.invoke(automationChannels.save, ...args),
   preview: (...args) => ipcRenderer.invoke(automationChannels.preview, ...args),
   run: (...args) => ipcRenderer.invoke(automationChannels.run, ...args),
+  retry: (...args) => ipcRenderer.invoke(automationChannels.retry, ...args),
   cancel: id => ipcRenderer.invoke(automationChannels.cancel, id),
   remove: (...args) => ipcRenderer.invoke(automationChannels.remove, ...args),
   history: id => ipcRenderer.invoke(automationChannels.history, id),
@@ -23,7 +25,7 @@ const automationsAPI: AutomationsAPI = {
   onFocus: callback => subscribeIpcEvent(automationChannels.focus, callback),
 }
 import { DESIGN_CHANNELS, type DesignAPI } from '../shared/ipc/design'
-import { captureDesignThumbnail } from './design-thumbnail'
+import { captureDesignThumbnail, onCanvasQuery } from './design-thumbnail'
 import { WORKSPACE_STORAGE_CHANNELS, type WorkspaceStorageAPI } from '../shared/ipc/workspace-storage'
 import { WORKSPACE_RUNTIME_CHANNELS, type WorkspaceRuntimeAPI } from '../shared/workspace-runtime'
 import { BLUEPRINT_REVIEW_CHANNELS } from '../shared/ipc/legacy-review-channels'
@@ -62,7 +64,6 @@ import { HOSTED_CHANNELS, type HostedAPI } from '../shared/ipc/hosted'
 import { GIT_CHANNELS, type GitAPI } from '../shared/ipc/git'
 import { LLM_CHANNELS, type LlmAPI } from '../shared/ipc/llm'
 import { EXTERNAL_CLI_CHANNELS, type ExternalCliAPI } from '../shared/ipc/external-cli'
-import { WORKFLOWX_CHANNELS, type WorkflowXAPI } from '../shared/ipc/workflowx'
 import { JANUS_CHAT_CHANNELS } from '../shared/ipc/janus-chat-channels'
 import type { JanusChatAPI } from '../shared/ipc/janus-chat'
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../shared/ipc/superagent'
@@ -102,9 +103,6 @@ const blueprintReviewAPI: BlueprintReviewAPI = {
   credentialStatus: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialStatus),
   credentialGet: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialGet),
   credentialSet: key => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.credentialSet, key),
-  mcpStatus: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpStatus),
-  mcpChange: input => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpChange, input),
-  mcpProbe: () => ipcRenderer.invoke(BLUEPRINT_REVIEW_CHANNELS.mcpProbe),
 }
 
 const workspaceRuntimeAPI: WorkspaceRuntimeAPI = {
@@ -171,7 +169,10 @@ const fileAPI: FileAPI = {
   openPreviewLink: (url) => ipcRenderer.invoke(FILE_CHANNELS.openPreviewLink, url),
   updateHtmlPreview: (id, content) => ipcRenderer.invoke(FILE_CHANNELS.updateHtmlPreview, id, content),
   closeHtmlPreview: (id) => ipcRenderer.invoke(FILE_CHANNELS.closeHtmlPreview, id),
+  openVideoPreview: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.openVideoPreview, filePath),
+  closeVideoPreview: (id) => ipcRenderer.invoke(FILE_CHANNELS.closeVideoPreview, id),
   readBinary: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.readBinary, filePath),
+  readStl: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.readStl, filePath),
   stat: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.stat, filePath),
   reveal: (filePath) => ipcRenderer.invoke(FILE_CHANNELS.reveal, filePath),
 }
@@ -182,6 +183,31 @@ function subscribeIpcEvent<T>(channel: string, callback: (event: T) => void): ()
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
+// Route in the isolated world before contextBridge clones a transcript or PTY
+// buffer for each pane. Unscoped subscribers continue to receive every event.
+function terminalEvents<T extends { id: string }>(channel: string, changed?: (ids: Array<string | null>) => void) {
+  const subscribers = new Set<{ id: string | null; callback: (event: T) => void }>()
+  let off: (() => void) | undefined
+  const publish = () => changed?.([...new Set(Array.from(subscribers, entry => entry.id))])
+  if (changed && typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => { if (subscribers.size) changed([]) })
+    window.addEventListener('pageshow', event => { if (event.persisted && subscribers.size) publish() })
+  }
+  return (callback: (event: T) => void, terminalId?: string) => {
+    const entry = { id: terminalId ?? null, callback }
+    subscribers.add(entry)
+    off ??= subscribeIpcEvent<T>(channel, payload => {
+      for (const sub of subscribers) if (sub.id === null || sub.id === payload.id) sub.callback(payload)
+    })
+    publish()
+    return () => {
+      if (!subscribers.delete(entry)) return
+      if (!subscribers.size) { off?.(); off = undefined }
+      publish()
+    }
+  }
+}
+
 const terminalAPI: TerminalAPI = {
   conversation: (id) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversation, { id }),
   saveConversationImage: (id, itemId, imageId) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.saveConversationImage, { id, itemId, imageId }),
@@ -190,7 +216,8 @@ const terminalAPI: TerminalAPI = {
   sideChat: command => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.sideChat, command),
   onSideChat: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.sideChat, callback),
   conversationHistory: (id, request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.conversationHistory, { id, request }),
-  onConversation: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.conversation, callback),
+  onConversation: terminalEvents(TERMINAL_EVENT_CHANNELS.conversation,
+    ids => ipcRenderer.send(TERMINAL_SEND_CHANNELS.conversationInterest, ids)),
   onCodexQuota: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.codexQuota, callback),
   codexFigma: (id, threadId, epoch, action) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexFigma, { id, threadId, epoch, action }),
   readCodexQuota: (id, reason) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id, reason }),
@@ -201,7 +228,7 @@ const terminalAPI: TerminalAPI = {
   input: (id, data) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.input, { id, data }),
   resize: (id, cols, rows) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.resize, { id, cols, rows }),
   submitLine: (id, text) => ipcRenderer.send(TERMINAL_SEND_CHANNELS.submitLine, { id, text }),
-  onData: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.data, callback),
+  onData: terminalEvents(TERMINAL_EVENT_CHANNELS.data),
   onExit: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.exit, callback),
   onFocus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.focus, callback),
   onCreated: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.created, callback),
@@ -363,35 +390,18 @@ const harnessAPI: HarnessAPI = {
   getBindings: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.bindingsGet, cwd),
   setBinding: (cwd, binding) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.bindingsSet, cwd, binding),
   sharePreview: (cwd, selection) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.sharePreview, cwd, selection),
-  runPrepare: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runPrepare, cwd, input),
-  runStart: (cwd, runId, owner, authorization) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runStart, cwd, runId, owner, authorization),
   runStatus: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runStatus, cwd, runId),
   runList: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runList, cwd),
-  runCancel: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runCancel, cwd, runId),
   runCloseout: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runCloseout, cwd, runId),
-  runHandoff: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runHandoff, cwd, runId),
   runHandoffRead: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runHandoffRead, cwd, runId),
-  runTakeover: (cwd, runId, newOwner, reason) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runTakeover, cwd, runId, newOwner, reason),
   runThreads: (cwd) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThreads, cwd),
   runThread: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThread, cwd, runId),
   runTranscript: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runTranscript, cwd, runId),
-  runThreadClose: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runThreadClose, cwd, runId),
-  runReview: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runReview, cwd, input),
-  runFinish: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runFinish, cwd, runId),
-  runRepair: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runRepair, cwd, input),
   noteChatChanges: (cwd, conversationId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.noteChatChanges, cwd, conversationId),
   undoPreview: (cwd, txId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.undoPreview, cwd, txId),
   undoApply: (cwd, txId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.undoApply, cwd, txId),
   migratePreview: (cwd, blueprintId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.migratePreview, cwd, blueprintId),
   migrateApply: (cwd, blueprintId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.migrateApply, cwd, blueprintId),
-  runExecute: (cwd, input) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runExecute, cwd, input),
-  runPause: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runPause, cwd, runId),
-  runResume: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runResume, cwd, runId),
-  runRebaseline: (cwd, runId, authorization) =>
-    ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runRebaseline, cwd, runId, authorization),
-  runAbort: (cwd, runId) => ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.runAbort, cwd, runId),
   shareExport: (cwd, selection, outPath) =>
     ipcRenderer.invoke(HARNESS_COMMAND_CHANNELS.shareExport, cwd, selection, outPath),
   shareImportPreview: (cwd, snapshot) =>
@@ -459,11 +469,6 @@ const llmAPI: LlmAPI = {
   onAgentEvent: (callback) => subscribeIpcEvent(LLM_CHANNELS.agentEvent, callback),
   onRecallTrace: (callback) => subscribeIpcEvent(LLM_CHANNELS.recallTrace, callback),
   onToolTrace: (callback) => subscribeIpcEvent(LLM_CHANNELS.toolTrace, callback),
-}
-
-const workflowxAPI: WorkflowXAPI = {
-  detect: (workspaceId, refresh) => ipcRenderer.invoke(WORKFLOWX_CHANNELS.detect, workspaceId, refresh),
-  openRepository: () => ipcRenderer.invoke(WORKFLOWX_CHANNELS.openRepository),
 }
 
 const externalCliAPI: ExternalCliAPI = {
@@ -554,6 +559,10 @@ const janusChatAPI: JanusChatAPI = {
 }
 
 const superAgentAPI: SuperAgentAPI = {
+  inbox: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.inbox, workspaceId),
+  acknowledgeInbox: (workspaceId, ack) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.acknowledgeInbox, workspaceId, ack),
+  onInboxChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.inboxChanged, callback),
+  routeWorkspace: request => ipcRenderer.invoke(SUPERAGENT_CHANNELS.routeWorkspace, request),
   available: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.available, workspaceId),
   workerModels: backend => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerModels, backend),
   workerDefaults: backend => backend === undefined ? ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerDefaults) : ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerDefaults, backend),
@@ -597,8 +606,6 @@ const superAgentAPI: SuperAgentAPI = {
 const notificationSettingsAPI: NotificationSettingsAPI = {
   get: () => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.get),
   update: (settings) => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.update, settings),
-  testFeishu: (settings) => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.testFeishu, settings),
-  getFeishuControlStatus: () => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.feishuControlStatus),
 }
 
 const agentSettingsAPI: AgentSettingsAPI = {
@@ -688,6 +695,9 @@ const windowAPI: WindowAPI = {
   onFocusChanged: (callback) => subscribeIpcEvent(SYSTEM_CHANNELS.focusChanged, callback),
   getMaximized: () => ipcRenderer.invoke(SYSTEM_CHANNELS.getMaximized),
   onMaximizedChanged: (callback) => subscribeIpcEvent(SYSTEM_CHANNELS.maximizedChanged, callback),
+  getFullScreen: () => ipcRenderer.invoke(SYSTEM_CHANNELS.getFullScreen),
+  onFullScreenChanged: (callback) => subscribeIpcEvent(SYSTEM_CHANNELS.fullScreenChanged, callback),
+  setFullScreen: (fullScreen) => ipcRenderer.invoke(SYSTEM_CHANNELS.setFullScreen, fullScreen),
   minimize: () => ipcRenderer.invoke(SYSTEM_CHANNELS.minimize),
   maximize: () => ipcRenderer.invoke(SYSTEM_CHANNELS.maximize),
   close: () => ipcRenderer.invoke(SYSTEM_CHANNELS.close),
@@ -740,6 +750,7 @@ const systemAPI: SystemAPI = {
 }
 const sessionAPI: SessionAPI = {
   list: (filter) => ipcRenderer.invoke(SESSION_CHANNELS.list, filter),
+  historyPage: request => ipcRenderer.invoke(SESSION_CHANNELS.historyPage, request),
   recent: (query) => ipcRenderer.invoke(SESSION_CHANNELS.recent, query),
   refreshLiveTitles: (terminalIds) => ipcRenderer.invoke(SESSION_CHANNELS.refreshLiveTitles, terminalIds),
   get: (sessionId) => ipcRenderer.invoke(SESSION_CHANNELS.get, { sessionId }),
@@ -852,6 +863,7 @@ contextBridge.exposeInMainWorld('electron', {
   automations: automationsAPI,
   design: {
     independentList: () => ipcRenderer.invoke(DESIGN_CHANNELS.independentList),
+    figmaContext: (workspaceId, worktree, text, read) => ipcRenderer.invoke(DESIGN_CHANNELS.figmaContext, workspaceId, worktree, text, read),
     independentParent: choose => ipcRenderer.invoke(DESIGN_CHANNELS.independentParent, choose),
     independentCreate: (name, parent) => ipcRenderer.invoke(DESIGN_CHANNELS.independentCreate, name, parent),
     independentFolder: original => ipcRenderer.invoke(DESIGN_CHANNELS.independentFolder, original),
@@ -861,15 +873,21 @@ contextBridge.exposeInMainWorld('electron', {
     inspect: lease => ipcRenderer.invoke(DESIGN_CHANNELS.inspect, lease),
     onChanged: callback => subscribeIpcEvent(DESIGN_CHANNELS.changed, callback),
     thumbnail: captureDesignThumbnail,
+    onCanvasQuery,
+    pages: (...args) => ipcRenderer.invoke(DESIGN_CHANNELS.pages, ...args),
+    revisions: (...args) => ipcRenderer.invoke(DESIGN_CHANNELS.revisions, ...args),
     onStopped: callback => subscribeIpcEvent(DESIGN_CHANNELS.stopped, callback),
     relink: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.relink, scope, source),
     remove: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.remove, scope, source),
     onRequested: callback => subscribeIpcEvent(DESIGN_CHANNELS.requested, callback),
+    onLibraryChanged: callback => subscribeIpcEvent(DESIGN_CHANNELS.libraryChanged, callback),
+    onWorkerPreview: callback => subscribeIpcEvent(DESIGN_CHANNELS.workerPreview, callback),
+    sources: scope => ipcRenderer.invoke(DESIGN_CHANNELS.sources, scope),
     pick: scope => ipcRenderer.invoke(DESIGN_CHANNELS.pick, scope),
     create: (scope, name) => ipcRenderer.invoke(DESIGN_CHANNELS.create, scope, name),
     list: scope => ipcRenderer.invoke(DESIGN_CHANNELS.list, scope),
     save: (scope, source, name) => ipcRenderer.invoke(DESIGN_CHANNELS.save, scope, source, name),
-    open: (scope, source, lease) => ipcRenderer.invoke(DESIGN_CHANNELS.open, scope, source, lease),
+    open: (scope, source, lease, terminalId) => ipcRenderer.invoke(DESIGN_CHANNELS.open, scope, source, lease, terminalId),
     close: lease => ipcRenderer.invoke(DESIGN_CHANNELS.close, lease),
     reveal: (scope, source) => ipcRenderer.invoke(DESIGN_CHANNELS.reveal, scope, source),
   } satisfies DesignAPI,
@@ -908,7 +926,6 @@ contextBridge.exposeInMainWorld('electron', {
   office: officeAPI,
   llm: llmAPI,
   externalCli: externalCliAPI,
-  workflowx: workflowxAPI,
   janusChat: janusChatAPI,
   superAgent: superAgentAPI,
   memo: memoAPI,

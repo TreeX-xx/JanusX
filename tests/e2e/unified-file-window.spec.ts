@@ -1,9 +1,79 @@
 import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:http'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+
+test('linked Markdown images open in the workbench and leave the main window recoverable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-markdown-link-'))
+  let app: ElectronApplication | undefined
+  try {
+    const workspacePath = join(root, 'project')
+    await mkdir(join(workspacePath, 'assets'), { recursive: true })
+    const filePath = join(workspacePath, 'README.md')
+    const imagePath = join(workspacePath, 'assets', 'diagram one.svg')
+    await Promise.all([
+      writeFile(filePath, '<a href="./assets/diagram%20one.svg"><img src="./assets/diagram%20one.svg" alt="Linked diagram" /></a>'),
+      writeFile(imagePath, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>'),
+    ])
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'data')}`],
+      env: createDesktopTestEnv(root),
+    })
+    await seedIntroducedLearning(app.context())
+    const main = await app.firstWindow()
+    await main.reload()
+    await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
+    const result = await main.evaluate(async ({ workspacePath, filePath }) => {
+      await window.electron.workspace.create({ path: workspacePath, name: 'Links' })
+      await window.electron.fileTree.load(workspacePath)
+      return window.electron.window.openEditor({ filePath, workspacePath })
+    }, { workspacePath, filePath })
+    expect(result).toMatchObject({ success: true })
+    const shellUrl = main.url()
+    const editor = main.locator('[data-editor-host="embedded"]')
+    const linkedImage = editor.getByRole('img', { name: 'Linked diagram' })
+    const imageWidth = () => expect.poll(() => linkedImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    await imageWidth().toBe(80)
+    const replacement = join(workspacePath, 'assets', 'replacement.svg')
+    await writeFile(replacement, '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="40"><rect width="144" height="40" fill="blue"/></svg>')
+    await rename(replacement, imagePath)
+    await imageWidth().toBe(144)
+    await linkedImage.click()
+    await expect(editor.getByRole('img', { name: 'diagram one.svg' })).toBeVisible()
+    await expect(editor.locator('[data-editor-tab]')).toHaveCount(2)
+    await expect(main).toHaveURL(shellUrl)
+
+    const native = await app.browserWindow(main)
+    await native.evaluate(window => { window.hide() })
+    await app.evaluate(({ app }) => { app.emit('activate') })
+    await expect.poll(() => native.evaluate(window => window.isVisible())).toBe(true)
+    await editor.locator('[data-editor-tab]').filter({ hasText: 'README.md' }).click()
+    await expect(editor.getByRole('img', { name: 'Linked diagram' })).toBeVisible()
+
+    // Observe the canceled navigation in Electron since Playwright can wait for a commit that never comes.
+    const navigation = await native.evaluate(async window => {
+      const contents = window.webContents
+      const attempted = new Promise<boolean>(resolve => {
+        contents.once('will-navigate', event => resolve(event.defaultPrevented))
+      })
+      await contents.executeJavaScript(`{
+        const link = document.createElement('a')
+        link.href = './index.html?unexpected=1'
+        document.body.append(link)
+        link.click()
+        link.remove()
+      }`)
+      const prevented = await attempted
+      return { prevented, url: contents.getURL() }
+    })
+    expect(navigation).toEqual({ prevented: true, url: shellUrl })
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('default embedded opens, whole-session float and re-embed preserve drafts and subsequent routing', async ({}, testInfo) => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-unified-files-'))
@@ -46,12 +116,31 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await embedded.locator('.monaco-editor').click()
     await main.keyboard.press('Control+End')
     await main.keyboard.type('// unsaved migration')
-    await embedded.getByRole('button', { name: '收起文件面板' }).click()
+    await main.locator('[data-tools-toggle]').click()
     await expect(embedded).toBeHidden()
     expect(await retained!.evaluate(el => el.isConnected)).toBe(true)
-    await main.locator('[data-editor-toggle]').click()
+    await main.locator('[data-tools-toggle]').click()
     await expect(embedded).toBeVisible()
     await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
+    const more = embedded.getByRole('button', { name: '更多文件操作' })
+    const menu = main.getByRole('dialog', { name: '更多文件操作' })
+    const themeWrites = await main.evaluateHandle(() => {
+      const attributes: string[] = []
+      const observer = new MutationObserver(records => {
+        for (const record of records) attributes.push(record.attributeName!)
+      })
+      observer.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-plugin-theme'] })
+      return () => {
+        observer.disconnect()
+        return attributes
+      }
+    })
+    await more.click()
+    await expect(menu.getByRole('button', { name: '复制绝对路径' })).toBeFocused()
+    expect(await themeWrites.evaluate(finish => finish())).toEqual([])
+    await themeWrites.dispose()
+    await main.keyboard.press('Escape')
+    await expect(more).toBeFocused()
     await open(second)
     await expect(embedded.locator('.preview-scroll-viewport')).toContainText('Hello file window')
     await expect(embedded.locator('.monaco-editor')).toHaveCount(0)
@@ -95,7 +184,7 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
     await expect(embedded.getByRole('button', { name: '重试', exact: true })).toBeVisible()
     await expect(embedded.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
-    await embedded.getByRole('button', { name: '收起文件面板' }).click()
+    await main.locator('[data-tools-toggle]').click()
     await expect(embedded).toBeHidden()
     await open(first)
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
@@ -149,6 +238,26 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
     }, { surfaceId, url: `http://127.0.0.1:${address.port}/` })
     const nativeViews = () => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.map(view => view.getBounds()))
     await expect.poll(nativeViews).toHaveLength(1)
+    const fileTab = main.locator('[data-tab-id="file-preview"]')
+    const panes = main.locator('[data-pane-region="tools"] [data-pane-id]')
+    await expect(panes).toHaveCount(1)
+    await expect(editor).toBeHidden()
+    await fileTab.click()
+    await expect(editor).toBeVisible()
+    await expect.poll(nativeViews).toHaveLength(0)
+    const rect = (await panes.boundingBox())!
+    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height * .88 }
+    await expect.poll(() => main.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, point)).toBe('IFRAME')
+    const source = (await tab.boundingBox())!
+    await main.mouse.move(source.x + 20, source.y + 12)
+    await main.mouse.down()
+    await main.mouse.move(source.x + 32, source.y + 12)
+    await expect(main.locator('[data-tab-drag-clone]')).toBeVisible()
+    await main.mouse.move(point.x, point.y, { steps: 10 })
+    await expect(main.locator('[data-tab-drag-hint]')).toHaveAttribute('data-zone', 'bottom')
+    await main.mouse.up()
+    await expect(panes).toHaveCount(2)
+    await expect.poll(nativeViews).toHaveLength(1)
     const frame = editor.frameLocator('iframe')
     await expect(frame.locator('#page')).toHaveAttribute('data-ready', 'yes')
     await editor.getByRole('button', { name: 'Preview options' }).click()
@@ -164,9 +273,9 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
     await main.getByRole('menuitem', { name: 'Show tools' }).click()
     await expect.poll(nativeViews).toHaveLength(1)
     expect(await main.evaluate(id => (window as any).electron.browser.getState(id).then((state: any) => state.surfaceId), surfaceId)).toBe(surfaceId)
-    await editor.getByRole('button', { name: 'Collapse file panel' }).click()
+    await main.locator('[data-tools-toggle]').click()
     await expect(editor).toBeHidden()
-    await main.locator('[data-editor-toggle]').click()
+    await main.locator('[data-tools-toggle]').click()
     await expect(editor).toBeVisible()
     await expect(editor.getByRole('radio', { name: 'Preview', exact: true })).toBeChecked()
     await main.screenshot({ path: testInfo.outputPath('native-and-preview.png') })

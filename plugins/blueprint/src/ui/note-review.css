@@ -15,7 +15,9 @@
 .bp-note-review__heading { scroll-margin-top: calc(var(--note-toolbar-height, 48px) + 8px); }
 
 .bp-note-review__run { white-space: nowrap; }
-.bp-note-review__status { display: flex; align-items: center; gap: 6px; line-height: 1.6; overflow-wrap: anywhere; }
+.bp-note-review__heading .bp-reader-card__title-row { flex-wrap: wrap; gap: 4px; }
+.bp-note-review__heading .bp-reader-card__title-row .bp-reader-card__toggle { flex: 1 0 auto; }
+.bp-note-review__heading .bp-note-review__status { margin: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; line-height: 1.6; overflow-wrap: anywhere; }
 .bp-note-review__spinner { flex: none; width: 10px; height: 10px; margin-top: 2px; border: 1px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: note-review-spin 900ms linear infinite; }
 .bp-note-review__structure { margin: 8px 0; padding: 8px 0; border-bottom: 1px solid var(--shell-border); }
 .bp-note-review__structure[data-state='invalid'] { color: var(--shell-text); }

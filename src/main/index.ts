@@ -139,7 +139,7 @@ async function runLlmRuntimeSmoke(): Promise<void> {
 // packaged runtime check exercises every import startup performs. A dependency
 // that packaging nested away from app.asar's node_modules root surfaces here as
 // ERR_MODULE_NOT_FOUND, not as a missing feature at runtime.
-// Note: entry — see .agents/notes/desktop/packaged-hoisted-deps.md
+// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
 function importBootstrapModules() {
   return Promise.all([
     import('./ipc/handlers'),
@@ -155,7 +155,6 @@ function importBootstrapModules() {
     import('./windows/editor-window'),
     import('./windows/main-window'),
     import('./windows/register-window-ipc'),
-    import('./remote-notifications/feishu-inbound/runtime'),
     import('./browser/surface-manager'),
   ])
 }
@@ -210,12 +209,11 @@ async function bootstrapApp(): Promise<void> {
     { EditorWindowManager },
     { createMainWindow },
     { registerWindowIpc },
-    { feishuInboundRuntime },
     { BrowserSurfaceManager },
   ] = await importBootstrapModules()
 
   // Resolve persisted theme before any startup/second-instance window can be created.
-  // Note: .agents/notes/workbench/standalone-editor-initial-theme.md
+  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
   const { configService } = await import('./config/service')
   const config = await configService.get()
 
@@ -251,7 +249,6 @@ async function bootstrapApp(): Promise<void> {
     destroyToast: () => desktopToastWindow.destroy(),
     closeEditors: () => editorWindows.closeAll(),
     destroyBrowserSurfaces: () => browserSurfaces.destroyAll(),
-    stopCompanion: () => feishuInboundRuntime.stop(),
   })
 
   function createWindow(): void {
@@ -259,7 +256,6 @@ async function bootstrapApp(): Promise<void> {
     mainWindow = createMainWindow(() => {
       pet.destroy()
       officeArtifactIndex.disposeAll()
-      void feishuInboundRuntime.stop()
       mainWindow = null
       if (process.platform === 'darwin') return
       if (appShutdown.isQuitting) return
@@ -274,7 +270,6 @@ async function bootstrapApp(): Promise<void> {
       browserSurfaces,
     })
     pet.sync()
-    feishuInboundRuntime.configure(mainWindow)
     // Win P0 自动更新：读持久化开关，延迟首检 + 6h 轮询；其余形态内部降级。
     void Promise.all([import('./updater/service'), import('./config/service')]).then(
       ([{ updateService }, { configService }]) => {
@@ -290,7 +285,6 @@ async function bootstrapApp(): Promise<void> {
     ).catch((err) => {
       console.error('[updater] service init failed:', err)
     })
-    void feishuInboundRuntime.reconfigure()
   }
 
   function showMainWindow(): void {
@@ -344,7 +338,7 @@ async function bootstrapApp(): Promise<void> {
   }
   const { resolveBundledOfficecliBinary } = await import('./office/office-bundled-path')
   officecliManager.configureBundledBinaryPath(
-    // Note: development assets live in the checkout — .agents/notes/desktop/officecli-bundled.md
+    // Note: development assets live in the checkout — .agents/notes/workbench/files/officecli-bundled.md
     resolveBundledOfficecliBinary({ resourcesPath: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources') }),
   )
   await initializeOfficecliProvider()

@@ -5,15 +5,11 @@
   "kind": "module",
   "lifecycle": "accepted",
   "created": "2026-10-08",
-  "updated": "2026-10-08T09:06:56.496Z",
+  "updated": "2026-12-12T05:27:54.851Z",
   "parent": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/dc1aca7c-408f-406d-add4-ba78d556b662",
-  "moduleState": "partial",
+  "moduleState": "implemented",
   "codeRefs": [
-    {
-      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
-      "path": "src/main/harness/task-thread.ts",
-      "role": "entry"
-    },
+    {"repoId":"972afef3-2fc7-49de-a3ee-7e041225d28c","path":"src/main/harness/task-thread.ts","role":"entry"},
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
       "path": "src/renderer/src/components/janus/janusChatConversations.ts",
@@ -28,16 +24,18 @@
 }
 ---
 
-# 项目对话与任务线程
+# 项目对话与 Task 线程
 
 ## Responsibility
 
-维护项目对话的身份与激活，以及 Task run 关联线程的持久化和恢复上下文。线程保存交互连续性，Task、run 与回执仍是正式执行事实。
+维护 Janus 对话与项目视图的绑定，并提供已有 Task 的本地线程和实施记录。
 
 ## Design
 
-项目会话按工作区及 viewRef 绑定，普通节点选择不重新创建对话；蓝图专用生命周期见 [行为与验收](../../blueprint/maintenance/tasks/blueprint-workspace-dialog.md)。Task 线程从本地 run 与 thread.json 派生列表，不建立第二份执行索引。执行与评估入口由 Agent 对话与执行模块负责，只有 Main 维护 Task 文档。
+项目会话按工作区和 viewRef 激活。切换焦点时沿用原对话，具体选择由[会话控制器](../../../../src/renderer/src/components/janus/janusChatConversations.ts)管理。蓝图插件中的[维护对话](../../blueprint/maintenance/module.md)独立绑定实际工作树。
+
+[线程读取器](../../../../src/main/harness/task-thread.ts)按运行记录查找本地线程。查看历史不会创建新线程。运行结果和可携带回执由[Task 适配器](../../agent/harness/module.md)读取。
 
 ## Related documents
 
-[persistent-task-threads](persistent-task-threads.md) 维护 Task run 线程持久化；[project-conversation-controller](project-conversation-controller.md) 维护项目对话激活；[thread-registry-activation](thread-registry-activation.md) 维护线程注册与确认关闭。
+[历史线程读取](thread-registry-activation.md)维护当前接口。[项目对话沿革](project-conversation-controller.md)和[早期线程格式](persistent-task-threads.md)仅供解释旧记录。

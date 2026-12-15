@@ -1,5 +1,5 @@
 // Note: GitLab.com provider over the user's glab CLI — see
-// .agents/notes/remote/gitlab-provider-reviews.md
+// .agents/notes/plugins/repository/gitlab-provider-reviews.md
 import type {
   FailedCheckLog,
   HostedCheck,

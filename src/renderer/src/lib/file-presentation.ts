@@ -24,6 +24,7 @@ const COLOR_TOKENS: Record<FileSemanticKind, FileIconColorToken> = {
   markdown: 'markup',
   data: 'data',
   image: 'media',
+  video: 'media',
   database: 'storage',
   archive: 'storage',
   config: 'muted',

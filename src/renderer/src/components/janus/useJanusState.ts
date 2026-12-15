@@ -1,3 +1,4 @@
+import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 import { useEffect, useState } from 'react'
 import { useRunningStore } from '@/stores/running'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -12,12 +13,9 @@ import type { Workspace } from '@/types'
    后台运行仅通过 hasRunning/runningCount 暴露，不再覆盖本体。
    ════════════════════════════════════════════════════════════ */
 
-// Note: .agents/notes/workbench/island-hifi-optimized-alignment.md
-const WORKSPACE_GLANCE_HOLD_MS = 300
-interface WorkspaceGlance {
-  direction: 'up' | 'down'
-  tucked: boolean
-}
+// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md
+const WORKSPACE_GLANCE_HOLD_MS = 820
+type WorkspaceGlance = 'up' | 'down'
 
 interface JanusState {
   mode: JanusMode
@@ -38,7 +36,6 @@ export function useJanusState(): JanusState {
 
   useEffect(() => {
     let settleTimer: number | undefined
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const settle = () => {
       window.clearTimeout(settleTimer)
       setWorkspaceGlance(undefined)
@@ -49,20 +46,19 @@ export function useJanusState(): JanusState {
       if (from === to) return
 
       const pair = sortWorkspaceSidebar(next.workspaces.filter(w => w.id === from || w.id === to))
-      if (pair.length !== 2 || reducedMotion.matches) {
+      if (pair.length !== 2 || prefersReducedMotion()) {
         settle()
         return
       }
-      const direction = pair[0].id === from ? 'down' : 'up'
-      // Another step in the same direction folds the back pane in or out while the eyes stay on target.
-      setWorkspaceGlance(current => ({ direction, tucked: current?.direction === direction && !current.tucked }))
+      // Same-direction steps extend the look. A reversal retargets the running CSS transitions.
+      setWorkspaceGlance(pair[0].id === from ? 'down' : 'up')
       window.clearTimeout(settleTimer)
       settleTimer = window.setTimeout(settle, WORKSPACE_GLANCE_HOLD_MS)
     })
-    reducedMotion.addEventListener('change', settle)
+    const unsubscribeMotion = subscribeReducedMotion(settle)
     return () => {
       unsubscribe()
-      reducedMotion.removeEventListener('change', settle)
+      unsubscribeMotion()
       window.clearTimeout(settleTimer)
     }
   }, [])

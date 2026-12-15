@@ -25,6 +25,28 @@ test('memo labels and conversation hints retain readable contrast on white', asy
   await expect.poll(() => contrastOnWhite(hint)).toBeGreaterThanOrEqual(4.5)
 })
 
+test('selected file rows use neutral colors across live theme changes', async ({ page }) => {
+  await page.goto('/theme-surfaces.html?selectedFile=file.bin')
+  const selectedFile = page.locator('[data-file-path][data-selected="true"][data-git-ignored="true"]')
+  await expect(selectedFile).toBeVisible()
+  for (const theme of ['dark', 'planche', 'white']) {
+    await page.getByRole('button', { name: theme, exact: true }).click()
+    await selectedFile.hover()
+    const { color, background } = await selectedFile.evaluate(element => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--shell-text)'
+      probe.style.backgroundColor = 'var(--shell-active)'
+      element.append(probe)
+      const { color, backgroundColor: background } = getComputedStyle(probe)
+      probe.remove()
+      return { color, background }
+    })
+    await expect(selectedFile).toHaveCSS('background-color', background)
+    await expect(selectedFile).toHaveCSS('color', color)
+    await expect(selectedFile.locator('[data-file-kind]')).toHaveCSS('color', color)
+  }
+})
+
 test('terminal and file icons remain readable across live theme changes', async ({ page }) => {
   await page.goto('/theme-surfaces.html')
   const selector = page.getByRole('region', { name: 'Terminal selector', exact: true })

@@ -126,6 +126,11 @@ describe('modern asset validation', () => {
 })
 
 describe('skills-sync gate', () => {
+  it('accepts workspaces that obtain their skills through MCP', async () => {
+    const root = await makeTree({})
+    expect(checkSkillsSync(root)).toEqual({ errors: [], warnings: [], compared: 0 })
+  })
+
   it('compares matching host skills without requiring personal checkout files', async () => {
     const root = await makeTree({
       '.claude/skills/example/SKILL.md': 'Read .claude/skills/example/guide.md and CLAUDE.md.\n',

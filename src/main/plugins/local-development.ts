@@ -1,4 +1,4 @@
-// Note: isolated manual plugin testing — .agents/notes/planning/blueprint-official-plugin.md
+// Note: isolated manual plugin testing — .agents/notes/blueprint/blueprint-official-plugin.md
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { PluginService } from './service'

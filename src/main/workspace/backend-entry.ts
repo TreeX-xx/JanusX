@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/workspace-runtime-import.md
+// Note: .agents/notes/workspace/workspace-runtime-import.md
 // Bundled without Electron; this process runs on the Linux workspace host.
 import { createInterface } from 'node:readline'
 import { realpath, stat } from 'node:fs/promises'

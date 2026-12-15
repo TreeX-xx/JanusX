@@ -1,5 +1,5 @@
 import { NoteRepairService } from './note-repair'
-// Note: product-owned review assembly — see .agents/notes/blueprint/maintenance/note-content-review.md
+// Note: product-owned review assembly — see .agents/notes/blueprint/review/note-content-review.md
 import { join, resolve } from 'node:path'
 import { BlueprintReadTasks, abortableRead } from '../read-task'
 import { realpath } from 'node:fs/promises'

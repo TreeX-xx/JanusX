@@ -2,7 +2,7 @@
 // pattern) — see
 // .agents/notes/sessions/records/session-engine-capabilities.md
 // Note: external transcript backfill reads provider session stores — see
-// .agents/notes/sessions/records/external-session-transcript-backfill.md
+// .agents/notes/sessions/records/external-session-backfill.md
 import { homedir } from 'node:os'
 import { providerPathContext, resolveProviderPaths } from '../external-cli/provider-paths'
 import type { AgentHookSource } from './agent-hook-types'

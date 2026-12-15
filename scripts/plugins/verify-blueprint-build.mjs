@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/blueprint-official-plugin.md — build outside the host checkout from public package archives.
+// Note: .agents/notes/blueprint/blueprint-official-plugin.md — build outside the host checkout from public package archives.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'

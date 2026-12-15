@@ -30,7 +30,7 @@ function fixture(id = 'a') {
   const emit = vi.fn<(quota: CodexQuota | null) => void>()
   const session = new CodexQuotaSession(id, rpc, emit)
   onTestFinished(() => session.invalidate())
-  return { session, rpc, settings, identity, status, getQuota, latest: () => emit.mock.lastCall?.[0] }
+  return { session, rpc, settings, identity, status, getQuota, emit, latest: () => emit.mock.lastCall?.[0] }
 }
 
 it.each(['apikey', 'signed out', 'external tokens', 'custom provider', 'custom endpoint', 'custom profile', 'custom backend'])(
@@ -75,6 +75,111 @@ it('shares account requests, tracks freshness per window and throttles manual re
   vi.setSystemTime(start + 370_000)
   await b.session.read('/', 'details')
   expect(b.getQuota).toHaveBeenCalledTimes(2)
+})
+
+it('reuses verified bindings on rapid focus changes and rechecks on invalidation', async () => {
+  const a = fixture(), b = fixture('b')
+  for (let i = 0; i < 6; i++) {
+    await a.session.read('/', 'visible')
+    await b.session.read('/', 'visible')
+  }
+  for (const f of [a, b]) {
+    expect(f.rpc.mock.calls.filter(([method]) => method === 'account/read')).toHaveLength(1)
+    expect(f.rpc.mock.calls.filter(([method]) => method === 'config/read')).toHaveLength(1)
+  }
+  expect(a.getQuota).toHaveBeenCalledTimes(1)
+  expect(b.getQuota).not.toHaveBeenCalled()
+
+  b.session.invalidate()
+  b.identity.workspaceRouting.chatgptAccountId = 'other'
+  b.getQuota.mockResolvedValueOnce({ accountId: 'other', rateLimits: { primary: win(8, 300) } })
+  await b.session.read('/', 'visible')
+  a.session.push({ primary: win(77, 300) })
+  expect(b.latest()?.primary?.used).toBe(8)
+  expect(a.latest()?.primary?.used).toBe(77)
+  vi.setSystemTime(start + 60_000)
+  b.identity.account = null
+  await b.session.read('/', 'visible')
+  expect(b.latest()).toBeNull()
+})
+
+it('keeps terminals separate when only the email and workspace name match', async () => {
+  const a = fixture(), b = fixture('b')
+  for (const f of [a, b]) {
+    delete f.identity.workspaceRouting
+    delete f.identity.userId
+    f.identity.account.workspaceName = 'Personal'
+  }
+  await Promise.all([a.session.read('/', 'visible'), b.session.read('/', 'visible')])
+  expect(a.getQuota).toHaveBeenCalledTimes(1)
+  expect(b.getQuota).toHaveBeenCalledTimes(1)
+  await a.session.push({ primary: win(75, 300) })
+  expect(b.latest()?.primary?.used).toBe(28)
+})
+
+it('shares native pushes from an unselected thread without starting a background quota read', async () => {
+  const active = fixture(), background = fixture('inactive')
+  await active.session.read('/', 'visible')
+  const adapter = new DesktopCodexConversation('background', () => adapter.syncQuotaThread())
+  onTestFinished(() => adapter.dispose())
+  const wire = adapter as any
+  wire.quotaCwd = '/tmp'
+  wire.call = background.rpc
+  wire.attach({ id: 'background-thread', modelProvider: 'openai', turns: [] })
+  const notify = (used: number) => wire.receive({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: win(used, 300) } } })
+  notify(40)
+  notify(43)
+  await vi.waitFor(() => expect(active.latest()?.primary?.used).toBe(43))
+  expect(active.latest()?.secondary?.used).toBe(62)
+  await adapter.readQuota('visible')
+  expect(background.rpc.mock.calls.filter(([method]) => method === 'account/read')).toHaveLength(1)
+  expect(background.getQuota).not.toHaveBeenCalled()
+  expect(active.getQuota).toHaveBeenCalledTimes(1)
+
+  wire.receive({ method: 'account/updated', params: {} })
+  background.identity.userId = 'another-user'
+  notify(99)
+  await adapter.readQuota('visible')
+  expect(active.latest()?.primary?.used).toBe(43)
+})
+
+it('does not broadcast unchanged pushes to every tab, but still tracks their freshness', async () => {
+  const a = fixture(), b = fixture('b')
+  await a.session.read('/', 'visible')
+  await b.session.read('/', 'visible')
+  b.emit.mockClear()
+  for (let i = 1; i <= 5; i++) {
+    vi.setSystemTime(start + i * 10_000)
+    await a.session.push(snapshot().rateLimits)
+  }
+  expect(b.emit).not.toHaveBeenCalled()
+  vi.setSystemTime(start + 65_000)
+  await b.session.read('/', 'visible')
+  expect(b.getQuota).not.toHaveBeenCalled()
+  await a.session.push({ primary: win(28, 300, start / 1000 + 300) })
+  expect(b.latest()?.primary?.resetsAt).toBe(start + 300_000)
+})
+
+it('merges a slow first push only into windows that have not advanced during verification', async () => {
+  const a = fixture(), b = fixture('b')
+  await a.session.read('/', 'visible')
+  const delayed = b.session.push({ primary: win(35, 300), secondary: win(65, 10080) }, '/')
+  await a.session.push({ primary: win(42, 300) })
+  await delayed
+  expect(a.latest()).toMatchObject({ primary: { used: 42 }, secondary: { used: 65 } })
+  b.session.invalidate()
+  const cancelled = b.session.push({ secondary: win(99, 10080) }, '/')
+  b.session.invalidate()
+  await cancelled
+  expect(a.latest()?.secondary?.used).toBe(65)
+})
+
+it('fills in the other window on first visibility after a lone background push', async () => {
+  const a = fixture()
+  await a.session.push({ primary: win(28, 300) }, '/')
+  expect(a.getQuota).not.toHaveBeenCalled()
+  await a.session.read('/', 'visible')
+  expect(a.latest()?.secondary?.used).toBe(62)
 })
 
 it('confirms the reset once, retains old data on failure and respects Retry-After even for manual reads', async () => {

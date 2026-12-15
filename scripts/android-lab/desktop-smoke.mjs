@@ -13,13 +13,15 @@ if (!['lan', 'develop'].includes(remoteScope)) throw Error('JANUSX_SMOKE_SCOPE m
 const lanOnly = remoteScope === 'lan'
 const androidPackage = lanOnly ? 'com.janusx.p2plab.lan' : 'com.janusx.p2plab'
 const androidComponent = `${androidPackage}/com.janusx.p2plab.MainActivity`
+const androidSerial = process.env.ANDROID_SERIAL || 'emulator-5554'
 
 const artifacts = resolve('artifacts/android-lab')
 await mkdir(artifacts, { recursive: true })
 const root = await mkdtemp(join(artifacts, 'desktop-smoke-'))
 const tools = process.env.JANUSX_ANDROID_TOOLS || 'D:/JanusX-Android'
-const adbPath = join(tools, 'sdk/platform-tools/adb.exe')
-const adb = (...args) => execFileSync(adbPath, ['-s', process.env.ANDROID_SERIAL || 'emulator-5554', ...args], { encoding: 'utf8' })
+const executable = name => process.platform === 'win32' ? name + '.exe' : name
+const adbPath = join(process.env.ANDROID_HOME || join(tools, 'sdk'), 'platform-tools', executable('adb'))
+const adb = (...args) => execFileSync(adbPath, ['-s', androidSerial, ...args], { encoding: 'utf8' })
 async function findJar(dir) {
   for (const item of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, item.name)
@@ -67,7 +69,9 @@ try {
   await page.evaluate(() => localStorage.setItem('janusx:learning:v1', JSON.stringify({ version: 1, introduced: true })))
   await page.reload()
   const cwd = join(root, 'workspace')
-  await mkdir(cwd)
+  await mkdir(join(cwd, '.claude'), { recursive: true })
+  // Exercise local CLI help with ordinary permissions in this disposable workspace.
+  await writeFile(join(cwd, '.claude/settings.local.json'), JSON.stringify({ permissions: { defaultMode: 'default' } }))
   const workspace = await page.evaluate(path => window.electron.workspace.create({ name: 'Android pairing smoke', path }), cwd)
   const disabledError = await page.evaluate(async options => {
     try { await window.electron.remote.start(options); return '' } catch (error) { return String(error) }
@@ -164,12 +168,12 @@ try {
   await expect(page.getByRole('timer')).not.toHaveText(initialCountdown, { timeout: 4000 })
   passed('Pairing QR shows a live expiry countdown')
   await writeFile(join(root, 'qr.png'), Buffer.from(status.qr.split(',')[1], 'base64'))
-  const jdk = (await readdir(tools)).find(name => name.startsWith('jdk-17'))
-  const core = await findJar(join(tools, 'gradle-cache/caches/modules-2/files-2.1/com.google.zxing/core/3.4.1'))
+  const jdk = process.env.JAVA_HOME || join(tools, (await readdir(tools)).find(name => name.startsWith('jdk-17')))
+  const core = await findJar(join(process.env.GRADLE_USER_HOME || join(tools, 'gradle-cache'), 'caches/modules-2/files-2.1/com.google.zxing/core/3.4.1'))
   const decoder = join(root, 'qr-decoder')
   await mkdir(decoder)
-  execFileSync(join(tools, jdk, 'bin/javac.exe'), ['-encoding', 'UTF-8', '--class-path', core, '-d', decoder, 'scripts/android-lab/ReadPairingQr.java'])
-  execFileSync(join(tools, jdk, 'bin/java.exe'), ['--class-path', core + delimiter + decoder, 'ReadPairingQr', join(root, 'qr.png'), join(root, 'qr.json')])
+  execFileSync(join(jdk, 'bin', executable('javac')), ['-encoding', 'UTF-8', '--class-path', core, '-d', decoder, 'scripts/android-lab/ReadPairingQr.java'])
+  execFileSync(join(jdk, 'bin', executable('java')), ['--class-path', core + delimiter + decoder, 'ReadPairingQr', join(root, 'qr.png'), join(root, 'qr.json')])
   const qr = JSON.parse(await readFile(join(root, 'qr.json'), 'utf8'))
   const signalPort = new URL(qr.signalUrl).port
   qr.signalUrl = `ws://10.0.2.2:${signalPort}/signal`
@@ -185,7 +189,12 @@ try {
   await until(() => adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').includes('SIGNAL failed'), 'unreachable signal diagnosed')
   const failedLog = adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S')
   expect(failedLog).toContain('信令未连通')
-  expect(dumpUi()).toContain('信令未连通')
+  const devices = await android.devices()
+  androidDevice = devices.find(device => device.serial() === androidSerial)
+  await Promise.all(devices.filter(device => device !== androidDevice).map(device => device.close()))
+  if (!androidDevice) throw Error(`Android device ${androidSerial} is unavailable`)
+  const failedPage = await (await androidDevice.webView({ pkg: androidPackage })).page()
+  await expect(failedPage.getByRole('status').filter({ hasText: '信令未连通' })).toBeVisible()
   await writeFile(join(root, 'unreachable-signal.log'), failedLog)
   adb('shell', 'am', 'force-stop', androidPackage)
   adb('logcat', '-c')
@@ -201,12 +210,53 @@ try {
     await writeFile(join(root, 'retry.log'), log)
     passed('First UDP negotiation blocked; Android keeps signaling and second native UDP attempt succeeds')
   }
-  expect(dumpUi()).toMatch(/text="新建 Claude"[^>]*enabled="false"/)
-  passed('Unapproved Android disables terminal creation')
+  const webView = await androidDevice.webView({ pkg: androidPackage })
+  const androidPage = await webView.page()
+  const phoneButton = name => androidPage.getByRole('button', { name, exact: true })
+  const tool = async name => { await phoneButton('终端工具').click(); await phoneButton(name).click() }
+  const disconnect = async () => { await phoneButton('桌面已连接').click(); await phoneButton('断开连接').click() }
+  const approvals = () => (adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').match(/RECV approved/g) || []).length
+  const pairAgain = async () => {
+    await phoneButton('重新配对').click()
+    await phoneButton('粘贴配对信息').click()
+    await androidPage.getByLabel('配对 JSON').fill(JSON.stringify(qr))
+    await phoneButton('连接电脑').click()
+    await expect(androidPage.getByRole('heading', { name: '等待电脑批准' })).toBeVisible({ timeout: 30000 })
+  }
+  await expect(androidPage.getByRole('heading', { name: '等待电脑批准' })).toBeVisible()
+  await expect(phoneButton('新建')).toHaveCount(0)
+  const wordmarkVisible = await androidPage.locator('.wordmark').evaluate(element =>
+    ['::before', '::after'].every(layer => {
+      const style = getComputedStyle(element, layer)
+      return parseFloat(style.width) > 0 && parseFloat(style.height) > 0
+    }))
+  expect(wordmarkVisible).toBe(true)
+  passed('Both JanusX wordmark layers occupy their visible bounds on the installed WebView')
+  await androidPage.screenshot({ path: join(root, 'android-pending.png') })
+  passed('Pending Android shows approval progress and hides the workspace')
+  await page.getByRole('button', { name: '拒绝', exact: true }).click()
+  await expect(androidPage.getByRole('heading', { name: '电脑已拒绝申请' })).toBeVisible()
+  await expect(phoneButton('新建')).toHaveCount(0)
+  await pairAgain()
+  passed('Rejected phone returns to pairing and can submit a valid QR payload through the paste form')
   await page.getByRole('button', { name: '批准', exact: true }).click()
   await until(() => adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').includes('RECV approved'), 'approval reaches Android')
   passed('Desktop approval reaches Android')
-  await tap('新建 Claude')
+  await expect(androidPage.getByRole('heading', { name: '已连接电脑' })).toBeVisible()
+  await expect(androidPage.locator('.facts')).toContainText(workspace.name)
+  await androidPage.screenshot({ path: join(root, 'android-device.png') })
+  await page.getByRole('button', { name: '撤销授权', exact: true }).click()
+  await expect(androidPage.getByRole('heading', { name: '电脑已撤销授权' })).toBeVisible()
+  await expect(phoneButton('进入工作区')).toHaveCount(0)
+  await pairAgain()
+  await page.getByRole('button', { name: '批准', exact: true }).click()
+  await expect(androidPage.getByRole('heading', { name: '已连接电脑' })).toBeVisible()
+  passed('Desktop revocation locks the Android workbench until a fresh pairing is approved')
+  await phoneButton('进入工作区').click()
+  await expect(androidPage.getByText('当前工作区没有打开的终端。')).toBeVisible()
+  await phoneButton('新建').click()
+  await androidPage.getByLabel('会话名称').fill('安卓界面验证')
+  await phoneButton('创建会话').click()
   await until(() => {
     terminalId = adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').match(/TERMINAL created ([a-f0-9-]+) pid=(\d+)/)?.[1]
     return Boolean(terminalId)
@@ -221,13 +271,12 @@ try {
   report.terminal = { id: terminalId, replayBytes: Buffer.byteLength(replay.data), seq: replay.seq, claudeStartupObserved: true }
   await writeFile(join(root, 'terminal-startup.txt'), replay.data)
   passed('Android creates real desktop Claude terminal and receives replay/output')
+  const expand = page.getByRole('button', { name: /展开 Android pairing smoke 的工作树和终端/ })
+  if (await expand.isVisible()) await expand.click()
   await expect(page.locator(`[data-sidebar-terminal="${terminalId}"]`)).toBeVisible()
   await expect(page.locator('.cli-terminal .xterm')).toBeVisible()
-  await expect(page.getByText('手机已连接 · 1 个远程终端', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-mobile-remote]')).toHaveAccessibleName(/手机已连接 · 1 个远程终端/)
   passed('Phone-created Claude terminal appears in desktop sidebar, terminal pane and live status')
-  androidDevice = (await android.devices()).find(d => d.serial() === (process.env.ANDROID_SERIAL || 'emulator-5554'))
-  const webView = await androidDevice.webView({ pkg: androidPackage })
-  const androidPage = await webView.page()
   await androidPage.waitForFunction(() => Boolean(window.mobileTerminal))
   await until(async () => /Claude\s*Code|Anthropic|Welcome|trust/i.test(await androidPage.locator('.xterm-rows').innerText()), 'actual ANSI screen painted on Android', 30000)
   const painted = await androidPage.locator('.xterm-rows').innerText()
@@ -239,11 +288,45 @@ try {
     return surface.getBoundingClientRect().width <= viewport.clientWidth
   })
   expect(fits).toBe(true)
-  await tap('A+')
+  await tool('放大字号')
   await until(async () => await androidPage.evaluate(() => document.getElementById('surface').getBoundingClientRect().width > document.getElementById('viewport').clientWidth), 'readable font supports horizontal pan')
-  await tap('适宽')
+  await tool('适宽')
   await until(async () => await androidPage.evaluate(() => document.getElementById('surface').getBoundingClientRect().width <= document.getElementById('viewport').clientWidth), 'fit-width restores complete screen')
   passed('Phone shows complete terminal width and supports larger text with horizontal pan')
+  await androidPage.getByLabel('回复内容').fill('未发送的草稿')
+  await phoneButton('会话').click()
+  const sessionRow = androidPage.getByRole('button', { name: /安卓界面验证.*Claude Code.*运行中/ })
+  await expect(sessionRow).toBeVisible()
+  await androidPage.screenshot({ path: join(root, 'android-sessions.png') })
+  await androidPage.getByLabel('外观').selectOption('dark')
+  await expect(androidPage.locator('.workbench')).toHaveClass(/dark/)
+  await androidPage.screenshot({ path: join(root, 'android-sessions-dark.png') })
+  await androidPage.getByLabel('外观').selectOption('light')
+  await sessionRow.click()
+  await expect(androidPage.getByLabel('回复内容')).toHaveValue('未发送的草稿')
+  await phoneButton('会话导航').click()
+  await expect(androidPage.getByRole('dialog').locator('[aria-current="page"]')).toHaveText('安卓界面验证')
+  adb('shell', 'input', 'keyevent', '4')
+  await expect(androidPage.getByRole('dialog')).toHaveCount(0)
+  if (process.env.JANUSX_SMOKE_ROTATE === '1') {
+    const auto = adb('shell', 'settings', 'get', 'system', 'accelerometer_rotation').trim()
+    const rotation = adb('shell', 'settings', 'get', 'system', 'user_rotation').trim()
+    try {
+      adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+      adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
+      await androidPage.waitForFunction(() => innerWidth > innerHeight)
+      await androidPage.waitForFunction(() => document.querySelector('.composer').getBoundingClientRect().bottom <= innerHeight + 1 &&
+        document.querySelector('.workbench').clientWidth >= innerWidth - 1)
+      await expect(androidPage.getByLabel('回复内容')).toHaveValue('未发送的草稿')
+      await androidPage.screenshot({ path: join(root, 'android-landscape.png') })
+      passed('Rotating the Android Activity keeps the terminal, draft and composer visible at full landscape width')
+    } finally {
+      adb('shell', 'settings', 'put', 'system', 'user_rotation', rotation)
+      adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', auto)
+    }
+  }
+  await androidPage.getByLabel('回复内容').fill('')
+  passed('Named real session appears in the authorized workspace; appearance and the unsent draft survive navigation')
   await writeFile(join(root, 'android-screen.txt'), painted)
   adb('shell', 'screencap', '-p', '/sdcard/janus-terminal.png')
   adb('pull', '/sdcard/janus-terminal.png', join(root, 'android-terminal.png'))
@@ -265,9 +348,9 @@ try {
     // A known syntax failure must not be replaced by a later generic timeout.
     await delay(21000)
     expect(dumpUi()).toContain('Unexpected token ? [test fixture]')
-    await tap('同步')
+    await Promise.all([androidPage.waitForEvent('domcontentloaded'), tap('同步')])
     await until(async () => /Claude\s*Code|Anthropic|Welcome|trust/i.test(await androidPage.locator('.xterm-rows').innerText()), 'sync recovers renderer after a reported script failure')
-    expect(await androidPage.locator('#loading').isVisible()).toBe(false)
+    await expect(androidPage.locator('#loading')).toBeHidden()
     expect((await page.evaluate(() => window.electron.remote.status())).terminals.map(t => t.id)).toEqual([terminalId])
     passed('Icon errors stay nonfatal; script errors retain their cause past startup deadlines; sync restores the same PTY')
   }
@@ -290,21 +373,19 @@ try {
     expect(renewed.terminals.map(t => t.id)).toEqual([terminalId])
     passed('Accelerated pairing clock rotates QR credentials while the real approved UDP connection and PTY remain alive')
   }
+  if ((await androidPage.locator('.xterm-rows').innerText()).includes('Esc to close')) await tool('Esc')
   const beforeHelp = (await page.evaluate(id => window.electron.terminal.replay(id), terminalId)).seq
-  const editor = dumpUi().match(/<node[^>]*class="android.widget.EditText"[^>]*>/g)?.at(-1)
-  const bounds = editor?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-  if (!bounds) throw Error('Android input field missing')
-  adb('shell', 'input', 'tap', String((+bounds[1] + +bounds[3]) >> 1), String((+bounds[2] + +bounds[4]) >> 1))
+  await androidPage.getByLabel('回复内容').click()
   adb('shell', 'input', 'text', '/help')
-  await tap('发送')
+  await expect(androidPage.getByLabel('回复内容')).toHaveValue('/help')
+  await phoneButton('发送').click()
   await until(async () => {
     const current = await page.evaluate(id => window.electron.terminal.replay(id), terminalId)
     return current.seq > beforeHelp && /Help\s+General\s+Commands/.test(await androidPage.locator('.xterm-rows').innerText())
   }, 'real Claude local help response after Android input', 30000)
   await writeFile(join(root, 'android-help-screen.txt'), await androidPage.locator('.xterm-rows').innerText())
   passed('Android sends /help to the real Claude PTY and paints the resulting local command output')
-  adb('shell', 'input', 'keyevent', '111')
-  await tap('Esc')
+  await tool('Esc')
   await androidPage.evaluate(id => {
     window.mobileTerminal.receive({ type: 'replay-start', terminalId: id, cols: 80, rows: 24, seq: 100 })
     window.mobileTerminal.receive({ type: 'replay-data', terminalId: id, data: '\x1b[2J\x1b[Hdiscard\r\x1b[' })
@@ -313,10 +394,11 @@ try {
   }, terminalId)
   await until(async () => (await androidPage.locator('.xterm-rows').innerText()).includes('中文😀'), 'split VT and Unicode rendering')
   expect(await androidPage.locator('.xterm-rows').innerText()).not.toContain('discard')
-  await tap('同步')
+  await tool('同步')
   await until(async () => /Claude\s*Code|Anthropic|Welcome|trust/i.test(await androidPage.locator('.xterm-rows').innerText()), 'resync restores real terminal after rendering fixture')
   passed('VT rendering fixture handles split erase/cursor sequences and Chinese/emoji, then restores real output')
-  await tap('断开')
+  const beforeReconnect = approvals()
+  await disconnect()
   if (process.env.JANUSX_SMOKE_RETRY === '1') {
     // Wait for the original device's disconnect to reach the host before
     // installing a separate occupied-role fixture. TCP teardown is asynchronous.
@@ -330,25 +412,27 @@ try {
       occupiedSocket.on('message', raw => { if (JSON.parse(String(raw)).type === 'joined') resolve() })
     })
   }
-  await tap('连接')
+  await phoneButton('重新连接').click()
   if (occupiedSocket) {
     await until(() => adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').includes('SIGNAL 尚未加入会话，正在自动重试'), 'temporary room occupancy retried', 5000)
     occupiedSocket.terminate(); occupiedSocket = undefined
     passed('Android waits and retries when the previous signaling role has not yet been released')
   }
-  await until(() => adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').match(/RECV approved/g)?.length >= 2, 'device reconnect approved')
+  await until(() => approvals() > beforeReconnect, 'device reconnect approved')
   await until(async () => /Claude\s*Code|Anthropic|Welcome|trust/i.test(await androidPage.locator('.xterm-rows').innerText()), 'same terminal restored on phone')
   expect((await page.evaluate(() => window.electron.remote.status())).terminals.map(t => t.id)).toEqual([terminalId])
   passed('Reconnect restores the same terminal and screen without creating another process')
-  await tap('断开'); await tap('连接')
-  await until(() => adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').match(/RECV approved/g)?.length >= 3, 'second fast reconnect approved')
+  const beforeSecondReconnect = approvals()
+  await disconnect(); await phoneButton('重新连接').click()
+  await until(() => approvals() > beforeSecondReconnect, 'second fast reconnect approved')
   expect((await page.evaluate(() => window.electron.remote.status())).terminals.map(t => t.id)).toEqual([terminalId])
   passed('Repeated fast reconnect releases the old socket and keeps the same terminal')
   const beforeStopLog = adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S')
   await page.evaluate(() => window.electron.experimental.update({ remoteControl: false }))
   expect((await page.evaluate(() => window.electron.remote.status())).running).toBe(false)
   await until(() => /Desktop left|DATA CLOSED|ICE FAILED|PEER FAILED/.test(adb('logcat', '-d', '-s', 'JanusXP2P:I', '*:S').slice(beforeStopLog.length)), 'desktop stop visible on Android')
-  expect(dumpUi()).toMatch(/text="新建 Claude"[^>]*enabled="false"/)
+  await expect(androidPage.getByRole('heading', { name: '连接已断开' })).toBeVisible()
+  await expect(phoneButton('新建')).toHaveCount(0)
   expect((await page.evaluate(id => window.electron.terminal.replay(id), terminalId)).data.length).toBeGreaterThan(0)
   await page.reload()
   await expect(page.locator('[data-mobile-remote]')).toHaveCount(0)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { bindConversationOutbox, enqueueConversationMessage, conversationOutbox, observeConversationOutbox, removeOutgoingMessage } from '../../src/renderer/src/stores/conversation-outbox'
+import { bindConversationOutbox, discardConversationOutbox, enqueueConversationMessage, conversationOutbox, observeConversationOutbox, removeOutgoingMessage } from '../../src/renderer/src/stores/conversation-outbox'
 import { CODEX_CONVERSATION_CAPABILITIES, type ConversationSnapshot } from '../../src/shared/conversation-display'
 
 function setup() {
@@ -100,6 +100,21 @@ describe('conversation outbox', () => {
     expect(send).toHaveBeenCalledTimes(2)
     state.items.push({ id: 'echo-2', turnId: 'active', type: 'userMessage', text: 'same', status: 'completed' }); publish()
     expect(conversationOutbox(state.id)).toEqual([])
+  })
+
+  it('releases a closed terminal and ignores its late send result after the id is reused', async () => {
+    const { state, send } = setup()
+    let settle!: (value: ConversationSnapshot) => void
+    send.mockImplementationOnce(() => new Promise(resolve => { settle = resolve }))
+    enqueueConversationMessage(state, 'first')
+    discardConversationOutbox(state.id)
+    expect(conversationOutbox(state.id)).toEqual([])
+    bindConversationOutbox(state.id, undefined)
+    const next = { ...state, revision: 0, submitting: true, threadId: 'new-thread' }
+    enqueueConversationMessage(next, 'new draft')
+    settle({ ...state, revision: 50 })
+    await new Promise(done => setTimeout(done, 0))
+    expect(conversationOutbox(state.id)).toMatchObject([{ text: 'new draft', status: 'queued' }])
   })
 
   it('dispatches a new entry using the newest snapshot when the composer still has an older one', () => {

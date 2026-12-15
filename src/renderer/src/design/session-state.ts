@@ -1,20 +1,20 @@
 import { create } from 'zustand'
 import type { DesignScope } from '../../../shared/ipc/design'
 
-export type DesignPage = 'home' | 'preview' | 'create' | 'import' | 'projectPage'
-export type PreviewMode = 'design' | 'interaction'
-export interface DesignElement { tag: string; label: string; selector: string }
-export interface DesignSession {
-  source: string; selection?: DesignElement; page: DesignPage; thumbnail?: string; mode?: PreviewMode
-  recent: string[]
-}
+import type { DesignSession } from '../../../shared/design/panel'
+export type { DesignPage, PreviewMode, DesignElement, DesignSession } from '../../../shared/design/panel'
+
+export interface SuperAgentDesignTarget extends DesignScope { conversationId: string; workId?: string; title: string; branch?: string }
+export const superAgentDesignSessionKey = (target: SuperAgentDesignTarget) => designSessionKey(target, `superagent:${target.conversationId}:${target.workId ?? 'project'}`)
+export const useSuperAgentDesignTarget = create<{ target?: SuperAgentDesignTarget }>(() => ({}))
+
 export const initialDesignSession: DesignSession = { source: '', page: 'home', recent: [] }
 export const useDesignSessions = create<{ sessions: Record<string, DesignSession> }>(() => ({ sessions: {} }))
 export function setDesignSession(key: string, patch: Partial<DesignSession>) {
   useDesignSessions.setState(({ sessions }) => {
     const previous = sessions[key] ?? initialDesignSession
     const next = { ...previous, ...patch }
-    if (next.source !== previous.source) { delete next.thumbnail; delete next.selection; next.mode = 'interaction' }
+    if (next.source !== previous.source) { delete next.thumbnail; delete next.selection; delete next.viewport; next.mode = 'interaction' }
     const result = { ...sessions }
     delete result[key]
     result[key] = next

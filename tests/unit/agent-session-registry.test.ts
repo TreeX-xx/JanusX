@@ -42,6 +42,82 @@ function createInput(terminalId: string, workspaceId = 'ws-1') {
 }
 
 describe('agent session registry', () => {
+  it('keeps the sidebar scoped to the current native conversation across /new, /clear and resume', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const row = registry.createSession({ ...createInput('term'), providerSessionId: 'old' })
+    const summary = () => registry.recentSessions({ workspaceIds: ['ws-1'], terminalIds: ['term'],
+      historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [] }).sessions[0]
+    const snapshot = (threadId: string, ...messages: string[]) => ({ threadId, truncated: false,
+      items: messages.map((text, i) => ({ id: String(i), turnId: String(i), type: 'userMessage' as const, text, status: 'completed' as const })) })
+    registry.noteProviderTitle('term', 'old', 'Old title')
+    registry.notePrompt('term', 'Old question')
+    registry.recordTurnEnd('term', 'done', undefined, 'Old response')
+    registry.notePrompt('term', '/new')
+    expect(summary().title).toBeUndefined()
+    expect(summary().firstPrompt).toBe('')
+    registry.noteProviderSession('term', 'new')
+    registry.noteProviderTitle('term', 'old', 'Late title')
+    registry.noteSidebarSnapshot('term', snapshot('old', 'Late echo'))
+    expect(summary()).toMatchObject({ firstPrompt: '', conversationPreview: undefined })
+    expect(summary().title).toBeUndefined()
+    registry.noteSidebarSnapshot('term', snapshot('new', 'New task', 'Latest question'))
+    expect(summary()).toMatchObject({ firstPrompt: 'New task', conversationPreview: 'Latest question' })
+    registry.noteSidebarSnapshot('term', { ...snapshot('new'), items: [
+      ...snapshot('new', 'New task', 'Latest question').items,
+      { type: 'fileChange', id: 'file', turnId: '1', status: 'completed', text: '', files: [{ path: 'ui.tsx', diff: 'private patch' }] },
+    ] })
+    expect(summary().recentFile).toBe('ui.tsx')
+    registry.noteProviderSession('term', 'old')
+    expect(summary().recentFile).toBeUndefined()
+    registry.noteSidebarSnapshot('term', snapshot('old', 'Old question'))
+    expect(summary().firstPrompt).toBe('Old question')
+    expect(row.turns).toHaveLength(1)
+    expect(row.firstPrompt).toBe('Old question')
+  })
+
+  it('hides the previous OpenCode title on its home screen until the new thread binds', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    registry.createSession({ ...createInput('term'), engine: 'opencode', providerSessionId: 'old' })
+    const summary = () => registry.recentSessions({ workspaceIds: ['ws-1'], terminalIds: ['term'],
+      historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [] }).sessions[0]
+    registry.noteProviderTitle('term', 'old', 'Old title')
+    registry.noteSidebarSnapshot('term', { threadId: 'old', items: [], truncated: false }, true)
+    expect(summary().title).toBeUndefined()
+    registry.notePrompt('term', 'First native message')
+    registry.noteProviderSession('term', 'new')
+    registry.notePrompt('term', 'Follow up')
+    expect(summary()).toMatchObject({ firstPrompt: 'First native message', conversationPreview: 'Follow up' })
+  })
+
+  it('pages a consistent newest-first history, searches older prose and counts other scopes', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const importRow = (id: number, cwd: string) => registry.importExternalSession({
+      engine: 'claude', providerSessionId: String(id), transcriptPath: `/logs/${id}`, cwd,
+      firstPrompt: 'Initial question', lastExcerpt: id === 0 ? 'A unique search target' : 'Response',
+      turnCount: 1, updatedAt: new Date(1700000000000 + id * 1000).toISOString(),
+    })
+    registry.beginBatch()
+    const oldest = importRow(0, '/repo/linked')
+    for (let n = 1; n <= 24; n++) importRow(n, '/repo')
+    const archived = importRow(25, '/repo-other')
+    registry.archiveSession(archived.id)
+    const filter = { cwd: '/repo' }
+    const page = registry.historyPage({ filter, limit: 20 })
+    expect(page).toMatchObject({ total: 25, offset: 0, counts: { all: 25, archived: 1 } })
+    expect(page.sessions).toHaveLength(20)
+    const next = registry.historyPage({ filter, limit: 20, offset: 20, revision: page.revision })
+    expect(next.offset).toBe(20)
+    expect([...page.sessions, ...next.sessions]).toEqual(registry.listSessions(filter))
+    expect(registry.historyPage({ filter: { ...filter, search: 'UNIQUE search' }, limit: 20 }).sessions[0].id).toBe(oldest.id)
+    expect(registry.historyPage({ filter: { archivedOnly: true }, limit: 20 }).sessions.map(s => s.id)).toEqual([archived.id])
+    const newest = importRow(26, '/repo')
+    const changed = registry.historyPage({ filter, limit: 20, offset: 20, revision: page.revision })
+    expect(changed.offset).toBe(0)
+    expect(changed.sessions).toHaveLength(26)
+    expect(changed.sessions[0].id).toBe(newest.id)
+    registry.endBatch()
+  })
+
   it('reads recent summaries with exact live and unambiguous closed-terminal bindings', async () => {
     const registry = track(new AgentSessionRegistry(await userDataDir()))
     const live = registry.createSession(createInput('live'))
@@ -841,7 +917,7 @@ describe('agent session registry', () => {
     registry.notePrompt('summary-term', 'initial question')
     registry.recordTurnEnd('summary-term', 'done', undefined, 'initial answer')
     registry.notePrompt('summary-term', 'follow-up question')
-    registry.recordTurnEnd('summary-term', 'done', undefined, 'latest answer')
+    registry.recordTurnEnd('summary-term', 'done', undefined, '## Result\n- latest answer')
     registry.noteProviderSession('summary-term', 'summary-provider')
     registry.importExternalSession({
       engine: 'codex', cwd: '/repo', providerSessionId: 'summary-provider',
@@ -850,7 +926,7 @@ describe('agent session registry', () => {
     })
     expect(registry.listSessions()[0]).toMatchObject({
       title: 'Conversation overview', firstPrompt: 'initial question',
-      conversationPreview: 'follow-up question · latest answer',
+      conversationPreview: 'follow-up question\n\n·\n\n## Result\n- latest answer',
     })
     await registry.flush()
     const reloaded = track(new AgentSessionRegistry(data))
