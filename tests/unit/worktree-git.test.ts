@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -56,9 +56,11 @@ describe('parseGitRemote', () => {
 
 describe('samePath', () => {
   it('unifies git and native spellings so main never duplicates', () => {
-    expect(samePath('C:/Users/Tree/Desktop/git/JanusX', 'C:\\Users\\Tree\\Desktop\\git\\JanusX')).toBe(true)
-    expect(samePath('C:\\Users\\Tree\\Desktop\\git\\JanusX', 'C:\\Users\\Tree\\Desktop\\git\\Other')).toBe(false)
-    expect(normalizeFsPath('C:/a/b/../b')).toBe(normalizeFsPath('C:\\a\\b'))
+    const native = join(tmpdir(), 'Tree', 'Desktop', 'git', 'JanusX')
+    const git = native.split(sep).join('/')
+    expect(samePath(git, native)).toBe(true)
+    expect(samePath(native, join(native, '..', 'Other'))).toBe(false)
+    expect(normalizeFsPath(git + '/../JanusX')).toBe(normalizeFsPath(native))
   })
 })
 
@@ -76,7 +78,8 @@ describe.skipIf(!gitAvailable())('listWorktrees against real git', () => {
     roots.push(created.worktree.path)
     const worktrees = await listWorktrees('ws-1', repo)
     expect(worktrees).toHaveLength(2)
-    expect(worktrees[1].path).not.toContain('/')
+    expect(worktrees[1].path).toBe(created.worktree.path)
+    expect(worktrees[1].path).not.toContain(sep === '/' ? '\\' : '/')
     await removeWorktree(repo, created.worktree.path)
   })
 
@@ -251,8 +254,8 @@ async function initRepo(): Promise<string> {
   await git(['config', 'user.email', 'test@local'])
   await git(['config', 'user.name', 'test'])
   const { writeFile, mkdir } = await import('node:fs/promises')
-  // Realistic checkout: dependencies and secrets stay untracked.
-  await writeFile(join(dir, '.gitignore'), 'node_modules/\n.env\n.env.local\n')
+  // Ignore both the dependency directory and the symlink created in POSIX worktrees.
+  await writeFile(join(dir, '.gitignore'), 'node_modules\n.env\n.env.local\n')
   await writeFile(join(dir, 'README.md'), '# repo\n')
   await mkdir(join(dir, 'node_modules'))
   await writeFile(join(dir, 'node_modules', 'pkg.json'), '{}')

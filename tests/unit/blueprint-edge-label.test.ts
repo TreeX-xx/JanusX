@@ -41,7 +41,7 @@ beforeAll(async () => {
       relPath: `.agents/notes/${n}.md`, sha256: 'a'.repeat(64),
     })) }, 'C:/interface-fixture')
   const result = await build({ stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
-    import React, {useState} from 'react'; import {createRoot} from 'react-dom/client';
+    import React, {useState} from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
     import {Graph} from './plugins/blueprint/src/ui/Graph';
     import './plugins/blueprint/src/ui/style.css';
     import './src/renderer/src/styles/themes.generated.css';
@@ -53,7 +53,9 @@ beforeAll(async () => {
           select={select} enter={() => {}} remember={() => {}} save={() => {}} suggestions={{}} query="" />
       </div>;
     }
-    createRoot(document.getElementById('root')).render(<Fixture/>);
+    // Mount before the first ResizeObserver delivery so React Flow measures all handles.
+    const root = createRoot(document.getElementById('root'));
+    flushSync(() => root.render(<Fixture/>));
   ` }, bundle: true, write: false, outfile: 'edge-label-ui.js', jsx: 'automatic', format: 'iife' })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
   css = result.outputFiles.find(file => file.path.endsWith('.css'))!.text
