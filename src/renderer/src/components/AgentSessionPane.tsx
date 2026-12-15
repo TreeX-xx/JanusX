@@ -17,7 +17,7 @@ import { ConversationFileChanges, ConversationFileChangesPanel, useTurnFilesPane
 import { ConversationImages } from './ConversationImages'
 import { ConversationImagePreviewScope } from './ConversationImagePreview'
 import { conversationImageText } from '../../../shared/conversation-images'
-import { createConversationTurns } from '../lib/conversation-turns'
+import { createConversationTurns, type ConversationTurn } from '../lib/conversation-turns'
 import { VirtualHistory, type HistoryNavigation, type HistoryDisclosureStates } from './chat/VirtualHistory'
 import { ConversationNavigation } from './ConversationNavigation'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
@@ -54,8 +54,18 @@ import type { ConversationInputHandle } from './ConversationInput'
 import { useConversationContext, setConversationReferences } from '../stores/conversation-context'
 import { inputHistoryScope, rememberConversationInput } from '../stores/conversation-input-history'
 
-export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, visible, focused, workspaceVisible }: {
-  terminalId: string; visible: boolean; focused: boolean; workspaceVisible: boolean
+const turnKey = (turn: ConversationTurn) => turn.key
+
+// The absence of a saved offset means follow the latest reply, even if it grew in the background.
+function rememberReadingPosition(terminalId: string, top: number | undefined) {
+  const store = useWorkspaceStore.getState()
+  const row = findTerminalInState(store, terminalId)
+  if (row && row.conversationScrollTop !== top) store.updateTerminal(terminalId, { conversationScrollTop: top })
+}
+
+// Note: .agents/notes/workbench/long-session-performance.md
+export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, visible, focused, workspaceVisible, compactHistory }: {
+  terminalId: string; visible: boolean; focused: boolean; workspaceVisible: boolean; compactHistory?: boolean
 }) {
   const { t } = useTranslation('terminal')
   const references = useConversationContext(state => state.entries[terminalId]) ?? []
@@ -238,9 +248,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
       setShowLatest(!follow.current)
     }
   }, [visible, parked, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
-  useEffect(() => () => {
-    if (readingTop.current !== undefined) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: readingTop.current })
-  }, [terminalId, visible])
+  useEffect(() => {
+    if (!visible || !conversation) return
+    return () => {
+      if (readingTop.current !== undefined) rememberReadingPosition(terminalId, follow.current ? undefined : readingTop.current)
+    }
+  }, [terminalId, visible, conversation])
   useLayoutEffect(() => {
     if (visible && !parked && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
   }, [visible, parked, conversation, snapshot?.revision, outgoing.length])
@@ -320,7 +333,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (switchLocked.current || editing || (busyRef.current && !(mode === 'terminal' && activeAction === 'new')) || conversationOutbox(terminalId).some(item => item.status === 'sending') || !visible || snapshot?.mode === mode) return
     const request = ++switchRequest.current
     switchLocked.current = true
-    if (scrollRef.current && conversation) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: scrollRef.current.scrollTop })
+    if (scrollRef.current && conversation) rememberReadingPosition(terminalId, follow.current ? undefined : scrollRef.current.scrollTop)
     setSwitching(true)
     setError('')
     try {
@@ -406,11 +419,6 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     try { await openFileForReading(resolvedPath, fileWorkspacePath) }
     catch (e) { setError(String(e)) }
   }, [fileWorkspacePath])
-  useLayoutEffect(() => {
-    if (terminalHost.current) terminalHost.current.inert = conversation || !visible || switching
-    if (conversationHost.current) conversationHost.current.inert = !conversation || !visible || switching
-  }, [conversation, visible, switching])
-
   const terminalNotice = terminalRequest && snapshot && <p className={styles.notice}>
     {!snapshot.questions?.some(request => request.status === 'unknown') && <span role="status">{t(
       snapshot.connection === 'starting' ? 'conversation.useTerminal' :
@@ -446,12 +454,12 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     </header>
     {!conversation && terminalError && <ConversationNotice kind="error" message={terminalError} />}
     <div className={styles.body}>
-      <div ref={terminalHost} className={styles.terminal}
+      <div ref={terminalHost} className={styles.terminal} {...(conversation || !visible || switching ? { inert: '' } : {})}
         data-refresh-content={!visible || conversation ? 'inactive' : switching ? 'pending' : 'ready'} style={{ visibility: !conversation ? 'visible' : 'hidden', pointerEvents: conversation || switching ? 'none' : 'auto' }} aria-hidden={conversation}>
         <CLITerminal terminalId={terminalId} visible={visible && !conversation} focused={focused && !conversation && !switching} workspaceVisible={workspaceVisible} />
         <TurnChangeIsland terminalId={terminalId} focused={visible && focused && !conversation && !switching} />
       </div>
-      <ScrollArea axis="layout" ref={conversationHost} className={styles.conversation} hidden={!conversation} data-empty={empty} data-welcome={showWelcome} data-interaction={showInteraction || undefined}>
+      <ScrollArea axis="layout" ref={conversationHost} className={styles.conversation} hidden={!conversation} {...(!conversation || !visible || switching ? { inert: '' } : {})} data-empty={empty} data-welcome={showWelcome} data-interaction={showInteraction || undefined}>
         <div className={styles.readingArea}
           aria-busy={visible && conversation && readingPending || undefined}
           data-refresh-content={!visible || !conversation ? 'inactive' : readingPending ? 'pending' : 'ready'}>
@@ -463,7 +471,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
           setShowLatest(!follow.current)
         }} onBlur={() => {
-          if (scrollRef.current) useWorkspaceStore.getState().updateTerminal(terminalId, { conversationScrollTop: scrollRef.current.scrollTop })
+          if (visible && scrollRef.current) rememberReadingPosition(terminalId, follow.current ? undefined : scrollRef.current.scrollTop)
         }}>
           <div className={styles.content}>
             {showWelcome && <ConversationWelcome brand={identityPreset}
@@ -473,7 +481,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.truncated && (canReadHistory ? <div className={styles.historyBoundary}>
               <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
             </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
-            {snapshot && !parked && <VirtualHistory disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turn => turn.key} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
+            {snapshot && !parked && <VirtualHistory compact={compactHistory} disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turnKey} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
               const planDocument = turn.planDocument
               const changes = !turn.active ? turn.changes : undefined

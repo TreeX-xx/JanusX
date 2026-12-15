@@ -1399,6 +1399,7 @@ function LeafPane({
             >
               {terminal.conversationEnabled ? <AgentSessionPane
                 terminalId={terminal.id}
+                compactHistory={leaf.tabs.length > 1}
                 visible={workspaceVisible && isActive}
                 focused={workspaceVisible && isFocused && isActive}
                 workspaceVisible={workspaceVisible}

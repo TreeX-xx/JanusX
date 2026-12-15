@@ -1,6 +1,56 @@
 import { test, expect } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
+test('sidebar conversations share a bounded history and keep their own draft and reading position', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&en&launcher')
+  const launcher = page.locator('[data-session-launcher="inline"]:visible')
+  await launcher.getByRole('combobox', { name: 'Starting view' }).click()
+  await page.getByRole('option', { name: 'Conversation', exact: true }).click()
+  await page.evaluate(() => {
+    const read = window.electron.terminal.conversation
+    window.electron.terminal.conversation = async id => {
+      const snapshot = await read(id)
+      if (snapshot) snapshot.items = snapshot.items.slice(0, 18).map(item => ({
+        ...item, text: item.text + '\n\n' + 'One **paragraph** with some text.\n\n'.repeat(8),
+      }))
+      return snapshot
+    }
+  })
+  await launcher.getByRole('button', { name: 'Start session' }).click()
+  const active = page.locator('[data-session-terminal]')
+  const input = active.locator('[data-conversation-input]')
+  await input.fill('Draft in the first session')
+  await expect(active.locator('[data-history-key]')).toHaveCount(18)
+  const first = await active.getAttribute('data-session-terminal')
+  await page.locator('[data-new-session-entry]').click()
+  await page.getByRole('dialog', { name: 'New session' }).getByRole('button', { name: 'Start session' }).click()
+  await expect(active).not.toHaveAttribute('data-session-terminal', first!)
+  const second = await active.getAttribute('data-session-terminal')
+  await expect(page.locator('[data-virtual-history]')).toHaveCount(2)
+  await expect.poll(() => page.locator('[data-history-key]').count()).toBeLessThan(18)
+  const history = active.getByRole('region', { name: 'Conversation history' })
+  await expect(history.locator('[data-live-tail]')).toContainText('Conversation paragraph 17')
+  await history.evaluate(el => { el.scrollTop = 120 })
+  await expect(history.locator('[data-history-key="0"]')).toBeInViewport()
+  await page.locator(`[data-sidebar-terminal="${first}"]`).click()
+  await expect(input).toHaveText('Draft in the first session')
+  await expect.poll(() => history.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
+  const dock = page.locator('.workbench-dock-trigger')
+  await dock.click()
+  await expect(page.locator('#right-tool-panel')).toHaveAttribute('data-visible', 'true')
+  await dock.click()
+  await page.locator(`[data-sidebar-terminal="${second}"]`).click()
+  await expect(input).toHaveText('')
+  await expect(history.locator('[data-history-key="0"]')).toBeInViewport()
+  await expect.poll(() => history.evaluate(el => el.scrollTop)).toBe(120)
+  await page.locator(`[data-sidebar-terminal="${first}"]`).click()
+  await page.getByRole('button', { name: 'Session actions' }).click()
+  await page.getByRole('menuitem', { name: /End current terminal/ }).press('Space', { delay: 1100 })
+  await expect(active).toHaveAttribute('data-session-terminal', second!)
+  await expect(history.locator('[data-history-key]')).toHaveCount(18)
+  await expect.poll(() => history.evaluate(el => el.scrollTop)).toBe(120)
+})
+
 // Opt-in measurements: no hardware-dependent threshold in the ordinary suite.
 test('measure tools menu presentation and region resize render work', async ({ page }) => {
   test.skip(!process.env.JANUSX_PERF_LABEL, 'Run explicitly for baseline/candidate comparison')

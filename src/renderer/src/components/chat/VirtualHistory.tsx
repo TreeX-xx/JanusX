@@ -38,10 +38,10 @@ export interface HistoryNavigation {
 }
 
 /** Latest item stays in normal flow. Only the historical viewport is virtualized. */
-export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef, disclosureStates }: {
+export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, compact = false, rowStyle, gap = 0, navigationRef, disclosureStates }: {
   items: readonly T[]; itemKey(item: T): string; renderItem(item: T, index: number): ReactNode
   scrollRef: RefObject<HTMLDivElement>; following: MutableRefObject<boolean>; pinnedKey?: string; active?: boolean
-  rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; navigationRef?: Ref<HistoryNavigation>
+  rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; compact?: boolean; navigationRef?: Ref<HistoryNavigation>
   disclosureStates?: HistoryDisclosureStates
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -53,7 +53,9 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
-  const virtual = virtualize && items.length > (memorySaver ? 6 : 20)
+  // Warm tabs share a pane. Bound their combined DOM even in normal motion mode.
+  const smallWindow = memorySaver || compact
+  const virtual = virtualize && items.length > (smallWindow ? 6 : 20)
   const getKey = useCallback((index: number) => itemKey(items[index]), [items, itemKey])
   const pinned = pinnedKey ? items.findIndex(item => itemKey(item) === pinnedKey) : -1
   const target = destination ? items.findIndex(item => itemKey(item) === destination.key) : -1
@@ -67,7 +69,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     // Measure normal-flow rows too. The first virtual range must use their real
     // heights or it can discard the preview the reader is still looking at.
     count: virtualize ? count : 0, getScrollElement: () => scrollRef.current,
-    estimateSize: () => 360, getItemKey: getKey, overscan: memorySaver ? 1 : 2, scrollMargin: margin,
+    estimateSize: () => 360, getItemKey: getKey, overscan: smallWindow ? 1 : 2, scrollMargin: margin,
     // The transcript owns bottom-following, including the normal-flow tail.
     // Use key-based anchoring for prepended history while reading older rows.
     anchorTo: virtual && !following.current ? 'end' : 'start', followOnAppend: false, rangeExtractor,

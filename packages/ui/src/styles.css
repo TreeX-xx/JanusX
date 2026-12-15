@@ -321,7 +321,10 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 [data-jx-surface][data-jx-settings-layout] > [data-jx-footer] { margin-inline: 0; padding-inline: 0; }
 @container settings-form (max-width: 500px) {
   [data-jx-row][data-jx-row]:has(.jx-settings-text) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  [data-jx-row]:has(.jx-settings-text) > :last-child, .jx-settings-text { width: 100%; justify-self: stretch; }
+  /* Keep :has() on the wrapper itself. An unqualified child after :has()
+     makes Chromium restyle unrelated panes. See .agents/notes/workbench/long-session-performance.md */
+  [data-jx-row] > :last-child:has(.jx-settings-text),
+  [data-jx-row] > .jx-settings-text:last-child, .jx-settings-text { width: 100%; justify-self: stretch; }
 }
 @media (max-width: 520px) {
   [data-jx-row][data-jx-row] { gap: 10px; }

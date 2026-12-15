@@ -24,7 +24,8 @@ test('large Git worktrees keep offscreen file actions reachable after switching'
 })
 
 test('pinned tools switch at one shared width', async ({ page }) => {
-  await page.goto('/tool-palette.html?panel=520')
+  // The fixture registers the repository extension together with the other marketplace tools.
+  await page.goto('/tool-palette.html?panel=520&figma')
   await expect(page.locator('#right-tool-panel-files')).toBeVisible()
   const samples = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>('[data-testid="right-tool-panel-shell"]')!
