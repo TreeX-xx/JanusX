@@ -520,7 +520,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   {(group.process || item.deferred) && canReadHistory && snapshot.threadId
                     ? <HistoryMessageText item={item} terminalId={terminalId} threadId={snapshot.threadId} workspacePath={terminal?.cwd} />
                     : <>
-                      <MarkdownContent content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />
+                      <MarkdownContent reply content={item.text} variant="conversation" workspacePath={terminal?.cwd} streaming={item.status === 'inProgress'} />
                       {item.truncated && <p>{t(canReadHistory ? 'conversation.contentPreview' : 'conversation.truncated')}</p>}
                       {fullContent(item)}
                       {item.text && item.status !== 'inProgress' && <ConversationMessageActions item={item} />}

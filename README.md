@@ -18,6 +18,9 @@ JanusX is a desktop workbench for coding with AI agents. The sidebar groups sess
 
 - **Split the workspace.** Drag a session to the edge of a pane to work side by side. Open another Git worktree to keep branch changes separate.
 - **Switch views.** In supported CLIs, move between the native terminal and conversation view within the same session. Read replies, inspect files changed in a turn, and respond to approval requests.
+- **Preview replies inline.** Ask the assistant for a Markdown code block labeled `mermaid`, `chart`, or `html`. Zoom into diagrams or explore HTML with inline styles and native controls. The HTML preview blocks scripts and external requests. Select **Source** to read or copy the original code.
+
+Try asking “Return this JSON in a chart code block” with `{"type":"bar","labels":["Mon","Tue"],"data":[12,18]}`. Change `bar` to `line` or `pie` for a different view. Hover over a point or focus the chart and use the arrow keys to inspect values.
 
 ## Right-side tools
 

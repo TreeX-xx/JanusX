@@ -27,7 +27,7 @@ export function HistoryMessageText({ item, ...context }: ReaderContext & { item:
   const bodyId = useId()
   const renderText = (text: string) => item.type === 'userMessage'
     ? <ConversationPrompt text={text} workspacePath={context.workspacePath} />
-    : <MarkdownContent content={text} workspacePath={context.workspacePath} variant="conversation" />
+    : <MarkdownContent reply content={text} workspacePath={context.workspacePath} variant="conversation" />
   if (!item.truncated) return renderText(item.text)
   return <>
     <div id={bodyId}>{open ? <HistoryItemText {...context} item={item} renderText={renderText} />
@@ -61,7 +61,7 @@ function HistoryActivity({ row, openFile, ...context }: ReaderContext & { row: H
     {open && <div className={styles.activityBody}>{row.items.map(item => <div key={item.id} data-history-detail={item.id}>
       {item.type === 'agentMessage' ? <div className={styles.progress} data-side-source="reply" data-side-item={item.id} data-side-turn={item.turnId}>
         {row.items.length === 1 && item.truncated ? <HistoryItemText {...context} item={item}
-          renderText={text => <MarkdownContent content={text} workspacePath={context.workspacePath} variant="conversation" />} />
+          renderText={text => <MarkdownContent reply content={text} workspacePath={context.workspacePath} variant="conversation" />} />
           : <HistoryMessageText item={item} {...context} />}
       </div> : tool(item)}
     </div>)}</div>}

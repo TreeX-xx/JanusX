@@ -148,7 +148,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
           <div className={styles.question}>{turn.source && <Source source={turn.source} />}<p>{turn.question}</p></div>
           <div className={styles.model}>{turn.status === 'streaming' ? <LoaderCircle className={styles.spin} size={12} aria-hidden="true" /> : <MessageSquareText size={12} aria-hidden="true" />}{turn.model}
             {turn.status === 'streaming' && !turn.answer && <span role="status">{t('sideChat.waitingReply')}</span>}</div>
-          {turn.answer && <div data-side-answer=""><MarkdownContent content={turn.answer} variant="conversation" workspacePath={workspacePath} streaming={turn.status === 'streaming'} /></div>}
+          {turn.answer && <div data-side-answer=""><MarkdownContent reply content={turn.answer} variant="conversation" workspacePath={workspacePath} streaming={turn.status === 'streaming'} /></div>}
           {turn.status === 'stopped' && <p className={styles.status} role="status">{t('sideChat.stopped')}</p>}
           {turn.status === 'failed' && <div role="alert" className={styles.error}>{turn.error || t('sideChat.noAnswer')}
             {turn === last && <button type="button" disabled={!canAsk} onClick={() => send(true)}>{t('sideChat.retry')}</button>}</div>}

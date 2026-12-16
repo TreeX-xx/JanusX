@@ -1,4 +1,16 @@
 {
+  "inline": {
+    "chart": "Chart",
+    "html": "HTML · scripts off",
+    "smaller": "Zoom out",
+    "reset": "Reset zoom",
+    "larger": "Zoom in",
+    "preview": "Preview",
+    "code": "Source",
+    "large": "Preview limit exceeded. Showing source.",
+    "invalid": "Preview unavailable. Check the source below.",
+    "loading": "Preparing preview…"
+  },
   "figma": {
     "checking": "Checking Figma tools in this Codex session…",
     "connecting": "Connecting Figma. Complete authorization in your browser.",

@@ -1838,7 +1838,7 @@ export function JanusChat({
                 )}
                 {msg.role === 'user' && (contextComposer || superAgentTranscript)
                   ? <div className="janus-user-inline-prompt" style={{ whiteSpace: 'pre-wrap' }}><ConversationPrompt text={msg.content} workspacePath={messageWorkspacePaths.get(msg.id)} /></div>
-                  : <MarkdownContent content={msg.role === 'user' ? msg.context?.text ?? msg.content : msg.content} variant="conversation" workspacePath={messageWorkspacePaths.get(msg.id)} />}
+                  : <MarkdownContent reply={msg.role === 'assistant'} content={msg.role === 'user' ? msg.context?.text ?? msg.content : msg.content} variant="conversation" workspacePath={messageWorkspacePaths.get(msg.id)} />}
                 {msg.role === 'user' && <MessageContextChips context={msg.context} hideReferences={!!contextComposer || superAgentTranscript} />}
                 {msg.role === 'assistant' && (
                   <ToolCallGroup

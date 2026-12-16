@@ -1,5 +1,7 @@
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
+import { InlinePreview } from './InlinePreview'
+import { previewFence } from './inline-preview'
 import { Fragment, memo, useContext, useMemo, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
@@ -27,9 +29,15 @@ function containsImage(node: Nodes): boolean {
   return node.type === 'image' || node.type === 'imageReference' || ('children' in node && node.children.some(containsImage))
 }
 
-function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>) {
+function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>, reply?: string, streaming?: boolean) {
   return (tree: Root) => {
     function visit(node: Nodes, inLink = false, standalone = false) {
+      if (reply && node.type === 'code') {
+        const fence = previewFence(node, reply)
+        if (fence && (fence.ready || streaming)) {
+          node.data = { ...node.data, hProperties: { dataPreviewKind: fence.ready ? fence.kind : 'pending' } }
+        }
+      }
       const link = node.type === 'link' || node.type === 'linkReference'
       if (link) {
         const kind = references.get(node.position?.start.offset ?? -1)
@@ -114,6 +122,18 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
 // Both conversation surfaces share typography, code, links and asset handling.
 const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
   ...CHAT_COMPONENTS,
+  pre: function ReplyCode({ node, children }) {
+    const { t } = useTranslation('terminal')
+    const code = node?.children[0]
+    const kind = code?.type === 'element' && code.properties.dataPreviewKind
+    if (kind === 'pending') return <div role="status">{t('inline.loading')}</div>
+    const text = code?.type === 'element' && code.children[0]
+    const CodeBlock = MARKDOWN_COMPONENTS.pre!
+    const original = <CodeBlock>{children}</CodeBlock>
+    if ((kind !== 'mermaid' && kind !== 'chart' && kind !== 'html') || !text || text.type !== 'text') return original
+    const source = text.value.replace(/\n$/, '')
+    return <InlinePreview key={kind + source} kind={kind} source={source}>{original}</InlinePreview>
+  },
   h1: ({ children }) => <h1>{children}</h1>,
   h2: ({ children }) => <h2>{children}</h2>,
   h3: ({ children }) => <h3>{children}</h3>,
@@ -124,19 +144,19 @@ const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
   blockquote: ({ children }) => <blockquote>{children}</blockquote>,
 }
 
-const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel }: {
-  source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string
+const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel, reply }: {
+  source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string; reply?: boolean
 }) {
   const references = new Map<number, ConversationReferenceKind>()
   const markdown = conversationCitationMarkdown(source, streaming, previewLabel, references)
   return <ReactMarkdown
-    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references]]}
+    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references, reply ? markdown : undefined, streaming]]}
     urlTransform={(url, key) => /^(?:file:\/\/|[a-z]:[\\/])/i.test(url) || (key === 'href' && /^[^:/]+\.[^/:]+:\d+(?::\d+)?$/.test(url)) ? url : defaultUrlTransform(url)}
     components={variant === 'conversation' ? CONVERSATION_COMPONENTS : CHAT_COMPONENTS}
   >{markdown}</ReactMarkdown>
 })
 
-export const MarkdownContent = memo(function MarkdownContent({ content, variant, workspacePath, streaming = false }: { content: string; variant?: 'conversation'; workspacePath?: string; streaming?: boolean }) {
+export const MarkdownContent = memo(function MarkdownContent({ content, variant, workspacePath, streaming = false, reply }: { content: string; reply?: boolean; variant?: 'conversation'; workspacePath?: string; streaming?: boolean }) {
   const context = useContext(MarkdownAssetContext)
   const assetContext = useMemo(() => workspacePath ? { workspacePath } : context, [workspacePath, context])
   const { t } = useTranslation('common')
@@ -145,7 +165,7 @@ export const MarkdownContent = memo(function MarkdownContent({ content, variant,
   return <MarkdownAssetContext.Provider value={assetContext}>
     <div className={`markdown-preview chat-markdown${variant === 'conversation' ? ' conversation-markdown' : ''}`}>
       {blocks.map((source, index) => <Fragment key={index}>
-        {index > 0 && '\n'}<MarkdownBlock source={source} variant={variant} previewLabel={t('action.openPreview')}
+        {index > 0 && '\n'}<MarkdownBlock source={source} variant={variant} reply={reply} previewLabel={t('action.openPreview')}
           streaming={streaming && index === blocks.length - 1} />
       </Fragment>)}
     </div>
@@ -155,7 +175,7 @@ export const MarkdownContent = memo(function MarkdownContent({ content, variant,
 export function StreamingText({ content, workspacePath }: { content: string; workspacePath?: string }) {
   return (
     <div className="janus-chat-streaming-text">
-      <MarkdownContent content={content} variant="conversation" workspacePath={workspacePath} streaming />
+      <MarkdownContent reply content={content} variant="conversation" workspacePath={workspacePath} streaming />
       <span className="janus-chat-streaming-cursor" aria-hidden="true" />
     </div>
   )

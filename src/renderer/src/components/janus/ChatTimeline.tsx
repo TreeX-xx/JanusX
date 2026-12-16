@@ -26,7 +26,7 @@ export function ChatTimeline({ snapshot, streaming = false, workspaceNames, work
           snapshot={{ text: block.text, chars: block.chars, truncated: !!block.truncated,
             ...(block.endedAt === undefined ? {} : { durationMs: Math.max(0, block.endedAt - block.startedAt) }) }} />
           : block.kind === 'text' ? <>
-            {active ? <StreamingText content={block.text} workspacePath={workspacePath} /> : <MarkdownContent content={block.text} variant="conversation" workspacePath={workspacePath} />}
+            {active ? <StreamingText content={block.text} workspacePath={workspacePath} /> : <MarkdownContent reply content={block.text} variant="conversation" workspacePath={workspacePath} />}
             {block.truncated && <p role="status">{t('janus:chat.timeline.truncated')}</p>}
           </> : block.kind === 'tool' ? <ToolCallCard entry={block.entry} workspaceNames={workspaceNames} /> : null}
       </div>

@@ -1,4 +1,16 @@
 {
+  "inline": {
+    "chart": "交互图表",
+    "html": "HTML · 已禁用脚本",
+    "smaller": "缩小",
+    "reset": "重置缩放",
+    "larger": "放大",
+    "preview": "预览",
+    "code": "源码",
+    "large": "内容超出预览限制，已显示源码。",
+    "invalid": "无法预览，请检查下方源码。",
+    "loading": "正在生成预览…"
+  },
   "figma": {
     "checking": "正在检查当前 Codex 会话的 Figma 工具…",
     "connecting": "正在连接 Figma，请在浏览器中完成授权。",

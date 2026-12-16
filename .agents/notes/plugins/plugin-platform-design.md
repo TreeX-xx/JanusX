@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-22",
-  "updated": "2026-12-14T09:40:55.272Z",
+  "updated": "2026-12-16T16:59:11.950Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "relations": [
@@ -142,7 +142,7 @@ SDK 只宣告已实现能力。缺少必需 API／贡献类别明确拒绝，缺
 
 [Mermaid](../../../plugins/mermaid/manifest.json) 用公开 SDK 提供项目工具箱的临时画布和编辑器的 `.mmd`、`.mermaid` 查看器。内置编辑器仍是默认打开方式。用户可查看源码、实时预览、缩放、拖动画布、检查语法，或把源码交给会话草稿。文件页按宿主版本提交草稿，由用户在宿主保存。临时画布和未提交的源码只保留在当前页面。
 
-插件随包提供官方开源渲染库，按图表类型拆分脚本以满足单文件限制。渲染使用严格模式，输出以 SVG 图像显示，预览最多 50,000 字符。无需原生服务、网络访问或 Mermaid 云账号。可粘贴单段 Markdown 图表代码块。Markdown 正文内嵌渲染和图像导出仍未提供。
+插件随包提供官方开源渲染库，按图表类型拆分脚本以满足单文件限制。渲染使用严格模式，输出以 SVG 图像显示，预览最多 50,000 字符。无需原生服务、网络访问或 Mermaid 云账号。可粘贴单段 Markdown 图表代码块。插件不提供图像导出。[会话正文](../workbench/conversation/module.md#会话内嵌预览)的 Mermaid 预览由宿主独立渲染，安装和停用画布插件不影响正文。
 
 用 `npm run dev:mermaid` 启动本地测试。写入 Notion 由[外部服务插件](integrations/module.md)独立处理，Mermaid 不需要持有外部凭证。
 

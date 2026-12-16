@@ -228,7 +228,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
     state.codexUpdatePrompt = active ? { id: 'update-fixture', versions: { current: '0.169.0', latest: '0.170.0' } } : undefined
     publish()
   },
-  pagedTurnAttachments: () => {
+  pagedTurnAttachments: (answer = 'Archived answer') => {
     const oldRows: ConversationHistoryItem[] = [
       { id: 'older:prompt', turnId: 'older', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
       { id: 'older:thinking', turnId: 'older', type: 'reasoning', text: 'Compare the earlier changes.', textLength: 28, status: 'completed' },
@@ -236,7 +236,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
       { id: 'older:command', turnId: 'older', type: 'commandExecution', activity: 'git diff', text: 'Tool output preview', textLength: archiveBody.length, truncated: true, status: 'completed' },
       { id: 'older:edit', turnId: 'older', type: 'fileChange', text: '', textLength: 0, status: 'completed',
         files: [{ path: 'src/archived.ts', diff: '@@ -1 +1 @@\n-old\n+archived' }] },
-      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: 'Archived answer', textLength: 15, status: 'completed' },
+      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: answer, textLength: answer.length, status: 'completed' },
     ]
     const latest: ConversationHistoryItem = { id: 'recent:answer', turnId: 'recent', type: 'agentMessage', text: 'Newest answer', textLength: 13, status: 'completed' }
     window.electron.terminal.conversationHistory = async (id, request) => request.type === 'text' ? archiveRead(id, request) : ({

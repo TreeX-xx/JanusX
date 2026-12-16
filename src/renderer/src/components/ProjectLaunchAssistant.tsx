@@ -225,7 +225,7 @@ function ProjectLaunchAssistantSession({
           <div key={index} className={message.role === 'user' ? chat.question : styles.assistantMessage}>
             {message.role === 'assistant' ? message.timeline?.blocks.length
               ? <ChatTimeline snapshot={message.timeline} workspaceNames={workspaceNames} workspacePath={workspacePath} />
-              : <MarkdownContent variant="conversation" content={message.content} workspacePath={workspacePath} /> : <p>{message.content}</p>}
+              : <MarkdownContent reply variant="conversation" content={message.content} workspacePath={workspacePath} /> : <p>{message.content}</p>}
           </div>
         ))}
         {(streaming || pendingContent) && (
