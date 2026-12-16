@@ -28,7 +28,7 @@
   "relations": [
     {"type":"governed-by","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/47c7be36-5a48-4a27-aa86-d4f9dffb641c"}
   ],
-  "updated": "2026-12-16T16:06:46.084Z",
+  "updated": "2026-12-16T16:25:46.379Z",
   "moduleState": "partial"
 }
 ---
@@ -49,7 +49,7 @@
 
 [官方插件交付](blueprint-official-plugin.md)记录独立打包和兼容性。[工程文档与个人画像的边界](product-direction.md)说明为何项目知识随仓库维护，个人偏好由[画像插件](../knowledge/module.md)管理。
 
-[蓝图与 WorkflowX 的共同方向](project-knowledge-workflow.md)确定项目知识的维护原则。[从资料到验收](requirements/knowledge-to-delivery.md)提出首期验证场景和可选视图，[演进路线](evolution-roadmap.md)区分当前交付与后续探索。
+[下一版工作机制与 Skill 分工](project-knowledge-workflow.md)确定单智能体如何在日常工作中主动探索、分层判断并分阶段维护项目知识。[从资料到验收](requirements/knowledge-to-delivery.md)说明不依赖 Task 文件的首期用例，[演进路线](evolution-roadmap.md)区分现有交付与后续设计。
 
 ## Acceptance criteria
 
