@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-10-09",
-  "updated": "2026-12-12T05:32:43.864Z",
+  "updated": "2026-12-16T16:06:46.084Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "tags": ["blueprint","planning","review","mcp","personal-memory"],
   "relations": [
@@ -31,6 +31,12 @@
 ## 阶段安排
 
 [工作区接入](workspaces/module.md)确定来源，[模块导航](navigation/module.md)展示结构，[审核服务](review/module.md)发布版本化建议，[维护对话](maintenance/module.md)处理获准变更。
+
+### 后续方向（尚未交付）
+
+按[项目知识维护决策](project-knowledge-workflow.md)，先验证单个 Agent 从资料、需求到实现与验收的完整过程，改进蓝图中的文档导航。接着按项目需要试验专属视图、里程碑和可选甘特图，具体用例见[首期需求与扩展验证](requirements/knowledge-to-delivery.md)。新增多智能体编排与自动分发后置。
+
+[项目时间旅行](project-time-travel.md)留作远期想法。近期优先让重要变更有依据可查，不要求用户先建立完整的历史快照。
 
 ## 依赖与实施顺序
 
