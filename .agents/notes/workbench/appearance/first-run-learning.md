@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-18",
-  "updated": "2026-12-12T05:24:58.735Z",
+  "updated": "2026-12-16T08:30:45.083Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/bfd52f81-2c75-4d56-b1d1-79e193d2c6c4",
   "codeRefs": [
     {
@@ -13,6 +13,12 @@
       "path": "src/renderer/src/components/onboarding/OnboardingHost.tsx",
       "symbol": "OnboardingHost",
       "role": "entry"
+    },
+    {
+      "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
+      "path": "src/renderer/src/components/onboarding/IntroTour.tsx",
+      "symbol": "IntroTour",
+      "role": "implementation"
     },
     {
       "repoId": "972afef3-2fc7-49de-a3ee-7e041225d28c",
@@ -34,49 +40,39 @@
 
 ## 入口与课程范围
 
-首次入门包含选择项目、启动终端、拖拽分屏和查看文件四步。它只使用本地工作区与 Shell，不要求配置模型、安装外部 AI CLI 或开启蓝图。特色功能的独立课程是后续方向，本次没有实现 Island、蓝图或运行配置课程，也不显示尚不可用的课程按钮。
+首次入门依次练习打开工作区、启动第一个会话、分屏、预览文件和打开会话历史。使用本地文件夹与普通 Shell 即可走完流程，无需配置模型或安装外部 AI CLI。学习中心另设「进阶指南」，简要介绍对话视图、工作树、Janus 与 SuperAgent、工具箱和自动化。进阶内容供随时查阅，不参与实操计数。
 
-App 等待工作区初始化成功与创新功能开关加载，再决定首次介绍。新窗口直接进入工作台，项目树、历史和设置可立即点击。无项目且没有学习记录时，首次点击“帮助与学习”打开欢迎课程。已有项目或学习记录时，入口打开学习中心。团队登录或组织挡板关闭后，用户继续从工作台选择是否学习。空工作区页和设置侧栏的“帮助与学习”共用同一学习中心，可开始、继续和从头重学。右上角不常驻学习入口，避免低频辅助功能挤占工作台工具空间；退出引导后不额外增加常驻提醒，续学提示指向设置入口。
+工作区初始化成功、创新功能开关加载完成且团队登录或组织选择未占用界面后，用户可以主动打开「帮助与学习」。新窗口直接进入工作台。无项目且没有学习记录时，首次点击打开欢迎页。已有项目或学习记录时打开学习中心。空工作区和设置共用该入口，支持继续、从头开始和再学一次。标题栏不常驻学习按钮，退出后可从设置续学。
 
-设置中的学习入口独立放在左侧底部，导航菜单占满其余高度并单独滚动，品牌与底部入口不参与收缩。底部通过细分隔线与菜单区分，入口采用与导航一致的 36px 行高、16px 书本图标、13px 文字及右侧进入箭头；紧凑入口样式继续用于空工作区。720px 及以下设置改用横向导航时，学习入口固定于导航右端，菜单可横向滚动，入口保持可见。点击入口关闭设置并打开原学习中心，课程和进度逻辑不变。
+设置中的学习入口固定在左侧底部。菜单占满其余高度并独立滚动，品牌与底部入口不参与收缩。底部通过细分隔线与菜单区分，入口与导航一致，行高 36px，书本图标 16px，文字 13px，右侧显示进入箭头。空工作区沿用紧凑入口。宽度不超过 720px 时，设置改用横向导航，学习入口固定于导航右端，菜单可横向滚动。点击入口关闭设置并打开学习中心。
 
 ## 实操与状态
 
-目标高亮使用 1px 半透明主题强调色边框与 2px 柔和外圈，避免亮橙色粗框抢占视线。确认按钮采用正常文字色、柔和强调色底与半透明边框；悬停加深，按下使用中性背景，禁用时移除强调色并降低可见度。键盘焦点保留独立外框，颜色同样使用半透明强调色，浅深主题共用语义变量。
+学习中心使用工作台主题、共享按钮和滚动区域。课程列表显示当前步骤、已验证和跳过的结果。矮窗口中列表独立滚动，底部操作保持可见。开始或恢复练习时先切回工作区。途中进入历史页可以点「返回工作区」，打开设置、运行配置、会话详情或阻塞对话框时暂时隐藏卡片。原生浏览器视图沿用遮挡租约，隐藏或退出导引时释放。
 
-导引以非模态小卡片和稳定 DOM 标记高亮目标，允许继续使用项目和终端。下一步仅在检测到实际结果时可用；跳过单独记录。项目目录显示当前工作区或 worktree，Shell 与外部 CLI、Island 配置的区别在终端步骤说明。用户自行创建的项目和终端同样可被识别，重学不自动创建资源或恢复旧布局。缺少活动项目时提供返回项目步骤的入口。
+`IntroTour` 在工作台上显示可收起的非模态卡片。目标细框不截获指针，`useTourAnchor` 按可见性优先标记实际表单、会话或文件树，并随 DOM、滚动、尺寸和布局过渡更新。分屏时卡片留出左侧会话行，拖动期间淡出并允许落点穿过。文件步骤让出右侧面板。居中表单两侧都放不下卡片时，改在表单下方横排。
 
-工作区步骤要求有效活动项目；终端步骤要求当前项目中有已取得 pid 且未报错的终端；分屏步骤要求两个 pane 分别包含可用项目终端，空分屏或两个标签放在同一 pane 不算完成。文件步骤接受成功加载的嵌入编辑器文件，或独立编辑器上报的成功读取事件；路径必须属于当前 scope，读取失败和不支持预览的二进制文件不算完成。
-
-文件树通过双击打开独立编辑器。StandaloneFileEditor 在内容成功读取、切换有效标签或重新打开当前标签后发送 `editor-window:viewed`；主进程只转发已注册编辑器窗口的事件到主窗口。导引在当前挂载期间监听，不持久化文件路径或内容。用户查看独立窗口后返回主窗口推进步骤。普通模态对话框出现时暂时隐藏实操卡片；浏览器原生视图沿用遮挡租约，退出导引时释放。
-
-本轮测试复现新项目添加后文件树为空：`chooseAndCreateWorkspace` 在切换前加载，随后 `setActiveWorkspace` 清空了旧树。现在选择函数只创建项目并失效缓存，空页面、侧栏和导引三个调用方都在激活项目后执行带 scope 守卫的树加载，避免导引进入文件步骤时无内容可学。
+1. 选择工作区复用 `chooseAndCreateWorkspace` 和 `activateWorkspaceScope`，可使用 Local 或已配置的远程环境。新项目在激活后按当前路径加载文件树，防止切换项目清空刚加载的树。缺少活动项目时可回到选择步骤。
+2. 启动会话和分屏练习复用「新建会话」的内嵌或紧凑表单。练习优先选可见的默认 Shell，用户仍可切换项目、分支、引擎和支持的视图。练习启动不改写平时记住的引擎和视图。仅当前工作区和工作树内取得有效 pid 且未报错的会话计入进度。嵌套工作树按最具体的目录归属，远程路径保留大小写。
+3. 分屏可拖动会话，或用键盘、鼠标触发「并排显示」。已有两个窗格时优先选中各自的会话。只有两个合格会话分别为不同窗格的活动标签时才通过，空窗格与隐藏标签不计入。
+4. 双击文件默认在工作台预览，已有独立文件窗口时在该窗口打开。内嵌预览成功后收起未固定的文件面板。独立编辑器读取成功、切换有效标签或重开当前标签时发送 `editor-window:viewed`，主进程只转发已注册窗口的事件。只接受属于当前工作树且成功读取的文件，读取失败与不支持预览的二进制文件不算完成。导引只在挂载期间监听，不持久化路径或内容。
+5. 会话历史页显示后即可结束练习。首次只用 Shell 的用户可能还没有历史对话，因此不要求打开或续接具体记录。结束或跳过这一步时关闭已打开的历史页，保留用户的项目、会话和布局。
 
 ## 持久化与取舍
 
-`janusx:learning:v1` 保存在当前应用 profile 的 localStorage，包含介绍标记和入门课程进度，界面开关本身不持久化。退出或重启后不强制弹出未完课程，用户从学习中心继续原步骤。再次进入会检查当前真实条件；已关闭的终端或已删除的工作区不会被当作仍可操作。
+`janusx:learning:v1` 保存在当前应用配置的 localStorage，包含介绍标记和入门进度。开关、折叠状态和目标位置不持久化。退出或重启后不强制弹出，用户继续学习时重新检查真实操作条件。重学不会自动创建会话或恢复旧布局。
 
-跳过和验证分开计数，只有四步全部验证才写入完成时间。重学重置本轮步骤与结果，同时保留曾完成课程的记录。损坏或未知版本数据回退到可用默认状态；存储不可用时仍能学习，但不能保证跨启动续学。后续新增独立课程应拥有独立进度与版本，不以应用版本升级为理由重置入门记录。
-
-复用静态教程的成本更低，但无法判断用户是否完成操作；全屏强制导览容易阻断开发流程。本方案保持主动操作与明确退出，代价是用户需要在完成后手动点击下一步，且拖拽不便时只能跳过。若后续观察到分屏步骤持续难以完成，应优先补充替代交互或短演示，再增加更多入门步骤。
+完成操作后由用户确认下一步。已验证与跳过分开记录，新一轮五步全部验证后才写入首次完成时间，重学保留此前的完成记录。兼容旧版四步记录，原来已走到文件步骤并结束的用户仍保留当时的结果，可以单独「补学会话历史」，无需重建会话。未结束的记录从原步骤继续。损坏或未知版本回退到默认状态，存储不可用时仍可在当前窗口练习。
 
 ## 验证
 
-底部入口调整的 `tests/e2e/settings-layout.spec.ts` 在明暗主题、1440／900／640px 宽度和 480px 矮窗口检查入口可见、滚动菜单不移动入口、桌面布局贴近侧栏底部；截图为 Playwright 输出中的 `learning-footer-{theme}-{width}-480.png`。`tests/e2e/onboarding.spec.ts` 的 7 项回归通过，类型检查和 AppSettingsModal／LearningButton ESLint 通过。两套并行首次运行时通知草稿用例在 page.goto 加载阶段超时，其余 15 项通过；该项通过 `npx playwright test tests/e2e/settings-layout.spec.ts --project=island --workers=1 --grep 'notification disclosure keeps draft values' --output artifacts/settings-learning-retry` 单独复验通过，当前两套共 16 项均已通过。
+`tests/unit/onboarding.test.ts` 覆盖首次进入、续学、重学、跳过、旧记录补学、存储异常、分屏有效性和工作树归属。与编辑器事件转发、窗口、标签、IPC 合约、窗格和文件树相关单测合计 8 个文件、68 项通过。
 
-移除标题栏学习入口后，`npx playwright test tests/e2e/onboarding.spec.ts --project=island --workers=1 --output artifacts/onboarding-settings-entry` 7/7 通过，覆盖已有项目无常驻入口、从设置手动进入、退出后重载续学、首次欢迎和重学；中英文续学提示均改指向设置。`npm run typecheck`、`npm run i18n:check`、Titlebar ESLint 与 `npm run check:notes` 通过（322 篇，0 错误、17 项既有外部链接诊断）。本次未修改学习状态逻辑，未重跑单元测试或安装包构建。
+`tests/e2e/onboarding.spec.ts` 的 10 项浏览器回归通过。测试覆盖右侧拖放穿过卡片、键盘分屏、分支切换、历史页进入与返回、补学、独立文件窗口、失败重试、进度恢复、团队入口、800×480 明暗主题、键盘焦点和遮挡租约释放。另有 5 项新建会话和 19 项设置布局回归通过，包含横向导航和底部学习入口。设置页两项通知测试在改动前的独立副本上同样等待「启用远程提醒」复选框超时。
 
-高亮与确认按钮样式调整后，重跑 `npx playwright test tests/e2e/onboarding.spec.ts --project=island --workers=1 --output=artifacts/onboarding-style`，7 项通过；人工核对该目录的浅深色欢迎页和实操卡片截图，确认目标细框可辨、确认按钮层级与禁用状态清楚。`npm run check:notes` 为 0 错误、17 项既有外部链接诊断；`npm run theme:check` 仍报告原有 21 项审计问题，导引样式没有新增命中。此次仅调整 CSS，未重跑类型检查、单元测试或安装包构建。
+macOS 上构建 Electron 后运行 `tests/e2e/desktop-smoke.spec.ts` 的首次学习与会话启动两项测试通过。首次学习用隔离配置和临时项目，在 1100×600 下仅替换系统目录选择框，启动两个真实 Shell、拖拽分屏、内嵌预览 README 并完成会话历史。检查 Playwright 输出中的 `learning-split.png`、`learning-preview.png` 和 `learning-complete.png`。未在 Windows、WSL、SSH 或分发安装包上实测。
 
-`tests/unit/onboarding.test.ts` 覆盖首次介绍、退出续学、重学保留历史完成、跳过语义、损坏和不可写存储，以及终端、分屏和文件 scope 验证。`editor-viewed-ipc.test.ts` 与 `remaining-ipc-contract.test.ts` 检查已注册编辑器的事件转发、类型化桥接和取消订阅。
-
-`tests/e2e/onboarding.spec.ts` 使用真实 App、终端布局、文件树和 StandaloneFileEditor，仅替换 IPC。覆盖拖拽分屏、独立文件窗口、终端失败重试、选目录取消、重启续学、旧项目手动进入、设置入口、跳过、团队挡板，以及浅深色主题 800×480 的布局、键盘焦点和遮挡租约释放。浏览器测试的窗口事件通过测试边界转发；这不替代打包安装版或真实 PTY 的整套验收。
-
-最终验证：`npx vitest run tests/unit/onboarding.test.ts tests/unit/editor-viewed-ipc.test.ts tests/unit/editor-window-manager.test.ts tests/unit/remaining-ipc-contract.test.ts tests/unit/editor-tabs.test.ts tests/unit/workspace-pane.test.ts tests/unit/file-tree-load-pressure.test.ts tests/unit/file-tree-refresh-pressure.test.ts` 共 8 个文件、60 项通过。`npx playwright test tests/e2e/onboarding.spec.ts --project=island --workers=1 --output=artifacts/onboarding` 共 7 项通过，含实际鼠标拖拽；运行时将 `JANUS_E2E_PORT` 设为 `47983`、`NO_PROXY` 设为 `127.0.0.1,localhost`，避免继承本机代理后被误判为端口占用。已检查浅深色截图，矮窗欢迎页固定操作区、实操卡片为侧栏标题和标签条留出操作空间。
-
-`npm run typecheck`、`npm run typecheck:strict-unused`、`npm run build:check`、`npm run i18n:check` 与 `npm run check:notes` 通过。Note 校验为 0 错误，另保留 17 项既有外部链接诊断。新增导引代码 ESLint 为 0 错误、0 警告；所涉独立编辑器有 2 条既有依赖警告。`npm run theme:check` 的 CSS 生成比对通过，审计仍报告 21 项既有问题，涉及关于页、蓝图、CPA、Island 和用量统计，未修改这些无关样式。未运行安装包实机或真实 PTY 的端到端验收。
-
-桌面首次启动回归使用空配置，直接点击左下角设置并返回。帮助入口、课程焦点、退出与恢复由 `tests/e2e/onboarding.spec.ts` 和学习状态单测覆盖。
+`npm run typecheck:strict-unused`、`npm run i18n:check` 和本次修改范围的 UI 控件检查通过。全库控件检查仍命中原有的 `JanusPetRequest.tsx` 原生按钮，所涉渲染代码 ESLint 有两条既有的 `FileExplorerTool.tsx` Hook 依赖警告。
 
 ## Settings discoverability
 

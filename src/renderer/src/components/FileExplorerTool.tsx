@@ -574,6 +574,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
         <ScrollArea
           ref={fileTreeViewportRef}
           data-testid="file-explorer-content"
+          data-onboarding="file-tree"
           aria-busy={fileTreeLoadState === 'loading'}
           aria-label={t('editor:fileTree.ariaContent')}
           className={`min-h-0 flex-1 p-1.5 text-xs ${styles.treeViewport}`}

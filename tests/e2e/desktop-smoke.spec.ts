@@ -45,6 +45,69 @@ async function clickAndSampleSessionEntry(button: Locator, selector: string) {
   return sample.filter
 }
 
+test('first-run learning uses the workspace picker, real shells and embedded preview in a short window', async ({}, info) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-learning-')))
+  const project = join(root, 'Demo')
+  let app: ElectronApplication | undefined
+  try {
+    await mkdir(project)
+    await writeFile(join(project, 'README.md'), '# Demo\n\nA file for the getting started guide.\n')
+    app = await electron.launch({
+      args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'profile')],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await app.firstWindow()
+    await page.locator('[data-session-launcher] [data-onboarding=learning]').waitFor()
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
+    await (await app.browserWindow(page)).evaluate(win => win.setSize(1100, 600))
+    // Only replace the OS-specific folder dialog. WorkspaceImport and the IPC bridge are real.
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    }, project)
+    await page.reload()
+    const tour = page.locator('[data-onboarding-step]')
+    const press = (name: string) => tour.getByRole('button', { name, exact: true }).click()
+    const launch = () => page.locator('[data-session-launcher]:visible').getByRole('button', { name: '启动会话', exact: true }).click()
+    await page.locator('[data-session-launcher] [data-onboarding=learning]').click()
+    await page.getByRole('button', { name: '开始学习', exact: true }).click()
+    await press('选择项目文件夹')
+    await page.getByRole('button', { name: '选择文件夹', exact: true }).click()
+    await press('下一步')
+    await launch()
+    await press('下一步')
+    await press('新建会话')
+    await launch()
+    await expect(tour.getByRole('button', { name: '并排显示' })).toBeVisible()
+    const sessions = page.locator('.workspace-sidebar [data-sidebar-terminal]')
+    const panes = page.locator('[data-pane-region=project] [data-pane-id]:visible')
+    await expect(sessions).toHaveCount(2)
+    await expect(page.locator('[data-guide-target]')).toBeVisible()
+    await page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().filter(a => a.id === 'session-navigation').map(a => a.finished))
+    })
+    await page.screenshot({ path: info.outputPath('learning-split.png') })
+    await sessions.last().dragTo(panes.first(), { targetPosition: { x: 10, y: 110 } })
+    await expect(panes).toHaveCount(2)
+    await press('下一步')
+    await press('打开文件工具')
+    await page.getByText('README.md', { exact: true }).dblclick()
+    await expect(page.locator('[data-editor-host=embedded]')).toContainText('A file for the getting started guide.')
+    await expect(tour.getByRole('button', { name: '下一步' })).toBeEnabled()
+    await expect(page.locator('[data-onboarding=file-tree]')).toBeHidden()
+    await page.screenshot({ path: info.outputPath('learning-preview.png') })
+    await press('下一步')
+    await press('打开会话历史')
+    await expect(page.locator('.workbench-history input')).toBeVisible()
+    await press('结束学习')
+    await expect(page.getByText('本轮已验证 5 项，跳过 0 项。')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: info.outputPath('learning-complete.png') })
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('the session launcher starts in the selected checkout and preserves it across settings', async ({}, info) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-workbench-ui-')))
   const project = join(root, 'JanusX')
@@ -327,7 +390,7 @@ test('the session launcher starts in the selected checkout and preserves it acro
     await sidebar.getByRole('button', { name: '会话历史', exact: true }).click()
     await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
     await trigger.click()
-    await historyBack.click()
+    await page.getByRole('button', { name: '返回会话历史', exact: true }).click()
     await expect(page.getByRole('region', { name: '会话历史' })).toBeVisible()
     await historyBack.click()
     await expect(launcher).toHaveAttribute('data-session-launcher', 'compact')

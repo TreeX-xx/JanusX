@@ -63,9 +63,23 @@ describe('learning progress and re-entry', () => {
 
   it('only completes an attempt after every action was verified', () => {
     let progress = emptyLearningRecord().intro
-    for (let i = 0; i < 4; i++) progress = advanceIntro(progress, i === 1 ? 'skipped' : 'done', '2026-10-18T00:00:00Z')
+    for (let i = 0; i < INTRO_STEPS.length; i++) progress = advanceIntro(progress, i === 1 ? 'skipped' : 'done', '2026-10-18T00:00:00Z')
     expect(progress.finished).toBe(true)
     expect(progress.completedAt).toBeNull()
+  })
+
+  it('keeps finished four-step attempts and allows just the new history lesson', () => {
+    const completedAt = '2026-10-18T00:00:00Z'
+    const legacy = { ...emptyLearningRecord(), introduced: true, intro: {
+      step: 'files', started: true, finished: true, completedAt,
+      outcomes: { workspace: 'done', terminal: 'done', split: 'done', files: 'done' },
+    } }
+    const record = parseLearningRecord(JSON.stringify(legacy))
+    expect(record).toEqual(legacy)
+    store.setState({ record })
+    store.getState().goTo('history')
+    store.getState().advance('done')
+    expect(store.getState().record.intro).toMatchObject({ completedAt, finished: true, outcomes: { history: 'done' } })
   })
 })
 
@@ -90,6 +104,24 @@ describe('real action verification', () => {
     expect(isIntroStepSatisfied('split', state)).toBe(true)
     expect(isIntroStepSatisfied('split', { ...state, terminals: [terminal('a')] })).toBe(false)
     expect(isIntroStepSatisfied('split', { ...state, paneTree: leaf('single', 'a') })).toBe(false)
+    expect(isIntroStepSatisfied('split', { ...state, terminals: [terminal('a'), terminal('b', { cwd: 'C:/feature' })] })).toBe(false)
+    const hidden = { ...leaf('right', 'b'), activeTabId: 'terminal:c' }
+    expect(isIntroStepSatisfied('split', { ...state, paneTree: { ...split, second: hidden } })).toBe(false)
+  })
+
+  it('matches the active checkout, including nested worktrees and exact remote path case', () => {
+    const state = facts({ worktreePaths: ['C:/project', 'C:/project/feature'] })
+    const accepts = (cwd: string) => isIntroStepSatisfied('terminal', { ...state, terminals: [terminal('a', { cwd })] })
+    expect(accepts('c:\\PROJECT\\src')).toBe(true)
+    expect(accepts('C:/project/feature/src')).toBe(false)
+    expect(accepts('C:/project-other')).toBe(false)
+    expect(isIntroStepSatisfied('terminal', facts({ scopePath: 'janusx-workspace://host/Demo',
+      terminals: [terminal('a', { cwd: 'janusx-workspace://host/demo' })] }))).toBe(false)
+  })
+
+  it('accepts history only when visible, even on a fresh install without a project', () => {
+    expect(isIntroStepSatisfied('history', facts())).toBe(false)
+    expect(isIntroStepSatisfied('history', facts({ workspaceId: null, scopePath: null, historyVisible: true }))).toBe(true)
   })
 
   it('accepts loaded embedded or standalone files only in the current worktree', () => {
@@ -100,5 +132,10 @@ describe('real action verification', () => {
     }
     expect(isIntroStepSatisfied('files', facts({ viewedFile: { workspacePath: 'C:/PROJECT', filePath: 'C:/project/a.ts' } }))).toBe(true)
     expect(isIntroStepSatisfied('files', facts({ scopePath: 'C:/worktree', viewedFile: { workspacePath: 'C:/project', filePath: 'C:/project/a.ts' } }))).toBe(false)
+    const nested = facts({ worktreePaths: ['C:/project', 'C:/project/feature'] })
+    const absolutePath = 'C:/project/feature/README.md'
+    expect(isIntroStepSatisfied('files', { ...nested, file: { ...file, absolutePath }, editorVisible: true })).toBe(false)
+    expect(isIntroStepSatisfied('files', { ...nested, viewedFile: { workspacePath: 'C:/project', filePath: absolutePath } })).toBe(false)
+    expect(isIntroStepSatisfied('files', { ...nested, scopePath: 'C:/project/feature', file: { ...file, absolutePath }, editorVisible: true })).toBe(true)
   })
 })

@@ -163,15 +163,14 @@
     "title": "Help & learning",
     "introTitle": "Getting started",
     "welcomeTitle": "Start with your first project",
-    "welcomeBody": "Get to know JanusX in four small actions: choose a project, open a terminal, try split panes, and view a file. No model setup needed. Leave whenever you like.",
-    "centerBody": "Learn by working in your workspace. Continue where you left off, or start again whenever you need a refresher.",
-    "finishTitle": "This introduction has ended",
-    "finishBody": "Verified and skipped steps are recorded separately. Continue working, or try again to practice the steps you skipped.",
-    "duration": "4 steps · About 3 minutes · No model needed",
+    "welcomeBody": "Try the workbench with a local folder and a shell. No model setup needed. Leave whenever you like.",
+    "centerBody": "Practice in your workspace. Leave at any time and pick up where you stopped.",
+    "finishTitle": "End of this practice session",
+    "finishBody": "Your project and sessions stay open. Continue working or explore more ways to use JanusX.",
+    "duration": "{{total}} steps · About 3 minutes",
     "previouslyCompleted": "All actions completed before",
-    "summary": "This attempt: {{completed}} verified, {{skipped}} skipped.",
-    "returnHint": "Use Help & learning in settings to continue or replay at any time.",
-    "savedHint": "Leaving keeps your progress. Continue from Help & learning.",
+    "summary": "{{completed}} verified, {{skipped}} skipped this time.",
+    "returnHint": "Resume in Settings → Help & learning",
     "start": "Start learning",
     "resume": "Continue learning",
     "restart": "Start over",
@@ -184,40 +183,74 @@
     "finish": "End introduction",
     "done": "Verified",
     "skipped": "Skipped",
-    "verified": "Action verified. You can continue.",
     "stepCount": "Getting started · {{current}} / {{total}}",
     "chooseProject": "Return to project selection",
     "chooseFolder": "Choose project folder",
-    "openShell": "Open Shell",
-    "addShell": "Add a Shell terminal",
     "openFiles": "Open file tool",
-    "projectMissing": "There is no active project. Return to project selection to continue. Your recorded progress is kept.",
-    "cliHint": "Shell needs no model. External CLIs such as Claude and Codex need their own installation and login; Island uses a separate model configuration.",
-    "actionError": "The action failed. Check the folder or terminal configuration and retry, or skip this step.",
+    "projectMissing": "Select a project to continue. Your progress is saved.",
+    "actionError": "Could not open the workspace. Check the folder or connection and try again.",
+    "explore": "More guides",
+    "tryHistory": "Try session history",
+    "collapse": "Collapse guide",
+    "expand": "Expand guide",
+    "away": "You’re viewing session history. Return to the workspace to continue practicing.",
+    "first": "Open New session, check the project and branch, then choose a shell.",
+    "second": "Create another session in the same workspace and branch. Once both are running, you can split the pane.",
+    "launch": "Check the workspace and branch. Choose a shell such as Zsh or PowerShell, or a CLI you’ve signed in to. Click Start session.",
+    "chooseFile": "Double-click a README, code file, or image to preview it in the workbench or an existing file window. Skip this step for an empty folder.",
+    "arrange": "Show side by side",
+    "openHistory": "Open session history",
     "steps": {
       "workspace": {
-        "title": "Choose a project",
-        "summary": "A folder becomes your workspace.",
-        "body": "Choose a local project folder. Your files stay where they are. If a project is already open, use the current workspace.",
-        "waiting": "Waiting for a project. Canceling folder selection does not advance the guide."
+        "title": "Open a workspace",
+        "summary": "Start with a folder and learn how worktrees organize sessions.",
+        "body": "Choose Local and select a familiar folder. Your files stay in place. If you have a remote environment, you can choose WSL or SSH.",
+        "result": "Your workspace is ready. The sidebar groups sessions by project and worktree. The file tree follows the active worktree."
       },
       "terminal": {
-        "title": "Open your first terminal",
-        "summary": "Start Shell or a configured CLI in your project.",
-        "body": "Choose Open Shell, or use a terminal entry in the workspace. New terminals start in the project folder (or current worktree) shown below. You can reuse an existing live terminal.",
-        "waiting": "Waiting for a terminal to start successfully. Failed launches do not count."
+        "title": "Start your first session",
+        "summary": "Choose a branch and engine, then launch a shell.",
+        "result": "A session is running in this worktree. Use a shell for commands or switch to the conversation view in a supported CLI."
       },
       "split": {
-        "title": "Work in two terminal panes",
-        "summary": "Drag a terminal to the edge of the workspace to split it.",
-        "body": "With two terminals open, drag a session from the sidebar or a terminal tab to any edge of the workspace. Release when the split preview appears.",
-        "waiting": "Waiting for two live terminals in separate panes. You can skip this step if dragging is difficult."
+        "title": "Work in two panes",
+        "summary": "Drag a session or use a button to split the view.",
+        "body": "Choose Show side by side, or drag a sidebar session to the left or right edge of the terminal area. Release when the preview appears.",
+        "result": "Two sessions are visible in separate panes. Click a pane to focus it."
       },
       "files": {
-        "title": "View a project file alongside your work",
-        "summary": "Open the file tool on the right and select a file.",
-        "body": "Open the file tool on the right and double-click a text, code, or image file. View it in its own window, then return here to continue. No editing or saving is needed. You can skip this for an empty folder.",
-        "waiting": "Waiting for a file in the current project to open successfully. Opening the file tool alone does not count."
+        "title": "Preview a file beside your session",
+        "summary": "Open a project file from the Files tool on the right.",
+        "body": "Open Files on the right to browse the current worktree. Files open in the workbench by default or in an existing file window.",
+        "result": "The file is open. You can read it without editing or saving anything."
+      },
+      "history": {
+        "title": "Find past sessions",
+        "summary": "Learn how to read and continue a conversation.",
+        "body": "Open Session history from the sidebar. Filter by project or search by title, folder, or model.",
+        "result": "Select a record to read it. Choose Continue in New Session when you want to resume. The list can be empty if you’ve only used a shell."
+      }
+    },
+    "topics": {
+      "ai": {
+        "title": "Switch between terminal and conversation",
+        "body": "Install and sign in to Codex or Claude Code, then select it in New session. Choose the conversation view when available to read replies and review approvals."
+      },
+      "branches": {
+        "title": "Work on branches in parallel",
+        "body": "Choose a branch in New session. Start sessions in different worktrees, then drag one from the sidebar to a pane edge to compare them."
+      },
+      "janus": {
+        "title": "Check tasks and ask Janus",
+        "body": "Click Janus in the title bar to see tasks, or double-click to chat. Configure the model in Settings. When enabled, SuperAgent is available in New session."
+      },
+      "tools": {
+        "title": "Review changes with the toolbox",
+        "body": "Open Files on the right to read code and switch to Git to review changes. Use Design to preview components."
+      },
+      "automation": {
+        "title": "Run a project or schedule a task",
+        "body": "Open run configurations from the project menu to set a startup command. For recurring work, create an automation and check its schedule and folder before enabling it."
       }
     }
   },

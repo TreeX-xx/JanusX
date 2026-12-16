@@ -1,7 +1,7 @@
 import type { OpenFile, Terminal } from '@/types'
-import { getLeafPanes, type WorkspacePaneNode } from '@/lib/workspace-pane'
+import { getVisibleSplitTerminalIds, type WorkspacePaneNode } from '@/lib/workspace-pane'
 
-export const INTRO_STEPS = ['workspace', 'terminal', 'split', 'files'] as const
+export const INTRO_STEPS = ['workspace', 'terminal', 'split', 'files', 'history'] as const
 export type IntroStep = typeof INTRO_STEPS[number]
 export type StepOutcome = 'done' | 'skipped'
 
@@ -47,7 +47,9 @@ export function parseLearningRecord(raw: string | null): LearningRecord {
         started: progress?.started === true,
         step: INTRO_STEPS.includes(progress?.step) ? progress.step : 'workspace',
         outcomes,
-        finished: progress?.finished === true && INTRO_STEPS.every(step => outcomes[step]),
+        // The original v1 course ended at files. Keep its result and offer the new lesson separately.
+        finished: progress?.finished === true && INTRO_STEPS.every(step =>
+          outcomes[step] || (step === 'history' && progress.step === 'files')),
         completedAt: typeof progress?.completedAt === 'string' && Number.isFinite(Date.parse(progress.completedAt))
           ? progress.completedAt : null,
       },
@@ -74,6 +76,8 @@ export function advanceIntro(progress: IntroProgress, outcome: StepOutcome, now:
 export interface IntroFacts {
   workspaceId: string | null
   scopePath: string | null
+  worktreePaths?: string[]
+  historyVisible?: boolean
   terminals: Terminal[]
   paneTree: WorkspacePaneNode | null
   editorVisible: boolean
@@ -82,8 +86,11 @@ export interface IntroFacts {
 }
 
 export function liveIntroTerminals(facts: IntroFacts): Terminal[] {
+  if (!facts.scopePath) return []
+  const inScope = matchCheckout(facts.scopePath, facts.worktreePaths)
   return facts.terminals.filter(terminal => terminal.workspaceId === facts.workspaceId
-    && typeof terminal.pid === 'number' && terminal.pid > 0 && terminal.status !== 'error')
+    && typeof terminal.pid === 'number' && terminal.pid > 0 && terminal.status !== 'error'
+    && terminal.cwd && inScope(terminal.cwd))
 }
 
 function normalizedPath(path: string): string {
@@ -91,20 +98,31 @@ function normalizedPath(path: string): string {
   return /^[a-z]:\//i.test(value) || value.startsWith('//') ? value.toLowerCase() : value
 }
 
+// A nested checkout can be inside the main checkout. Match the most specific root.
+function matchCheckout(scopePath: string, worktreePaths: string[] = []) {
+  const scope = normalizedPath(scopePath)
+  const nested = worktreePaths.map(normalizedPath).filter(path => path.startsWith(`${scope}/`))
+  return (path: string) => {
+    const value = normalizedPath(path)
+    return (value === scope || value.startsWith(`${scope}/`))
+      && !nested.some(root => value === root || value.startsWith(`${root}/`))
+  }
+}
+
 export function isIntroStepSatisfied(step: IntroStep, facts: IntroFacts): boolean {
+  if (step === 'history') return facts.historyVisible === true
   if (!facts.workspaceId || !facts.scopePath) return false
   if (step === 'workspace') return true
   if (step === 'terminal') return liveIntroTerminals(facts).length > 0
   if (step === 'split') {
-    const liveIds = new Set(liveIntroTerminals(facts).map(terminal => terminal.id))
-    return getLeafPanes(facts.paneTree).filter(leaf => leaf.tabs.some(tab =>
-      tab.type === 'terminal' && tab.workspaceId === facts.workspaceId && liveIds.has(tab.terminalId),
-    )).length >= 2
+    const visible = getVisibleSplitTerminalIds(facts.paneTree)
+    return liveIntroTerminals(facts).filter(terminal => visible.has(terminal.id)).length >= 2
   }
+  const inScope = matchCheckout(facts.scopePath, facts.worktreePaths)
   const viewed = facts.viewedFile
   if (viewed && normalizedPath(viewed.workspacePath) === normalizedPath(facts.scopePath)
-    && normalizedPath(viewed.filePath).startsWith(`${normalizedPath(facts.scopePath)}/`)) return true
+    && inScope(viewed.filePath)) return true
   const file = facts.file
   if (!facts.editorVisible || !file || file.isLoading || file.error || file.viewType === 'binary') return false
-  return normalizedPath(file.absolutePath).startsWith(`${normalizedPath(facts.scopePath)}/`)
+  return inScope(file.absolutePath)
 }
