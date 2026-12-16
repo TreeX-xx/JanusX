@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-09",
-  "updated": "2026-12-12T05:38:02.611Z",
+  "updated": "2026-12-16T16:29:04.862Z",
   "class": "architecture",
   "tags": ["note","mcp","onboarding","blueprint"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
@@ -16,11 +16,15 @@
 }
 ---
 
-# 蓝图与 WorkflowX 的独立接入
+# 蓝图与 WorkflowX 的 MCP 接入和依赖边界
 
 ## Intent
 
-蓝图可单独安装，用于可视化项目里的 WorkflowX Note。外部终端和受管 Worker 也需要独立采用同一套工程要求与维护标准。两个插件通过磁盘上的项目原文共享结果，各自按发布版本安装。
+JanusX 通过 [WorkflowX 插件](../../../plugins/workflowx/manifest.json)的 `native.mcp` 入口加载 MCP，宿主按[会话配置](../../../src/main/plugins/session-mcp.ts)绑定项目与工具权限。蓝图和智能体围绕同一工作树中的 Note 协作。
+
+### 下一版的依赖边界
+
+根据[共同设计决策](project-knowledge-workflow.md)，蓝图依赖 WorkflowX。插件可以分别打包发布，开发和升级时需要联合验证。判断依赖是否可用时，要区分插件已安装、已启用、MCP 可调用以及当前项目获准读写。仅能打开设置页或看到本地文件不足以证明知识维护可用。具体验收见[首期需求](requirements/knowledge-to-delivery.md)。
 
 ## 当前实现与实际兼容性
 
@@ -30,5 +34,7 @@
 - 0.9.13 配套的蓝图 1.0.12 直接移除了 `janusx-note`、旧启动文件和终端配置导入。旧版的客户端验收记录属于原服务，新的外部注册由 WorkflowX 设置管理。已手动登记旧命令的用户可在原客户端移除该条目。蓝图审核建议保存在插件自己的数据库中。[历史验收](../../../docs/validation/blueprint-refactor/clients.json)
 
 ## Open questions
+
+下一版仍需确定安装阶段如何处理缺失的 WorkflowX，以及 MCP 暂不可用时是否允许只读查看已有 Note。即使保留只读浏览，也需要明确提示哪些操作不可用。
 
 外部客户端的注册、权限和真实读写要按各版本分别验证。蓝图不再分发独立的 janusx-note 服务。发布范围见[蓝图清单](../../../plugins/blueprint/manifest.json)和 [WorkflowX 清单](../../../plugins/workflowx/manifest.json)。

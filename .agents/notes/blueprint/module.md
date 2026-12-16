@@ -28,7 +28,7 @@
   "relations": [
     {"type":"governed-by","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/47c7be36-5a48-4a27-aa86-d4f9dffb641c"}
   ],
-  "updated": "2026-12-16T16:25:46.379Z",
+  "updated": "2026-12-16T16:29:04.862Z",
   "moduleState": "partial"
 }
 ---
@@ -43,13 +43,13 @@
 
 [蓝图原生服务](../../../plugins/blueprint/src/main/service.ts)从宿主取得获准的项目上下文。[工作区接入](workspaces/module.md)选择实际根目录，[文档读取](documents/module.md)解析身份、内容与来源版本，[模块导航](navigation/module.md)据此生成画布和阅读区。布局、已读状态和审核建议保存在原文之外。
 
-[维护对话](maintenance/module.md)区分只读讨论和确认写入。[审核与复核](review/module.md)负责取证和生成，[建议管理](review/suggestions/module.md)维护当前版本的意见。外部终端与 Worker 经 [WorkflowX](note-mcp.md)维护同一份项目原文。蓝图可独立安装，查看项目不依赖外部 MCP。
+[维护对话](maintenance/module.md)区分只读讨论和确认写入。[审核与复核](review/module.md)负责取证和生成，[建议管理](review/suggestions/module.md)维护当前版本的意见。外部终端与 Worker 经 [WorkflowX](note-mcp.md)维护同一份项目原文。当前发布版允许单独安装蓝图并直接查看项目原文。
 
 ## 当前演进方向
 
 [官方插件交付](blueprint-official-plugin.md)记录独立打包和兼容性。[工程文档与个人画像的边界](product-direction.md)说明为何项目知识随仓库维护，个人偏好由[画像插件](../knowledge/module.md)管理。
 
-[下一版工作机制与 Skill 分工](project-knowledge-workflow.md)确定单智能体如何在日常工作中主动探索、分层判断并分阶段维护项目知识。[从资料到验收](requirements/knowledge-to-delivery.md)说明不依赖 Task 文件的首期用例，[演进路线](evolution-roadmap.md)区分现有交付与后续设计。
+下一版蓝图依赖[通过插件接入的 WorkflowX MCP](note-mcp.md)。[工作机制与 Skill 分工](project-knowledge-workflow.md)确定单智能体如何在日常工作中主动探索、分层判断并分阶段维护项目知识。[从资料到验收](requirements/knowledge-to-delivery.md)说明不依赖 Task 文件的首期用例，[演进路线](evolution-roadmap.md)区分现有交付与后续设计。
 
 ## Acceptance criteria
 

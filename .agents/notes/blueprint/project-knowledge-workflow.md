@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-16",
-  "updated": "2026-12-16T16:25:46.379Z",
+  "updated": "2026-12-16T16:29:04.862Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd"
 }
 ---
@@ -24,7 +24,11 @@
 
 启用 WorkflowX 后，用户用日常语言提供资料、讨论想法、请求开发或询问进度。智能体根据用户意图、项目上下文和授权范围选择能力。讨论可以停留在探索阶段，明确的开发请求可以直接实施。用户无需选模式，也无需在结束时提醒智能体整理文档。
 
-在现有 Blueprint 上扩展文档交互和项目专属视图。Blueprint Plus 是这项演进的讨论名称。保留 Blueprint 和 WorkflowX 独立安装的能力，沿用[同一工作树中的项目原文](note-mcp.md)。资料整理融入现有工作流，用户无需另启 `xcollect` 或维护另一套文档库。
+### 蓝图依赖 WorkflowX
+
+JanusX 通过 WorkflowX 插件接入 MCP。下一版 Blueprint 依赖 WorkflowX 提供的工程规则、知识维护能力和 Note 约定。WorkflowX 负责把开发过程中的有效变化沉淀到项目原文，蓝图围绕同一份原文提供阅读、交互与项目专属视图。蓝图发起的维护和智能体执行的变更遵循同一套规则，避免在蓝图里另写一套工作流或保存第二份项目事实。
+
+继续在现有 Blueprint 上开发，Blueprint Plus 仅为讨论名称。资料整理融入日常工作，用户无需另启 `xcollect`。修改 MCP 能力、Note 格式或蓝图读写行为时，一并检查[两端的接入与兼容性](note-mcp.md)和[联动验收](requirements/knowledge-to-delivery.md)。
 
 ### 首期取消 Task 文件
 

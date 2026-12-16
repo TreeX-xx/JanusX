@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-10-09",
-  "updated": "2026-12-16T16:25:46.379Z",
+  "updated": "2026-12-16T16:29:04.862Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "tags": ["blueprint","planning","review","mcp","personal-memory"],
   "relations": [
@@ -40,7 +40,9 @@
 
 ## 依赖与实施顺序
 
-优先确认仓库身份、文档格式和来源覆盖，再检查模型取证和写入。没有可用模型时仍可阅读和定位结构问题。
+下一版先验证 JanusX 加载 WorkflowX 插件并接入 MCP，再验证蓝图和智能体能在同一获准工作树中相互读到最新变更。升级任一插件时，按[联动验收条件](requirements/knowledge-to-delivery.md)复核依赖可用性、版本兼容和异常恢复。
+
+检查模型取证和写入前，核对仓库身份、文档格式和来源覆盖。没有可用模型时仍可阅读和定位结构问题。
 
 ## 工期与检查点
 
@@ -48,7 +50,7 @@
 
 ## 可独立交付的成果
 
-[蓝图插件](blueprint-official-plugin.md)与 [WorkflowX 插件](../plugins/workflowx-plugin.md)可以独立安装，权限和数据分别管理。
+当前发布的[蓝图插件](blueprint-official-plugin.md)与 [WorkflowX 插件](../plugins/workflowx-plugin.md)可以独立安装，权限和数据分别管理。下一版蓝图的功能依赖见[接入说明](note-mcp.md)。
 
 ## 待讨论清单
 
