@@ -107,7 +107,14 @@
 .tour[data-below] .content { padding-block: 0 9px; }
 .tour[data-below] h2 { margin-bottom: 2px; }
 .tour[data-below] .tourFooter { align-self: end; border: 0; }
-.highlight { position: fixed; z-index: 1800; pointer-events: none; border: 1px solid var(--shell-accent-border); border-radius: 8px; box-shadow: 0 0 0 2px var(--shell-accent-soft); }
+.highlight {
+  position: fixed;
+  z-index: 1800;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--shell-text) 60%, transparent);
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--shell-text) 10%, transparent);
+}
 @media (max-height: 640px) {
   .overviewHeader { padding-top: 10px; }
   .overview h1 { margin-top: 2px; font-size: 18px; }
