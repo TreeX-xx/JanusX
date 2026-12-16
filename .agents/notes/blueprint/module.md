@@ -28,7 +28,7 @@
   "relations": [
     {"type":"governed-by","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/47c7be36-5a48-4a27-aa86-d4f9dffb641c"}
   ],
-  "updated": "2026-12-16T17:07:12.135Z",
+  "updated": "2026-12-16T17:12:35.293Z",
   "moduleState": "partial"
 }
 ---
@@ -51,7 +51,7 @@
 
 下一版蓝图在 JanusX 现有工作台里把模块总览、关联聚焦和文档追溯连成一条操作路径，优先交付可视化管理与直接交互，内部对话和审核流后置。蓝图依赖[脉络 MCP 插件](note-mcp.md)。脉络是 WorkflowX 的新产品名。
 
-[工作机制与 Skill 分工](project-knowledge-workflow.md)说明单智能体如何主动探索、分层判断并分阶段维护项目知识。[从资料到验收](requirements/knowledge-to-delivery.md)说明不依赖 Task 文件的首期用例。[脉络与蓝图联合实施计划](evolution-roadmap.md)列出联调、试用、发布、迁移与回退办法。
+[工作机制与 Skill 分工](project-knowledge-workflow.md)将苏格拉底式协作和现有工程规范列为日常基础能力。智能体在讨论中主动探索，开发时遵循最小改动、复用与自检原则，按阶段维护项目知识。[从资料到验收](requirements/knowledge-to-delivery.md)说明不依赖 Task 文件的首期用例。[脉络与蓝图联合实施计划](evolution-roadmap.md)列出联调、试用、发布、迁移与回退办法。
 
 ## Acceptance criteria
 
