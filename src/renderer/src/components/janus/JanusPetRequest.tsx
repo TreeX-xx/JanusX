@@ -10,12 +10,12 @@ export function JanusPetBadge({ count, onClick }: { count: number; onClick: () =
   const { t } = useI18n('janus')
   const { janusOutfit, janusBackplateColor } = useThemeStore(state => state.preferences)
   const custom = useCustomOutfit(janusOutfit)
-  return count > 0 ? <button type="button" className="janus-pet-badge" aria-label={t('wardrobe.pending') + ' · ' + count}
+  return count > 0 ? <button type="button" className="janus-pet-badge" title={t('wardrobe.pending')} aria-label={t('wardrobe.pending') + ' · ' + count}
     style={backplateStyle(janusOutfit, janusBackplateColor, custom?.base.accent)} onClick={onClick}>{count}</button> : null
 }
 
-export function JanusPetRequest({ pet }: { pet: PetSurface }) {
-  const { t } = useI18n('janus')
+export function JanusPetRequest({ pet, onAsk }: { pet: PetSurface; onAsk?: () => void }) {
+  const { t } = useI18n(['janus', 'git'])
   const { request } = pet
   if (!request) return null
   const title = t(request.kind === 'approval' ? 'wardrobe.approval' : 'wardrobe.question')
@@ -25,6 +25,7 @@ export function JanusPetRequest({ pet }: { pet: PetSurface }) {
     <footer>
       <button type="button" onClick={() => void pet.reveal()}>{t(request.kind === 'approval' ? 'wardrobe.review' : 'wardrobe.answer')}</button>
       <button type="button" onClick={pet.defer}>{t('wardrobe.later')}</button>
+      {onAsk && <button type="button" onClick={onAsk}>{t('git:review.ask')}</button>}
       {pet.requests.length > 1 && <button type="button" aria-label={t('wardrobe.next')} onClick={pet.next}>
         {pet.requests.indexOf(request) + 1}/{pet.requests.length}<ChevronRight size={13} />
       </button>}

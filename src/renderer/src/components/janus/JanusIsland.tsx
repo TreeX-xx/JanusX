@@ -147,7 +147,9 @@ export function JanusIsland({
   useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen), 'workspace')
   const focusCompanion = useCallback(() =>
     shellRef.current?.querySelector<HTMLElement>('.janus-island')?.focus({ preventScroll: true }), [])
-  const titleRequest = !detached && !hostCovered && !quickOpen && !notifOpen && stage === 'collapsed' && pet.request
+  // Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
+  const hasPending = !detached && pet.requests.length > 0
+  const titleRequest = hasPending && !hostCovered && !quickOpen && !notifOpen && stage === 'collapsed' && pet.request
   useBrowserOcclusion(!!titleRequest, 'workspace')
   const closeQuick = useCallback(() => {
     setQuickOpen(false)
@@ -239,24 +241,30 @@ export function JanusIsland({
     closeNotifications(false)
     onDoubleActivate()
   }, [closeNotifications, onDoubleActivate])
-  const handleSingleTap = useCallback(() => {
-    if (stage === 'collapsed') {
-      if (notifOpen) closeNotifications(false)
-      setQuickOpen(true)
-      shellRef.current?.querySelector<HTMLInputElement>('#janus-quick-ask input')?.focus()
-      return
-    }
-    onSingleActivate()
-  }, [stage, notifOpen, closeNotifications, onSingleActivate])
+  const openQuick = () => {
+    if (notifOpen) closeNotifications(false)
+    setQuickOpen(true)
+    shellRef.current?.querySelector<HTMLInputElement>('#janus-quick-ask input')?.focus()
+  }
+  const openPending = () => {
+    setQuickOpen(false)
+    closeNotifications(false)
+    if (!pet.request) pet.showPending()
+  }
+  const handleSingleTap = () => {
+    if (stage !== 'collapsed') onSingleActivate()
+    else if (hasPending) openPending()
+    else openQuick()
+  }
 
-  const handleIslandKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const handleIslandKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.repeat || event.target !== event.currentTarget) return
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     event.stopPropagation()
     if (stage === 'collapsed') gesture('play')
     handleSingleTap()
-  }, [handleSingleTap, stage, gesture])
+  }
 
   const handleSwipeDown = useCallback(() => {
     // 下拉达到阈值后松手展开通知面板；面板已展开时保持展开。
@@ -628,6 +636,10 @@ export function JanusIsland({
       data-speaking={speaking ? 'true' : 'false'}
       data-notif={notifOpen ? 'true' : 'false'}
       data-notif-empty={islandSpeak.snapshot.historyCount === 0}
+      onClickCapture={event => {
+        // An explicit action supersedes any face tap still waiting for a double click.
+        if ((event.target as Element).closest('.janus-pet-badge, .janus-pet-request')) consumeClickSequence()
+      }}
       onPointerDown={event => { if (reviewSource && stage === 'collapsed') event.stopPropagation() }}
       onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -635,10 +647,7 @@ export function JanusIsland({
       {stage === 'collapsed' && (pluginSnapshot.island?.length ?? 0) > 0 && <button type="button" className="plugin-island-count"
         data-plugin-island-count aria-label={t('plugins:islandStatusCount', { count: pluginSnapshot.island!.length })}
         onClick={() => useIslandStore.getState().dispatch({ type: 'plugin-peek' })}>{pluginSnapshot.island!.length}</button>}
-      {!detached && stage === 'collapsed' && <JanusPetBadge count={pet.requests.length} onClick={() => {
-        setQuickOpen(false); closeNotifications(false); pet.showPending()
-      }} />}
-      {titleRequest && <JanusPetRequest pet={pet} />}
+      {hasPending && stage === 'collapsed' && <JanusPetBadge count={pet.requests.length} onClick={openPending} />}
       <div ref={pullHintRef} className="pull-hint" />
       {stage === 'collapsed' && roundtableEnabled && !hostCovered && !quickOpen && !notifOpen && reminder && reminder.sessionId === saved(meetingKey, true) &&
         <button className="rt-reminder" title={reminder.text} aria-label={t('room.reminder') + ' · ' + reminder.text} onClick={() => {
@@ -655,10 +664,10 @@ export function JanusIsland({
         data-workspace-glance={glance}
         role={activateFace && !speaking && !notifOpen ? 'button' : undefined}
         tabIndex={activateFace ? 0 : undefined}
-        aria-expanded={stage === 'collapsed' ? quickOpen || notifOpen : undefined}
-        aria-controls={stage === 'collapsed' && !notifOpen ? 'janus-quick-ask' : undefined}
+        aria-expanded={stage === 'collapsed' ? (hasPending ? !!titleRequest : quickOpen || notifOpen) : undefined}
+        aria-controls={stage === 'collapsed' && !notifOpen && !hasPending ? 'janus-quick-ask' : undefined}
         aria-label={activateFace ? (stage === 'collapsed'
-          ? t(notifOpen ? 'janus:island.aria.closeNotif' : 'git:review.ask')
+          ? t(hasPending ? 'janus:wardrobe.pending' : notifOpen ? 'janus:island.aria.closeNotif' : 'git:review.ask')
           : capsuleTopNotification?.kind === 'product' && productNotice
             ? t('janus:island.aria.openProductPreview', { path: productNotice.relPath })
             : t('janus:island.aria.closeKnowledgePeek')) : undefined}
@@ -826,6 +835,7 @@ export function JanusIsland({
           toolTraces={toolTraces}
         />
       </div>
+      {titleRequest && <JanusPetRequest pet={pet} onAsk={openQuick} />}
       <div ref={setActionRail} className="janus-island-actions" role="group" aria-label={t('janus:island.expanded.tools')} onPointerDown={event => event.stopPropagation()} />
       {stage === 'collapsed' && <JanusQuickAsk key={reviewSource ? JSON.stringify([reviewSource.cwd, reviewSource.path, reviewSource.staged]) : activeWorkspace?.id ?? 'workspace'}
         open={quickOpen} source={reviewSource} busy={reviewSource ? reviewAnswer?.status === 'reading' : isStreaming}

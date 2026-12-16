@@ -517,7 +517,7 @@ textarea::placeholder {
 
 .agent-notification-stack {
   position: fixed;
-  top: calc(anchor(--janus-pet-request bottom, 34px) + 8px);
+  top: calc(anchor(--janus-title-panel bottom, 34px) + 8px);
   right: 14px;
   z-index: 10000;
   display: flex;
