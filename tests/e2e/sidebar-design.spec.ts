@@ -20,6 +20,62 @@ async function expandFirst(page: Page) {
   })
 }
 
+test('sidebar reveals Add across the panel and Blueprint only for the targeted or selected project', async ({ page }) => {
+  await page.goto('/sidebar.html?blueprint')
+  const add = page.locator('[data-onboarding="add-workspace"]')
+  const first = page.locator('[data-workspace-blueprint="ws-0"]')
+  const second = page.locator('[data-workspace-blueprint="ws-1"]')
+  const name = page.locator('.ws').getByText('JanusX', { exact: true })
+  const outside = page.locator('[data-terminal-drop-target]')
+  await outside.hover()
+  await expect(add).toHaveCSS('opacity', '0')
+  await expect(first).toHaveCSS('opacity', '0')
+  const bounds = await name.boundingBox()
+  await page.locator('[data-new-session-entry]').hover()
+  await expect(add).toHaveCSS('opacity', '1')
+  await expect(first).toHaveCSS('opacity', '0')
+  await name.hover()
+  await expect(first).toHaveCSS('opacity', '1')
+  await expect(second).toHaveCSS('opacity', '0')
+  expect(await name.boundingBox()).toEqual(bounds)
+  await page.locator('.ws').getByText('Agent runtime').hover()
+  await expect(first).toHaveCSS('opacity', '0')
+  await expect(second).toHaveCSS('opacity', '1')
+  await outside.hover()
+  await expect(add).toHaveCSS('opacity', '0')
+  await expect(second).toHaveCSS('opacity', '0')
+  await add.focus()
+  await page.keyboard.press('Tab')
+  await expect(add).toHaveCSS('opacity', '1')
+  await expect(first).toHaveCSS('opacity', '1')
+  await first.click()
+  await outside.hover()
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(first).toHaveCSS('opacity', '1')
+  await expect(add).toHaveCSS('opacity', '0')
+})
+
+test('Add remains available without projects and during the guided tour', async ({ page }) => {
+  const add = page.locator('[data-onboarding="add-workspace"]')
+  await page.goto('/sidebar.html?tour')
+  await expect(add).toHaveCSS('opacity', '1')
+  await page.goto('/sidebar.html')
+  await expect(add).toHaveCSS('opacity', '0')
+  await page.evaluate(() => {
+    for (const id of ['ws-0', 'ws-1', 'ws-2']) (window as any).sidebarFixture.removeWorkspace(id)
+  })
+  await expect(add).toHaveCSS('opacity', '1')
+})
+
+test.describe('non-hover sidebar', () => {
+  test.use({ hasTouch: true })
+  test('exposes both actions directly', async ({ page }) => {
+    await page.goto('/sidebar.html?blueprint')
+    await expect(page.locator('[data-onboarding="add-workspace"]')).toHaveCSS('opacity', '1')
+    await expect(page.locator('[data-workspace-blueprint="ws-1"]')).toHaveCSS('opacity', '1')
+  })
+})
+
 test('six worktree sessions renumber on close, preview without navigation and reset on native selection', async ({ page }) => {
   await page.goto('/sidebar.html?recognition')
   await expandFirst(page)

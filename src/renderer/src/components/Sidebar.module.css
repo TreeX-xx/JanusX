@@ -186,6 +186,17 @@
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }
 .worktreeRow[aria-current='true'] .worktreeName { color: var(--shell-text); font-weight: 550; }
 
+/* Note: .agents/notes/workbench/workspace-row-hover-reveal.md */
+@media (hover: hover) {
+  .sidebar:not(:hover, :has(:focus-visible)) .headerAction:not([data-always-visible]),
+  .workspaceRow:not(:hover, :focus-visible, :has(:focus-visible)) .blueprintButton:not([aria-current='true']) {
+    opacity: 0;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .headerAction, .blueprintButton { transition: opacity 120ms ease-out; }
+}
+
 /* The trailing slot keeps row labels and counts in place as actions appear. */
 .actionSlot { display: inline-grid; flex: none; align-items: center; justify-items: end; }
 .actionSummary, .actionTrigger { grid-area: 1 / 1; }

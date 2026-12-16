@@ -27,12 +27,11 @@
       }
     }
   },
-  "updated": "2026-12-12T05:41:48.534Z",
+  "updated": "2026-12-16T15:52:06.901Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/19cd1394-b2cb-4819-8fde-5f12de16574c"
 }
 ---
 # 工作区行的悬停与键盘操作
-
 
 ## Problem
 
@@ -40,7 +39,9 @@ An expanded workspace row in `Sidebar.tsx` ends with four controls: the chevron,
 
 ## Decision
 
-Workspace rows reserve a 24px slot for the action menu. Hover, keyboard focus or an open menu reveals its button. The leading button crossfades between closed and open folders as the child list folds or unfolds. Both transitions run for 200ms and switch immediately with reduced motion. Linked worktrees show their terminal count and action menu in the same trailing slot. Names keep their width when controls appear. On touch devices the controls are directly visible.
+Hovering anywhere in the expanded sidebar or moving keyboard focus into it reveals Add project. This button stays visible when there are no projects and during the guided tour. Hovering a project row or moving keyboard focus into that row reveals its Blueprint shortcut when the plugin is available. The project whose Blueprint is currently on screen keeps the shortcut visible. Both controls fade over 120 ms. Reduced motion switches them immediately. Devices without hover show both controls directly.
+
+Workspace rows reserve a 24px slot for the action menu. Hover, keyboard focus or an open menu reveals its button. The leading button crossfades between closed and open folders over 200 ms as the child list folds or unfolds. Reduced motion switches the folders immediately. Linked worktrees show their terminal count and action menu in the same trailing slot. Names keep their width when controls appear. On touch devices the controls are directly visible.
 
 ## Alternatives considered
 
@@ -51,5 +52,4 @@ Workspace rows reserve a 24px slot for the action menu. Hover, keyboard focus or
 
 ## Consequences
 
-- **Gains**: hover and keyboard reveal actions without shifting project names or the menu anchor. Counts now belong to worktree rows; project rows contain no count badge.
-- **Costs and limits**: each project permanently reserves a 24px action slot plus its gap. The control remains quiet until hover/focus, so the blank slot trades some name space for stability. `Shift+F10` on the project row remains available. Revisit if long project names become more costly than hover movement.
+Project names and menu anchors stay in place when actions appear. Each project reserves 24px plus spacing for the menu and another 24px plus spacing when Blueprint is available. Long names may truncate earlier. Revisit this trade-off if more shortcuts compete for space. Worktree rows retain their counts and `Shift+F10` still opens the project menu.

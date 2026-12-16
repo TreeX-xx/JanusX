@@ -11,6 +11,7 @@ import { History, SquarePen, Folder, FolderOpen, Plus } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_PENDING_LIST, EMPTY_STRING_LIST, EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
+import { useOnboardingStore } from '@/stores/onboarding'
 import { useI18n } from '@/i18n/useI18n'
 import { openLocalIntegrations } from './local-integrations-navigation'
 import { WorkspaceUnavailableNotice, relocateWorkspaceData } from './WorkspaceDataPanel'
@@ -573,6 +574,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     ws.id === activeWorkspaceId ? terminals : terminalSnapshots[ws.id]?.terminals ?? []
   ), [workspaces, activeWorkspaceId, terminals, terminalSnapshots])
   const orderedWorkspaces = useMemo(() => sortWorkspaceSidebar(workspaces), [workspaces])
+  const tourActive = useOnboardingStore(s => s.view === 'tour')
   useEffect(() => {
     const refresh = () => {
       const path = getActiveScopePath()
@@ -1216,6 +1218,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
               <ThemedTooltip label={t('common:workspace.add')}>
               <button
                 data-onboarding="add-workspace"
+                data-always-visible={orderedWorkspaces.length === 0 || tourActive || undefined}
                 onClick={handleAddWorkspace}
                 className={styles.headerAction}
                 aria-label={t('common:workspace.add')}
