@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-12-17T11:27:08.227Z",
+  "updated": "2026-12-17T12:02:56.424Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "relations": [
@@ -34,7 +34,9 @@
 
 ## 无 Release 的本地使用
 
-`npm run dev:blueprint` 构建并签名蓝图与脉络，在独立的开发配置中安装，初始均为停用。添加[示例项目](../../../docs/examples/weave/project/.weave/network/reconnect.md)所在的 `docs/examples/weave/project`，在插件管理里为同一项目启用两者，从工具箱打开蓝图 Plus。可直接阅读、追溯和编辑，无需配置模型。只构建使用 `npm run dev:blueprint -- --prepare-only`。本地密钥只用于该开发配置。
+查看 JanusX 现行工程知识时，选择正式工作树并打开蓝图 Plus。它从[项目入口](../../../.weave/module.md)读取精简后的脉络主题。历史 Note 的迁移基线为 Git `373a503e`，原路径供旧蓝图、源码和校验脚本继续引用。新知识维护在所属模块下，无需将同一主题同步改写两份。
+
+`npm run dev:blueprint` 构建并签名蓝图与脉络，在独立的开发配置中安装，初始均为停用。添加[示例项目](../../../docs/examples/weave/project/.weave/network/reconnect.md)所在的 `docs/examples/weave/project`，在插件管理里为同一项目启用两者，从工具箱打开蓝图 Plus。可直接阅读、追溯和编辑，无需配置模型。只构建使用 `npm run dev:blueprint -- --prepare-only`。本地签名只在明确配置了对应公钥的本机构建中有效。
 
 在仓库根执行 `node scripts/plugins/blueprint-sample.mjs` 可生成[工程文档副本](../../../scripts/plugins/blueprint-sample.mjs)。把命令输出的目录加入开发桌面。每次新建 `.cache/blueprint-local/samples/JanusX-…`，保留目录与正文，用临时文件头演示模块和需求。原有勾选不作为已通过的证明。此脚本只在开发机创建样例，插件没有旧格式导入流程。
 

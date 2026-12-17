@@ -8,6 +8,7 @@ dist/
 dist-electron/
 release/
 !/.agents/notes/desktop/release/
+!/.weave/desktop/release/
 out/
 build/
 coverage/
