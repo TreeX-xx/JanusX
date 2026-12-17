@@ -144,12 +144,15 @@ function projectViews(project) {
       else unresolved.push([t.id, id])
     }
   }
-  function owner(path) {
-    for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
+  function nearestModule(directory) {
+    for (let dir = directory; dir !== '.'; dir = posix.dirname(dir)) {
       if (owners.has(dir)) return owners.get(dir)
     }
   }
 
+  // 模块向上找父模块，普通主题从自身目录开始找归属。两者都跳过普通分组目录。
+  const parents = new Map([...owners].map(([dir, id]) => [id, nearestModule(posix.dirname(dir))]))
+  const owner = path => nearestModule(posix.dirname(path))
   const cards = topics.filter(t => t.role === 'requirement').map(t => ({
     id: t.id, title: t.title, module: owner(t.path), state: t.state ?? 'draft',
     checks: Object.entries(t.checks ?? {}).map(([key, check]) => ({
@@ -175,8 +178,51 @@ function projectViews(project) {
     for (const source of t.sources ?? []) assets.get(source.path)?.add(t.id)
     for (const check of checks) assets.get(check.proof?.report?.path)?.add(t.id)
   }
-  return { cards, decisions, nodes, edges, unresolved, assets, sections, designs }
+  // 复用原件的反向引用。每个模块显示一次，同一份原件可以出现在多个模块中。
+  const moduleAssets = new Map(modules.map(t => [t.id, new Set()]))
+  for (const [path, refs] of assets) {
+    for (const id of refs) moduleAssets.get(owner(project.topics.get(id).path))?.add(path)
+  }
+  return { cards, decisions, nodes, parents, edges, unresolved, assets, moduleAssets, sections, designs }
 }
+
+test('模拟 JanusX 导航目录改名及拆出关注模块，两篇需求继续引用同一份原件', () => {
+  const p = janusX()
+  const path = '.agents/assets/导航交互稿.md'
+  p.files.set(path, '导航交互稿样例')
+  const source = { path, sha256: sha(p.files.get(path)) }
+  const browse = p.topics.get('module-browsing')
+  const focus = p.topics.get('module-focus')
+  browse.sources = [{ ...source }]
+  focus.sources = [{ ...source }]
+  const before = projectViews(p)
+  assert.deepEqual(before.moduleAssets.get('navigation'), new Set([path]))
+
+  for (const t of p.topics.values()) t.path = t.path.replace('/navigation/', '/browsing/')
+  focus.path = '.agents/topics/browsing/tools/focus/module-focus.md'
+  const grouped = projectViews(p)
+  assert.equal(grouped.cards.find(c => c.id === focus.id).module, 'navigation')
+  assert.deepEqual(grouped.moduleAssets, before.moduleAssets)
+  p.topics.set('focus', {
+    id: 'focus', role: 'module', state: 'confirmed',
+    path: '.agents/topics/browsing/tools/focus/module.md', title: '关注定位', body: ''
+  })
+  const after = projectViews(p)
+  assert.equal(after.parents.get('focus'), 'navigation')
+  assert.equal(after.cards.find(c => c.id === focus.id).module, 'focus')
+  assert.deepEqual(after.edges, [])
+  assert.deepEqual(after.moduleAssets.get('navigation'), new Set([path]))
+  assert.deepEqual(after.moduleAssets.get('focus'), new Set([path]))
+  assert.deepEqual(after.assets.get(path), new Set([browse.id, focus.id]))
+  assert.equal(after.assets.size, 1)
+  assert.deepEqual([browse.sources[0], focus.sources[0]], [source, source])
+  delete browse.sources
+  delete focus.sources
+  const detached = projectViews(p)
+  assert.deepEqual(detached.assets.get(path), new Set())
+  assert.deepEqual(detached.moduleAssets.get('focus'), new Set())
+  assert.equal(sha(p.files.get(path)), source.sha256)
+})
 
 test('JanusX 的同一篇需求同时提供卡片、模块设计和局部决策，共用规则独立显示', t => {
   const p = janusX()
