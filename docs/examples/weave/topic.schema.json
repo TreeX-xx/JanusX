@@ -8,7 +8,7 @@
   "properties": {
     "id": { "$ref": "#/definitions/key" },
     "role": {
-      "enum": ["requirement", "module", "decision"],
+      "enum": ["idea", "requirement", "module", "decision"],
       "description": "主题的主要用途。省略时按普通知识展示，不从标题、文件名或验收条件猜测。"
     },
     "state": { "enum": ["draft", "confirmed", "retired"], "default": "draft" },
@@ -34,6 +34,11 @@
       "propertyNames": { "$ref": "#/definitions/key" },
       "additionalProperties": { "$ref": "#/definitions/check" }
     }
+  },
+  "if": { "required": ["role"], "properties": { "role": { "const": "idea" } } },
+  "then": {
+    "description": "想法默认是草稿。明确采纳后在原处转为需求，再维护工作依赖和验收条件。",
+    "properties": { "state": { "enum": ["draft", "retired"] }, "needs": false, "checks": false }
   },
   "dependencies": {
     "dependsOn": { "required": ["role"], "properties": { "role": { "const": "module" } } }
