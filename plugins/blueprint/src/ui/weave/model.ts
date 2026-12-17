@@ -1,4 +1,6 @@
 // Note: .agents/notes/blueprint/note-mcp.md
+import { assess, type Work, type Lane } from './work'
+
 export type State = 'confirmed' | 'draft' | 'retired'
 export type Evidence = 'pass' | 'fail' | 'unknown' | 'untested' | 'stale' | 'draft' | 'retired'
 export type Kind = 'idea' | 'requirement' | 'decision' | 'module' | 'knowledge' | 'architecture' | 'asset' | 'input'
@@ -17,10 +19,14 @@ export type Snapshot = {
 }
 export type Item = {
   ref: string; title: string; kind: Kind; path: string; hash?: string; module?: string
-  topic?: Topic; parent?: string; line?: number; status?: Evidence | 'blocked' | 'confirmed'
+  topic?: Topic; work?: Work; parent?: string; line?: number; status?: Evidence | 'blocked' | 'confirmed'
 }
 export type Link = { ref: string; label: string; note?: string; incoming: boolean; changed?: boolean }
-export type Selection = { mode: 'overview' | 'focus' | 'trace'; ref: string; scope?: string }
+export type BoardFilter = { lane?: Lane; module?: string }
+export type Selection = {
+  mode: 'overview' | 'focus' | 'trace' | 'work'; ref: string; scope?: string
+  anchor?: string; check?: string; filter?: BoardFilter; related?: boolean; graph?: boolean; page?: number
+}
 export const kindName: Record<Kind, string> = {
   idea: '想法', requirement: '需求', decision: '决策', module: '模块', knowledge: '知识',
   architecture: '架构', asset: '资料', input: '实现',
@@ -36,24 +42,11 @@ export const isModule = (item?: Item) => item?.kind === 'module' && item.topic?.
 // Only explicit needs gate progress. A module dependency or a rule is never a work prerequisite.
 export function project(snapshot: Snapshot) {
   const items = new Map<string, Item>(), links = new Map<string, Link[]>()
-  const topics = new Map(snapshot.topics.map(topic => [topic.id, topic]))
-  const progress = new Map<string, Item['status']>()
-  const priority = ['fail', 'stale', 'unknown', 'untested', 'pass'] as const
-  function status(topic: Topic): Item['status'] {
-    if (topic.state !== 'confirmed') return topic.state
-    if (progress.has(topic.id)) return progress.get(topic.id)
-    progress.set(topic.id, 'blocked')
-    if (topic.needs?.some(ref => {
-      const target = topics.get(ref)
-      return !target || !['confirmed', 'pass'].includes(status(target)!)
-    })) return 'blocked'
-    const value = priority.find(key => topic.checks.some(c => c.status === key)) ?? 'confirmed'
-    progress.set(topic.id, value)
-    return value
-  }
+  const progress = assess(snapshot.topics, new Map(snapshot.assets.map(a => [a.path, a.hash])))
   for (const topic of snapshot.topics) {
     const { id, title, path, hash, module, role } = topic
-    items.set(id, { ref: id, title, path, hash, module, topic, kind: role ?? 'knowledge', status: status(topic) })
+    const work = progress.get(id)!
+    items.set(id, { ref: id, title, path, hash, module, topic, kind: role ?? 'knowledge', status: work.status, work })
     for (const section of topic.sections) {
       const ref = id + '#section/' + section.key
       items.set(ref, { ref, title: section.title, kind: section.kind, path, hash, module, parent: id, line: section.line, status: topic.state })
@@ -93,16 +86,49 @@ export function project(snapshot: Snapshot) {
   }
   const all = [...items.values()]
   const modules = all.filter(isModule)
-  const first = all.find(i => i.kind === 'requirement' && i.topic?.state === 'confirmed') ?? modules[0] ?? all[0]
+  const root = modules.find(i => i.path === '.weave/module.md')
+  const requirements = all.filter(i => i.kind === 'requirement' && i.status !== 'retired')
+  const byPath = new Map<string, Item>()
+  const children = new Map<string | undefined, Item[]>()
+  for (const item of all) {
+    if (item.kind === 'input' || item.parent) continue
+    byPath.set(item.path, item)
+    if (item.status === 'retired') continue
+    const group = children.get(item.module) ?? []
+    group.push(item)
+    children.set(item.module, group)
+  }
+  const totals = new Map<string, number>()
+  const count = (m: Item): number => {
+    if (!isModule(m)) return 1
+    if (!totals.has(m.ref)) {
+      totals.set(m.ref, 0)
+      totals.set(m.ref, (children.get(m.ref) ?? []).reduce((n, child) => n + count(child), 0))
+    }
+    return totals.get(m.ref)!
+  }
+  modules.forEach(count)
+  const first = root ?? all.find(i => i.kind === 'requirement' && i.topic?.state === 'confirmed') ?? modules[0] ?? all[0]
   const trail = (scope?: string) => {
     const path: Item[] = []
     for (let next = scope && items.get(scope); next && !path.includes(next); next = next.module && items.get(next.module)) path.unshift(next)
     return path
   }
-  return { ...snapshot, items, links, all, modules, first, trail }
+  return { ...snapshot, items, links, all, modules, root, requirements, byPath, children, totals, first, trail }
 }
 export type Project = ReturnType<typeof project>
+export function sameSelection(a: Selection, b: Selection) {
+  return a.ref === b.ref && a.mode === b.mode && a.scope === b.scope && a.anchor === b.anchor &&
+    a.check === b.check && !!a.related === !!b.related && a.filter?.module === b.filter?.module && a.filter?.lane === b.filter?.lane
+}
+
+export function onBoard(model: Project, item: Item, filter?: BoardFilter) {
+  return item.kind === 'requirement' && item.status !== 'retired' && (!filter?.lane || item.work?.lane === filter.lane) &&
+    (!filter?.module || model.trail(item.module).some(m => m.ref === filter.module))
+}
+
 export function initialScope(model: Project, item?: Item) {
+  if (item?.ref === model.root?.ref && model.root) return model.root.ref
   const root = model.modules.filter(m => !m.module)
   const parent = item?.parent ? model.items.get(item.parent) : item
   const module = isModule(parent) ? parent : model.items.get(parent?.module ?? '')
@@ -112,5 +138,29 @@ export function initialScope(model: Project, item?: Item) {
 export function body(text: string, item: Item) {
   if (item.kind === 'asset') return text
   if (item.parent) return text.replace(/^##[^\n]*\n<!-- weave:[^\n]*-->\r?\n?/, '')
+  if (item.topic?.sections.length) {
+    const lines = text.split('\n')
+    for (const { line, key, kind } of item.topic.sections) {
+      // The marker follows the one-based heading line. Preserve literal examples inside code blocks.
+      if (lines[line]?.trim() === '<!-- weave: ' + kind + ' id=' + key + ' -->') lines[line] = ''
+    }
+    text = lines.join('\n')
+  }
   return text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n(?:[ \t]*\r?\n)*# [^\n]*(?:\n|$)/, '').trim()
+}
+
+// Resolve only relative links to indexed documents or assets. Never send arbitrary Markdown URLs to the host.
+export function linkedItem(model: Project, from: Item, href: string) {
+  let relative: string
+  try { relative = decodeURIComponent(href.split(/[?#]/)[0]) } catch { return }
+  if (!relative || relative.startsWith('/') || /[:\\\0]/.test(relative)) return
+  const path = from.path.split('/').slice(0, -1)
+  for (const part of relative.split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (path.length <= 1) return
+      path.pop()
+    } else path.push(part)
+  }
+  return model.byPath.get(path.join('/'))
 }

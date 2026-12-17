@@ -1,74 +1,34 @@
 // Note: .agents/notes/blueprint/blueprint-official-plugin.md
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@janusx/ui'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Viewport } from '@xyflow/react'
 import type { PluginApi, PluginContext } from '@janusx/plugin-sdk'
 import { mountBlueprint } from './bootstrap'
 import { call, plugin } from './client'
 import { Draft } from './draft'
 import { t } from './i18n'
 import { Select } from './Select'
-import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, Search, X } from './WorkbenchIcons'
+import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X } from './WorkbenchIcons'
+import { Board } from './weave/Board'
+import { Finder } from './weave/Finder'
+import { TraceView } from './weave/TraceView'
 import { Canvas } from './weave/Canvas'
 import { Editor, type Edit } from './weave/Editor'
 import { Reader } from './weave/Reader'
-import { Add, Focus, Glyph, Mark, Overview, Panel, Star, Trace } from './weave/icons'
-import { initialScope, isModule, kindName, project, statusName, type Project, type Selection, type Snapshot } from './weave/model'
+import { Add, CheckBox, Focus, Mark, Overview, Panel, Trace } from './weave/icons'
+import { initialScope, isModule, onBoard, project, sameSelection, type BoardFilter, type Project, type Selection, type Snapshot } from './weave/model'
 import { weave } from './weave/api'
 import './weave/plus.css'
+import './weave/views.css'
 
 const modes = {
   overview: { icon: Overview, tab: '总览', title: '模块总览' },
+  work: { icon: CheckBox, tab: '需求', title: '需求看板' },
   focus: { icon: Focus, tab: '聚焦', title: '关联聚焦' },
   trace: { icon: Trace, tab: '追溯', title: '文档追溯' },
 }
 type Mode = keyof typeof modes
-const filters = ['all', 'requirement', 'architecture', 'decision', 'idea', 'asset', 'untested', 'stale', 'blocked', 'fail', 'retired'] as const
-const labels = { ...kindName, ...statusName, all: '全部' }
-
-function Finder({ model, stars, select }: { model: Project; stars: string[]; select(ref: string): void }) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [saved, setSaved] = useState(false)
-  const [filter, setFilter] = useState<typeof filters[number]>('all')
-  const field = useRef<HTMLInputElement>(null)
-  const area = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    function dismiss(e: PointerEvent) { if (!area.current?.contains(e.target as Node)) setOpen(false) }
-    function key(e: KeyboardEvent) {
-      if (e.key === 'Escape') { setOpen(false); field.current?.blur() }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !document.querySelector('dialog[open]')) {
-        e.preventDefault(); setOpen(true); field.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', key)
-    window.addEventListener('pointerdown', dismiss)
-    return () => { window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', dismiss) }
-  }, [])
-  const needle = query.toLowerCase().trim()
-  const matches = open ? model.all.filter(i =>
-    (!saved || stars.includes(i.ref)) &&
-    (filter === 'all' || i.kind === filter || i.status === filter || i.topic?.checks.some(c => c.status === filter)) &&
-    (filter === 'retired' || saved || i.status !== 'retired') &&
-    [i.title, i.path, i.ref, ...(i.topic?.checks.map(c => c.expect) ?? [])].some(s => s.toLowerCase().includes(needle))) : []
-  function visit(ref: string) { select(ref); setOpen(false); field.current?.blur() }
-  return <div className="wv-finder" ref={area}>
-    <label><Search size={15}/><input type="search" ref={field} value={query} placeholder={t('搜索模块或文档')}
-      onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true) }}
-      onKeyDown={e => { if (e.key === 'Enter' && matches.length) visit(matches[0].ref) }}/></label>
-    <button aria-pressed={open && saved} title={t('收藏')} onClick={() => {
-      setOpen(!saved || !open); setSaved(!saved || !open); setFilter('all'); setQuery('')
-    }}><Star/><span>{t('收藏')}</span></button>
-    {open && <div className="wv-pop">
-      <div>{filters.map(k => <button key={k} aria-pressed={filter === k && !saved} onClick={() => { setFilter(k); setSaved(false) }}>{t(labels[k])}</button>)}</div>
-      <div className="wv-results">
-        {matches.map(i => <button key={i.ref} title={i.path} onClick={() => visit(i.ref)}>
-          <Glyph kind={i.kind}/><span>{i.title}</span><small>{i.module && model.items.get(i.module)?.title}　{t(kindName[i.kind])}</small>
-        </button>)}
-        {!matches.length && <p>{saved ? t('暂无收藏') : t('未找到匹配内容')}</p>}
-      </div>
-    </div>}
-  </div>
-}
-
+const narrow = () => matchMedia('(max-width: 820px)').matches
 function Workbench({ context }: { context: PluginContext }) {
   const name = context.project!.name
   const [frame, setFrame] = useState<Awaited<ReturnType<PluginApi['views']['getFrame']>>>()
@@ -78,7 +38,11 @@ function Workbench({ context }: { context: PluginContext }) {
   const [refreshing, setRefreshing] = useState(false)
   const [editing, setEditing] = useState<{ edit: Edit; base: Project }>()
   const setEdit = (edit?: Edit) => setEditing(edit && model ? { edit, base: model } : undefined)
-  const [reader, setReader] = useState(!matchMedia('(max-width: 820px)').matches)
+  const [reader, setReader] = useState(!narrow())
+  const surface = useRef<HTMLDivElement>(null)
+  const positions = useRef(new Map<string, number>()).current
+  const cameras = useRef(new Map<string, Viewport>()).current
+  const returnTo = useRef<HTMLElement>()
   const [stars, setStars] = useState<string[]>()
   const [history, setHistory] = useState<{ entries: Selection[]; at: number }>({ entries: [], at: -1 })
   const [diagnostics, setDiagnostics] = useState(false)
@@ -100,9 +64,13 @@ function Workbench({ context }: { context: PluginContext }) {
       setModel(next); setIssue('')
       setHistory(previous => {
         const last = previous.entries[previous.at]
-        if (!target && last && next.items.has(last.ref) && (!last.scope || next.items.has(last.scope))) return previous
+        if (last && (!target || last.ref === target) && next.items.has(last.ref) && (!last.scope || next.items.has(last.scope))
+          && (!last.anchor || next.items.has(last.anchor))) return previous
         const item = next.items.get(target ?? '') ?? next.first
-        return { entries: item ? [{ mode: 'overview', ref: item.ref, scope: initialScope(next, item) }] : [], at: item ? 0 : -1 }
+        if (!item) return { entries: [], at: -1 }
+        const entries = target ? previous.entries.slice(0, previous.at + 1) : []
+        entries.push({ mode: 'overview', ref: item.ref, scope: initialScope(next, item) })
+        return { entries, at: entries.length - 1 }
       })
     } catch (e) {
       if (!current.signal.aborted) { version.current = undefined; setIssue(String(e).replace(/^Error: /, '')); setModel(undefined) }
@@ -130,25 +98,78 @@ function Workbench({ context }: { context: PluginContext }) {
   }, [favorites, refresh, context.workbenchFrame])
   const view = history.entries[history.at]
   const active = model?.items.get(view?.ref)
+  const origin = model?.items.get(view?.anchor ?? '') ?? active
+  const surfaceKey = JSON.stringify([view?.mode, view?.mode === 'overview' ? view.scope :
+    view?.mode === 'work' ? view.filter : origin?.ref])
+  useLayoutEffect(() => {
+    const el = surface.current
+    if (!el) return
+    el.scrollTop = positions.get(surfaceKey) ?? 0
+    if (!positions.has(surfaceKey)) el.querySelector('[data-ref][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [surfaceKey, positions, !!model])
   function navigate(selection: Selection) {
-    if (selection.ref === view.ref && selection.mode === view.mode && selection.scope === view.scope) return
+    if (sameSelection(selection, view)) return
     const entries = [...history.entries.slice(0, history.at + 1), selection].slice(-80)
     setHistory({ entries, at: entries.length - 1 })
+  }
+  function layout(next: Pick<Selection, 'graph' | 'page'>) {
+    const entries = history.entries.slice()
+    entries[history.at] = { ...view, ...next }
+    setHistory({ ...history, entries })
+  }
+  function showReader() {
+    if (!reader && document.activeElement instanceof HTMLElement) returnTo.current = document.activeElement
+    setReader(true)
+  }
+  function hideReader() {
+    setReader(false)
+    if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true })
   }
   function select(ref: string, search = false) {
     const item = model?.items.get(ref)
     if (!item || !model) return
-    const scope = item.module === view.scope || item.module && model.items.get(item.module)?.module === view.scope
-      ? view.scope : initialScope(model, item)
-    navigate({ ...view, ref, scope: search || view.mode === 'overview' ? scope : view.scope })
-    setReader(true)
+    let mode = view.mode
+    if (search) mode = item.status === 'retired' || item.kind === 'input' ? 'focus' : 'overview'
+    else if (view.mode === 'work' && item.kind !== 'requirement') mode = 'focus'
+    const nearby = ref === view.scope || item.module === view.scope ||
+      (!!item.module && model.items.get(item.module)?.module === view.scope)
+    const scope = search ? (isModule(item) ? ref : item.module ?? initialScope(model, item)) :
+      mode === 'overview' && !nearby ? initialScope(model, item) : view.scope
+    const filter = mode === 'work' && !onBoard(model, item, view.filter) ? undefined : view.filter
+    navigate({ mode, ref, scope, anchor: mode === 'trace' ? view.anchor : undefined, filter,
+      graph: mode === 'overview' && scope === view.scope && !search ? view.graph : undefined })
+    showReader()
+    if (search) requestAnimationFrame(() => surface.current?.querySelector('[data-ref][aria-pressed=true]')?.scrollIntoView({ block: 'center' }))
   }
   function enter(ref: string) {
-    navigate({ mode: 'overview', ref, scope: ref })
+    navigate({ mode: 'overview', ref, scope: ref, filter: view.filter })
+    if (narrow()) setReader(false)
+  }
+  function trace(ref: string, check?: string) {
+    navigate({ mode: 'trace', ref, anchor: ref, scope: view.scope, check, filter: view.filter })
+    if (check) showReader()
+    else if (narrow()) setReader(false)
+  }
+  function filterBoard(filter: BoardFilter) {
+    if (!model || !active) return
+    const selected = onBoard(model, active, filter) ? active : model.requirements.find(i => onBoard(model, i, filter))
+    navigate({ mode: 'work', ref: selected?.ref ?? active.ref, scope: view.scope, filter })
   }
   function mode(mode: Mode) {
-    if (mode !== view.mode) navigate({ ...view, mode, scope: mode === 'overview' ? initialScope(model!, active) : view.scope })
-    if (matchMedia('(max-width: 820px)').matches) setReader(false)
+    if (!model || !active) return
+    if (mode === 'trace') return trace(active.ref)
+    if (mode === 'work' && mode !== view.mode) {
+      const parent = model.items.get(active.parent ?? '')
+      const subject = [active, parent, origin].find(i => i && onBoard(model, i))
+      const filter = subject && !onBoard(model, subject, view.filter) ? undefined : view.filter
+      const previous = history.entries.slice(0, history.at).reverse().find(e => e.mode === 'work' && model.items.has(e.ref))
+      const last = previous && model.items.get(previous.ref)
+      const item = subject ?? (last && onBoard(model, last, filter) ? last : model.requirements.find(i => onBoard(model, i, filter)))
+      navigate({ mode, ref: item?.ref ?? active.ref, scope: view.scope, filter })
+    } else if (mode !== view.mode) {
+      navigate({ mode, ref: active.ref, scope: mode === 'overview' ? initialScope(model, active) : view.scope, filter: view.filter })
+    }
+    if (narrow()) setReader(false)
   }
   function star() {
     if (!stars || !active) return
@@ -160,16 +181,29 @@ function Workbench({ context }: { context: PluginContext }) {
       setStars(Array.isArray(saved) ? saved.filter((v): v is string => typeof v === 'string') : [])
     })
   }
-  const props = model && active ? { model, active, selection: view, select, enter } : undefined
-  const trail = model?.trail(view?.scope) ?? []
+  const props = model && active ? { model, active, selection: view, select, enter, trace } : undefined
+  const trail = model?.trail(view?.scope).filter(i => i !== model.root) ?? []
   const by = (direction: number) => {
     let at = history.at + direction
     for (; history.entries[at]; at += direction) {
-      const { ref, scope } = history.entries[at]
-      if (model?.items.has(ref) && (!scope || model.items.has(scope))) return at
+      const { ref, scope, anchor } = history.entries[at]
+      if (model?.items.has(ref) && (!scope || model.items.has(scope)) && (!anchor || model.items.has(anchor))) return at
     }
     return -1
   }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.defaultPrevented || editing || !active || document.querySelector('.wv-pop')) return
+      if (e.key === 'Escape' && reader && narrow()) { e.preventDefault(); hideReader() }
+      if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault()
+        const at = by(e.key === 'ArrowLeft' ? -1 : 1)
+        if (at >= 0) setHistory({ ...history, at })
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
   const create = () => setEdit({ type: 'new', module: isModule(active) ? active!.ref : active?.module ?? view?.scope })
   return <main className="wv">
     <header className="wv-top">
@@ -179,45 +213,50 @@ function Workbench({ context }: { context: PluginContext }) {
         onChange={worktreeId => { void plugin().views.requestFrame({ action: 'selectWorktree', worktreeId }).catch(failed) }}/> : null}
       <div className="wv-space"/>
       {model && <Finder model={model} stars={stars ?? []} select={ref => select(ref, true)}/>}
-      {model?.writable && !!model.first && <button title={t('新建文档')} onClick={create}><Add size={18}/></button>}
-      <button title={t('刷新')} disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw size={15}/></button>
-      {active && <button title={t('阅读面板')} aria-pressed={reader} onClick={() => setReader(!reader)}><Panel/></button>}
-      {context.workbenchFrame && <button title={t('关闭')} onClick={() => void plugin().views.requestFrame({ action: 'close' }).catch(failed)}><X/></button>}
+      {model?.writable && !!model.first && <Button variant="plain" title={t('新建文档')} onClick={create}><Add size={18}/></Button>}
+      <Button variant="plain" title={t('刷新')} disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw size={15}/></Button>
+      {active && <Button variant="plain" title={t('阅读面板')} aria-pressed={reader} onClick={() => setReader(!reader)}><Panel/></Button>}
+      {context.workbenchFrame && <Button variant="plain" title={t('关闭')} onClick={() => void plugin().views.requestFrame({ action: 'close' }).catch(failed)}><X/></Button>}
     </header>
-    {error && <div role="alert">{error}<button onClick={() => setError('')}><X size={14}/></button></div>}
+    {error && <div role="alert">{error}<Button variant="plain" onClick={() => setError('')}><X size={14}/></Button></div>}
     {!!model?.issues.length && <div className="wv-issues">
-      <button onClick={() => setDiagnostics(!diagnostics)}>{t('{0} 个索引问题', { 0: model.issues.length })}<ChevronRight size={13}/></button>
+      <Button variant="plain" onClick={() => setDiagnostics(!diagnostics)}>{t('{0} 个索引问题', { 0: model.issues.length })}<ChevronRight size={13}/></Button>
       {diagnostics && model.issues.map((issue, i) => <p key={i}>{issue.path} · {issue.error}</p>)}
     </div>}
     {!props || !model || !active ? <div className="wv-empty">
       <Mark size={32}/><h2>{issue || (model ? t('当前工作树还没有可用的脉络文档') : t('正在连接脉络…'))}</h2>
-      {issue && <button onClick={() => void call('workflowx.open').catch(failed)}>{t('管理 Weave')}</button>}
+      {issue && <Button variant="plain" onClick={() => void call('workflowx.open').catch(failed)}>{t('管理 Weave')}</Button>}
       {model?.writable && !model.issues.length && <><p>{t('在当前工作树创建 .weave/module.md，作为项目知识入口。')}</p>
-        <button className="wv-primary" onClick={() => setEdit({ type: 'init', name })}>{t('初始化脉络')}</button></>}
+        <Button variant="plain" className="wv-primary" onClick={() => setEdit({ type: 'init', name })}>{t('初始化脉络')}</Button></>}
     </div> : <div className="wv-main">
       <div className="wv-map">
         <header>
           <div className="wv-head">
-            {[-1, 1].map((d, i) => <button key={d} disabled={by(d) < 0} title={t(i ? '前进' : '后退')}
-              onClick={() => setHistory({ ...history, at: by(d) })}>{i ? <ArrowRight/> : <ArrowLeft/>}</button>)}
+            {[-1, 1].map((d, i) => <Button variant="plain" key={d} disabled={by(d) < 0} title={t(i ? '前进' : '后退')}
+              onClick={() => setHistory({ ...history, at: by(d) })}>{i ? <ArrowRight/> : <ArrowLeft/>}</Button>)}
             <h1>{t(modes[view.mode].title)}</h1>
             <div className="wv-space"/>
             {(Object.keys(modes) as Mode[]).map(key => {
               const { icon: Icon, tab } = modes[key]
-              return <button className="wv-tab" key={key} aria-pressed={view.mode === key} title={t(tab)} onClick={() => mode(key)}><Icon size={15}/><span>{t(tab)}</span></button>
+              return <Button variant="plain" className="wv-tab" key={key} aria-pressed={view.mode === key} title={t(tab)} onClick={() => mode(key)}><Icon size={15}/><span>{t(tab)}</span></Button>
             })}
           </div>
           <div className="wv-trail">
-            {view.mode !== 'overview' ? active.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
-              { 0: model.modules.length, 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
-              <><button onClick={() => navigate({ ...view, scope: undefined, ref: trail[0].ref })}>{name}</button>{trail.map(m =>
-                <button key={m.ref} onClick={() => enter(m.ref)}><ChevronRight size={12}/>{m.title}</button>)}</>}
+            {view.mode === 'work' ? t('按前置条件与验收证据分组') :
+              view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
+              { 0: model.modules.length - Number(!!model.root), 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
+              <><Button variant="plain" onClick={() => navigate({ ...view, scope: model.root?.ref, ref: model.first!.ref })}>{model.root?.title ?? name}</Button>{trail.map(m =>
+                <Button variant="plain" key={m.ref} onClick={() => enter(m.ref)}><ChevronRight size={12}/>{m.title}</Button>)}</>}
           </div>
         </header>
-        <div className="wv-surface"><Canvas {...props}/></div>
+        <div className="wv-surface" key={surfaceKey} ref={surface} onScroll={e => positions.set(surfaceKey, e.currentTarget.scrollTop)}>
+          {view.mode === 'work' ? <Board {...props} filter={view.filter ?? {}} change={filterBoard}/> :
+            view.mode === 'trace' ? <TraceView {...props}/> : <Canvas {...props} cameras={cameras} layout={layout}/>}
+        </div>
       </div>
       {reader && <Reader key={active.ref} {...props} starred={!!stars?.includes(active.ref)} star={star} mode={mode}
-        edit={original => setEdit({ type: 'edit', original })} hide={() => setReader(false)}/>}
+        positions={positions} related={!!view.related} setRelated={related => navigate({ ...view, related, check: undefined })}
+        edit={original => setEdit({ type: 'edit', original })} hide={hideReader}/>}
     </div>}
     {editing && <Editor edit={editing.edit} model={model ?? editing.base} unavailable={model ? '' : issue} close={() => setEdit(undefined)}
       saved={ref => { setEdit(undefined); setReader(true); void refresh(true, ref) }}/>}

@@ -8,7 +8,7 @@ import type { JsonValue } from '@janusx/plugin-sdk'
 import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { projectWorkflowLaunch } from '../../src/main/plugins/session-mcp'
 import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
-import { body, project, type Snapshot } from '../../plugins/blueprint/src/ui/weave/model'
+import { body, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
 import type { Original, Plan } from '../../plugins/blueprint/src/ui/weave/api'
 
 const cleanup: Array<() => Promise<unknown>> = []
@@ -137,5 +137,52 @@ it('keeps module edges, evidence and prerequisites separate even when work is cy
     { ...base, id: 'c', title: 'C', needs: ['missing'] }, { ...base, id: 'd', title: 'D', rules: ['a'] },
     { ...base, id: 'e', title: 'E', role: 'module', dependsOn: ['a'] },
   ] })
-  expect(model.all.map(i => i.status)).toEqual(['blocked', 'blocked', 'blocked', 'confirmed', 'confirmed'])
+  expect(model.all.map(i => i.status)).toEqual(['unknown', 'unknown', 'unknown', 'confirmed', 'confirmed'])
+  expect(model.items.get('a')?.work).toMatchObject({ lane: 'review', refs: ['a', 'b', 'a'] })
+  expect(model.items.get('c')?.work).toMatchObject({ lane: 'review', refs: ['missing'] })
+})
+
+it('orders requirements by explicit prerequisites and current evidence without a schedule', () => {
+  const sample = (id: string, data: Partial<Topic> = {}): Topic => ({
+    id, path: '.weave/' + id + '.md', title: id, role: 'requirement', state: 'confirmed', hash: 'a', checks: [], sections: [], ...data,
+  })
+  const check = { key: 'ready', expect: 'Reopen the session', status: 'pass' as const }
+  const model = project({ state: 'ready', writable: false, revision: '0', assets: [], issues: [], topics: [
+    sample('auth', { role: 'decision' }), sample('sketch', { state: 'draft' }),
+    sample('idea', { role: 'idea' }), sample('old', { state: 'retired' }),
+    sample('resume', { rules: ['auth'], checks: [check] }),
+    sample('switch', { rules: ['auth'], needs: ['resume'] }),
+    sample('offline', { needs: ['switch'], checks: [check] }),
+    sample('fresh', { checks: [{ ...check, status: 'untested' }] }),
+    sample('again', { checks: [{ ...check, status: 'stale' }] }),
+    sample('missing', { rules: ['old'] }),
+    sample('bug', { checks: [{ ...check, status: 'fail' }] }),
+  ] })
+  expect(Object.fromEntries(model.requirements.map(i => [i.ref, i.work?.lane]))).toEqual({
+    sketch: 'draft', resume: 'done', switch: 'ready', offline: 'blocked', fresh: 'verify', again: 'verify', missing: 'review', bug: 'ready',
+  })
+  expect(model.items.get('offline')?.work?.refs).toEqual(['switch'])
+  expect(model.links.get('auth')?.map(l => l.ref)).toEqual(['resume', 'switch'])
+  expect(model.items.get('bug')?.work?.detail).toBe(check.expect)
+})
+
+it('keeps a single root, nested counts, inline sections and indexed Markdown links in the same model', () => {
+  const base = { state: 'confirmed' as const, hash: 'a', checks: [], sections: [] }
+  const model = project({ state: 'ready', writable: false, revision: '0', issues: [], assets: [], topics: [
+    { ...base, id: 'root', path: '.weave/module.md', title: 'Project', role: 'module' },
+    { ...base, id: 'sub', path: '.weave/sub/module.md', title: 'Sub', role: 'module', module: 'root' },
+    { ...base, id: 'topic', path: '.weave/sub/a b.md', title: 'A', role: 'requirement', module: 'sub',
+      sections: [{ kind: 'architecture', key: 'diagram', title: 'Diagram', line: 10 }] },
+  ] })
+  expect(model.first?.ref).toBe('root')
+  expect(initialScope(model, model.first)).toBe('root')
+  expect(model.totals.get('root')).toBe(1)
+  expect(model.children.get('sub')?.map(i => i.ref)).toEqual(['topic'])
+  expect(model.trail('sub').map(i => i.ref)).toEqual(['root', 'sub'])
+  const item = model.items.get('topic')!
+  expect(linkedItem(model, model.root!, './sub/a%20b.md#part')).toBe(item)
+  expect(linkedItem(model, item, '../module.md')).toBe(model.root)
+  for (const path of ['https://example.org/module.md', '//module.md', '../../.weave/module.md', '%2e%2e/../.env', 'bad%zz', 'no.md']) {
+    expect(linkedItem(model, item, path)).toBeUndefined()
+  }
 })

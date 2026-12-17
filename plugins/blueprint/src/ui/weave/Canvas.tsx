@@ -1,20 +1,23 @@
+import { Button } from '@janusx/ui'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Background, ConnectionMode, Controls, Handle, MarkerType, Position, ReactFlow, useReactFlow, useViewport, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { Background, ConnectionMode, Controls, Handle, MarkerType, Position, ReactFlow, useReactFlow, useStore, useViewport, type Edge, type Node, type NodeProps, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ArrowUpRight, ChevronRight } from '../WorkbenchIcons'
+import { ArrowLeft, ArrowRight, ArrowUpRight } from '../WorkbenchIcons'
 import { t } from '../i18n'
-import { CheckBox, Glyph } from './icons'
-import { isModule, kindName, statusName, type Item, type Link, type Project, type Selection } from './model'
+import { Contents, Directory, groupsFor, type Group } from './Overview'
+import { Glyph } from './icons'
+import { kindName, type Item, type Link, type Project, type Selection } from './model'
 
 export type View = {
   model: Project; active: Item; selection: Selection; select(ref: string): void; enter(ref: string): void
+  trace(ref: string, check?: string): void
 }
 type Card = Node<{ children: ReactNode; selected: boolean }, 'card'>
 type Layout = { nodes: Card[]; edges: Edge[] }
-const width = 218
+const width = 236
 const positions = Object.values(Position)
 function ModuleCard({ data }: NodeProps<Card>) {
-  return <div className="wv-card" data-active={data.selected}>
+  return <div className="wv-card nopan" data-active={data.selected}>
     {positions.map(side => <Handle type="source" key={side} id={side} position={side} isConnectable={false} />)}
     {data.children}
   </div>
@@ -36,115 +39,102 @@ function connect(layout: Layout, from: string, to: string, active: boolean, labe
     markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color },
     style: { stroke: color, strokeWidth: active ? 1.8 : 1.35 } })
 }
-function overview({ model, active, selection, select, enter }: View): Layout {
+
+function overview(view: View, groups: Group[]): Layout {
+  const { model, active } = view
   const layout: Layout = { nodes: [], edges: [] }
-  const group = model.all.filter(i => !i.parent && i.kind !== 'input' && i.module === selection.scope && i.status !== 'retired')
-  const modules = group.filter(isModule)
-  const owner = selection.scope && model.items.get(selection.scope)
-  const groups: { module?: Item; children: Item[] }[] = modules.map(module => ({ module, children: model.all.filter(i => i.module === module.ref && !i.parent && i.status !== 'retired') }))
-  const loose = group.filter(i => !isModule(i))
-  if (loose.length || !groups.length) groups.unshift({ module: owner || undefined, children: loose })
-  const degree = (item?: Item) => item ? model.links.get(item.ref)?.filter(l => l.label === '依赖' || l.label === '被依赖').length ?? 0 : 0
+  const degree = (g: Group) => model.links.get(g.id)?.filter(l => l.label === '依赖' || l.label === '被依赖').length ?? 0
   if (groups.length >= 3) {
-    const hub = groups.reduce((a, b) => degree(a.module) >= degree(b.module) ? a : b)
-    if (degree(hub.module)) { groups.splice(groups.indexOf(hub), 1); groups.splice(1, 0, hub) }
+    const hub = groups.reduce((a, b) => degree(a) >= degree(b) ? a : b)
+    if (degree(hub)) { groups.splice(groups.indexOf(hub), 1); groups.splice(1, 0, hub) }
   }
-  const columns = groups.length === 4 ? 2 : 3
-  groups.forEach(({ module, children }, index) => {
+  const columns = groups.length === 4 ? 2 : Math.max(3, Math.ceil(Math.sqrt(groups.length)))
+  groups.forEach((group, index) => {
     const col = index % columns, row = Math.floor(index / columns)
-    const id = module?.ref ?? '@root'
-    const selected = active.ref === id || active.module === id || children.some(i => i.ref === active.ref || i.ref === active.parent)
-    const shown = [...children].sort((a, b) => Number(a.kind === 'asset') - Number(b.kind === 'asset'))
-    add(layout, id, col * (width + 82), row * 275 + (columns === 3 && col !== 1 ? 50 : 0), selected, <>
-      <header>
-        <button title={module?.path} onClick={() => module && select(id)} onDoubleClick={() => module && enter(id)}>
-          <Glyph kind="module" size={17} /><strong>{module?.title ?? t('未归属')}</strong>
-        </button>
-        {module && module !== owner && <button title={t('进入模块')} aria-label={t('进入模块') + ' ' + module.title}
-          onClick={() => enter(id)}><ArrowUpRight size={15} /></button>}
-      </header>
-      <div className="wv-rows nowheel nodrag">
-        {shown.map(item => <button key={item.ref} title={item.path} aria-pressed={item.ref === active.ref || item.ref === active.parent}
-          ref={el => { if (el && el.getAttribute('aria-pressed') === 'true') el.parentElement!.scrollTop = el.offsetTop - el.parentElement!.offsetTop - 56 }}
-          onClick={() => select(item.ref)} onDoubleClick={() => isModule(item) && enter(item.ref)}>
-          <Glyph kind={item.kind} /><span>{item.title}</span>
-          {isModule(item) ? <ChevronRight size={14}/> : <i data-status={item.status} title={item.status && t(statusName[item.status])}/>}
-        </button>)}
-        {!shown.length && <small>{t('暂无文档')}</small>}
-      </div>
-    </>)
+    add(layout, group.id, col * (width + 82), row * 302 + (columns === 3 && col !== 1 ? 52 : 0), group.selected,
+      <Contents group={group} view={view} expanded={false}/>)
   })
   for (const { module } of groups) if (module) for (const target of module.topic?.dependsOn ?? []) {
     connect(layout, module.ref, target, [active.ref, active.module].some(ref => ref === module.ref || ref === target), t('依赖'))
   }
   return layout
 }
-function focus({ model, active, select }: View): Layout {
+
+function focus({ model, active, select, trace }: View, page: number) {
   const layout: Layout = { nodes: [], edges: [] }
   const related = new Map<string, Link>()
-  for (const link of model.links.get(active.ref) ?? []) if (!related.has(link.ref)) related.set(link.ref, link)
+  for (const link of model.links.get(active.ref) ?? []) {
+    if (link.ref !== active.ref && model.items.has(link.ref) && !related.has(link.ref)) related.set(link.ref, link)
+  }
   const links = [...related.values()]
-  const chip = (item: Item, label: string) => <button className="wv-entity" onClick={() => select(item.ref)} title={item.path}>
-    <small>{label}</small><strong><Glyph kind={item.kind}/>{item.title}</strong></button>
+  const chip = (item: Item, label: string) => <Button variant="plain" className="wv-entity" onClick={() => item === active ? trace(item.ref) : select(item.ref)}
+    title={item === active ? t('以此为起点追溯') : item.path}>
+    <small>{label}{item === active && <ArrowUpRight size={14}/>}</small>
+    <strong><Glyph kind={item.kind}/><span>{item.title}</span></strong>
+    {item.module && <small>{model.items.get(item.module)?.title}</small>}
+  </Button>
   add(layout, active.ref, 0, 0, true, chip(active, t(kindName[active.kind])))
-  for (const incoming of [true, false]) {
-    const side = links.filter(link => link.incoming === incoming)
-    side.forEach((link, index) => {
-      const item = model.items.get(link.ref)
-      if (!item || item.ref === active.ref) return
-      add(layout, item.ref, (incoming ? -1 : 1) * (width + 92), (index - (side.length - 1) / 2) * 100, false, chip(item, t(link.label)))
-      connect(layout, incoming ? item.ref : active.ref, incoming ? active.ref : item.ref, true)
+  const side = (l: Link) => ['所属模块', '所属文档', '原始资料', '约束', '前置条件', '依赖', '章节'].includes(l.label)
+  const perSide = 5, pages = Math.max(1, Math.ceil(links.length / (2 * perSide)))
+  const size = Math.ceil(links.length / pages), start = Math.min(page, pages - 1) * size
+  const visible = links.slice(start, start + size).sort((a, b) => Number(side(b)) - Number(side(a)))
+  const split = Math.min(perSide, Math.max(visible.length - perSide, visible.every(side) || !visible.some(side)
+    ? Math.ceil(visible.length / 2) : visible.filter(side).length))
+  for (const [index, list] of [visible.slice(0, split), visible.slice(split)].entries()) {
+    list.forEach((link, i) => {
+      const item = model.items.get(link.ref)!
+      add(layout, item.ref, (index ? 1 : -1) * (width + 92), (i - (list.length - 1) / 2) * 147, false, chip(item, link.label === '章节' ? t(kindName[item.kind]) : t(link.label)))
+      connect(layout, link.incoming ? item.ref : active.ref, link.incoming ? active.ref : item.ref, true)
     })
   }
-  return layout
+  return { layout, pages }
 }
 function Zoom() {
   const { zoom } = useViewport(), flow = useReactFlow()
   return <Controls showInteractive={false} position="bottom-right" orientation="horizontal">
-    <button className="wv-zoom" title={t('实际大小')} onClick={() => void flow.zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+    <Button variant="plain" className="wv-zoom" title={t('实际大小')} onClick={() => void flow.zoomTo(1)}>{Math.round(zoom * 100)}%</Button>
   </Controls>
 }
-function Fit() {
+
+// Let React Flow measure the new pane before fitting. Re-mounts reuse the previous pan and zoom.
+function FitOnResize() {
+  const size = useStore(s => s.width && s.height ? s.width + 'x' + s.height : '')
+  const previous = useRef('')
   const flow = useReactFlow()
-  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const observer = new ResizeObserver(() => { void flow.fitView({ padding: .09, maxZoom: 1.1 }) })
-    if (ref.current?.parentElement) observer.observe(ref.current.parentElement)
-    return () => observer.disconnect()
-  }, [flow])
-  return <div ref={ref}/>
+    if (!size) return
+    if (previous.current && previous.current !== size) void flow.fitView({ padding: .09, maxZoom: 1.1 })
+    previous.current = size
+  }, [size, flow])
+  return null
 }
-function TraceView({ active, model, select }: View) {
-  const links = model.links.get(active.ref) ?? []
-  const stages = [
-    { title: '来源与前置', links: links.filter(l => ['原始资料', '前置条件', '所属文档', '所属模块'].includes(l.label)) },
-    { title: '当前内容', links: [{ ref: active.ref, label: kindName[active.kind] } as Link] },
-    { title: '约束与实现', links: links.filter(l => ['约束', '实现', '依赖', '章节'].includes(l.label)) },
-    { title: '验收与证据', links: links.filter(l => l.label === '验证报告'), checks: active.topic?.checks },
-    { title: '影响范围', links: links.filter(l => l.incoming && l.label !== '所属文档') },
-  ]
-  return <div className="wv-trace" key={active.ref}>
-    {stages.filter(s => s.links.length || s.checks?.length).map((s, i) => <section key={s.title}>
-      <h3><b>{String(i + 1).padStart(2, '0')}</b>{t(s.title)}</h3>
-      {s.checks?.map(c => <div className="wv-step" key={c.key}><CheckBox/><span>{c.expect}</span><small data-status={c.status}>{t(statusName[c.status])}</small></div>)}
-      {s.links.map(l => {
-        const item = model.items.get(l.ref)
-        return <button className="wv-step" key={l.ref + l.label + l.note} onClick={() => select(l.ref)} disabled={!item} aria-pressed={l.ref === active.ref}>
-          <Glyph kind={item?.kind ?? 'knowledge'} /><span>{item?.title ?? l.ref}{l.note && ' · ' + l.note}</span>
-          <small>{l.changed ? t('来源已变化') : t(l.label)}</small><ChevronRight size={14}/></button>
-      })}
-    </section>)}
-  </div>
-}
-export function Canvas(props: View) {
-  const { mode, scope } = props.selection
-  const layout = mode === 'overview' ? overview(props) : mode === 'focus' ? focus(props) : undefined
-  if (!layout) return <TraceView {...props}/>
-  return <ReactFlow key={mode + (mode === 'focus' ? props.active.ref : scope ?? '') + layout.nodes.map(n => n.id).join('|')}
-    nodes={layout.nodes} edges={layout.edges} nodeTypes={types} fitView fitViewOptions={{ padding: .09, maxZoom: 1.1 }}
-    nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} minZoom={.25} maxZoom={1.8}
-    connectionMode={ConnectionMode.Loose} zoomOnDoubleClick={false} proOptions={{ hideAttribution: true }}>
-    <Background gap={19} size={1} color="var(--wv-dot)"/><Zoom/><Fit/>
-    <div className="wv-legend"><i/>{t('当前关联')}<i/>{t('其他关联')}</div>
-  </ReactFlow>
+export function Canvas(props: View & { cameras: Map<string, Viewport>; layout(next: Pick<Selection, 'graph' | 'page'>): void }) {
+  const { mode, scope, graph = false, page = 0 } = props.selection
+  const groups = mode === 'overview' ? groupsFor(props) : []
+  const { layout, pages } = mode === 'focus' ? focus(props, page) : { layout: overview({ ...props, enter: ref => {
+    if (ref === scope) props.layout({ graph: false })
+    else props.enter(ref)
+  } }, groups), pages: 1 }
+  const dense = groups.length > 6 || groups.some(g => g.current && g.children.length > 4)
+  const directory = mode === 'overview' && (!layout.edges.length || dense && !graph)
+  const key = JSON.stringify([mode, scope, layout.nodes.map(n => n.id)])
+  const saved = props.cameras.get(key)
+  return <>
+    {dense && !!layout.edges.length && <Button variant="plain" className="wv-switch" onClick={() => props.layout({ graph: !graph })}>{graph ? t('按模块浏览') : t('查看依赖图')}</Button>}
+    {directory ? <Directory groups={groups} view={props}/> :
+      <ReactFlow key={key} nodes={layout.nodes} edges={layout.edges} nodeTypes={types}
+        defaultViewport={saved} fitView={!saved} fitViewOptions={{ padding: .09, maxZoom: 1.1 }}
+        onMoveEnd={(_, viewport) => props.cameras.set(key, viewport)}
+        nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} minZoom={.15} maxZoom={1.8}
+        connectionMode={ConnectionMode.Loose} zoomOnDoubleClick={false} proOptions={{ hideAttribution: true }}>
+        <Background gap={19} size={1} color="var(--wv-dot)"/><Zoom/><FitOnResize/>
+        {mode === 'overview' && <div className="wv-legend"><i/>{t('当前关联')}<i/>{t('其他关联')}</div>}
+        {mode === 'focus' && <div className="wv-legend">
+          {pages === 1 ? layout.edges.length ? t('点击节点切换焦点') : t('暂无关联') :
+            <><Button variant="plain" title={t('上一组')} disabled={!page} onClick={() => props.layout({ page: Math.min(page, pages - 1) - 1 })}><ArrowLeft/></Button>
+              {Math.min(page + 1, pages)} / {pages}
+              <Button variant="plain" title={t('下一组')} disabled={page >= pages - 1} onClick={() => props.layout({ page: page + 1 })}><ArrowRight/></Button></>}
+        </div>}
+      </ReactFlow>}
+  </>
 }

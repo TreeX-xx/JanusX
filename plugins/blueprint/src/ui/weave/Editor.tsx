@@ -1,3 +1,4 @@
+import { Button, Input, Textarea } from '@janusx/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { t } from '../i18n'
@@ -57,32 +58,32 @@ export function Editor({ edit, model, unavailable, close, saved }: {
   }
   return <dialog className="wv-editor" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close() }}>
     <header><strong>{plan ? t('核对更改') : edit.type === 'init' ? t('初始化脉络') : original ? t('编辑原文') : t('新建文档')}</strong>
-      <button aria-label={t('关闭')} disabled={busy} onClick={close}><X/></button></header>
+      <Button variant="plain" aria-label={t('关闭')} disabled={busy} onClick={close}><X/></Button></header>
     {(plan || original) && <code>{plan?.path ?? original?.path}</code>}
-    {stale && !latest && <div role="alert">{t(problems.conflict)} <button disabled={busy} onClick={() => {
+    {stale && !latest && <div role="alert">{t(problems.conflict)} <Button variant="plain" disabled={busy} onClick={() => {
       setPlan(undefined)
       void weave<Original>({ op: 'read', ref: original.ref }).then(setLatest).catch(e => setError(String(e)))
-    }}>{t('对比最新原文')}</button></div>}
+    }}>{t('对比最新原文')}</Button></div>}
     {latest ? <Diff before={latest.text} after={draft}/> : plan ?
       <Diff before={original?.text ?? ''} after={edit.type === 'init' ? plan.after : text}/> : <>
-      {!original && <input aria-label={t('标题')} autoFocus value={title} maxLength={200} placeholder={t('标题')} onChange={e => setTitle(e.target.value)}/>}
+      {!original && <Input aria-label={t('标题')} autoFocus value={title} maxLength={200} placeholder={t('标题')} onChange={e => setTitle(e.target.value)}/>}
       {edit.type === 'new' && <div className="wv-fields">
         <Select getPortalContainer={() => dialog.current} ariaLabel={t('类型')} value={role} options={(['idea', 'requirement', 'decision', 'knowledge', 'module'] as const)
           .map(value => ({ value, label: t(kindName[value]) }))} onChange={value => setRole(value as Kind)}/>
         <Select getPortalContainer={() => dialog.current} ariaLabel={t('所属模块')} value={parent} options={[
           ...(role === 'module' || !model.modules.length ? [{ value: '', label: t('项目根目录') }] : []),
           ...model.modules.map(m => ({ value: m.ref, label: m.title }))]} onChange={setParent}/>
-        <input aria-label={t('文档标识')} value={id} maxLength={128} placeholder={t('文档标识，例如 retry-policy')} onChange={e => setId(e.target.value)}/>
+        <Input aria-label={t('文档标识')} value={id} maxLength={128} placeholder={t('文档标识，例如 retry-policy')} onChange={e => setId(e.target.value)}/>
       </div>}
-      {edit.type !== 'init' && <textarea aria-label={t('原文')} spellCheck={false} autoFocus={!!original} value={draft}
+      {edit.type !== 'init' && <Textarea aria-label={t('原文')} spellCheck={false} autoFocus={!!original} value={draft}
         placeholder="Markdown" onChange={e => setDraft(e.target.value)}/>}
     </>}
     {(error || unavailable) && <div role="alert">{unavailable || error}</div>}
     <footer>
-      <button disabled={busy} onClick={() => { if (latest) setLatest(undefined); else if (plan) setPlan(undefined); else close() }}>
-        {plan || latest ? t('返回编辑') : t('取消')}</button>
-      {latest ? <button className="wv-primary" onClick={() => { setOriginal(latest); setLatest(undefined); setError('') }}>{t('以最新原文为基准继续编辑')}</button> :
-        <button className="wv-primary" disabled={!valid || busy || !!stale || !!unavailable || !model.writable} onClick={() => void submit()}>{plan ? t('确认写入') : t('预览更改')}</button>}
+      <Button variant="plain" disabled={busy} onClick={() => { if (latest) setLatest(undefined); else if (plan) setPlan(undefined); else close() }}>
+        {plan || latest ? t('返回编辑') : t('取消')}</Button>
+      {latest ? <Button variant="plain" className="wv-primary" onClick={() => { setOriginal(latest); setLatest(undefined); setError('') }}>{t('以最新原文为基准继续编辑')}</Button> :
+        <Button variant="plain" className="wv-primary" disabled={!valid || busy || !!stale || !!unavailable || !model.writable} onClick={() => void submit()}>{plan ? t('确认写入') : t('预览更改')}</Button>}
     </footer>
   </dialog>
 }

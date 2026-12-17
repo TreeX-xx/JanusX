@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-12-17T10:54:18.146Z",
+  "updated": "2026-12-17T11:27:08.227Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "relations": [
@@ -20,7 +20,7 @@
 
 ## 目标与当前状态
 
-[蓝图插件](module.md)的 1.1.0 源码候选提供两个工作台。原蓝图沿用既有 Note、讨论和审核服务。蓝图 Plus 通过[脉络 MCP](note-mcp.md)读取项目模块、需求、决策、想法和资料。模块总览、关联聚焦与文档追溯共用选中项和阅读面板。只在打开原文时读取正文，收藏保存在工作树对应的插件存储中。讨论、审核和时间旅行留待后续。版本以[清单](../../../plugins/blueprint/manifest.json)和[发布声明](../../../plugins/blueprint/release.json)为准。
+[蓝图插件](module.md)的 1.1.0 源码候选提供两个工作台。原蓝图沿用既有 Note、讨论和审核服务。蓝图 Plus 通过[脉络 MCP](note-mcp.md)读取项目模块、需求、决策、想法和资料。模块总览、需求看板、关联聚焦与文档追溯共用选中项和阅读面板。只在打开原文时读取正文，收藏保存在工作树对应的插件存储中。讨论、审核和时间旅行留待后续。版本以[清单](../../../plugins/blueprint/manifest.json)和[发布声明](../../../plugins/blueprint/release.json)为准。
 
 ## 代码与发布归属
 
@@ -35,6 +35,8 @@
 ## 无 Release 的本地使用
 
 `npm run dev:blueprint` 构建并签名蓝图与脉络，在独立的开发配置中安装，初始均为停用。添加[示例项目](../../../docs/examples/weave/project/.weave/network/reconnect.md)所在的 `docs/examples/weave/project`，在插件管理里为同一项目启用两者，从工具箱打开蓝图 Plus。可直接阅读、追溯和编辑，无需配置模型。只构建使用 `npm run dev:blueprint -- --prepare-only`。本地密钥只用于该开发配置。
+
+在仓库根执行 `node scripts/plugins/blueprint-sample.mjs` 可生成[工程文档副本](../../../scripts/plugins/blueprint-sample.mjs)。把命令输出的目录加入开发桌面。每次新建 `.cache/blueprint-local/samples/JanusX-…`，保留目录与正文，用临时文件头演示模块和需求。原有勾选不作为已通过的证明。此脚本只在开发机创建样例，插件没有旧格式导入流程。
 
 ## 单文件包与本地导入
 
@@ -59,6 +61,10 @@
 大项目曾因一次传输完整图和正文快照超出原生服务的响应上限而加载失败。分片传输要绑定项目根和页面身份，读取期间保持快照一致。页面切换或释放后丢弃旧结果。索引忙时可以有限重试读取，写入结果未知时不能自动重复提交。
 
 独立 UI 应在同一工具页保留画布位置、阅读区和按需显示的讨论区。来源诊断和关注列表使用弹层，避免刷新时把用户正在看的节点挤出视野。界面归[导航](navigation/module.md)，文档身份和读取归[文档服务](documents/module.md)。
+
+[蓝图 Plus](../../../plugins/blueprint/src/ui/plus.tsx) 从项目根进入总览。模块按归属展开，只给明确声明的 `dependsOn` 画依赖线。大范围先展开分区，有依赖时可以切到关系图。[需求看板](../../../plugins/blueprint/src/ui/weave/work.ts) 用 `needs` 判断前置工作，用脉络返回的验收结果显示通过、待验证或失败。缺失引用和环路显示待核实及具体路径。无验收条件的已确认需求仍可推进，不能据此解除后续需求的阻塞。
+
+用 ⌘/Ctrl + K 搜索文档与章节，方向键选择后回车打开。追溯时打开资料、实现或验收条件会保留原需求路径。点共用约束影响的另一条需求可以切换路径。Alt + 左右方向键逐步返回或前进，Esc 收起窄屏阅读区。原文中的相对链接仅定位索引内的文档与资料。
 
 ## 发布前的验证
 

@@ -6,7 +6,11 @@ Source is maintained here, with UI in `src/ui`, the native Note, discussion and 
 
 The 1.1.0 development build adds **Toolbox → Blueprint Plus**. Enable Blueprint and Weave (plugin ID `official.workflowx`, development version 0.2.0) for the same project. The host starts the signed Weave MCP for the selected worktree. The workbench and project chat use the same `.weave/` files. Blueprint Plus does not import Notes or change CLI settings.
 
-Open [the sample project](../../docs/examples/weave/project) to explore module dependencies, focus on a requirement and trace its sources, implementation and verification results. Use the search field to filter by role, section, evidence or favorites. Double-click a module or use its arrow to browse inside. The right panel opens the original document, its linked items and evidence. An empty worktree offers a preview before creating `.weave/module.md`.
+Open [the sample project](../../docs/examples/weave/project) to explore explicit module dependencies, focus on a requirement and trace its sources, implementation, shared decisions and checks. Selecting a source keeps the trace open. Selecting a check opens its evidence in the reader. The requirements board groups active requirements by prerequisites and verification results. A module dependency never schedules work. An empty worktree offers a preview before creating `.weave/module.md`.
+
+Use **Cmd/Ctrl + K**, the arrow keys and Enter to find a document or section. Double-click a module heading or use the arrow to enter it. Alt + Left/Right navigates the history. Esc closes the floating reader on a narrow screen. Favorites persist in local plugin storage.
+
+To explore a larger project, run `node scripts/plugins/blueprint-sample.mjs` from the repository root and add the printed directory to the development desktop. The script creates a fresh, ignored copy under `.cache/blueprint-local/samples`. It keeps the JanusX document tree and text and maps acceptance criteria to checks. Historical checkboxes supply no verification evidence. The desktop reads only the copy's `.weave/` files.
 
 New documents and full Markdown edits require a preview and confirmation. A change to the source invalidates the preview. Compare your draft with the latest version before saving again. Source assets are read-only here. The workbench checks for updates every five seconds while visible and on focus. This version supports single-document edits. Cross-file operations, discussions and review in Plus remain out of scope for this build.
 
