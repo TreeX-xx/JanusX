@@ -1,5 +1,6 @@
 ---
 id: device-auth
+role: decision
 state: confirmed
 ---
 # 身份校验

@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join, posix, relative, sep } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
 
 const root = join(import.meta.dirname, 'project')
 const sha = text => createHash('sha256').update(text).digest('hex')
 const unique = items => [...new Set(items)].sort()
+const isTopic = path => path.startsWith('.agents/topics/') && path.endsWith('.md')
 
 function load() {
   const topics = new Map()
@@ -18,7 +19,7 @@ function load() {
     const path = join(item.parentPath, item.name)
     const key = relative(root, path).split(sep).join('/')
     const text = readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
-    if (!key.startsWith('topics/') || !key.endsWith('.md')) {
+    if (!isTopic(key)) {
       files.set(key, text)
       continue
     }
@@ -26,7 +27,7 @@ function load() {
     assert.ok(match, key)
     const topic = parse(match[1], { maxAliasCount: 0 })
     assert.ok(!topics.has(topic.id), '主题标识重复 ' + topic.id)
-    topics.set(topic.id, { ...topic, body: match[3].trim() })
+    topics.set(topic.id, { ...topic, path: key, title: match[2].trim(), body: match[3].trim() })
   }
   return { topics, files }
 }
@@ -83,15 +84,112 @@ function projectChecks(project) {
     Object.keys(topic.checks ?? {}).map(key => [topic.id + '#' + key, status(project, topic, key)])))
 }
 
+function projectViews(project) {
+  const topics = [...project.topics.values()].filter(t => t.state !== 'retired')
+  // 目录只用于浏览归属。架构连线只认已确认模块的显式依赖。
+  const modules = topics.filter(t => t.role === 'module' && t.state === 'confirmed')
+  const nodes = new Map(modules.map(t => [t.id, t.title]))
+  const edges = []
+  const unresolved = []
+  const owners = new Map()
+  for (const t of modules) {
+    const dir = posix.dirname(t.path)
+    assert.ok(!owners.has(dir), '同一目录声明了多个模块 ' + dir)
+    owners.set(dir, t.id)
+    for (const id of t.dependsOn ?? []) {
+      if (id !== t.id && nodes.has(id)) edges.push([t.id, id])
+      else unresolved.push([t.id, id])
+    }
+  }
+  function owner(path) {
+    for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
+      if (owners.has(dir)) return owners.get(dir)
+    }
+  }
+
+  const cards = topics.filter(t => t.role === 'requirement').map(t => ({
+    id: t.id, title: t.title, module: owner(t.path), state: t.state ?? 'draft',
+    checks: Object.entries(t.checks ?? {}).map(([key, check]) => ({
+      key, expect: check.expect, status: status(project, t, key)
+    }))
+  }))
+  const decisions = new Map(topics.filter(t => t.role === 'decision').map(t => [t.id, []]))
+  const assets = new Map()
+  for (const path of project.files.keys()) {
+    if (path.startsWith('.agents/assets/')) assets.set(path, new Set())
+  }
+  for (const t of topics) {
+    const checks = Object.values(t.checks ?? {})
+    const refs = [t, ...checks].flatMap(item => item.rules ?? [])
+    for (const id of unique(refs)) decisions.get(id)?.push(t.id)
+    for (const source of t.sources ?? []) assets.get(source.path)?.add(t.id)
+    for (const check of checks) assets.get(check.proof?.report?.path)?.add(t.id)
+  }
+  return { cards, decisions, nodes, edges, unresolved, assets }
+}
+
 const initial = { 'reconnect#resume': 'pass', 'reconnect#revoked': 'untested', 'handoff#transfer': 'pass' }
 
 test('从原文重新读取，两个主题共用一条规则，各自保留检查结果', () => {
   const p = load()
   const source = p.topics.get('reconnect').sources[0]
   assert.equal(sha(p.files.get(source.path)), source.sha256)
-  assert.equal(p.topics.size, 3)
+  assert.equal(p.topics.size, 6)
   assert.deepEqual(projectChecks(p), initial)
   assert.deepEqual(projectChecks(load()), initial)
+})
+
+test('需求卡片按主题生成，共用决策可反查，模块依赖只画声明的方向', () => {
+  const v = projectViews(load())
+  assert.equal(v.cards.length, 2)
+  const card = v.cards.find(c => c.id === 'reconnect')
+  assert.equal(card.title, '弱网自动重连')
+  assert.equal(card.module, 'network')
+  assert.deepEqual(card.checks.map(c => [c.key, c.status]), [['resume', 'pass'], ['revoked', 'untested']])
+  assert.deepEqual(v.decisions.get('device-auth').sort(), ['handoff', 'reconnect'])
+  assert.equal(v.nodes.size, 3)
+  assert.deepEqual(v.edges.sort(), [['network', 'identity'], ['session', 'identity']])
+  assert.deepEqual(v.unresolved, [])
+})
+
+test('未写条件的草稿仍有卡片，普通知识、带检查的模块不生成卡片', () => {
+  const p = load()
+  const t = p.topics.get('reconnect')
+  delete t.checks
+  delete t.state
+  delete p.topics.get('handoff').role
+  p.topics.get('network').checks = { ping: { expect: '可以连接' } }
+  const v = projectViews(p)
+  assert.deepEqual(v.cards.map(c => [c.id, c.state, c.checks]), [['reconnect', 'draft', []]])
+})
+
+test('原始资料按文件列出，能反查多个引用，未整理的 Markdown 也留在资料夹', () => {
+  const p = load()
+  const t = p.topics.get('reconnect')
+  p.topics.get('handoff').sources = t.sources
+  const raw = '.agents/assets/interviews/requirement.md'
+  p.files.set(raw, '---\nid: example\nrole: requirement\n---\n# 访谈原稿')
+  assert.equal(isTopic(raw), false)
+  const { assets } = projectViews(p)
+  assert.equal(assets.size, 3)
+  assert.deepEqual(assets.get(raw), new Set())
+  assert.deepEqual(assets.get(t.sources[0].path), new Set(['handoff', 'reconnect']))
+  assert.deepEqual(assets.get(t.checks.resume.proof.report.path), new Set(['reconnect']))
+})
+
+test('工作前置、规则、普通链接不补架构线，错误或已停用的依赖目标可定位', () => {
+  const p = load()
+  const t = p.topics.get('network')
+  t.needs = ['session']
+  t.rules = ['device-auth']
+  t.body += ' 参见[会话管理](../session/module.md)。'
+  t.dependsOn.push('missing', 'handoff')
+  p.topics.get('identity').state = 'retired'
+  const v = projectViews(p)
+  assert.deepEqual(v.edges, [])
+  assert.deepEqual(v.unresolved.sort(), [
+    ['network', 'handoff'], ['network', 'identity'], ['network', 'missing'], ['session', 'identity']
+  ])
 })
 
 test('只改共用规则，两条已有结果都需要复核，未测项保持未测', () => {
@@ -133,7 +231,7 @@ test('仅修改背景说明不影响验证，报告被替换后不能继续显�
   const p = load()
   p.topics.get('reconnect').body += ' 背景补充。'
   assert.deepEqual(projectChecks(p), initial)
-  p.files.set('reports/reconnect.json', '{}')
+  p.files.set('.agents/assets/reports/reconnect.json', '{}')
   assert.deepEqual(projectChecks(p), { ...initial, 'reconnect#resume': 'unknown' })
 })
 

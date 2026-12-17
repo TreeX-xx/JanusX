@@ -1,8 +1,9 @@
 ---
 id: reconnect
+role: requirement
 state: confirmed
 sources:
-  - path: research/interview.txt
+  - path: .agents/assets/interviews/interview.txt
     at: "第 2 行"
     sha256: 566e235e7f3f4036e7e500171ee8d3a42bf02ee83ce6917aaed811ffc773d417
 rules: [device-auth]
@@ -13,7 +14,7 @@ checks:
     proof:
       basis: 80ceda211656b6d629b808ce90de5d2d28a56e1f287a121f40b2d4813f8b8704
       report:
-        path: reports/reconnect.json
+        path: .agents/assets/reports/reconnect.json
         at: restore-session
         sha256: fe94722c386c87ae57b250e83ad53595582923805238a4a3275d345276fa4434
   revoked:

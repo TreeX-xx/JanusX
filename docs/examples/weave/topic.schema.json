@@ -7,15 +7,25 @@
   "required": ["id"],
   "properties": {
     "id": { "$ref": "#/definitions/key" },
+    "role": {
+      "enum": ["requirement", "module", "decision"],
+      "description": "主题的主要用途。省略时按普通知识展示，不从标题、文件名或验收条件猜测。"
+    },
     "state": { "enum": ["draft", "confirmed", "retired"], "default": "draft" },
     "sources": {
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": { "$ref": "#/definitions/reference" }
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/reference" },
+          { "properties": { "path": { "pattern": "^\\.agents/assets/" } } }
+        ]
+      }
     },
     "rules": { "$ref": "#/definitions/ids", "description": "适用于整个主题的共用规则。" },
     "needs": { "$ref": "#/definitions/ids", "description": "明确的工作前置条件，不能从引用推断。" },
+    "dependsOn": { "$ref": "#/definitions/ids", "description": "当前模块依赖的模块标识。只用于架构图。" },
     "inputs": { "$ref": "#/definitions/paths", "description": "所有条件共同依赖的实现、测试或配置文件。" },
     "checks": {
       "type": "object",
@@ -23,6 +33,9 @@
       "propertyNames": { "$ref": "#/definitions/key" },
       "additionalProperties": { "$ref": "#/definitions/check" }
     }
+  },
+  "dependencies": {
+    "dependsOn": { "required": ["role"], "properties": { "role": { "const": "module" } } }
   },
   "definitions": {
     "key": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },

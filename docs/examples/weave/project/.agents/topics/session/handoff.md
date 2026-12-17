@@ -1,5 +1,6 @@
 ---
 id: handoff
+role: requirement
 state: confirmed
 rules: [device-auth]
 inputs: [src/handoff.js]
