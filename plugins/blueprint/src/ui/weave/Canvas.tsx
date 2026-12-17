@@ -56,7 +56,7 @@ function DependencyWire(props: EdgeProps<Wire>) {
 }
 const edgeTypes = { wire: DependencyWire }
 function connect(layout: Layout, source: string, target: string, sourceHandle: Position, targetHandle: Position, direction: Direction, data?: Wire['data']) {
-  const color = direction === 'out' ? 'var(--bp-blue)' : direction === 'in' ? 'var(--bp-teal)' : 'var(--wv-wire)'
+  const color = direction === 'other' ? 'var(--wv-wire)' : `var(--wv-wire-${direction})`
   layout.edges.push({ id: source + '→' + target, type: 'wire', source, target, data, className: 'wv-wire-' + direction,
     sourceHandle, targetHandle,
     markerEnd: { type: MarkerType.ArrowClosed, markerUnits: 'userSpaceOnUse', width: 19, height: 19, color },

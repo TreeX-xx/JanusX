@@ -22,7 +22,7 @@ checks:
     expect: 双击模块进入以该模块为边界的浏览界面，显示所属文件并保留子模块浏览入口，不混入兄弟或无关模块文件。当前范围可辨认。
   ac-4:
     proof:
-      basis: 5b6ad6fdd61b712bf3cfefc00a8ab346435fef1dfc50a6978e576125588452a8
+      basis: abf1c2495772604f4d97a90c8c84ab9ea503b0c4a3c63040c74e837c4cb13aaa
       method: "npm run test:unit -- tests/unit/blueprint-plugin-navigation.test.ts -t \"enters nested modules and restores selected nodes and zoom on back and forward\""
       result: pass
     expect: 模块内浏览可返回进入前的层级，并恢复选中、预览和视口。连续进入子模块后仍能逐层返回。

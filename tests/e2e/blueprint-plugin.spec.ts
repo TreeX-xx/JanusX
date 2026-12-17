@@ -569,7 +569,10 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
       await expect(page.locator('.wv-legend')).toContainText('2 / 2')
       await expect(node.locator('strong')).toHaveText(last!)
       await page.getByTitle('后退').click()
-      await reader.getByRole('button', { name: '蓝图', exact: true }).click()
+      const link = reader.getByRole('button', { name: '蓝图', exact: true })
+      await expect(link).toHaveCSS('color', await title.evaluate(el => getComputedStyle(el).color))
+      await expect(link).toHaveCSS('text-decoration-line', 'underline')
+      await link.click()
       await expect(title).toHaveText('工程 Note 与蓝图')
       await page.keyboard.press('Alt+ArrowLeft')
       await expect(title).toHaveText('JanusX')
@@ -646,24 +649,28 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     const checkPalette = async () => {
       await expect(controls).toHaveCount(4)
       expect(await controls.evaluateAll(items => items.map(el => getComputedStyle(el).borderRightWidth))).toEqual(Array(4).fill('0px'))
-      const colors = await page.evaluate(() => {
+      const neutral = await page.evaluate(() => {
         const probe = document.createElement('span')
+        probe.style.color = 'var(--shell-text)'
+        probe.style.background = 'var(--shell-active)'
         document.body.append(probe)
-        const color = (token: string) => { probe.style.color = 'var(' + token + ')'; return getComputedStyle(probe).color }
-        const selected = getComputedStyle(document.querySelector('.wv-rows [aria-pressed=true]')!).color
-        const result = { selected, blue: color('--bp-blue'), warning: color('--status-warning'), violet: color('--status-degraded') }
+        const { color, backgroundColor } = getComputedStyle(probe)
         probe.remove()
-        return result
+        return { color, backgroundColor }
       })
-      expect(colors.selected).toBe(colors.blue)
-      expect(colors.warning).toBe(colors.violet)
-      expect(colors.selected).not.toBe(colors.warning)
+      for (const area of ['.wv-head', '.wv-rows', '.wv-reader nav']) {
+        const selected = page.locator(area + ' [aria-pressed=true]')
+        await expect(selected).toHaveCSS('color', neutral.color)
+        await expect(selected).toHaveCSS('background-color', neutral.backgroundColor)
+      }
     }
     await checkPalette()
     await page.locator('.react-flow__node[data-id=identity] .wv-card').hover()
     await expect(page.locator('.wv-wire-in')).toHaveCount(2)
+    await expect(page.locator('.wv-wire-in .react-flow__edge-path').first()).not.toHaveCSS('stroke-dasharray', 'none')
     await page.locator('.wv-reader').hover()
     await expect(page.locator('.wv-wire-out')).toHaveCount(1)
+    await expect(page.locator('.wv-wire-out .react-flow__edge-path')).toHaveCSS('stroke-dasharray', 'none')
     await expect(page.locator('.wv-reading > h2')).toHaveText('弱网自动重连')
     await page.locator('.wv-zoom').click()
     await expect(page.locator('.wv-zoom')).toHaveText('100%')
