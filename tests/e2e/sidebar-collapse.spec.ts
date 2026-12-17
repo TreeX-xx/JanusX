@@ -38,13 +38,16 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await expect(slot).toHaveCSS('width', '0px')
 })
 
-test('the workspace fills both rounded sidebar corners, including over glass', async ({ page }) => {
-  await page.goto('/sidebar.html?theme=dark')
+test('the sidebar fills the workspace’s two left corners, including over glass', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&theme=dark')
   const shell = page.locator('.workbench-shell')
   const slot = (await page.locator('.workbench-sidebar-slot').boundingBox())!
   const edge = slot.x + slot.width
   // A contrasting backdrop makes any gap between the two material layers visible.
-  await shell.evaluate(node => { node.style.background = 'magenta' })
+  await shell.evaluate(node => {
+    node.style.background = 'magenta'
+    node.style.setProperty('--workbench-material', 'teal')
+  })
   for (const glass of [false, true]) {
     await shell.evaluate((node, glass) => node.toggleAttribute('data-sidebar-glass', glass), glass)
     const strip = await page.screenshot({ clip: { x: edge - 8, y: 0, width: 16, height: page.viewportSize()!.height } })
@@ -55,10 +58,10 @@ test('the workspace fills both rounded sidebar corners, including over glass', a
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!
       ctx.drawImage(image, 0, 0)
       const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data)
-      return { top: pixel(6, 3), bottom: pixel(6, image.height - 4), sidebar: pixel(6, 30), canvas: pixel(12, 3) }
+      return { top: pixel(10, 3), bottom: pixel(10, image.height - 4), sidebar: pixel(4, 30), canvas: pixel(10, 30) }
     }, strip.toString('base64'))
-    expect(pixels.top).toEqual(pixels.canvas)
-    expect(pixels.bottom).toEqual(pixels.canvas)
+    expect(pixels.top).toEqual(pixels.sidebar)
+    expect(pixels.bottom).toEqual(pixels.sidebar)
     expect(pixels.sidebar).not.toEqual(pixels.canvas)
   }
 })
