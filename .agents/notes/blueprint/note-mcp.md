@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-09",
-  "updated": "2026-12-17T08:33:31.006Z",
+  "updated": "2026-12-17T08:51:16.685Z",
   "class": "architecture",
   "tags": ["note","mcp","onboarding","blueprint"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
@@ -103,7 +103,7 @@ JanusX 可通过已有的会话入口传入短规则。对外部客户端分别�
 
 - 已在本地校验[锁定的 MCP 1.1.0](../../../plugins/workflowx/upstream/workflowx-release.json)产物并直接读取规则。`workflowx_read` 省略参数时与 `xdo` 返回相同内容，包含 orchestrateX、engineeringX、noteX 和 proseX。单独读取 `skills/socratesX/SKILL.md` 成功，原规则明确排除 xdo、xdel 自动加载。当前默认说明未包含这项日常协作要求。
 - [项目聊天](../../../src/main/llm/chat-orchestrator.ts)在符合条件的项目回合里将[连接返回的说明](../../../src/main/plugins/workflow-chat.ts)加入上下文，工具和写权限另行控制。[终端配置](../../../src/main/plugins/session-mcp.ts)提供 MCP 启动参数。成功连接只能证明接入可用，日常表现仍需分别实测。
-- [外部客户端首轮实测](../../../docs/validation/weave-mcp/first-turn.md)使用本页五行提示词与 1.1.0 原有六个工具。两端均接入 GPT‑6.3 Astra。五题中 Codex 有三题主动调用，Claude Code 有四题主动调用。两端都尝试保存已确认的方案，Codex 非交互审批拦下写入，Claude Code 在预授权副本中成功写入。两端均未自动保存暂缓的想法，也未读取详细 Skill。默认 Claude 模型持续限流，未取得回答。短规则可以引导主动检索，触发、取得有效结果和实际写入要分别验收。标题查询仍会返回较多元数据，同版本的上下文也出现重复读取。
+- [外部客户端首轮实测](../../../docs/validation/weave-mcp/first-turn.md)使用上方五行提示词和原有六个工具。[渐进式加载复测](../../../docs/validation/weave-mcp/progressive-loading.md)在隔离副本中明确触发与写入边界，精简工具定义，按标题和相关段落加载。Codex 和 Claude Code 均接入 GPT‑6.3 Astra。十个场景中主动调用由七次增至十次，未命中输入加输出下降 39.5%，含缓存总量因往返增多等因素上升 20.4%。两端均尝试记录确认的决策及暂缓的想法，只有预授权的 Claude Code 成功写入。两轮均未主动加载详细 Skill。需分别验收检索相关性、实际保存、引用持久性与整轮用量，另测 Claude 系列模型和不应触发的情形。
 - 单独安装蓝图即可浏览图谱、在 Janus 对话中读取项目原文、生成维护提案、预览文件差异并确认应用。蓝图原生服务维护已保存的审核建议和处理状态。[原生服务](../../../plugins/blueprint/src/main/service.ts) · [读写验收](../../../tests/unit/blueprint-native.test.ts)
 - 蓝图设置提供 WorkflowX 入口。未安装时打开市场详情，已经安装但未启用时打开插件管理，已启用时进入 WorkflowX 自己的设置。查看蓝图或打开入口均不授予插件权限。[设置入口](../../../plugins/blueprint/src/ui/WorkflowXSettings.tsx)
 - 单独安装 WorkflowX 即可在获准的工作区按工程标准维护原始 Note。MCP 提供规则、项目 Note 列表、分页原文、模块上下文、初始化和按源版本校验的事务写入。蓝图和 WorkflowX 使用相同的 `harness-note/2` 身份与格式。启用插件本身不会在项目创建文件。[市场设计与同步](../plugins/workflowx-plugin.md) · [协议验收](../../../tests/unit/workflowx-note-mcp.test.ts)
