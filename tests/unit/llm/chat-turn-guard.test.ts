@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
 import type { KnowledgeContextResult } from '../../../src/shared/knowledge'
 
-const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, scheduleImmediate, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
+const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
   search: vi.fn(),
   searchWithUser: vi.fn(),
   recordAccess: vi.fn(),
@@ -16,7 +16,6 @@ const { search, searchWithUser, recordAccess, recordProjectAccess, capture, stre
   getSession: vi.fn(),
   executeFunctionCall: vi.fn(),
   listTools: vi.fn(),
-  scheduleImmediate: vi.fn(),
   capturePersonTurn: vi.fn(),
   capturePersonEpisode: vi.fn(),
 }))
@@ -52,7 +51,7 @@ vi.mock('../../../src/main/agent/runtime/shell-runtime', () => ({
   },
 }))
 
-import { abortChatStream, answerChatQuestion, gateFromToolAllowlist, handleChatStream, prepareJanusChatRecall, steerChatStream } from '../../../src/main/llm/chat-orchestrator'
+import { answerChatQuestion, gateFromToolAllowlist, handleChatStream, prepareJanusChatRecall, steerChatStream } from '../../../src/main/llm/chat-orchestrator'
 import { bindSuperAgentService } from '../../../src/main/janus/superagent/host'
 import { llmService } from '../../../src/main/llm/LlmService'
 import { configService } from '../../../src/main/config/service'
@@ -78,7 +77,7 @@ function immediateStream(text: string) {
 }
 
 describe('chat turn guard (S6-a)', () => {
-  it('reads the installed workflow before an ordinary project edit and keeps analysis read-only', async () => {
+  it('delivers Weave guidance on demand for edits and read-only design discussions', async () => {
     const root = await mkdtemp(join(tmpdir(), 'janus-chat-workflow-')), workspace = join(root, 'counter.js')
     const server = join(root, 'rules.cjs'), workspaceId = 'workflow-project', agentSessionId = 'session'
     const signal = { workspaceId, workspacePath: root, agentSessionId, workspaceName: 'Fixture' }
@@ -88,7 +87,10 @@ describe('chat turn guard (S6-a)', () => {
       await writeFile(workspace, 'module.exports = 0')
       configureWorkflowMcp(async id => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
       getSession.mockReturnValue({ id: agentSessionId, status: 'running', approvalMode: 'auto-run', workspace: { workspaceId, workspaceRoot: root } })
-      listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
+      listTools.mockReturnValue([
+        { name: 'workspace.read', actionRisk: 'read', description: 'Read a file', inputSchema: { type: 'object' } },
+        { name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } },
+      ])
       executeFunctionCall.mockImplementation(async ({ call }) => {
         expect(call.toolName).toBe('workspace.edit')
         const { oldText, newText } = call.input.replacements[0]
@@ -102,10 +104,13 @@ describe('chat turn guard (S6-a)', () => {
       streamText.mockImplementationOnce(async options => {
         expect(options.tools).toHaveProperty('workflowx_read')
         expect(options.tools).toHaveProperty('workflowx_note_write')
-        expect(JSON.stringify(options.messages)).toContain('脉络 Weave 维护项目知识')
+        const prompt = JSON.stringify(options.messages)
+        expect(prompt).toContain('engineeringX')
+        expect(prompt).toContain('socratesX')
+        expect(prompt).not.toMatch(/# (engineeringX|socratesX)/)
         return step('workflowx_read', { resource: 'engineeringX' })
       }).mockImplementationOnce(async options => {
-        expect(JSON.stringify(options.messages)).toContain('Use this checklist during implementation')
+        expect(JSON.stringify(options.messages)).toContain('# engineeringX')
         return step('workspace_edit', { path: 'counter.js', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: '0', newText: '1' }] })
       })
       const base = { providerId: 'p', sourceTag: 'janus-chat' as const, domain: 'project' as const, workspaceId, workspaceResources: [signal] }
@@ -115,8 +120,32 @@ describe('chat turn guard (S6-a)', () => {
       expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
       expect((await readdir(root)).sort()).toEqual(['counter.js', 'rules.cjs'])
       immediateStream('Read-only analysis.')
-      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-analysis', messages: [{ role: 'user', content: 'Analysis only. Inspect counter.js.' }] })
-      expect(streamText.mock.calls.at(-1)![0].tools).not.toHaveProperty('workspace_edit')
+      streamText.mockImplementationOnce(async options => {
+        expect(options.tools).toHaveProperty('workflowx_read')
+        expect(options.tools).toHaveProperty('workflowx_note_list')
+        expect(options.tools).not.toHaveProperty('workflowx_note_write')
+        expect(options.tools).not.toHaveProperty('workflowx_note_init')
+        expect(options.tools).not.toHaveProperty('workspace_edit')
+        return step('workflowx_read', { resource: 'socratesX' })
+      })
+      await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-analysis', messages: [{ role: 'user', content: 'Analysis only. Discuss the trade-offs in counter.js.' }] })
+      const analysis = streamText.mock.calls.at(-1)![0]
+      expect(reply.mock.calls.filter(([channel]) => channel === 'llm:chat:error')).toEqual([])
+      expect(analysis.tools).not.toHaveProperty('workspace_edit')
+      expect(JSON.stringify(analysis.messages)).toContain('# socratesX')
+      expect(JSON.stringify(analysis.messages)).not.toContain('# engineeringX')
+      immediateStream('只讨论方案。')
+      await handleChatStream({ reply } as never, { ...base, requestId: 'discussion', messages: [{ role: 'user', content: '手机断线后直接恢复合适吗？先讨论，别改文件。' }] })
+      const discussion = streamText.mock.calls.at(-1)![0]
+      expect(Object.keys(discussion.tools).sort()).toEqual(['workflowx_note_context', 'workflowx_note_list', 'workflowx_note_read', 'workflowx_read', 'workspace_read'])
+      immediateStream('Restricted analysis.')
+      await handleChatStream({ reply } as never, { ...base, requestId: 'restricted-analysis', toolAllowlist: ['workspace.read'],
+        messages: [{ role: 'user', content: '只讨论，别改文件。' }] })
+      const restricted = streamText.mock.calls.at(-1)![0]
+      expect(Object.keys(restricted.tools)).toEqual(['workspace_read'])
+      expect(JSON.stringify(restricted.messages)).not.toMatch(/socratesX|engineeringX/)
+      expect(reply.mock.calls.filter(([channel]) => channel === 'llm:chat:error')).toEqual([])
+      expect(executeFunctionCall).toHaveBeenCalledTimes(1)
       expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
     } finally { configureWorkflowMcp(async () => undefined); await rm(root, { recursive: true, force: true }) }
   })

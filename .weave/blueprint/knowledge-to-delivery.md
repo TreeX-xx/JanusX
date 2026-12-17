@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: 已接通脉络原文、需求进度、验收详情与追溯。可选计划视图和跨领域演练尚未完成。
+  summary: 已接通脉络原文、进度、验收与追溯。日常讨论和工程实施已在两个客户端做隔离演练，仍需验证跨会话接续、可选计划视图和跨领域场景。
 rules:
   - blueprint-shared-knowledge
 sources:
@@ -37,6 +37,7 @@ checks:
   ac-8:
     expect: 同一主题先后经历发散讨论、确认需求和部分验证。临时猜测不入库，值得保留的未决内容保持草稿。确认和交付时分别更新对应原文，无需用户提醒。无新事实时文件保持不变。
   ac-9:
+    inputs: [src/main/llm/chat-orchestrator.ts, plugins/workflowx/upstream/workflowx-release.json, tests/unit/llm/chat-turn-guard.test.ts]
     expect: 面对“免扫码”反馈，智能体能指出隐含假设，提出有取舍的替代设计并主动追问关键边界。用户未采纳的建议不进入有效需求，已经回答的问题不无故重复。
   ac-10:
     expect: 用户明确要求只讨论时，智能体可以提出建议、质疑和追问，但不写文件。写入受阻或中途恢复时，能区分已保存结论、未保存建议和未验证内容。
@@ -47,6 +48,7 @@ checks:
   ac-13:
     expect: 不启动蓝图内置对话、审核或模型调用，用户可在延续 JanusX 主题与控件的工作台从模块总览聚焦节点、查看明确关联、沿需求路径打开并收藏文档，再逐级回到原选中位置。键盘和窄屏均可操作，颜色之外有文字或形状提示。个人布局和收藏不改变项目原文。
   ac-14:
+    inputs: [src/main/llm/chat-orchestrator.ts, plugins/workflowx/upstream/workflowx-release.json, tests/unit/llm/chat-turn-guard.test.ts]
     expect: 用户不提指令、Skill 或工程标准时，智能体对明确的小改动直接执行，保留无关修改。涉及多个模块的修复覆盖必要分支，每处差异可追溯到需求或约束。沿用项目约定与现有模块，按风险复用或补充测试，交付前自检并如实区分已验证、未运行和仍有缺口的部分。
 ---
 # 从原始资料到工程验收

@@ -58,7 +58,7 @@ import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'
 import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
 import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
 import { workspaceDirectoryTool } from '../janus/superagent/workspace-directory'
-import { projectWorkflowLaunch, workflowMcp } from '../plugins/session-mcp'
+import { projectWorkflowLaunch, workflowMcp, workflowReadTools } from '../plugins/session-mcp'
 import { authorizeWorkflowNote, openWorkflowChat } from '../plugins/workflow-chat'
 import { hasNoteMutationIntent } from '@janus-agent/harness-node'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
@@ -179,6 +179,13 @@ const DELTA_FLUSH_MS = 40
 type ChatToolGate = NonNullable<ChatStreamRequest['toolGate']>
 
 const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g, '')
+
+// The engine's built-in read profile only knows workspace tools. Preserve that
+// ceiling when adding the signed project's read-only MCP tools.
+const PROJECT_READ_TOOLS = [
+  'workspace_list', 'workspace_overview', 'workspace_search', 'workspace_read',
+  'git_status', 'git_diff', 'git_log', 'project_detect', 'mcp_status', ...workflowReadTools,
+]
 
 // Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — only read and draft tools are available in Island.
 const ISLAND_CHAT_TOOLS = [
@@ -549,7 +556,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     const callerId = `renderer:${event.sender?.id ?? 'unknown'}`
     const ports = defaultChatTurnPorts(callerId, requestId, domain, conversationId)
     const islandChat = request.islandChat === true
-    const turnAllowlist = islandChat
+    let turnAllowlist = islandChat
       ? ISLAND_CHAT_TOOLS.filter(name => !toolAllowlist || toolAllowlist.some(tool => normalizeToolName(tool) === normalizeToolName(name)))
       : toolAllowlist
     let turnToolGate = gateFromToolAllowlist(turnAllowlist, toolGate)
@@ -557,8 +564,10 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     // Note: .agents/notes/blueprint/workflowx-v2-adoption.md
     const hostTask = request.memoBinding || request.noteRefs?.length || request.noteRepairId || request.maintenanceTaskId
       || /(?:\b(?:memo|notes?|browser|computer|automations?|reminder|calendar|schedule|office|notion|slack|jira|mcp)\b|备忘录|笔记|浏览器|桌面操作|自动化|提醒|日程|定时|连接器)/i.test(userText)
+    const discussionOnly = domain === 'project'
+      && /(?:^|[\s\p{P}])(?:[只仅]讨论|(?:别|不要|不用)(?:改|写|改动|编辑)文件|discussion only)(?=$|[\s\p{P}])/iu.test(userText)
     const profile = sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
-      && !hostTask && !request.compact ? resolveToolProfile('auto', userText) : undefined
+      && !hostTask && !request.compact ? (discussionOnly ? 'read' : resolveToolProfile('auto', userText)) : undefined
     const useHostTools = profile !== 'chat' && profile !== 'read'
     const onDemand = useHostTools && sourceTag === 'janus-chat' && !toolAllowlist && !request.compact
       && !request.noteRepairId && !request.maintenanceTaskId
@@ -784,9 +793,13 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         }
         const intent = resolveToolProfile('auto', userText)
         const scoped = resource ? projectWorkflowLaunch(launch, resource.workspacePath, {
-          readOnly: getMode() === 'plan' || mentionsMemoWorkspace(userText) || (intent === 'chat' || intent === 'read') && !hasNoteMutationIntent(userText),
+          readOnly: profile === 'read' || getMode() === 'plan' || mentionsMemoWorkspace(userText) || (intent === 'chat' || intent === 'read') && !hasNoteMutationIntent(userText),
         }) : launch
         workflowChat = await openWorkflowChat(scoped, controller.signal, resource ? authorizeWorkflowNote(ports, getMode) : undefined)
+        if (profile === 'read') {
+          turnAllowlist = PROJECT_READ_TOOLS
+          turnToolGate = gateFromToolAllowlist(turnAllowlist, turnToolGate)
+        }
         ports.localTools ??= []
         ports.localTools.push(...workflowChat.tools)
         projectContext = [projectContext, workflowChat.instructions].filter(Boolean).join('\n\n')
@@ -809,7 +822,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       {
         requestId,
         messages: turnMessages,
-        toolProfile: profile,
+        toolProfile: turnAllowlist ? undefined : profile,
         agentMode: islandChat ? 'ordinary' : request.agentMode ?? (superAgentTurn ? 'superagent' : 'ordinary'),
         runPolicy: 'interactive',
         providerId,
